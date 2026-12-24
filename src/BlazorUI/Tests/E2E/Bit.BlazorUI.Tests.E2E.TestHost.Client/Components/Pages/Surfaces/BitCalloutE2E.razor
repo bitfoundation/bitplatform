@@ -72,6 +72,10 @@
             <Anchor><button id="clo-bind-trigger" type="button">Bound anchor</button></Anchor>
             <Content>
                 <div id="clo-bind-body" class="e2e-clo-body">
+                    @* A field that answers Enter by closing the callout, inside the keydown: on WebAssembly the close runs
+                       within the press, and the keypress of the same Enter must not activate the trigger the focus is
+                       handed back to. *@
+                    <input id="bind-field" @onkeydown="CloseBindOnEnter" />
                     <button id="btn-bind-done" type="button" @onclick="() => _bindOpen = false">Done</button>
                 </div>
             </Content>
@@ -526,6 +530,14 @@
     private int _extDismissed;
 
     private bool _bindOpen;
+
+    private void CloseBindOnEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            _bindOpen = false;
+        }
+    }
 
     private string _autoAction = "";
     private BitCallout _noDismiss = default!;

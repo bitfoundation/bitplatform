@@ -257,7 +257,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// limits a queryable source has on every runtime: it does not group or reorder rows, and only a column with a
     /// <c>Property</c> / <c>Field</c> sorts. That suits an in-memory queryable (<c>list.AsQueryable()</c>), but not a
     /// <c>DbSet</c>: EF Core in a Native AOT app runs only the queries precompiled from the app's own code, so the
-    /// grid's enumeration fails there - hand the grid <c>OnRead</c> and query the data in it instead.</summary>
+    /// grid's enumeration fails there - hand the grid <c>OnRead</c> and query the data in it instead.
+    /// The view is worked out again when another collection or another count is handed in; an item edited in place, the count
+    /// kept, shows once <see cref="RefreshAsync()"/> is called.</summary>
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
     /// <summary>Optional key selector used for selection/edit identity. Defaults to reference equality.</summary>
@@ -691,6 +693,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private TItem? _focusedRow;
     private int _focusedCol;
     private bool _focusPending;
+    // Counts the requests for a cell to take the focus (RequestFocus): a request for the cell that had the last one is a
+    // new one, which the rows tell apart by it (RowsRenderVersion).
+    private int _focusRequest;
 
     private IReadOnlyList<TItem> _view = Array.Empty<TItem>();      // filtered + sorted (full)
     // The last sort of the client-side view, handed back when a refresh sorts the same rows by the same keys again.
@@ -937,6 +942,135 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         _visibleColumnsCache = null;
         _columnSlotsCache = null;
+        _hasColumnGroups = null;
+        _rowHeaderColumn = null;
+    }
+
+    // Read by every row and cell, and changed by nothing but what InvalidateVisibleColumns is called for: a column's
+    // Group and RowHeader are part of its presentation.
+    private bool? _hasColumnGroups;
+    private BitDataGridColumn<TItem>? _rowHeaderColumn;
+
+    /// <summary>The column that heads the rows (RowHeader), else the first visible one; null without a visible column.</summary>
+    internal BitDataGridColumn<TItem>? RowHeaderColumn
+        => _rowHeaderColumn ??= VisibleColumns.FirstOrDefault(c => c.RowHeader) ?? VisibleColumns.FirstOrDefault();
+
+    // ------------------------------------------------- What the rows draw
+
+    // The rows and cells are handed the grid and their item, references, so every render of the grid gave each of them a
+    // parameter pass and rendered all of them: a selection click, an arrow key or a page render with nothing new for the
+    // grid rendered rows x columns. Each now renders only when what it draws changed: its own state (selected, edited,
+    // expanded, its position, the focus on it; _BitDataGridRow.ShouldRender) or this version of everything the rows read
+    // of the grid, which moves when any of it changes (RowsRenderInputs), when the data is refreshed (RefreshAsync), and
+    // on any parameter pass while a template or a selector draws part of a row - a delegate that equals the one before
+    // whenever its method and target do, whatever it reads of the page.
+    private int _rowsRenderVersion;
+    private RowsRenderInputs _rowsRenderInputs;
+    private bool _rowsParametersPassed;
+    // Moved by what changes the data the rows show without a new list of rows: a refresh (an item edited in place, the
+    // rows appended to the list an infinite grid keeps), an edit committed into its item.
+    private int _rowsDataVersion;
+    // Moved by every change to the edit under way (a value typed, an error found), which only its row draws.
+    private int _editStateVersion;
+
+    internal int RowsRenderVersion => _rowsRenderVersion;
+
+    internal int FocusRequest => _focusRequest;
+
+    // The edit's state as the row being edited draws it.
+    internal int EditStateVersion => _editStateVersion;
+
+    private void RequestFocus()
+    {
+        _focusPending = true;
+        _focusRequest++;
+    }
+
+    // The columns are given another parameters pass only with one of the grid's own, which is when their markup can have
+    // changed: a render the grid asks for itself (a selection, a width dragged, a page of rows) ran the app's fragment
+    // again, and with it every column's Property expression. In C#, since the Razor compiler takes an internal component
+    // written in C# for an HTML element.
+    private int _columnsVersion;
+
+    private void RenderColumns(RenderTreeBuilder builder)
+    {
+        builder.OpenComponent<_BitDataGridColumnsGate>(0);
+        builder.AddComponentParameter(1, nameof(_BitDataGridColumnsGate.Version), _columnsVersion);
+        builder.AddComponentParameter(2, nameof(_BitDataGridColumnsGate.ChildContent), ChildContent);
+        builder.AddComponentParameter(3, nameof(_BitDataGridColumnsGate.Columns), Columns);
+        builder.CloseComponent();
+    }
+
+    // The inline style of each pinned column, for the cells of every row: worked out as the grid renders, since what it is
+    // made of (the columns before it and their widths) is drawn by the grid as well.
+    private readonly Dictionary<BitDataGridColumn<TItem>, string> _frozenStyles = [];
+
+    internal string CellFrozenStyle(BitDataGridColumn<TItem> column)
+        => IsSticky(column) is false ? string.Empty : _frozenStyles.TryGetValue(column, out var style) ? style : FrozenStyle(column);
+
+    // Called as the grid renders, ahead of its rows.
+    private void UpdateRowsRenderVersion()
+    {
+        var passed = _rowsParametersPassed;
+        _rowsParametersPassed = false;
+
+        var columns = VisibleColumns;
+        var frozen = string.Empty;
+        _frozenStyles.Clear();
+        var readsPage = RowClass is not null || RowStyle is not null || DetailTemplate is not null || IsRowSelectionDisabled is not null ||
+                        RowHeightSelector is not null;
+        foreach (var column in columns)
+        {
+            if (IsSticky(column)) frozen += _frozenStyles[column] = FrozenStyle(column);
+            readsPage |= column.Template is not null || column.EditTemplate is not null || column.CellClassSelector is not null ||
+                         column.CellStyleSelector is not null || column.ColSpan is not null || column.ValueText is not null;
+        }
+
+        var inputs = new RowsRenderInputs(
+            _rowsDataVersion, _view, _view.Count, _pageItems, _pageItems.Count, _pendingNew, columns, ColumnSlots, _aggregateColumnsVersion, frozen,
+            Disabled, Strings, RowParts.From(Classes), RowParts.From(Styles), CellRole, CellNavigationActive, Editable, EditMode,
+            SelectionMode, RowReorderEnabled, IsTreeMode, ShowDetailToggle, ExpandDetailOnRowClick, ShowRowNumbers, ShowCellTooltips,
+            WrapCellText, Virtualize, RowHeight, OnCellClick.HasDelegate, OnCellDoubleClick.HasDelegate, OnCellContextMenu.HasDelegate,
+            _editItem, _editVersion, _editColumnId, SelectStickyStyle, DetailStickyStyle, ReorderStickyStyle, CultureInfo.CurrentCulture,
+            CultureInfo.CurrentUICulture, readsPage);
+
+        if (inputs == _rowsRenderInputs && (passed is false || readsPage is false)) return;
+
+        _rowsRenderInputs = inputs;
+        _rowsRenderVersion++;
+    }
+
+    // The column of an item's row that is the grid's one tab stop, or -1 (CellTabIndex, a row at a time).
+    internal int TabStopColumn(TItem item)
+    {
+        if (!CellNavigationActive) return -1;
+
+        var rows = NavigableRows;
+        if (_focusedRow is not null && FocusedRowVisible(rows) && FocusedColumnRendered())
+            return KeyEquals(_focusedRow, item) ? _focusedCol : -1;
+
+        return rows.Count > 0 && KeyEquals(rows[0], item) ? 0 : -1;
+    }
+
+    // The focus request a cell of an item's row is to take, or 0.
+    internal int FocusRequestFor(TItem item) => _focusPending && _focusedRow is not null && KeyEquals(_focusedRow, item) ? _focusRequest : 0;
+
+    // Everything of the grid the rows and cells read (UpdateRowsRenderVersion). References are compared as references. The cultures
+    // are among them: the cells write their values, and an enum its display name, in the culture of the moment. So is whether
+    // a template or a selector draws part of the rows, so that the last one taken away is not left drawn.
+    private readonly record struct RowsRenderInputs(
+        int DataVersion, object View, int ViewCount, object PageItems, int PageCount, object? PendingNew, object Columns, object Slots,
+        int ColumnsVersion, string Frozen, bool Disabled, object? Strings, RowParts Classes, RowParts Styles, string CellRole,
+        bool CellNavigation, bool Editable, BitDataGridEditMode EditMode, BitSelectionMode SelectionMode, bool Reorder, bool Tree,
+        bool DetailToggle, bool ExpandOnClick, bool RowNumbers, bool Tooltips, bool Wrap, bool Virtualize, float RowHeight,
+        bool OnCellClick, bool OnCellDoubleClick, bool OnCellContextMenu, object? EditItem, int EditVersion, string? EditColumn,
+        string SelectSticky, string DetailSticky, string ReorderSticky, CultureInfo Culture, CultureInfo UICulture,
+        bool ReadsPage);
+
+    // The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
+    private readonly record struct RowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)
+    {
+        public static RowParts From(BitDataGridClassStyles? parts) => parts is null ? default : new(parts.Row, parts.SelectedRow, parts.Cell, parts.DetailRow);
     }
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
     // One data mode at a time, whatever the parameters name: OnRead wins over OnLoadMore, and either remote callback
@@ -1339,6 +1473,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // ------------------------------------------------------- Lifecycle
     protected override async Task OnParametersSetAsync()
     {
+        _rowsParametersPassed = true;
+        _columnsVersion++;
+
         // Applied first: every decision below reads the parameters, and a cascaded one is a parameter like any other.
         CascadingParameters?.UpdateParameters(this);
 
@@ -1431,17 +1568,22 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Only (re)load data when an external input that affects it actually changes.
         // Refreshing on every parameter set would cause an infinite loop in server mode:
         // OnRead -> caller StateHasChanged -> parent re-render -> OnParametersSetAsync -> OnRead...
-        // In client mode there is no such loop, and the parent may mutate the same Items instance
-        // in place (so the reference is unchanged); force a refresh there so the view never goes stale.
-        // A queryable source is treated like server mode: every refresh re-executes the query against
-        // the provider (a database round trip), so only a genuinely changed input may trigger one.
+        // In client mode there is no such loop, but working the view out again - search, filter, sort, aggregates,
+        // groups, the row map - on a parent render that changed nothing of it cost a pass over every item. So it is
+        // worked out again when the Items reference or count changes, or a parameter the view is made with
+        // (ClientViewInputs); an item edited in place, the count kept, shows after RefreshAsync. A sequence whose count
+        // cannot be read without enumerating it is worked out again every time.
+        // A queryable source is treated like server mode: every refresh re-executes the query against the provider (a
+        // database round trip), so only a genuinely changed input may trigger one.
+        // Noted on every pass, whatever else changed, so the next pass compares against this one.
+        var clientViewChanged = !IsServerMode && !IsInfiniteMode && Items is not IQueryable<TItem> && ClientViewInputsChanged();
         var inputsChanged = !ReferenceEquals(Items, _lastItems)
             || PageSize != _lastPageSize
             // A quick-search term arriving through the SearchText parameter changes the view exactly
             // like a filter does, so it must reload even in the modes that only refresh on real input
             // changes (server, infinite and queryable).
             || searchChanged
-            || (!IsServerMode && !IsInfiniteMode && Items is not IQueryable<TItem>);
+            || clientViewChanged;
         if (!_dataInitialized || inputsChanged || dropped)
         {
             // A genuinely new Items reference means a new tree hierarchy: clear the tree bootstrap
@@ -1476,13 +1618,52 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
     }
 
-    /// <summary>Recomputes the data view (filter → sort → group → page).</summary>
+    // The parameters the view of a client grid is made with, noted on each pass (see OnParametersSetAsync). Delegates are
+    // compared as Equals does - their method and target - so a lambda Razor makes anew over the same page is the same one.
+    private ClientViewInputs _clientViewInputs;
+    private bool _clientViewInputsNoted;
+
+    private bool ClientViewInputsChanged()
+    {
+        var inputs = new ClientViewInputs(CountOf(Items), Pageable, KeyField, ChildrenSelector, ChildrenProvider, HasChildrenSelector, OnLoadChildren,
+                                          TreeInitiallyExpanded, GroupsInitiallyCollapsed, Sortable, Filterable, Groupable, MultiSort, AllowUnsorted,
+                                          CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+
+        // A sequence that is not a collection has no count to compare, so it is worked out again every time, as it was.
+        var changed = _clientViewInputsNoted is false || inputs.ItemsCount < 0 || inputs != _clientViewInputs;
+        _clientViewInputs = inputs;
+        _clientViewInputsNoted = true;
+        return changed;
+    }
+
+    // The number of items without enumerating them, or -1 for a sequence that is not a collection.
+    private static int CountOf(IEnumerable<TItem>? items) => items switch
+    {
+        null => 0,
+        IReadOnlyCollection<TItem> collection => collection.Count,
+        ICollection<TItem> collection => collection.Count,
+        _ => -1
+    };
+
+    private readonly record struct ClientViewInputs(int ItemsCount, bool Pageable, Delegate? KeyField, Delegate? ChildrenSelector, Delegate? ChildrenProvider,
+                                                    Delegate? HasChildrenSelector, Delegate? OnLoadChildren, bool TreeInitiallyExpanded,
+                                                    bool GroupsInitiallyCollapsed, bool Sortable, bool Filterable, bool Groupable, bool MultiSort,
+                                                    bool AllowUnsorted, CultureInfo Culture, CultureInfo UICulture);
+
+    /// <summary>
+    /// Recomputes the data view (filter → sort → group → page). A grid of <see cref="Items"/> works its view out again on
+    /// its own when the Items reference or count changes, or another parameter the view is made with; an item edited in
+    /// place, the count kept, shows once this is called.
+    /// </summary>
     public Task RefreshAsync() => RefreshAsync(viewRowsKept: false);
 
     // viewRowsKept: what changed only moves which rows of the view are on screen - another page or page size, a tree
     // branch opened or closed - so the rows OnViewChange reports, every page's and every branch's, are as they were.
     private async Task RefreshAsync(bool viewRowsKept)
     {
+        // What the rows show may have changed in place (RowsRenderVersion).
+        _rowsDataVersion++;
+
         if (IsInfiniteMode)
         {
             // True infinite scroll: reset the accumulated rows and load the first batch.
@@ -1666,7 +1847,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _serverHead = null;
             _serverHeadLoading = false;
-            if (_retryFocusVersion == _focusVersion) _focusPending = true;
+            if (_retryFocusVersion == _focusVersion) RequestFocus();
             _retryFocusVersion = -1;
         }
         if (empty != _serverVirtualizeEmpty || footerChanged || standInsDropped)
@@ -1812,7 +1993,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _focusedRow = rows[0];
             _focusedCol = 0;
             _focusVersion++;
-            _focusPending = true;
+            RequestFocus();
             // A virtualized grid shows the rows read ahead until Virtualize has rows of its own, and those replace the
             // cell the focus goes to: it goes to theirs then, unless it has moved on to another cell since.
             if (UseServerVirtualization) _retryFocusVersion = _focusVersion;
@@ -2072,6 +2253,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         var filtering = TreeFilteringActive;
         SyncTreeFilterCollapse(filtering);
         _treeMatchCache = filtering ? new Dictionary<object, bool>() : null;
+        _treeFilterOperands = filtering ? BitDataGridFilterOperand.From(_filters) : [];
 
         var flat = new List<TItem>();
         _treeMeta.Clear();
@@ -2151,6 +2333,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // on every ProcessTreeData, so a changed term or filter never reuses a stale verdict.
     private Dictionary<object, bool>? _treeMatchCache;
 
+    // The filters as that pass compares the nodes with them.
+    private List<BitDataGridFilterOperand> _treeFilterOperands = [];
+
     /// <summary>Whether tree rows can be pruned by the search/filters at all: the synchronous
     /// <see cref="ChildrenSelector"/> can be walked to find a match deeper in a collapsed branch,
     /// while a lazy tree's unloaded children (<see cref="ChildrenProvider"/>, <see cref="OnLoadChildren"/>) cannot
@@ -2165,7 +2350,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// descendants.</summary>
     private bool TreeNodeSelfMatches(TItem item)
         => BitDataGridDataProcessor.MatchesSearch(item, _search, _columns)
-        && BitDataGridDataProcessor.MatchesFilters(item, _filters, _columnsById);
+        && BitDataGridDataProcessor.MatchesFilters(item, _treeFilterOperands, _columnsById);
 
     /// <summary>Whether a node survives the active criteria: it matches them itself, or one of its
     /// descendants does (an ancestor is kept so the match it contains stays reachable).</summary>
@@ -2437,13 +2622,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             if (version != _loadVersion) return false;
 
             var loaded = result.Items;
+            var loadedFrom = _infiniteItems.Count;
             _infiniteItems.AddRange(loaded);
             if (loaded.Count < batch) _infiniteHasMore = false;
 
             _view = _infiniteItems;
             _pageItems = _infiniteItems;
             _footerAggregates = BitDataGridDataProcessor.Aggregate(_infiniteItems, _columns);
-            RebuildRowIndexMap(_infiniteItems, 0);
+            if (loadedFrom == 0) RebuildRowIndexMap(_infiniteItems, 0);
+            else AddToRowIndexMap(_infiniteItems, loadedFrom, 0);
             ReconcileEditState();
             appended = true;
         }
@@ -3232,17 +3419,24 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         // Recorded before anything awaits, so every render in between shows what was typed.
         _filterRaw[column.Id] = raw;
+
+        // The box shows what was typed already (see RenderTypedBox), so neither the keystroke nor a wait a later one
+        // superseded renders the grid: SetFilterAsync renders it when the filter applies.
+        SkipEventRender();
+
         CancelFilterDebounce(column.Id);
         if (FilterDebounce < 0) return;
 
         if (FilterDebounce == 0)
         {
             await SetTypedFilterAsync(column, raw);
+            SkipEventRender();
             return;
         }
 
         if (!_filterDebounces.TryGetValue(column.Id, out var debounce)) _filterDebounces[column.Id] = debounce = new();
         if (await debounce.WaitAsync(FilterDebounce)) await SetTypedFilterAsync(column, raw);
+        SkipEventRender();
     }
 
     /// <summary>Enter or blur on a text/number filter box: applies at once what is still waiting out the
@@ -3394,15 +3588,22 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // user has actually typed rather than the term applied a moment ago.
         _searchBoxText = text ?? string.Empty;
 
+        // The box shows what was typed already (see RenderTypedBox), so neither the keystroke nor a wait a later one
+        // superseded renders the grid: SearchAsync renders it when the term applies. Each part of the handler asks for
+        // it, as each part would render.
+        SkipEventRender();
+
         if (SearchDebounce <= 0)
         {
             _searchDebounce.Cancel();
             await ApplyTypedSearchAsync(text);
+            SkipEventRender();
             return;
         }
 
         // A wait superseded by a later keystroke, a programmatic search or teardown leaves the search to that.
         if (await _searchDebounce.WaitAsync(SearchDebounce)) await ApplyTypedSearchAsync(text);
+        SkipEventRender();
     }
 
     /// <summary>
@@ -4166,6 +4367,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             foreach (var (colId, value) in _editBuffer)
                 if (_columnsById.TryGetValue(colId, out var col))
                     col.Accessor?.SetValue(item, value);
+                    _rowsDataVersion++;
         }
 
         ClearEditState();
@@ -4186,6 +4388,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             foreach (var (colId, value) in _editSnapshot)
                 if (_columnsById.TryGetValue(colId, out var col))
                     col.Accessor?.SetValue(item, value);
+                    _rowsDataVersion++;
         }
         ClearEditState();
         if (OnRowCancel.HasDelegate) await OnRowCancel.InvokeAsync(item);
@@ -4233,6 +4436,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // Keep the raw input so the editor doesn't wipe what the user typed, and surface the
             // conversion failure - previously unparseable input was silently discarded.
             _editBuffer[column.Id] = value;
+            _editStateVersion++;
             _editErrors[column.Id] = string.Format(Strings.InvalidValueError, column.DisplayTitle);
             StateHasChanged();
             return;
@@ -4243,6 +4447,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         else _editErrors.Remove(column.Id);
 
         _editBuffer[column.Id] = converted;
+        _editStateVersion++;
         StateHasChanged();
     }
 
@@ -4281,6 +4486,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             foreach (var (colId, value) in _editSnapshot)
                 if (_columnsById.TryGetValue(colId, out var col))
                     col.Accessor?.SetValue(item2, value);
+                    _rowsDataVersion++;
         }
         _editItem = default;
         _editSnapshot = null;
@@ -4387,6 +4593,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (_resizeRtl) delta = -delta;
         var newWidth = Math.Max(_resizingColumn.MinWidth, _resizeStartWidth + delta);
         if (_resizingColumn.MaxWidth is { } max) newWidth = Math.Min(max, newWidth);
+        // A width held at a bound, or a pointer that only moved up or down, changes nothing.
+        if (_resizingColumn.ResizedWidth == newWidth)
+        {
+            SkipEventRender();
+            return;
+        }
         _resizingColumn.ResizedWidth = newWidth;
         StateHasChanged();
     }
@@ -4891,7 +5103,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private void StartFocusMove()
     {
         _focusVersion++;
-        _focusPending = true;
+        RequestFocus();
         _focusMoving = true;
         _focusMoveTargets.Add((GetKey(_focusedRow!), _focusedCol));
     }
@@ -4909,7 +5121,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal void RefocusFocusedCell()
     {
         if (_focusedRow is null) return;
-        _focusPending = true;
+        RequestFocus();
         StateHasChanged();
     }
 
@@ -5161,7 +5373,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     // ------------------------------------------------- Column header groups
-    internal bool HasColumnGroups => VisibleColumns.Any(c => !string.IsNullOrEmpty(c.Group));
+    internal bool HasColumnGroups => _hasColumnGroups ??= VisibleColumns.Any(c => !string.IsNullOrEmpty(c.Group));
 
     /// <summary>Builds the contiguous spans of the grouped header row (group name + column count).</summary>
     internal IReadOnlyList<(string? Name, int Span)> ColumnGroupSpans()
@@ -5746,21 +5958,39 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// (the page/window start in paged, server and virtualized modes).</summary>
     private void RebuildRowIndexMap(IReadOnlyList<TItem> rows, int offset)
     {
-        var map = new Dictionary<object, int>(rows.Count);
-        for (int i = 0; i < rows.Count; i++)
+        _rowIndexByKey = new Dictionary<object, int>(rows.Count);
+        AddToRowIndexMap(rows, 0, offset);
+    }
+
+    // The rows from one on, for a batch appended to rows that are in the map already.
+    private void AddToRowIndexMap(IReadOnlyList<TItem> rows, int from, int offset)
+    {
+        var map = _rowIndexByKey ??= new Dictionary<object, int>(rows.Count);
+        for (int i = from; i < rows.Count; i++)
         {
             // A null row (or a KeyField returning null) has no usable dictionary key; skip it rather
             // than throwing out of the render path - such a row simply reports no aria-rowindex.
             if (rows[i] is null) continue;
             if (GetKey(rows[i]) is { } key) map.TryAdd(key, offset + i);
         }
-        _rowIndexByKey = map;
     }
 
     /// <summary>Whether the filter editor row renders below the header row. Keyed on a column actually
     /// being filterable rather than on the grid-level flag alone, so a grid whose every column opts out
     /// (<c>Filterable="false"</c>) doesn't reserve an empty header row that can never be used.</summary>
-    internal bool HasFilterRow => VisibleColumns.Any(ColumnFilterable);
+    internal bool HasFilterRow
+    {
+        get
+        {
+            // Read per row (AriaRowIndex), so without the delegate of an Any.
+            foreach (var column in VisibleColumns)
+            {
+                if (ColumnFilterable(column)) return true;
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>The number of rows the header rowgroup renders (group-header, header and filter rows),
     /// so aria-rowindex forms one consistent sequence across header and data rows.</summary>
@@ -6337,8 +6567,18 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// taller than it is clipped by the cells rather than pushing the rows after it out of place; otherwise it is
     /// only a minimum the row grows past.
     /// </summary>
-    internal string RowHeightStyle(float height) =>
-        FormattableString.Invariant($"{(Virtualize ? "height" : "min-height")}:{height}px;");
+    internal string RowHeightStyle(float height)
+    {
+        if (_rowHeightStyle.Style is null || _rowHeightStyle.Height != height || _rowHeightStyle.Virtualize != Virtualize)
+        {
+            _rowHeightStyle = (height, Virtualize, FormattableString.Invariant($"{(Virtualize ? "height" : "min-height")}:{height}px;"));
+        }
+
+        return _rowHeightStyle.Style;
+    }
+
+    // The last one made: the rows are of one height unless a RowHeightSelector says otherwise.
+    private (float Height, bool Virtualize, string? Style) _rowHeightStyle;
 
     /// <summary>Builds the CSS grid template-columns value for the whole row layout.</summary>
     private string BuildGridTemplate()

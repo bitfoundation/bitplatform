@@ -9,10 +9,18 @@
        history, which is what separates a link into the page from a link to it. *@
     var isHash = isAnchor && Href!.StartsWith('#');
 
-    var icon = BitIconInfo.From(Icon, IconName);
+    @* The click is bound only where something answers it: an OnClick, an in-page link (its scroll, and the default it
+       prevents), the directives the parameters ask for - which Blazor applies only while a click handler is bound
+       somewhere in the page, so they keep this one - or a subclass overriding HandleClick. A plain link navigates
+       without it, so a click of one is no dispatch and no render. *@
+    var onClick = Disabled is false && (OnClick.HasDelegate || isHash || PreventDefault || StopPropagation || GetType() != typeof(BitLink))
+                      ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleClick)
+                      : default;
+
+    var iconCss = BitIconInfo.GetCss(Icon, IconName);
 
     @* The picture of an IconUrl stands in for the glyph only where there is none: Icon and IconName win over it. *@
-    var hasIconUrl = icon is null && IconUrl.HasValue();
+    var hasIconUrl = iconCss is null && IconUrl.HasValue();
 
     @* Decorative unless an IconAlt says otherwise: a picture with a text alternative is exposed, so its alt can name
        a link that has nothing else to be named by. *@
@@ -81,18 +89,18 @@
     var iconAtEnd = IconPlacement == BitPlacement.End;
 
     RenderFragment body = @<text>
-        @if (icon is not null && iconAtEnd is false)
+        @if (iconCss is not null && iconAtEnd is false)
         {
-            <i class="bit-lnk-icn bit-lnk-sic @icon.GetCssClasses()" aria-hidden="true" />
+            <i class="bit-lnk-icn bit-lnk-sic @iconCss" aria-hidden="true" />
         }
         else if (hasIconUrl && iconAtEnd is false)
         {
             <img src="@IconUrl" alt="@iconUrlAlt" class="bit-lnk-icu bit-lnk-sic" aria-hidden="@iconUrlHidden" />
         }
         @ChildContent
-        @if (icon is not null && iconAtEnd)
+        @if (iconCss is not null && iconAtEnd)
         {
-            <i class="bit-lnk-icn bit-lnk-eic @icon.GetCssClasses()" aria-hidden="true" />
+            <i class="bit-lnk-icn bit-lnk-eic @iconCss" aria-hidden="true" />
         }
         else if (hasIconUrl && iconAtEnd)
         {
@@ -107,7 +115,7 @@
 
 @if (isAnchor)
 {
-    <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleClick"
+    <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="onClick"
        @onclick:stopPropagation="StopPropagation"
        @onclick:preventDefault="@(isHash || PreventDefault || Disabled)"
        id="@_RootId"
@@ -132,7 +140,7 @@
 }
 else
 {
-    <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleClick" @onclick:stopPropagation="StopPropagation"
+    <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="onClick" @onclick:stopPropagation="StopPropagation"
             id="@_RootId"
             dir="@dir"
             type="button"

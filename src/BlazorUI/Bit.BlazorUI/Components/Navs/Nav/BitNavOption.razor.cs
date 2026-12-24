@@ -300,9 +300,7 @@ public partial class BitNavOption : ComponentBase, IDisposable
             Parent.ChildItems.Remove(this);
         }
 
-        Nav?.InvalidateSelectedAncestors();
-
-        Nav?.SetSelectedItemByCurrentUrl();
+        Nav?.OnOptionDisposed(this);
 
         Parent?.StateHasChanged();
 

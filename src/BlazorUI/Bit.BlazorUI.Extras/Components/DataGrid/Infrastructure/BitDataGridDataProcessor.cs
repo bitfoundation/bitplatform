@@ -21,10 +21,10 @@ internal static class BitDataGridDataProcessor
         {
             if (!columns.TryGetValue(filter.ColumnId, out var column) || column.Accessor is null)
                 continue;
-            var f = filter;
+            var operand = new BitDataGridFilterOperand(filter);
             var col = column;
             var text = column.FilterText;
-            query = query.Where(item => Matches(col.Accessor!.GetValue(item), f, text));
+            query = query.Where(item => Matches(col.Accessor!.GetValue(item), operand, text));
         }
         return query.ToList();
     }
@@ -36,14 +36,14 @@ internal static class BitDataGridDataProcessor
     /// </summary>
     public static bool MatchesFilters<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
         TItem item,
-        IReadOnlyList<BitDataGridFilterDescriptor> filters,
+        IReadOnlyList<BitDataGridFilterOperand> filters,
         IReadOnlyDictionary<string, BitDataGridColumn<TItem>> columns)
     {
         for (int i = 0; i < filters.Count; i++)
         {
-            var filter = filters[i];
-            if (!columns.TryGetValue(filter.ColumnId, out var column) || column.Accessor is null) continue;
-            if (!Matches(column.Accessor.GetValue(item), filter, column.FilterText)) return false;
+            var operand = filters[i];
+            if (!columns.TryGetValue(operand.Filter.ColumnId, out var column) || column.Accessor is null) continue;
+            if (!Matches(column.Accessor.GetValue(item), operand, column.FilterText)) return false;
         }
         return true;
     }
@@ -341,15 +341,26 @@ internal static class BitDataGridDataProcessor
     private static bool TryToDecimal(object? value, out decimal result)
     {
         result = 0;
-        if (value is null) return false;
+        // A value that is no number is told apart without an exception: a column of them (names, dates) would otherwise
+        // throw and catch one per row.
+        switch (value)
+        {
+            case null or DateTime or char:
+                return false;
+            case string text:
+                return decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out result);
+            case not IConvertible:
+                return false;
+        }
         try { result = Convert.ToDecimal(value, CultureInfo.InvariantCulture); return true; }
         catch { return false; }
     }
 
     // valueText is the text the column shows a value by (its ValueText), which the text operators match in place of the
     // value's own text; null for a column that shows a value by its own text.
-    private static bool Matches(object? value, BitDataGridFilterDescriptor filter, Func<object?, string>? valueText = null)
+    private static bool Matches(object? value, BitDataGridFilterOperand criterion, Func<object?, string>? valueText = null)
     {
+        var filter = criterion.Filter;
         switch (filter.Operator)
         {
             case BitDataGridFilterOperator.Unspecified:
@@ -364,11 +375,11 @@ internal static class BitDataGridDataProcessor
             {
                 // A set operand is a list of equality criteria OR-ed together; each member goes through
                 // the same Equals path as a single value, so it is coerced and day-compared identically.
-                if (!TryGetSetMembers(filter.Value, out var members) || members.Count == 0) return true;
+                if (criterion.Members is not { Count: > 0 } members) return true;
                 var any = false;
                 foreach (var member in members)
                 {
-                    if (Matches(value, new BitDataGridFilterDescriptor { ColumnId = filter.ColumnId, Operator = BitDataGridFilterOperator.Equals, Value = member }))
+                    if (Matches(value, member))
                     {
                         any = true;
                         break;
@@ -420,7 +431,7 @@ internal static class BitDataGridDataProcessor
             // type-name discriminator, which would otherwise make every row spuriously match an ordering
             // operator (e.g. "Price < abc"). Only NotEquals stays true, since the values aren't provably
             // equal.
-            if (!TryCoerceToValueType(value, filter.Value, out var operand))
+            if (!criterion.TryCoerceTo(value, out var operand))
             {
                 return filter.Operator is BitDataGridFilterOperator.NotEquals;
             }
@@ -511,7 +522,7 @@ internal static class BitDataGridDataProcessor
     // strings the editors emit. Returns false when the operand can't be turned into the target type, so
     // callers fail the comparison closed instead of comparing mixed types (which the value comparer
     // would otherwise order by a meaningless type-name discriminator).
-    private static bool TryCoerceToValueType(object? sample, object filterValue, out object? coerced)
+    internal static bool TryCoerceToValueType(object? sample, object filterValue, out object? coerced)
     {
         coerced = filterValue;
         if (sample is null) return true;

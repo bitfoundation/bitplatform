@@ -1,0 +1,8 @@
+﻿@* A page binding a text field the way an app does (@bind-Value), so a committed change renders the page and hands the
+   field its value back, as it does in an app. *@
+
+<BitTextField @bind-Value="Text" />
+
+@code {
+    public string? Text { get; set; }
+}

@@ -26,8 +26,8 @@
 @if (href.HasNoValue())
 {
     <button @ref="_element" type="button"
-            @onclick="() => ButtonGroup.HandleOnItemClick(Item)"
-            @onfocus="() => ButtonGroup.HandleOnItemFocus(Item)"
+            @onclick="HandleOnClick"
+            @onfocus="HandleOnFocus"
             role="@ButtonGroup.GetItemRole()"
             tabindex="@ButtonGroup.GetItemTabIndex(Item)"
             autofocus="@ButtonGroup.GetItemAutoFocus(Item)"
@@ -46,8 +46,8 @@
 else
 {
     <a @ref="_element"
-       @onclick="() => ButtonGroup.HandleOnItemClick(Item)"
-       @onfocus="() => ButtonGroup.HandleOnItemFocus(Item)"
+       @onclick="HandleOnClick"
+       @onfocus="HandleOnFocus"
        href="@(isInteractive ? href : null)"
        target="@ButtonGroup.GetTarget(Item)"
        rel="@(isInteractive ? ButtonGroup.GetItemRel(Item) : null)"

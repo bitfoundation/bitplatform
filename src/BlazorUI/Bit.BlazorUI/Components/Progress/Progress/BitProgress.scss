@@ -77,29 +77,38 @@ $prb-private-properties:
     --bit-prb-length: var(--bit-Progress-length, #{spacing(20)});
     --bit-prb-duration: #{mot-scaled-duration(var(--bit-Progress-transition-duration, #{$mot-duration}))};
 
-    // The sweep is moved by its logical inset alone: a translateX is physical, so in a right-to-left bar it
-    // would push the sweep further off the edge it enters from and leave the bar empty for half the cycle.
-    // Starting two thirds of the width before the start edge is where the old inset-plus-translate pair of a
-    // one-third-wide sweep began, so a left-to-right bar sweeps exactly as it did.
+    // The sweep is moved by translate, which the compositor animates alone: an inset is laid out on every frame
+    // for as long as the bar runs. It sits at the start edge (its static position) and travels from two thirds of
+    // the track before it to the end edge - -67% and 100% of the track, which a sweep 33% wide spells as -203% and
+    // 303% of its own width. A translate is physical, so a right-to-left bar runs the mirrored keyframes.
     @keyframes bit-prb-animation {
         0% {
-            inset-inline-start: -67%;
+            translate: -203% 0;
         }
 
         100% {
-            inset-inline-start: 100%;
+            translate: 303% 0;
         }
     }
 
-    @keyframes bit-prb-ver-animation {
+    @keyframes bit-prb-rtl-animation {
         0% {
-            inset-block-start: -100%;
-            transform: translateY(100%);
+            translate: 203% 0;
         }
 
         100% {
-            inset-block-start: 100%;
-            transform: translateY(0%);
+            translate: -303% 0;
+        }
+    }
+
+    // From two thirds of the track above its top to its bottom edge, which a sweep 33% as tall spells the same way.
+    @keyframes bit-prb-ver-animation {
+        0% {
+            translate: 0 -203%;
+        }
+
+        100% {
+            translate: 0 303%;
         }
     }
 
@@ -123,11 +132,11 @@ $prb-private-properties:
 
     @keyframes bit-prb-stripe-animation {
         0% {
-            background-position-x: var(--bit-prb-stripe-size);
+            translate: 0 0;
         }
 
         100% {
-            background-position-x: 0;
+            translate: calc(-1 * var(--bit-prb-stripe-size)) 0;
         }
     }
 }
@@ -275,16 +284,43 @@ $prb-private-properties:
     background: linear-gradient(to right, var(--bit-prb-track-color) 0%, var(--bit-prb-bar-color) 50%, var(--bit-prb-track-color) 100%);
 }
 
+// A right-to-left bar sweeps from its right edge to its left one: the same travel, mirrored, since a translate is
+// physical. A vertical bar never mirrors, and a disabled one does not sweep at all.
+.bit-prb:is(.bit-rtl, :dir(rtl)):not(.bit-prb-ver, .bit-dis) > .bit-prb-bcn > .bit-prb-ind {
+    animation-name: bit-prb-rtl-animation;
+}
+
 // The stripes are a class ON the bar rather than a descendant rule, so the indeterminate sweep - which
 // paints the bar with a gradient of its own through the shorthand - cannot be outranked by them.
 .bit-prb-stp {
     --bit-prb-stripe-color: var(--bit-Progress-stripe-color, #{translucent($clr-bg-pri, 25%)});
-    background-image: linear-gradient(45deg, var(--bit-prb-stripe-color) 25%, transparent 25%, transparent 50%, var(--bit-prb-stripe-color) 50%, var(--bit-prb-stripe-color) 75%, transparent 75%, transparent);
+    --bit-prb-stripes: linear-gradient(45deg, var(--bit-prb-stripe-color) 25%, transparent 25%, transparent 50%, var(--bit-prb-stripe-color) 50%, var(--bit-prb-stripe-color) 75%, transparent 75%, transparent);
+    background-image: var(--bit-prb-stripes);
     background-size: var(--bit-prb-stripe-size) var(--bit-prb-stripe-size);
 }
 
+// Moving stripes are a layer of their own, one stripe wider than the bar and moved back by one stripe a cycle,
+// which the compositor animates alone: moving the bar's own background painted it on every frame. The layer sits
+// over the bar's color and under the readout on it (the bar isolates it), and the bar clips it to its corners. The
+// stripes run the same way in either direction, as the background they replace did, so the layer is placed physically.
 .bit-prb-sta {
-    animation: calc(1s * #{$mot-loop-factor}) linear 0s infinite normal none running bit-prb-stripe-animation;
+    overflow: hidden;
+    isolation: isolate;
+    background-image: none;
+
+    &::before {
+        content: "";
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: -1;
+        position: absolute;
+        pointer-events: none;
+        width: calc(100% + var(--bit-prb-stripe-size));
+        background-image: var(--bit-prb-stripes);
+        background-size: var(--bit-prb-stripe-size) var(--bit-prb-stripe-size);
+        animation: calc(1s * #{$mot-loop-factor}) linear 0s infinite normal none running bit-prb-stripe-animation;
+    }
 }
 
 .bit-prb-crp {
@@ -502,6 +538,7 @@ $prb-private-properties:
         height: 0;
         min-width: 0;
         min-height: 33%;
+        inset-block-start: 0;
         inset-block-end: auto;
         animation-name: bit-prb-ver-animation;
         background: linear-gradient(to bottom, var(--bit-prb-track-color) 0%, var(--bit-prb-bar-color) 50%, var(--bit-prb-track-color) 100%);
@@ -550,7 +587,7 @@ $prb-private-properties:
     opacity: $opa-dis;
 
     .bit-prb-ind,
-    .bit-prb-sta,
+    .bit-prb-sta::before,
     .bit-prb-cri {
         animation: none;
     }

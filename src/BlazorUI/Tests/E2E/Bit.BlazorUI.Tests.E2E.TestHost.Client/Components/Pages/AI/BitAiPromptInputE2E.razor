@@ -28,6 +28,12 @@
     <div style="width:420px">
         <BitAiPromptInput Id="pi-resize" @bind-Value="_resizeValue" />
     </div>
+    @* A text set from code rather than typed, which .NET resizes the textarea for once it is drawn. *@
+    <button id="pi-resize-fill" @onclick="@(() => _resizeValue = string.Join("\n", "first", "second", "third", "fourth", "fifth"))">Set five lines</button>
+    @* A composer first drawn with a text of three lines, which the listener sizes as it is registered. *@
+    <div style="width:420px">
+        <BitAiPromptInput Id="pi-resize-initial" @bind-Value="_initialValue" />
+    </div>
     <BitAiOptionsProvider UiOptions="_cappedOptions">
         <div style="width:420px">
             <BitAiPromptInput Id="pi-resize-capped" @bind-Value="_cappedValue" />
@@ -187,6 +193,7 @@
 
     private string _resizeValue = string.Empty;
     private string _cappedValue = string.Empty;
+    private string _initialValue = string.Join("\n", "one", "two", "three");
 
     private string _menuValue = string.Empty;
     private int _clearCount;

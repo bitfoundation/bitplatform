@@ -48,8 +48,8 @@ public class BitLinkTests : BunitTestContext
             component.MarkupMatches(@$"<a href=""{href}"" class=""bit-lnk"" id:ignore></a>");
         }
 
-        //check clickable element (every render mode wires the click handler)
-        component.Find(".bit-lnk").Click();
+        // Only the in-page link answers its click itself (the scroll); the others navigate, or do nothing, without one.
+        Assert.AreEqual(href is "#go-to-section", component.Find(".bit-lnk").HasAttribute("blazor:onclick"));
     }
 
     [TestMethod,
@@ -557,9 +557,7 @@ public class BitLinkTests : BunitTestContext
             parameters.Add(p => p.OnClick, () => currentCount++);
         });
 
-        var bitLinkButton = component.Find(".bit-lnk");
-
-        bitLinkButton.Click();
+        ClickUnlessDisabled(component.Find(".bit-lnk"), isEnabled);
 
         Assert.AreEqual(isEnabled ? 1 : 0, currentCount);
     }
@@ -576,9 +574,7 @@ public class BitLinkTests : BunitTestContext
             parameters.Add(p => p.Href, "#go-to-section");
         });
 
-        var bitLinkButton = component.Find(".bit-lnk");
-
-        bitLinkButton.Click();
+        ClickUnlessDisabled(component.Find(".bit-lnk"), isEnabled);
 
         if (isEnabled)
         {
@@ -973,7 +969,7 @@ public class BitLinkTests : BunitTestContext
             parameters.Add(p => p.OnClick, () => currentCount++);
         });
 
-        component.Find(".bit-lnk").Click();
+        ClickUnlessDisabled(component.Find(".bit-lnk"), isEnabled);
 
         // OnClick fires in the anchor render modes too, alongside the navigation or the scroll.
         Assert.AreEqual(isEnabled ? 1 : 0, currentCount);
@@ -1958,4 +1954,17 @@ public class BitLinkTests : BunitTestContext
     }
 
     private string? GetHrefAttribute(string href) => @$"href=""{href}""";
+
+    // A disabled link hears no click at all, so there is nothing to click: it carries no handler.
+    private static void ClickUnlessDisabled(AngleSharp.Dom.IElement link, bool isEnabled)
+    {
+        if (isEnabled)
+        {
+            link.Click();
+        }
+        else
+        {
+            Assert.IsFalse(link.HasAttribute("blazor:onclick"));
+        }
+    }
 }

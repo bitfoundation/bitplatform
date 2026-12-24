@@ -2266,17 +2266,25 @@ public partial class BitPdfViewer : BitComponentBase
     }
 
     /// <summary>
-    /// Invoked from JavaScript on Ctrl+wheel / pinch to zoom.
+    /// Zooms by one step: in for a negative delta of the wheel, out for any other.
     /// </summary>
     [JSInvokable]
-    public async Task OnWheelZoom(double deltaY)
+    public Task OnWheelZoom(double deltaY)
+        => IsDisposing || IsDisposed ? Task.CompletedTask : OnWheelZoomSteps(deltaY < 0 ? -1 : 1);
+
+    /// <summary>
+    /// Invoked from JavaScript on Ctrl+wheel / pinch to zoom, with the steps taken since the last call summed: negative
+    /// ones zoom in, positive ones out.
+    /// </summary>
+    [JSInvokable]
+    public async Task OnWheelZoomSteps(int steps)
     {
-        if (IsDisposing || IsDisposed) return;
+        if (IsDisposing || IsDisposed || steps == 0) return;
 
         // The point under the cursor is stashed on the JS side before this call; the
         // render pass below puts it back where it was once the pages have re-sized.
         _zoomAnchorPending = true;
-        await SetZoom(deltaY < 0 ? Zoom * 1.1 : Zoom / 1.1);
+        await SetZoom(Zoom * Math.Pow(1.1, -steps));
         StateHasChanged();
     }
 
@@ -4108,14 +4116,19 @@ public partial class BitPdfViewer : BitComponentBase
     {
         _searchQuery = e.Value?.ToString() ?? "";
 
+        // A key alone changes nothing that is drawn, and one typed over leaves its search to the next: the viewer, every
+        // page of the document with it, is drawn for the search itself.
+        SkipEventRender();
+
         int generation = ++_searchInputGeneration;
         await Task.Delay(SearchDebounceMilliseconds);
-        if (IsDisposed || generation != _searchInputGeneration) return;
+        if (IsDisposed || generation != _searchInputGeneration)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await RunSearchAsync();
-        if (IsDisposed) return;
-
-        StateHasChanged();
     }
 
     private const int SearchDebounceMilliseconds = 250;
@@ -4296,6 +4309,11 @@ public partial class BitPdfViewer : BitComponentBase
                 await _js.BitPdfViewerFocus(_containerRef, preventScroll: true);
             }
             catch (JSDisconnectedException) { }
+        }
+        else
+        {
+            // Any other key is only typed: what it changes is the input's to say (OnSearchInput).
+            SkipEventRender();
         }
     }
 
@@ -4657,6 +4675,22 @@ public partial class BitPdfViewer : BitComponentBase
     /// <summary>The pages of the document grouped into the rows the current spread
     /// mode asks for. Each row holds one page index, or the two of a spread.</summary>
     private List<List<int>> PageRows()
+    {
+        var made = (_spreadMode, _pages.Count);
+        if (_pageRows is null || _pageRowsOf != made)
+        {
+            _pageRowsOf = made;
+            _pageRows = BuildPageRows();
+        }
+
+        return _pageRows;
+    }
+
+    // The rows are the same for as long as the spread mode and the number of pages are.
+    private List<List<int>>? _pageRows;
+    private (BitPdfSpreadMode, int) _pageRowsOf;
+
+    private List<List<int>> BuildPageRows()
     {
         var rows = new List<List<int>>();
         if (_spreadMode == BitPdfSpreadMode.None)

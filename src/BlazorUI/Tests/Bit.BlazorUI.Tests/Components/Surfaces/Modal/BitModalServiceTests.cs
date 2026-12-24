@@ -441,14 +441,14 @@ public class BitModalServiceTests : BunitTestContext
 
         // The focus is recorded whether or not the modal can be seen, so this is the point at which a modal
         // that was going to take the keyboard and the page would have taken them.
-        container.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count));
+        container.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count));
 
         StringAssert.Contains(container.Find(".bit-mdl").GetAttribute("style"), expectedStyle);
 
         // A modal the user cannot see carries none of the behaviors of one they can: holding either of them
         // would leave the page unusable behind a surface nobody can find.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]

@@ -153,7 +153,12 @@ public partial class BitContextMenu<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         _openedByKey = Disabled is false && (e.Key == "ContextMenu" || (e.Key == "F10" && e.ShiftKey));
 
-        if (_openedByKey is false) return;
+        // Every key typed in what the menu is around bubbles here, and none of the others changes anything of it.
+        if (_openedByKey is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         var point = await _js.BitExtrasGetContextMenuPoint(RootElement);
 

@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Ahead of the guard below: a render without a message is noted as one too, or the same message handed back after it
+   would be taken for the one still drawn (see ShouldRender). *@
+@{
+    JoinFrame();
+    NoteRenderInputs();
+}
+
 @* Without a message there is nothing to show: the component renders nothing rather than throw (see "A component
    never throws" in src/BlazorUI/CLAUDE.md). *@
 @if (Message is null)
@@ -22,7 +29,7 @@
    tool call, whose question a busy message would keep from being announced (_awaitingDecision). Its identifier and its
    role are written as data, so an app can find one message, or style the messages of a role of its own. *@
 <article @ref="RootElement"
-         @attributes="HtmlAttributes"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"

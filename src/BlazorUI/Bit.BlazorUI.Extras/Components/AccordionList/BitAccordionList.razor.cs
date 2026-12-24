@@ -520,7 +520,8 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
 
             // Keys that no longer map to an item of the list are dropped along with the rest, so a collapsed list
             // does not keep reporting them through the two-way bound ExpandedKey(s).
-            var orphans = _expandedKeys.Where(k => FindItem(k) is null).ToArray();
+            var keys = _items.Select(GetItemKey).ToHashSet();
+            var orphans = _expandedKeys.Where(k => keys.Contains(k) is false).ToArray();
             if (orphans.Length > 0)
             {
                 foreach (var orphan in orphans) RemoveExpandedKey(orphan);
@@ -1760,7 +1761,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.HeaderAriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.HeaderAriaLabel.Name);
+        return NameSelectors.HeaderAriaLabel.GetValue(item);
     }
 
     internal RenderFragment<bool>? GetItemHeaderTemplate(TItem item)
@@ -1889,7 +1890,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
     private void SetItemKey(TItem item, string value)
@@ -1930,7 +1931,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     internal string? GetStyle(TItem? item)
@@ -1954,7 +1955,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal string? GetTitle(TItem? item)
@@ -1978,7 +1979,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     internal string? GetDescription(TItem? item)
@@ -2002,7 +2003,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Description.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Description.Name);
+        return NameSelectors.Description.GetValue(item);
     }
 
     internal bool GetIsDisabled(TItem? item)
@@ -2026,7 +2027,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     private bool GetIsExpanded(TItem? item)
@@ -2050,7 +2051,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.IsExpanded.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsExpanded.Name, false);
+        return NameSelectors.IsExpanded.GetValue(item, false);
     }
 
     private void SetIsExpanded(TItem item, bool value)
@@ -2094,7 +2095,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ReadOnly.Selector!(item);
         }
 
-        return item.GetValueFromProperty<bool?>(NameSelectors.ReadOnly.Name);
+        return NameSelectors.ReadOnly.GetValue(item);
     }
 
     private bool? GetHideExpanderIcon(TItem? item)
@@ -2118,7 +2119,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.HideExpanderIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<bool?>(NameSelectors.HideExpanderIcon.Name);
+        return NameSelectors.HideExpanderIcon.GetValue(item);
     }
 
     private BitIconInfo? GetIcon(TItem? item)
@@ -2142,7 +2143,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Icon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+        return NameSelectors.Icon.GetValue(item);
     }
 
     private string? GetIconName(TItem? item)
@@ -2166,7 +2167,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.IconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+        return NameSelectors.IconName.GetValue(item);
     }
 
     private BitIconInfo? GetExpanderIcon(TItem? item)
@@ -2190,7 +2191,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ExpanderIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.ExpanderIcon.Name);
+        return NameSelectors.ExpanderIcon.GetValue(item);
     }
 
     private string? GetExpanderIconName(TItem? item)
@@ -2214,7 +2215,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ExpanderIconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.ExpanderIconName.Name);
+        return NameSelectors.ExpanderIconName.GetValue(item);
     }
 
     private BitIconInfo? GetExpandedExpanderIcon(TItem? item)
@@ -2238,7 +2239,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ExpandedExpanderIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.ExpandedExpanderIcon.Name);
+        return NameSelectors.ExpandedExpanderIcon.GetValue(item);
     }
 
     private string? GetExpandedExpanderIconName(TItem? item)
@@ -2262,7 +2263,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ExpandedExpanderIconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.ExpandedExpanderIconName.Name);
+        return NameSelectors.ExpandedExpanderIconName.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetActions(TItem? item)
@@ -2286,7 +2287,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Actions.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Actions.Name);
+        return NameSelectors.Actions.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetBody(TItem? item)
@@ -2310,7 +2311,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.Body.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Body.Name);
+        return NameSelectors.Body.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetHeaderTemplate(TItem? item)
@@ -2334,7 +2335,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.HeaderTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.HeaderTemplate.Name);
+        return NameSelectors.HeaderTemplate.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetTitleTemplate(TItem? item)
@@ -2358,7 +2359,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.TitleTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.TitleTemplate.Name);
+        return NameSelectors.TitleTemplate.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetExpanderTemplate(TItem? item)
@@ -2382,7 +2383,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
             return NameSelectors.ExpanderTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.ExpanderTemplate.Name);
+        return NameSelectors.ExpanderTemplate.GetValue(item);
     }
 
     private async Task InvokeItemClick(TItem item)
@@ -2407,7 +2408,7 @@ public partial class BitAccordionList<[DynamicallyAccessedMembers(DynamicallyAcc
         }
         else
         {
-            item.GetValueFromProperty<Action<TItem>?>(NameSelectors.OnClick.Name)?.Invoke(item);
+            NameSelectors.OnClick.GetValue(item)?.Invoke(item);
         }
     }
 

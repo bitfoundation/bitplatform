@@ -48,11 +48,11 @@
            The title is repeated on the button because only there does it reach the switch itself: it is the
            accessible name of last resort for a toggle with no other, and its description otherwise. *@
         <button @ref="_buttonRef"
-                @onblur="HandleOnBlur"
+                @onblur="@(OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnBlur) : default)"
                 @onclick="HandleOnClick"
-                @onfocus="HandleOnFocus"
-                @onfocusin="HandleOnFocusIn"
-                @onfocusout="HandleOnFocusOut"
+                @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
+                @onfocusin="@(OnFocusIn.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocusIn) : default)"
+                @onfocusout="@(OnFocusOut.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocusOut) : default)"
                 role="@Role"
                 type="button"
                 id="@_ButtonId"

@@ -43,6 +43,30 @@ public class BitAiMessagePartViewTests : BitAiTestBase
 
 
 
+    // A sources part naming its citations hands its source list the same list on every render, picked again only for
+    // another citation of the message: a new list per render would have the sources listed again on each one.
+    [TestMethod]
+    public void ASourcesPartHandsItsListTheSameCitationsUntilTheMessageCitesMore()
+    {
+        var message = new BitAiMessage(BitAiRole.Assistant);
+        message.AddCitation(new BitAiCitation("c1", DocsSource));
+        message.AddCitation(new BitAiCitation("c2", new BitAiCitationSource("s2", "Other")));
+        var part = message.AddPart(new BitAiSourcesPart { CitationIds = ["c1", "c3"] });
+
+        var component = RenderComponent<BitAiMessagePartView>(p => p.Add(c => c.Part, part).Add(c => c.Message, message));
+        var handed = component.FindComponent<BitAiSourceList>().Instance.Citations;
+
+        component.Render(p => p.Add(c => c.Part, part).Add(c => c.Message, message));
+
+        Assert.AreSame(handed, component.FindComponent<BitAiSourceList>().Instance.Citations);
+        CollectionAssert.AreEqual(new[] { "c1" }, handed!.Select(c => c.CitationId).ToArray());
+
+        message.AddCitation(new BitAiCitation("c3", new BitAiCitationSource("s3", "Third")));
+        component.Render(p => p.Add(c => c.Part, part).Add(c => c.Message, message));
+
+        CollectionAssert.AreEqual(new[] { "c1", "c3" }, component.FindComponent<BitAiSourceList>().Instance.Citations!.Select(c => c.CitationId).ToArray());
+    }
+
     [TestMethod]
     public void AnArtifactPartRendersTheArtifactPanelRatherThanAnUnknownElement()
     {
@@ -352,6 +376,63 @@ public class BitAiMessagePartViewTests : BitAiTestBase
         call.SetStatus(BitAiToolCallStatus.AwaitingApproval);
 
         component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "Allow search to run?"), TimeSpan.FromSeconds(2));
+    }
+
+    // The reasoning view follows its part itself, so the part view leaves it to that view rather than draw every change
+    // a second time - and the change is still drawn.
+    [TestMethod]
+    public void AReasoningPartIsFollowedByItsOwnViewAlone()
+    {
+        var reasoning = new BitAiReasoningPart();
+        reasoning.Append("Thinking");
+        var component = RenderComponent<BitAiMessagePartView>(p => p.Add(c => c.Part, reasoning).Add(c => c.Message, Assistant(reasoning)));
+
+        Assert.HasCount(1, Subscribers(reasoning)!.GetInvocationList());
+        Assert.IsInstanceOfType<BitAiReasoningPartView>(Subscribers(reasoning)!.Target);
+
+        reasoning.Append(" harder");
+
+        component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "Thinking harder"), TimeSpan.FromSeconds(2));
+    }
+
+    // A renderer of the app's for reasoning is drawn by the part view, which then follows the part.
+    [TestMethod]
+    public void AReasoningPartDrawnByARendererOfTheAppsIsFollowedByThePartView()
+    {
+        var reasoning = new BitAiReasoningPart();
+        reasoning.Append("Thinking");
+        Renderers.RegisterPart(reasoning.Kind, context => builder => builder.AddContent(0, $"[{((BitAiReasoningPart)context.Part).Text}]"));
+
+        var component = RenderComponent<BitAiMessagePartView>(p => p.Add(c => c.Part, reasoning).Add(c => c.Message, Assistant(reasoning)));
+
+        Assert.IsInstanceOfType<BitAiMessagePartView>(Subscribers(reasoning)!.Target);
+
+        reasoning.Append(" harder");
+
+        component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "[Thinking harder]"), TimeSpan.FromSeconds(2));
+    }
+
+    // The part view draws a tool call's changes no more - the card follows them - but still shows a call the options hid
+    // once it needs the reader.
+    [TestMethod]
+    public void AToolCallTheOptionsHideIsShownOnceItFails()
+    {
+        var call = new BitAiToolCallPart("c1", "search");
+        var component = RenderComponent<BitAiMessagePartView>(p => p
+            .Add(c => c.Part, call)
+            .Add(c => c.Message, Assistant(call))
+            .AddCascadingValue(new BitAiUiOptions { ToolCallDisplay = _ => BitAiToolCallDisplay.Hidden }));
+
+        Assert.IsEmpty(component.FindAll(".bit-aitcv"));
+        var renders = component.RenderCount;
+
+        call.AppendArguments("{\"q\":");
+        call.SetStatus(BitAiToolCallStatus.Running);
+
+        call.SetResult(BitAiToolOutcome.Failure(new BitAiError("down")));
+
+        component.WaitForAssertion(() => Assert.HasCount(1, component.FindAll(".bit-aitcv")), TimeSpan.FromSeconds(2));
+        Assert.IsGreaterThan(renders, component.RenderCount);
     }
 
     [TestMethod]

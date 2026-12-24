@@ -48,7 +48,7 @@ public class BitMenuButtonParamsTests : BunitTestContext
         new() { Text = "Item B", Key = "B" }
     ];
 
-    private IRenderedComponent<BitParams> RenderWithParams(BitMenuButtonParams menuParams, Action<RenderTreeBuilder>? extraAttributes = null, List<BitMenuButtonItem>? items = null)
+    private IRenderedComponent<BitParams> RenderWithParams(BitMenuButtonParams menuParams, Action<RenderTreeBuilder>? extraAttributes = null, List<BitMenuButtonItem>? items = null, bool open = false)
     {
         return RenderComponent<BitParams>(parameters =>
         {
@@ -57,6 +57,10 @@ public class BitMenuButtonParamsTests : BunitTestContext
             {
                 builder.OpenComponent<BitMenuButton<BitMenuButtonItem>>(0);
                 builder.AddComponentParameter(1, nameof(BitMenuButton<BitMenuButtonItem>.Items), items ?? Items);
+                if (open)
+                {
+                    builder.AddComponentParameter(2, nameof(BitMenuButton<BitMenuButtonItem>.IsOpen), true);
+                }
                 extraAttributes?.Invoke(builder);
                 builder.CloseComponent();
             });
@@ -153,7 +157,7 @@ public class BitMenuButtonParamsTests : BunitTestContext
     public void BitMenuButtonParamsShouldCascadeTheNewTabHint()
     {
         var component = RenderWithParams(new BitMenuButtonParams { NewTabHint = "(new window)" },
-                                         items: [new() { Text = "Docs", Key = "A", Href = "https://bitplatform.dev", Target = "_blank" }]);
+                                         items: [new() { Text = "Docs", Key = "A", Href = "https://bitplatform.dev", Target = "_blank" }], open: true);
 
         Assert.AreEqual("(new window)", component.Find("a.bit-mnb-itm .bit-mnb-nth").TextContent);
     }

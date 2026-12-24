@@ -74,6 +74,7 @@ public class BitDropdownValidationMessageTests : BunitTestContext
 
         var component = RenderComponent<BitDropdownMultiSelectValidationTest>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.IsMultiSelect, true);
             parameters.Add(p => p.Items, _items);
             parameters.Add(p => p.TestModel, model);

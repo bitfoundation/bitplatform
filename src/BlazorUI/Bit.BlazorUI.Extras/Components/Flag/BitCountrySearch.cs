@@ -92,39 +92,7 @@ internal static class BitCountrySearch
 
     // A copy of the text with the diacritic of each character removed, so a country is found by the
     // plain letters of its name ("Aland", "Reunion", "Curacao") as much as by the accented ones.
-    internal static string Fold(string text)
-    {
-        // Most country names are plain ASCII, which has no diacritic to fold: they are returned as
-        // they are instead of being copied character by character into a builder.
-        if (Ascii.IsValid(text)) return text;
-
-        var builder = new StringBuilder(text.Length);
-
-        foreach (var c in text)
-        {
-            // ASCII has no diacritics to fold, and a lone surrogate half (one of the two chars an
-            // emoji is made of) is not a valid string of its own, so normalizing it would throw.
-            if (char.IsAscii(c) || char.IsSurrogate(c))
-            {
-                builder.Append(c);
-                continue;
-            }
-
-            var baseChar = c;
-
-            foreach (var decomposed in c.ToString().Normalize(NormalizationForm.FormD))
-            {
-                if (CharUnicodeInfo.GetUnicodeCategory(decomposed) == UnicodeCategory.NonSpacingMark) continue;
-
-                baseChar = decomposed;
-                break;
-            }
-
-            builder.Append(baseChar);
-        }
-
-        return builder.ToString();
-    }
+    internal static string Fold(string text) => BitDiacritics.Remove(text);
 
 
 

@@ -263,16 +263,16 @@ public class BitModalAccessibilityTests : BunitTestContext
     {
         var com = RenderComponent<BitModal>(parameters => parameters.Add(p => p.DefaultIsOpen, true));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscape"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.watchEscape"].Count));
 
         var rootId = com.Find(".bit-mdl").Id;
-        Assert.AreEqual(rootId, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscape"][0].Arguments[0]);
+        Assert.AreEqual(rootId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.watchEscape"][0].Arguments[0]);
 
         // Part of the watch is on the window, so it is taken back with the close rather than left to the element.
         await com.InvokeAsync(() => com.Instance.Close());
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unwatchEscape"].Count));
-        Assert.AreEqual(rootId, Context.JSInterop.Invocations["BitBlazorUI.Utils.unwatchEscape"][0].Arguments[0]);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unwatchEscape"].Count));
+        Assert.AreEqual(rootId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unwatchEscape"][0].Arguments[0]);
     }
 
     [TestMethod]

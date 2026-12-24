@@ -92,6 +92,50 @@ public class BitVirtualKeyboardInteropTests : BunitTestContext
         Assert.IsFalse(Updates(handle).Any(u => u.SetValue), "the value came from the script");
     }
 
+    // In value mode every key the script reports moved the sequence the state carried, so each key told the script
+    // everything again - every key of every layer. A value the script reported itself tells it nothing.
+    [TestMethod]
+    public void KeysTheScriptReportsShouldSendItNothing()
+    {
+        var handle = SetupHandle();
+        string? bound = null;
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Value, bound)
+                                                                  .Add(c => c.ValueChanged, v => bound = v));
+
+        for (var i = 1; i <= 5; i++)
+        {
+            component.InvokeAsync(() => component.Instance._OnValue(new string('a', i), i)).Wait();
+            component.Render(p => p.Add(c => c.Value, bound));
+        }
+
+        Assert.AreEqual("aaaaa", bound);
+        Assert.IsEmpty(Updates(handle), "a value the script typed was sent back to it");
+    }
+
+    // An update carries the key table and the dead keys only when the keys changed; the script keeps the ones it holds.
+    [TestMethod]
+    public void AnUpdateShouldCarryTheKeysOnlyWhenTheyChanged()
+    {
+        var handle = SetupHandle();
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Form, BitVirtualKeyboardForm.Full));
+
+        component.Render(p => p.Add(c => c.RepeatDelay, 200));
+        component.Render(p => p.Add(c => c.Value, "set from code"));
+
+        var updates = Updates(handle);
+        Assert.HasCount(2, updates);
+        Assert.IsTrue(updates.All(u => u.Keys is null && u.DeadKeys is null), "the keys did not change");
+        Assert.AreEqual("set from code", updates[1].Value);
+
+        component.Render(p => p.Add(c => c.Layout, BitVirtualKeyboardLayouts.French));
+
+        var keysUpdate = Updates(handle).Last();
+        Assert.IsNotNull(keysUpdate.Keys);
+        Assert.IsNotNull(keysUpdate.DeadKeys);
+        Assert.AreEqual(component.FindAll("[data-bit-vkb-k]").Count + component.FindAll(".bit-vkb-gap,.bit-vkb-blk").Count, keysUpdate.Keys.Length);
+        Assert.AreNotEqual(SetupOptions().KeysVersion, keysUpdate.KeysVersion);
+    }
+
     [TestMethod]
     public void AOneWayValueShouldBeGivenBackToTheScript()
     {

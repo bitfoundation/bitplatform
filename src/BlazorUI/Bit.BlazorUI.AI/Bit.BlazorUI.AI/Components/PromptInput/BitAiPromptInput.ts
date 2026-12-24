@@ -8,6 +8,7 @@
         private static _pastes = new Map<string, () => void>();
         private static _drops = new Map<string, () => void>();
         private static _submitKeys = new Map<string, () => void>();
+        private static _autoResizes = new Map<string, () => void>();
         private static _previews = new Set<string>();
 
         // The keys that drive the command and mention menu while it is open, which must not also move the caret or the focus.
@@ -41,6 +42,25 @@
             if (holder) holder.style.minHeight = held;
 
             return height;
+        }
+
+        // Resizes the textarea as it is typed into, in the browser: from .NET it would be a round trip per keystroke under Blazor
+        // Server, and the box would grow a line late. A text set from code is resized by .NET calling autoResize after the
+        // render that wrote it. Sized at once, too, for the text it holds now and the row cap it is registered with.
+        public static registerAutoResize(id: string, textarea: HTMLTextAreaElement | null, maxRows: number) {
+            AiPromptInput.unregisterAutoResize(id);
+            if (!textarea) return;
+
+            const handler = () => AiPromptInput.autoResize(textarea, maxRows);
+
+            textarea.addEventListener('input', handler);
+            AiPromptInput._autoResizes.set(id, () => textarea.removeEventListener('input', handler));
+
+            handler();
+        }
+
+        public static unregisterAutoResize(id: string) {
+            AiPromptInput.release(AiPromptInput._autoResizes, id);
         }
 
         public static focus(element: HTMLElement | null) {
@@ -350,4 +370,4 @@
     }
 }
 
-// bit-lazy: teardown AiPromptInput.unregisterPaste AiPromptInput.unregisterDrop AiPromptInput.unregisterSubmitKey AiPromptInput.revokePreview
+// bit-lazy: teardown AiPromptInput.unregisterPaste AiPromptInput.unregisterDrop AiPromptInput.unregisterSubmitKey AiPromptInput.unregisterAutoResize AiPromptInput.revokePreview

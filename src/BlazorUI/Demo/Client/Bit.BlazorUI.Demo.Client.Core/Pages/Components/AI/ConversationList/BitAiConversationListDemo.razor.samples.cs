@@ -292,6 +292,29 @@ private void HandleSelect(BitAiConversationSummary summary)
 }";
 
     private readonly string example7RazorCode = @"
+<BitAiConversationList Conversations=""longSummaries""
+                       PageSize=""5""
+                       SelectedId=""@longSelectedId""
+                       OnSelect=""HandleLongSelect""
+                       ShowNewButton=""false"" />";
+    private readonly string example7CsharpCode = @"
+private string? longSelectedId = ""l0"";
+private readonly IReadOnlyList<BitAiConversationSummary> longSummaries = CreateLongSummaries();
+
+private void HandleLongSelect(BitAiConversationSummary summary)
+{
+    longSelectedId = summary.ConversationId;
+}
+
+// Forty conversations, one every other day, newest first.
+private static IReadOnlyList<BitAiConversationSummary> CreateLongSummaries()
+{
+    var now = DateTimeOffset.Now;
+
+    return [.. Enumerable.Range(0, 40).Select(i => new BitAiConversationSummary($""l{i}"", $""Conversation {40 - i}"", now.AddDays(-2 * i)))];
+}";
+
+    private readonly string example8RazorCode = @"
 <style>
     .custom-threads {
         border-radius: 1rem;
@@ -327,7 +350,7 @@ private void HandleSelect(BitAiConversationSummary summary)
                        OnSelect=""HandleSelect""
                        ShowNewButton=""false""
                        Style=""--bit-AiConversationList-gap:0.25rem;--bit-AiConversationList-padding:0.5rem;--bit-AiConversationList-group-color:var(--bit-clr-pri);--bit-AiConversationList-item-radius:1rem;--bit-AiConversationList-item-color:var(--bit-clr-fg-sec);--bit-AiConversationList-item-background:var(--bit-clr-bg-sec);--bit-AiConversationList-item-hover-background:var(--bit-clr-bg-ter);--bit-AiConversationList-selected-color:var(--bit-clr-pri-text);--bit-AiConversationList-selected-background:var(--bit-clr-pri);--bit-AiConversationList-selected-hover-background:var(--bit-clr-pri-hover)"" />";
-    private readonly string example7CsharpCode = @"
+    private readonly string example8CsharpCode = @"
 // The summaries and the handler of the Basic example (CreateSummaries() included there).
 private string? selectedId = ""c2"";
 private readonly IReadOnlyList<BitAiConversationSummary> summaries = CreateSummaries();
@@ -337,7 +360,7 @@ private void HandleSelect(BitAiConversationSummary summary)
     selectedId = summary.ConversationId;
 }";
 
-    private readonly string example8RazorCode = @"
+    private readonly string example9RazorCode = @"
 <div dir=""rtl"" style=""max-width:18rem"">
     <BitAiConversationList Dir=""BitDir.Rtl""
                            Conversations=""rtlSummaries""
@@ -345,7 +368,7 @@ private void HandleSelect(BitAiConversationSummary summary)
                            OnSelect=""HandleRtlSelect""
                            ShowNewButton=""false"" />
 </div>";
-    private readonly string example8CsharpCode = @"
+    private readonly string example9CsharpCode = @"
 private string? rtlSelectedId = ""r1"";
 private readonly IReadOnlyList<BitAiConversationSummary> rtlSummaries =
 [

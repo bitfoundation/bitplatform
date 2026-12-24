@@ -43,4 +43,8 @@ public partial class BitAiCodeBlockViewE2E
     private bool _streaming = true;
 
     private void Append() => _streamCode += "int a, int b) => a + b;";
+
+    private string _growCode = "var total = 0;";
+
+    private void Lengthen() => _growCode += " total += " + string.Join(" + ", Enumerable.Range(1, 30).Select(i => $"value{i}")) + ";";
 }

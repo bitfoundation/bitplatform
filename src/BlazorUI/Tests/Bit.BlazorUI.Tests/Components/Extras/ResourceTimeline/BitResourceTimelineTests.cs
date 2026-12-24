@@ -2121,6 +2121,25 @@ public class BitResourceTimelineTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitResourceTimelineShouldAskForTheViewsOnlyWhileSomethingHearsThem()
+    {
+        const string SetViewReports = "BitBlazorUI.ResourceTimeline.setViewReports";
+
+        var component = RenderLoaded();
+        Assert.AreEqual(0, Calls(SetViewReports).Count);
+
+        component.Render(p => p.Add(x => x.OnViewChanged, (BitResourceTimelineView _) => { }));
+        Assert.AreEqual(true, Calls(SetViewReports).Single().Arguments[1]);
+
+        component.Render(p => p.Add(x => x.OnViewChanged, (BitResourceTimelineView _) => { }));
+        Assert.AreEqual(1, Calls(SetViewReports).Count);
+
+        component.Render(p => p.Add(x => x.OnViewChanged, default(EventCallback<BitResourceTimelineView>)));
+        Assert.AreEqual(2, Calls(SetViewReports).Count);
+        Assert.AreEqual(false, Calls(SetViewReports)[1].Arguments[1]);
+    }
+
+    [TestMethod]
     public async Task BitResourceTimelineShouldRaiseOnViewChanged()
     {
         BitResourceTimelineView? view = null;

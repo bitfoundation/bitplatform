@@ -220,7 +220,11 @@ public partial class BitChart : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        _config = Config ?? new BitChartConfig(Type, Data ?? new BitChartData(), Options ?? new BitChartOptions());
+        bool rebuild = TakeInputs();
+        if (rebuild)
+        {
+            _config = Config ?? new BitChartConfig(Type, Data ?? new BitChartData(), Options ?? new BitChartOptions());
+        }
 
         // A disabled or loading chart takes no input, so whatever was hovered or walked by the keyboard is let go of.
         if ((Disabled || Loading) && (_hoverAnchor is not null || _focusKey is not null || _legendHighlight is not null))
@@ -233,9 +237,50 @@ public partial class BitChart : BitComponentBase
             ClearHover();
         }
 
-        Recompute();
+        if (rebuild) Recompute();
 
         base.OnParametersSet();
+    }
+
+    // What the scene was last built from: the references a parameters pass hands in, and of the data every list the
+    // renderer walks, with its count. A page rendering for its own reasons - the hover it is told of through
+    // OnElementHover, above all - handed the same back and had the whole scene built and drawn again; now it builds
+    // nothing. Data changed in place with its lists and counts kept is drawn by Refresh, as its documentation says.
+    private List<(object? Ref, int Value)> _builtFrom = [];
+    private List<(object? Ref, int Value)> _inputs = [];
+
+    private bool TakeInputs()
+    {
+        var inputs = _inputs;
+        inputs.Clear();
+        // The type, the data and the options drawn are the Config's own once there is one, and can be replaced on it.
+        inputs.Add((Config, (int)(Config?.Type ?? Type)));
+        inputs.Add((Config is null ? Data : Config.Data, 0));
+        inputs.Add((Config is null ? Options : Config.Options, 0));
+        inputs.Add((Strings, 0));
+        if ((Config?.Data ?? Data) is { } data)
+        {
+            inputs.Add((data.Labels, data.Labels?.Count ?? 0));
+            inputs.Add((data.Datasets, data.Datasets?.Count ?? 0));
+            foreach (var ds in data.Datasets ?? [])
+            {
+                inputs.Add((ds, ds is { Hidden: true } ? 1 : 0));
+                if (ds is null) continue;
+                inputs.Add((ds.Data, ds.Data?.Count ?? 0));
+                inputs.Add((ds.RangeData, ds.RangeData?.Count ?? 0));
+                inputs.Add((ds.Points, ds.Points?.Count ?? 0));
+                inputs.Add((ds.ErrorData, ds.ErrorData?.Count ?? 0));
+            }
+        }
+
+        bool same = inputs.Count == _builtFrom.Count;
+        for (int i = 0; same && i < inputs.Count; i++)
+        {
+            same = ReferenceEquals(inputs[i].Ref, _builtFrom[i].Ref) && inputs[i].Value == _builtFrom[i].Value;
+        }
+
+        (_builtFrom, _inputs) = (inputs, _builtFrom);
+        return same is false;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -267,7 +312,7 @@ public partial class BitChart : BitComponentBase
         // switching between panning and drag-to-zoom) at runtime tears the old listeners down instead
         // of leaving the chart reacting to gestures it no longer offers.
         var z = _config.Options.Zoom;
-        bool wantZoom = z.Enabled && Disabled is false && !Loading && !_scene.IsRadialOrCircular;
+        bool wantZoom = TakesGestures;
         bool pan = z.Pan && !z.DragZoom;
         string signature = wantZoom ? $"{z.Wheel}|{pan}|{z.DragZoom}" : "";
         if (_zoomSignature == signature) return;
@@ -298,6 +343,14 @@ public partial class BitChart : BitComponentBase
         }
     }
 
+    /// <summary>Whether the script listens for the zoom and pan gestures over the plot.</summary>
+    private bool TakesGestures => _config.Options.Zoom.Enabled && Disabled is false && !Loading && !_scene.IsRadialOrCircular;
+
+    // Keeps the browser's own pan and zoom off a plot whose gestures are the chart's. Rendered with the plot rather than
+    // set by the script after it: the value reaches everything inside the plot, so changing it once the chart was drawn
+    // had the browser restyle every marker a second time.
+    private string? GestureClass => TakesGestures && _config.Options.Zoom is { Wheel: true } or { Pan: true } or { DragZoom: true } ? "bit-cht-ges" : null;
+
     /// <summary>Invoked by the ResizeObserver when the container's pixel size changes.</summary>
     [JSInvokable]
     public void OnResize(double width, double height)
@@ -314,10 +367,18 @@ public partial class BitChart : BitComponentBase
     }
 
     [JSInvokable]
-    public void OnWheelZoom(double fracX, double fracY, double deltaY)
+    public void OnWheelZoom(double fracX, double fracY, double deltaY) => OnWheelZoomSteps(fracX, fracY, deltaY < 0 ? -1 : 1);
+
+    /// <summary>
+    /// Invoked by the script once a frame with the wheel's notches since the last call, summed: negative ones zoom in,
+    /// positive ones out, each by <see cref="BitChartZoomOptions.Speed"/>, around the point last under the pointer.
+    /// </summary>
+    [JSInvokable]
+    public void OnWheelZoomSteps(double fracX, double fracY, int steps)
     {
+        if (steps == 0) return;
         var z = _config.Options.Zoom;
-        double factor = deltaY < 0 ? 1 - z.Speed : 1 + z.Speed;
+        double factor = Math.Pow(steps < 0 ? 1 - z.Speed : 1 + z.Speed, Math.Abs(steps));
         foreach (var id in AxesForMode())
         {
             double t = AxisFraction(id, fracX, fracY);
@@ -468,10 +529,11 @@ public partial class BitChart : BitComponentBase
     // ---- imperative API ----
 
     /// <summary>
-    /// Rebuilds and redraws the chart from its current data and options. Blazor only re-renders a
-    /// component when a parameter it can compare changes, so mutating the <see cref="Data"/> object in
-    /// place - appending a point to a live series, editing a value - leaves the chart showing the old
-    /// scene until this is called. Mirrors Chart.js's <c>chart.update()</c>.
+    /// Rebuilds and redraws the chart from its current data and options. The chart builds its scene again when a
+    /// render of the page hands it another object, list or count to draw from, so changing the <see cref="Data"/> or
+    /// the <see cref="Options"/> in place - editing a value or a color, turning an option on - leaves the chart showing
+    /// the old scene until this is called. Appending a point to a live series changes a count, and shows with the
+    /// page's next render. Mirrors Chart.js's <c>chart.update()</c>.
     /// </summary>
     public void Refresh()
     {
@@ -704,6 +766,42 @@ public partial class BitChart : BitComponentBase
     }
 
     // ---- hover / interaction (no scene rebuild) ----
+
+    // The handlers of every element and hit band, made once per scene. A lambda written in the markup is a new delegate
+    // on every render, which the renderer takes for a new handler: every hover re-registered all of them, ten thousand
+    // on a long line, and sent each one to the browser.
+    private BitChartScene? _handlersFor;
+    private ChartHandlers[] _elementHandlers = [];
+    private ChartHandlers[] _bandHandlers = [];
+
+    private sealed class ChartHandlers(Action enter, Action<PointerEventArgs> pointerDown, Func<Task> click)
+    {
+        public Action Enter { get; } = enter;
+        public Action<PointerEventArgs> PointerDown { get; } = pointerDown;
+        public Func<Task> Click { get; } = click;
+    }
+
+    private void EnsureHandlers()
+    {
+        if (ReferenceEquals(_handlersFor, _scene)) return;
+
+        _handlersFor = _scene;
+        var elements = _scene.Elements;
+        _elementHandlers = new ChartHandlers[elements.Count];
+        for (int i = 0; i < elements.Count; i++)
+        {
+            var el = elements[i];
+            _elementHandlers[i] = new(() => OnEnter(el), args => OnPointerDownElement(args, el), () => OnClickElement(el));
+        }
+
+        var bands = _scene.HitBands;
+        _bandHandlers = new ChartHandlers[bands.Count];
+        for (int i = 0; i < bands.Count; i++)
+        {
+            var band = bands[i];
+            _bandHandlers[i] = new(() => OnEnterBand(band), args => OnPointerDownBand(args, band), () => OnClickBand(band));
+        }
+    }
 
     private void OnEnter(BitChartDataElement e)
     {
@@ -1183,7 +1281,6 @@ public partial class BitChart : BitComponentBase
             if (!_state.HiddenDatasets.Add(item.Index)) _state.HiddenDatasets.Remove(item.Index);
         }
         Recompute();
-        StateHasChanged();
     }
 
     // ---- view helpers ----
@@ -1342,13 +1439,30 @@ public partial class BitChart : BitComponentBase
     /// </summary>
     private (bool IsDataIndex, int Index)? _legendHighlight;
 
+    // An entry the pointer or the focus enters or leaves renders the chart only when the highlight changes: a legend that
+    // does not highlight on hover drew the whole chart again for every pass of the pointer over it.
     private void HighlightLegendItem(BitChartLegendItemModel item)
     {
-        if (Disabled || Loading || _scene.Legend is not { HighlightOnHover: true } || item.Hidden) return;
-        _legendHighlight = (item.IsDataIndex, item.Index);
+        (bool, int)? highlight = Disabled || Loading || _scene.Legend is not { HighlightOnHover: true } || item.Hidden
+            ? _legendHighlight
+            : (item.IsDataIndex, item.Index);
+        if (highlight == _legendHighlight)
+        {
+            SkipEventRender();
+            return;
+        }
+        _legendHighlight = highlight;
     }
 
-    private void ClearLegendHighlight() => _legendHighlight = null;
+    private void ClearLegendHighlight()
+    {
+        if (_legendHighlight is null)
+        {
+            SkipEventRender();
+            return;
+        }
+        _legendHighlight = null;
+    }
 
     /// <summary>
     /// Whether a part of the drawing is faded behind the highlighted legend item: it belongs to another dataset - or,

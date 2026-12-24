@@ -60,6 +60,15 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // Whether any item says how it matches the current URL, read on the first navigation after the items may have
     // changed rather than on every one (see OnLocationChanged); null until then.
     private bool? _hasMatches;
+    // The items pointing at the current page, and the ones holding such an item somewhere below them, which the row of
+    // each such submenu is drawn as the way to: found in one walk of the menu and asked by every row, rather than
+    // walked again below each submenu row. They are found again after whatever may have moved the current item or
+    // changed the items: a navigation, a render of the menu (which reads its items again), an option given parameters
+    // (as it joins, too) and a nested option leaving its submenu, whose row stays (see ClearCurrentPath).
+    private readonly HashSet<TItem> _currentItems = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<TItem> _currentPath = new(ReferenceEqualityComparer.Instance);
+    private readonly List<TItem> _currentWalk = [];
+    private bool _currentPathStale = true;
     // A change of HasOverlay while the menu is open, which the JS side has to be told about (see OnAfterRenderAsync).
     private bool _retoggleAfterRender;
     private readonly BitTypeahead _typeahead = new();
@@ -72,6 +81,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // whatever was open beside it, so at most one submenu is open per level of the menu.
     private readonly List<IBitMenuButtonSubmenu> _openSubmenus = [];
     private DotNetObjectReference<BitMenuButton<TItem>> _dotnetObj = default!;
+    // Whether the items of the Items API are in the menu: only while it is open (BitPopupContent).
+    private readonly BitPopupContent _menuContent = new();
 
 
 
@@ -690,6 +701,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         _hasSubmenus = _hasSubmenus || GetHasChildren(item);
         _hasMatches = null;
+        _optionsCheckColumn = null;
 
         if (Sticky)
         {
@@ -717,8 +729,12 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         _hasSubmenus = _items.Exists(GetHasChildren);
         _hasMatches = null;
+        _optionsCheckColumn = null;
 
         StateHasChanged();
+
+        // The options that are left give up a check column only the one that went needed.
+        if (GetHasCheckMark((option as TItem)!)) RenderOptions();
     }
 
 
@@ -874,6 +890,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        _menuContent.AfterRender();
+
         if (firstRender)
         {
             try
@@ -967,9 +985,27 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     // Whether any item of the menu is checkable, which is what decides that every item reserves the check
     // column: the labels of the checked and the unchecked rows have to line up with each other, and a column
-    // that appears only on the checked ones would shift the label of a row as its state changes. It is read
-    // once per item render rather than cached, since an option is free to turn Checkable on at any time.
+    // that appears only on the checked ones would shift the label of a row as its state changes. The menu's own
+    // render reads it once for all its items, since an item may be made checkable in place.
     internal bool ShowCheckColumn => _items.Exists(GetHasCheckMark);
+
+    // The same for the options, which render on their own and would each walk all the others: an option turns
+    // Checkable or RadioGroup on only through its parameters, so the value is kept until an option's parameters are
+    // set again (ClearOptionsCheckColumn) or an option comes or goes.
+    private bool? _optionsCheckColumn;
+
+    internal bool OptionsCheckColumn => _optionsCheckColumn ??= ShowCheckColumn;
+
+    internal void ClearOptionsCheckColumn() => _optionsCheckColumn = null;
+
+    // Renders the options again, for one that gained or lost its check mark: the others reserve the column with it.
+    internal void RenderOptions()
+    {
+        foreach (var item in _items)
+        {
+            (item as BitMenuButtonOption)?.InternalStateHasChanged();
+        }
+    }
 
     // Whether the item carries a state mark at all, which is what reserves the check column: an on/off item
     // shows a check mark, one of a set of mutually exclusive choices a bullet, and both need the same room.
@@ -989,16 +1025,16 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     // The glyph of the state mark, which says which kind of state it is: a check mark for an on/off item
     // and a bullet for one of a set of mutually exclusive choices.
-    internal string? GetCheckIconCss(TItem? item)
+    internal string? GetCheckIconCss(string? radioGroup)
     {
-        return GetRadioGroup(item).HasValue()
-                ? BitIconInfo.From(RadioIcon, RadioIconName ?? "StatusCircleInner")?.GetCssClasses()
-                : BitIconInfo.From(CheckIcon, CheckIconName ?? "Accept")?.GetCssClasses();
+        return radioGroup.HasValue()
+                ? BitIconInfo.GetCss(RadioIcon, RadioIconName ?? "StatusCircleInner")
+                : BitIconInfo.GetCss(CheckIcon, CheckIconName ?? "Accept");
     }
 
     internal string? GetSubmenuChevronCss()
     {
-        return BitIconInfo.From(SubmenuIcon, SubmenuIconName ?? "ChevronRight")?.GetCssClasses();
+        return BitIconInfo.GetCss(SubmenuIcon, SubmenuIconName ?? "ChevronRight");
     }
 
     // Whether anything in the menu opens a submenu, which is what decides that the rows listen to the
@@ -1066,7 +1102,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     internal bool GetCheckable(TItem? item)
@@ -1090,7 +1126,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Checkable.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.Checkable.Name, false);
+        return NameSelectors.Checkable.GetValue(item, false);
     }
 
     internal bool GetIsChecked(TItem? item)
@@ -1114,7 +1150,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsChecked.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsChecked.Name, false);
+        return NameSelectors.IsChecked.GetValue(item, false);
     }
 
     internal bool GetIsHeader(TItem? item)
@@ -1138,7 +1174,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsHeader.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsHeader.Name, false);
+        return NameSelectors.IsHeader.GetValue(item, false);
     }
 
     internal string? GetRadioGroup(TItem? item)
@@ -1162,7 +1198,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.RadioGroup.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.RadioGroup.Name);
+        return NameSelectors.RadioGroup.GetValue(item);
     }
 
     internal BitLinkRels? GetRel(TItem? item)
@@ -1186,7 +1222,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Rel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitLinkRels?>(NameSelectors.Rel.Name);
+        return NameSelectors.Rel.GetValue(item);
     }
 
     internal string? GetSecondaryText(TItem? item)
@@ -1210,7 +1246,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.SecondaryText.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.SecondaryText.Name);
+        return NameSelectors.SecondaryText.GetValue(item);
     }
 
     internal string? GetDescription(TItem? item)
@@ -1234,7 +1270,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Description.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Description.Name);
+        return NameSelectors.Description.GetValue(item);
     }
 
     private BitNavMatch? GetMatch(TItem? item)
@@ -1263,7 +1299,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // and must not throw from the middle of a render.
         try
         {
-            return item.GetValueFromProperty<BitNavMatch?>(NameSelectors.Match.Name);
+            return NameSelectors.Match.GetValue(item);
         }
         catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentException)
         {
@@ -1284,17 +1320,51 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         return _currentUrlMatcher.IsCurrent(item);
     }
 
-    // Whether the current item sits anywhere in the submenu the item opens, which is what marks the row of a submenu
-    // as the way to the current page once the menu is open.
-    internal bool HasCurrentChild(TItem? item)
+    // Whether the row of the item is drawn as current: a row that opens a submenu when the current item sits anywhere
+    // in that submenu, which marks it as the way to the current page once the menu is open, and any other row when its
+    // item is the current one. Both are read off one walk of the menu shared by all its rows (see FindCurrentPath).
+    internal bool IsCurrentRow(TItem? item, bool hasSubmenu)
     {
         if (item is null) return false;
 
-        var children = item is BitMenuButtonOption option
-                        ? option.ChildItems as List<TItem> ?? []
-                        : GetChildItems(item);
+        if (_currentPathStale)
+        {
+            _currentPathStale = false;
+            _currentItems.Clear();
+            _currentPath.Clear();
+            FindCurrentPath(_items);
+        }
 
-        return EnumerateItems(children).Any(IsCurrent);
+        return hasSubmenu ? _currentPath.Contains(item) : _currentItems.Contains(item);
+    }
+
+    internal void ClearCurrentPath() => _currentPathStale = true;
+
+    // Walks the items depth first with the way down in _currentWalk, and keeps each current item found and that way to it.
+    private void FindCurrentPath(List<TItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (IsCurrent(item))
+            {
+                _currentItems.Add(item);
+
+                foreach (var ancestor in _currentWalk)
+                {
+                    _currentPath.Add(ancestor);
+                }
+            }
+
+            var children = item is BitMenuButtonOption option
+                            ? option.ChildItems as List<TItem>
+                            : GetChildItems(item);
+
+            if (children is null || children.Count == 0) continue;
+
+            _currentWalk.Add(item);
+            FindCurrentPath(children);
+            _currentWalk.RemoveAt(_currentWalk.Count - 1);
+        }
     }
 
     internal List<TItem> GetChildItems(TItem? item)
@@ -1317,7 +1387,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.ChildItems.Selector!(item) ?? [];
         }
 
-        return item.GetValueFromProperty<List<TItem>>(NameSelectors.ChildItems.Name, [])!;
+        return NameSelectors.ChildItems.GetValue(item, [])!;
     }
 
     internal bool GetHasChildren(TItem? item)
@@ -1353,7 +1423,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     internal BitIconInfo? GetIcon(TItem? item)
@@ -1379,7 +1449,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         }
         else
         {
-            icon = item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+            icon = NameSelectors.Icon.GetValue(item);
         }
 
         string? iconName = null;
@@ -1389,7 +1459,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         }
         else
         {
-            iconName = item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+            iconName = NameSelectors.IconName.GetValue(item);
         }
 
         return BitIconInfo.From(icon, iconName);
@@ -1416,7 +1486,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Href.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Href.Name);
+        return NameSelectors.Href.GetValue(item);
     }
 
     internal bool GetIsDisabled(TItem? item)
@@ -1440,7 +1510,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     private bool GetIsSelected(TItem? item)
@@ -1464,7 +1534,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsSelected.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsSelected.Name, false);
+        return NameSelectors.IsSelected.GetValue(item, false);
     }
 
     internal bool GetIsSeparator(TItem? item)
@@ -1488,7 +1558,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsSeparator.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsSeparator.Name, false);
+        return NameSelectors.IsSeparator.GetValue(item, false);
     }
 
     private string? GetKey(TItem item)
@@ -1510,7 +1580,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
     internal string? GetStyle(TItem? item)
@@ -1534,7 +1604,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal string? GetTarget(TItem? item)
@@ -1558,7 +1628,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Target.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Target.Name);
+        return NameSelectors.Target.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetTemplate(TItem? item)
@@ -1582,7 +1652,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     internal string? GetText(TItem? item)
@@ -1606,7 +1676,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     internal string? GetTitle(TItem? item)
@@ -1630,7 +1700,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     private async Task HandleOnHeaderClick(TItem? item)
@@ -1886,7 +1956,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             }
             else
             {
-                item.GetValueFromProperty<Action<TItem>?>(NameSelectors.OnClick.Name)?.Invoke(item);
+                NameSelectors.OnClick.GetValue(item)?.Invoke(item);
             }
         }
     }
@@ -2265,6 +2335,15 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         if (Disabled || IsDisposed) return;
 
+        // The menu is shown and placed around its items, which a closed menu of the Items API leaves out of its markup,
+        // so an opening waits for the render that puts them back in.
+        if (IsOpen && Options is null && ChildContent is null)
+        {
+            await _menuContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return;
+        }
+
         // Only an open state the page restyles the root for can move what the menu is placed against.
         _repositionAfterRender = IsOpen && (Styles?.Opened.HasValue() is true || Classes?.Opened.HasValue() is true);
 
@@ -2422,7 +2501,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // The attributes of the root. The pointer is only listened to in the OpenOnHover mode: every other menu button
     // would be paying for a round trip per hover, and a re-render after it, and have nothing to do with it. In that
     // mode a mouseenter or mouseleave handler the page splatted on still runs, before the menu button's own.
-    private Dictionary<string, object> GetRootAttributes()
+    private Dictionary<string, object>? GetRootAttributes()
     {
         var attributes = DisabledAwareHtmlAttributes;
 
@@ -2430,9 +2509,9 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         object? pageEnter = null;
         object? pageLeave = null;
-        var merged = new Dictionary<string, object>(attributes.Count + 2);
+        var merged = new Dictionary<string, object>((attributes?.Count ?? 0) + 2);
 
-        foreach (var (name, value) in attributes)
+        foreach (var (name, value) in attributes ?? [])
         {
             // The render tree matches an attribute name without regard to case, so a differently cased spelling of
             // the page's would be overwritten all the same.
@@ -2602,6 +2681,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         {
             if (IsDisposed) return;
 
+            _currentPathStale = true;
+
             _hasMatches ??= EnumerateItems().Any(i => GetMatch(i) is not null);
 
             if (_hasMatches is false) return;
@@ -2699,6 +2780,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         _navigationManager.LocationChanged -= OnLocationChanged;
 
         await base.DisposeAsync(disposing);
+
+        _menuContent.Release();
 
         if (_dotnetObj is not null)
         {

@@ -21,6 +21,12 @@ public partial class _BitFcDayCell
 
     [Parameter] public BitFullCalendarCell? Cell { get; set; }
 
+    /// <summary>
+    /// The cell's events, each in its row, as the month view works them out for every cell at once; without them the
+    /// cell finds its own among <see cref="Events"/>.
+    /// </summary>
+    [Parameter] public List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>? CellEvents { get; set; }
+
     [Parameter] public Dictionary<string, int> EventPositions { get; set; } = new();
 
     [Parameter] public List<BitFullCalendarEvent> Events { get; set; } = [];
@@ -138,8 +144,6 @@ public partial class _BitFcDayCell
         if (lastDate == cellDate.Date) return "last";
         return "middle";
     }
-
-    private void OnDragOver() { }
 
     private async Task OnDrop()
     {

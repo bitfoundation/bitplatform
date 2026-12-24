@@ -5,8 +5,8 @@
     var descriptionId = AriaDescription.HasValue() ? $"{_Id}-dsc" : null;
 }
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     @onmouseenter="HandleOnMouseEnter"
-     @onmouseleave="HandleOnMouseLeave"
+     @onmouseenter="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter) : default)"
+     @onmouseleave="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -101,8 +101,8 @@
    TakeOverFromPointer). Until then it traps nothing, so it does not claim to be modal either: a screen reader
    would otherwise make the page around it unreachable for content it was only shown. *@
 <div @onclick="HandleOnCalloutClick"
-     @onmouseenter="HandleOnMouseEnter"
-     @onmouseleave="HandleOnMouseLeave"
+     @onmouseenter="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter) : default)"
+     @onmouseleave="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
      id="@_CalloutId"
      tabindex="-1"
      role="dialog"

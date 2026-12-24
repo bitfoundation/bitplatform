@@ -44,17 +44,17 @@ public class BitModalExitTests : BunitTestContext
 
         await com.InvokeAsync(() => com.Instance.Close());
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count));
 
         // Closed already: out of the tab order, out of the reading order, and reported dismissed.
         var root = com.Find(".bit-mdl");
         Assert.IsTrue(root.ClassList.Contains("bit-mdl-lvg"));
         Assert.IsTrue(root.HasAttribute("inert"));
         Assert.AreEqual("true", root.GetAttribute("aria-hidden"));
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count);
 
         // Still in the page, so a focus the browser has not moved out of it yet counts as lost.
-        Assert.AreEqual(root.Id, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"][0].Arguments[2]);
+        Assert.AreEqual(root.Id, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"][0].Arguments[2]);
         com.WaitForAssertion(() => Assert.AreEqual(1, dismissed));
 
         await com.InvokeAsync(() => animation.SetVoidResult());
@@ -120,18 +120,18 @@ public class BitModalExitTests : BunitTestContext
             parameters.Add(p => p.Draggable, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count));
 
         await com.InvokeAsync(() => com.Instance.Close());
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count));
 
         // Taking the drag handlers away puts the Modal back where it was laid out, which is not where it is to fade.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"].Count);
 
         await com.InvokeAsync(() => animation.SetVoidResult());
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"].Count));
         com.WaitForAssertion(() => Assert.AreEqual(0, com.FindAll(".bit-mdl").Count));
     }
 
@@ -143,7 +143,7 @@ public class BitModalExitTests : BunitTestContext
         com.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
         Assert.AreEqual(0, com.FindAll(".bit-mdl").Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations[WaitForAnimations].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count);
     }
 
     [TestMethod]
@@ -164,7 +164,7 @@ public class BitModalExitTests : BunitTestContext
 
         await modalRef.Close();
 
-        container.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count));
+        container.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count));
 
         // The service is done with it: closed, no longer one of the open modals - only still on its way out.
         Assert.IsTrue(modalRef.IsClosed);
@@ -207,7 +207,7 @@ public class BitModalExitTests : BunitTestContext
         await container.InvokeAsync(() => animation.SetVoidResult());
 
         container.WaitForAssertion(() => Assert.AreEqual(0, container.FindAll(".bit-mdl").Count));
-        Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count);
         Assert.AreEqual(1, dismissed);
     }
 
@@ -234,7 +234,7 @@ public class BitModalExitTests : BunitTestContext
 
             await modalRef.Close();
 
-            container.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count));
+            container.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count));
 
             await Task.Delay(TimeSpan.FromSeconds(2));
 
@@ -272,7 +272,7 @@ public class BitModalExitTests : BunitTestContext
         // closing it is still not reported as a dismissal.
         container.WaitForAssertion(() => Assert.AreEqual(0, container.FindAll(".bit-mdl").Count));
         Assert.AreEqual(0, dismissed);
-        Assert.AreEqual(0, Context.JSInterop.Invocations[WaitForAnimations].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count);
         Assert.AreEqual(0, ModalService.OpenModals.Count);
     }
 
@@ -327,7 +327,7 @@ public class BitModalExitTests : BunitTestContext
 
         await modalRef.Close();
 
-        container.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations[WaitForAnimations].Count));
+        container.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)[WaitForAnimations].Count));
 
         // A container of an app's own hears the modal out the way the built-in one does, once it renders it through
         // RenderModals: closed, no longer one of the open modals, still in the page on its way out.

@@ -3,10 +3,12 @@
 @inherits BitComponentBase
 @using System.Diagnostics.CodeAnalysis
 
+@* What the rows draw is worked out ahead of them (see UpdateRowsRenderVersion). *@
+@{ UpdateRowsRenderVersion(); }
+
 @* Collect column definitions (these render no visible markup) *@
 <CascadingValue Value="this" IsFixed="true">
-    @ChildContent
-    @Columns
+    @RenderColumns
 </CascadingValue>
 
 @* The two grid-owned Ctrl/⌘ shortcuts are conditional, so the capture-phase key guard that cancels

@@ -70,6 +70,14 @@ public static class BitAiWireSerializer
     public static BitAiEvent? Deserialize(JsonElement json, BitAiConversationSerializerOptions? options = null) =>
         json.Deserialize(TypeInfo<BitAiEvent>(options));
 
+    /// <summary>Reads one event from the UTF-8 bytes it arrived in, with no string made of them first.</summary>
+    /// <param name="utf8Json">The JSON of one event, encoded in UTF-8.</param>
+    /// <param name="options">The JSON settings.</param>
+    /// <returns>The event, or <see langword="null"/> for an event of a <c>type</c> this version does not know.</returns>
+    /// <exception cref="JsonException">The JSON is not an event of the format.</exception>
+    public static BitAiEvent? Deserialize(ReadOnlySpan<byte> utf8Json, BitAiConversationSerializerOptions? options = null) =>
+        JsonSerializer.Deserialize(utf8Json, TypeInfo<BitAiEvent>(options));
+
     /// <summary>
     /// Takes a snapshot of a request to send, reading into it the content of every attachment only reachable through its
     /// <see cref="BitAiAttachment.ContentFactory"/> - a file picked in the browser - which the snapshot cannot carry

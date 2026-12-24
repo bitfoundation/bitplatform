@@ -25,6 +25,8 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     private bool _suggestFailed;
     private int _lastTypedLength;
     private int _calloutChanges;
+    // Completed by the render an opening waits for (see OpenOrCloseCallout).
+    private TaskCompletionSource? _listRender;
     private bool _hasSuggestSource;
     private string? _announcement;
     private string? _foldedTerm;
@@ -900,6 +902,8 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        ReleaseListRender();
+
         await ApplyPendingAutoFill();
 
         // The shortcut listens on the document rather than on the input, so it is the one piece of the
@@ -1000,18 +1004,14 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. It only ever speaks for a template, which leaves no
                 // room for the messages of the EditContext on screen.
                 HasErrorAriaLabel ? _ErrorLabelId : HasErrorLine ? _ErrorId : null,
                 HasDescription ? _DescriptionId : null,
-                AriaDescription.HasValue() ? _AriaDescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                AriaDescription.HasValue() ? _AriaDescriptionId : null);
         }
     }
 
@@ -1636,7 +1636,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
 
     private void SetInputMode()
     {
-        _inputMode = InputMode?.ToString().ToLower();
+        _inputMode = InputMode.ToHtmlValue();
     }
 
     private bool CanSearch(string? term)
@@ -1659,7 +1659,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
         return Fold(item).Contains(FoldTerm(term!), StringComparison.OrdinalIgnoreCase);
     }
 
-    private string Fold(string text) => SuggestIgnoreDiacritics ? RemoveDiacritics(text) : text;
+    private string Fold(string text) => SuggestIgnoreDiacritics ? BitDiacritics.Remove(text) : text;
 
     /// <summary>
     /// The folded search term, which is the same for every item of a search, so folding it once per
@@ -1672,45 +1672,10 @@ public partial class BitSearchBox : BitTextInputBase<string?>
         if (_foldedTermKey != term)
         {
             _foldedTermKey = term;
-            _foldedTerm = RemoveDiacritics(term);
+            _foldedTerm = BitDiacritics.Remove(term);
         }
 
         return _foldedTerm!;
-    }
-
-    /// <summary>
-    /// A copy of the text with the diacritic of each character removed. It is folded one character at a
-    /// time on purpose: the result then has exactly as many characters as the original, so an index found
-    /// in it still points at the same place in the text the highlight has to cut.
-    /// </summary>
-    private static string RemoveDiacritics(string text)
-    {
-        var builder = new StringBuilder(text.Length);
-
-        foreach (var c in text)
-        {
-            // ASCII has no diacritics to fold, and a lone surrogate half (one of the two chars an emoji
-            // is made of) is not a valid string of its own, so normalizing it would throw.
-            if (char.IsAscii(c) || char.IsSurrogate(c))
-            {
-                builder.Append(c);
-                continue;
-            }
-
-            var baseChar = c;
-
-            foreach (var decomposed in c.ToString().Normalize(NormalizationForm.FormD))
-            {
-                if (CharUnicodeInfo.GetUnicodeCategory(decomposed) == UnicodeCategory.NonSpacingMark) continue;
-
-                baseChar = decomposed;
-                break;
-            }
-
-            builder.Append(baseChar);
-        }
-
-        return builder.ToString();
     }
 
     /// <summary>
@@ -1960,9 +1925,12 @@ public partial class BitSearchBox : BitTextInputBase<string?>
 
                 ClassBuilder.Reset();
 
+                // The script sizes and places the callout around the list, so it waits for the render that adds it.
+                var rendered = _listRender ??= new();
+
                 StateHasChanged();
 
-                await Task.Delay(100); // wait for UI to be rendered by Blazor before showing the callout so the calculation would be correct!
+                await rendered.Task;
 
                 // Closed (and maybe opened again) while the list was being rendered - Escape right after the first
                 // character: the close has already hidden the list, and an opening after it shows it itself, so this
@@ -1980,6 +1948,14 @@ public partial class BitSearchBox : BitTextInputBase<string?>
         {
             await CloseCallout();
         }
+    }
+
+    private void ReleaseListRender()
+    {
+        var rendered = _listRender;
+
+        _listRender = null;
+        rendered?.TrySetResult();
     }
 
     private async Task CloseCallout()
@@ -2180,7 +2156,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     /// </summary>
     private static List<BitSearchBoxHighlightSegment> Highlight(string item, string[] terms, bool foldDiacritics)
     {
-        var haystack = foldDiacritics ? RemoveDiacritics(item) : item;
+        var haystack = foldDiacritics ? BitDiacritics.Remove(item) : item;
 
         var segments = new List<BitSearchBoxHighlightSegment>();
         var index = 0;
@@ -2229,6 +2205,8 @@ public partial class BitSearchBox : BitTextInputBase<string?>
         if (IsDisposed || disposing is false) return;
 
         await base.DisposeAsync(disposing);
+
+        ReleaseListRender();
 
         _cancellationTokenSource?.Cancel();
         _cancellationTokenSource?.Dispose();

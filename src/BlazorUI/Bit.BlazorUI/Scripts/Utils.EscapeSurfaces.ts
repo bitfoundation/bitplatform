@@ -270,7 +270,7 @@
             }
         }
 
-        export const _nestedEscapeWatches = new Map<string, AbortController>();
+        export const _nestedEscapeWatches = new Map<string, { controller: AbortController, elements: Element[] }>();
 
         // Records a surface whose .NET keydown handlers act on Escape as the owner of the Escapes pressed inside its
         // elements (see _escapeSurfaceOwners), and tells those handlers, through its OnEscapeVerdict callback, which ones
@@ -287,6 +287,8 @@
 
             const controller = new AbortController();
 
+            elements.forEach(Utils.renewEscapeClaim);
+
             Utils.sendEscapeVerdicts(elements, dotnetObj, controller.signal, 'watchNestedEscape', (e, element) => {
                 const nested = Utils.claimSurfaceEscape(e, element);
                 const claimer = Utils.escapeClaimer(e);
@@ -296,15 +298,17 @@
                     || Utils.isEscapeOfOpenCallout(e.target, id);
             });
 
-            Utils._nestedEscapeWatches.set(id, controller);
+            Utils._nestedEscapeWatches.set(id, { controller, elements });
         }
 
+        // Ends the watch as the surface closes, and with it the claim its elements may still carry (releaseEscapeClaim).
         export function unwatchNestedEscape(id: string) {
-            const controller = Utils._nestedEscapeWatches.get(id);
-            if (!controller) return;
+            const watch = Utils._nestedEscapeWatches.get(id);
+            if (!watch) return;
 
             Utils._nestedEscapeWatches.delete(id);
-            controller.abort();
+            watch.controller.abort();
+            watch.elements.forEach(Utils.releaseEscapeClaim);
         }
 
         // Tells a surface that dismisses itself on Escape through a Blazor keydown handler, through its

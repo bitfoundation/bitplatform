@@ -33,6 +33,7 @@ public class BitDataGridPropertyAccessorTests
         public Guid Key { get; set; }
         public DateOnly Day { get; set; }
         public int ReadOnly => 42;
+        public string Broken => throw new InvalidOperationException("broken");
     }
 
     [TestMethod]
@@ -48,6 +49,51 @@ public class BitDataGridPropertyAccessorTests
         var accessor = BitDataGridPropertyAccessor<Model>.For("Address.City");
         Assert.AreEqual("Tehran", accessor.GetValue(new Model { Address = new Address { City = "Tehran" } }));
         Assert.IsNull(accessor.GetValue(new Model()));
+    }
+
+    // How a grid reads where no code is generated at run time (Native AOT), in place of the compiled getter.
+    [TestMethod]
+    [DataRow("Count")]
+    [DataRow("MaybeCount")]
+    [DataRow("Name")]
+    [DataRow("Fruit")]
+    [DataRow("Day")]
+    [DataRow("ReadOnly")]
+    [DataRow("Address.City")]
+    [DataRow("Price.Amount")]
+    [DataRow("MaybePrice.Amount")]
+    public void ReadingThroughThePropertiesGivesWhatTheCompiledGetterDoes(string path)
+    {
+        var type = typeof(Model);
+        var properties = path.Split('.').Select(name =>
+        {
+            var property = type.GetProperty(name)!;
+            type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            return property;
+        }).ToArray();
+
+        var read = BitDataGridPropertyAccessor<Model>.ReadThrough(properties);
+        var compiled = BitDataGridPropertyAccessor<Model>.For(path);
+        var full = new Model
+        {
+            Count = 3, MaybeCount = 4, Name = "x", Address = new Address { City = "Oslo" }, Fruit = Fruit.Banana, Day = new DateOnly(2026, 1, 2),
+            Price = new Money { Amount = 5 }, MaybePrice = new Money { Amount = 6 }
+        };
+
+        foreach (var item in new[] { full, new Model(), new Model { Address = new Address() } })
+        {
+            Assert.AreEqual(compiled.GetValue(item), read(item));
+        }
+
+        Assert.IsNotNull(read(full));
+    }
+
+    [TestMethod]
+    public void WhatAPropertyThrowsIsThrownAsItIs()
+    {
+        var read = BitDataGridPropertyAccessor<Model>.ReadThrough([typeof(Model).GetProperty(nameof(Model.Broken))!]);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => read(new Model()));
     }
 
     [TestMethod]

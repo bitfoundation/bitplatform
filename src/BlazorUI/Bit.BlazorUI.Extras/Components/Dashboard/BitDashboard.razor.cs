@@ -28,6 +28,11 @@ public partial class BitDashboard : BitComponentBase
     private long _buttonsRenderKey;
     private (BitDashboardStrings?, BitDashboardClassStyles?, BitDashboardClassStyles?) _buttonsDrawnWith;
 
+    // What draws the parts of the widgets, each made once: the gate of a part asks it for the widget's only as it renders.
+    private RenderFragment<BitDashboardWidget>? _headerContent;
+    private RenderFragment<BitDashboardWidget>? _widgetContent;
+    private RenderFragment<BitDashboardWidget>? _buttonsContent;
+
     // The buttons the focus goes to once the one pressed is gone with its widget (a hide, a remove, a show).
     private BitButton? _catalogButton;
     private ElementReference _catalogElement;
@@ -595,14 +600,14 @@ public partial class BitDashboard : BitComponentBase
     // A part of a widget behind its render gate (see _BitDashboardWidgetGate). Opened from here rather than written as a
     // tag in the markup: the gate is a bare IComponent, which the Razor compiler did not always take for a component in
     // the markup of its own assembly, writing it out as an HTML element instead, with nothing gated.
-    private static RenderFragment Gated(BitDashboardWidget widget, long renderKey, RenderFragment content, bool editing = false, string? title = null) => builder =>
+    private static RenderFragment Gated(BitDashboardWidget widget, long renderKey, RenderFragment<BitDashboardWidget> content, bool editing = false, string? title = null) => builder =>
     {
         builder.OpenComponent<_BitDashboardWidgetGate>(0);
         builder.AddComponentParameter(1, nameof(_BitDashboardWidgetGate.Widget), widget);
         builder.AddComponentParameter(2, nameof(_BitDashboardWidgetGate.RenderKey), renderKey);
         builder.AddComponentParameter(3, nameof(_BitDashboardWidgetGate.Editing), editing);
         builder.AddComponentParameter(4, nameof(_BitDashboardWidgetGate.Title), title);
-        builder.AddComponentParameter(5, nameof(_BitDashboardWidgetGate.ChildContent), content);
+        builder.AddComponentParameter(5, nameof(_BitDashboardWidgetGate.Content), content);
         builder.CloseComponent();
     };
 

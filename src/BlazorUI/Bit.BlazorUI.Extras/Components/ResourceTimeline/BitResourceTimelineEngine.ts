@@ -721,6 +721,7 @@
         showTooltips: boolean;
         tooltipDelayMs: number;
         tooltipTemplate: boolean;
+        viewReports: boolean;
         windowBufferFactor: number;
         windowRefetchThreshold: number;
         windowDebounceMs: number;
@@ -1146,6 +1147,9 @@
                 // When true, hover reports to .NET for a Blazor TooltipTemplate
                 // overlay instead of the built-in text tooltip.
                 tooltipTemplate: false,
+                // When true, each change of the visible range or the scale is
+                // reported to .NET, which nobody listens to otherwise.
+                viewReports: false,
                 // On-demand (windowed) data loading. In windowed mode the host
                 // serves only the allocations for the requested time window; the
                 // engine fetches a window buffered by windowBufferFactor viewports
@@ -6928,6 +6932,13 @@
             return w.scrollLeft !== left || w.scrollTop !== top;
         }
 
+        // Turns the reports of the visible range on or off, with the handler of
+        // OnViewChanged. Turned on, the range in view is reported as it is.
+        public setViewReports(enabled: boolean): void {
+            this.config.viewReports = enabled;
+            if (enabled) this._notifyViewIfChanged();
+        }
+
         public enableTooltipTemplate(): void {
             this.config.tooltipTemplate = true;
             this._configGen++;
@@ -9017,7 +9028,7 @@
         }
 
         private _notifyViewIfChanged(): void {
-            if (!this.dotNetRef || !this._hasTimeRange() || !(this._pixelsPerMs > 0)) return;
+            if (!this.config.viewReports || !this.dotNetRef || !this._hasTimeRange() || !(this._pixelsPerMs > 0)) return;
             const start = Math.round(this.getXToTime(this.config.resourceAxisWidth));
             const end = Math.round(this.getXToTime(this.config.resourceAxisWidth + this._visibleWidth));
             const pph = this._pixelsPerHour;

@@ -156,7 +156,7 @@
                              role="@_slotRole"
                              data-bit-bfc-roving="nopage" tabindex="@SlotTabIndex(row.Key, hour, minute)"
                              aria-label="@SlotAriaLabel(row.Key, row.Label, hour, minute)"
-                             @ondragenter="() => OnDragEnter(row.Key, hour, minute)"
+                             @ondragenter="WhileDragging(() => OnDragEnter(row.Key, hour, minute))"
                              @ondragover:preventDefault="true"
                              @ondrop="() => OnDrop(row.Key, hour, minute)"
                              @onclick="() => OnSlotClickAsync(row.Key, hour, minute)"

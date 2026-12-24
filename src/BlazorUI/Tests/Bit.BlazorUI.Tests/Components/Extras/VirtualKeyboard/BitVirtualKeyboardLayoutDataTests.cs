@@ -6,7 +6,9 @@ using static Bit.BlazorUI.Tests.Components.Extras.VirtualKeyboard.BitVirtualKeyb
 namespace Bit.BlazorUI.Tests.Components.Extras.VirtualKeyboard;
 
 /// <summary>
-/// The built-in pads and language layouts against their design (PLAN.md 8.1-8.5) and their key data (layout-data.md).
+/// The built-in pads and language layouts: every row fills its grid, each purpose has its pad, and the layouts hold the
+/// characters of the keyboards they are made from - the tables of the Windows ones, and the ISIRI 9147 standard for
+/// Persian.
 /// </summary>
 [TestClass]
 public class BitVirtualKeyboardLayoutDataTests

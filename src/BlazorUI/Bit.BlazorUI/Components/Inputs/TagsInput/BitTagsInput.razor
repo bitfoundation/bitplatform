@@ -162,10 +162,10 @@
                          @onkeydown="e => HandleOnTagKeyDown(e, index)"
                          @onfocusin="() => HandleOnTagFocusIn(index)"
                          @ondragstart="() => HandleOnTagDragStart(index)"
-                         @ondragenter="() => HandleOnTagDragEnter(index)"
+                         @ondragenter="@(_draggingTagIndex >= 0 ? EventCallback.Factory.Create<DragEventArgs>(this, () => HandleOnTagDragEnter(index)) : default)"
                          @ondragover:preventDefault="true"
                          @ondragend="HandleOnTagDragEnd"
-                         @ondrop="() => HandleOnTagDrop(index)"
+                         @ondrop="@(AllowReorder ? EventCallback.Factory.Create<DragEventArgs>(this, () => HandleOnTagDrop(index)) : default)"
                          @ondrop:preventDefault="true"
                          role="listitem"
                          draggable="@(CanDragTag(index) ? "true" : null)"
@@ -244,7 +244,7 @@
                                    aria-label="@GetEditAriaLabel(tag)"
                                    style="@Styles?.EditInput"
                                    class="bit-tgi-eip @Classes?.EditInput"
-                                   spellcheck="@((SpellCheck ?? false).ToString().ToLower())"
+                                   spellcheck="@(SpellCheck is true ? "true" : "false")"
                                    maxlength="@(MaxLength > 0 ? MaxLength : (int?)null)" />
                         }
                         else if (TagTemplate is not null)
@@ -338,8 +338,8 @@
                data-separators="@_separatorsJson"
                data-no-trim="@(NoTrim ? "true" : null)"
                data-no-add-on-tab="@(NoAddOnTab ? "true" : null)"
-               data-cancel-confirm-keys-on-empty="@CancelConfirmKeysOnEmpty.ToString().ToLower()"
-               spellcheck="@((SpellCheck ?? false).ToString().ToLower())"
+               data-cancel-confirm-keys-on-empty="@(CancelConfirmKeysOnEmpty ? "true" : "false")"
+               spellcheck="@(SpellCheck is true ? "true" : "false")"
                aria-label="@GetAriaLabel(hasLabel)"
                aria-invalid="@GetAriaInvalid()"
                aria-required="@(Required ? "true" : null)"

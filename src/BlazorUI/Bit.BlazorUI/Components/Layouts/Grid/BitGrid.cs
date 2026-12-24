@@ -682,7 +682,7 @@ public partial class BitGrid : BitComponentBase
             {
                 rootBuilder.AddAttribute(1, "role", "list");
             }
-            rootBuilder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
+            rootBuilder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
             rootBuilder.AddAttribute(3, "id", _RootId);
             // A null value still drops the attribute of the same name that came out of HtmlAttributes, so an
             // unset parameter is only written when it carries a value and a splatted one is left alone otherwise.

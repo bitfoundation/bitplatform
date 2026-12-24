@@ -6,9 +6,8 @@
     // is nothing to draw, so it renders nothing rather than throw.
     if (Timeline is null || Item is null) return;
 
-    var icon = Timeline.GetIcon(Item);
     var hideDot = Timeline.GetHideDot(Item);
-    var iconName = Timeline.GetIconName(Item);
+    var iconCss = BitIconInfo.GetCss(Timeline.GetIcon(Item), Timeline.GetIconName(Item));
     var primaryText = Timeline.GetPrimaryText(Item);
     var secondaryText = Timeline.GetSecondaryText(Item);
     var primaryContent = Timeline.GetPrimaryContent(Item);
@@ -17,8 +16,6 @@
     var isInteractive = Timeline.IsItemInteractive(Item);
     var template = Timeline.GetTemplate(Item) ?? Timeline.ItemTemplate;
     var dotTemplate = Timeline.GetDotTemplate(Item) ?? Timeline.DotTemplate;
-
-    icon = BitIconInfo.From(icon, iconName);
 
     // Whatever holds the parts of the item (the item itself, or the button of a clickable one) is marked, so the
     // stylesheet can lay them out without asking the DOM what was rendered. A whole-item template brings its own layout.
@@ -57,9 +54,9 @@
                 {
                     @* The default dot and its icon are decoration: what the item says is in its contents. *@
                     <div aria-hidden="true" style="@Timeline.Styles?.Dot" class="bit-tln-dot @Timeline.Classes?.Dot">
-                        @if (icon is not null)
+                        @if (iconCss is not null)
                         {
-                            <i style="@Timeline.Styles?.Icon" class="bit-tln-ico @icon.GetCssClasses() @Timeline.Classes?.Icon" />
+                            <i style="@Timeline.Styles?.Icon" class="bit-tln-ico @iconCss @Timeline.Classes?.Icon" />
                         }
                     </div>
                 }
@@ -92,7 +89,7 @@
     {
         @* Its keyboard activation is registered in the browser (see OnAfterRenderAsync). *@
         <div @ref="_buttonElement"
-             @onclick="() => Timeline.HandleOnItemClick(Item)"
+             @onclick="HandleOnClick"
              role="button"
              tabindex="@(isDisabled ? null : "0")"
              aria-disabled="@(isDisabled ? "true" : null)"

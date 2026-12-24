@@ -89,7 +89,13 @@ public partial class BitRichTextEditor
 
     private async Task OnImageKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await ApplyImageAsync();
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await ApplyImageAsync();
     }
 
     /// <summary>

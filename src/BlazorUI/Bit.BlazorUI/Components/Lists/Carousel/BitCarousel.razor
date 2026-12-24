@@ -96,7 +96,7 @@
     };
 }
 
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      role="region"
      aria-roledescription="carousel"
@@ -107,8 +107,8 @@
      tabindex="@((NoKeyboard || Disabled) ? null : (TabIndex ?? "0"))"
      @onfocusin="HandleFocusIn"
      @onfocusout="HandleFocusOut"
-     @onmouseenter="HandleMouseEnter"
-     @onmouseleave="HandleMouseLeave">
+     @onmouseenter="MouseEnterCallback"
+     @onmouseleave="MouseLeaveCallback">
 
     @* The controls are rendered before the slides so the play/pause button is the first thing the keyboard
        reaches, which is what the carousel pattern of the ARIA authoring practices asks of a carousel that
@@ -174,11 +174,11 @@
        leaves to the page. *@
     <div @ref="_carouselContainer"
          id="@_ContainerId"
-         @onwheel="HandleWheel"
+         @onwheel="WheelCallback"
          @onpointerup="HandlePointerUp"
          @onpointerleave="HandlePointerUp"
-         @onpointercancel="HandlePointerUp"
-         @onpointermove="HandlePointerMove"
+         @onpointercancel="HandlePointerCancel"
+         @onpointermove="PointerMoveCallback"
          @onpointerdown="HandlePointerDown"
          aria-atomic="false"
          aria-live="@(IsPlaying ? "off" : "polite")"
@@ -201,7 +201,7 @@
         }
 
         <CascadingValue Value="this" IsFixed="true">
-            @ChildContent
+            @BitPassContent.Create(ChildContent, _parametersVersion)
         </CascadingValue>
     </div>
 </div>

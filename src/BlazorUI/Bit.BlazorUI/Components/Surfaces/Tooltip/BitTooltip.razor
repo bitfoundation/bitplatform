@@ -3,7 +3,9 @@
 
 @* The keydown handler is on the root rather than on the tooltip, because the tooltip never takes the
    focus: the keyboard is on the anchor inside the root while the tooltip is shown, so that is where an
-   Escape that dismisses it arrives (WCAG 1.4.13 "dismissible").
+   Escape that dismisses it arrives (WCAG 1.4.13 "dismissible"). The keys are only heard while one of them
+   can do something - a tooltip a press opens, or one that is shown - and a tooltip the page drives itself
+   (see IsControlledExternally) hears none of the events.
 
    The relationship is declared on the root for as long as there is a tooltip to declare it with, rather
    than only while it is on the screen: a name computation follows an aria-describedby or an
@@ -13,15 +15,15 @@
      aria-label="@AriaLabel"
      aria-describedby="@(AriaAttribute == "aria-describedby" ? _tooltipId : null)"
      aria-labelledby="@(AriaAttribute == "aria-labelledby" ? _tooltipId : null)"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
-     @onkeydown="@HandleKeyDown"
-     @onfocusin="@HandleFocusIn"
-     @onfocusout="@HandleFocusOut"
-     @onpointerup="@HandlePointerUp"
-     @onpointerdown="@HandlePointerDown"
-     @onpointerenter="@HandlePointerEnter"
-     @onpointerleave="@HandlePointerLeave"
+     @onkeydown="@(IsControlledExternally is false && (ShowOnClick || Shown) ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleKeyDown) : default)"
+     @onfocusin="@(IsControlledExternally is false ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusIn) : default)"
+     @onfocusout="@(IsControlledExternally is false ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusOut) : default)"
+     @onpointerup="@(IsControlledExternally is false ? EventCallback.Factory.Create<PointerEventArgs>(this, HandlePointerUp) : default)"
+     @onpointerdown="@(IsControlledExternally is false ? EventCallback.Factory.Create<PointerEventArgs>(this, HandlePointerDown) : default)"
+     @onpointerenter="@(IsControlledExternally is false ? EventCallback.Factory.Create<PointerEventArgs>(this, HandlePointerEnter) : default)"
+     @onpointerleave="@(IsControlledExternally is false ? EventCallback.Factory.Create<PointerEventArgs>(this, HandlePointerLeave) : default)"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      tabindex="@TabIndex"

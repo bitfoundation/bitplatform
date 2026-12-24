@@ -4074,7 +4074,7 @@ public class BitTagsInputTests : BunitTestContext
         });
 
         await com.FindAll(".bit-tgi-tag")[0].DragStartAsync(new DragEventArgs());
-        await com.FindAll(".bit-tgi-tag")[1].DropAsync(new DragEventArgs());
+        com.FindAll(".bit-tgi-tag")[1].AssertDoesNotHear("ondragenter", "ondrop");
 
         CollectionAssert.AreEqual(new[] { "a", "b" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
     }

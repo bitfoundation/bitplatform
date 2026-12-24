@@ -593,12 +593,25 @@ test('setPixelsPerHour notifies OnViewChanged once when the scale changes', () =
         invokeMethodAsync: (name, ...args) => { calls.push({ name, args }); return Promise.resolve(); }
     };
 
+    // Nothing is sent while nobody hears of it.
+    engine.setPixelsPerHour(35);
+    assert.equal(calls.filter(c => c.name === 'OnViewChanged').length, 0);
+
+    // Turned on, the range in view is reported as it is.
+    engine.setViewReports(true);
+    assert.equal(calls.filter(c => c.name === 'OnViewChanged').length, 1);
+    calls.length = 0;
+
     engine.setPixelsPerHour(40);
 
     const views = calls.filter(c => c.name === 'OnViewChanged');
     assert.equal(views.length, 1);
     assert.equal(views[0].args.length, 3);
     assert.equal(views[0].args[2], engine._pixelsPerHour);
+
+    engine.setViewReports(false);
+    engine.setPixelsPerHour(45);
+    assert.equal(calls.filter(c => c.name === 'OnViewChanged').length, 1);
 });
 
 test('scrollToAllocation puts the bar start in the viewport', () => {

@@ -714,15 +714,16 @@ namespace BitBlazorUI {
         public static applyTheme(theme: Record<string, string>, element?: HTMLElement) {
             const el = element || document.body;
             const keys = Object.keys(theme);
+            const applied = new Set(keys);
             const prev = Theme._appliedVarKeys.get(el) || [];
-            prev.filter(key => !keys.includes(key)).forEach(key => el.style.removeProperty(key));
+            prev.filter(key => !applied.has(key)).forEach(key => el.style.removeProperty(key));
             keys.forEach(key => el.style.setProperty(key, theme[key]));
             Theme._appliedVarKeys.set(el, keys);
 
             // The family alias groups these variables re-value: every theme stylesheet re-declares its own
             // aliases of each named group on the element carrying them (Styles/theme-overlay.scss).
             Theme.writeAppliedOverlay(el, FAMILY_ALIAS_OVERLAY_GROUPS
-                .filter(([, inputs]) => inputs.some(input => keys.includes(input)))
+                .filter(([, inputs]) => inputs.some(input => applied.has(input)))
                 .map(([group]) => group));
         }
 

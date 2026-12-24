@@ -951,8 +951,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // items are repeated on it.
     private string GetCalloutClasses()
     {
-        return string.Join(' ', new[] { "bit-brc-cal", Responsive ? "bit-brc-res" : null, GetColorClass(), GetSizeClass(), Classes?.Callout }
-                                    .Where(c => c.HasValue()));
+        return BitStringJoin.Join(' ', "bit-brc-cal", Responsive ? "bit-brc-res" : null, GetColorClass(), GetSizeClass(), Classes?.Callout)!;
     }
 
     // The public --bit-Breadcrumb-* variables need nothing here: whether they are set on an ancestor, through
@@ -961,8 +960,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // together. The callout only writes the max item width of its rows, then Styles.Callout.
     private string GetCalloutStyles()
     {
-        return string.Join(';', new[] { GetMaxItemWidthStyle(), Styles?.Callout }
-                                    .Where(s => s.HasValue()).Select(s => s!.Trim(';')));
+        return BitStringJoin.Join(';', GetMaxItemWidthStyle()?.Trim(';'), Styles?.Callout?.Trim(';')) ?? string.Empty;
     }
 
     private string? GetKey(TItem item)
@@ -984,7 +982,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
     private string GetClasses(TItem item, bool isOverflowItem)
@@ -1118,7 +1116,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Rel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitLinkRels?>(NameSelectors.Rel.Name);
+        return NameSelectors.Rel.GetValue(item);
     }
 
     private string? GetRawItemHref(TItem item)
@@ -1140,7 +1138,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Href.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Href.Name);
+        return NameSelectors.Href.GetValue(item);
     }
 
     private string? GetItemClass(TItem item)
@@ -1162,7 +1160,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     private string? GetItemStyle(TItem item)
@@ -1184,7 +1182,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     private string? GetItemText(TItem item)
@@ -1206,7 +1204,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     // An item whose text a max width, or the room of a trail that collapsed all it could, may be cutting off
@@ -1242,7 +1240,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     private string? GetItemTarget(TItem item)
@@ -1264,7 +1262,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Target.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Target.Name);
+        return NameSelectors.Target.GetValue(item);
     }
 
     private string? GetItemAriaLabel(TItem item)
@@ -1286,7 +1284,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     private BitIconInfo? GetIcon(TItem item)
@@ -1310,7 +1308,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         }
         else
         {
-            icon = item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+            icon = NameSelectors.Icon.GetValue(item);
         }
 
         string? iconName = null;
@@ -1320,7 +1318,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         }
         else
         {
-            iconName = item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+            iconName = NameSelectors.IconName.GetValue(item);
         }
 
         return BitIconInfo.From(icon, iconName);
@@ -1345,7 +1343,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IconPlacement.Selector!(item) ?? IconPlacement;
         }
 
-        return item.GetValueFromProperty<BitPlacement?>(NameSelectors.IconPlacement.Name) ?? IconPlacement;
+        return NameSelectors.IconPlacement.GetValue(item) ?? IconPlacement;
     }
 
     private bool GetIsSelected(TItem item)
@@ -1367,7 +1365,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsSelected.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsSelected.Name, false);
+        return NameSelectors.IsSelected.GetValue(item, false);
     }
 
     private bool GetIsDisabled(TItem item)
@@ -1391,7 +1389,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     private RenderFragment<TItem>? GetOverflowTemplate(TItem? item)
@@ -1415,7 +1413,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.OverflowTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.OverflowTemplate.Name);
+        return NameSelectors.OverflowTemplate.GetValue(item);
     }
 
     private RenderFragment<TItem>? GetTemplate(TItem? item)
@@ -1439,7 +1437,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     private async Task OpenCallout()

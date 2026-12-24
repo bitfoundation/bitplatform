@@ -7,7 +7,7 @@ namespace Bit.BlazorUI;
 /// </summary>
 /// <remarks>
 /// What belongs here is what every data table of an app or a section of it agrees on - the classes and styles of its
-/// parts - rather than the rows a single table shows.
+/// parts, how many rows it draws before it is cut - rather than the rows a single table shows.
 /// </remarks>
 public partial class BitAiDataTableParams : BitComponentBaseParams, IBitComponentParams
 {
@@ -40,6 +40,11 @@ public partial class BitAiDataTableParams : BitComponentBaseParams, IBitComponen
     public BitAiDataTableClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// The most rows a data table draws until the user asks for all of them.
+    /// </summary>
+    public int? MaxRows { get; set; }
+
+    /// <summary>
     /// Custom CSS styles for different parts of the data table.
     /// </summary>
     public BitAiDataTableClassStyles? Styles { get; set; }
@@ -66,6 +71,11 @@ public partial class BitAiDataTableParams : BitComponentBaseParams, IBitComponen
         if (Classes is not null)
         {
             bitAiDataTable.TakeFromCascade(nameof(Classes), Classes, static c => c.Classes, static (c, v) => c.Classes = v);
+        }
+
+        if (MaxRows.HasValue)
+        {
+            bitAiDataTable.TakeFromCascade(nameof(MaxRows), MaxRows, static c => c.MaxRows, static (c, v) => c.MaxRows = v);
         }
 
         if (Styles is not null)

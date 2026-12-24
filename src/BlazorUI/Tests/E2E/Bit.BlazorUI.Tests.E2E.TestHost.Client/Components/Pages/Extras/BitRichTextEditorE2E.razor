@@ -162,7 +162,7 @@
                        OnFocus="() => _focusCount++" OnBlur="() => _blurCount++"
                        OnSelectionChange="HandleSelectionChange" />
     <div>Focus: <span id="focus-count">@_focusCount</span> Blur: <span id="blur-count">@_blurCount</span></div>
-    <div>Selection: <span id="selection-state">@_selectionState</span></div>
+    <div>Selection: <span id="selection-state">@_selectionState</span> Reports: <span id="selection-reports">@_selectionReports</span></div>
     <button id="after-events">After events</button>
 </E2ESection>
 
@@ -290,10 +290,11 @@
     private string? _commentValue = "<p>comment</p>";
     private string? _commentError;
     private bool _invalid;
-    private string? _eventsValue = "<p>events <strong>bold</strong> text</p>";
+    private string? _eventsValue = "<p>events <strong>bold</strong> text <span style=\"background-color: rgb(255, 255, 0);\">marked</span></p>";
     private int _focusCount;
     private int _blurCount;
     private string? _selectionState;
+    private int _selectionReports;
     private BitRichTextEditor? _apiRef;
     private string? _apiValue = "<p>hello world</p>";
     private string? _apiResult;
@@ -417,7 +418,8 @@
 
     private void HandleSelectionChange(BitRichTextEditorSelectionState state)
     {
-        _selectionState = $"bold:{state.Bold}|italic:{state.Italic}|block:{state.Block}|sel:{state.HasSelection}";
+        _selectionState = $"bold:{state.Bold}|italic:{state.Italic}|block:{state.Block}|sel:{state.HasSelection}|back:{state.BackColor}";
+        _selectionReports++;
     }
 
     private async Task GetHtmlAsync() => _apiResult = "html:" + await _apiRef!.GetHtmlAsync();

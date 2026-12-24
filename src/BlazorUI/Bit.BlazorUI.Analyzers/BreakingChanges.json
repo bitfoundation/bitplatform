@@ -231,7 +231,7 @@
     { "kind": "type", "name": "BitFcDayView", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcDayView), not meant for use on its own." },
     { "kind": "type", "name": "BitFcDayViewMultiDayEventsRow", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcDayViewMultiDayEventsRow), not meant for use on its own." },
     { "kind": "type", "name": "BitFcDraggableEvent", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcDraggableEvent), not meant for use on its own." },
-    { "kind": "type", "name": "BitFcDroppableArea", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcDroppableArea), not meant for use on its own." },
+    { "kind": "type", "name": "BitFcDroppableArea", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it was a part of BitFullCalendar, not meant for use on its own." },
     { "kind": "type", "name": "BitFcEventBlock", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcEventBlock), not meant for use on its own." },
     { "kind": "type", "name": "BitFcEventBullet", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcEventBullet), not meant for use on its own." },
     { "kind": "type", "name": "BitFcEventDetailsDialog", "component": true, "use": "", "since": "11.0.0", "hint": "Remove it: it is a part BitFullCalendar renders for itself (_BitFcEventDetailsDialog), not meant for use on its own." },
@@ -303,6 +303,6 @@
     { "kind": "type", "name": "BitDataGridPaginationState", "use": "BitDataGridLegacyPaginationState", "since": "10.6.0", "hint": "Use BitDataGridLegacyPaginationState of the Bit.BlazorUI.Legacy package, or BitDataGrid's own paging." },
     { "kind": "type", "name": "BitDataGridRowTemplateArgs", "use": "BitDataGridLegacyRowTemplateArgs", "since": "10.6.0", "hint": "Use BitDataGridLegacyRowTemplateArgs of the Bit.BlazorUI.Legacy package." },
     { "kind": "type", "name": "BitDataGridSort", "use": "BitDataGridLegacySort", "since": "10.6.0", "hint": "Use BitDataGridLegacySort of the Bit.BlazorUI.Legacy package." },
-    { "kind": "type", "name": "BitLoading", "component": true, "use": "_BitLoading", "since": "11.3.0", "hint": "A loader of your own (a BitLoadingBase subclass) renders its drawing into <_BitLoading This=\"this\">, as the built-in loaders do. Written on its own it draws nothing: remove it, or use one of the loaders, such as BitRingLoading, BitCircleLoading or BitSpinnerLoading." }
+    { "kind": "type", "name": "BitLoading", "component": true, "use": "_BitLoading", "since": "12.0.0", "hint": "A loader of your own (a BitLoadingBase subclass) renders its drawing into <_BitLoading This=\"this\">, as the built-in loaders do. Written on its own it draws nothing: remove it, or use one of the loaders, such as BitRingLoading, BitCircleLoading or BitSpinnerLoading." }
   ]
 }

@@ -207,7 +207,7 @@
                 {
                     <img src="@ImageUrl"
                          alt="@(ImageAlt ?? string.Empty)"
-                         loading="@ImageLoading?.ToString().ToLower()"
+                         loading="@ImageLoading.ToHtmlValue()"
                          style="@Styles?.Image"
                          class="bit-crd-img @Classes?.Image" />
                 }

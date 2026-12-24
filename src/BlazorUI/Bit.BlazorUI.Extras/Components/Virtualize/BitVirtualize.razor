@@ -9,7 +9,7 @@
     var ariaLabel = ResolveAriaLabel();
     var ariaBusy = _fetching ? "true" : GetSplattedAttribute("aria-busy");
 }
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      role="@GetRootRole()"
      style="@StyleBuilder.Value"

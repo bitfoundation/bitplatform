@@ -446,7 +446,8 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
         var skeleton = Page.Locator("#grid-skeleton .bit-dtg-placeholder-row .bit-dtg-skeleton");
         await Expect(skeleton).ToBeVisibleAsync();
         await Expect(Table("grid-skeleton")).ToHaveAttributeAsync("aria-busy", "true");
-        await Expect(skeleton).ToHaveCSSAsync("animation-name", "bit-dtg-shimmer");
+        // The shimmer is a band of its own crossing the bar.
+        Assert.AreEqual("bit-dtg-shimmer", await skeleton.First.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
         Assert.IsTrue(await SortHintTransitionAsync("grid-server", "Name") >= 0.05, "The sort hint does not fade in.");
 
         await Page.Locator("#btn-release-skeleton").ClickAsync();
@@ -463,12 +464,16 @@ public class BitDataGridDataE2ETests : BitDataGridE2ETestBase
 
         var skeleton = Page.Locator("#grid-skeleton .bit-dtg-placeholder-row .bit-dtg-skeleton");
         await Expect(skeleton).ToBeVisibleAsync();
-        await Expect(skeleton).ToHaveCSSAsync("animation-name", "none");
+        // The band is gone, leaving the plain bar.
+        Assert.AreEqual("none", await skeleton.First.EvaluateAsync<string>("el => getComputedStyle(el, '::after').display"));
         var duration = await SortHintTransitionAsync("grid-server", "Name");
         Assert.IsTrue(duration < 0.01, $"The sort hint still fades in over {duration}s under reduced motion.");
 
         // ForceAnimation (the bit-fam class it puts on the root) brings the shimmer back.
         await Expect(Grid("grid-skeleton-fam")).ToHaveClassAsync(HasClass("bit-fam"));
-        await Expect(Page.Locator("#grid-skeleton-fam .bit-dtg-skeleton")).ToHaveCSSAsync("animation-name", "bit-dtg-shimmer");
+        var forced = Page.Locator("#grid-skeleton-fam .bit-dtg-skeleton").First;
+        await Expect(forced).ToBeVisibleAsync();
+        Assert.AreEqual("bit-dtg-shimmer", await forced.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
+        Assert.AreNotEqual("none", await forced.EvaluateAsync<string>("el => getComputedStyle(el, '::after').display"));
     }
 }

@@ -696,7 +696,7 @@ public partial class BitGridItem : BitComponentBase
         // The only child a list element may have is a list item, so an item of a grid rendered as one is an li
         // unless it names an element of its own.
         builder.OpenElement(0, Element ?? (Parent?.IsListElement is true ? "li" : "div"));
-        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(2, "id", _RootId);
         // A null value still drops the attribute of the same name that came out of HtmlAttributes, so an unset
         // parameter is only written when it carries a value and a splatted one is left alone otherwise.

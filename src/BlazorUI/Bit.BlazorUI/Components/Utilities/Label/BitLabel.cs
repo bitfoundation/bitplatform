@@ -271,7 +271,7 @@ public partial class BitLabel : BitComponentBase
         var isLabelElement = string.Equals(element, "label", StringComparison.OrdinalIgnoreCase);
 
         builder.OpenElement(0, element!);
-        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);

@@ -45,6 +45,54 @@ public partial class _BitFcWeekView
     /// <summary>The columns the grid is currently rendering, captured by the markup.</summary>
     private DateTime[] _weekDays = [];
 
+    // The handlers of every slot, kept from one render to the next: a lambda written in the markup is a new delegate on
+    // every render, which the renderer takes for a new handler - seven for each of the hundreds of slots of a week,
+    // registered again and sent to the browser with every render of the view. A slot's handlers are made again only
+    // when its column shows another day.
+    private readonly Dictionary<(int DayIndex, int Hour, int Minute), SlotHandlers> _slotHandlers = [];
+    private string[] _slotTops = [];
+
+    private sealed class SlotHandlers(_BitFcWeekView view, int dayIndex, DateTime day, int hour, int minute)
+    {
+        public DateTime Day { get; } = day;
+        public Action DragEnter { get; } = () => view.OnDragEnterSlot(day, hour, minute);
+        public Func<Task> Drop { get; } = () => view.OnDrop(day, hour, minute);
+        public Action MouseDown { get; } = () => view.OnSlotMouseDown(dayIndex, hour, minute);
+        public Action MouseEnter { get; } = () => view.OnSlotMouseEnter(dayIndex, hour, minute);
+        public Func<Task> MouseUp { get; } = () => view.OnSlotMouseUpAsync(dayIndex, day, hour, minute);
+        public Func<Task> Click { get; } = () => view.OnHourClickAsync(day, hour, minute);
+        public Func<KeyboardEventArgs, Task> KeyDown { get; } = e => view.OnHourKeyDownAsync(e, dayIndex, day, hour, minute);
+    }
+
+    // The pointer entering a slot is heard only while a range is being picked. A callback with neither a receiver nor a
+    // delegate is left out of the markup; a lambda or a null delegate is not - the renderer still registers it with the
+    // view as its receiver, and the browser still sends every entry.
+    private EventCallback<MouseEventArgs> MouseEnterOf(SlotHandlers handlers)
+        => _selectionAnchor is null ? default : EventCallback.Factory.Create<MouseEventArgs>(this, handlers.MouseEnter);
+
+    // The grid's own release and exit end a range being picked, and are heard only then: with none, the pointer leaving
+    // the grid rendered the whole view to cancel nothing.
+    private EventCallback<MouseEventArgs> RangeSelectionCancel
+        => _selectionAnchor is null ? default : EventCallback.Factory.Create<MouseEventArgs>(this, CancelRangeSelection);
+
+    private SlotHandlers SlotHandlersOf(int dayIndex, DateTime day, int hour, int minute)
+    {
+        var key = (dayIndex, hour, minute);
+        if (_slotHandlers.TryGetValue(key, out var handlers) && handlers.Day == day) return handlers;
+
+        return _slotHandlers[key] = new(this, dayIndex, day, hour, minute);
+    }
+
+    // Where each slot of an hour starts, as a percentage of the hour: the same in every column and every hour.
+    private string[] SlotTops(int slots)
+    {
+        if (_slotTops.Length == slots) return _slotTops;
+
+        var tops = new string[slots];
+        for (var i = 0; i < slots; i++) tops[i] = (i * 100.0 / slots).ToString("F4", System.Globalization.CultureInfo.InvariantCulture);
+        return _slotTops = tops;
+    }
+
     private string SlotElementId(int dayIndex, int hour, int minute)
         => $"{_timeGridScrollElementId}-slot-{dayIndex}-{hour}-{minute}";
 

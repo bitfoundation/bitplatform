@@ -16,6 +16,7 @@
         <button @onclick="FilterAsync" id="btn-filter">Filter one category</button>
         <button @onclick="GroupAsync" id="btn-group">Group by category</button>
         <button @onclick="RevealLastAsync" id="btn-reveal-last">Scroll to the last row</button>
+        <button @onclick="ParentRender" id="btn-parent-render">Re-render the page (same rows)</button>
     </div>
     <div id="metrics" style="font-family: monospace;">
         <p>Render Time: <span id="render-time">@_renderTimeMs</span> ms</p>
@@ -29,7 +30,9 @@
 
 @if (_isRendered)
 {
-    @* Keyed by the Render click, so every click makes a new grid and Render Time is always an initial render. *@
+    @* Keyed by the Render click, so every click makes a new grid and Render Time is always an initial render.
+       ?interactive=true adds what a user types into, drags and clicks - the toolbar's search box, resizable columns
+       and single selection - for the tests of those gestures; the other tests measure the plain grid. *@
     <BitDataGrid @ref="_grid"
                  @key="_gridKey"
                  Id="perf-grid"
@@ -38,7 +41,11 @@
                  KeyField="r => r.Id"
                  Virtualize
                  Height="600px"
-                 RowClass="RowClass">
+                 RowClass="RowClass"
+                 ShowToolbar="Interactive"
+                 ShowSearchBox="Interactive"
+                 Resizable="Interactive"
+                 SelectionMode="@(Interactive ? BitSelectionMode.Single : BitSelectionMode.None)">
         <Columns>
             <BitDataGridColumn TItem="PerfRow" Property="r => r.Id" Title="ID" Width="90px" Align="BitTextAlign.End" />
             <BitDataGridColumn TItem="PerfRow" Property="r => r.Name" Width="200px" />
@@ -66,6 +73,10 @@
     /// <summary>The rows to make, from the route or the box: below 0 makes none, above <see cref="MaxCount"/> that many.</summary>
     [Parameter]
     public int Count { get; set; } = 1000;
+
+    /// <summary>Whether the grid has the search box, resizable columns and single selection (?interactive=true).</summary>
+    [SupplyParameterFromQuery]
+    public bool Interactive { get; set; }
 
     // Count within the rows the page can make, so a negative or huge one never reaches Enumerable.Range.
     private int RowCount => Math.Clamp(Count, 0, MaxCount);
@@ -133,6 +144,17 @@
     // The grid scrolls to the row after its next render and its virtualization renders the rows there once the browser
     // has reported the scroll, so the end of this one is read off the page (.perf-last-row), not off the status.
     private Task RevealLastAsync() => _rows.Count == 0 ? Task.CompletedTask : TimeAsync("Scrolling...", "Scrolled", grid => grid.RevealItemAsync(_rows[^1]));
+
+    // A render of the page that hands the grid the same rows again: what a parent re-rendering for a reason of its own
+    // costs the grid it hosts.
+    private void ParentRender()
+    {
+        if (_grid is null) return;
+
+        _stopwatch.Restart();
+        _status = "Re-rendering...";
+        ReportOnNextRender("Re-rendered");
+    }
 
     private async Task TimeAsync(string status, string done, Func<BitDataGrid<PerfRow>, Task> change)
     {

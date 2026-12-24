@@ -3,7 +3,8 @@
 public class BitThrottler
 {
     private bool _throttlePause;
-    private CancellationTokenSource _cts = new();
+    // The source of the runs' tokens, made when a run first hands one out and again only after a Reset cancelled it.
+    private CancellationTokenSource? _cts;
 
     /// <summary>
     /// Runs <paramref name="func"/> once <paramref name="milliseconds"/> have passed, dropping every call made in the
@@ -17,11 +18,13 @@ public class BitThrottler
 
         _throttlePause = true;
 
-        var token = _cts.Token;
+        var cts = _cts ??= new();
+        var token = cts.Token;
 
         try
         {
-            await Task.Delay(milliseconds, token);
+            // A wait a Reset cancels ends without throwing, on the context the call was made from.
+            await Task.Delay(milliseconds, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
 
             if (token.IsCancellationRequested) return;
 
@@ -32,7 +35,7 @@ public class BitThrottler
         {
             // Only the run that closed the gate opens it again: a Reset in the meantime has already opened it, and
             // a newer run may have closed it since.
-            if (token == _cts.Token)
+            if (ReferenceEquals(cts, _cts))
             {
                 _throttlePause = false;
             }
@@ -44,9 +47,13 @@ public class BitThrottler
     /// </summary>
     public void Reset()
     {
-        _cts.Cancel();
-        _cts.Dispose();
-        _cts = new();
+        if (_cts is not null)
+        {
+            _cts.Cancel();
+            _cts.Dispose();
+            _cts = null;
+        }
+
         _throttlePause = false;
     }
 }

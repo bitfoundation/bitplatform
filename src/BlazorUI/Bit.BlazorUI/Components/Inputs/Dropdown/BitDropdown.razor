@@ -5,13 +5,16 @@
 @using System.Diagnostics.CodeAnalysis
 
 @{
-    var chipsRemoveIconCss = BitIconInfo.From(ChipsRemoveIcon, ChipsRemoveIconName ?? "Cancel")?.GetCssClasses();
-    var clearButtonIconCss = BitIconInfo.From(ClearButtonIcon, ClearButtonIconName ?? "Cancel")?.GetCssClasses();
-    var caretDownIconCss = BitIconInfo.From(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90")?.GetCssClasses();
-    var responsiveCloseIconCss = BitIconInfo.From(ResponsiveCloseIcon, ResponsiveCloseIconName ?? "Cancel")?.GetCssClasses();
-    var searchBoxIconCss = BitIconInfo.From(SearchBoxIcon, SearchBoxIconName ?? "Search")?.GetCssClasses();
-    var searchBoxClearIconCss = BitIconInfo.From(SearchBoxClearIcon, SearchBoxClearIconName ?? "Cancel")?.GetCssClasses();
-    var comboBoxAddButtonIconCss = BitIconInfo.From(ComboBoxAddButtonIcon, ComboBoxAddButtonIconName ?? "Add")?.GetCssClasses();
+    // First, so the items rendered below read the version of what they draw this render takes.
+    UpdateItemsRenderVersion();
+
+    var chipsRemoveIconCss = BitIconInfo.GetCss(ChipsRemoveIcon, ChipsRemoveIconName ?? "Cancel");
+    var clearButtonIconCss = BitIconInfo.GetCss(ClearButtonIcon, ClearButtonIconName ?? "Cancel");
+    var caretDownIconCss = BitIconInfo.GetCss(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90");
+    var responsiveCloseIconCss = BitIconInfo.GetCss(ResponsiveCloseIcon, ResponsiveCloseIconName ?? "Cancel");
+    var searchBoxIconCss = BitIconInfo.GetCss(SearchBoxIcon, SearchBoxIconName ?? "Search");
+    var searchBoxClearIconCss = BitIconInfo.GetCss(SearchBoxClearIcon, SearchBoxClearIconName ?? "Cancel");
+    var comboBoxAddButtonIconCss = BitIconInfo.GetCss(ComboBoxAddButtonIcon, ComboBoxAddButtonIconName ?? "Add");
     var itemCheckIconCss = GetItemCheckIconCss();
 
     // The accessible name of an element named through aria-labelledby is computed from the whole subtree
@@ -755,9 +758,11 @@
             {
                 @emptyContent
             }
-            else
+            @* The items are left out while the callout is closed (BitPopupContent), and ToggleCallout waits for the render
+               that puts them back in. The options have to stay: they register themselves from their content. *@
+            else if (DrawsItems())
             {
-                @foreach (var item in GetDisplayItems())
+                @foreach (var item in GetItemsToDraw())
                 {
                     <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
                 }

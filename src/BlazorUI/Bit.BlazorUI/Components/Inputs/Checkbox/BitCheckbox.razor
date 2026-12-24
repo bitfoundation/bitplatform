@@ -20,16 +20,14 @@
     // on focus as well, which may well be a bare icon with no text to describe the checkbox with at all. The
     // forced state's label gives way to a message of the EditContext on screen, which is the text the reader
     // can see.
-    var describedBy = string.Join(' ', new[]
-    {
+    var describedBy = JoinTokenLists(
         GetSplattedInputAttribute("aria-describedby"),
         HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
             : HasErrorLine ? _ErrorId
             : null,
         HasDescription ? _DescriptionId : null,
         AriaDescription.HasValue() ? _AriaDescriptionId : null,
-        AriaDescribedby
-    }.Where(id => id.HasValue()));
+        AriaDescribedby);
 
     // Autofocus must not pull the focus onto a control that cannot take it: a disabled checkbox is out of
     // the tab order altogether unless AllowDisabledFocus keeps it in.
@@ -95,10 +93,10 @@
 
     @* the input precedes the label so its focus-visible state can style the box through a sibling selector *@
     <input @ref="InputElement" @attributes="InputHtmlAttributes"
-           @onblur="HandleOnBlur"
-           @onfocus="HandleOnFocus"
-           @onfocusin="HandleOnFocusIn"
-           @onfocusout="HandleOnFocusOut"
+           @onblur="@(OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnBlur) : default)"
+           @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
+           @onfocusin="@(OnFocusIn.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocusIn) : default)"
+           @onfocusout="@(OnFocusOut.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocusOut) : default)"
            @onclick="@HandleOnCheckboxClick"
            @onclick:stopPropagation="StopPropagation"
            @onclick:preventDefault="@(Disabled || ReadOnly || IsLoading)"
@@ -123,7 +121,7 @@
            aria-invalid="@ariaInvalid"
            aria-labelledby="@ariaLabelledby"
            aria-posinset="@ariaPositionInSet"
-           aria-describedby="@(describedBy.HasValue() ? describedBy : null)" />
+           aria-describedby="@describedBy" />
 
     @if (IsCard)
     {

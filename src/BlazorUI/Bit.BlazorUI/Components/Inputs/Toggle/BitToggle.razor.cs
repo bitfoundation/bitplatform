@@ -699,8 +699,7 @@ public partial class BitToggle : BitInputBase<bool>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 _stateText.HasValue() && _labelledById != _StateTextId ? _StateTextId : null,
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the switch with at all. The forced state's label gives way to a message of
@@ -710,10 +709,7 @@ public partial class BitToggle : BitInputBase<bool>
                     : null,
                 HasDescription ? _DescriptionId : null,
                 AriaDescription.HasValue() ? _AriaDescriptionId : null,
-                AriaDescribedby.HasValue() ? AriaDescribedby : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                AriaDescribedby.HasValue() ? AriaDescribedby : null);
         }
     }
 

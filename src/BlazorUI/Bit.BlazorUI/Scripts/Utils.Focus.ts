@@ -84,6 +84,17 @@
             return null;
         }
 
+        // The last element inside the container the focus can land on, measuring no more of them than it takes.
+        export function lastFocusable(container: ParentNode): HTMLElement | null {
+            const all = container.querySelectorAll<HTMLElement>(Utils.focusableSelector);
+
+            for (let i = all.length - 1; i >= 0; i--) {
+                if (Utils.isFocusable(all[i])) return all[i];
+            }
+
+            return null;
+        }
+
         // The nearest element inside the scope the focus can land on that follows (or, backwards, precedes) the
         // given node in the document, leaving out the ones the skip callback names - which is where a node's own
         // descendants are left out, as they follow it too. Only the elements on the far side of the node are
@@ -111,13 +122,14 @@
         export function wrapFocus(root: HTMLElement, e: KeyboardEvent) {
             if (!root) return;
 
-            // A hidden element is not a place the focus can land, and a callout carries parts that are only
-            // rendered for some of its states.
-            const focusables = Utils.getFocusables(root);
+            // Only the two edges of the container matter, so only they are looked for, each from its own end: telling
+            // whether an element can take the focus lays the page out, and a Tab inside a long form would do it for
+            // every field.
+            const edge = e.shiftKey ? Utils.firstFocusable(root) : Utils.lastFocusable(root);
 
             const active = document.activeElement;
 
-            if (focusables.length === 0) {
+            if (!edge) {
                 // Nothing inside the container can take the focus, which leaves the container itself
                 // holding it - the components that trap the focus make it programmatically focusable for
                 // exactly this case. Tabbing on from there would walk straight out of the trap and into
@@ -128,28 +140,18 @@
                 return;
             }
 
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
+            if (active !== root && active !== edge) return;
+
+            const target = (e.shiftKey ? Utils.lastFocusable(root) : Utils.firstFocusable(root)) ?? edge;
 
             // The container itself holding the focus - where a surface parks it as it opens, and where the
             // focus a press on its overlay took off an input is passed on to - is inside the trap but on no
             // edge of it, and the browser's own answer to a Tab from there is not bounded by the trap: its
             // sequential order puts positive tabindexes first wherever on the page they are, and a Shift+Tab
             // walks backwards out of the container altogether. Everything the trap holds is inside the
-            // container, so the next stop is its first element and the previous one its last.
-            if (active === root) {
-                Utils.focusFromKey(e.shiftKey ? last : first);
-                e.preventDefault();
-                return;
-            }
-
-            if (e.shiftKey && active === first) {
-                Utils.focusFromKey(last);
-                e.preventDefault();
-            } else if (!e.shiftKey && active === last) {
-                Utils.focusFromKey(first);
-                e.preventDefault();
-            }
+            // container, so the next stop is its first element and the previous one its last - the same as from an edge.
+            Utils.focusFromKey(target);
+            e.preventDefault();
         }
 
         // Focuses an element from the handler of the key that asks for it. Firefox does not move the focus into a frame

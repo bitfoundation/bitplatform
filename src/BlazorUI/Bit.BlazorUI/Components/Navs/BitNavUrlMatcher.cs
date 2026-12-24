@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 
 namespace Bit.BlazorUI;
 
@@ -15,6 +16,13 @@ internal static class BitNavUrlMatcher
     private static readonly char[] _UrlSeparators = ['?', '#'];
 
     private const string DOUBLE_STAR_PLACEHOLDER = "___BIT_NAV_DOUBLESTAR_PLACEHOLDER___";
+
+    // The expression of each pattern asked about, or null for a malformed one. Regex keeps the last fifteen of its static
+    // calls, so a nav of more patterns than that would build every one of them again at each navigation. The patterns
+    // are the ones the app's items carry; past MaxPatterns (patterns put together from data) the table starts over.
+    private const int MaxPatterns = 500;
+
+    private static readonly ConcurrentDictionary<(string Pattern, bool Wildcard), Regex?> _patterns = new();
 
 
 
@@ -41,17 +49,14 @@ internal static class BitNavUrlMatcher
         // trailing one) would corrupt the anchors and the quantifiers it is made of.
         if (match is BitNavMatch.Regex)
         {
-            return IsRegexMatch(currentUrl, itemUrl!) ||
-                   (currentPath != currentUrl && IsRegexMatch(currentPath, itemUrl!));
+            return IsPatternMatch(itemUrl!, wildcard: false, currentUrl, currentPath);
         }
 
         if (match is BitNavMatch.Wildcard)
         {
             // A wildcard is not a regex the caller writes options into, so it matches the way the plain
             // modes do: the case of the path does not distinguish two pages.
-            var pattern = $"^{WildcardToRegex(itemUrl!)}$";
-            return IsRegexMatch(currentUrl, pattern, RegexOptions.IgnoreCase) ||
-                   (currentPath != currentUrl && IsRegexMatch(currentPath, pattern, RegexOptions.IgnoreCase));
+            return IsPatternMatch(itemUrl!, wildcard: true, currentUrl, currentPath);
         }
 
         var url = ToRelativeUrl(baseUri, itemUrl!);
@@ -72,7 +77,14 @@ internal static class BitNavUrlMatcher
     {
         if (IsMatch(itemUrl, match, currentUrl, currentPath, baseUri)) return true;
 
-        return additionalUrls?.Any(url => IsMatch(url, match, currentUrl, currentPath, baseUri)) is true;
+        if (additionalUrls is null) return false;
+
+        foreach (var url in additionalUrls)
+        {
+            if (IsMatch(url, match, currentUrl, currentPath, baseUri)) return true;
+        }
+
+        return false;
     }
 
 
@@ -147,14 +159,38 @@ internal static class BitNavUrlMatcher
     // The Regex and Wildcard modes run a pattern that comes from the item, so the match is given a
     // timeout to keep a pathological pattern from hanging the render, and a malformed one is simply
     // treated as a non-match instead of tearing the whole nav down.
-    private static bool IsRegexMatch(string input, string pattern, RegexOptions options = RegexOptions.None)
+    private static bool IsPatternMatch(string pattern, bool wildcard, string currentUrl, string currentPath)
+    {
+        if (_patterns.TryGetValue((pattern, wildcard), out var regex) is false)
+        {
+            if (_patterns.Count >= MaxPatterns) _patterns.Clear();
+
+            _patterns[(pattern, wildcard)] = regex = CreateRegex(pattern, wildcard);
+        }
+
+        if (regex is null) return false;
+
+        return IsRegexMatch(regex, currentUrl) || (currentPath != currentUrl && IsRegexMatch(regex, currentPath));
+    }
+
+    private static Regex? CreateRegex(string pattern, bool wildcard)
     {
         try
         {
-            return Regex.IsMatch(input, pattern, options, TimeSpan.FromSeconds(1));
+            return wildcard
+                    ? new Regex($"^{WildcardToRegex(pattern)}$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))
+                    : new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));
+        }
+        catch (ArgumentException) { return null; }
+    }
+
+    private static bool IsRegexMatch(Regex regex, string input)
+    {
+        try
+        {
+            return regex.IsMatch(input);
         }
         catch (RegexMatchTimeoutException) { return false; }
-        catch (ArgumentException) { return false; }
     }
 }
 

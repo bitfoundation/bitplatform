@@ -61,7 +61,7 @@
                    carries, so on Blazor Server a render answering an earlier key never writes its older text over the
                    keys typed since. *@
                 <input @ref="InputElement" @attributes="InputHtmlAttributes"
-                       @onfocus="@HandleOnFocus"
+                       @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
                        @bind-value:get="InputText"
                        @bind-value:set="HandleOnInputText"
                        @bind-value:event="oninput"
@@ -194,234 +194,239 @@
                 </div>
             }
 
-            @*
-                The spin buttons are out of the tab order, as in the spin button pattern: the input beside each
-                pair is the spin button, and its arrow keys make the very move the pair makes. Tabbing through
-                them would only put two more stops around every part of the time.
-            *@
-            <div style="@Styles?.TimeInputContainer" class="bit-tpc-tic @Classes?.TimeInputContainer">
-                <div style="@Styles?.HourInputContainer" class="bit-tpc-tpr @Classes?.HourInputContainer">
-                    <button @onpointerup="HandleOnPointerUpOrOut"
-                            @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Hour)"
-                            @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Hour)"
-                            tabindex="-1"
-                            type="button"
-                            title="@IncreaseHourTitle"
-                            aria-label="@IncreaseHourTitle"
-                            style="@Styles?.IncreaseHourButton"
-                            class="bit-tpc-tbt @Classes?.IncreaseHourButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        <i style="@Styles?.IncreaseHourIcon" class="@increaseHourIcon?.GetCssClasses() @Classes?.IncreaseHourIcon" aria-hidden="true" />
-                    </button>
-                    @*
-                        The required attribute sits on the hidden input of a standalone picker, so the part that is
-                        actually operated has to state it for itself. A standalone picker has no field to describe
-                        either, so the helper and error text are tied to the first of its inputs - the part the
-                        person operates.
-                    *@
-                    <input @ref="_inputHourRef"
-                           @bind="@_hourView"
-                           @bind:event="oninput"
-                           @onfocus="HandleOnHourFocus"
-                           @onblur="HandleOnTimeInputBlur"
-                           @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Hour)"
-                           data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                           @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Hour)"
-                           id="@_hourInputId"
-                           min="@(TimeFormat == BitTimeFormat.TwelveHours ? "1" : "0")"
-                           max="@(TimeFormat == BitTimeFormat.TwelveHours ? "12" : "23")"
-                           type="number"
-                           inputmode="numeric"
-                           readonly="@ReadOnly"
-                           aria-label="@HourInputAriaLabel"
-                           aria-readonly="@(ReadOnly ? "true" : null)"
-                           aria-invalid="@(Standalone && IsInvalid ? "true" : null)"
-                           aria-required="@(Standalone && Required ? "true" : null)"
-                           aria-describedby="@(Standalone ? describedBy : null)"
-                           style="@Styles?.HourInput"
-                           class="bit-tpc-tin @Classes?.HourInput"
-                           autocomplete="@BitAutoCompleteValue.NewPassword"
-                           disabled="@(Disabled)"
-                           aria-disabled="@(Disabled ? "true" : null)" />
-                    <button @onpointerup="HandleOnPointerUpOrOut"
-                            @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Hour)"
-                            @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Hour)"
-                            tabindex="-1"
-                            type="button"
-                            title="@DecreaseHourTitle"
-                            aria-label="@DecreaseHourTitle"
-                            style="@Styles?.DecreaseHourButton"
-                            class="bit-tpc-tbt @Classes?.DecreaseHourButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        <i style="@Styles?.DecreaseHourIcon" class="@decreaseHourIcon?.GetCssClasses() @Classes?.DecreaseHourIcon" aria-hidden="true" />
-                    </button>
-                </div>
-                <div style="@Styles?.HourMinuteSeparator" aria-hidden="true" class="bit-tpc-tpr bit-tpc-tdv @Classes?.HourMinuteSeparator">:</div>
-                <div style="@Styles?.MinuteInputContainer" class="bit-tpc-tpr @Classes?.MinuteInputContainer">
-                    <button @onpointerup="HandleOnPointerUpOrOut"
-                            @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Minute)"
-                            @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Minute)"
-                            tabindex="-1"
-                            type="button"
-                            title="@IncreaseMinuteTitle"
-                            aria-label="@IncreaseMinuteTitle"
-                            style="@Styles?.IncreaseMinuteButton"
-                            class="bit-tpc-tbt @Classes?.IncreaseMinuteButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        <i style="@Styles?.IncreaseMinuteIcon" class="@increaseMinuteIcon?.GetCssClasses() @Classes?.IncreaseMinuteIcon" aria-hidden="true" />
-                    </button>
-                    <input @ref="_inputMinuteRef"
-                           @bind="@_minuteView"
-                           @bind:event="oninput"
-                           @onfocus="HandleOnMinuteFocus"
-                           @onblur="HandleOnTimeInputBlur"
-                           @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Minute)"
-                           data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                           @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Minute)"
-                           min="0"
-                           max="59"
-                           type="number"
-                           inputmode="numeric"
-                           readonly="@ReadOnly"
-                           aria-label="@MinuteInputAriaLabel"
-                           aria-readonly="@(ReadOnly ? "true" : null)"
-                           style="@Styles?.MinuteInput"
-                           class="bit-tpc-tin @Classes?.MinuteInput"
-                           autocomplete="@BitAutoCompleteValue.NewPassword"
-                           disabled="@(Disabled)"
-                           aria-disabled="@(Disabled ? "true" : null)" />
-                    <button @onpointerup="HandleOnPointerUpOrOut"
-                            @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Minute)"
-                            @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Minute)"
-                            tabindex="-1"
-                            type="button"
-                            title="@DecreaseMinuteTitle"
-                            aria-label="@DecreaseMinuteTitle"
-                            style="@Styles?.DecreaseMinuteButton"
-                            class="bit-tpc-tbt @Classes?.DecreaseMinuteButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        <i style="@Styles?.DecreaseMinuteIcon" class="@decreaseMinuteIcon?.GetCssClasses() @Classes?.DecreaseMinuteIcon" aria-hidden="true" />
-                    </button>
-                </div>
-                @if (ShowSeconds)
-                {
-                    <div style="@Styles?.MinuteSecondSeparator" aria-hidden="true" class="bit-tpc-tpr bit-tpc-tdv @Classes?.MinuteSecondSeparator">:</div>
-                    <div style="@Styles?.SecondInputContainer" class="bit-tpc-tpr @Classes?.SecondInputContainer">
+            @* The time inputs and the actions are left out while the callout is closed (BitPopupContent); the callout
+               and the dialog around them stay, with their ids, for the script set up on them and the references to them. *@
+            @if (_calloutContent.Draw(Standalone || IsOpen))
+            {
+                @*
+                    The spin buttons are out of the tab order, as in the spin button pattern: the input beside each
+                    pair is the spin button, and its arrow keys make the very move the pair makes. Tabbing through
+                    them would only put two more stops around every part of the time.
+                *@
+                <div style="@Styles?.TimeInputContainer" class="bit-tpc-tic @Classes?.TimeInputContainer">
+                    <div style="@Styles?.HourInputContainer" class="bit-tpc-tpr @Classes?.HourInputContainer">
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
-                                @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Second)"
-                                @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Second)"
+                                @onpointerleave="HandleOnPointerUpOrOut"
+                                @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Hour)"
+                                @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Hour)"
                                 tabindex="-1"
                                 type="button"
-                                title="@IncreaseSecondTitle"
-                                aria-label="@IncreaseSecondTitle"
-                                style="@Styles?.IncreaseSecondButton"
-                                class="bit-tpc-tbt @Classes?.IncreaseSecondButton"
+                                title="@IncreaseHourTitle"
+                                aria-label="@IncreaseHourTitle"
+                                style="@Styles?.IncreaseHourButton"
+                                class="bit-tpc-tbt @Classes?.IncreaseHourButton"
                                 disabled="@(IsInteractive is false)"
                                 aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                            <i style="@Styles?.IncreaseSecondIcon" class="@increaseSecondIcon?.GetCssClasses() @Classes?.IncreaseSecondIcon" aria-hidden="true" />
+                            <i style="@Styles?.IncreaseHourIcon" class="@increaseHourIcon?.GetCssClasses() @Classes?.IncreaseHourIcon" aria-hidden="true" />
                         </button>
-                        <input @ref="_inputSecondRef"
-                               @bind="@_secondView"
+                        @*
+                            The required attribute sits on the hidden input of a standalone picker, so the part that is
+                            actually operated has to state it for itself. A standalone picker has no field to describe
+                            either, so the helper and error text are tied to the first of its inputs - the part the
+                            person operates.
+                        *@
+                        <input @ref="_inputHourRef"
+                               @bind="@_hourView"
                                @bind:event="oninput"
-                               @onfocus="HandleOnSecondFocus"
+                               @onfocus="HandleOnHourFocus"
                                @onblur="HandleOnTimeInputBlur"
-                               @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Second)"
+                               @onwheel="@(ListensToWheel(BitTimePickerTimeUnit.Hour) ? EventCallback.Factory.Create<WheelEventArgs>(this, e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Hour)) : default)"
                                data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                               @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Second)"
+                               @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Hour)"
+                               id="@_hourInputId"
+                               min="@(TimeFormat == BitTimeFormat.TwelveHours ? "1" : "0")"
+                               max="@(TimeFormat == BitTimeFormat.TwelveHours ? "12" : "23")"
+                               type="number"
+                               inputmode="numeric"
+                               readonly="@ReadOnly"
+                               aria-label="@HourInputAriaLabel"
+                               aria-readonly="@(ReadOnly ? "true" : null)"
+                               aria-invalid="@(Standalone && IsInvalid ? "true" : null)"
+                               aria-required="@(Standalone && Required ? "true" : null)"
+                               aria-describedby="@(Standalone ? describedBy : null)"
+                               style="@Styles?.HourInput"
+                               class="bit-tpc-tin @Classes?.HourInput"
+                               autocomplete="@BitAutoCompleteValue.NewPassword"
+                               disabled="@(Disabled)"
+                               aria-disabled="@(Disabled ? "true" : null)" />
+                        <button @onpointerup="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
+                                @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Hour)"
+                                @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Hour)"
+                                tabindex="-1"
+                                type="button"
+                                title="@DecreaseHourTitle"
+                                aria-label="@DecreaseHourTitle"
+                                style="@Styles?.DecreaseHourButton"
+                                class="bit-tpc-tbt @Classes?.DecreaseHourButton"
+                                disabled="@(IsInteractive is false)"
+                                aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                            <i style="@Styles?.DecreaseHourIcon" class="@decreaseHourIcon?.GetCssClasses() @Classes?.DecreaseHourIcon" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <div style="@Styles?.HourMinuteSeparator" aria-hidden="true" class="bit-tpc-tpr bit-tpc-tdv @Classes?.HourMinuteSeparator">:</div>
+                    <div style="@Styles?.MinuteInputContainer" class="bit-tpc-tpr @Classes?.MinuteInputContainer">
+                        <button @onpointerup="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
+                                @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Minute)"
+                                @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Minute)"
+                                tabindex="-1"
+                                type="button"
+                                title="@IncreaseMinuteTitle"
+                                aria-label="@IncreaseMinuteTitle"
+                                style="@Styles?.IncreaseMinuteButton"
+                                class="bit-tpc-tbt @Classes?.IncreaseMinuteButton"
+                                disabled="@(IsInteractive is false)"
+                                aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                            <i style="@Styles?.IncreaseMinuteIcon" class="@increaseMinuteIcon?.GetCssClasses() @Classes?.IncreaseMinuteIcon" aria-hidden="true" />
+                        </button>
+                        <input @ref="_inputMinuteRef"
+                               @bind="@_minuteView"
+                               @bind:event="oninput"
+                               @onfocus="HandleOnMinuteFocus"
+                               @onblur="HandleOnTimeInputBlur"
+                               @onwheel="@(ListensToWheel(BitTimePickerTimeUnit.Minute) ? EventCallback.Factory.Create<WheelEventArgs>(this, e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Minute)) : default)"
+                               data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
+                               @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Minute)"
                                min="0"
                                max="59"
                                type="number"
                                inputmode="numeric"
                                readonly="@ReadOnly"
-                               aria-label="@SecondInputAriaLabel"
+                               aria-label="@MinuteInputAriaLabel"
                                aria-readonly="@(ReadOnly ? "true" : null)"
-                               style="@Styles?.SecondInput"
-                               class="bit-tpc-tin @Classes?.SecondInput"
+                               style="@Styles?.MinuteInput"
+                               class="bit-tpc-tin @Classes?.MinuteInput"
                                autocomplete="@BitAutoCompleteValue.NewPassword"
                                disabled="@(Disabled)"
                                aria-disabled="@(Disabled ? "true" : null)" />
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
-                                @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Second)"
-                                @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Second)"
+                                @onpointerleave="HandleOnPointerUpOrOut"
+                                @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Minute)"
+                                @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Minute)"
                                 tabindex="-1"
                                 type="button"
-                                title="@DecreaseSecondTitle"
-                                aria-label="@DecreaseSecondTitle"
-                                style="@Styles?.DecreaseSecondButton"
-                                class="bit-tpc-tbt @Classes?.DecreaseSecondButton"
+                                title="@DecreaseMinuteTitle"
+                                aria-label="@DecreaseMinuteTitle"
+                                style="@Styles?.DecreaseMinuteButton"
+                                class="bit-tpc-tbt @Classes?.DecreaseMinuteButton"
                                 disabled="@(IsInteractive is false)"
                                 aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                            <i style="@Styles?.DecreaseSecondIcon" class="@decreaseSecondIcon?.GetCssClasses() @Classes?.DecreaseSecondIcon" aria-hidden="true" />
+                            <i style="@Styles?.DecreaseMinuteIcon" class="@decreaseMinuteIcon?.GetCssClasses() @Classes?.DecreaseMinuteIcon" aria-hidden="true" />
+                        </button>
+                    </div>
+                    @if (ShowSeconds)
+                    {
+                        <div style="@Styles?.MinuteSecondSeparator" aria-hidden="true" class="bit-tpc-tpr bit-tpc-tdv @Classes?.MinuteSecondSeparator">:</div>
+                        <div style="@Styles?.SecondInputContainer" class="bit-tpc-tpr @Classes?.SecondInputContainer">
+                            <button @onpointerup="HandleOnPointerUpOrOut"
+                                    @onpointerleave="HandleOnPointerUpOrOut"
+                                    @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Second)"
+                                    @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Second)"
+                                    tabindex="-1"
+                                    type="button"
+                                    title="@IncreaseSecondTitle"
+                                    aria-label="@IncreaseSecondTitle"
+                                    style="@Styles?.IncreaseSecondButton"
+                                    class="bit-tpc-tbt @Classes?.IncreaseSecondButton"
+                                    disabled="@(IsInteractive is false)"
+                                    aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                                <i style="@Styles?.IncreaseSecondIcon" class="@increaseSecondIcon?.GetCssClasses() @Classes?.IncreaseSecondIcon" aria-hidden="true" />
+                            </button>
+                            <input @ref="_inputSecondRef"
+                                   @bind="@_secondView"
+                                   @bind:event="oninput"
+                                   @onfocus="HandleOnSecondFocus"
+                                   @onblur="HandleOnTimeInputBlur"
+                                   @onwheel="@(ListensToWheel(BitTimePickerTimeUnit.Second) ? EventCallback.Factory.Create<WheelEventArgs>(this, e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Second)) : default)"
+                                   data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
+                                   @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Second)"
+                                   min="0"
+                                   max="59"
+                                   type="number"
+                                   inputmode="numeric"
+                                   readonly="@ReadOnly"
+                                   aria-label="@SecondInputAriaLabel"
+                                   aria-readonly="@(ReadOnly ? "true" : null)"
+                                   style="@Styles?.SecondInput"
+                                   class="bit-tpc-tin @Classes?.SecondInput"
+                                   autocomplete="@BitAutoCompleteValue.NewPassword"
+                                   disabled="@(Disabled)"
+                                   aria-disabled="@(Disabled ? "true" : null)" />
+                            <button @onpointerup="HandleOnPointerUpOrOut"
+                                    @onpointerleave="HandleOnPointerUpOrOut"
+                                    @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Second)"
+                                    @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Second)"
+                                    tabindex="-1"
+                                    type="button"
+                                    title="@DecreaseSecondTitle"
+                                    aria-label="@DecreaseSecondTitle"
+                                    style="@Styles?.DecreaseSecondButton"
+                                    class="bit-tpc-tbt @Classes?.DecreaseSecondButton"
+                                    disabled="@(IsInteractive is false)"
+                                    aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                                <i style="@Styles?.DecreaseSecondIcon" class="@decreaseSecondIcon?.GetCssClasses() @Classes?.DecreaseSecondIcon" aria-hidden="true" />
+                            </button>
+                        </div>
+                    }
+                </div>
+    
+                @if (TimeFormat == BitTimeFormat.TwelveHours)
+                {
+                    var isAm = IsAm();
+                    <div style="@Styles?.AmPmContainer" class="bit-tpc-tpr bit-tpc-am-pm @Classes?.AmPmContainer">
+                        @* No title: it would repeat the designator the button already spells out, which
+                           a screen reader then reads a second time as the description of the button. *@
+                        <button @onclick="HandleOnAmClick"
+                                type="button"
+                                aria-pressed="@(isAm is true ? "true" : "false")"
+                                style="@Styles?.AmButton"
+                                class="bit-tpc-tbt bit-tpc-bam @(isAm is true ? "bit-tpc-bns" : string.Empty) @Classes?.AmButton"
+                                disabled="@(IsInteractive is false)"
+                                aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                            @_culture.DateTimeFormat.AMDesignator
+                        </button>
+    
+                        <button @onclick="HandleOnPmClick"
+                                type="button"
+                                aria-pressed="@(isAm is false ? "true" : "false")"
+                                style="@Styles?.PmButton"
+                                class="bit-tpc-tbt bit-tpc-bpm @(isAm is false ? "bit-tpc-bns" : string.Empty) @Classes?.PmButton"
+                                disabled="@(IsInteractive is false)"
+                                aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                            @_culture.DateTimeFormat.PMDesignator
                         </button>
                     </div>
                 }
-            </div>
-
-            @if (TimeFormat == BitTimeFormat.TwelveHours)
-            {
-                var isAm = IsAm();
-                <div style="@Styles?.AmPmContainer" class="bit-tpc-tpr bit-tpc-am-pm @Classes?.AmPmContainer">
-                    @* No title: it would repeat the designator the button already spells out, which
-                       a screen reader then reads a second time as the description of the button. *@
-                    <button @onclick="HandleOnAmClick"
-                            type="button"
-                            aria-pressed="@(isAm is true ? "true" : "false")"
-                            style="@Styles?.AmButton"
-                            class="bit-tpc-tbt bit-tpc-bam @(isAm is true ? "bit-tpc-bns" : string.Empty) @Classes?.AmButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        @_culture.DateTimeFormat.AMDesignator
-                    </button>
-
-                    <button @onclick="HandleOnPmClick"
-                            type="button"
-                            aria-pressed="@(isAm is false ? "true" : "false")"
-                            style="@Styles?.PmButton"
-                            class="bit-tpc-tbt bit-tpc-bpm @(isAm is false ? "bit-tpc-bns" : string.Empty) @Classes?.PmButton"
-                            disabled="@(IsInteractive is false)"
-                            aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                        @_culture.DateTimeFormat.PMDesignator
-                    </button>
-                </div>
-            }
-
-            @if (HasActions)
-            {
-                <div style="@Styles?.Actions" class="bit-tpc-act @Classes?.Actions">
-                    @if (ShowNowButton)
-                    {
-                        <button @onclick="HandleOnNowClick"
-                                type="button"
-                                style="@Styles?.NowButton"
-                                class="bit-tpc-abn @Classes?.NowButton"
-                                disabled="@(IsInteractive is false)"
-                                aria-disabled="@((IsInteractive is false) ? "true" : null)">
-                            @NowButtonText
-                        </button>
-                    }
-                    @if (ShowClearButton)
-                    {
-                        var clearDisabled = IsInteractive is false || HasValueToClear is false;
-                        <button @onclick="HandleOnCalloutClearClick"
-                                type="button"
-                                style="@Styles?.ClearButton"
-                                class="bit-tpc-abn @Classes?.ClearButton"
-                                disabled="@clearDisabled"
-                                aria-disabled="@(clearDisabled ? "true" : null)">
-                            @ClearButtonText
-                        </button>
-                    }
-                </div>
+    
+                @if (HasActions)
+                {
+                    <div style="@Styles?.Actions" class="bit-tpc-act @Classes?.Actions">
+                        @if (ShowNowButton)
+                        {
+                            <button @onclick="HandleOnNowClick"
+                                    type="button"
+                                    style="@Styles?.NowButton"
+                                    class="bit-tpc-abn @Classes?.NowButton"
+                                    disabled="@(IsInteractive is false)"
+                                    aria-disabled="@((IsInteractive is false) ? "true" : null)">
+                                @NowButtonText
+                            </button>
+                        }
+                        @if (ShowClearButton)
+                        {
+                            var clearDisabled = IsInteractive is false || HasValueToClear is false;
+                            <button @onclick="HandleOnCalloutClearClick"
+                                    type="button"
+                                    style="@Styles?.ClearButton"
+                                    class="bit-tpc-abn @Classes?.ClearButton"
+                                    disabled="@clearDisabled"
+                                    aria-disabled="@(clearDisabled ? "true" : null)">
+                                @ClearButtonText
+                            </button>
+                        }
+                    </div>
+                }
             }
 
             @if (CalloutFooterTemplate is not null)

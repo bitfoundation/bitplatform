@@ -18,7 +18,8 @@ internal static class BitModalTestExtensions
     {
         var root = rendered.Find(selector);
 
-        root.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        // Heard by the Modal only while an OnEscapeKeyDown is told about it.
+        if (root.Hears("onkeydown")) root.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
         var modal = FindModal(rendered, root.Id);
 

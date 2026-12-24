@@ -1,0 +1,20 @@
+﻿@using Bit.BlazorUI
+
+@* Submenus of options whose current item comes and goes, or comes to point at the current page through its parameters. *@
+<BitMenuButton TItem="BitMenuButtonOption" Text="Menu" IsOpen="true">
+    <BitMenuButtonOption Text="Docs" Href="/docs" Match="BitNavMatch.Exact" />
+    <BitMenuButtonOption Text="Products">
+        <BitMenuButtonOption Text="Butil" Href="@ButilHref" Match="BitNavMatch.Exact" />
+    </BitMenuButtonOption>
+    @* The only option of its submenu, shown and hidden by a component of the app's own: nothing else renders as it comes and
+       goes, nor is anything else given its parameters again. *@
+    <BitMenuButtonOption Text="Tools">
+        <BitMenuButtonCurrentRowSlot @ref="Slot" />
+    </BitMenuButtonOption>
+</BitMenuButton>
+
+@code {
+    [Parameter] public string? ButilHref { get; set; } = "/other";
+
+    public BitMenuButtonCurrentRowSlot Slot { get; private set; } = default!;
+}

@@ -60,6 +60,26 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
     // inside it: those only register once they render, which is inside the submenu this decides to draw.
     private bool _hasSubmenu => ChildrenFragment is not null || MenuButton.GetChildItems(Item).Count > 0;
 
+    // The handlers a row splats, made once per row rather than on every render of it: each callback is a method of the
+    // row itself, so the dictionaries say the same thing every time they are rendered.
+    private Dictionary<string, object> PointerAttributes => field ??= new()
+    {
+        ["onmouseenter"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnPointerEnter)
+    };
+
+    private Dictionary<string, object> SubmenuPointerAttributes => field ??= new()
+    {
+        ["onmouseenter"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnPointerEnter),
+        ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnItemKeyDown)
+    };
+
+    private Dictionary<string, object> SubmenuHoverAttributes => field ??= new()
+    {
+        ["onmouseleave"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnSubmenuPointerLeave)
+    };
+
+    private Dictionary<string, object> GetPointerAttributes(bool hasSubmenu) => hasSubmenu ? SubmenuPointerAttributes : PointerAttributes;
+
 
 
     public ValueTask FocusAsync()

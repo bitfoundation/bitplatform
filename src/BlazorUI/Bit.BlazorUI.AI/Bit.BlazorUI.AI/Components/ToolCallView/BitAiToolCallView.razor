@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
 @* Without a call there is nothing to show: the component renders nothing rather than throw (see "A component
    never throws" in src/BlazorUI/CLAUDE.md). *@
 @if (Call is null)
@@ -18,7 +20,7 @@
    parts of its message. *@
 @if (_display is not BitAiToolCallDisplay.Hidden)
 {
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

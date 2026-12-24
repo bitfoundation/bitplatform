@@ -1,17 +1,13 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Threading.Tasks;
-using Bit.BlazorUI.SourceGenerators.Component;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Utils;
@@ -87,13 +83,93 @@ public class BitParameterPassTests : BunitTestContext
         await Assert.ThrowsExactlyAsync<InvalidCastException>(() => component.InvokeAsync(() => text.SetParametersAsync(failing)));
 
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var isTaken = (bool)typeof(BitComponentBase).GetField("_isParametersScratchTaken", flags)!.GetValue(text)!;
-        var scratch = (Dictionary<string, object?>?)typeof(BitComponentBase).GetField("_parametersScratch", flags)!.GetValue(text);
+        var held = typeof(BitComponentBase).GetField("_passParameters", flags)!.GetValue(text);
 
-        Assert.IsFalse(isTaken);
-        Assert.IsNotNull(scratch);
-        Assert.AreEqual(0, scratch.Count);
+        // Read where the pass ran, whose thread the dictionary went back to.
+        var spare = await component.InvokeAsync(() => (Dictionary<string, object?>?)typeof(BitComponentBase)
+            .GetField("_spareParameters", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null));
+
+        Assert.IsNull(held);
+        Assert.IsNotNull(spare);
+        Assert.AreEqual(0, spare.Count);
     }
+
+    [TestMethod]
+    public void EveryParameterOfAClassWithMoreOfThemThanOneFieldOfBitsHolds_ShouldBeAnsweredForItself()
+    {
+        const int count = 130;
+        var source = $$"""
+            using Microsoft.AspNetCore.Components;
+
+            namespace Bit.BlazorUI.PassTests;
+
+            public partial class ManyParameters : BitComponentBase
+            {
+                {{string.Join("\n", Enumerable.Range(0, count).Select(i => $"[Parameter] public int P{i} {{ get; set; }}"))}}
+
+                protected override string RootElementClass => "bit-pmn";
+            }
+            """;
+
+        var loadContext = new AssemblyLoadContext(nameof(EveryParameterOfAClassWithMoreOfThemThanOneFieldOfBitsHolds_ShouldBeAnsweredForItself), isCollectible: true);
+        try
+        {
+            var type = ComponentGeneratorCompiler.Compile(source, out _, loadContext).GetType("Bit.BlazorUI.PassTests.ManyParameters", throwOnError: true)!;
+
+            // A pass that sets every third one, then one that sets the others.
+            foreach (var isSet in new Func<int, bool>[] { i => i % 3 == 0, i => i % 3 != 0 })
+            {
+                var component = Render(type, Enumerable.Range(0, count).Where(isSet).ToDictionary(i => $"P{i}", i => (object?)i));
+
+                for (var i = 0; i < count; i++) Assert.AreEqual(isSet(i), IsSetByMarkup(component, $"P{i}"), $"P{i}");
+            }
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitTextField), typeof(BitInputBase<string>))]
+    [DataRow(typeof(BitTextField), typeof(BitTextInputBase<string>))]
+    [DataRow(typeof(BitCircleLoading), typeof(BitLoadingBase))]
+    public async Task EveryParameterOfABaseClass_ShouldBeAnsweredForItself_AndForTheCurrentPassAlone(Type type, Type baseClass)
+    {
+        var names = baseClass.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                             .Where(p => p.IsDefined(typeof(ParameterAttribute)))
+                             .ToDictionary(p => p.Name);
+
+        Assert.IsNotEmpty(names);
+
+        var component = Render(type, []);
+
+        foreach (var (name, property) in names)
+        {
+            var value = property.GetValue(component);
+
+            await Renderer.Dispatcher.InvokeAsync(() => ((IComponent)component).SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { [name] = value })));
+
+            foreach (var other in names.Keys) Assert.AreEqual(other == name, IsSetByMarkup(component, other), $"{other} while {name} is set");
+        }
+    }
+
+    private object Render(Type type, Dictionary<string, object?> parameters)
+    {
+        object component = null!;
+        Context.Render(builder =>
+        {
+            builder.OpenComponent(0, type);
+            builder.AddMultipleAttributes(1, parameters!);
+            builder.AddComponentReferenceCapture(2, instance => component = instance);
+            builder.CloseComponent();
+        });
+
+        return component;
+    }
+
+    private static bool IsSetByMarkup(object component, string name)
+        => (bool)typeof(BitComponentBase).GetMethod("IsSetByMarkup", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(component, [name])!;
 
     [TestMethod]
     public async Task APassAwaitingInABaseClass_ShouldStopOnceANewerPassStartedInADerivedOne()
@@ -103,7 +179,9 @@ public class BitParameterPassTests : BunitTestContext
         var loadContext = new AssemblyLoadContext(nameof(APassAwaitingInABaseClass_ShouldStopOnceANewerPassStartedInADerivedOne), isCollectible: true);
         try
         {
-            var assembly = loadContext.LoadFromStream(CompileWithComponentGenerator(PassHierarchySource));
+            var assembly = ComponentGeneratorCompiler.Compile(PassHierarchySource, out var generatedSource, loadContext);
+            StringAssert.Contains(generatedSource, "++SetParametersPass", "The generated code does not count its passes on the counter of BitComponentBase.");
+
             var derivedType = assembly.GetType("Bit.BlazorUI.PassTests.PassDerived", throwOnError: true)!;
 
             IComponent component = null!;
@@ -138,6 +216,41 @@ public class BitParameterPassTests : BunitTestContext
             await newerPass;
 
             CollectionAssert.AreEqual(new[] { "initial", "newer" }, appliedClasses.Cast<string?>().ToArray());
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
+    }
+
+    [TestMethod]
+    public async Task APassAwaitingInOneComponent_ShouldKeepItsDictionaryFromThePassesOfTheOthers()
+    {
+        var loadContext = new AssemblyLoadContext(nameof(APassAwaitingInOneComponent_ShouldKeepItsDictionaryFromThePassesOfTheOthers), isCollectible: true);
+        try
+        {
+            var type = ComponentGeneratorCompiler.Compile(PassHierarchySource, out _, loadContext).GetType("Bit.BlazorUI.PassTests.PassBase", throwOnError: true)!;
+
+            var component = (IComponent)Render(type, []);
+            var other = RenderComponent<BitText>(parameters => parameters.Add(p => p.Class, "other"));
+
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            type.GetProperty("BaseGate")!.SetValue(component, gate);
+            var appliedClasses = (IList)type.GetProperty("AppliedClasses")!.GetValue(component)!;
+
+            // The passes of a circuit run on one thread between their awaits, whose one spare dictionary the first holds.
+            Task pass = null!;
+            await Renderer.Dispatcher.InvokeAsync(async () =>
+            {
+                pass = component.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["BaseValue"] = 2, ["Class"] = "awaited" }));
+
+                await ((IComponent)other.Instance).SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Class"] = "changed", ["title"] = "t" }));
+            });
+            gate.SetResult();
+            await pass;
+
+            Assert.AreEqual("awaited", appliedClasses[^1]);
+            Assert.AreEqual("changed", other.Instance.Class);
         }
         finally
         {
@@ -199,34 +312,6 @@ public class BitParameterPassTests : BunitTestContext
             }
         }
         """;
-
-    // Compiled as Bit.BlazorUI.Extras with the repository's key, which is what the core opens its internals to.
-    private static MemoryStream CompileWithComponentGenerator(string source)
-    {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-                                                                                     .Where(path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                                                                                     .Select(path => MetadataReference.CreateFromFile(path));
-
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
-            .WithCryptoKeyFile(Path.GetFullPath(Path.Combine(SourceFiles.Root, "..", "AssemblyOriginatorKeyFile.snk")))
-            .WithStrongNameProvider(new DesktopStrongNameProvider());
-
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
-        var compilation = CSharpCompilation.Create("Bit.BlazorUI.Extras", [CSharpSyntaxTree.ParseText(source, parseOptions)], references, options);
-
-        CSharpGeneratorDriver.Create([new ComponentSourceGenerator().AsSourceGenerator()], parseOptions: parseOptions)
-                             .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
-
-        var generatedSource = string.Join("\n", generated.SyntaxTrees.Skip(1).Select(tree => tree.ToString()));
-        StringAssert.Contains(generatedSource, "++SetParametersPass", "The generated code does not count its passes on the counter of BitComponentBase.");
-
-        var stream = new MemoryStream();
-        var result = generated.Emit(stream);
-        Assert.IsTrue(result.Success, string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-
-        stream.Position = 0;
-        return stream;
-    }
 
     // Writes the attribute it is given on a BitText through the render tree, as markup would: BitText takes the
     // attributes it has no parameter for as splatted ones, which bUnit cannot hand it directly.

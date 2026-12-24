@@ -119,10 +119,85 @@ public class BitDataGridBrowserTests : PerformanceTestBase
         AssertWithinThreshold(groupTime, ChangeThreshold, $"Group time for {GroupedCount} rows");
     }
 
-    // Opens the page and renders its grid, untimed: the start of every test that times what comes after.
-    private async Task RenderAsync(int count)
+    [TestMethod]
+    [TestCategory("ReRender")]
+    public async Task BitDataGrid_ParentReRenderSameRows_10kRows()
     {
-        await OpenPerformancePageAsync($"/perf/data-grid/{count}");
+        const int count = 10_000;
+        await RenderAsync(count);
+
+        BrowserTiming browser = null!;
+        var frames = await CountFramesAsync(async () => browser = await MeasureInBrowserAsync(Page.Locator("#btn-parent-render"), "Re-rendered"));
+        var time = await GetReRenderTime();
+
+        Console.WriteLine($"Parent re-render - {count} rows: {time:F2} ms (browser {browser.Duration:F2} ms), {frames.ReceivedBytes:N0} B received");
+        RecordInteraction("parentRender", count, time, browser);
+        RecordFrames("parentRender", frames, count);
+        AssertWithinThreshold(time, ChangeThreshold, $"Parent re-render time for {count} rows");
+    }
+
+    [TestMethod]
+    [TestCategory("Interactions")]
+    public async Task BitDataGrid_TypeInTheSearchBox_10kRows()
+    {
+        const int count = 10_000;
+        await RenderAsync(count, interactive: true);
+        var search = Page.Locator("#perf-grid .bit-dtg-search-input");
+        await search.ClickAsync();
+
+        // Ten characters at a typist's pace (60 ms apart, inside the grid's 300 ms debounce), then the search it debounces.
+        await MeasureGestureAsync("searchType10", async () =>
+        {
+            await search.PressSequentiallyAsync("item 00012", new() { Delay = 60 });
+            await Task.Delay(500);
+        }, count);
+    }
+
+    [TestMethod]
+    [TestCategory("Interactions")]
+    public async Task BitDataGrid_ColumnResizeDrag_1kRows()
+    {
+        const int count = 1_000;
+        await RenderAsync(count, interactive: true);
+        var handle = await Page.Locator("#perf-grid .bit-dtg-resizer").Nth(1).BoundingBoxAsync();
+        Assert.IsNotNull(handle);
+        var x = handle.X + handle.Width / 2;
+        var y = handle.Y + handle.Height / 2;
+
+        // A drag of 150 px over about a second: 30 moves 33 ms apart.
+        await MeasureGestureAsync("columnResizeDrag", async () =>
+        {
+            await Page.Mouse.MoveAsync(x, y);
+            await Page.Mouse.DownAsync();
+            for (var i = 1; i <= 30; i++)
+            {
+                await Page.Mouse.MoveAsync(x + i * 5, y);
+                await Task.Delay(33);
+            }
+
+            await Page.Mouse.UpAsync();
+        }, count);
+    }
+
+    [TestMethod]
+    [TestCategory("Interactions")]
+    public async Task BitDataGrid_SelectionClick_1kRows()
+    {
+        const int count = 1_000;
+        await RenderAsync(count, interactive: true);
+        var row = Page.Locator(RenderedRows).Nth(3);
+
+        await MeasureGestureAsync("selectionClick", async () =>
+        {
+            await row.Locator("[role=gridcell]").Nth(2).ClickAsync();
+            await Expect(row).ToHaveAttributeAsync("aria-selected", "true");
+        }, count);
+    }
+
+    // Opens the page and renders its grid, untimed: the start of every test that times what comes after.
+    private async Task RenderAsync(int count, bool interactive = false)
+    {
+        await OpenPerformancePageAsync($"/perf/data-grid/{count}{(interactive ? "?interactive=true" : "")}");
         await Page.Locator("#btn-render").ClickAsync();
         await WaitForRenderComplete();
     }

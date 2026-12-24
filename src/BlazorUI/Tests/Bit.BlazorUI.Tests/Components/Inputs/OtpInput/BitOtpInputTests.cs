@@ -2528,9 +2528,7 @@ public class BitOtpInputTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "1");
         });
 
-        await com.FindAll(".bit-otp-inp")[3].FocusInAsync(new FocusEventArgs());
-
-        Assert.AreEqual(0, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+        com.FindAll(".bit-otp-inp")[3].AssertDoesNotHear("onfocusin", "onfocusout");
 
         // A read-only component is showing a code rather than waiting for one, so clicking a character of
         // it is a way of reading it rather than of typing it.
@@ -2540,9 +2538,7 @@ public class BitOtpInputTests : BunitTestContext
             parameters.Add(p => p.ReadOnly, true);
         });
 
-        await com.FindAll(".bit-otp-inp")[3].FocusInAsync(new FocusEventArgs());
-
-        Assert.AreEqual(0, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+        com.FindAll(".bit-otp-inp")[3].AssertDoesNotHear("onfocusin", "onfocusout");
     }
 
     [TestMethod]

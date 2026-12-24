@@ -928,6 +928,11 @@ public partial class BitPersona : BitComponentBase
         };
     }
 
+    // The initials worked out of the name, and what they were worked out of.
+    private string? _initials;
+    private bool _initialsFollowDirection;
+    private (string? PrimaryText, bool? Rtl, bool AllowPhoneInitials) _initialsOf;
+
     // The initials, and whether their order is left to the stylesheet: a pair a Dir that names no direction would
     // write back to front in a right-to-left layout (see CalculateInitials), which only the browser knows the
     // persona is laid out in. Initials passed in by hand are shown as they were written, in every direction.
@@ -935,9 +940,15 @@ public partial class BitPersona : BitComponentBase
     {
         if (ImageInitials.HasValue()) return (ImageInitials!, false);
 
-        var initials = CalculateInitials(PrimaryText, ExplicitRtl, AllowPhoneInitials, out var followsDirection);
+        var source = (PrimaryText, ExplicitRtl, AllowPhoneInitials);
 
-        return (initials, followsDirection);
+        if (_initials is null || source != _initialsOf)
+        {
+            _initialsOf = source;
+            _initials = CalculateInitials(PrimaryText, ExplicitRtl, AllowPhoneInitials, out _initialsFollowDirection);
+        }
+
+        return (_initials, _initialsFollowDirection);
     }
 
     /// <summary>
@@ -1123,13 +1134,12 @@ public partial class BitPersona : BitComponentBase
         // everything about how the coin looks stays on the second, which a template has taken over.
         // bit-prs-cph marks a coin that is showing a picture, which has no use for the edge a filled coin draws
         // in its own color around the initials: around a photo it is a hairline of an unrelated color.
-        string?[] classes = ["bit-prs-cne",
-                             CoinTemplate is null ? "bit-prs-imc" : null,
-                             ShowsPicture ? "bit-prs-cph" : null,
-                             GetCoinClass(),
-                             Classes?.ImageContainer];
-
-        return string.Join(' ', classes.Where(c => c.HasValue()));
+        return BitStringJoin.Join(' ',
+            "bit-prs-cne",
+            CoinTemplate is null ? "bit-prs-imc" : null,
+            ShowsPicture ? "bit-prs-cph" : null,
+            GetCoinClass(),
+            Classes?.ImageContainer);
     }
 
     private string? GetImageContainerStyle()
@@ -1394,23 +1404,19 @@ public partial class BitPersona : BitComponentBase
         _hasError = true;
         _isLoaded = true;
 
-        StateHasChanged();
-
         await OnImageError.InvokeAsync(e);
     }
 
     /// <remarks>
     /// The load is watched for the sake of <see cref="ShowInitialsUntilImageLoads"/> and of
     /// <see cref="OnImageLoad"/>, and for nothing else: the picture itself is never held back until this
-    /// arrives. A statically rendered page has no handler attached to fire it at all, and a prerendered one
-    /// can have the picture in the cache before it does - either of which would have left a coin hidden for
-    /// good behind a load event that was never coming.
+    /// arrives. It is bound only for one of the two, and the event renders the persona as it lands. A statically
+    /// rendered page has no handler attached to fire it at all, and a prerendered one can have the picture in the cache
+    /// before it does - either of which would have left a coin hidden for good behind a load event that was never coming.
     /// </remarks>
     private async Task HandleOnLoad(ProgressEventArgs e)
     {
         _isLoaded = true;
-
-        StateHasChanged();
 
         await OnImageLoad.InvokeAsync(e);
     }

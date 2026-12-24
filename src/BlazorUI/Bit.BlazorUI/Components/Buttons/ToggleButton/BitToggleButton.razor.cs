@@ -819,25 +819,11 @@ public partial class BitToggleButton : BitComponentBase
 
     private RenderFragment? GetTemplate() => (Checked ? OnTemplate : OffTemplate) ?? ChildContent;
 
-    private BitIconInfo? GetCheckMarkIcon() => BitIconInfo.From(CheckMarkIcon, CheckMarkIconName ?? "Accept");
+    private string? GetCheckMarkIconCss() => BitIconInfo.GetCss(CheckMarkIcon, CheckMarkIconName ?? "Accept");
 
-    private BitIconInfo? GetIcon()
-    {
-        if (Checked)
-        {
-            var icon = BitIconInfo.From(OnIcon, OnIconName);
-
-            if (icon is not null) return icon;
-        }
-        else
-        {
-            var icon = BitIconInfo.From(OffIcon, OffIconName);
-
-            if (icon is not null) return icon;
-        }
-
-        return BitIconInfo.From(Icon, IconName);
-    }
+    // The classes of the icon shown: the one of the state, else the common one (BitIconInfo.GetCss).
+    private string? GetIconCss() =>
+        (Checked ? BitIconInfo.GetCss(OnIcon, OnIconName) : BitIconInfo.GetCss(OffIcon, OffIconName)) ?? BitIconInfo.GetCss(Icon, IconName);
 
     private string? GetText()
     {
@@ -879,14 +865,14 @@ public partial class BitToggleButton : BitComponentBase
     private string? GetAriaPressed()
         => AriaMode switch
         {
-            BitToggleButtonAriaMode.Pressed => Checked.ToString().ToLower(),
+            BitToggleButtonAriaMode.Pressed => Checked ? "true" : "false",
             BitToggleButtonAriaMode.Switch or BitToggleButtonAriaMode.None or BitToggleButtonAriaMode.Expanded => null,
-            _ => AccessibleNameChanges() ? null : Checked.ToString().ToLower()
+            _ => AccessibleNameChanges() ? null : (Checked ? "true" : "false")
         };
 
     private string? GetAriaChecked()
     {
-        if (AriaMode is BitToggleButtonAriaMode.Switch) return Checked.ToString().ToLower();
+        if (AriaMode is BitToggleButtonAriaMode.Switch) return Checked ? "true" : "false";
 
         // These two named the state attribute themselves - none at all, or aria-expanded - so nothing is added
         // beside what they asked for.
@@ -898,11 +884,11 @@ public partial class BitToggleButton : BitComponentBase
 
         // This one is read off the role rather than asked for, and an inference gives way to what the page wrote
         // itself - unlike an explicit AriaMode, which is the parameter for saying what the state attribute is.
-        return GetSplattedAttribute("aria-checked") is null ? Checked.ToString().ToLower() : null;
+        return GetSplattedAttribute("aria-checked") is null ? (Checked ? "true" : "false") : null;
     }
 
     private string? GetAriaExpanded()
-        => AriaMode is BitToggleButtonAriaMode.Expanded ? Checked.ToString().ToLower() : null;
+        => AriaMode is BitToggleButtonAriaMode.Expanded ? (Checked ? "true" : "false") : null;
 
     /// <summary>
     /// Reports whether the accessible name of the toggle button differs between the two states, in which case

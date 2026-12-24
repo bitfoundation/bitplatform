@@ -47,6 +47,7 @@ public partial class BitResourceTimeline : BitComponentBase
     // hovered bar for the TooltipTemplate - kept in step with the templates after every render (see SyncTemplatesAsync).
     private bool _resourceTemplateEnabled;
     private bool _tooltipTemplateEnabled;
+    private bool _viewReportsEnabled;
     private bool _dataLoaded;
     // Whether the engine may hold data: set as a load starts handing it any, completed or not (a batched or windowed load
     // that failed part way leaves what it sent), and reset when ClearDataAsync empties it.
@@ -846,6 +847,16 @@ public partial class BitResourceTimeline : BitComponentBase
                 _hoverAllocation = null;
                 await _js.BitResourceTimelineDisableTooltipTemplate(UniqueId);
             }
+
+            if (IsDisposing) return;
+        }
+
+        // The engine reports the range in view, up to once a frame, only while there is somebody to hear of it.
+        if (OnViewChanged.HasDelegate != _viewReportsEnabled)
+        {
+            _viewReportsEnabled = OnViewChanged.HasDelegate;
+
+            await _js.BitResourceTimelineSetViewReports(UniqueId, _viewReportsEnabled);
         }
     }
 

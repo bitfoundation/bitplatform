@@ -26,9 +26,9 @@
         var description = Nav.GetDescription(Item);
         // The rotation class is applied next to the icon classes instead of being smuggled into the icon
         // name, so a custom ChevronDownIcon/ChevronDownIconName rotates on expand just like the default one.
-        var chevronIcon = BitIconInfo.From(Nav.ChevronDownIcon, Nav.ChevronDownIconName ?? "ChevronRight");
+        var chevronCss = Nav.ChevronCss;
         var chevronRotation = isExpanded ? "bit-nav-exp" : "bit-ico-r90";
-        var icon = Nav.GetIcon(Item);
+        var iconCss = Nav.GetIconCss(Item);
         var url = Nav.GetUrl(Item);
         var title = Nav.GetTitle(Item);
         var target = Nav.GetTarget(Item);
@@ -173,12 +173,12 @@
                                        the row itself would carry the icon of the item along with it, away
                                        from the text it belongs to. *@
                                     <i style="@Nav.Styles?.ToggleIcon"
-                                       class="@chevronIcon?.GetCssClasses() @chevronRotation @(Nav.ReversedChevron ? "bit-nav-rch" : null) @Nav.Classes?.ToggleIcon"
+                                       class="@chevronCss @chevronRotation @(Nav.ReversedChevron ? "bit-nav-rch" : null) @Nav.Classes?.ToggleIcon"
                                        aria-hidden="true" />
                                 }
-                                @if (icon is not null)
+                                @if (iconCss is not null)
                                 {
-                                    <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @icon.GetCssClasses() @Nav.Classes?.ItemIcon" aria-hidden="true" />
+                                    <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @iconCss @Nav.Classes?.ItemIcon" aria-hidden="true" />
                                 }
                                 <span style="@Nav.Styles?.HeaderText" class="bit-nav-ghd @Nav.Classes?.HeaderText">@text</span>
                             </div>
@@ -197,12 +197,12 @@
                             @if (hasChevron)
                             {
                                 <i style="@Nav.Styles?.ToggleIcon"
-                                   class="@chevronIcon?.GetCssClasses() @chevronRotation @(Nav.ReversedChevron ? "bit-nav-rch" : null) @Nav.Classes?.ToggleIcon"
+                                   class="@chevronCss @chevronRotation @(Nav.ReversedChevron ? "bit-nav-rch" : null) @Nav.Classes?.ToggleIcon"
                                    aria-hidden="true" />
                             }
-                            @if (icon is not null)
+                            @if (iconCss is not null)
                             {
-                                <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @icon.GetCssClasses() @Nav.Classes?.ItemIcon" aria-hidden="true" />
+                                <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @iconCss @Nav.Classes?.ItemIcon" aria-hidden="true" />
                             }
                             <span style="@Nav.Styles?.HeaderText" class="bit-nav-ghd @Nav.Classes?.HeaderText">@text</span>
                         </div>
@@ -295,8 +295,8 @@
                                       NewTabHint="@hint.HintText"
                                       AriaDescribedBy="@(foldsDescription ? null : descriptionId)"
                                       Title="@(title is not null ? title : text)"
-                                      Class="@($"bit-nav-ict {GetItemContainerClasses(isSelectedAncestor)}")"
-                                      Style="@($"padding-inline-start:{padding}px;{GetItemContainerStyles()}")"
+                                      Class="@($"bit-nav-ict {GetItemContainerClasses(isDisabled, isSelected, isSelectedAncestor)}")"
+                                      Style="@($"padding-inline-start:{padding}px;{GetItemContainerStyles(isSelected)}")"
                                       AriaCurrent="@(isSelected ? _AriaCurrentMap[Nav.GetAriaCurrent(Item)] : null)"
                                       TabIndex="@(isDisabled ? "-1" : (renderLink && href.HasNoValue() ? "0" : null))"
                                       Rel="@rel">
@@ -317,7 +317,7 @@
                                  aria-expanded="@(isExpanded ? "true" : "false")"
                                  aria-label="@toggleAriaLabel">
                                 <i style="@Nav.Styles?.ToggleIcon"
-                                   class="@chevronIcon?.GetCssClasses() @chevronRotation @Nav.Classes?.ToggleIcon"
+                                   class="@chevronCss @chevronRotation @Nav.Classes?.ToggleIcon"
                                    aria-hidden="true" />
                             </div>
                         }
@@ -328,12 +328,12 @@
                                   class="bit-nav-cbt @Nav.Classes?.ToggleButton"
                                   aria-hidden="true">
                                 <i style="@Nav.Styles?.ToggleIcon"
-                                   class="@chevronIcon?.GetCssClasses() @chevronRotation @Nav.Classes?.ToggleIcon"
+                                   class="@chevronCss @chevronRotation @Nav.Classes?.ToggleIcon"
                                    aria-hidden="true" />
                             </span>
                         }
-                        <div style="@GetItemStyles()"
-                             class="bit-nav-itm @cornerBadgeClass @GetItemClasses()">
+                        <div style="@GetItemStyles(isSelected)"
+                             class="bit-nav-itm @cornerBadgeClass @GetItemClasses(isSelected)">
                             @if (template is not null)
                             {
                                 @template(Item)
@@ -344,9 +344,9 @@
                             }
                             else
                             {
-                                @if (icon is not null)
+                                @if (iconCss is not null)
                                 {
-                                    <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @icon.GetCssClasses() @Nav.Classes?.ItemIcon" aria-hidden="true" />
+                                    <i style="@Nav.Styles?.ItemIcon" class="bit-nav-iic @iconCss @Nav.Classes?.ItemIcon" aria-hidden="true" />
                                 }
                                 <span style="@Nav.Styles?.ItemText" class="bit-nav-itx @Nav.Classes?.ItemText">@text</span>
                             }
@@ -413,10 +413,10 @@
     {
         <ul role="list" class="bit-nav-lst" aria-label="@groupLabel">
             <CascadingValue Value="this" IsFixed="true">
-                @foreach (var (item, idx) in childItems.Select((item, idx) => (item, idx)))
+                @for (var i = 0; i < childItems.Count; i++)
                 {
-                    var key = Nav.GetItemKey(item, $"{Key}-{idx}");
-                    <_BitNavChild @key="@key" Key="@key" Item="item" Depth="Depth + 1" />
+                    var item = childItems[i];
+                    <_BitNavChild @key="Nav.GetRenderKey(item, i)" Item="item" Depth="Depth + 1" />
                 }
             </CascadingValue>
         </ul>

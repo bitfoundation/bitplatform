@@ -46,12 +46,41 @@
             return BitRichTextEditorMarks.isActive(root, range, mark);
         }
 
+        // The marks of a list that are on where the selection is, as isActive judges each one, with the text of the
+        // selection read once for them all.
+        public static activeOf(root: any, range: Range, marks: BitRichTextEditorMark[]): Set<BitRichTextEditorMark> {
+            const pending = BitRichTextEditorPendingMarks.at(root, range);
+            const read = pending ? marks.filter(mark => !(mark in pending.marks)) : marks;
+            const active = new Set(BitRichTextEditorMarks.activeOf(root, range, read));
+            if (pending) {
+                for (const mark of marks) {
+                    if (mark in pending.marks && pending.marks[mark]) active.add(mark);
+                }
+            }
+            return active;
+        }
+
         // A color or font where the selection is: set at a caret for the text typed there next, else as laid out.
         public static styleAt(root: any, range: Range | null, property: string): string {
-            if (!range) return '';
+            return BitRichTextEditorPendingMarks.stylesAt(root, range, [property])[property];
+        }
+
+        // The colors and fonts of a list where the selection is, as styleAt reads each one, with the markup read once for
+        // them all.
+        public static stylesAt(root: any, range: Range | null, properties: string[]): { [property: string]: string } {
+            const styles: { [property: string]: string } = {};
+            if (!range) {
+                for (const property of properties) styles[property] = '';
+                return styles;
+            }
+
             const pending = BitRichTextEditorPendingMarks.at(root, range);
-            if (pending && pending.styles && property in pending.styles) return pending.styles[property];
-            return BitRichTextEditorMarks.styleAt(root, range, property);
+            const read = pending && pending.styles ? properties.filter(property => !(property in pending.styles)) : properties;
+            const laidOut = read.length > 0 ? BitRichTextEditorMarks.stylesAt(root, range, read) : {};
+            for (const property of properties) {
+                styles[property] = pending && pending.styles && property in pending.styles ? pending.styles[property] : laidOut[property];
+            }
+            return styles;
         }
 
         // Sets a mark for the text typed next at the caret. A mark set back to what the markup there already says is

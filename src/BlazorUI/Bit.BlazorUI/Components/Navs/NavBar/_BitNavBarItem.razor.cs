@@ -6,6 +6,9 @@ public partial class _BitNavBarItem<[DynamicallyAccessedMembers(DynamicallyAcces
 {
     private bool _disposed;
     private bool _replaced;
+    // Set by an event that changed nothing this item renders, and taken by the render Blazor asks for right after the
+    // handler's synchronous part, which is the one it skips.
+    private bool _skipRender;
     private TItem? _registeredItem;
     private _BitNavBarChild? _child;
     private ElementReference _registeredElement;
@@ -17,6 +20,15 @@ public partial class _BitNavBarItem<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public BitNavBar<TItem> NavBar { get; set; } = default!;
 
 
+
+    protected override bool ShouldRender()
+    {
+        if (_skipRender is false) return true;
+
+        _skipRender = false;
+
+        return false;
+    }
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -77,8 +89,11 @@ public partial class _BitNavBarItem<[DynamicallyAccessedMembers(DynamicallyAcces
         return NavBar is null ? Task.CompletedTask : NavBar.HandleOnClick(Item);
     }
 
+    // A focus that moves the tab stop or the selection renders the navbar, this item with it.
     private Task HandleOnFocusIn()
     {
+        _skipRender = true;
+
         return NavBar is null ? Task.CompletedTask : NavBar.HandleOnFocusIn(Item);
     }
 

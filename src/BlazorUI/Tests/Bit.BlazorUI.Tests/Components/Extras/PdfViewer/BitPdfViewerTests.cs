@@ -3048,6 +3048,33 @@ public class BitPdfViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(-3, 3)]
+    [DataRow(2, -2)]
+    public async Task BitPdfViewerShouldTakeTheStepsOfAWheelAtOnce(int steps, int power)
+    {
+        int zoomChanges = 0;
+        var component = RenderComponent<BitPdfViewer>(parameters =>
+        {
+            parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.MultiPage(2)));
+            parameters.Add(p => p.OnZoomChanged, EventCallback.Factory.Create<double>(this, _ => zoomChanges++));
+        });
+        component.WaitForPages(2);
+        await component.InvokeAsync(() => component.Instance.SetZoom(1));
+        zoomChanges = 0;
+
+        await component.InvokeAsync(() => component.Instance.OnWheelZoomSteps(steps));
+        Assert.AreEqual(Math.Pow(1.1, power), component.Instance.Zoom, 0.0001);
+        Assert.AreEqual(1, zoomChanges);
+
+        await component.InvokeAsync(() => component.Instance.OnWheelZoomSteps(0));
+        Assert.AreEqual(1, zoomChanges);
+
+        // The call of one step is still there.
+        await component.InvokeAsync(() => component.Instance.OnWheelZoom(steps));
+        Assert.AreEqual(Math.Pow(1.1, power + Math.Sign(power)), component.Instance.Zoom, 0.0001);
+    }
+
+    [TestMethod]
     public async Task BitPdfViewerShouldIgnoreWhatItsScriptReportsOnceItIsDisposed()
     {
         int pageChanges = 0, zoomChanges = 0;

@@ -37,23 +37,31 @@ public static class BitAiMarkdownParser
     public static BitAiMarkdownDocument Parse(string? markdown, BitAiMarkdownOptions? options = null, bool isComplete = true)
     {
         if (string.IsNullOrEmpty(markdown)) return new BitAiMarkdownDocument { IsOpen = !isComplete };
-        return Parse(markdown, options ?? BitAiMarkdownOptions.Default, isComplete, null, null, out _);
+        return Parse(markdown, 0, options ?? BitAiMarkdownOptions.Default, isComplete, null, null, null, out _);
     }
 
     /// <summary>
-    /// Parses Markdown and reports where each top-level block starts, which is how
+    /// Parses Markdown from an offset and reports where each top-level block starts, which is how
     /// <see cref="BitAiIncrementalMarkdownParser"/> learns where it can safely cut.
     /// </summary>
     /// <param name="markdown">The source.</param>
+    /// <param name="start">Where in <paramref name="markdown"/> the text to parse starts: the start of a line.</param>
     /// <param name="options">Which extensions to enable.</param>
     /// <param name="isComplete"><see langword="false"/> when more source is expected.</param>
     /// <param name="blockStarts">
-    /// Receives, for each top-level block in order, the offset in <paramref name="markdown"/> of the
+    /// Receives, for each top-level block in order, the offset from <paramref name="start"/> of the
     /// line it starts on. May be <see langword="null"/>.
     /// </param>
     /// <param name="usedHeadingIds">
     /// Heading identifiers already taken by text before this source, so the ones assigned here do
     /// not collide with them.
+    /// </param>
+    /// <param name="reuse">
+    /// What an earlier parse of the same, shorter text built of its top-level lists, tables and quote, to take again where
+    /// their text is the same (see <see cref="BitAiBlockReuse"/>). May be <see langword="null"/>.
+    /// </param>
+    /// <param name="depth">
+    /// How deep the text is nested: 0 for a document, one more for the content of a quote read on its own.
     /// </param>
     /// <param name="sawDefinitions">
     /// Set when the source contains a link reference or footnote definition, which means text
@@ -62,20 +70,24 @@ public static class BitAiMarkdownParser
     /// <returns>The document.</returns>
     internal static BitAiMarkdownDocument Parse(
         string markdown,
+        int start,
         BitAiMarkdownOptions options,
         bool isComplete,
         List<int>? blockStarts,
         IEnumerable<string>? usedHeadingIds,
-        out bool sawDefinitions)
+        BitAiBlockReuse? reuse,
+        out bool sawDefinitions,
+        int depth = 0)
     {
         var document = new BitAiMarkdownDocument { IsOpen = !isComplete };
         sawDefinitions = false;
-        if (markdown.Length == 0) return document;
+        if (markdown.Length == start) return document;
 
-        var lines = SplitLines(markdown);
-        var context = new BitAiParseContext(options);
+        var lineStarts = blockStarts is not null || reuse is not null ? new List<int>() : null;
+        var lines = SplitLines(markdown, start, lineStarts);
+        var context = new BitAiParseContext(options) { Reuse = reuse, LineStarts = lineStarts, TopDepth = depth };
         if (usedHeadingIds is not null) context.HeadingIds.UnionWith(usedHeadingIds);
-        ParseBlocks(lines, 0, lines.Count, document.Blocks, context, isComplete, 0, blockStarts);
+        ParseBlocks(lines, 0, lines.Count, document.Blocks, context, isComplete, depth, blockStarts);
 
         if (context.SawDefinitions)
         {
@@ -92,41 +104,40 @@ public static class BitAiMarkdownParser
 
             document = new BitAiMarkdownDocument { IsOpen = !isComplete };
             blockStarts?.Clear();
-            ParseBlocks(lines, 0, lines.Count, document.Blocks, resolving, isComplete, 0, blockStarts);
+            ParseBlocks(lines, 0, lines.Count, document.Blocks, resolving, isComplete, depth, blockStarts);
             ResolveFootnotes(document, resolving);
         }
 
-        if (blockStarts is not null) ConvertLinesToOffsets(markdown, blockStarts);
+        // Line indices to offsets from the start.
+        if (blockStarts is not null)
+        {
+            for (var i = 0; i < blockStarts.Count; i++) blockStarts[i] = lineStarts![blockStarts[i]] - start;
+        }
+
         return document;
     }
 
-    // Convert line indices to offsets. Both lists ascend, so one pass over the text does it.
-    private static void ConvertLinesToOffsets(string markdown, List<int> blockStarts)
+    // The lines from an offset on, without their line endings, and where each starts when asked. A source that ends with
+    // a line ending has one more, empty line after it, as the text still to come is.
+    internal static List<string> SplitLines(string text, int start = 0, List<int>? lineStarts = null)
     {
-        var line = 0;
-        var offset = 0;
-        for (var i = 0; i < blockStarts.Count; i++)
-        {
-            for (; line < blockStarts[i]; line++) offset = markdown.IndexOf('\n', offset) + 1;
-            blockStarts[i] = offset;
-        }
-    }
+        var lines = new List<string>(Math.Max(4, (text.Length - start) / 40));
 
-    internal static List<string> SplitLines(string text)
-    {
-        var lines = new List<string>(Math.Max(4, text.Length / 40));
-        var start = 0;
-
-        for (var i = 0; i < text.Length; i++)
+        while (true)
         {
-            if (text[i] != '\n') continue;
-            var end = i > start && text[i - 1] == '\r' ? i - 1 : i;
+            lineStarts?.Add(start);
+
+            var newline = text.IndexOf('\n', start);
+            if (newline < 0)
+            {
+                lines.Add(text[start..]);
+                return lines;
+            }
+
+            var end = newline > start && text[newline - 1] == '\r' ? newline - 1 : newline;
             lines.Add(text[start..end]);
-            start = i + 1;
+            start = newline + 1;
         }
-
-        lines.Add(text[start..]);
-        return lines;
     }
 
     private static void ParseBlocks(
@@ -182,7 +193,7 @@ public static class BitAiMarkdownParser
         if (options.Math && TryMathBlock(lines, ref index, end, output, isComplete)) return;
         if (depth < options.MaxNestingDepth && TryQuote(lines, ref index, end, output, context, isComplete, depth)) return;
         if (depth < options.MaxNestingDepth && TryList(lines, ref index, end, output, context, isComplete, depth)) return;
-        if (options.Tables && TryTable(lines, ref index, end, output, context, isComplete)) return;
+        if (options.Tables && TryTable(lines, ref index, end, output, context, isComplete, depth)) return;
         if (options.AllowRawHtml && TryHtmlBlock(lines, ref index, end, output)) return;
         if (TryDefinition(lines, ref index, end, context)) return;
         ParseParagraph(lines, ref index, end, output, context, isComplete);
@@ -378,8 +389,7 @@ public static class BitAiMarkdownParser
         while (cursor < end)
         {
             // A closing fence may carry trailing whitespace, as CommonMark allows.
-            var candidate = lines[cursor].Trim();
-            if (candidate.Length >= fenceLength && candidate.All(c => c == fence))
+            if (IsClosingFence(lines[cursor], fence, fenceLength))
             {
                 closed = true;
                 cursor++;
@@ -389,7 +399,7 @@ public static class BitAiMarkdownParser
             // The last line of a block still being written that is the closing fence as far as it got ("``" of "```")
             // is the fence arriving, not code: drawn as code it would show its backticks for a frame and then vanish
             // into the fence. It is held back until it either completes the fence or turns into something else.
-            if (!isComplete && cursor == end - 1 && IsFencePrefix(candidate, fence, fenceLength))
+            if (!isComplete && cursor == end - 1 && IsFencePrefix(lines[cursor], fence, fenceLength))
             {
                 cursor++;
                 break;
@@ -407,19 +417,21 @@ public static class BitAiMarkdownParser
         return true;
     }
 
+    // Whether a line closes a fence: the fence's character, at least as many times as it opened with, and whitespace
+    // around it alone. Read on spans, as a block being streamed asks it of every one of its lines on every parse.
+    internal static bool IsClosingFence(ReadOnlySpan<char> line, char fence, int fenceLength)
+    {
+        var candidate = line.Trim();
+        return candidate.Length >= fenceLength && candidate.ContainsAnyExcept(fence) is false;
+    }
+
     // Whether a line, trimmed as a closing fence is, could still become the closing fence: one to fewer than the fence's
     // length of its character and nothing else. The indentation it may carry is the closing fence's own, which is read
     // off the trimmed line exactly as above, so a line held back here is one the next character could close the block on.
-    private static bool IsFencePrefix(string candidate, char fence, int fenceLength)
+    internal static bool IsFencePrefix(ReadOnlySpan<char> line, char fence, int fenceLength)
     {
-        if (candidate.Length == 0 || candidate.Length >= fenceLength) return false;
-
-        foreach (var c in candidate)
-        {
-            if (c != fence) return false;
-        }
-
-        return true;
+        var candidate = line.Trim();
+        return candidate.Length > 0 && candidate.Length < fenceLength && candidate.ContainsAnyExcept(fence) is false;
     }
 
     private static bool TryMathBlock(
@@ -494,11 +506,48 @@ public static class BitAiMarkdownParser
         }
 
         var quote = new BitAiQuoteBlock();
-        ParseBlocks(inner, 0, inner.Count, quote.Blocks, context, isComplete || cursor < end, depth + 1);
+        var innerComplete = isComplete || cursor < end;
+
+        // A quote is one block, so one the text ends inside would be parsed again whole on every frame. Its content is a
+        // text of its own, which grows as the quote does, so a top-level quote with nothing after it reads it through an
+        // incremental parser of its own, which keeps the blocks of the quote the text has moved past (see BitAiBlockReuse)
+        // - handed the heading identifiers taken before the quote, and parsing at the quote's depth, as the content is
+        // parsed here. One holding a definition is parsed here after all, which tells the document's parse about it.
+        if (depth == context.TopDepth && context.Reuse is { } reuse && NextNonBlank(lines, cursor, end) == end && JoinQuote(inner) is { } content)
+        {
+            var parser = reuse.QuoteParser(context.LineStarts![index], context.Options);
+            var read = parser.Parse(content, innerComplete, depth + 1, context.HeadingIds);
+            if (parser.HasDefinitions is false)
+            {
+                quote.Blocks.AddRange(read.Blocks);
+            }
+            else
+            {
+                reuse.DropQuote();
+                ParseBlocks(inner, 0, inner.Count, quote.Blocks, context, innerComplete, depth + 1);
+            }
+        }
+        else
+        {
+            ParseBlocks(inner, 0, inner.Count, quote.Blocks, context, innerComplete, depth + 1);
+        }
+
         quote.IsOpen = !isComplete && cursor >= end;
         output.Add(quote);
         index = cursor;
         return true;
+    }
+
+    // The content of a quote as the text it is: its lines, with no line ending of their own. A line that kept a carriage
+    // return ("\r\r\n" ends it) would lose it to the line break it is joined with, so such a content is not read alone.
+    private static string? JoinQuote(List<string> inner)
+    {
+        for (var i = 0; i < inner.Count - 1; i++)
+        {
+            if (inner[i].EndsWith('\r')) return null;
+        }
+
+        return string.Join('\n', inner);
     }
 
     // Only paragraph text continues a quote lazily; a heading, fence, or list after it starts anew.
@@ -612,8 +661,20 @@ public static class BitAiMarkdownParser
                 cursor++;
             }
 
-            // Only the item the source ends inside can still grow.
-            list.Items.Add(BuildItem(lines, itemStart, cursor, marker, context, isComplete || cursor < end, depth));
+            // Only the item the source ends inside can still grow. One the source has moved past is built from lines that
+            // can no longer change, so an earlier parse's item of the very same lines is taken again (see
+            // BitAiBlockReuse) - the items of a top-level list only, whose lines are the document's own.
+            if (cursor < end && depth == context.TopDepth && context.Reuse is { } reuse)
+            {
+                var span = (context.LineStarts![itemStart], context.LineStarts[cursor]);
+                var item = reuse.FindItem(span) ?? BuildItem(lines, itemStart, cursor, marker, context, true, depth);
+                reuse.KeepItem(span, item);
+                list.Items.Add(item);
+            }
+            else
+            {
+                list.Items.Add(BuildItem(lines, itemStart, cursor, marker, context, isComplete || cursor < end, depth));
+            }
         }
 
         list.IsLoose = sawBlank;
@@ -696,30 +757,35 @@ public static class BitAiMarkdownParser
         int end,
         List<BitAiMarkdownBlock> output,
         BitAiParseContext context,
-        bool isComplete)
+        bool isComplete,
+        int depth)
     {
         if (index + 1 >= end) return false;
         if (!lines[index].Contains('|')) return false;
         if (ParseAlignments(lines[index + 1], isBeingWritten: !isComplete && index + 2 == end) is not { } alignments) return false;
 
-        var header = SplitRow(lines[index]);
+        // A table is one block, so one the text ends inside is parsed again whole on every frame. A row is built from its
+        // own line alone, so the row of a line the text has moved past is the one an earlier parse built from the same
+        // line (see BitAiBlockReuse) - in a top-level table only, whose lines are the document's own. The header row is
+        // such a line as soon as the delimiter row follows it.
+        var reuse = depth == context.TopDepth ? context.Reuse : null;
+
+        var header = reuse is null ? ParseRow(lines[index], context, isComplete: true) : ReuseRow(reuse, lines, index, context);
         if (header.Count == 0) return false;
 
-        var options = context.Options;
         var table = new BitAiTableBlock();
         table.Alignments.AddRange(alignments);
-        foreach (var cell in header) table.Header.Add(BitAiInlineParser.Parse(cell, options, isComplete: true, context));
+        table.Header.AddRange(header);
 
         while (table.Alignments.Count < table.Header.Count) table.Alignments.Add(BitAiColumnAlignment.None);
 
         var cursor = index + 2;
         while (cursor < end && !IsBlank(lines[cursor]) && lines[cursor].Contains('|'))
         {
-            var cells = SplitRow(lines[cursor]);
-            var row = new List<List<BitAiMarkdownInline>>(cells.Count);
             var lastLine = cursor == end - 1;
-            foreach (var cell in cells) row.Add(BitAiInlineParser.Parse(cell, options, isComplete || !lastLine, context));
-            table.Rows.Add(row);
+            table.Rows.Add(reuse is null || lastLine
+                ? ParseRow(lines[cursor], context, isComplete || !lastLine)
+                : ReuseRow(reuse, lines, cursor, context));
             cursor++;
         }
 
@@ -727,6 +793,23 @@ public static class BitAiMarkdownParser
         output.Add(table);
         index = cursor;
         return true;
+    }
+
+    private static List<List<BitAiMarkdownInline>> ParseRow(string line, BitAiParseContext context, bool isComplete)
+    {
+        var cells = SplitRow(line);
+        var row = new List<List<BitAiMarkdownInline>>(cells.Count);
+        foreach (var cell in cells) row.Add(BitAiInlineParser.Parse(cell, context.Options, isComplete, context));
+        return row;
+    }
+
+    // The cells of a whole line of a table: an earlier parse's of the very same line, or new ones, kept for the next parse.
+    private static List<List<BitAiMarkdownInline>> ReuseRow(BitAiBlockReuse reuse, List<string> lines, int index, BitAiParseContext context)
+    {
+        var span = (context.LineStarts![index], context.LineStarts[index + 1]);
+        var row = reuse.FindRow(span) ?? ParseRow(lines[index], context, isComplete: true);
+        reuse.KeepRow(span, row);
+        return row;
     }
 
     /// <summary>
@@ -1158,6 +1241,17 @@ internal sealed class BitAiParseContext(BitAiMarkdownOptions options)
 
     /// <summary>Whether any definition was found.</summary>
     public bool SawDefinitions => LinkDefinitions is not null || FootnoteDefinitions is not null;
+
+    /// <summary>
+    /// What an earlier parse built of the top-level lists, tables and quote, to take again, or <see langword="null"/>.
+    /// </summary>
+    public BitAiBlockReuse? Reuse { get; init; }
+
+    /// <summary>Where each line of the document starts in the source; set along with <see cref="Reuse"/>.</summary>
+    public List<int>? LineStarts { get; init; }
+
+    /// <summary>The depth of the document's own lines: 0, or one more for the content of a quote read on its own.</summary>
+    public int TopDepth { get; init; }
 
     /// <summary>Finds the link a reference label points at.</summary>
     public bool TryGetLink(ReadOnlySpan<char> label, out BitAiLinkReferenceDefinition definition)

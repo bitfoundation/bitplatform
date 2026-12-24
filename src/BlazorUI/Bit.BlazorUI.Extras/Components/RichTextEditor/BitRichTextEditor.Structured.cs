@@ -29,7 +29,13 @@ public partial class BitRichTextEditor
 
     private async Task OnMediaKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await ApplyMediaAsync();
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await ApplyMediaAsync();
     }
 
     private async Task ApplyMediaAsync()

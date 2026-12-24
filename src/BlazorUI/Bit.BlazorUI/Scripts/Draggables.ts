@@ -2,6 +2,8 @@
     export class Draggables {
         private static _abortControllers: { [key: string]: AbortController } = {};
 
+        // dotnetObj is still taken, for the callers that hand one over, but a drag no longer calls back through it: the
+        // drag is followed and its click swallowed here (see handlePointerMove).
         public static enable(
             id: string,
             dotnetObj: DotNetObject | undefined,
@@ -16,12 +18,13 @@
 
             if (!element || !dragElement) return;
 
-            let x = 0;
-            let y = 0;
-
             let sx = 0;
             let sy = 0;
             let thresholdDragged = false;
+            // Where the element was, and the box it is kept in, when the drag under way crossed its threshold: every
+            // move writes that position plus how far the pointer has gone since the press, so it reads no layout of
+            // its own (a read after the previous move's write would lay the page out again on every move).
+            let origin: Placement | null = null;
             // The pointer the drag under way follows, or null between drags. Another contact (a second finger on the
             // button) neither moves the button nor ends the drag, and a press of its own does not restart it.
             let pointerId: number | null = null;
@@ -47,9 +50,10 @@
                 if (pointerId !== null && e.pointerId !== pointerId && e.isPrimary === false) return;
 
                 pointerId = e.pointerId;
-                x = sx = e.clientX;
-                y = sy = e.clientY;
+                sx = e.clientX;
+                sy = e.clientY;
                 thresholdDragged = false;
+                origin = null;
 
                 document.addEventListener('pointerup', handlePointerUp, { signal: ac.signal });
                 document.addEventListener('pointermove', handlePointerMove, { signal: ac.signal });
@@ -61,31 +65,31 @@
                 document.addEventListener('pointercancel', handlePointerUp, { signal: ac.signal });
 
                 dragElement.style.cursor = 'grabbing';
-
-                try { await dotnetObj?.invokeMethodAsync('OnDragStart', x, y); } catch { }
             }
 
-            async function handlePointerMove(e: PointerEvent) {
+            // A drag tells .NET nothing: the element follows the pointer here, and the one thing a drag means to the
+            // component - that the click its release makes is no press of it - is settled here too (swallowNextClick).
+            // A drag on the server is then no round trip at all, rather than one a move.
+            function handlePointerMove(e: PointerEvent) {
                 //e.preventDefault();
                 //e.stopPropagation();
 
                 if (e.pointerId !== pointerId) return;
 
-                if (!thresholdDragged) {
-                    const diffX = e.clientX - sx;
-                    const diffY = e.clientY - sy;
+                const diffX = e.clientX - sx;
+                const diffY = e.clientY - sy;
 
+                if (!thresholdDragged) {
                     thresholdDragged = Math.abs(diffX) > 5 || Math.abs(diffY) > 5;
+
+                    if (!thresholdDragged) return;
+
+                    origin = measure();
                 }
 
-                if (!thresholdDragged) return;
+                if (!origin) return;
 
-                moveBy(e.clientX - x, e.clientY - y);
-
-                x = e.clientX;
-                y = e.clientY;
-
-                try { await dotnetObj?.invokeMethodAsync('OnDragging', x, y); } catch { }
+                move(origin.left + diffX, origin.top + diffY, origin);
             }
 
             function handleKeyDown(e: KeyboardEvent) {
@@ -105,7 +109,9 @@
 
                 const distance = e.shiftKey ? 24 : 8;
 
-                moveBy(step[0] * distance, step[1] * distance);
+                const at = measure();
+
+                move(at.left + step[0] * distance, at.top + step[1] * distance, at);
             }
 
             // Both the pointer and the keys move the element by a delta, and both read where it is now the
@@ -119,28 +125,32 @@
             // The rect also includes the element's translate property, which move() leaves in place since it is not
             // part of the position (BitButton's hover lift moves the element by it while the pointer is over it), so
             // it is taken back out: written into top/left, it would add the lift to the position on every move.
-            function moveBy(deltaX: number, deltaY: number) {
+            // A key reads it for every press; a drag once, as it crosses its threshold, and moves from there.
+            function measure(): Placement {
                 const parent = element.offsetParent as HTMLElement | null;
+                const width = element.offsetWidth;
+                const height = element.offsetHeight;
 
                 if (parent) {
                     const shift = translation();
 
-                    move(element.offsetLeft + shift.x + deltaX, element.offsetTop + shift.y + deltaY, parent.clientWidth, parent.clientHeight);
-                } else {
-                    const rect = element.getBoundingClientRect();
-                    const lift = ownTranslate();
-
-                    move(rect.left - lift.x + deltaX, rect.top - lift.y + deltaY, document.documentElement.clientWidth, document.documentElement.clientHeight);
+                    return { left: element.offsetLeft + shift.x, top: element.offsetTop + shift.y, boundsWidth: parent.clientWidth, boundsHeight: parent.clientHeight, width, height };
                 }
+
+                const rect = element.getBoundingClientRect();
+                const lift = ownTranslate();
+
+                return { left: rect.left - lift.x, top: rect.top - lift.y, boundsWidth: document.documentElement.clientWidth, boundsHeight: document.documentElement.clientHeight, width, height };
             }
 
             // The one place the element's position is written, so a nudge lands exactly where a drag would:
             // pinned by its top-left corner, with the edges it may have been anchored to released. It is kept
             // inside the box it is positioned in, since a move that drops it past an edge leaves the user with
-            // no way to reach it again - the pointer has nothing left to grab and the keys nothing focused.
-            function move(left: number, top: number, boundsWidth: number, boundsHeight: number) {
-                element.style.left = `${clamp(left, boundsWidth - element.offsetWidth)}px`;
-                element.style.top = `${clamp(top, boundsHeight - element.offsetHeight)}px`;
+            // no way to reach it again - the pointer has nothing left to grab and the keys nothing focused. It only
+            // writes: the box and the element's size come measured (measure), so a move lays nothing out to read them.
+            function move(left: number, top: number, at: Placement) {
+                element.style.left = `${clamp(left, at.boundsWidth - at.width)}px`;
+                element.style.top = `${clamp(top, at.boundsHeight - at.height)}px`;
 
                 element.style.right = 'unset';
                 element.style.bottom = 'unset';
@@ -185,13 +195,14 @@
                 return Math.min(Math.max(value, 0), Math.max(max, 0));
             }
 
-            async function handlePointerUp(e: PointerEvent) {
+            function handlePointerUp(e: PointerEvent) {
                 //e.preventDefault();
                 //e.stopPropagation();
 
                 if (e.pointerId !== pointerId) return;
 
                 pointerId = null;
+                origin = null;
 
                 document.removeEventListener('pointerup', handlePointerUp);
                 document.removeEventListener('pointermove', handlePointerMove);
@@ -200,7 +211,21 @@
                 dragElement.style.cursor = origCursor;
                 //dragElement.classList.remove('bit-nta');
 
-                try { await dotnetObj?.invokeMethodAsync('OnDragEnd', x, y); } catch { }
+                // The click the release of a drag makes on the element is the drag's own, not a press of it (BitButton
+                // would raise OnClick, and a link would navigate). A cancelled pointer makes no click.
+                if (thresholdDragged && e.type === 'pointerup') swallowNextClick();
+            }
+
+            // Stops the next click on the drag element before it reaches anything else - Blazor's handlers listen
+            // further up - and gives up on it after a moment, should the browser make none.
+            function swallowNextClick() {
+                const swallow = (e: Event) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                };
+
+                dragElement.addEventListener('click', swallow, { capture: true, once: true, signal: ac.signal });
+                window.setTimeout(() => dragElement.removeEventListener('click', swallow, true), 400);
             }
         }
 
@@ -227,4 +252,7 @@
             delete Draggables._abortControllers[id];
         }
     }
+
+    // Where a dragged element is, the box it is kept in and its own size, measured at once (Draggables.measure).
+    type Placement = { left: number, top: number, boundsWidth: number, boundsHeight: number, width: number, height: number };
 }

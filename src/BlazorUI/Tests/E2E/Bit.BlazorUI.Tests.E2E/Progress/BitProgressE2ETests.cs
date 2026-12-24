@@ -104,8 +104,9 @@ public class BitProgressE2ETests : E2ETestBase
         var bar = Page.Locator("#prg-indeterminate .bit-prb-ind");
         await Expect(bar).ToHaveCSSAsync("animation-name", "bit-prb-animation");
         await Expect(bar).ToHaveCSSAsync("animation-iteration-count", "infinite");
-        var first = await bar.EvaluateAsync<string>("el => getComputedStyle(el).left");
-        await Page.WaitForFunctionAsync("first => getComputedStyle(document.querySelector('#prg-indeterminate .bit-prb-ind')).left !== first", first);
+        // It moves by translate, which leaves its layout box where it is: where it is drawn is what moves.
+        var first = await bar.EvaluateAsync<double>("el => el.getBoundingClientRect().left");
+        await Page.WaitForFunctionAsync("first => document.querySelector('#prg-indeterminate .bit-prb-ind').getBoundingClientRect().left !== first", first);
 
         var ring = Page.Locator("#prg-cir-indeterminate .bit-prb-cri");
         await Expect(ring).ToHaveCSSAsync("animation-name", "bit-prb-cir-animation");
@@ -304,9 +305,11 @@ public class BitProgressE2ETests : E2ETestBase
 
         var moving = Page.Locator("#prg-striped-animated .bit-prb-bar");
         await Expect(moving).ToHaveClassAsync(HasClass("bit-prb-sta"));
-        await Expect(moving).ToHaveCSSAsync("animation-name", "bit-prb-stripe-animation");
-        var first = await moving.EvaluateAsync<string>("el => getComputedStyle(el).backgroundPositionX");
-        await Page.WaitForFunctionAsync("first => getComputedStyle(document.querySelector('#prg-striped-animated .bit-prb-bar')).backgroundPositionX !== first", first);
+        // The moving stripes are a layer of their own over the bar, translated rather than the bar's background moved.
+        Assert.AreEqual("bit-prb-stripe-animation", await moving.EvaluateAsync<string>("el => getComputedStyle(el, '::before').animationName"));
+        StringAssert.StartsWith(await moving.EvaluateAsync<string>("el => getComputedStyle(el, '::before').backgroundImage"), "linear-gradient(45deg");
+        var first = await moving.EvaluateAsync<string>("el => getComputedStyle(el, '::before').translate");
+        await Page.WaitForFunctionAsync("first => getComputedStyle(document.querySelector('#prg-striped-animated .bit-prb-bar'), '::before').translate !== first", first);
     }
 
     [TestMethod]

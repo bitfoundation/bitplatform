@@ -271,7 +271,7 @@ public class BitDialogParamsTests : BunitTestContext
         var dialog = component.FindComponent<BitDialog>();
 
         Assert.AreEqual(BitDialogButton.Cancel, dialog.Instance.AutoFocusButton);
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.IsNull(invocation.Arguments[1]);
         var fallback = (ElementReference)invocation.Arguments[2]!;
         Assert.AreEqual(component.Find(".bit-dlg-cnb").GetAttribute("blazor:elementReference"), fallback.Id);
@@ -287,7 +287,7 @@ public class BitDialogParamsTests : BunitTestContext
             builder.AddAttribute(10, nameof(BitDialog.ShowCancelButton), false);
         }));
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.IsNull(invocation.Arguments[2]);
     }
 
@@ -304,8 +304,8 @@ public class BitDialogParamsTests : BunitTestContext
             builder.AddAttribute(10, nameof(BitDialog.AutoFocusSelector), ".my-field");
         }));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["Blazor._internal.domWrapper.focus"]);
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.AreEqual(".my-field", invocation.Arguments[1]);
         var fallback = (ElementReference)invocation.Arguments[2]!;
         Assert.AreEqual(component.Find(".bit-dlg-cnb").GetAttribute("blazor:elementReference"), fallback.Id);
@@ -326,8 +326,8 @@ public class BitDialogParamsTests : BunitTestContext
         }));
 
         Assert.HasCount(1, component.FindAll("input.marked[data-autofocus]"));
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
-        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][0].Arguments[0]!;
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
+        var focused = (ElementReference)SurfaceSteps.Of(Context.JSInterop)["Blazor._internal.domWrapper.focus"][0].Arguments[0]!;
         Assert.AreEqual(component.Find(".bit-dlg-okb").GetAttribute("blazor:elementReference"), focused.Id);
     }
 
@@ -346,8 +346,8 @@ public class BitDialogParamsTests : BunitTestContext
             builder.AddAttribute(11, turnedOff, value);
         }));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["Blazor._internal.domWrapper.focus"]);
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.IsNull(invocation.Arguments[1]);
         var fallback = (ElementReference)invocation.Arguments[2]!;
         Assert.AreEqual(component.Find(".bit-dlg-cnb").GetAttribute("blazor:elementReference"), fallback.Id);
@@ -370,8 +370,8 @@ public class BitDialogParamsTests : BunitTestContext
               }).Find(".bit-dlg-okb")
             : RenderComponent<OkFirstDialog>(parameters => parameters.Add(p => p.IsOpen, true)).Find(".bit-dlg-okb");
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
-        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][0].Arguments[0]!;
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
+        var focused = (ElementReference)SurfaceSteps.Of(Context.JSInterop)["Blazor._internal.domWrapper.focus"][0].Arguments[0]!;
         Assert.AreEqual(okButton.GetAttribute("blazor:elementReference"), focused.Id);
     }
 
@@ -496,9 +496,9 @@ public class BitDialogParamsTests : BunitTestContext
 
         RenderWithParams(@params, RenderDialog());
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"]);
     }
 
     [TestMethod]
@@ -512,7 +512,7 @@ public class BitDialogParamsTests : BunitTestContext
 
         RenderWithParams(@params, RenderDialog());
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0];
 
         Assert.AreEqual(".my-scroller", invocation.Arguments[1]);
     }
@@ -523,7 +523,7 @@ public class BitDialogParamsTests : BunitTestContext
         var component = RenderWithParams(new BitDialogParams { Draggable = true }, RenderDialog());
 
         var containerId = component.Find(".bit-dlg-ctn").GetAttribute("id");
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"];
+        var setup = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"];
 
         Assert.HasCount(1, setup);
         Assert.AreEqual($"[id=\"{containerId}\"] > .bit-dlg-hdr", setup[0].Arguments[2]);

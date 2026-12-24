@@ -31,10 +31,18 @@ public partial class BitCarousel : BitComponentBase
     private bool _focusOverridden;
     private bool _isPaused;
     private bool _navigating;
+    // Completed once a render has reached the page, for the move that waits for its incoming slides to be placed (see Go).
+    private TaskCompletionSource? _placementRendered;
     private bool _pageHidden;
     private bool _needsReset;
     private bool _needsRegister;
     private bool _isPointerDown;
+    // The callbacks of the events the carousel listens to only while they can do something (see WheelCallback and the
+    // properties after it), each made the first time it is bound.
+    private EventCallback<WheelEventArgs> _wheelCallback;
+    private EventCallback<PointerEventArgs> _pointerMoveCallback;
+    private EventCallback<MouseEventArgs> _mouseEnterCallback;
+    private EventCallback<MouseEventArgs> _mouseLeaveCallback;
     private bool _afterFirstRender;
     private bool _layoutPending;
     private bool _defaultPageApplied;
@@ -60,6 +68,8 @@ public partial class BitCarousel : BitComponentBase
     private (bool CanGoPrev, bool CanGoNext, int CurrentPage, int PagesCount) _reportedNavigationState;
 
     // What the items read off Classes and Styles for their own class and style strings, when they last built them.
+    // The parameter passes so far: the slides are rendered again with one, not with a render of the component alone.
+    private int _parametersVersion;
     private (string?, string?, string?, string?) _lastItemClassStyles;
     private ElementReference _carouselContainer = default!;
     private ElementReference _nextButtonRef = default!;
@@ -810,8 +820,15 @@ public partial class BitCarousel : BitComponentBase
         // of the container the observer is registered on, which is exactly what it reports here.
         if (rect is not null && rect.Width > 0)
         {
+            var isSizeKept = Math.Abs(rect.Width - _containerWidth) < 0.5 && (Vertical is false || Math.Abs(rect.Height - _containerHeight) < 0.5);
+
             _containerWidth = rect.Width;
             _containerHeight = rect.Height;
+
+            // The observer reports the size it starts from as well, and a height that only follows the slide shown. The
+            // slides are laid out in shares of the container, so neither moves anything: before the first layout it is
+            // the one coming that reads the size, and after it a horizontal carousel hangs on its width alone.
+            if (_afterFirstRender is false || isSizeKept) return;
         }
 
         await ResetDimensionsAsync();
@@ -935,6 +952,8 @@ public partial class BitCarousel : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        _parametersVersion++;
+
         CascadingParameters?.UpdateParameters(this);
 
         // The items are rendered under a fixed cascade, so a change here does not reach them through it (and an item
@@ -954,6 +973,15 @@ public partial class BitCarousel : BitComponentBase
         }
 
         _directionStyle = ExplicitRtl is true ? "direction:rtl" : string.Empty;
+
+        // The hover is listened to only where it pauses the rotation (ListensToHover): once it is not, a pointer that was
+        // over the carousel cannot be heard leaving it, so it no longer counts as there, and cannot hold the rotation
+        // back later. A pointer still over it when AutoPlay comes back on is heard again once it leaves and re-enters.
+        if (ListensToHover is false)
+        {
+            _hovered = false;
+            _hoverOverridden = false;
+        }
 
         ClampCounts();
 
@@ -1010,6 +1038,8 @@ public partial class BitCarousel : BitComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        ReleasePlacement();
+
         // The navigation state this render put on screen, which is the one OnNavigationStateChange may report below.
         var renderedNavigationState = NavigationState;
 
@@ -1023,14 +1053,19 @@ public partial class BitCarousel : BitComponentBase
 
             // The observer watches the container rather than the root, since that is the box the slides
             // are laid out in: the root also holds the row of dots, which is none of their business.
-            await _js.BitObserversRegisterResize(UniqueId, _carouselContainer, _dotnetObj);
+            var resizeObserver = _js.BitObserversRegisterResize(UniqueId, _carouselContainer, _dotnetObj).AsTask();
 
             // A reader who asked the system for less motion is not handed a slide show that starts moving on
             // its own: the rotation starts paused, and the play/pause button (or Resume) starts it. A
             // carousel opted back into motion with ForceAnimation (itself or through an ancestor) plays.
             // It is settled before anything below can start the timer, so a carousel that starts paused
             // never renders (or moves) as a playing one first.
-            _prefersReducedMotion = await _js.BitUtilsPrefersReducedMotion(RootElement);
+            var prefersReducedMotion = _js.BitUtilsPrefersReducedMotion(RootElement).AsTask();
+
+            // None of the calls depends on another, so all are sent before any is waited for.
+            await Task.WhenAll(resizeObserver, prefersReducedMotion);
+
+            _prefersReducedMotion = await prefersReducedMotion;
 
             if (AutoPlay && _prefersReducedMotion)
             {
@@ -1106,7 +1141,7 @@ public partial class BitCarousel : BitComponentBase
 
         var keys = (NoKeyboard || Disabled) ? [] : (Vertical ? _verticalNavigationKeys : _horizontalNavigationKeys);
 
-        await _js.BitUtilsRegisterNavigationKeys(RootElement, keys, _dotnetObj);
+        var navigationKeys = _js.BitUtilsRegisterNavigationKeys(RootElement, keys, _dotnetObj).AsTask();
 
         // Dragging a slide must not start the browser's own drag of an image inside it, but it is
         // suppressed in the browser rather than with Blazor's static preventDefault directive, so a
@@ -1115,13 +1150,16 @@ public partial class BitCarousel : BitComponentBase
         // of a slide that was dragged over a link or a button inside it does not also follow it. It is
         // measured along the axis HandlePointerMove measures it along, so a scroll across the carousel that
         // ends on a link is not taken for a drag there either.
-        await _js.BitUtilsRegisterPreventPointerDown(_carouselContainer, NoDrag is false && Disabled is false, Math.Max(1, DragThreshold), Vertical ? "y" : "x");
+        var pointerDown = _js.BitUtilsRegisterPreventPointerDown(_carouselContainer, NoDrag is false && Disabled is false, Math.Max(1, DragThreshold), Vertical ? "y" : "x").AsTask();
 
         // Keeping the wheel to the carousel is suppressed in the browser as well, since the listener
         // Blazor's preventDefault directive goes through is a passive one before net10.0, which makes
         // preventing the wheel through it a no-op there. Only the axis the carousel navigates on is
         // taken, matching HandleWheel: a vertical carousel leaves a sideways scroll to the page.
-        await _js.BitUtilsRegisterPreventWheel(_carouselContainer, Wheel && Disabled is false, Vertical);
+        var wheel = _js.BitUtilsRegisterPreventWheel(_carouselContainer, Wheel && Disabled is false, Vertical).AsTask();
+
+        // None of the three waits for another, so they cost one round trip together.
+        await Task.WhenAll(navigationKeys, pointerDown, wheel);
     }
 
     // Everything that changes where the slides sit is folded into one signature, so a single comparison
@@ -1853,9 +1891,25 @@ public partial class BitCarousel : BitComponentBase
             // frame and the slides land on their new places at once.
             if (AnimationDuration > 0)
             {
+                // The render is waited for rather than only asked for: inside an event handler it is queued until the
+                // handler first yields, and reading the layout yields nothing on WebAssembly, where it is a synchronous
+                // call - the slides would never be rendered where they are placed here.
+                var rendered = _placementRendered = new();
+
                 StateHasChanged();
 
-                await Task.Delay(50);
+                await rendered.Task;
+
+                if (IsDisposing) return;
+
+                // Read after that render, the layout is worked out with the slides where it placed them, which is
+                // where their transition then starts from - rather than waiting for a frame that a timer guesses at.
+                try
+                {
+                    await _js.BitUtilsGetBoundingClientRect(_carouselContainer);
+                }
+                catch (JSDisconnectedException) { } // the circuit is gone, nobody is left to watch the slides move
+                catch (JSException) { } // without the read the slides may only land on their places without moving
 
                 if (IsDisposed) return;
             }
@@ -1892,6 +1946,15 @@ public partial class BitCarousel : BitComponentBase
             // is where it is over, so it is asked for a render of its own to be picked up in.
             if (_needsReset || _pendingSelectedPage.HasValue) StateHasChanged();
         }
+    }
+
+    // Lets the move waiting for its placement to be rendered go on, if there is one.
+    private void ReleasePlacement()
+    {
+        var rendered = _placementRendered;
+        _placementRendered = null;
+
+        rendered?.TrySetResult();
     }
 
     private bool IsValidIndex(int index) => index >= 0 && index < _allItems.Count;
@@ -2112,26 +2175,69 @@ public partial class BitCarousel : BitComponentBase
         return _currentPage == index ? "0" : "-1";
     }
 
+    // The events below are listened to only while their handler can do something, so a pointer or a wheel passing over
+    // a carousel sends nothing to .NET for it: the wheel only with Wheel on, a move only while the slides are pressed
+    // (HandlePointerDown and EndDrag render, which binds and unbinds it), and the hover only where it pauses the
+    // rotation. Unbound, an attribute is left out altogether (a default EventCallback), where a null handler would
+    // still be dispatched. The release, the leave and the cancel of the pointer stay bound: a drag must always end.
+    private EventCallback<WheelEventArgs> WheelCallback
+        => Wheel && Disabled is false
+            ? (_wheelCallback.HasDelegate ? _wheelCallback : _wheelCallback = EventCallback.Factory.Create<WheelEventArgs>(this, HandleWheel))
+            : default;
+
+    private EventCallback<PointerEventArgs> PointerMoveCallback
+        => _isPointerDown
+            ? (_pointerMoveCallback.HasDelegate ? _pointerMoveCallback : _pointerMoveCallback = EventCallback.Factory.Create<PointerEventArgs>(this, HandlePointerMove))
+            : default;
+
+    private bool ListensToHover => AutoPlay && PauseOnHover;
+
+    private EventCallback<MouseEventArgs> MouseEnterCallback
+        => ListensToHover
+            ? (_mouseEnterCallback.HasDelegate ? _mouseEnterCallback : _mouseEnterCallback = EventCallback.Factory.Create<MouseEventArgs>(this, HandleMouseEnter))
+            : default;
+
+    private EventCallback<MouseEventArgs> MouseLeaveCallback
+        => ListensToHover
+            ? (_mouseLeaveCallback.HasDelegate ? _mouseLeaveCallback : _mouseLeaveCallback = EventCallback.Factory.Create<MouseEventArgs>(this, HandleMouseLeave))
+            : default;
+
     private async Task HandleWheel(WheelEventArgs e)
     {
-        if (Wheel is false) return;
-        if (Disabled) return;
+        // A wheel that moves nothing changes nothing the carousel renders.
+        if (Wheel is false || Disabled)
+        {
+            SkipEventRender();
+            return;
+        }
 
         var mainAxis = Math.Abs(e.DeltaY) >= Math.Abs(e.DeltaX);
 
         // A horizontal scroll over a vertical carousel is a motion across it, not along it, so it is
         // left alone the same way a drag across the carousel is.
-        if (mainAxis is false && Vertical) return;
+        if (mainAxis is false && Vertical)
+        {
+            SkipEventRender();
+            return;
+        }
 
         var delta = mainAxis ? e.DeltaY : e.DeltaX;
 
-        if (delta == 0) return;
+        if (delta == 0)
+        {
+            SkipEventRender();
+            return;
+        }
 
         // A single flick of a trackpad fires a long tail of events, which would run through the whole
         // carousel at once without a quiet period between the moves.
         var now = DateTime.UtcNow;
 
-        if ((now - _lastWheel).TotalMilliseconds < Math.Max(200, AnimationDuration * 1000)) return;
+        if ((now - _lastWheel).TotalMilliseconds < Math.Max(200, AnimationDuration * 1000))
+        {
+            SkipEventRender();
+            return;
+        }
 
         _lastWheel = now;
 
@@ -2152,25 +2258,49 @@ public partial class BitCarousel : BitComponentBase
 
     private async Task HandlePointerMove(PointerEventArgs e)
     {
-        if (_isPointerDown is false) return;
+        if (_isPointerDown is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        var deltaX = e.ClientX - _pointerX;
-        var deltaY = e.ClientY - _pointerY;
+        // A move with no button held is a pointer whose release the carousel never heard (it was let go outside the
+        // window, say), so the drag it started is over.
+        if (e.Buttons == 0)
+        {
+            EndDrag();
+            return;
+        }
+
+        // A move short of the threshold changes nothing the carousel renders.
+        if (await DragToAsync(e.ClientX, e.ClientY) is false)
+        {
+            SkipEventRender();
+        }
+    }
+
+    // Decides a press of the slides from where the pointer is now: past the threshold along the carousel it flips a slide,
+    // further across it than along it it is a scroll of the page; either way the drag is over (true). Short of the
+    // threshold nothing is decided yet (false), and nothing is awaited.
+    private async Task<bool> DragToAsync(double clientX, double clientY)
+    {
+        var deltaX = clientX - _pointerX;
+        var deltaY = clientY - _pointerY;
 
         var along = Vertical ? deltaY : deltaX;
         var across = Vertical ? deltaX : deltaY;
 
-        if (Math.Abs(along) <= Math.Max(1, DragThreshold)) return;
+        if (Math.Abs(along) <= Math.Max(1, DragThreshold)) return false;
 
         // A drag that travels further across the carousel than along it is a scroll of the page that
         // happens to pass over the carousel, and flipping a slide under it would be a surprise.
         if (Math.Abs(across) > Math.Abs(along))
         {
-            await EndDrag();
-            return;
+            EndDrag();
+            return true;
         }
 
-        await EndDrag();
+        EndDrag();
 
         // The slides are grabbed, so pulling them to the left (or up) brings in the ones to their right (or below).
         if (along < 0)
@@ -2181,9 +2311,11 @@ public partial class BitCarousel : BitComponentBase
         {
             await HandleGoLeftOrUp();
         }
+
+        return true;
     }
 
-    private async Task HandlePointerDown(PointerEventArgs e)
+    private void HandlePointerDown(PointerEventArgs e)
     {
         if (NoDrag) return;
         if (Disabled) return;
@@ -2191,29 +2323,51 @@ public partial class BitCarousel : BitComponentBase
         _isPointerDown = true;
         _pointerX = e.ClientX;
         _pointerY = e.ClientY;
+    }
 
-        await _js.BitUtilsSetStyle(_carouselContainer, "cursor", "grabbing");
+    // The release, or the pointer leaving the slides, ends a press. Its moves are listened to only once the render of the
+    // press has reached the browser (PointerMoveCallback), which on the server is a round trip later, so a flick quicker
+    // than that brings no move at all: the release decides it then, from where it happened, as a move there would have.
+    private async Task HandlePointerUp(PointerEventArgs e)
+    {
+        // A release or a leave of a pointer that pressed nothing here (any pointer leaving the slides) changes nothing.
+        if (_isPointerDown is false)
+        {
+            SkipEventRender();
+            return;
+        }
+
+        if (await DragToAsync(e.ClientX, e.ClientY) is false)
+        {
+            EndDrag();
+        }
     }
 
     // A pointer that is cancelled (the browser took the gesture over, or a native drag started) never
     // reports its release, so the drag is ended here as well instead of being left armed for the next
-    // move of a pointer that is no longer pressed.
-    private async Task HandlePointerUp(PointerEventArgs e)
+    // move of a pointer that is no longer pressed. Where it was cancelled says nothing about a drag.
+    private async Task HandlePointerCancel()
     {
-        if (_isPointerDown is false) return;
+        if (_isPointerDown is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        await EndDrag();
+        EndDrag();
     }
 
-    private async Task EndDrag()
+    private void EndDrag()
     {
         _isPointerDown = false;
-
-        await _js.BitUtilsSetStyle(_carouselContainer, "cursor", string.Empty);
     }
 
+    // The hover and the focus change no markup themselves: what they can change on screen is the playback state, which
+    // UpdateAutoPlayTimer renders when it moves. So their handlers skip the render that would follow them.
     private void HandleMouseEnter()
     {
+        SkipEventRender();
+
         if (PauseOnHover is false) return;
 
         _hovered = true;
@@ -2223,6 +2377,8 @@ public partial class BitCarousel : BitComponentBase
 
     private void HandleMouseLeave()
     {
+        SkipEventRender();
+
         if (_hovered is false) return;
 
         _hovered = false;
@@ -2235,6 +2391,8 @@ public partial class BitCarousel : BitComponentBase
     // one to ask it), since a click on a next/prev button also needs to know whether it brought the focus in.
     private void HandleFocusIn()
     {
+        SkipEventRender();
+
         _focused = true;
 
         UpdateAutoPlayTimer();
@@ -2242,6 +2400,8 @@ public partial class BitCarousel : BitComponentBase
 
     private void HandleFocusOut()
     {
+        SkipEventRender();
+
         _focused = false;
         _focusOverridden = false;
 
@@ -2384,6 +2544,9 @@ public partial class BitCarousel : BitComponentBase
         if (IsDisposed || disposing is false) return;
 
         _pageVisibility.OnChange -= PageVisibilityChange;
+
+        // No render comes any more to end the wait of a move.
+        ReleasePlacement();
 
         if (_autoPlayTimer is not null)
         {

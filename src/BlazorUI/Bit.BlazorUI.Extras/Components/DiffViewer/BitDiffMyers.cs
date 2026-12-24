@@ -322,6 +322,11 @@ internal sealed class BitDiffBudget
 
 
 
+    /// <summary>
+    /// The steps still left to take, none once the limit is passed.
+    /// </summary>
+    internal long Left => Math.Max(0, _left);
+
     internal bool Exhausted => _unlimited is false && _left < 0;
 
     /// <summary>

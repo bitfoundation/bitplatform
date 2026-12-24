@@ -873,7 +873,7 @@ public class BitSnackBarTests : BunitTestContext
 
         await com.Instance.Show("title");
 
-        com.Find(".bit-snb-itm").PointerEnter();
+        com.Find(".bit-snb-itm").AssertDoesNotHear("onpointerenter", "onpointerleave");
 
         Assert.IsFalse(com.Find(".bit-snb-itm").ClassList.Contains("bit-snb-pau"));
 

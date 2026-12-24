@@ -1089,7 +1089,8 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(input).ToBeDisabledAsync();
         await Expect(input).ToHaveAttributeAsync("aria-disabled", "true");
         await Expect(Callout(pid)).ToHaveClassAsync(HasClass("bit-dis"));
-        await Expect(Day(pid, 2024, 6, 10)).ToBeDisabledAsync();
+        // A disabled picker never opens, so its days are never in the page.
+        await Expect(Day(pid, 2024, 6, 10)).ToHaveCountAsync(0);
 
         await root.Locator(".bit-dtrp-wrp").ClickAsync(new() { Force = true });
         await input.DispatchEventAsync("click");

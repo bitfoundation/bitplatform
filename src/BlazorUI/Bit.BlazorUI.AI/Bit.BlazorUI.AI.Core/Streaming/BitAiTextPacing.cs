@@ -1,5 +1,5 @@
-﻿using System.Runtime.CompilerServices;
-using System.Text;
+﻿using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
 namespace Bit.BlazorUI;
@@ -23,6 +23,11 @@ public sealed record BitAiTextPacingOptions
     public static readonly BitAiTextPacingOptions Default = new();
 
     /// <summary>How often to release a chunk. One animation frame by default.</summary>
+    /// <remarks>
+    /// The rates per tick are rates per interval of time: a chunk released later than one interval after the last
+    /// one (a coarse system timer, a background tab's throttled timers, a consumer slow to ask for more) carries the
+    /// characters of every interval since then.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public TimeSpan Interval
     {
@@ -57,6 +62,11 @@ public sealed record BitAiTextPacingOptions
     /// The most characters to release per tick, which caps the smoothing latency. At least one, and
     /// no less than <see cref="MinCharsPerTick"/>.
     /// </summary>
+    /// <remarks>
+    /// The cap gives way to a backlog that would take more than four <see cref="TargetDrain"/> windows
+    /// to release at it - a model writing faster than the cap allows - which is then released in four
+    /// windows, so the text never falls further behind the model than that.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than one.</exception>
     public int MaxCharsPerTick
     {
@@ -90,6 +100,9 @@ public sealed record BitAiTextPacingOptions
 /// </summary>
 public static class BitAiEventStreamExtensions
 {
+    // How many drain windows a backlog may take to drain at MaxCharsPerTick before the chunks grow past it.
+    private const int BacklogWindows = 4;
+
     /// <summary>
     /// Evens out text deltas so output appears at a steady rate instead of in bursts.
     /// </summary>
@@ -105,8 +118,10 @@ public static class BitAiEventStreamExtensions
     /// while passing every other event through immediately and in order.
     /// </para>
     /// <para>
-    /// It never delays the end of a stream by more than one drain window, and it adds no latency at
-    /// all when the model is slower than the pacer, which is the common case.
+    /// It never delays the end of a stream by more than one drain window while the text comes no
+    /// faster than <see cref="BitAiTextPacingOptions.MaxCharsPerTick"/> allows, nor by more than four
+    /// when it comes faster, and it adds no latency at all when the model is slower than the pacer,
+    /// which is the common case.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -145,7 +160,7 @@ public static class BitAiEventStreamExtensions
         // Text deltas for the part currently being paced accumulate in `pending`; every other event
         // waits in `deferred` until that text has drained. Order is preserved, and a MessageCompleted
         // that arrives right behind the last token no longer dumps the whole backlog in one frame.
-        var pending = new StringBuilder();
+        var pending = new PendingText();
         var deferred = new Queue<BitAiEvent>();
         string? pendingPartId = null;
         string? pendingMessageId = null;
@@ -156,6 +171,12 @@ public static class BitAiEventStreamExtensions
         // from what is left on every tick instead, it would shrink with the buffer, and the tail of a burst would
         // trickle out a character a tick - holding every event queued behind it far longer than one drain window.
         var rate = 0;
+
+        // When the last chunk went out, while the buffer has not run dry since. A tick is sized by the time that has
+        // passed since then: a delay that lasts longer than the interval (a timer that ticks in steps of 15.6 ms, a
+        // background tab that fires timers once a second, a consumer slow to ask for the next event) releases as much
+        // as the ticks that fitted in it would have, so the rate is per second rather than per wake-up.
+        var releasedAt = 0L;
 
         try
         {
@@ -183,6 +204,7 @@ public static class BitAiEventStreamExtensions
                     {
                         while (pending.Length > 0) yield return Take(pending, pending.Length, pendingPartId, pendingMessageId);
                         rate = 0;
+                        releasedAt = 0;
                         while (deferred.TryDequeue(out var queued)) yield return queued;
                         yield return evt;
                         continue;
@@ -195,13 +217,27 @@ public static class BitAiEventStreamExtensions
                 {
                     rate = Math.Max(rate, (pending.Length + ticksToDrain - 1) / ticksToDrain);
 
-                    var size = Math.Clamp(rate, settings.MinCharsPerTick, settings.MaxCharsPerTick);
+                    // The cap holds while the backlog drains within a few windows at it. Past that the model outruns
+                    // the pacer, and a capped rate would let the text fall further behind for as long as the reply
+                    // lasts: the chunk grows instead, so the largest backlog still drains in that many windows.
+                    var perTick = Math.Max(
+                        Math.Clamp(rate, settings.MinCharsPerTick, settings.MaxCharsPerTick),
+                        (rate + BacklogWindows - 1) / BacklogWindows);
+
+                    var now = Stopwatch.GetTimestamp();
+                    var ticks = releasedAt == 0 || settings.Interval <= TimeSpan.Zero
+                        ? 1d
+                        : Math.Max(1d, Stopwatch.GetElapsedTime(releasedAt, now).Ticks / (double)settings.Interval.Ticks);
+                    releasedAt = now;
+
+                    var size = (int)Math.Min(pending.Length, Math.Round(perTick * ticks));
 
                     yield return Take(pending, size, pendingPartId, pendingMessageId);
 
                     if (pending.Length == 0)
                     {
                         rate = 0;
+                        releasedAt = 0;
 
                         // Drained: release what queued behind the text, then look for more input
                         // straight away so a following part starts pacing without a gap.
@@ -225,17 +261,57 @@ public static class BitAiEventStreamExtensions
         }
     }
 
-    private static BitAiTextDeltaEvent Take(StringBuilder pending, int count, string? partId, string? messageId)
+    private static BitAiTextDeltaEvent Take(PendingText pending, int count, string? partId, string? messageId)
     {
         // At least one character, so the drain loop always makes progress.
         count = Math.Clamp(count, 1, pending.Length);
 
         // Never split a surrogate pair: each half alone renders as a replacement character.
-        if (count > 0 && count < pending.Length && char.IsHighSurrogate(pending[count - 1])) count++;
+        if (count < pending.Length && char.IsHighSurrogate(pending[count - 1])) count++;
 
-        var chunk = pending.ToString(0, count);
-        pending.Remove(0, count);
-        return new BitAiTextDeltaEvent(chunk) { PartId = partId, MessageId = messageId };
+        return new BitAiTextDeltaEvent(pending.Take(count)) { PartId = partId, MessageId = messageId };
+    }
+
+    /// <summary>
+    /// The text waiting to be released: read from the front through an index, so a chunk taken off it moves nothing
+    /// that is left, and moved down to the start of its array only once the array has no room at the end.
+    /// </summary>
+    private sealed class PendingText
+    {
+        private char[] _chars = new char[256];
+        private int _start;
+        private int _end;
+
+        public int Length => _end - _start;
+
+        public char this[int index] => _chars[_start + index];
+
+        public void Append(string text)
+        {
+            if (_end + text.Length > _chars.Length)
+            {
+                var length = Length;
+                var chars = length + text.Length > _chars.Length / 2
+                    ? new char[Math.Max(_chars.Length * 2, length + text.Length)]
+                    : _chars;
+
+                Array.Copy(_chars, _start, chars, 0, length);
+                _chars = chars;
+                _start = 0;
+                _end = length;
+            }
+
+            text.CopyTo(0, _chars, _end, text.Length);
+            _end += text.Length;
+        }
+
+        public string Take(int count)
+        {
+            var chunk = new string(_chars, _start, count);
+            _start += count;
+            if (_start == _end) _start = _end = 0;
+            return chunk;
+        }
     }
 
     private static async Task PumpAsync(

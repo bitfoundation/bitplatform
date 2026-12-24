@@ -1,9 +1,9 @@
 ﻿namespace Bit.BlazorUI;
 
-// The data of a built-in language layout, in the scan-code order of layout-data.md: row E is the 13 keys of the number
-// row, D the 12 keys from Q plus the scan-2B key, C the 11 keys from A, and B the scan-56 (ISO) key plus the 10 keys from
-// Z. A key with nothing on a layer is "{blank}". BitVirtualKeyboardLayouts builds the Full and the Compact form of the
-// layout from it.
+// The data of a built-in language layout, in scan-code order rather than by where a board draws the keys: row E is the
+// 13 keys of the number row, D the 12 keys from Q plus the scan-2B key, C the 11 keys from A, and B the scan-56 (ISO)
+// key plus the 10 keys from Z. A key with nothing on a layer is "{blank}". BitVirtualKeyboardLayouts builds the Full
+// and the Compact form of the layout from it.
 internal sealed record BitVirtualKeyboardLanguage
 {
     public required string Id { get; init; }

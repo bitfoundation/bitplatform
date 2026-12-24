@@ -66,63 +66,70 @@ public class BitThemeProvider : ComponentBase
     [CascadingParameter] public BitTheme? ParentTheme { get; set; }
 
 
-    // Cached merge result and the inline `style` string.
+    // What a theme with no parent is merged with. Only ever read.
+    private static readonly BitTheme NoTheme = new();
+
+    // What this provider applies: the merged theme it cascades, and the inline `style` made from it.
+    // Null while there is nothing to apply, which is all a provider with no theme of its own keeps.
     //
     // BitTheme is mutable (every node is a class with public setters), so callers can keep a
     // single Theme/ParentTheme instance and mutate sub-properties between renders. We therefore
-    // rebuild the merge + CSS string on every parameters update and use CSS-string equality as a
-    // cheap structural check: when the rebuilt output matches the cached one we keep the cached
-    // merged-theme reference, which keeps CascadingValue<BitTheme?> reference-stable so
-    // descendants don't re-render on parent re-renders that didn't actually change tokens.
-    // (CascadingValue<T> for reference types uses ReferenceEquals for change detection, and
-    // BitThemeMapper.Merge produces a fresh BitTheme on every call.)
-    private BitTheme? _cachedMergedTheme;
-    private string? _cachedCssVarStyle;
-
-    // The bit-theme-overlay value the cached style re-values (see BitThemeMapper.GetFamilyAliasOverlay).
-    // Derived from the same CSS variables as the style, so it changes only when the style does.
-    private string? _cachedFamilyAliasOverlay;
-
-    // The Theme/ParentTheme references the cached result above was built from. Only consulted when
-    // Frozen is true, to short-circuit the merge + CSS rebuild when neither reference changed.
-    private BitTheme? _lastTheme;
-    private BitTheme? _lastParentTheme;
+    // read the token values of both on every parameters update, and rebuild the merge + CSS string
+    // once one of them is not what it was. CSS-string equality is the last structural check: when
+    // the rebuilt output matches the cached one we keep the cached merged-theme reference, which
+    // keeps CascadingValue<BitTheme?> reference-stable so descendants don't re-render on parent
+    // re-renders that didn't actually change tokens. (CascadingValue<T> for reference types uses
+    // ReferenceEquals for change detection, and BitThemeMapper.Merge produces a fresh BitTheme on
+    // every call.)
+    private AppliedTheme? _applied;
 
     protected override void OnParametersSet()
     {
-        if (Theme is null && ParentTheme is null)
+        if (Theme is null)
         {
-            // No tokens to apply at this layer; we'll render ChildContent directly.
-            _cachedMergedTheme = null;
-            _cachedCssVarStyle = null;
-            _cachedFamilyAliasOverlay = null;
+            // No local theme. With no ParentTheme either there are no tokens to apply at this layer;
+            // with one, the ancestor provider owns its CSS vars and its unnamed cascade already reaches
+            // our descendants. Both render ChildContent directly, avoiding a redundant wrapper element
+            // and a duplicate CascadingValue. Only a custom ThemeName needs the parent's value
+            // re-exposed, under that name, and still with no CSS variables at this layer.
+            if (ParentTheme is null || ThemeName is null)
+            {
+                _applied = null;
+                return;
+            }
+
+            if (_applied is not { HasCssVarStyle: false })
+            {
+                _applied = new(ParentTheme) { CascadedContent = _applied?.CascadedContent };
+            }
+
+            _applied.MergedTheme = ParentTheme;
             return;
         }
 
-        if (Theme is null)
-        {
-            // Local theme not set, but a ParentTheme is cascading from above. Keep it as the value
-            // we would re-expose, and emit no inline style at this layer (the ancestor provider owns
-            // those CSS vars). BuildRenderTree only renders a wrapper + CascadingValue when a custom
-            // ThemeName needs the value re-exposed under that name; otherwise it renders ChildContent
-            // directly and relies on the ancestor's existing unnamed cascade, avoiding a redundant
-            // wrapper element and duplicate CascadingValue.
-            _cachedMergedTheme = ParentTheme;
-            _cachedCssVarStyle = null;
-            _cachedFamilyAliasOverlay = null;
-            return;
-        }
+        // The cached result, unless it is a re-exposed ParentTheme of the branch above, which has no
+        // CSS variables: the Theme that comes after one is built anew.
+        var applied = _applied is { HasCssVarStyle: true } ? _applied : null;
 
         // Frozen fast path: when the caller opts into treating the theme references as immutable,
         // skip the merge + CSS-string rebuild entirely if neither Theme nor ParentTheme changed by
-        // reference since the cached result was produced. _cachedCssVarStyle is only non-null after a
-        // rebuild in this branch, so this guards against reusing a stale cache from the Theme-null /
-        // no-tokens branches above.
+        // reference since the cached result was produced.
         if (Frozen
-            && _cachedCssVarStyle is not null
-            && ReferenceEquals(Theme, _lastTheme)
-            && ReferenceEquals(ParentTheme, _lastParentTheme))
+            && applied is not null
+            && ReferenceEquals(Theme, applied.LastTheme)
+            && ReferenceEquals(ParentTheme, applied.LastParentTheme))
         {
+            return;
+        }
+
+        // The token values the result is built from, to find an in-place mutation without the merge
+        // and the string. Not known after a Frozen build, which never looks at them.
+        var snapshot = Frozen ? null : applied?.Snapshot ?? new();
+
+        if (snapshot?.Update(Theme, ParentTheme) is false && applied?.Snapshot is not null)
+        {
+            applied.LastTheme = Theme;
+            applied.LastParentTheme = ParentTheme;
             return;
         }
 
@@ -135,44 +142,34 @@ public class BitThemeProvider : ComponentBase
         // Going through Merge in both cases means a token change yields a new reference (consumers are
         // notified), while the CSS-string equality suppression below preserves the cached reference
         // when nothing actually changed (consumers are not woken up needlessly).
-        var mergedTheme = BitThemeMapper.Merge(Theme, ParentTheme ?? new BitTheme());
+        var mergedTheme = BitThemeMapper.Merge(Theme, ParentTheme ?? NoTheme);
 
         var (cssVarStyle, familyAliasOverlay) = BuildCssVarStyle(mergedTheme);
-
-        // Record the references this result was built from so a subsequent Frozen render can detect
-        // that nothing changed by reference and skip the rebuild above.
-        _lastTheme = Theme;
-        _lastParentTheme = ParentTheme;
 
         // Suppress propagation when the produced output is identical to the previous render -
         // this preserves the cascaded reference and avoids waking up every descendant consumer
         // when a parent re-renders without touching the theme.
-        if (_cachedMergedTheme is not null && string.Equals(_cachedCssVarStyle, cssVarStyle, StringComparison.Ordinal))
+        if (applied is null || applied.CssVarStyle.SequenceEqual(cssVarStyle) is false)
         {
-            return;
+            applied ??= new(mergedTheme) { CascadedContent = _applied?.CascadedContent };
+            applied.MergedTheme = mergedTheme;
+            applied.FamilyAliasOverlay = familyAliasOverlay;
+            applied.SetCssVarStyle(cssVarStyle);
+            _applied = applied;
         }
 
-        _cachedMergedTheme = mergedTheme;
-        _cachedCssVarStyle = cssVarStyle;
-        _cachedFamilyAliasOverlay = familyAliasOverlay;
+        // Record what this result was built from so a subsequent render can detect that nothing
+        // changed - by reference when Frozen, by the token values otherwise - and skip the rebuild above.
+        applied.LastTheme = Theme;
+        applied.LastParentTheme = ParentTheme;
+        applied.Snapshot = snapshot;
     }
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        if (_cachedMergedTheme is null)
+        if (_applied is null)
         {
-            // No local Theme override and no parent theme to re-cascade: render ChildContent as-is.
-            builder.AddContent(0, ChildContent);
-            return;
-        }
-
-        if (_cachedCssVarStyle is null && ThemeName is null)
-        {
-            // Nothing to apply at this layer: no CSS variables to emit (Theme is null - only a
-            // ParentTheme is cascading from above) and no custom ThemeName to re-expose the value
-            // under. The ancestor's unnamed CascadingValue<BitTheme> already reaches our
-            // descendants, so rendering ChildContent directly preserves the cascade while avoiding
-            // a redundant wrapper element and a duplicate CascadingValue.
+            // Nothing to apply at this layer (see OnParametersSet): render ChildContent as-is.
             builder.AddContent(0, ChildContent);
             return;
         }
@@ -186,7 +183,11 @@ public class BitThemeProvider : ComponentBase
         // RenderTreeBuilder mean a splat followed by AddAttribute("style", ...) would silently drop
         // the user's style.
         string? userStyle = null;
-        if (AdditionalAttributes is not null)
+        if (AdditionalAttributes is not null && HasStyle(AdditionalAttributes) is false)
+        {
+            builder.AddMultipleAttributes(2, AdditionalAttributes);
+        }
+        else if (AdditionalAttributes is not null)
         {
             var attributes = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var kv in AdditionalAttributes)
@@ -210,25 +211,17 @@ public class BitThemeProvider : ComponentBase
         // block box would. The CSS-variable declarations come next, and the user-supplied style
         // comes last so a caller can override both the layout mode (e.g. `style="display:flex"`)
         // and any individual token on conflict.
-        var style = "display:contents";
-        if (_cachedCssVarStyle is not null)
-        {
-            style = $"{style};{_cachedCssVarStyle}";
-        }
-        if (userStyle is not null)
-        {
-            style = $"{style};{userStyle}";
-        }
+        _applied.SetUserStyle(userStyle);
 
-        builder.AddAttribute(3, "style", style);
+        builder.AddAttribute(3, "style", _applied.Style);
 
         // The family alias groups the style re-values, for every theme stylesheet to re-declare its own
         // aliases of on this element (see BitThemeMapper.GetFamilyAliasOverlay). Added after the splat, so
         // it is the library's to write; an attribute of that name passed in is replaced while the theme
         // re-values a group, and left as passed when it re-values none.
-        if (_cachedFamilyAliasOverlay is not null)
+        if (_applied.FamilyAliasOverlay is not null)
         {
-            builder.AddAttribute(4, BitThemeAttributeNames.ThemeOverlay, _cachedFamilyAliasOverlay);
+            builder.AddAttribute(4, BitThemeAttributeNames.ThemeOverlay, _applied.FamilyAliasOverlay);
         }
 
         builder.OpenComponent<CascadingValue<BitTheme?>>(5);
@@ -236,15 +229,25 @@ public class BitThemeProvider : ComponentBase
         {
             builder.AddAttribute(6, "Name", ThemeName);
         }
-        builder.AddAttribute(7, "Value", _cachedMergedTheme);
+        builder.AddAttribute(7, "Value", _applied.MergedTheme);
         // IMPORTANT: do NOT close over a mutable outer sequence counter. The lambda runs lazily
         // during the cascade's render pass, so capturing a mutable local would feed Blazor a
         // sequence number that varies per render and defeats its diff. Sequence numbers inside a
         // RenderFragment are local to that fragment, so a constant is what we want.
-        builder.AddAttribute(8, "ChildContent", (RenderFragment)(b => b.AddContent(0, ChildContent)));
+        builder.AddAttribute(8, "ChildContent", _applied.CascadedContent ??= b => b.AddContent(0, ChildContent));
         builder.CloseComponent();
 
         builder.CloseElement();
+    }
+
+    private static bool HasStyle(IReadOnlyDictionary<string, object> attributes)
+    {
+        foreach (var name in attributes.Keys)
+        {
+            if (string.Equals(name, "style", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
     }
 
     private static (string Style, string? FamilyAliasOverlay) BuildCssVarStyle(BitTheme theme)
@@ -269,5 +272,58 @@ public class BitThemeProvider : ComponentBase
         var familyAliasOverlay = BitThemeMapper.GetFamilyAliasOverlay(cssVars);
 
         return (string.Join(';', cssVars.Select(kv => $"{kv.Key}:{kv.Value}")), familyAliasOverlay);
+    }
+
+    /// <summary>What a provider that applies a theme keeps between renders.</summary>
+    private sealed class AppliedTheme(BitTheme mergedTheme)
+    {
+        // With no CSS variables and no style of the user's, the layout-neutral display is the whole style.
+        private const string LayoutStyle = "display:contents";
+
+        // How much of Style is the provider's own: all of it up to the user's style. The CSS variables are
+        // read back from there, not kept as a string of their own beside the one they are a part of.
+        private int _ownStyleLength = LayoutStyle.Length;
+        private string? _userStyle;
+
+        public BitTheme MergedTheme { get; set; } = mergedTheme;
+
+        /// <summary>The composed inline style: the display, the CSS variables, and the user's own.</summary>
+        public string Style { get; private set; } = LayoutStyle;
+
+        /// <summary>
+        /// The bit-theme-overlay value the style re-values (see <see cref="BitThemeMapper.GetFamilyAliasOverlay"/>).
+        /// Derived from the same CSS variables as the style, so it changes only when the style does.
+        /// </summary>
+        public string? FamilyAliasOverlay { get; set; }
+
+        // The Theme/ParentTheme references this was built from. Only consulted when Frozen is true.
+        public BitTheme? LastTheme { get; set; }
+        public BitTheme? LastParentTheme { get; set; }
+
+        public BitThemeSnapshot? Snapshot { get; set; }
+
+        public RenderFragment? CascadedContent { get; set; }
+
+        /// <summary>Whether there is a local theme behind the style, even one with no token set.</summary>
+        public bool HasCssVarStyle => _ownStyleLength > LayoutStyle.Length;
+
+        public ReadOnlySpan<char> CssVarStyle => HasCssVarStyle ? Style.AsSpan(LayoutStyle.Length + 1, _ownStyleLength - LayoutStyle.Length - 1) : default;
+
+        public void SetCssVarStyle(string cssVarStyle)
+        {
+            Style = _userStyle is null
+                ? $"{LayoutStyle};{cssVarStyle}"
+                : $"{LayoutStyle};{cssVarStyle};{_userStyle}";
+            _ownStyleLength = LayoutStyle.Length + 1 + cssVarStyle.Length;
+        }
+
+        public void SetUserStyle(string? userStyle)
+        {
+            if (string.Equals(_userStyle, userStyle, StringComparison.Ordinal)) return;
+
+            var ownStyle = Style.AsSpan(0, _ownStyleLength);
+            Style = userStyle is null ? ownStyle.ToString() : string.Concat(ownStyle, ";", userStyle);
+            _userStyle = userStyle;
+        }
     }
 }

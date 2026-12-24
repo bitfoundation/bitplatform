@@ -17,7 +17,11 @@ public class BitCascadingValue<T> : BitCascadingValue
     /// </summary>
     /// <param name="value">The value to be provided.</param>
     /// <param name="name">The optional name of the cascading value.</param>
-    /// <param name="isFixed">Determines that the value will not change.</param>
+    /// <param name="isFixed">
+    /// Determines that the value will not change. Pass true for a value that is created once: every component that
+    /// reads a value which is not fixed is subscribed to it, and is rendered again whenever its provider is, unless the
+    /// value is of a type known to be immutable and is still equal.
+    /// </param>
     /// <param name="enabled">Determines that the value is provided at all.</param>
     public BitCascadingValue(T value, string? name = null, bool isFixed = false, bool enabled = true)
         : base(value, name, isFixed, typeof(T), enabled) { }

@@ -45,6 +45,8 @@ public class BitNotificationCenterTests : BunitTestContext
         Assert.IsNull(bell.QuerySelector(".bit-ntc-bdg"), "nothing is unread");
         Assert.IsNull(bell.QuerySelector(".bit-drm-chv"), "a bell has no chevron");
 
+        bell.Click();
+
         Assert.AreEqual("No items found", center.Find(".bit-ntc-emp").TextContent.Trim());
         Assert.IsEmpty(center.FindAll(".bit-ntc-clr"), "there is nothing to clear");
     }
@@ -70,7 +72,30 @@ public class BitNotificationCenterTests : BunitTestContext
 
         Assert.AreEqual(0, center.Instance.UnreadCount);
         Assert.AreEqual("Notifications", Bell(center).GetAttribute("aria-label"));
+
+        Bell(center).Click();
+
         Assert.HasCount(1, center.FindAll(".bit-ntc-emp"));
+    }
+
+    // Until the bell is first pressed a notification costs its badge, not a list nobody has looked at.
+    [TestMethod]
+    public async Task BitNotificationCenterShouldLeaveItsPanelOutOfThePageUntilItFirstOpens()
+    {
+        var service = RegisterService();
+        var center = RenderComponent<BitNotificationCenter>();
+
+        await service.Info("first");
+
+        center.WaitForAssertion(() => Assert.AreEqual("1", center.Find(".bit-ntc-bdg").TextContent.Trim()));
+        Assert.IsNotNull(center.Find(".bit-drm-cal"));
+        Assert.IsEmpty(center.FindAll(".bit-ntc-frm"));
+
+        Bell(center).Click();
+        Assert.HasCount(1, center.FindAll(".bit-ntc-itm"));
+
+        Bell(center).Click();
+        Assert.HasCount(1, center.FindAll(".bit-ntc-frm"), "it stays from then on");
     }
 
     [TestMethod]
@@ -87,8 +112,10 @@ public class BitNotificationCenterTests : BunitTestContext
         Assert.AreEqual("Notifications, 2 unread", Bell(center).GetAttribute("aria-label"));
         Assert.AreEqual(2, center.Instance.UnreadCount);
 
+        Bell(center).Click();
+
         // Newest first, each drawn the way the snack bar drew it.
-        CollectionAssert.AreEqual(new[] { "second", "first" }, ItemTitles(center));
+        CollectionAssert.AreEqual(new[] { "Unread: second", "Unread: first" }, ItemTitles(center));
         var error = center.FindAll(".bit-ntc-itm")[0];
         Assert.IsTrue(error.ClassList.Contains("bit-ntc-err"));
         Assert.IsNotNull(error.QuerySelector(".bit-ntc-iic.bit-icon--ErrorBadge"));
@@ -104,6 +131,7 @@ public class BitNotificationCenterTests : BunitTestContext
         var center = RenderComponent<BitNotificationCenter>(parameters => parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc));
 
         var item = await service.Info("first");
+        Bell(center).Click();
 
         var time = center.WaitForElement(".bit-ntc-tim");
         var shownAt = item.ShownAt!.Value;
@@ -182,6 +210,7 @@ public class BitNotificationCenterTests : BunitTestContext
         var service = RegisterService();
         var center = RenderComponent<BitNotificationCenter>();
         await service.Info("first");
+        Bell(center).Click();
 
         center.WaitForElement(".bit-ntc-clr").Click();
 
@@ -206,6 +235,7 @@ public class BitNotificationCenterTests : BunitTestContext
 
         await service.Info("shown");
         await service.Info("queued");
+        Bell(center).Click();
 
         center.WaitForAssertion(() => Assert.HasCount(2, center.FindAll(".bit-ntc-itm")));
         Assert.IsNull(center.FindAll(".bit-ntc-itm")[0].QuerySelector(".bit-ntc-tim"), "it has not arrived yet");
@@ -234,6 +264,8 @@ public class BitNotificationCenterTests : BunitTestContext
             parameters.Add(p => p.EmptyTemplate, (RenderFragment)(builder => builder.AddMarkupContent(0, "<b class=\"caught-up\">Done</b>")));
         });
 
+        Bell(center).Click();
+
         Assert.AreEqual("Done", center.Find(".bit-ntc-emp > .caught-up").TextContent);
         Assert.IsFalse(center.Find(".bit-ntc-emp").TextContent.Contains("All caught up"));
 
@@ -254,7 +286,9 @@ public class BitNotificationCenterTests : BunitTestContext
             parameters.Add(p => p.ClearAllText, "Empty it");
             parameters.Add(p => p.UnreadItemText, "New");
         });
+        Bell(center).Click();
         Assert.AreEqual("All caught up", center.Find(".bit-ntc-emp").TextContent.Trim());
+        Bell(center).Click();
 
         await service.Info("first");
 
@@ -280,6 +314,7 @@ public class BitNotificationCenterTests : BunitTestContext
             })));
 
         await service.Info("first");
+        Bell(center).Click();
 
         center.WaitForAssertion(() => Assert.AreEqual("first!", center.Find(".bit-ntc-itm .custom").TextContent));
         Assert.IsNull(center.Find(".bit-ntc-itm").QuerySelector(".bit-ntc-itt"));
@@ -306,15 +341,19 @@ public class BitNotificationCenterTests : BunitTestContext
         Assert.IsTrue(center.Find(".bit-drm-cal").ClassList.Contains("c-cal"));
         Assert.IsTrue(center.Find(".bit-drm-cal").ClassList.Contains("bit-ntc-cal"));
 
+        Bell(center).Click();
         var item = center.Find(".bit-ntc-itm");
+        Assert.IsTrue(item.ClassList.Contains("c-itm"));
+        Assert.IsTrue(item.ClassList.Contains("c-new"));
+        Assert.AreEqual("padding:1px;padding:2px", item.GetAttribute("style"));
+
+        // Read by now, the next time it is opened.
+        Bell(center).Click();
+        Bell(center).Click();
+        item = center.Find(".bit-ntc-itm");
         Assert.IsTrue(item.ClassList.Contains("c-itm"));
         Assert.IsFalse(item.ClassList.Contains("c-new"));
         Assert.AreEqual("padding:1px", item.GetAttribute("style"));
-
-        Bell(center).Click();
-        item = center.Find(".bit-ntc-itm");
-        Assert.IsTrue(item.ClassList.Contains("c-new"));
-        Assert.AreEqual("padding:1px;padding:2px", item.GetAttribute("style"));
     }
 
     // The frame around the panel is what the drop menu caps to the room the viewport leaves, so the callout is neither
@@ -329,6 +368,8 @@ public class BitNotificationCenterTests : BunitTestContext
             parameters.Add(p => p.Parameters, new List<IBitComponentParams> { new BitDropMenuParams { MaxHeight = "50%" } });
             parameters.AddChildContent<BitNotificationCenter>(p => p.Add(c => c.Id, "ntc"));
         });
+
+        root.Find(".bit-drm-btn").Click();
 
         var callout = root.Find(".bit-drm-cal");
         Assert.IsFalse(callout.ClassList.Contains("bit-drm-mxh"), "a cascaded MaxHeight caps the callout");

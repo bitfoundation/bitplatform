@@ -155,6 +155,70 @@ public sealed class BitRateLimitTests
         return result.Task;
     }
 
+    [TestMethod]
+    public async Task BitDebouncerShouldThrowNothingForTheCallsItSupersedes()
+    {
+        // Every superseded wait threw a cancellation, one per keystroke of a debounced field - costly on WebAssembly.
+        var debouncer = new BitDebouncer();
+        var runs = 0;
+
+        var thrown = await CountCancellationsThrownAsync(async () =>
+        {
+            var calls = new Task[20];
+            for (var i = 0; i < calls.Length; i++) calls[i] = debouncer.Do(20, () => { runs++; return Task.CompletedTask; });
+            debouncer.Cancel();
+            debouncer.Cancel();
+            calls[^1] = debouncer.Do(20, () => { runs++; return Task.CompletedTask; });
+            await Task.WhenAll(calls);
+        });
+
+        Assert.AreEqual(0, thrown);
+        Assert.AreEqual(1, runs);
+    }
+
+    [TestMethod]
+    public async Task BitThrottlerShouldThrowNothingForTheCallItsResetCancels()
+    {
+        var throttler = new BitThrottler();
+        var runs = 0;
+
+        var thrown = await CountCancellationsThrownAsync(async () =>
+        {
+            var cancelled = throttler.Do(50, () => { runs++; return Task.CompletedTask; });
+            throttler.Reset();
+            await cancelled;
+            await throttler.Do(1, () => { runs++; return Task.CompletedTask; });
+        });
+
+        Assert.AreEqual(0, thrown);
+        Assert.AreEqual(1, runs);
+    }
+
+    // The cancellations thrown by the work of this test alone: the flag flows with the execution context into every
+    // continuation of the work, so another test running meanwhile is not counted.
+    private static async Task<int> CountCancellationsThrownAsync(Func<Task> work)
+    {
+        var mine = new AsyncLocal<bool>();
+        var thrown = 0;
+        EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> count = (_, e) =>
+        {
+            if (mine.Value && e.Exception is OperationCanceledException) Interlocked.Increment(ref thrown);
+        };
+
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            mine.Value = true;
+            await work();
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= count;
+        }
+
+        return thrown;
+    }
+
     // A context that installs itself around everything posted to it, so a continuation that resumes on it can tell.
     private sealed class MarkedContext : SynchronizationContext
     {

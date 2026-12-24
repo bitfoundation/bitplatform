@@ -1339,16 +1339,15 @@ public partial class BitCommandPalette : BitComponentBase
 
     private void OnItemHover(BitCommandPaletteRow row)
     {
-        if (DisablePointerSelection || _pointerSelectionSuspended)
+        // The row the pointer is over is the active one already, or is not to become it: nothing is drawn anew.
+        if (DisablePointerSelection || _pointerSelectionSuspended || row.ItemIndex == _activeIndex)
         {
+            SkipEventRender();
             return;
         }
 
-        if (row.ItemIndex != _activeIndex)
-        {
-            _activeIndex = row.ItemIndex;
-            Disarm();
-        }
+        _activeIndex = row.ItemIndex;
+        Disarm();
     }
 
     private Task OnItemClick(BitCommandPaletteRow row)

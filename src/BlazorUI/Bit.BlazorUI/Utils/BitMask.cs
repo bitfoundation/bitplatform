@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 namespace Bit.BlazorUI;
 
@@ -35,6 +37,21 @@ internal static class BitMask
         ['*'] = char.IsLetterOrDigit,
     };
 
+    // A masked field formats its value on every render and every keystroke, and a phone input every keystroke, each
+    // time stripping the layout off and laying it on again - so a mask is parsed once and its layout kept, per mask,
+    // token set and escape. An app has few masks (a field's Mask, a pattern per country), but one put together at run
+    // time from data could make any number, so past MaxCachedLayouts a mask is parsed for the call alone, as it always
+    // was. A token set is told apart by its reference: the two above are the only ones, and neither ever changes. The
+    // layout used last on the thread is checked first, by reference alone: a field hands the same mask string to every
+    // call, and the strip and the lay-out of one keystroke follow each other, where hashing the key cost more than the
+    // walk over the text did.
+    private const int MaxCachedLayouts = 1024;
+    private static readonly ConcurrentDictionary<(string Mask, IReadOnlyDictionary<char, Func<char, bool>> Tokens, char? Escape), Layout> _layouts = new();
+    [ThreadStatic] private static Layout? _lastLayout;
+
+    // The longest text put together on the stack; a longer one is put together in an array.
+    private const int StackLimit = 256;
+
     /// <summary>
     /// Lays the raw value out over the mask: every slot takes the next character of the raw value its token accepts,
     /// skipping one it does not, and every literal is copied as it is - but only while there is raw value left to place,
@@ -52,8 +69,12 @@ internal static class BitMask
     {
         if (raw.Length == 0) return raw;
 
-        var units = Parse(mask, tokens, escape);
-        var builder = new StringBuilder(units.Length + raw.Length);
+        var units = GetLayout(mask, tokens, escape).Units;
+
+        // Every unit writes one character at most, and the overflow no more than the whole raw value.
+        var length = units.Length + raw.Length;
+        var buffer = length <= StackLimit ? stackalloc char[length] : new char[length];
+        var position = 0;
         var next = 0;
 
         foreach (var (c, accepts) in units)
@@ -67,20 +88,21 @@ internal static class BitMask
 
                 if (next >= raw.Length) break;
 
-                builder.Append(raw[next++]);
+                buffer[position++] = raw[next++];
             }
             else
             {
-                builder.Append(c);
+                buffer[position++] = c;
             }
         }
 
         if (appendOverflow && next < raw.Length)
         {
-            builder.Append(raw, next, raw.Length - next);
+            raw.AsSpan(next).CopyTo(buffer[position..]);
+            position += raw.Length - next;
         }
 
-        return builder.ToString();
+        return ToText(buffer[..position], raw);
     }
 
     /// <summary>
@@ -98,8 +120,12 @@ internal static class BitMask
     /// <param name="escape">The character that makes the next character of the mask a literal, if the mask has one.</param>
     public static string Strip(string text, string mask, IReadOnlyDictionary<char, Func<char, bool>> tokens, char? escape = null)
     {
-        var units = Parse(mask, tokens, escape);
-        var builder = new StringBuilder(text.Length);
+        if (text.Length == 0) return text;
+
+        var layout = GetLayout(mask, tokens, escape);
+        var units = layout.Units;
+        var buffer = text.Length <= StackLimit ? stackalloc char[text.Length] : new char[text.Length];
+        var position = 0;
         var maskIndex = 0;
         var textIndex = 0;
 
@@ -110,9 +136,9 @@ internal static class BitMask
             // Past the end of the mask there is nothing left but what did not fit in it.
             if (maskIndex >= units.Length)
             {
-                if (AcceptedByAny(c, tokens))
+                if (layout.AcceptedByAny(c))
                 {
-                    builder.Append(c);
+                    buffer[position++] = c;
                 }
 
                 textIndex++;
@@ -123,7 +149,7 @@ internal static class BitMask
                 // spending the slot it was found on.
                 if (accepts(c))
                 {
-                    builder.Append(c);
+                    buffer[position++] = c;
                     maskIndex++;
                 }
 
@@ -135,7 +161,7 @@ internal static class BitMask
                 textIndex++;
                 maskIndex++;
             }
-            else if (AcceptedByAny(c, tokens))
+            else if (layout.AcceptedByAny(c))
             {
                 // The text has not been laid out this far yet, so the literal it is missing is stepped over and the
                 // same character is measured against what the mask has after it.
@@ -147,39 +173,76 @@ internal static class BitMask
             }
         }
 
-        return builder.ToString();
+        return ToText(buffer[..position], text);
     }
 
-    // The mask as the run of characters it writes, each a slot (with what its token accepts) or a literal.
-    private static (char Char, Func<char, bool>? Accepts)[] Parse(string mask, IReadOnlyDictionary<char, Func<char, bool>> tokens, char? escape)
+    private static Layout GetLayout(string mask, IReadOnlyDictionary<char, Func<char, bool>> tokens, char? escape)
     {
-        var units = new List<(char, Func<char, bool>?)>(mask.Length);
+        if (_lastLayout is { } last && ReferenceEquals(last.Mask, mask) && ReferenceEquals(last.Tokens, tokens) && last.Escape == escape) return last;
 
-        for (var i = 0; i < mask.Length; i++)
-        {
-            var c = mask[i];
+        var key = (mask, tokens, escape);
 
-            // An escape at the very end has nothing to escape, so it is the literal it is.
-            if (escape is { } e && c == e && i + 1 < mask.Length)
-            {
-                units.Add((mask[++i], null));
-            }
-            else
-            {
-                units.Add((c, tokens.TryGetValue(c, out var accepts) ? accepts : null));
-            }
-        }
+        if (_layouts.TryGetValue(key, out var layout)) return _lastLayout = layout;
 
-        return [.. units];
+        layout = new Layout(mask, tokens, escape);
+
+        if (_layouts.Count < MaxCachedLayouts) _layouts.TryAdd(key, layout);
+
+        return _lastLayout = layout;
     }
 
-    private static bool AcceptedByAny(char c, IReadOnlyDictionary<char, Func<char, bool>> tokens)
+    // The text put together, or the one it was put together from when it came out the same: a raw value typed with
+    // no literal in it, a value that fills a mask of slots alone.
+    private static string ToText(ReadOnlySpan<char> value, string source)
+        => value.SequenceEqual(source) ? source : new string(value);
+
+    // A mask parsed: the run of characters it writes, each a slot (with what its token accepts) or a literal, and what
+    // the tokens accept between them.
+    private sealed class Layout
     {
-        foreach (var accepts in tokens.Values)
+        public readonly (char Char, Func<char, bool>? Accepts)[] Units;
+
+        private readonly Func<char, bool>[] _accepts;
+
+        public readonly string Mask;
+        public readonly IReadOnlyDictionary<char, Func<char, bool>> Tokens;
+        public readonly char? Escape;
+
+        public Layout(string mask, IReadOnlyDictionary<char, Func<char, bool>> tokens, char? escape)
         {
-            if (accepts(c)) return true;
+            Mask = mask;
+            Tokens = tokens;
+            Escape = escape;
+
+            var units = new List<(char, Func<char, bool>?)>(mask.Length);
+
+            for (var i = 0; i < mask.Length; i++)
+            {
+                var c = mask[i];
+
+                // An escape at the very end has nothing to escape, so it is the literal it is.
+                if (escape is { } e && c == e && i + 1 < mask.Length)
+                {
+                    units.Add((mask[++i], null));
+                }
+                else
+                {
+                    units.Add((c, tokens.TryGetValue(c, out var accepts) ? accepts : null));
+                }
+            }
+
+            Units = [.. units];
+            _accepts = [.. tokens.Values];
         }
 
-        return false;
+        public bool AcceptedByAny(char c)
+        {
+            foreach (var accepts in _accepts)
+            {
+                if (accepts(c)) return true;
+            }
+
+            return false;
+        }
     }
 }

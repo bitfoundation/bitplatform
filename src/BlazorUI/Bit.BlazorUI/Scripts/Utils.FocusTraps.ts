@@ -102,13 +102,12 @@
                 const trigger = document.getElementById(triggerId);
                 if (!trigger) return;
 
-                const focusables = Utils.getFocusables(element);
                 const active = document.activeElement;
 
                 if (e.shiftKey) {
                     // The popup itself holding the focus is where it is parked when it opens, which is ahead of
                     // everything it holds.
-                    if (active !== element && active !== focusables[0]) return;
+                    if (active !== element && active !== Utils.firstFocusable(element)) return;
 
                     e.preventDefault();
                     Utils.focusTrigger(trigger);
@@ -116,9 +115,7 @@
                 }
 
                 // From the popup itself, a Tab still has its content to go into first.
-                const onLastEdge = focusables.length === 0
-                    ? active === element
-                    : active === focusables[focusables.length - 1];
+                const onLastEdge = active === (Utils.lastFocusable(element) ?? element);
 
                 if (!onLastEdge) return;
 

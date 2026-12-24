@@ -709,8 +709,7 @@ public partial class BitAppShell : BitComponentBase
 
     // The class and the style of the main container, which is the element that actually scrolls - so
     // everything about the scrolling of the app shell lands here rather than on the root.
-    private string _MainClass => string.Join(' ', new[]
-    {
+    private string _MainClass => BitStringJoin.Join(' ',
         "bit-ash-main",
         // Smooth is the default of the app shell, so the class is on unless another behavior was asked
         // for. The stylesheet takes it back off under the reduced motion preference; a behavior handed to
@@ -718,8 +717,7 @@ public partial class BitAppShell : BitComponentBase
         // are called without one pass nothing at all and let this property decide.
         ScrollBehavior is null or BitScrollBehavior.Smooth ? "bit-ash-smt" : null,
         NoScroll ? "bit-ash-nsc" : null,
-        Classes?.Main
-    }.Where(c => c.HasValue()));
+        Classes?.Main)!;
 
     private string? _MainStyle
     {
@@ -729,7 +727,7 @@ public partial class BitAppShell : BitComponentBase
             // the declarations override one another in: whatever the page wrote first, then the ones this
             // component derives from its parameters, and NoScroll over all of it - so a shell the reader
             // is not to be able to move is never left movable by an overflow the page happened to write.
-            List<string?> declarations =
+            ReadOnlySpan<string?> declarations =
             [
                 Styles?.Main?.TrimEnd().TrimEnd(';'),
 
@@ -779,9 +777,7 @@ public partial class BitAppShell : BitComponentBase
 
             // Two declarations landing in the same style attribute are only two declarations while a
             // semicolon stands between them.
-            var style = string.Join(';', declarations.Where(d => d.HasValue()));
-
-            return style.HasValue() ? style : null;
+            return BitStringJoin.Join(';', declarations);
         }
     }
 

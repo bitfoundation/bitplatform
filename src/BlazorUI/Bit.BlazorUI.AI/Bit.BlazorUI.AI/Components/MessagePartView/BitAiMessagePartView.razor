@@ -1,6 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{
+    JoinFrame();
+    NoteDrawn();
+}
+
 @* Without a part and the message it is in there is nothing to show: the component renders nothing rather than throw (see "A component
    never throws" in src/BlazorUI/CLAUDE.md). *@
 @if (Part is null || Message is null)
@@ -16,7 +21,7 @@
    rather than an empty one among the parts of the message. *@
 @if (_custom is not null || builtIn is not null)
 {
-    <div @ref="RootElement" @attributes="HtmlAttributes"
+    <div @ref="RootElement" @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"

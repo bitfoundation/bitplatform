@@ -9,7 +9,7 @@ public static class BitChartPointShapes
     {
         var node = BuildCore(style, x, y, r, fill, stroke, strokeWidth);
         if (node is not null && Math.Abs(rotation) > 1e-3)
-            node.Transform = $"rotate({BitChartSvg.N(rotation)} {BitChartSvg.N(x)} {BitChartSvg.N(y)})";
+            node.Transform = $"rotate({BitChartSvg.V(rotation)} {BitChartSvg.V(x)} {BitChartSvg.V(y)})";
         return node;
     }
 
@@ -37,15 +37,15 @@ public static class BitChartPointShapes
                     Fill = fill, Stroke = stroke, StrokeWidth = strokeWidth
                 };
             case BitChartPointStyle.Cross:
-                return new BitChartSvgPath { D = $"M {BitChartSvg.N(x)} {BitChartSvg.N(y - r)} L {BitChartSvg.N(x)} {BitChartSvg.N(y + r)} M {BitChartSvg.N(x - r)} {BitChartSvg.N(y)} L {BitChartSvg.N(x + r)} {BitChartSvg.N(y)}", Stroke = stroke, StrokeWidth = Math.Max(1, strokeWidth) };
+                return new BitChartSvgPath { D = $"M {BitChartSvg.V(x)} {BitChartSvg.V(y - r)} L {BitChartSvg.V(x)} {BitChartSvg.V(y + r)} M {BitChartSvg.V(x - r)} {BitChartSvg.V(y)} L {BitChartSvg.V(x + r)} {BitChartSvg.V(y)}", Stroke = stroke, StrokeWidth = Math.Max(1, strokeWidth) };
             case BitChartPointStyle.CrossRot:
             {
                 double o = r * 0.707;
-                return new BitChartSvgPath { D = $"M {BitChartSvg.N(x - o)} {BitChartSvg.N(y - o)} L {BitChartSvg.N(x + o)} {BitChartSvg.N(y + o)} M {BitChartSvg.N(x - o)} {BitChartSvg.N(y + o)} L {BitChartSvg.N(x + o)} {BitChartSvg.N(y - o)}", Stroke = stroke, StrokeWidth = Math.Max(1, strokeWidth) };
+                return new BitChartSvgPath { D = $"M {BitChartSvg.V(x - o)} {BitChartSvg.V(y - o)} L {BitChartSvg.V(x + o)} {BitChartSvg.V(y + o)} M {BitChartSvg.V(x - o)} {BitChartSvg.V(y + o)} L {BitChartSvg.V(x + o)} {BitChartSvg.V(y - o)}", Stroke = stroke, StrokeWidth = Math.Max(1, strokeWidth) };
             }
             case BitChartPointStyle.Dash:
             case BitChartPointStyle.Line:
-                return new BitChartSvgPath { D = $"M {BitChartSvg.N(x - r)} {BitChartSvg.N(y)} L {BitChartSvg.N(x + r)} {BitChartSvg.N(y)}", Stroke = stroke, StrokeWidth = Math.Max(2, strokeWidth) };
+                return new BitChartSvgPath { D = $"M {BitChartSvg.V(x - r)} {BitChartSvg.V(y)} L {BitChartSvg.V(x + r)} {BitChartSvg.V(y)}", Stroke = stroke, StrokeWidth = Math.Max(2, strokeWidth) };
             case BitChartPointStyle.Star:
                 return BuildStar(x, y, r, fill, stroke, strokeWidth);
             default:

@@ -109,6 +109,11 @@ public class BitAiNeverThrowsTests : BitAiTestBase
         message.AddPart(new BitAiTextPart("more"));
 
         Assert.AreEqual(string.Empty, component.Markup.Trim());
+
+        // Handed back, the very same message is drawn again: what the view drew last is nothing, not that message.
+        component.Render(p => p.Add(c => c.Message, message));
+
+        Assert.HasCount(1, component.FindAll("article.bit-aicms"));
     }
 
     private static int Subscribers(object target, string eventName) =>

@@ -17,8 +17,8 @@
    let go of rather than parked on something the user can no longer see. *@
 <div @ref="RootElement"
      tabindex="@(TabIndex ?? "-1")"
-     @attributes="HtmlAttributes"
-     @onkeydown="HandleOnKeyDown"
+     @attributes="SplattedHtmlAttributes"
+     @onkeydown="@(ListensToKeyDown ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyDown) : default)"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

@@ -3,7 +3,7 @@
 
 @* The root holds the trigger and the callout the question is asked in. Its Disabled only stops the question from being
    asked, so the trigger stays live and the root keeps the handlers the page splatted on it (HtmlAttributes). *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -12,11 +12,14 @@
     @* The trigger is the anchor of the callout, which puts the aria-haspopup, aria-controls and aria-expanded of the
        popup on it and hands the focus back to it once the popup closes. The popup is an alertdialog that keeps the
        focus (TrapFocus): it asks a question that has to be answered before going on, and Escape or a click outside it
-       answers it with no. Its name is the title, or the message where there is no title. *@
+       answers it with no. Its name is the title, or the message where there is no title.
+       What it asks is in the page from its first opening on (LazyRender): a page often has a question per row of a
+       list, and hardly any of them is ever asked. *@
     <BitCallout @ref="_callout"
                 Disabled="Disabled"
                 IsOpen="IsOpen"
                 IsOpenChanged="HandleIsOpenChanged"
+                LazyRender
                 TrapFocus
                 ShowArrow
                 Role="alertdialog"

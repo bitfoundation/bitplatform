@@ -59,6 +59,35 @@ public class BitDashboardTests : BitSortableTestContext
     private static List<string> Titles(IRenderedComponent<BitDashboard> dashboard)
         => dashboard.FindAll(".bit-dsb-ttl").Select(t => t.TextContent).ToList();
 
+    // The parts of a widget are drawn behind the dashboard's own gates, which hold them back from a render of the layout -
+    // every step of a drag - so the layout puts no gate of its own, a component more per widget, around them.
+    [TestMethod]
+    public async Task TheLayout_PutsNoGateAroundTheWidgets_WhichItsOwnRendersStillLeaveAsTheyAre()
+    {
+        var drawn = 0;
+        var dashboard = Render<BitDashboard>(p =>
+        {
+            p.Add(c => c.Widgets, Widgets());
+            p.Add(c => c.Kinds, Widgets().Select(w => w.Kind).Distinct().Select(kind => new BitDashboardWidgetKind
+            {
+                Key = kind,
+                Template = _ => builder => { drawn++; builder.OpenComponent<BitIcon>(0); builder.CloseComponent(); }
+            }).ToList());
+        });
+        Assert.IsGreaterThan(0, drawn);
+        Assert.IsFalse(dashboard.FindComponents<IComponent>().Any(c => c.Instance.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(_BitItemGate<>)));
+
+        drawn = 0;
+        var layout = Layout(dashboard);
+        var renders = layout.RenderCount;
+        layout.Render();
+        Assert.IsGreaterThan(renders, layout.RenderCount);
+        Assert.AreEqual(0, drawn);
+
+        dashboard.Render();
+        Assert.IsGreaterThan(0, drawn);
+    }
+
     [TestMethod]
     public void TheWidgets_AreDrawnByTheirKinds_AndStillUntilEdited()
     {

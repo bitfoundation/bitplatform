@@ -58,6 +58,8 @@ li:last-child > .bit-aiasv::before {
 .bit-aiasv-mrk {
     flex: none;
     z-index: 1;
+    // The containing block of the pulse of a running step (::after).
+    position: relative;
     display: grid;
     place-items: center;
     box-sizing: border-box;
@@ -77,9 +79,21 @@ li:last-child > .bit-aiasv::before {
     color: var(--bit-AiAgentStepView-completed-icon-color, #{$clr-suc-text});
 }
 
-// The running step pulses, which loops, so its literal duration is multiplied by the loop factor.
 .bit-aiasv-run > .bit-aiasv-mrk {
     border-color: var(--bit-AiAgentStepView-running-color, #{$clr-pri});
+}
+
+// The running step pulses: a halo around its marker, drawn once on a layer of its own and faded in and out with a little
+// growth. Only the opacity and the transform of the layer move, which the compositor does alone - an animated spread of
+// the marker's box-shadow repainted it on every frame for as long as the step ran, and several steps run at once. It
+// loops, so its literal duration is multiplied by the loop factor.
+.bit-aiasv-run > .bit-aiasv-mrk::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * #{$shp-border-width-thick});
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: 0 0 0 spacing(0.625) translucent(var(--bit-AiAgentStepView-running-color, #{$clr-pri}), 25%);
     animation: bit-aiasv-pls calc(1.4s * #{$mot-loop-factor}) $mot-easing infinite;
 }
 
@@ -107,7 +121,7 @@ li:last-child > .bit-aiasv::before {
 // Reduced motion stops it and leaves the halo standing still, so the cue survives without the motion. ForceAnimation
 // renders .bit-fam on the root or on an ancestor, so the opt-out is matched on both.
 @media (prefers-reduced-motion: reduce) {
-    .bit-aiasv-run:not(.bit-fam):not(.bit-fam *) > .bit-aiasv-mrk {
+    .bit-aiasv-run:not(.bit-fam):not(.bit-fam *) > .bit-aiasv-mrk::after {
         animation: none;
         box-shadow: 0 0 0 spacing(0.375) translucent(var(--bit-AiAgentStepView-running-color, #{$clr-pri}), 25%);
     }
@@ -115,11 +129,13 @@ li:last-child > .bit-aiasv::before {
 
 @keyframes bit-aiasv-pls {
     0%, 100% {
-        box-shadow: 0 0 0 0 translucent(var(--bit-AiAgentStepView-running-color, #{$clr-pri}), 25%);
+        opacity: 0;
+        transform: scale(0.8);
     }
 
     50% {
-        box-shadow: 0 0 0 spacing(0.625) translucent(var(--bit-AiAgentStepView-running-color, #{$clr-pri}), 25%);
+        opacity: 1;
+        transform: scale(1);
     }
 }
 

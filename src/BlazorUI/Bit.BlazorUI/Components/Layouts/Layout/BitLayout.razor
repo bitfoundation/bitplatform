@@ -15,7 +15,7 @@
     var isNamed = ariaLabel.HasValue() || GetSplattedAttribute("aria-labelledby").HasValue();
     var role = GetSplattedAttribute("role") ?? (Nested && isNamed ? "region" : null);
 }
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      role="@role"
      aria-label="@ariaLabel"

@@ -1514,6 +1514,8 @@ public class BitPersonaTests : BunitTestContext
         var component = RenderComponent<BitPersona>(parameters =>
         {
             parameters.Add(p => p.ImageUrl, "some-image.png");
+            // The load is heard for the page's OnImageLoad.
+            parameters.Add(p => p.OnImageLoad, (ProgressEventArgs _) => { });
         });
 
         var img = component.Find(".bit-prs-img");
@@ -2585,6 +2587,8 @@ public class BitPersonaTests : BunitTestContext
         {
             parameters.Add(p => p.ImageUrl, "some-image.png");
             parameters.Add(p => p.ImageFadeIn, true);
+            // The load is heard for the page's OnImageLoad.
+            parameters.Add(p => p.OnImageLoad, (ProgressEventArgs _) => { });
         });
 
         var before = component.Find(".bit-prs-img").ClassList.ToArray();

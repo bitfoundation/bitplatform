@@ -168,6 +168,8 @@ public class BitInputBaseTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            // Open, since a closed picker leaves its callout's parts out of the markup.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(13, 30, 0));
             parameters.Add(p => p.OnChange, (TimeSpan? _) => changes++);

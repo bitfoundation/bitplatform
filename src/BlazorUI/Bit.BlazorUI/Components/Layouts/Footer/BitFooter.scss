@@ -298,8 +298,11 @@ $ftr-private-properties: bg, on, fg, brd, bg-dis, fg-dis, padding, gap, max-widt
 }
 
 
+// No will-change: transform is declared, as the header declares none (BitHeader.scss): it would keep a compositor layer
+// for the footer as long as it is on the page, and make it the containing block of every fixed element inside it - the
+// drawer of a BitNavBar and its overlay confined to the box of the footer rather than covering the screen. The slide
+// still runs on the compositor once it starts.
 .bit-ftr-anm {
-    will-change: transform;
     transition: transform $mot-duration $mot-easing, box-shadow $mot-duration $mot-easing;
 }
 

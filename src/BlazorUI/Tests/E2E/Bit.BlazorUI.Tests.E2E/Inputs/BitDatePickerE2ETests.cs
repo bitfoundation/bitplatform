@@ -855,7 +855,9 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(Callout(pid).Locator(".bit-dtp-dbe")).ToHaveCountAsync(12);
         await Expect(Day(pid, 2024, 6, 1)).ToBeVisibleAsync();
 
-        var basic = await PickerIdAsync("dp-basic");
+        // Opened to be read, since a closed picker leaves its days out of the page.
+        await Page.Keyboard.PressAsync("Escape");
+        var basic = await OpenPickerAsync("dp-basic");
         await Expect(Day(basic, 2024, 5, 26)).ToHaveClassAsync(HasClass("bit-dtp-dbo"));
     }
 

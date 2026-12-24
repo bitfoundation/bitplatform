@@ -197,10 +197,16 @@ public partial class BitMenuButtonOption : IDisposable
     internal int Level => ParentOption is null ? 0 : ParentOption.Level + 1;
 
     // The check column is reserved per menu, so an option asks the list it is one of - the menu button's
-    // own options, or the ones nested in the option it sits in.
+    // own options, or the ones nested in the option it sits in. Both keep the answer for all their options until one
+    // of them changes (OnParametersSet, and the registrations), rather than every option walking all the others.
     private bool _showCheckColumn => ParentOption is null
-                                        ? Parent?.ShowCheckColumn ?? false
-                                        : ParentOption.ChildItems.Any(o => o.Checkable || o.RadioGroup.HasValue());
+                                        ? Parent?.OptionsCheckColumn ?? false
+                                        : ParentOption.ChildCheckColumn;
+
+    private bool? _childCheckColumn;
+    private bool? _hasCheckMark;
+
+    private bool ChildCheckColumn => _childCheckColumn ??= ChildItems.Any(o => o.Checkable || o.RadioGroup.HasValue());
 
     internal void InternalStateHasChanged()
     {
@@ -240,10 +246,45 @@ public partial class BitMenuButtonOption : IDisposable
         else
         {
             ParentOption.ChildItems.Add(this);
+            ParentOption._childCheckColumn = null;
             ParentOption.InternalStateHasChanged();
         }
 
         await base.OnInitializedAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        // The option may point somewhere else now, or match the current URL another way, or have just joined its menu (the
+        // first set follows the registration): the menu looks for the way to the current item again the next time a row asks.
+        Parent?.ClearCurrentPath();
+
+        // The menu this option is in reserves the check column on Checkable and RadioGroup. Once the option gains or loses
+        // its mark, the answer kept for the menu goes, and the menu's options render again: their own parameters did
+        // not change, so nothing else would line the others up with this one. The first set is the registration's.
+        var hasCheckMark = Checkable || RadioGroup.HasValue();
+
+        if (_hasCheckMark != hasCheckMark)
+        {
+            var registered = _hasCheckMark.HasValue;
+            _hasCheckMark = hasCheckMark;
+
+            if (ParentOption is null)
+            {
+                Parent?.ClearOptionsCheckColumn();
+
+                // A checkable option joining the menu lines the ones already there up with it as well.
+                if (registered || hasCheckMark) Parent?.RenderOptions();
+            }
+            else
+            {
+                ParentOption._childCheckColumn = null;
+
+                if (registered) ParentOption.InternalStateHasChanged();
+            }
+        }
+
+        base.OnParametersSet();
     }
 
     public void Dispose()
@@ -263,6 +304,8 @@ public partial class BitMenuButtonOption : IDisposable
         else
         {
             ParentOption.ChildItems.Remove(this);
+            ParentOption._childCheckColumn = null;
+            Parent?.ClearCurrentPath();
 
             // The siblings that are left re-render too, so a check column only this option needed goes with it.
             if (ParentOption._disposed is false)

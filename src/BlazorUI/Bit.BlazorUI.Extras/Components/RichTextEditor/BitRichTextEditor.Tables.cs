@@ -51,7 +51,13 @@ public partial class BitRichTextEditor
 
     private async Task OnTableKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await ApplyTableAsync();
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await ApplyTableAsync();
     }
 
     private async Task InsertTableAsync(int rows, int cols, bool header = false)

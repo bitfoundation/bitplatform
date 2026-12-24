@@ -33,6 +33,10 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private DotNetObjectReference<BitAiArtifactView>? _dotnetObj;
     private (string Page, string Document)? _frameDocument;
     private (string Content, JsonElement? Value)? _parsedJson;
+    private DelimitedTable? _delimited;
+    // Moves whenever every row of a CSV or TSV table is to be drawn again: the classes or styles of its cells changed.
+    private int _rowEpoch;
+    private (string?, string?) _rowLook;
     private int? _selectedVersion;
     private BitAiArtifact? _subscribed;
     private string? _watchedPanelId;
@@ -156,6 +160,13 @@ public partial class BitAiArtifactView : BitAiComponentBase
             if (_subscribed is not null) _subscribed.Changed += HandleOnArtifactChanged;
             _selectedVersion = null;
             _versionsKey = null;
+        }
+
+        var rowLook = (Styles?.Cell, Classes?.Cell);
+        if (rowLook != _rowLook)
+        {
+            _rowLook = rowLook;
+            _rowEpoch++;
         }
 
         // Without an artifact nothing is rendered, the full-screen panel included: it lets the keyboard go (see
@@ -307,6 +318,45 @@ public partial class BitAiArtifactView : BitAiComponentBase
         _parsedJson = (content, value);
 
         return value;
+    }
+
+    // A CSV or TSV table, kept for the content it was split from, as the JSON of a table is: a panel rendered again splits
+    // nothing. While a table streams in, its content grows at the end, so the rows that ended in a line break are kept and
+    // only the text after them is split again - the row still being written, and the new ones - and only the regions those
+    // are in are drawn again (see BitAiRowRegions).
+    private DelimitedTable Delimited(string content, char delimiter)
+    {
+        if (_delimited is { } table && table.Delimiter == delimiter)
+        {
+            if (ReferenceEquals(table.Content, content)) return table;
+
+            var end = table.CompleteEnd;
+            if (content.Length >= end && content.AsSpan(0, end).SequenceEqual(table.Content.AsSpan(0, end)))
+            {
+                table.Rows.RemoveRange(table.CompleteRows, table.Rows.Count - table.CompleteRows);
+                Split(table, content, end);
+
+                return table;
+            }
+        }
+
+        _delimited = table = new DelimitedTable(this, delimiter);
+        Split(table, content, 0);
+
+        return table;
+    }
+
+    private static void Split(DelimitedTable table, string content, int start)
+    {
+        var kept = table.CompleteRows;
+        var (end, completed) = SplitDelimited(content, start, table.Delimiter, table.Rows);
+
+        table.Content = content;
+        table.CompleteEnd = end;
+        table.CompleteRows += completed;
+
+        // The first row is the header, which no region draws.
+        for (var i = Math.Max(kept, 1); i < table.Rows.Count; i++) table.Regions.Changed(i - 1);
     }
 
     // The glyph beside the title, by the kind of the artifact, from this package's own icon font (none of them is in the
@@ -531,20 +581,28 @@ public partial class BitAiArtifactView : BitAiComponentBase
         : null;
 
     /// <summary>
-    /// Splits delimited text into rows of fields, honouring double-quoted fields.
+    /// Splits delimited text into rows of fields from <paramref name="start"/> on, honouring double-quoted fields, and
+    /// adds each to <paramref name="rows"/>.
     /// </summary>
+    /// <remarks>
+    /// A line break ends a row only outside quotes, so the text after one is split the same way whatever comes after it:
+    /// the rows that ended by then are final, and splitting longer text from that point on yields the rest.
+    /// </remarks>
     /// <param name="text">The text to split.</param>
+    /// <param name="start">Where to start, the start of a row.</param>
     /// <param name="delimiter">The field separator.</param>
-    /// <returns>The rows.</returns>
-    internal static List<List<string>> ParseDelimited(string text, char delimiter = ',')
+    /// <param name="rows">Takes the rows.</param>
+    /// <returns>Where the last row that ended in a line break ends, and how many rows had ended by then.</returns>
+    private static (int End, int Completed) SplitDelimited(string text, int start, char delimiter, List<List<string>> rows)
     {
-        var rows = new List<List<string>>();
+        var end = start;
+        var completed = 0;
         var row = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
         var fieldStarted = false;
 
-        for (var i = 0; i < text.Length; i++)
+        for (var i = start; i < text.Length; i++)
         {
             var c = text[i];
             if (quoted)
@@ -584,6 +642,8 @@ public partial class BitAiArtifactView : BitAiComponentBase
                 fieldStarted = false;
                 rows.Add(row);
                 row = [];
+                end = i + 1;
+                completed++;
             }
             else if (c != '\r')
             {
@@ -598,7 +658,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
             rows.Add(row);
         }
 
-        return rows;
+        return (end, completed);
     }
 
     /// <summary>
@@ -676,4 +736,25 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private static bool IsWordChar(char c) =>
         char.IsLetterOrDigit(c) ||
         CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+
+
+    // A CSV or TSV table as it was split: the content and the delimiter it was split with, its rows - the first of them the
+    // header, the others drawn in regions -, and where the last
+    // row that ended in a line break ends and how many rows had ended by then - the part that splitting longer content
+    // starting the same way keeps.
+    private sealed class DelimitedTable(BitAiArtifactView view, char delimiter)
+    {
+        public char Delimiter { get; } = delimiter;
+
+        public string Content { get; set; } = string.Empty;
+
+        public List<List<string>> Rows { get; } = [];
+
+        public BitAiRowRegions Regions => field ??= new((builder, index) => view.RenderDelimitedRow(builder, Rows[index + 1]));
+
+        public int CompleteEnd { get; set; }
+
+        public int CompleteRows { get; set; }
+    }
 }

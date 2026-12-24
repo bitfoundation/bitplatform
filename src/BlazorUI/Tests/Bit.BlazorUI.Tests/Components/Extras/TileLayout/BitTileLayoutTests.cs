@@ -71,6 +71,85 @@ public class BitTileLayoutTests : BitSortableTestContext
         Assert.IsTrue(layout.FindAll(".bit-tly-til").All(t => t.GetAttribute("style")!.StartsWith("grid-column:span 1;", StringComparison.Ordinal)));
     }
 
+    // A tile whose template renders a component is drawn behind a gate of its own, so a render of the layout - every step of
+    // a resize, or a drag that ends where it started - does not draw the header, the app's template and the resize handle
+    // of every tile again.
+    [TestMethod]
+    public async Task ATileIsDrawnAgain_OnlyWhenItsSpansThePageOrADropMayHaveChangedIt()
+    {
+        var tiles = Tiles();
+        var spans = tiles.ToDictionary(t => t.Title, t => t.Columns);
+        var drawn = new List<string>();
+        string[] Take() { string[] all = [.. drawn]; drawn.Clear(); return all; }
+        var layout = Render<BitTileLayout<Tile>>(p =>
+        {
+            p.Add(c => c.Items, tiles);
+            p.Add(c => c.Resizable, true);
+            p.Add(c => c.ColumnSpan, t => spans[t.Title]);
+            p.Add(c => c.SetSpans, (t, columns, _) => spans[t.Title] = columns);
+            p.Add(c => c.ItemTemplate, t => builder => { drawn.Add(t.Title); builder.OpenComponent<BitIcon>(0); builder.CloseComponent(); });
+        });
+        // The first tile's template is run once more, to find out whether it renders a component.
+        CollectionAssert.AreEqual(new[] { "A", "B", "C", "D", "E" }, Take().Distinct().ToArray());
+
+        // Only the tile resized, whose handle carries its new spans.
+        Assert.AreEqual("3,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 3, 1, "keyboard")));
+        CollectionAssert.AreEqual(new[] { "B" }, Take());
+        Assert.AreEqual("3", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-cols"));
+        StringAssert.Contains(layout.Find(".bit-tly-liv").TextContent, "3");
+
+        // A drag that ends where it started draws nothing; one that moves a tile may have changed what any shows.
+        await DragStartAsync(List(layout), "A");
+        await EndAsync(List(layout), "cancel");
+        Assert.IsEmpty(Take());
+
+        await DragStartAsync(List(layout), "A");
+        await DragOverAsync(List(layout), 2);
+        Take();
+        await DropAsync(List(layout));
+        Assert.HasCount(5, Take().Distinct().ToArray());
+
+        layout.Render(p => p.Add(c => c.AriaLabel, "again"));
+        Assert.HasCount(5, Take());
+    }
+
+    // A gate is a component per tile, which costs more than it saves on a tile of elements and text: such a tile is drawn
+    // with the layout, again with each render of it, its new spans and the page's changes included.
+    [TestMethod]
+    public async Task TilesOfElementsAndText_AreDrawnWithoutAComponentEach()
+    {
+        var tiles = Tiles();
+        var spans = tiles.ToDictionary(t => t.Title, t => t.Columns);
+        var suffix = "1";
+        var drawn = 0;
+        IRenderedComponent<BitTileLayout<Tile>> Layout(bool componentHeader) => Render<BitTileLayout<Tile>>(p =>
+        {
+            p.Add(c => c.Items, tiles);
+            p.Add(c => c.Resizable, true);
+            p.Add(c => c.ColumnSpan, t => spans[t.Title]);
+            p.Add(c => c.SetSpans, (t, columns, _) => spans[t.Title] = columns);
+            p.Add(c => c.ItemTemplate, t => builder => { drawn++; builder.AddContent(0, t.Title + suffix); });
+            if (componentHeader) p.Add(c => c.HeaderTemplate, _ => builder => { builder.OpenComponent<BitIcon>(0); builder.CloseComponent(); });
+        });
+        var layout = Layout(false);
+
+        drawn = 0;
+        Assert.AreEqual("3,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 3, 1, "keyboard")));
+        Assert.AreEqual(5, drawn, "No gate holds a tile back.");
+        Assert.AreEqual("3", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-cols"));
+
+        suffix = "2";
+        layout.Render(p => p.Add(c => c.AriaLabel, "again"));
+        Assert.AreSequenceEqual(tiles.Select(t => t.Title + "2").ToList(), layout.FindAll(".bit-tly-cnt").Select(e => e.TextContent.Trim()).ToList());
+
+        // A component in the header alone is reason enough for the gates.
+        var gated = Layout(true);
+        drawn = 0;
+        await DragStartAsync(List(gated), "A2");
+        await EndAsync(List(gated), "cancel");
+        Assert.AreEqual(0, drawn);
+    }
+
     [TestMethod]
     public void ThePlaces_AreTheGridsAutoPlacement_SparseAndDense()
     {

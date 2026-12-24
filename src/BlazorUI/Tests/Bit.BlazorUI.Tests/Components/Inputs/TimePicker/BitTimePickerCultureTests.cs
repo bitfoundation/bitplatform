@@ -21,6 +21,7 @@ public class BitTimePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, new TimeSpan(17, 30, 0));
@@ -85,6 +86,7 @@ public class BitTimePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);

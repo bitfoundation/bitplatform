@@ -24,6 +24,15 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // The status each tool call of the message was last seen in (OnPartChanged). Concurrent, since the calls the session
     // runs at once change on threads of their own.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<BitAiToolCallPart, BitAiToolCallStatus> _toolCallStatuses = new(ReferenceEqualityComparer.Instance);
+    // What the message was last drawn from (see ShouldRender), noted as each render starts, and whether a parameter pass
+    // has asked for a render since.
+    private RenderInputs _renderedFrom;
+    private bool _parametersPassed;
+    // The message's StructureVersion when its last change was heard (OnMessageChanged).
+    private int _heardStructure;
+    // The parts last looked through for a sources part (HasSourcesPart), and whether one was there.
+    private IReadOnlyList<BitAiMessagePart>? _partsLookedAt;
+    private bool _hasSourcesPart;
 
 
 
@@ -142,9 +151,52 @@ public partial class BitAiChatMessage : BitAiComponentBase
         parts.Add(Styles?.Root);
     }
 
+    // Every render of the list or the chat hands each message a parameter pass - the message, the session and the class
+    // parts are references - which redrew every finished message of the transcript several times a turn. A pass renders
+    // the message only when something it draws from changed: the message itself (another one, or its Version - a part
+    // added, its status, its error), whether it is the latest, whether the session is generating, the options, the
+    // conversation, which callbacks are bound, the class and style parts, a params cascade or a parameter of the base.
+    // A pass while a template is set always renders: a template written on a page is a delegate equal to the one before
+    // whatever it reads. Every other render - the message's own changes it hears of, an event of its controls - goes
+    // ahead as before.
+    protected override bool ShouldRender()
+    {
+        if (base.ShouldRender() is false) return false;
+        if (_parametersPassed is false) return true;
+
+        // Asked as the pass requests its render (StateHasChanged), not as the render runs, so it is cleared here whatever
+        // the answer: a skipped render must not leave a later event's render taken for a pass.
+        _parametersPassed = false;
+
+        if (ChildContent is not null || MessageActionsTemplate is not null) return true;
+
+        return CurrentInputs() != _renderedFrom || DrawnBaseChanged();
+    }
+
+    private RenderInputs CurrentInputs() => new(Message, Message?.Version ?? -1, Latest, Animate, Session, Session is { IsGenerating: true } && DrawsGenerating(), Conversation,
+                                                OnCitationClick.HasDelegate, OnFeedback.HasDelegate, OnFollowUp.HasDelegate, OnSourceClick.HasDelegate,
+                                                CascadedServices, Classes, Styles, CascadingParameters);
+
+    // Called as each render starts, the first included, which ShouldRender is not asked about - so the pass that asked for
+    // it is done with here too, or the first event after it would be taken for a pass.
+    private void NoteRenderInputs()
+    {
+        _renderedFrom = CurrentInputs();
+        NoteDrawnBase();
+        _parametersPassed = false;
+    }
+
+    // The references are compared as references; the parameters of the base and the options are BitAiComponentBase's
+    // (DrawnBaseChanged).
+    private readonly record struct RenderInputs(object? Message, int MessageVersion, bool Latest, bool Animate, object? Session, bool Generating,
+                                                object? Conversation, bool OnCitationClick, bool OnFeedback, bool OnFollowUp, bool OnSourceClick,
+                                                object? Services, object? Classes, object? Styles, object? CascadingParameters);
+
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersPassed = true;
 
         base.OnParametersSet();
 
@@ -170,6 +222,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
         if (_subscribed is null) return;
 
+        _heardStructure = _subscribed.StructureVersion;
         _subscribed.Changed += OnMessageChanged;
         _subscribed.PartChanged += OnPartChanged;
     }
@@ -203,7 +256,27 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // The sources a reply cites are listed under it, unless one of its parts lists them already.
     private bool _ShowSourceList => Options.ShowSourceList
                                     && Message is { Citations.Count: > 0 } message
-                                    && message.Parts.Any(p => p is BitAiSourcesPart) is false;
+                                    && HasSourcesPart(message) is false;
+
+    // Looked for once per list of parts: a message's parts are a new list each time one is added or removed.
+    private bool HasSourcesPart(BitAiMessage message)
+    {
+        var parts = message.Parts;
+        if (ReferenceEquals(parts, _partsLookedAt)) return _hasSourcesPart;
+
+        _partsLookedAt = parts;
+        _hasSourcesPart = false;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (parts[i] is BitAiSourcesPart)
+            {
+                _hasSourcesPart = true;
+                break;
+            }
+        }
+
+        return _hasSourcesPart;
+    }
 
     // The glyph is not one of the core font's, so it is drawn from this package's own subset (see BitAiIconClasses),
     // and the button is handed the same classes while the app's own stay the same.
@@ -220,7 +293,19 @@ public partial class BitAiChatMessage : BitAiComponentBase
     private Dictionary<string, object>? _EditorInputAttributes =>
         TextDir is null || string.IsNullOrWhiteSpace(_draft) ? null : AutoDirAttributes;
 
-    private void OnMessageChanged(BitAiMessage message) => RequestRender();
+    // Raised on the transport's thread. A merge of the generation metadata alone changes nothing a busy message draws: the
+    // usage and the model name are drawn by its actions, which it has none of until it is done - and a provider may
+    // report its usage with every chunk, which re-rendered the message with every part of it. The render the message's
+    // end asks for draws the metadata merged until then.
+    private void OnMessageChanged(BitAiMessage message)
+    {
+        var structure = message.StructureVersion;
+
+        if (structure == _heardStructure && message.IsBusy) return;
+
+        _heardStructure = structure;
+        RequestRender();
+    }
 
     // The parts render their own growth, so the only changes of one that matter here are the first text reaching a reply
     // drawn as thinking - a part a transport opens before its first delta is added empty, and filling it in changes no
@@ -256,8 +341,19 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // which takes its edit away or gives it back. Every other report costs a field read.
     private void OnSessionStateChanged()
     {
-        if (_subscribedSession is { } session && session.IsGenerating != _generating) RequestRender();
+        if (_subscribedSession is { } session && session.IsGenerating != _generating && DrawsGenerating()) RequestRender();
     }
+
+    // Whether the message draws anything from the session's generating state: a user message its edit (the button, or the
+    // save of its editor), the newest message its follow-ups, and an app's actions template or content whatever they read.
+    // A reply the conversation has moved on from draws nothing of it, so a turn starting or ending - which every
+    // message hears - draws none of them again.
+    private bool DrawsGenerating() =>
+        Session is not null
+        && (Latest
+            || MessageActionsTemplate is not null
+            || ChildContent is not null
+            || (Message is { Role.IsUser: true } && (Options.ShowMessageActions || _editing)));
 
     // Whether the reply is being generated and has nothing to show yet: no part, or only prose no text has reached, or
     // tool calls the options hide (BitAiUiOptions.ToolCallDisplay). A reasoning part, a code block, a tool call shown, an

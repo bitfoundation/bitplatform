@@ -143,6 +143,10 @@ public partial class BitPivotItem : BitComponentBase
     // Nor does it run the page's activation handlers: the tab is the pivot's control, not a host of live content.
     private protected override bool IsActivationDisabled => _IsDisabled;
 
+    // The class and the style the tab is drawn with, which the pivot reads to tell whether its header has to be measured.
+    internal string? _ClassNames => ClassBuilder.Value;
+    internal string? _StyleValue => StyleBuilder.Value;
+
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
     private void BuildCssClasses(BitCssParts parts)
@@ -229,8 +233,11 @@ public partial class BitPivotItem : BitComponentBase
         Parent?.HandleItemDragStart(this);
     }
 
+    // The pivot renders the tabs the move changes (see BitPivot.HandleItemDragEnter), this one with them.
     private void HandleOnDragEnter()
     {
+        SkipEventRender();
+
         Parent?.HandleItemDragEnter(this);
     }
 

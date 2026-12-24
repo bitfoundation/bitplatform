@@ -9,6 +9,7 @@
           SecondaryNames="@(["ThreadList"])"
           Description="BitAiConversationList is the sidebar list of conversations, grouped by recency the way people think about them: today, yesterday, the previous seven days, the previous thirty days, then by month. It lists the BitAiConversationSummary records it is given, marks the open one, and raises OnSelect, OnNew and OnDelete - where the conversations are kept, and what switching does, is the app's."
           Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
           SubClasses="componentSubClasses"
           CssVariables="componentCssVariables"
           GitHubAIUrl="ConversationList/BitAiConversationList.razor"
@@ -156,11 +157,28 @@
             </BitParams>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Page size" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                A list draws every conversation unless <b>PageSize</b> says otherwise. With more than that, it draws the newest
+                <b>PageSize</b> of them and a button under them that draws the next page, and moves the focus to the first
+                conversation of the page it drew - the ShowMoreConversations string is its label. The open conversation is
+                always drawn, with the pages up to it.
+            </div>
+            <br />
+            <div style="max-width:18rem">
+                <BitAiConversationList Conversations="longSummaries"
+                                       PageSize="5"
+                                       SelectedId="@longSelectedId"
+                                       OnSelect="HandleLongSelect"
+                                       ShowNewButton="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 <b>Style</b> / <b>Class</b> reach the root, <b>Styles</b> / <b>Classes</b> each part (the new button with the
                 class-styles of BitActionButton, the group headings, the lists, the items, the item buttons and the selected
-                one, the titles and the delete buttons with the class-styles of BitButton). The public
+                one, the titles, and the delete buttons and the show-more button with the class-styles of BitButton). The public
                 <b>--bit-AiConversationList-*</b> variables (see the CSS variables table) re-skin it from <b>:root</b>, an
                 ancestor or <b>Style</b>.
             </div>
@@ -186,7 +204,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>Use BitAiConversationList in right-to-left (RTL).</div>
             <br />
             <div dir="rtl" style="max-width:18rem">

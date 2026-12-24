@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -595,13 +596,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return BitStringJoin.Join(' ',
                 Description is null ? null : DescriptionId,
                 DiagnosticsShown ? DiagnosticsId : null,
-                TabTaken ? TabHintId : null
-            }.Where(id => id is not null));
-            return ids.Length == 0 ? null : ids;
+                TabTaken ? TabHintId : null);
         }
     }
 
@@ -693,18 +691,50 @@ public partial class BitCodeEditor : BitInputBase<string?>
     // A textarea holds its line breaks as \n, whatever it was given.
     private static string Normalize(string? value) => (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
 
-    // Applies the script's edits to a text, or gives null when one falls outside it.
+    // Applies the script's edits to a text, or gives null when one falls outside it. Each edit is placed in the text the
+    // ones before it leave. Those of many carets come in the order of the text, one way or the other, and are put together
+    // in one pass, rather than with a copy of the whole text for each.
     private static string? Apply(string text, int[] ranges, string[] texts)
     {
         if (ranges.Length != texts.Length * 2) return null;
 
+        var length = text.Length;
+        bool ascending = true, descending = true;
         for (var k = 0; k < texts.Length; k++)
         {
             var start = ranges[2 * k];
             var removed = ranges[2 * k + 1];
-            if (start < 0 || removed < 0 || start + removed > text.Length) return null;
+            if (start < 0 || removed < 0 || start > length - removed) return null;
 
-            text = string.Concat(text.AsSpan(0, start), texts[k], text.AsSpan(start + removed));
+            length += texts[k].Length - removed;
+            if (k == 0) continue;
+
+            var previous = ranges[2 * k - 2];
+            ascending = ascending && start >= previous + texts[k - 1].Length;
+            descending = descending && start + removed <= previous;
+        }
+
+        if (texts.Length > 2 && (ascending || descending))
+        {
+            var builder = new StringBuilder(length);
+            int from = 0, shift = 0;
+            for (var n = 0; n < texts.Length; n++)
+            {
+                // Taken in the order of the text. Going up it, the edits before one have moved it by what they added.
+                var k = ascending ? n : texts.Length - 1 - n;
+                var start = ranges[2 * k] - (ascending ? shift : 0);
+                builder.Append(text, from, start - from).Append(texts[k]);
+                from = start + ranges[2 * k + 1];
+                shift += texts[k].Length - ranges[2 * k + 1];
+            }
+
+            return builder.Append(text, from, text.Length - from).ToString();
+        }
+
+        for (var k = 0; k < texts.Length; k++)
+        {
+            var start = ranges[2 * k];
+            text = string.Concat(text.AsSpan(0, start), texts[k], text.AsSpan(start + ranges[2 * k + 1]));
         }
 
         return text;

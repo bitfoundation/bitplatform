@@ -18,21 +18,27 @@
     Each img hears the end of its own fade, which takes the fade off it: played again, it would start over every
     time the img came back into the box tree, as the img of a DarkSrc does on every change of the scheme. *@
 @{
+    // An image nobody can click (no OnClick, or disabled) answers no click or key: unbound, they are no dispatch and no
+    // render of the image each.
+    var onClick = _isClickable ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnClick) : default;
+    var onKeyDown = _isClickable ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyDown) : default;
+    var onKeyUp = _isClickable ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyUp) : default;
+
     RenderFragment image =@<img @key="_reloadKey" @ref="_imageElement" @attributes="GetImageAttributes()"
                                 @onload="HandleOnLoad"
                                 @onerror="HandleOnError"
                                 @onanimationend="HandleOnImageAnimationEnd"
-                                @onclick="HandleOnClick"
-                                @onkeydown="HandleOnKeyDown"
-                                @onkeyup="HandleOnKeyUp" />;
+                                @onclick="onClick"
+                                @onkeydown="onKeyDown"
+                                @onkeyup="onKeyUp" />;
 
     RenderFragment darkImage =@<img @key="_darkReloadKey" @ref="_darkImageElement" @attributes="GetImageAttributes(dark: true)"
                                     @onload="HandleOnDarkLoad"
                                     @onerror="HandleOnDarkError"
                                     @onanimationend="HandleOnDarkImageAnimationEnd"
-                                    @onclick="HandleOnClick"
-                                    @onkeydown="HandleOnKeyDown"
-                                    @onkeyup="HandleOnKeyUp" />;
+                                    @onclick="onClick"
+                                    @onkeydown="onKeyDown"
+                                    @onkeyup="onKeyUp" />;
 }
 
 @*  The frame. Everything else is positioned against it, so it is the element that carries the size,

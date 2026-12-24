@@ -1,8 +1,9 @@
 ﻿namespace Bit.BlazorUI;
 
-// The Latin language layouts, from layout-data.md (docs/plans/BitVirtualKeyboard): rows in scan-code order, E the 13 keys
-// of the number row, D the 12 keys from Q plus the scan-2B key, C the 11 keys from A, B the scan-56 (ISO) key plus the
-// 10 keys from Z. In the shorthand a lone backslash is written "\\" here, as C# needs.
+// The Latin language layouts, from the tables of the Windows keyboards (the KBD name each one carries;
+// kbdlayout.info/KBDUS shows the first), checked against CLDR and the national standards: rows in scan-code order, E
+// the 13 keys of the number row, D the 12 keys from Q plus the scan-2B key, C the 11 keys from A, B the scan-56 (ISO)
+// key plus the 10 keys from Z. In the shorthand a lone backslash is written "\\" here, as C# needs.
 public static partial class BitVirtualKeyboardLayouts
 {
     /// <summary>

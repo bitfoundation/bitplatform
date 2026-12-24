@@ -35,6 +35,10 @@ internal static class BitScriptLoader
     // What an identifier resolves to, the same for every runtime: the modules it calls into and whether it is a teardown.
     private static readonly ConcurrentDictionary<string, Resolution> Resolutions = new(StringComparer.Ordinal);
 
+    // The scripts the components load by name, the same for every runtime too: a dismissible BitTag asks on every render. Only
+    // the ones found are kept, since the package of one that is not may load later.
+    private static readonly ConcurrentDictionary<(string Package, string Script), BitLazyScriptModule> Scripts = new();
+
     private sealed class Resolution(BitLazyScriptModule[] modules, bool teardown)
     {
         public BitLazyScriptModule[] Modules { get; } = modules;
@@ -96,16 +100,23 @@ internal static class BitScriptLoader
     {
         if (BitBlazorUIScripts.LazyScriptsEnabled is false) return ValueTask.CompletedTask;
 
-        // A package whose assembly loaded after the last read is read now (the component asking is of it).
-        var module = Packages().FirstOrDefault(p => p.Id == package)?.FindModule(script)
-                  ?? RefreshPackages()?.FirstOrDefault(p => p.Id == package)?.FindModule(script);
-        if (module is null) return ValueTask.CompletedTask;
+        if (Scripts.TryGetValue((package, script), out var module) is false)
+        {
+            // A package whose assembly loaded after the last read is read now (the component asking is of it).
+            module = FindScript(Packages(), package, script) ?? FindScript(RefreshPackages(), package, script);
+            if (module is null) return ValueTask.CompletedTask;
+
+            Scripts[(package, script)] = module;
+        }
 
         var state = States.GetValue(jsRuntime, static _ => new RuntimeState());
         if (state.Loaded.ContainsKey(module)) return ValueTask.CompletedTask;
 
         return new(ImportAsync(jsRuntime, state, module, CancellationToken.None, []));
     }
+
+    private static BitLazyScriptModule? FindScript(BitLazyScriptPackage[]? packages, string package, string script)
+        => packages?.FirstOrDefault(p => p.Id == package)?.FindModule(script);
 
     /// <summary>The URL a file of a package's static web assets is imported from.</summary>
     internal static string UrlOf(BitLazyScriptPackage package, string path) => $"{BitBlazorUIScripts.ContentPath}{package.Id}/{path}";

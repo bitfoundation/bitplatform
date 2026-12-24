@@ -18,17 +18,28 @@
 [System.Text.Json.Serialization.JsonConverter(typeof(BitAiEventJsonConverter))]
 public abstract record BitAiEvent
 {
+    private DateTimeOffset _timestamp = DateTimeOffset.UtcNow;
+    private string? _messageId;
+
     /// <summary>When the event was produced.</summary>
-    public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset Timestamp { get => _timestamp; init => _timestamp = value; }
 
     /// <summary>
     /// The message the event applies to, or <see langword="null"/> to target the message currently
     /// being generated.
     /// </summary>
-    public string? MessageId { get; init; }
+    public string? MessageId { get => _messageId; init => _messageId = value; }
 
     /// <summary>A stable discriminator, used for logging, tracing, and JSON round-tripping.</summary>
     public abstract string Type { get; }
+
+    // The wire reader's (BitAiEventJsonConverter): the two members every event carries, given to an event it has just
+    // constructed and not yet handed out, rather than to a copy of it made with `with` for every event read.
+    internal void SetEnvelope(DateTimeOffset timestamp, string? messageId)
+    {
+        _timestamp = timestamp;
+        _messageId = messageId;
+    }
 }
 
 /// <summary>

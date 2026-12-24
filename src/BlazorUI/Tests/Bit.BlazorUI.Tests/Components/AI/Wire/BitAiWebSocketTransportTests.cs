@@ -82,6 +82,53 @@ public class BitAiWebSocketTransportTests
     }
 
     [TestMethod]
+    public async Task EventsOfManyReadsBetweenEventsOfOneArriveWhole()
+    {
+        // The client puts each event of more than one read together in the same buffer, emptied for the next one; the
+        // events of one read are read straight from the receive buffer in between.
+        var parts = new[] { new string('a', 60_000), "b", new string('c', 20_000), "d", "e", new string('f', 40_000) };
+        await using var app = await Host(MapChatClient, new BitAiFakeChatClient(parts.Select(BitAiFakeChatClient.Text).ToArray()));
+
+        await using var session = new BitAiChatSession(new BitAiWebSocketTransport(Address(app)), null, Options);
+        await session.SubmitAsync("hi");
+
+        Assert.IsNull(session.LastError);
+        Assert.AreEqual(string.Concat(parts), session.Conversation.Messages[1].GetText());
+    }
+
+    [TestMethod]
+    public async Task ABinaryMessageIsSkippedHoweverManyReadsItTakes()
+    {
+        // No server end of the package sends one; a socket of another server might. The text event after a binary
+        // message put together from several reads is read on its own.
+        var after = new string('z', 30_000);
+        await using var app = await Host(a =>
+        {
+            a.UseWebSockets();
+            a.Map(Path, async (HttpContext http) =>
+            {
+                using var socket = await http.WebSockets.AcceptWebSocketAsync(BitAiWebSocketTransport.SubProtocol);
+                var request = new byte[16 * 1024];
+                while (!(await socket.ReceiveAsync(request, default)).EndOfMessage) { }
+
+                await socket.SendAsync(new byte[50_000], WebSocketMessageType.Binary, endOfMessage: true, default);
+                await socket.SendAsync(Encoding.UTF8.GetBytes(BitAiWireSerializer.Serialize(new BitAiTextDeltaEvent("first "))), WebSocketMessageType.Text, endOfMessage: true, default);
+                await socket.SendAsync(new byte[40_000], WebSocketMessageType.Binary, endOfMessage: true, default);
+                await socket.SendAsync(Encoding.UTF8.GetBytes(BitAiWireSerializer.Serialize(new BitAiTextDeltaEvent(after))), WebSocketMessageType.Text, endOfMessage: true, default);
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
+            });
+        });
+
+        var deltas = new List<string>();
+        await foreach (var evt in new BitAiWebSocketTransport(Address(app)).StreamAsync(new BitAiRequest([])))
+        {
+            deltas.Add(((BitAiTextDeltaEvent)evt).Delta);
+        }
+
+        CollectionAssert.AreEqual(new[] { "first ", after }, deltas);
+    }
+
+    [TestMethod]
     public async Task AFailureOnTheServerIsATerminalErrorWithoutItsDetails()
     {
         var chatClient = new BitAiFakeChatClient(BitAiFakeChatClient.Text("Partial")) { Throw = new InvalidOperationException("connection string=secret") };

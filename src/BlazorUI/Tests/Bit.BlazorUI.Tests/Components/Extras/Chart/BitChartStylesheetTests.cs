@@ -73,6 +73,18 @@ public class BitChartStylesheetTests
     }
 
     [TestMethod]
+    public void BitChartShouldLetGoOfItsElementsOnceTheyHaveEntered()
+    {
+        // An entry animation that fills forwards stays in effect after it ends, and over thousands of markers that made
+        // every later paint of the chart many times slower. Filling backwards is still needed, for the ones that wait.
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.DoesNotMatch(stylesheet, new Regex(@"^\s*animation(-fill-mode)?\s*:[^;]*\b(both|forwards)\b", RegexOptions.Multiline));
+        StringAssert.Contains(stylesheet, ".bit-cht-anim {\n    animation-fill-mode: backwards;");
+        StringAssert.Contains(stylesheet, ".bit-cht-el-anim {\n    transform-box: fill-box;\n    animation-fill-mode: backwards;");
+    }
+
+    [TestMethod]
     public void BitChartShouldKeepItsSwatchesInForcedColors()
     {
         var stylesheet = ReadStylesheet();

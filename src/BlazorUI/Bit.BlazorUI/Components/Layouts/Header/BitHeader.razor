@@ -10,7 +10,7 @@
     var ariaLabel = ResolveAriaLabel();
     var inert = Hidden || GetSplattedAttribute("inert") is not null;
 }
-<header @ref=RootElement @attributes="HtmlAttributes"
+<header @ref=RootElement @attributes="SplattedHtmlAttributes"
         id="@_RootId"
         inert="@inert"
         aria-label="@ariaLabel"

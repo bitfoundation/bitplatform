@@ -16,10 +16,11 @@
             const bitController = new BitController();
             bitController.dotnetObj = dotnetObj;
 
-            // Tracks whether a drag started on the clock face. The document-level pointermove
-            // listener only invokes .NET while a drag is active, so a picker sitting idle on the
-            // page does not turn every pointer move into a JS-interop call.
+            // Tracks whether a drag started on the clock face. The document-level listeners that follow it are only
+            // there while it lasts, so a picker sitting idle on the page hears none of the page's pointer moves.
             let dragging = false;
+            let drag: AbortController | null = null;
+            bitController.controller.signal.addEventListener('abort', () => drag?.abort());
 
             // Coalesces pointermove events to at most one .NET interop call per animation frame.
             // A fast drag fires many moves between frames, so only the latest one is kept and
@@ -72,8 +73,34 @@
 
                 dragging = false;
                 latestMoveArgs = null;
+                drag?.abort();
+                drag = null;
 
                 dotnetObj.invokeMethodAsync(pointerUpHandler);
+            };
+
+            // Bound to the document rather than to the dial so a drag that wanders off the clock -
+            // or ends outside of it - is still tracked to its end.
+            const followDrag = () => {
+                drag?.abort();
+                drag = new AbortController();
+                const signal = drag.signal;
+
+                document.addEventListener('pointermove', e => {
+                    const args = extractArgs(e as PointerEvent);
+                    if (args === null) return;
+
+                    latestMoveArgs = args;
+                    if (rafId === 0) {
+                        rafId = requestAnimationFrame(flushMove);
+                    }
+                }, { signal });
+
+                document.addEventListener('pointerup', endDrag, { signal });
+
+                // Resets the drag state when the pointer sequence is cancelled (a browser gesture, a
+                // lost capture) so a stale drag does not keep firing move interop calls.
+                document.addEventListener('pointercancel', endDrag, { signal });
             };
 
             clock.addEventListener('pointerdown', e => {
@@ -94,21 +121,8 @@
                 clock.focus({ preventScroll: true });
 
                 dragging = true;
+                followDrag();
                 dotnetObj.invokeMethodAsync(pointerDownHandler, args[0], args[1]);
-            }, { signal: bitController.controller.signal });
-
-            // Bound to the document rather than to the dial so a drag that wanders off the clock -
-            // or ends outside of it - is still tracked to its end.
-            document.addEventListener('pointermove', e => {
-                if (dragging === false) return;
-
-                const args = extractArgs(e as PointerEvent);
-                if (args === null) return;
-
-                latestMoveArgs = args;
-                if (rafId === 0) {
-                    rafId = requestAnimationFrame(flushMove);
-                }
             }, { signal: bitController.controller.signal });
 
             // Blazor cannot preventDefault per key, so the keys the dial acts on are stopped here instead -
@@ -146,12 +160,6 @@
 
                 e.preventDefault();
             }, { signal: bitController.controller.signal });
-
-            document.addEventListener('pointerup', endDrag, { signal: bitController.controller.signal });
-
-            // Resets the drag state when the pointer sequence is cancelled (a browser gesture, a
-            // lost capture) so a stale `dragging` flag does not keep firing move interop calls.
-            document.addEventListener('pointercancel', endDrag, { signal: bitController.controller.signal });
 
             CircularTimePicker._bitControllers.push(bitController);
 

@@ -38,6 +38,10 @@ public partial class BitAiPromptInput : BitAiComponentBase
     // Enough to explain a drop of several files without the notice outgrowing the composer.
     private const int MaxNotices = 3;
 
+    // How long what is typed waits to be written to the draft storage: one write per interval while the user types,
+    // rather than one round trip per keystroke, and never more than this much typing lost to a reload.
+    private static readonly TimeSpan DraftSaveInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly List<BitAiAttachment> _attachments = [];
     private readonly Dictionary<string, StagedResources> _staged = [];
     private readonly List<BitAiAttachmentRejection> _rejections = [];
@@ -64,6 +68,10 @@ public partial class BitAiPromptInput : BitAiComponentBase
     private string? _draftKey;
     private bool _draftKeyApplied;
     private string? _restoredDraftKey;
+    // Whether what was typed has yet to be written to the draft storage, and whether a write of it is on its way
+    // (ScheduleDraftSave).
+    private bool _draftDirty;
+    private bool _draftSaveScheduled;
     private string? _resizedValue;
     private int? _resizedRows;
     private int? _pendingCaret;
@@ -178,6 +186,10 @@ public partial class BitAiPromptInput : BitAiComponentBase
     /// <remarks>
     /// Restored when the composer first renders with an empty value, saved on every change, and cleared on submit. Use a
     /// key that identifies the conversation, so drafts do not bleed between them.
+    /// <br />
+    /// What is typed is saved at most every half second while the typing goes on - not on every keystroke, which under
+    /// Blazor Server would be a round trip each - and at once as the focus leaves the text, the key changes or the
+    /// composer goes, so a reload loses at most the last half second of typing.
     /// <br />
     /// The key can change while the composer is on the page, and what it holds goes with the key it was written under:
     /// moving to another key keeps the text and the staged files of the old one (the text in the session storage too) and
@@ -575,11 +587,19 @@ public partial class BitAiPromptInput : BitAiComponentBase
 
         if (IsDisposing) return;
 
-        // The height follows the text and the row cap, so it is measured again only when one of them has moved.
-        if (_resizedValue != Value || _resizedRows != Options.MaxComposerRows)
+        // The height follows the text and the row cap. What is typed is resized in the browser as it is typed, by the
+        // listener registered here (again for another cap, which sizes the text anew); a text set from code - a draft read
+        // back, a submission, dictation, a command, the app's own Value - is resized from here once it is drawn.
+        if (_resizedRows != Options.MaxComposerRows)
+        {
+            _resizedRows = Options.MaxComposerRows;
+            _resizedValue = Value;
+
+            await _js.BitAiPromptInputRegisterAutoResize(UniqueId, _textarea, Options.MaxComposerRows);
+        }
+        else if (_resizedValue != Value)
         {
             _resizedValue = Value;
-            _resizedRows = Options.MaxComposerRows;
 
             await _js.BitAiPromptInputAutoResize(_textarea, Options.MaxComposerRows);
         }
@@ -682,6 +702,9 @@ public partial class BitAiPromptInput : BitAiComponentBase
         var previous = Value;
         Value = value ?? string.Empty;
 
+        // Typed in the browser, which resized the textarea for it as it was typed (registerAutoResize).
+        _resizedValue = Value;
+
         // The menu follows the new text at once, before anything below waits: an Enter or a Tab arriving meanwhile then
         // picks from the options of what was typed, and replaces what was typed. A menu not open yet opens at once as
         // well, at the caret the edit implies, rather than only once the caret has been read back: every keystroke sends
@@ -697,7 +720,7 @@ public partial class BitAiPromptInput : BitAiComponentBase
         }
 
         await ValueChanged.InvokeAsync(Value);
-        await SaveDraftAsync();
+        ScheduleDraftSave();
         await UpdateMenuAsync();
     }
 
@@ -769,12 +792,15 @@ public partial class BitAiPromptInput : BitAiComponentBase
     // The menu is driven from the text, so it closes once the focus has left it - a click elsewhere, a Tab out - rather
     // than staying open with nothing to drive it and the text still saying it is expanded. A press on an option keeps the
     // focus in the text (see the razor), so taking one with the pointer still works.
-    private void HandleOnBlur()
+    // What was typed is written to the draft storage as the focus leaves, too, without waiting for the interval.
+    private async Task HandleOnBlur()
     {
         if (MenuOpen)
         {
             DismissMenu();
         }
+
+        await FlushDraftAsync();
     }
 
     // The keydown of a key an IME takes, as far as KeyboardEventArgs tells it: IsComposing, or the "Process" key the
@@ -809,6 +835,9 @@ public partial class BitAiPromptInput : BitAiComponentBase
         _rejections.Clear();
         _interim = null;
         DismissMenu();
+
+        // The draft is cleared below, rather than written with what was typed last.
+        _draftDirty = false;
 
         // Counted from here, before anything is awaited, so a key changed by anything the submission sets off is seen as
         // changed during it.
@@ -907,6 +936,9 @@ public partial class BitAiPromptInput : BitAiComponentBase
     // submission is in flight - which then follows the new key too.
     private async Task ApplyDraftKeyAsync(string? previous, string? next)
     {
+        // What was typed under the old key and is waiting is written under it first.
+        await FlushDraftAsync();
+
         _draftKey = next;
 
         var carries = previous is null || next is null || _submitting.Count > 0;
@@ -1036,10 +1068,57 @@ public partial class BitAiPromptInput : BitAiComponentBase
         }
     }
 
+    // Writes the text to the draft storage now: what changed it other than a keystroke (a command, dictation, a submission
+    // put back, a key changed), and what was typed once its write is due. Whatever was typed and waiting is written with it.
     private ValueTask SaveDraftAsync()
     {
+        _draftDirty = false;
+
         return _draftKey is null ? ValueTask.CompletedTask : _js.BitAiPromptInputWriteDraft(_draftKey, Value);
     }
+
+    // A keystroke's text is written at the end of an interval begun by the first keystroke of it, whatever the text is by
+    // then, so typing on writes once per interval rather than once per key (a round trip each under Blazor Server).
+    private void ScheduleDraftSave()
+    {
+        if (_draftKey is null) return;
+
+        _draftDirty = true;
+
+        if (_draftSaveScheduled) return;
+
+        _draftSaveScheduled = true;
+        _ = SaveDraftLaterAsync();
+    }
+
+    private async Task SaveDraftLaterAsync()
+    {
+        try
+        {
+            // The clock registered with the app, if any - what a test advances - else the system's.
+            await Task.Delay(DraftSaveInterval, GetAiService<TimeProvider>() ?? TimeProvider.System);
+
+            await InvokeAsync(async () =>
+            {
+                // A disposed composer wrote what was waiting as it went (DisposeAsync).
+                if (IsDisposed) return;
+
+                await FlushDraftAsync();
+
+                // What was typed while the write was on its way waits for a write of its own.
+                _draftSaveScheduled = false;
+                if (_draftDirty) ScheduleDraftSave();
+            });
+        }
+        catch (JSDisconnectedException) { } // the circuit is gone, and the storage of its page with it
+        catch (JSException) { }
+        catch (ObjectDisposedException) { }
+        catch (OperationCanceledException) { }
+    }
+
+    // Writes what was typed and is waiting, if anything is: as the focus leaves, before the draft key changes, and as the
+    // composer goes.
+    private ValueTask FlushDraftAsync() => _draftDirty ? SaveDraftAsync() : ValueTask.CompletedTask;
 
     private async Task OpenFilePickerAsync()
     {
@@ -1628,6 +1707,9 @@ public partial class BitAiPromptInput : BitAiComponentBase
 
         try
         {
+            // What was typed and is waiting is written as the composer goes - a page navigated away from - rather than lost.
+            await FlushDraftAsync();
+
             if (_registeredMaxSize is not null)
             {
                 _registeredMaxSize = null;
@@ -1641,6 +1723,13 @@ public partial class BitAiPromptInput : BitAiComponentBase
                 _registeredSubmitOnEnter = null;
 
                 await _js.BitAiPromptInputUnregisterSubmitKey(UniqueId);
+            }
+
+            if (_resizedRows is not null)
+            {
+                _resizedRows = null;
+
+                await _js.BitAiPromptInputUnregisterAutoResize(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the listeners of its page with it

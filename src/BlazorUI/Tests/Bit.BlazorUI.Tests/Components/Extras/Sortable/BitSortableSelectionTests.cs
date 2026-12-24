@@ -199,6 +199,29 @@ public class BitSortableSelectionTests : BitSortableTestContext
         Assert.AreEqual("Selected.", state.TextContent);
     }
 
+    // ---- Event renders (RendersAfterEvents) ----
+
+    [TestMethod]
+    public async Task AClickThatSelectsNothingRendersNothing()
+    {
+        // The list renders only where its own code says (RendersAfterEvents is false), so a click on an item that cannot
+        // be selected - a filtered one - leaves it as it was, where a ComponentBase would render after the handler.
+        List<IReadOnlyCollection<string>> published = [];
+        var list = RenderSelectable(["A", "B", "C"], published, extra: p => p.Add(c => c.Filter, item => item == "B"));
+        var renders = list.RenderCount;
+
+        await ClickAsync(list, "B");
+
+        Assert.AreEqual(renders, list.RenderCount);
+        Assert.IsEmpty(published);
+
+        // A click that selects renders, through the StateHasChanged of its own.
+        await ClickAsync(list, "A");
+
+        Assert.AreEqual(renders + 1, list.RenderCount);
+        Assert.IsTrue(HasClass(list, "A", "bit-srt-sel"), "The selected item is drawn selected.");
+    }
+
     // ---- IsolateItems ----
 
     [TestMethod]

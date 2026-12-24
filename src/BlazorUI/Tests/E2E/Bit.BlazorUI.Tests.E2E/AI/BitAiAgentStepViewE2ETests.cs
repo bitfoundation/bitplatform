@@ -206,16 +206,36 @@ public class BitAiAgentStepViewE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
-        Assert.IsNotNull(await Marker("asv-motion").AnimationDurationAsync("bit-aiasv-pls"), "A running step pulses.");
-        Assert.IsNull(await Marker("asv-completed").AnimationDurationAsync("bit-aiasv-pls"), "A completed one does not.");
+        Assert.IsNotNull(await PulseDurationAsync("asv-motion"), "A running step pulses.");
+        Assert.IsNull(await PulseDurationAsync("asv-completed"), "A completed one does not.");
 
         await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-        await Expect(Marker("asv-motion")).ToHaveCSSAsync("animation-name", "none");
-        await Expect(Marker("asv-motion")).Not.ToHaveCSSAsync("box-shadow", "none");
-        Assert.IsNotNull(await Marker("asv-motion-forced").AnimationDurationAsync("bit-aiasv-pls"), "ForceAnimation keeps the pulse.");
+        Assert.AreEqual("none", (await PulseStyleAsync("asv-motion", "animation-name"))[0]);
+        Assert.AreNotEqual("none", (await PulseStyleAsync("asv-motion", "box-shadow"))[0], "The halo stands still rather than going.");
+        Assert.IsNotNull(await PulseDurationAsync("asv-motion-forced"), "ForceAnimation keeps the pulse.");
 
         await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
-        await Expect(Marker("asv-motion")).ToHaveCSSAsync("animation-name", "bit-aiasv-pls");
+        Assert.AreEqual("bit-aiasv-pls", (await PulseStyleAsync("asv-motion", "animation-name"))[0]);
+    }
+
+    // The pulse moves only what the compositor moves alone - the opacity and the transform of a layer of its own - rather
+    // than the spread of the marker's box-shadow, which repainted the marker on every frame for as long as the step ran.
+    [TestMethod]
+    public async Task ThePulse_MovesOnlyItsOpacityAndTransform()
+    {
+        await OpenAsync(Route);
+
+        var animated = await Marker("asv-motion").EvaluateAsync<string[]>(
+            """
+            e => {
+                const a = e.getAnimations({ subtree: true }).find(x => x.animationName === 'bit-aiasv-pls');
+                return [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))]
+                    .filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort();
+            }
+            """);
+
+        CollectionAssert.AreEqual(new[] { "opacity", "transform" }, animated);
+        await Expect(Marker("asv-motion")).ToHaveCSSAsync("box-shadow", "none");
     }
 
     // ---------- look ----------
@@ -243,7 +263,7 @@ public class BitAiAgentStepViewE2ETests : E2ETestBase
         // The pulse of a running step is drawn in its running color.
         await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
         // The halo is the running color made translucent, serialized as rgba() or as color(srgb ...) by the engine.
-        StringAssert.Matches(await ComputedStyleAsync("#asv-vars-running > .bit-aiasv-mrk", "box-shadow"),
+        StringAssert.Matches((await PulseStyleAsync("asv-vars-running", "box-shadow"))[0],
             new Regex(@"rgba\(4, 5, 6|color\(srgb 0\.0156\d* 0\.0196\d* 0\.0235\d*"));
     }
 
@@ -305,5 +325,26 @@ public class BitAiAgentStepViewE2ETests : E2ETestBase
     {
         return Page.Locator(selector).EvaluateAsync<string[]>(
             "(e, names) => { const s = getComputedStyle(e, '::before'); return names.map(n => s.getPropertyValue(n)); }", properties);
+    }
+
+    // The pulse of a running step is the ::after of its marker.
+    private Task<string[]> PulseStyleAsync(string id, params string[] properties)
+    {
+        return Marker(id).EvaluateAsync<string[]>(
+            "(e, names) => { const s = getComputedStyle(e, '::after'); return names.map(n => s.getPropertyValue(n)); }", properties);
+    }
+
+    // The duration, in milliseconds, of the pulse running on the ::after of a step's marker, or null for none.
+    private async Task<double?> PulseDurationAsync(string id)
+    {
+        var result = await Marker(id).EvaluateAsync<System.Text.Json.JsonElement>(
+            """
+            e => {
+                const a = e.getAnimations({ subtree: true }).find(x => x.animationName === 'bit-aiasv-pls' && x.effect.pseudoElement === '::after');
+                return a ? Number(a.effect.getComputedTiming().duration) : null;
+            }
+            """);
+
+        return result.ValueKind == System.Text.Json.JsonValueKind.Null ? null : result.GetDouble();
     }
 }

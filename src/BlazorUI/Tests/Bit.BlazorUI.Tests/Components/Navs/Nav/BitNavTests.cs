@@ -1938,6 +1938,30 @@ public class BitNavTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNavShouldRenderNothingForANavigationThatLeavesTheSelectionWhereItWas()
+    {
+        Navigate("/home");
+        var component = RenderNav(BasicItems());
+        var renders = component.RenderCount;
+
+        // The same page again, the selected item with it.
+        Navigate("/home");
+        Assert.AreEqual(renders, component.RenderCount, "The selection stayed where it was.");
+
+        // An address no item matches, twice: the second time nothing was selected before it and nothing is after.
+        Navigate("/unknown");
+        var afterUnknown = component.RenderCount;
+        Assert.IsTrue(afterUnknown > renders, "Leaving the selected item renders.");
+        Navigate("/unknown?again");
+        Assert.AreEqual(afterUnknown, component.RenderCount, "Nothing it draws changed.");
+
+        Navigate("/contact");
+
+        Assert.IsTrue(component.RenderCount > afterUnknown);
+        Assert.AreEqual("Contact", component.Find(".bit-nav-sel .bit-nav-itx").TextContent);
+    }
+
+    [TestMethod]
     public void BitNavShouldNotFollowTheUrlInTheManualMode()
     {
         Navigate("/products");
@@ -2807,6 +2831,22 @@ public class BitNavTests : BunitTestContext
         // In the Normal render mode the template replaces the content of the item, not the item itself.
         Assert.IsNotNull(item.QuerySelector(".custom"));
         Assert.AreEqual(0, component.FindAll(".bit-nav-itx").Count);
+    }
+
+    [TestMethod]
+    public void BitNavShouldDrawItsItemsAgainOnceATemplateIsTakenAway()
+    {
+        // Drawn without the template first: what they draw after it is just what they drew before it.
+        var component = RenderNav(BasicItems());
+        var texts = component.FindAll(".bit-nav-itx").Select(t => t.TextContent.Trim()).ToArray();
+
+        component.Render(p =>
+            p.Add(c => c.ItemTemplate, (BitNavItem item) => builder => builder.AddMarkupContent(0, "<span class='passing-template'></span>")));
+        Assert.AreEqual(3, component.FindAll(".passing-template").Count);
+
+        component.Render(p => p.Add(c => c.ItemTemplate, (RenderFragment<BitNavItem>?)null));
+        Assert.AreEqual(0, component.FindAll(".passing-template").Count);
+        CollectionAssert.AreEqual(texts, component.FindAll(".bit-nav-itx").Select(t => t.TextContent.Trim()).ToArray());
     }
 
     [TestMethod]

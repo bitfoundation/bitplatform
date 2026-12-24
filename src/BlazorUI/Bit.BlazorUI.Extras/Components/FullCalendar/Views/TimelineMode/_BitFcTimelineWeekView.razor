@@ -219,7 +219,7 @@
                              data-bit-bfc-roving tabindex="@SlotTabIndex(row.Key, row.Day, hour, minute)"
                              aria-disabled="@(State.IsDateInAllowedRange(row.Day) ? null : "true")"
                              aria-label="@SlotAriaLabel(row.Key, row.Label, row.Day, hour, minute)"
-                             @ondragenter="() => OnDragEnter(row.Key, row.Day, hour, minute)"
+                             @ondragenter="WhileDragging(() => OnDragEnter(row.Key, row.Day, hour, minute))"
                              @ondragover:preventDefault="true"
                              @ondrop="() => OnDrop(row.Key, row.Day, hour, minute)"
                              @onclick="() => OnSlotClickAsync(row.Key, row.Day, hour, minute)"

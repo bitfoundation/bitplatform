@@ -993,6 +993,30 @@ public class BitTimelineTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BitTimelineShouldDrawItsItemsAgainOnceATemplateIsTakenAway(bool dot)
+    {
+        RenderFragment<BitTimelineItem> template = item => builder => builder.AddMarkupContent(0, "<span class='passing-template'></span>");
+        BitTimelineItem[] items = [new() { PrimaryText = "One" }, new() { PrimaryText = "Two" }];
+        void Set(ComponentParameterCollectionBuilder<BitTimeline<BitTimelineItem>> parameters, RenderFragment<BitTimelineItem>? value)
+        {
+            if (dot) parameters.Add(p => p.DotTemplate, value);
+            else parameters.Add(p => p.ItemTemplate, value);
+        }
+
+        // Drawn without the template first: what they draw after it is just what they drew before it.
+        var component = RenderComponent<BitTimeline<BitTimelineItem>>(parameters => parameters.Add(p => p.Items, items));
+
+        component.Render(parameters => Set(parameters, template));
+        Assert.AreEqual(2, component.FindAll(".passing-template").Count);
+
+        component.Render(parameters => Set(parameters, null));
+        Assert.AreEqual(0, component.FindAll(".passing-template").Count);
+        StringAssert.Contains(component.Markup, "Two");
+    }
+
+    [TestMethod]
     public void BitTimelineShouldFallBackToTheItemTemplateOfTheComponent()
     {
         var component = RenderComponent<BitTimeline<BitTimelineItem>>(parameters =>

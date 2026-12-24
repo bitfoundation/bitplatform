@@ -135,10 +135,9 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
     /// the strings its [ResetClassBuilder] and [ResetStyleBuilder] name and runs its [CallOnSet] hook, exactly as
     /// the generated code does when the markup changes it, so that no params object has to remember to.
     /// </summary>
-    internal void OnTakenFromCascade(string name)
+    /// <param name="parameter">The parameter as <see cref="MayTakeFromCascade"/> looked it up.</param>
+    internal void OnTakenFromCascade(BitCascadeMap.BitCascadeParameter? parameter)
     {
-        var parameter = GetCascadeMap()?.Parameters.GetValueOrDefault(name);
-
         // A parameter the map does not know is one nothing is known about, so both strings are rebuilt.
         if (parameter?.ResetsClass ?? true) ClassBuilder.Reset();
         if (parameter?.ResetsStyle ?? true) StyleBuilder.Reset();
@@ -152,11 +151,11 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
     /// params object wrote on an earlier render, before the component made its own choice of that setting, is put
     /// back here, since it would otherwise go on outranking that choice.
     /// </summary>
-    internal bool MayTakeFromCascade(string name)
+    internal bool MayTakeFromCascade(string name, out BitCascadeMap.BitCascadeParameter? parameter)
     {
-        if (HasNotBeenSet(name) is false) return false;
+        parameter = GetCascadeMap()?.Parameters.GetValueOrDefault(name);
 
-        var parameter = GetCascadeMap()?.Parameters.GetValueOrDefault(name);
+        if (HasNotBeenSet(name) is false) return false;
 
         if (parameter is null || parameter.IsOutrankedOn(this) is false) return true;
 
@@ -225,7 +224,8 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
 
         if (map is null) return Task.CompletedTask;
 
-        var restored = (_cascadeTracker ??= new()).RestoreDropped(this, map, current, out var paramsChanged);
+        var tracker = _cascadeTracker ??= new();
+        var restored = tracker.RestoreDropped(this, map, current, out var paramsChanged);
 
         // A params object supplied again unchanged writes nothing (TakeFromCascade compares every value), so neither
         // does it rebuild anything. A new one - which BitParams only hands down when something that params object
@@ -236,7 +236,7 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
         // A params object cascaded as it was given - through a CascadingValue of the app's own - is not handed down
         // anew when what it carries changes, so a nested object changed in place - a ClassStyles, an icon - cannot be
         // told apart from one left as it was. The strings are rebuilt on every render under it, as they always were.
-        if (current is not null && BitParamsScope.IsCopy(current) is false)
+        if (current is not null && tracker.IsCascadedCopy is false)
         {
             ClassBuilder.Reset();
             StyleBuilder.Reset();

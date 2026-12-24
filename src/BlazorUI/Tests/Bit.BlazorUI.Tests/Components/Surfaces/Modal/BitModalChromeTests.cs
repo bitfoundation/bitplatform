@@ -19,10 +19,10 @@ public class BitModalChromeTests : BunitTestContext
     // compensation: the hold on the page gives the room of the scrollbar back as padding and leaves the
     // argument out, while the hold AutoToggleScroll takes has always let the scroller shift and turns it off.
     private List<JSRuntimeInvocation> PageHolds() =>
-        Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 2).ToList();
+        SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 2).ToList();
 
     private List<JSRuntimeInvocation> ToggleHolds() =>
-        Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 3 && i.Arguments[2] is false).ToList();
+        SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 3 && i.Arguments[2] is false).ToList();
 
     [TestMethod]
     public void BitModalModelessShouldNotRenderOverlayAndShouldSetAriaModalFalse()
@@ -46,9 +46,9 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.Modeless, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -60,9 +60,9 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.Modeless, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     [TestMethod]
@@ -303,7 +303,7 @@ public class BitModalChromeTests : BunitTestContext
         com.WaitForAssertion(() => Assert.AreEqual(1, ToggleHolds().Count));
 
         // The one hold taken is the scroller's own, without the room of the scrollbar given back.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
         Assert.AreEqual(0, PageHolds().Count);
     }
 
@@ -340,7 +340,7 @@ public class BitModalChromeTests : BunitTestContext
         // Released by the key it was taken under, which is what hands back the scroller it was taken on.
         com.WaitForAssertion(() =>
         {
-            var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+            var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
             Assert.AreEqual(1, releases.Count);
             Assert.AreEqual(ToggleHolds()[0].Arguments[0], releases[0].Arguments[0]);
         });
@@ -368,7 +368,7 @@ public class BitModalChromeTests : BunitTestContext
         // key the hold was taken under, and nothing is taken on the scroller named since.
         com.WaitForAssertion(() =>
         {
-            var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+            var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
             Assert.AreEqual(1, releases.Count);
             Assert.AreEqual(ToggleHolds()[0].Arguments[0], releases[0].Arguments[0]);
         });
@@ -391,7 +391,7 @@ public class BitModalChromeTests : BunitTestContext
 
         await com.Instance.DisposeAsync();
 
-        var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+        var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
         Assert.AreEqual(1, releases.Count);
         Assert.AreEqual(ToggleHolds()[0].Arguments[0], releases[0].Arguments[0]);
     }
@@ -399,7 +399,8 @@ public class BitModalChromeTests : BunitTestContext
     [TestMethod]
     public void BitModalAbsolutePositionShouldBePushedDownByTheScrollOffsetOfTheScrollerItTook()
     {
-        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true).SetResult(120);
+        // The offset of the scroller whose overflow is taken comes back from the call that opens the Modal.
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(120);
 
         var com = RenderComponent<BitModal>(parameters =>
         {
@@ -420,7 +421,7 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.Draggable, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count));
 
         com.Render(parameters =>
         {
@@ -428,7 +429,7 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.Draggable, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"].Count));
     }
 
     [TestMethod]
@@ -442,8 +443,8 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count);
 
         var containerId = com.Find(".bit-mdl-ctn").Id;
 
@@ -454,8 +455,8 @@ public class BitModalChromeTests : BunitTestContext
         });
 
         // The whole content box is the handle of a Modal that was not pointed at one.
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count));
-        Assert.AreEqual($"#{containerId}", Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count));
+        Assert.AreEqual($"#{containerId}", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
 
         com.Render(parameters =>
         {
@@ -466,11 +467,11 @@ public class BitModalChromeTests : BunitTestContext
 
         // The handlers are registered against the element the selector named, so a Modal pointed somewhere
         // else takes them back off the old handle before it puts them on the new one.
-        com.WaitForAssertion(() => Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"].Count);
-        Assert.AreEqual($"#{containerId}", Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"][0].Arguments[1]);
-        Assert.AreEqual("#the-handle", Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][1].Arguments[2]);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"].Count);
+        Assert.AreEqual($"#{containerId}", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"][0].Arguments[1]);
+        Assert.AreEqual("#the-handle", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][1].Arguments[2]);
     }
 
     [TestMethod]
@@ -484,7 +485,7 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(parameters =>
         {
@@ -496,7 +497,7 @@ public class BitModalChromeTests : BunitTestContext
 
         // The hold on the page is given up, and the overflow of the scroller is what holds it instead.
         Assert.AreEqual(1, PageHolds().Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
     [TestMethod]
@@ -507,9 +508,9 @@ public class BitModalChromeTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"].Count);
     }
 
     [TestMethod]

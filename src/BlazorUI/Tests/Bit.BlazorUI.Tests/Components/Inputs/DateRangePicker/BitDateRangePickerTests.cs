@@ -191,6 +191,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowGoToToday, showGoToToday);
         });
 
@@ -215,6 +216,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowCloseButton, showCloseButton);
         });
 
@@ -268,6 +270,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HighlightCurrentMonth, highlightCurrentMonth);
         });
 
@@ -292,6 +295,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HighlightSelectedMonth, highlightSelectedMonth);
         });
 
@@ -1251,6 +1255,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(true);
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Value, new BitDateRangePickerValue { StartDate = new DateTimeOffset(2020, 1, 15, 0, 0, 0, DateTimeOffset.Now.Offset) });
@@ -1563,6 +1568,7 @@ public class BitDateRangePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.SelectedDateAriaAtomic, "Picked {0}");
             parameters.Add(p => p.ValueFormat, "{0}~{1}");
@@ -1812,7 +1818,7 @@ public class BitDateRangePickerTests : BunitTestContext
         var days = component.FindAll(".bit-dtrp-dbt");
 
         // No start date yet, so hovering must not preview anything.
-        days[10].PointerEnter();
+        days[10].AssertDoesNotHear("onpointerenter");
         Assert.AreEqual(0, component.FindAll(".bit-dtrp-dhr").Count);
 
         component.FindAll(".bit-dtrp-dbt")[10].Click();
@@ -1824,6 +1830,7 @@ public class BitDateRangePickerTests : BunitTestContext
         // Closing the range clears the preview.
         component.FindAll(".bit-dtrp-dbt")[14].Click();
         Assert.AreEqual(0, component.FindAll(".bit-dtrp-dhr").Count);
+        component.FindAll(".bit-dtrp-dbt")[14].AssertDoesNotHear("onpointerenter");
     }
 
     [TestMethod]
@@ -2557,7 +2564,7 @@ public class BitDateRangePickerTests : BunitTestContext
     public void BitDateRangePickerAriaLiveShouldStayEmptyWithoutAValue()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
-        var component = RenderComponent<BitDateRangePicker>();
+        var component = RenderComponent<BitDateRangePicker>(parameters => parameters.Add(p => p.IsOpen, true));
 
         Assert.AreEqual(string.Empty, component.Find(".bit-dtrp-sdt").TextContent.Trim());
     }
@@ -4290,6 +4297,7 @@ public class BitDateRangePickerTests : BunitTestContext
         var today = FixedDate(2024, 6, 12);
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Today, today);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.HighlightToday, highlightToday);
@@ -4475,7 +4483,7 @@ public class BitDateRangePickerTests : BunitTestContext
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var component = RenderComponent<BitDateRangePickerParamsTest>();
+        var component = RenderComponent<BitDateRangePickerParamsTest>(parameters => parameters.Add(p => p.FirstIsOpen, true));
 
         // MonthCount is one of the parameters the calendar is built from, and the calendar is built while
         // initializing - before OnParametersSet has ever run - so a cascaded one has to be in by then.
@@ -5311,6 +5319,7 @@ public class BitDateRangePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowCloseButton, true);
             parameters.Add(p => p.CloseButtonTitle, "Shut the calendar");
         });
@@ -5356,6 +5365,7 @@ public class BitDateRangePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.CalloutHeaderTemplate, "<div class=\"my-header\">header</div>");
             parameters.Add(p => p.CalloutFooterTemplate, "<div class=\"my-footer\">footer</div>");
             parameters.Add(p => p.Classes, new BitDateRangePickerClassStyles { CalloutHeader = "header-cls", CalloutFooter = "footer-cls" });
@@ -5533,6 +5543,7 @@ public class BitDateRangePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Classes, new BitDateRangePickerClassStyles { Overlay = "custom-overlay", Group = "custom-group", Divider = "custom-divider" });
             parameters.Add(p => p.Styles, new BitDateRangePickerClassStyles { Group = "padding: 1px;", Divider = "width: 2px;" });
         });

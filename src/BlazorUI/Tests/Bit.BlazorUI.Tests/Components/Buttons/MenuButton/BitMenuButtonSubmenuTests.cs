@@ -35,6 +35,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, SubmenuItems());
         });
 
@@ -64,6 +65,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, SubmenuItems());
         });
 
@@ -91,6 +93,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Plain", Key = "plain", Checkable = true },
@@ -122,6 +125,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
         });
 
@@ -164,6 +168,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Plain", Key = "plain" },
@@ -228,6 +233,7 @@ public class BitMenuButtonSubmenuTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<SubmenuModel>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.NameSelectors, new BitMenuButtonNameSelectors<SubmenuModel>
             {
                 Text = { Name = nameof(SubmenuModel.Label) },

@@ -384,17 +384,17 @@ public partial class BitThemeSwitcher : BitComponentBase
 
     private string GetDesignSystemClass()
     {
-        return string.Join(' ', new[] { "bit-ths-dds", Classes?.DesignSystem }.Where(c => c.HasValue()));
+        return BitStringJoin.Join(' ', "bit-ths-dds", Classes?.DesignSystem)!;
     }
 
     private string GetColorSchemeClass(string schemeClass, string? schemeCustomClass, bool showsImage)
     {
-        return string.Join(' ', new[] { "bit-ths-csb", schemeClass, showsImage ? "bit-ths-cim" : null, Classes?.ColorSchemeButton, schemeCustomClass }.Where(c => c.HasValue()));
+        return BitStringJoin.Join(' ', "bit-ths-csb", schemeClass, showsImage ? "bit-ths-cim" : null, Classes?.ColorSchemeButton, schemeCustomClass)!;
     }
 
     private string GetColorSchemeStyle(string? schemeCustomStyle)
     {
-        return string.Join(';', new[] { Styles?.ColorSchemeButton, schemeCustomStyle }.Where(s => s.HasValue()));
+        return BitStringJoin.Join(';', Styles?.ColorSchemeButton, schemeCustomStyle) ?? string.Empty;
     }
 
     private async Task HandleOnSelectDesignSystem(BitDropdownItem<string> selected)

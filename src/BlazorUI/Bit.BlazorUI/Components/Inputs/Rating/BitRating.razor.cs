@@ -729,16 +729,12 @@ public partial class BitRating : BitInputBase<double>
     {
         get
         {
-            var describedBy = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedAttribute("aria-describedby"),
                 HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
                     : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _DescriptionId : null,
-            }.Where(id => id.HasValue()));
-
-            return describedBy.HasValue() ? describedBy : null;
+                HasDescription ? _DescriptionId : null);
         }
     }
 
@@ -934,9 +930,12 @@ public partial class BitRating : BitInputBase<double>
         await ChangeValue(value);
     }
 
+    // With the preview off and nobody listening there is nothing a hover could change, so it is not listened to at all.
+    private bool ListensToHover => Disabled is false && ReadOnly is false && (NoHoverPreview is false || OnHoverChange.HasDelegate);
+
     private async Task HandleOnHover(double value)
     {
-        if (Disabled || ReadOnly) return;
+        if (ListensToHover is false) return;
 
         // The preview is the value a click would commit, and under AllowClear a click on the value that is
         // already committed commits 0 instead - so that is the value the preview shows, rather than the one
@@ -947,11 +946,11 @@ public partial class BitRating : BitInputBase<double>
             value = 0;
         }
 
-        // With the preview off and nobody listening there is nothing a hover could change, so the render
-        // it would cost is skipped entirely.
-        if (NoHoverPreview && OnHoverChange.HasDelegate is false) return;
-
-        if (_hoverValue == value) return;
+        if (_hoverValue == value)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoverValue = value;
 
@@ -980,7 +979,12 @@ public partial class BitRating : BitInputBase<double>
         await OnFocusOut.InvokeAsync(new FocusEventArgs { Type = "focusout" });
     }
 
-    private Task HandleOnMouseLeave() => EndPreview();
+    private Task HandleOnMouseLeave()
+    {
+        if (_hoverValue is null) SkipEventRender();
+
+        return EndPreview();
+    }
 
     /// <summary>
     /// Takes the preview down, which puts the items back to the committed value and reports the end of it.

@@ -66,14 +66,41 @@ public class BitPopConfirmTests : BunitTestContext
         // Named by its title and described by its message.
         Assert.AreEqual("pcf-ttl", popup.GetAttribute("aria-labelledby"));
         Assert.AreEqual("pcf-msg", popup.GetAttribute("aria-describedby"));
+
+        Open(com);
+
         Assert.AreEqual("Delete the file?", com.Find("#pcf-ttl").TextContent);
         Assert.AreEqual("It cannot be brought back.", com.Find("#pcf-msg").TextContent);
+    }
+
+    [TestMethod]
+    public void BitPopConfirmShouldLeaveItsQuestionOutOfThePageUntilItIsAsked()
+    {
+        var com = Render();
+
+        // The popup is there, for the trigger to point at, with nothing in it.
+        Assert.IsNotNull(com.Find(".bit-clo-cal"));
+        Assert.AreEqual(0, com.FindAll(".bit-pcf-ctn").Count);
+        Assert.AreEqual(0, com.FindComponents<BitButton>().Count);
+
+        Open(com);
+
+        Assert.AreEqual(1, com.FindAll(".bit-pcf-ctn").Count);
+        Assert.AreEqual(2, com.FindComponents<BitButton>().Count);
+
+        com.Find(".bit-pcf-cbt").Click();
+
+        // It stays from then on.
+        Assert.IsFalse(com.Instance.IsOpen);
+        Assert.AreEqual(1, com.FindAll(".bit-pcf-ctn").Count);
     }
 
     [TestMethod]
     public void BitPopConfirmWithoutATitleShouldBeNamedByItsMessage()
     {
         var com = Render(title: null);
+
+        Open(com);
 
         var popup = com.Find(".bit-clo-cal");
 
@@ -87,6 +114,8 @@ public class BitPopConfirmTests : BunitTestContext
     {
         var com = Render(title: null, message: null, ariaLabel: "Confirm the delete");
 
+        Open(com);
+
         var popup = com.Find(".bit-clo-cal");
 
         Assert.IsNull(popup.GetAttribute("aria-labelledby"));
@@ -99,6 +128,8 @@ public class BitPopConfirmTests : BunitTestContext
     public void BitPopConfirmShouldRenderCancelFirstWithTheFocusOnIt()
     {
         var com = Render();
+
+        Open(com);
 
         var buttons = com.FindAll(".bit-pcf-act button");
 
@@ -122,6 +153,8 @@ public class BitPopConfirmTests : BunitTestContext
             p.Add(x => x.CancelText, "Keep");
             p.Add(x => x.ConfirmColor, BitColor.Error);
         });
+
+        Open(com);
 
         Assert.AreEqual("Keep", com.Find(".bit-pcf-cbt").TextContent.Trim());
         Assert.AreEqual("Delete", com.Find(".bit-pcf-obt").TextContent.Trim());
@@ -326,6 +359,8 @@ public class BitPopConfirmTests : BunitTestContext
                 ConfirmButton = "margin:8px",
             });
         });
+
+        Open(com);
 
         void AssertPart(string selector, string cssClass, string style)
         {

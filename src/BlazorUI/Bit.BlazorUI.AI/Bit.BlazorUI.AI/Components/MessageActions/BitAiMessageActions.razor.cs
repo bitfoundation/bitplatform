@@ -24,6 +24,10 @@ public partial class BitAiMessageActions : BitAiComponentBase
     private BitAiIconClassesCache<BitButtonClassStyles> _negativeButtonClasses;
     private TimeZoneInfo? _browserTimeZone;
     private bool _browserTimeZoneAsked;
+    // The text of the message, and the message and version it was read at (see _Text).
+    private string _text = string.Empty;
+    private BitAiMessage? _textOf;
+    private int _textVersion;
 
 
 
@@ -176,6 +180,30 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
 
     private BitAiReadAloud? _ReadAloud => ReadAloud ?? CascadedReadAloud;
+
+    // The text the copy button copies. A message of more than one part puts it together anew on each read, and the row
+    // renders with every render of the message that holds it, so it is read again only once the message has changed -
+    // every change of a part or of the parts moves its Version. The same string handed to the copy button again is also
+    // found unchanged at once, where a new one was compared with the old character by character. The version is read
+    // first, so a change made while the text is being put together is read on the next render.
+    private string _Text
+    {
+        get
+        {
+            if (Message is not { } message) return string.Empty;
+
+            var version = message.Version;
+
+            if (ReferenceEquals(message, _textOf) is false || version != _textVersion)
+            {
+                _textOf = message;
+                _textVersion = version;
+                _text = message.GetText();
+            }
+
+            return _text;
+        }
+    }
 
     // None of the glyphs is one of the core font's, so they are drawn from this package's own subset (see
     // BitAiIconClasses), and each button is handed the same classes while the app's own and its glyph stay the same.

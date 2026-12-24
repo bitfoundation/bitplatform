@@ -3,7 +3,7 @@
 
 @* The root carries no role of its own: it holds the tablist and the tabpanel, and any role here
    would sit between the two and break the association the WAI-ARIA tabs pattern relies on. *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -221,7 +221,10 @@
                 if (IsItemPanelRendered(item) is false) continue;
 
                 var isSelected = item == _selectedItem;
-                <div role="tabpanel"
+                @* Keyed by its tab: what a kept panel holds belongs to that tab wherever it ends up among the others - by
+                   position, a tab going away before it handed its panel to the next one. *@
+                <div @key="item"
+                     role="tabpanel"
                      tabindex="0"
                      id="@GetItemPanelId(item)"
                      hidden="@(isSelected is false)"

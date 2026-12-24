@@ -1,5 +1,7 @@
 ﻿@namespace Bit.BlazorUI
 
+@{ _rendered = Node; }
+
 @switch (Node)
 {
     case BitChartSvgLine l:
@@ -28,7 +30,7 @@
 
     case BitChartSvgPath p:
         <path d="@p.D" fill="@p.Fill" stroke="@p.Stroke" stroke-width="@BitChartSvg.N(p.StrokeWidth)"
-              stroke-dasharray="@p.Dash" stroke-dashoffset="@(p.DashOffset != 0 ? BitChartSvg.N(p.DashOffset) : null)"
+              stroke-dasharray="@p.Dash" stroke-dashoffset="@DashOffset(p)"
               stroke-linecap="@p.LineCap" stroke-linejoin="@p.LineJoin"
               opacity="@BitChartSvg.N(p.Opacity)" transform="@p.Transform"
               class="@PathClass(p)"
@@ -65,6 +67,13 @@
     // Without a node there is nothing to draw, and nothing is rendered.
     [Parameter] public BitChartSvgNode? Node { get; set; }
 
+    // The node last drawn. The chart builds a new node for every change of the scene, so a render of the chart that hands
+    // every primitive the node it holds - a hover, a focus, a tooltip - draws none of them again: on a long line, ten
+    // thousand of them, all of whose attributes were formatted again for nothing.
+    private BitChartSvgNode? _rendered;
+
+    protected override bool ShouldRender() => ReferenceEquals(_rendered, Node) is false;
+
     // An animation class is added to the path's own class rather than replacing it, so a path that
     // both animates in and carries a class of its own keeps both.
     private static string? PathClass(BitChartSvgPath p)
@@ -74,8 +83,24 @@
         return string.IsNullOrEmpty(p.CssClass) ? anim : $"{p.CssClass} {anim}";
     }
 
-    private static string PolyPoints(BitChartSvgPolygon p) =>
-        string.Join(" ", p.Points.Select(pt => $"{BitChartSvg.N(pt.X)},{BitChartSvg.N(pt.Y)}"));
+    // A path that draws itself in is one dash as long as the path (bit-cht-draw), which an offset of its own would push
+    // off the line once the animation is over. It has no dashes for the offset to shift: a dashed path fades in instead.
+    private static string? DashOffset(BitChartSvgPath p)
+        => p.DashOffset != 0 && p.AnimateDraw is false ? BitChartSvg.N(p.DashOffset) : null;
+
+    private static string PolyPoints(BitChartSvgPolygon p)
+    {
+        var points = new System.Text.StringBuilder(p.Points.Count * 14);
+
+        foreach (var (x, y) in p.Points)
+        {
+            if (points.Length > 0) points.Append(' ');
+
+            points.Append($"{BitChartSvg.V(x)},{BitChartSvg.V(y)}");
+        }
+
+        return points.ToString();
+    }
 
     // "text" is a reserved tag name in Razor markup, so the SVG text element is emitted through the
     // render tree directly. Values go through AddAttribute/AddContent, which encode them - unlike the

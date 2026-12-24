@@ -47,7 +47,7 @@
                             class="bit-brc-obt @Classes?.OverflowButton"
                             aria-haspopup="@(ExpandOverflow ? null : "menu")"
                             aria-controls="@(ExpandOverflow ? null : _CalloutId)"
-                            aria-expanded="@(ExpandOverflow ? null : _isCalloutOpen.ToString().ToLower())"
+                            aria-expanded="@(ExpandOverflow ? null : (_isCalloutOpen ? "true" : "false"))"
                             aria-label="@(OverflowAriaLabel ?? BitStrings.Current.MoreItems)"
                             disabled="@(Disabled)"
                             aria-disabled="@(Disabled ? "true" : null)">

@@ -115,10 +115,13 @@ public sealed class BitAiSseTransport : IBitAiTransport, IBitAiApprovalTransport
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
-        await foreach (var item in SseParser.Create(stream).EnumerateAsync(cancellationToken).ConfigureAwait(false))
+        // Each event is read from the UTF-8 bytes of its data, as the parser hands them over: no string is made of them.
+        var serializer = _options.Serializer;
+        var parser = SseParser.Create<BitAiEvent?>(stream, (_, data) => data.IsEmpty ? null : BitAiWireSerializer.Deserialize(data, serializer));
+
+        await foreach (var item in parser.EnumerateAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (string.IsNullOrEmpty(item.Data)) continue;
-            if (BitAiWireSerializer.Deserialize(item.Data, _options.Serializer) is { } evt) yield return evt;
+            if (item.Data is { } evt) yield return evt;
         }
     }
 

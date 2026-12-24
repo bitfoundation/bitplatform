@@ -1,0 +1,24 @@
+﻿@using Bit.BlazorUI
+
+@* Options that turn checkable through their parameters alone, at the top level and in a submenu, and a checkable one
+   that comes and goes. *@
+<BitMenuButton TItem="BitMenuButtonOption" Text="Edit">
+    <BitMenuButtonOption Text="Copy" />
+    <BitMenuButtonOption Text="Grid" Checkable="GridCheckable" />
+    @if (ShowFind)
+    {
+        <BitMenuButtonOption Text="Find" Checkable />
+    }
+    <BitMenuButtonOption Text="Chart">
+        <BitMenuButtonOption Text="Bar" />
+        <BitMenuButtonOption Text="Line" RadioGroup="@LineGroup" />
+    </BitMenuButtonOption>
+</BitMenuButton>
+
+@code {
+    [Parameter] public bool GridCheckable { get; set; }
+
+    [Parameter] public string? LineGroup { get; set; }
+
+    [Parameter] public bool ShowFind { get; set; }
+}

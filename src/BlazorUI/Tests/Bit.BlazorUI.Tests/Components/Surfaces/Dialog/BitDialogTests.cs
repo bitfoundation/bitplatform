@@ -865,14 +865,14 @@ public class BitDialogTests : BunitTestContext
 
         var rootId = component.Find(".bit-dlg").Id;
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Utils.setupSurfaceEscape"];
+        var setup = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupSurfaceEscape"];
         Assert.HasCount(1, setup);
         Assert.AreEqual(rootId, setup[0].Arguments[0]);
         Assert.IsInstanceOfType<Microsoft.JSInterop.DotNetObjectReference<BitDialog>>(setup[0].Arguments[1]);
 
         component.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        var dispose = Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeSurfaceEscape"];
+        var dispose = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeSurfaceEscape"];
         Assert.HasCount(1, dispose);
         Assert.AreEqual(rootId, dispose[0].Arguments[0]);
     }
@@ -891,12 +891,12 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.Id, "first-id");
         });
 
-        Assert.AreEqual("first-id", Context.JSInterop.Invocations["BitBlazorUI.Utils.setupSurfaceEscape"].Single().Arguments[0]);
+        Assert.AreEqual("first-id", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupSurfaceEscape"].Single().Arguments[0]);
 
         component.Render(parameters => parameters.Add(p => p.Id, "second-id"));
         component.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        Assert.AreEqual("first-id", Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeSurfaceEscape"].Single().Arguments[0]);
+        Assert.AreEqual("first-id", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeSurfaceEscape"].Single().Arguments[0]);
     }
 
     [TestMethod]
@@ -1901,9 +1901,9 @@ public class BitDialogTests : BunitTestContext
     {
         RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.storeFocus");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.storeFocus");
     }
 
     [TestMethod]
@@ -1915,7 +1915,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.Modeless, true);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"]);
     }
 
     [TestMethod]
@@ -1928,7 +1928,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.TrapFocus, true);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
     }
 
     [TestMethod]
@@ -1940,7 +1940,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocus, false);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
     }
 
     [TestMethod]
@@ -1952,7 +1952,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusButton, BitDialogButton.Cancel);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
     }
 
     [TestMethod]
@@ -1971,7 +1971,7 @@ public class BitDialogTests : BunitTestContext
         });
 
         Assert.AreEqual(1, opened);
-        Assert.HasCount(1, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["Blazor._internal.domWrapper.focus"]);
     }
 
     [TestMethod]
@@ -1990,7 +1990,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusButton, button);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
     }
 
     [TestMethod]
@@ -2009,7 +2009,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusButton, button);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
     }
 
     [TestMethod]
@@ -2023,7 +2023,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusButton, BitDialogButton.Cancel);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
     }
 
     [TestMethod]
@@ -2036,7 +2036,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusButton, BitDialogButton.Cancel);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.focusFirstElement");
     }
 
     [TestMethod]
@@ -2075,12 +2075,12 @@ public class BitDialogTests : BunitTestContext
     {
         var component = RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
         // The trap stays on the surface, which is the element with the dialog role and the id no consumer
         // can make collide; the root is named to it as the anchor a press on the overlay lands the focus on,
         // so that the trap can pass that focus on into the surface.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"][^1];
+        var setup = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"][^1];
         Assert.AreEqual(component.Find(".bit-dlg-ctn").Id, setup.Arguments[0]);
         Assert.AreEqual(component.Find(".bit-dlg").Id, setup.Arguments[1]);
     }
@@ -2100,7 +2100,7 @@ public class BitDialogTests : BunitTestContext
 
         // The focus was never taken off the Dialog, so there is nothing to ask the browser about and
         // nothing to put back - the round trip the Dialog used to pay for every overlay click is gone.
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.containsActiveElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.containsActiveElement"]);
     }
 
     [TestMethod]
@@ -2112,7 +2112,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusSelector, ".my-field");
         });
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.AreEqual(".my-field", invocation.Arguments[1]);
     }
 
@@ -2121,7 +2121,7 @@ public class BitDialogTests : BunitTestContext
     {
         RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][0];
         Assert.IsNull(invocation.Arguments[1]);
     }
 
@@ -2135,7 +2135,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoFocusSelector, ".my-field");
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"]);
     }
 
     [TestMethod]
@@ -2147,7 +2147,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.RestoreFocus, false);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"]);
     }
 
     [TestMethod]
@@ -2164,19 +2164,46 @@ public class BitDialogTests : BunitTestContext
 
         component.WaitForAssertion(() =>
         {
-            Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.disposeFocusTrap");
-            Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.restoreFocus");
+            SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.disposeFocusTrap");
+            SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.restoreFocus");
         }, TimeSpan.FromSeconds(5));
+    }
+
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip; the
+    // Escape is set up as a surface's, which answers it itself.
+    [TestMethod]
+    public void BitDialogShouldOpenAndCloseInOneCallEach()
+    {
+        var component = RenderComponent<BitDialog>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        component.WaitForAssertion(() => Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]));
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.setupSurfaceEscape");
+
+        component.Render(parameters => parameters.Add(p => p.IsOpen, false));
+
+        component.WaitForAssertion(() => Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.closeSurface"]));
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.disposeSurfaceEscape");
+
+        string[] steps = ["storeFocus", "setupSurfaceEscape", "setupFocusTrap", "focusFirstElement", "disposeFocusTrap", "disposeSurfaceEscape",
+                          "restoreFocus"];
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => steps.Contains(i.Identifier.Replace("BitBlazorUI.Utils.", ""))),
+                       "no step is a call of its own any more");
     }
 
     [TestMethod]
     public async Task BitDialogReopeningWhileTheCloseIsStillWaitingShouldNotTearTheNewOpenDown()
     {
-        // On a circuit every step of a closing waits on the browser, so an opening that lands while one is
-        // still waiting would otherwise be undone by the rest of that closing: the trap, the hold on the
-        // scroller and the focus all handed back on a Dialog that is on the screen, with nothing to take them
-        // again until it has been closed and opened a second time.
-        var parked = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.disposeFocusTrap", _ => true);
+        // On a circuit a closing waits on the browser, so an opening that lands while one is still waiting must not
+        // be undone by the rest of that closing: the trap, the hold on the scroller and the focus all handed back on
+        // a Dialog that is on the screen, with nothing to take them again until it has been closed and opened a second
+        // time. The closing is one call, which the script runs whole before the opening that follows it. The order the
+        // calls are made in, which bUnit's own record does not keep across identifiers.
+        var order = new System.Collections.Generic.List<string>();
+        var parked = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.closeSurface", _ => { order.Add("close"); return true; });
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => { order.Add("open"); return true; }).SetResult(0);
 
         var component = RenderComponent<BitDialog>(parameters =>
         {
@@ -2207,12 +2234,13 @@ public class BitDialogTests : BunitTestContext
         parked.SetVoidResult();
         await component.InvokeAsync(() => { });
 
-        Assert.HasCount(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"]);
-        // The overtaken closing never let go of the scroller the opening holds again.
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"]);
+        Assert.HasCount(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"]);
+        // What the closing took back it took back in its one call, which the browser runs before the opening that
+        // came after it: the opening then holds the scroller and the focus again, last.
+        CollectionAssert.AreEqual(new[] { "open", "close", "open" }, order);
+        // The rest of the overtaken closing - the drag handlers - stays undone.
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"]);
     }
 
     [TestMethod]
@@ -2227,7 +2255,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, ".my-scroller");
         });
 
-        var hold = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0];
+        var hold = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0];
         Assert.AreEqual(".my-scroller", hold.Arguments[1]);
         // The Dialog has always let the scroller shift by the width of its scrollbar, so no room is given back.
         Assert.AreEqual(false, hold.Arguments[2]);
@@ -2237,7 +2265,7 @@ public class BitDialogTests : BunitTestContext
         // Released by the key it was taken under, which is what hands back the scroller it was taken on.
         component.WaitForAssertion(() =>
         {
-            var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+            var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
             Assert.HasCount(1, releases);
             Assert.AreEqual(hold.Arguments[0], releases[0].Arguments[0]);
         }, TimeSpan.FromSeconds(5));
@@ -2246,7 +2274,7 @@ public class BitDialogTests : BunitTestContext
     [TestMethod]
     public void BitDialogAbsolutePositionShouldCarryTheScrollTopOffsetOfTheLockedScroller()
     {
-        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true).SetResult(120);
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(120);
 
         var component = RenderComponent<BitDialog>(parameters =>
         {
@@ -2265,7 +2293,7 @@ public class BitDialogTests : BunitTestContext
     {
         // lockScroll reports the scroller's scrollTop, which only an absolutely positioned Dialog uses
         // to re-align itself; on a fixed one the same declaration would push it off the bottom of the screen.
-        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true).SetResult(120);
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(120);
 
         var component = RenderComponent<BitDialog>(parameters =>
         {
@@ -2285,30 +2313,41 @@ public class BitDialogTests : BunitTestContext
     [TestMethod]
     public void BitDialogClosedWhileOpeningShouldNotRegisterWhatTheClosingHasAlreadyStoodDown()
     {
-        // The opening reaches the browser several times over, and on a circuit every one of those waits. A
-        // closing that lands while the opening is still waiting must not let the opening carry on and put
-        // the focus trap and the hold on the scroller back on a Dialog that is no longer on the screen.
-        var storeFocus = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.storeFocus", _ => true);
+        // On a circuit the opening waits on the browser. A closing that lands while it is still waiting must take back
+        // everything the opening took, and the opening must not carry on afterwards and put anything back on a Dialog
+        // that is no longer on the screen. The opening is one call, which the script runs whole before the closing that
+        // follows it, and the closing takes back exactly what the opening was recorded as taking.
+        // The order the calls are made in, which bUnit's own record does not keep across identifiers.
+        var order = new System.Collections.Generic.List<string>();
+        var opening = Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => { order.Add("open"); return true; });
+        Context.JSInterop.SetupVoid("BitBlazorUI.Utils.closeSurface", _ => { order.Add("close"); return true; }).SetVoidResult();
+        var opened = 0;
 
         var component = RenderComponent<BitDialog>(parameters =>
         {
             parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AutoToggleScroll, true);
+            parameters.Add(p => p.OnOpen, () => opened++);
         });
 
-        // The opening is now suspended on the very first thing it does.
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+        // The opening is now suspended on its one call.
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]);
 
         component.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        storeFocus.SetVoidResult();
+        opening.SetResult(0);
 
         component.WaitForAssertion(() =>
         {
-            Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
-            Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"]);
-            Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"]);
+            CollectionAssert.AreEqual(new[] { "open", "close" }, order);
+            Assert.HasCount(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count,
+                            SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"]);
+            Assert.HasCount(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count,
+                            SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"]);
         }, TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(0, opened, "an opening overtaken by a closing is not reported");
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]);
     }
 
     [TestMethod]
@@ -2326,7 +2365,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0];
         Assert.AreEqual(shell, invocation.Arguments[1]);
     }
 
@@ -2344,7 +2383,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, "#own-scroller");
         });
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0];
         Assert.AreEqual("#own-scroller", invocation.Arguments[1]);
     }
 
@@ -2357,7 +2396,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        var invocation = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0];
+        var invocation = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0];
         Assert.AreEqual("body", invocation.Arguments[1]);
     }
 
@@ -2366,7 +2405,7 @@ public class BitDialogTests : BunitTestContext
     {
         RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"]);
     }
 
     [TestMethod]
@@ -2389,8 +2428,8 @@ public class BitDialogTests : BunitTestContext
         // key the hold was taken under, and nothing is taken on the scroller named since.
         component.WaitForAssertion(() =>
         {
-            var holds = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"];
-            var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+            var holds = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"];
+            var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
             Assert.HasCount(1, holds);
             Assert.AreEqual(".first-scroller", holds[0].Arguments[1]);
             Assert.HasCount(1, releases);
@@ -2407,13 +2446,13 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"]);
 
         await component.Instance.DisposeAsync();
 
-        var releases = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+        var releases = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
         Assert.HasCount(1, releases);
-        Assert.AreEqual(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments[0], releases[0].Arguments[0]);
+        Assert.AreEqual(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0].Arguments[0], releases[0].Arguments[0]);
     }
 
     [TestMethod]
@@ -2433,7 +2472,7 @@ public class BitDialogTests : BunitTestContext
     {
         RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"]);
     }
 
     [TestMethod]
@@ -2452,7 +2491,7 @@ public class BitDialogTests : BunitTestContext
             () => Assert.IsFalse(isOpen),
             TimeSpan.FromSeconds(5));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"]);
     }
 
     [TestMethod]
@@ -2460,7 +2499,7 @@ public class BitDialogTests : BunitTestContext
     {
         var component = RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"]);
 
         component.Render(parameters =>
         {
@@ -2487,7 +2526,7 @@ public class BitDialogTests : BunitTestContext
         });
 
         Context.JSInterop.VerifyInvoke("BitBlazorUI.DragDrop.remove");
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"]);
     }
 
     [TestMethod]
@@ -2507,8 +2546,8 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.DragElementSelector, ".second-handle");
         });
 
-        var removals = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"];
-        var setups = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"];
+        var removals = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"];
+        var setups = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"];
 
         // Torn down from the handle it was actually put on, and put on the one named now.
         Assert.HasCount(1, removals);
@@ -2535,8 +2574,8 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.Message, "A render that changed nothing the handle depends on.");
         });
 
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"]);
     }
 
     [TestMethod]
@@ -2550,7 +2589,7 @@ public class BitDialogTests : BunitTestContext
         });
 
         var containerId = component.Find(".bit-dlg-ctn").GetAttribute("id");
-        Assert.AreEqual($"[id=\"{containerId}\"]", Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
+        Assert.AreEqual($"[id=\"{containerId}\"]", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
 
         component.Render(parameters =>
         {
@@ -2560,7 +2599,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.Title, "Now it has a title bar");
         });
 
-        var setups = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"];
+        var setups = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"];
         Assert.HasCount(2, setups);
         Assert.AreEqual($"[id=\"{containerId}\"] > .bit-dlg-hdr", setups[1].Arguments[2]);
     }
@@ -2570,8 +2609,8 @@ public class BitDialogTests : BunitTestContext
     {
         var component = RenderComponent<BitDialog>(parameters => parameters.Add(p => p.IsOpen, true));
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"]);
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"]);
 
         component.Render(parameters =>
         {
@@ -2579,7 +2618,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.TrapFocus, false);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.disposeFocusTrap");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.disposeFocusTrap");
     }
 
     [TestMethod]
@@ -2591,7 +2630,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.TrapFocus, false);
         });
 
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"]);
 
         component.Render(parameters =>
         {
@@ -2599,7 +2638,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.TrapFocus, true);
         });
 
-        Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
+        SurfaceSteps.Of(Context.JSInterop).VerifyInvoke("BitBlazorUI.Utils.setupFocusTrap");
     }
 
     [TestMethod]
@@ -2613,7 +2652,7 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.Message, "A render that changed nothing the trap depends on.");
         });
 
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"]);
     }
 
     [TestMethod]
@@ -2627,7 +2666,7 @@ public class BitDialogTests : BunitTestContext
         });
 
         var containerId = component.Find(".bit-dlg-ctn").GetAttribute("id");
-        var selector = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][0].Arguments[2];
+        var selector = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][0].Arguments[2];
 
         // A window is dragged by its title bar, so the content underneath it stays usable.
         Assert.AreEqual($"[id=\"{containerId}\"] > .bit-dlg-hdr", selector);
@@ -2644,7 +2683,7 @@ public class BitDialogTests : BunitTestContext
         });
 
         var containerId = component.Find(".bit-dlg-ctn").GetAttribute("id");
-        var selector = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][0].Arguments[2];
+        var selector = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][0].Arguments[2];
 
         Assert.IsEmpty(component.FindAll(".bit-dlg-hdr"));
         Assert.AreEqual($"[id=\"{containerId}\"]", selector);
@@ -2662,13 +2701,13 @@ public class BitDialogTests : BunitTestContext
             parameters.Add(p => p.DragElementSelector, ".my-handle");
         });
 
-        Assert.AreEqual(".my-handle", Context.JSInterop.Invocations["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
+        Assert.AreEqual(".my-handle", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.setup"][0].Arguments[2]);
 
         component.Find(".bit-dlg-cls").Click();
 
         component.WaitForAssertion(() =>
         {
-            var invocations = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"];
+            var invocations = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"];
             Assert.IsNotEmpty(invocations);
             // Teardown targets the selector the handlers were registered with.
             Assert.AreEqual(".my-handle", invocations[^1].Arguments[1]);
@@ -2698,7 +2737,7 @@ public class BitDialogTests : BunitTestContext
 
         component.WaitForAssertion(() =>
         {
-            var invocations = Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"];
+            var invocations = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"];
             // One for the rebind the change asked for, one for the closing - each naming the handle the
             // handlers were actually on at the time.
             Assert.HasCount(2, invocations);
@@ -3160,7 +3199,7 @@ public class BitDialogTests : BunitTestContext
         // The press on the overlay never took the focus off the Dialog in the first place, so a refusal -
         // which leaves the Dialog standing for as long as the movement lasts and beyond - has no focus to
         // go chasing after.
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.containsActiveElement"]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.containsActiveElement"]);
         Assert.IsTrue(isOpen);
     }
 
@@ -3289,11 +3328,11 @@ public class BitDialogTests : BunitTestContext
 
         // The Escape listener, the focus trap and the drag handlers are taken back, and the remembered element is
         // released rather than focused: the dialog is going away, not closing.
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeSurfaceEscape"]);
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"]);
-        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.DragDrop.remove"]);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.forgetFocus"][^1].Arguments[0]);
-        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeSurfaceEscape"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.DragDrop.remove"]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forgetFocus"][^1].Arguments[0]);
+        Assert.IsEmpty(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"]);
     }
 
     [TestMethod]

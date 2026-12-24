@@ -1,0 +1,33 @@
+﻿@* A form of 20 Bit inputs bound to one model under a DataAnnotationsValidator: 8 text fields, 6 number fields and 6
+   checkboxes, each bound with @bind-Value the way an app binds them. *@
+
+<EditForm Model="Model">
+    <DataAnnotationsValidator />
+
+    <BitTextField @bind-Value="Model.Text1" />
+    <BitTextField @bind-Value="Model.Text2" />
+    <BitTextField @bind-Value="Model.Text3" />
+    <BitTextField @bind-Value="Model.Text4" />
+    <BitTextField @bind-Value="Model.Text5" />
+    <BitTextField @bind-Value="Model.Text6" />
+    <BitTextField @bind-Value="Model.Text7" />
+    <BitTextField @bind-Value="Model.Text8" />
+
+    <BitNumberField @bind-Value="Model.Number1" />
+    <BitNumberField @bind-Value="Model.Number2" />
+    <BitNumberField @bind-Value="Model.Number3" />
+    <BitNumberField @bind-Value="Model.Number4" />
+    <BitNumberField @bind-Value="Model.Number5" />
+    <BitNumberField @bind-Value="Model.Number6" />
+
+    <BitCheckbox @bind-Value="Model.Check1" />
+    <BitCheckbox @bind-Value="Model.Check2" />
+    <BitCheckbox @bind-Value="Model.Check3" />
+    <BitCheckbox @bind-Value="Model.Check4" />
+    <BitCheckbox @bind-Value="Model.Check5" />
+    <BitCheckbox @bind-Value="Model.Check6" />
+</EditForm>
+
+@code {
+    public RenderCountFormModel Model { get; } = new();
+}

@@ -11,20 +11,20 @@
     // required one.
     var isRequired = Required && Disabled is false && ReadOnly is false;
 
-    var prevMonthNavIconCss = BitIconInfo.From(PrevMonthNavIcon, PrevMonthNavIconName ?? "Up")?.GetCssClasses();
-    var nextMonthNavIconCss = BitIconInfo.From(NextMonthNavIcon, NextMonthNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var goToTodayIconCss = BitIconInfo.From(GoToTodayIcon, GoToTodayIconName ?? "GotoToday")?.GetCssClasses();
-    var showTimePickerIconCss = BitIconInfo.From(ShowTimePickerIcon, ShowTimePickerIconName ?? "Clock")?.GetCssClasses();
-    var prevYearNavIconCss = BitIconInfo.From(PrevYearNavIcon, PrevYearNavIconName ?? "Up")?.GetCssClasses();
-    var nextYearNavIconCss = BitIconInfo.From(NextYearNavIcon, NextYearNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var prevYearRangeNavIconCss = BitIconInfo.From(PrevYearRangeNavIcon, PrevYearRangeNavIconName ?? "Up")?.GetCssClasses();
-    var nextYearRangeNavIconCss = BitIconInfo.From(NextYearRangeNavIcon, NextYearRangeNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var nowButtonIconCss = BitIconInfo.From(NowButtonIcon, NowButtonIconName ?? "Clock")?.GetCssClasses();
-    var hideTimePickerIconCss = BitIconInfo.From(HideTimePickerIcon, HideTimePickerIconName ?? "CalendarMirrored")?.GetCssClasses();
-    var increaseHourIconCss = BitIconInfo.From(TimePickerIncreaseHourIcon, TimePickerIncreaseHourIconName ?? "ChevronDownSmall bit-ico-r180")?.GetCssClasses();
-    var decreaseHourIconCss = BitIconInfo.From(TimePickerDecreaseHourIcon, TimePickerDecreaseHourIconName ?? "ChevronDownSmall")?.GetCssClasses();
-    var increaseMinuteIconCss = BitIconInfo.From(TimePickerIncreaseMinuteIcon, TimePickerIncreaseMinuteIconName ?? "ChevronDownSmall bit-ico-r180")?.GetCssClasses();
-    var decreaseMinuteIconCss = BitIconInfo.From(TimePickerDecreaseMinuteIcon, TimePickerDecreaseMinuteIconName ?? "ChevronDownSmall")?.GetCssClasses();
+    var prevMonthNavIconCss = BitIconInfo.GetCss(PrevMonthNavIcon, PrevMonthNavIconName ?? "Up");
+    var nextMonthNavIconCss = BitIconInfo.GetCss(NextMonthNavIcon, NextMonthNavIconName ?? "Up bit-ico-r180");
+    var goToTodayIconCss = BitIconInfo.GetCss(GoToTodayIcon, GoToTodayIconName ?? "GotoToday");
+    var showTimePickerIconCss = BitIconInfo.GetCss(ShowTimePickerIcon, ShowTimePickerIconName ?? "Clock");
+    var prevYearNavIconCss = BitIconInfo.GetCss(PrevYearNavIcon, PrevYearNavIconName ?? "Up");
+    var nextYearNavIconCss = BitIconInfo.GetCss(NextYearNavIcon, NextYearNavIconName ?? "Up bit-ico-r180");
+    var prevYearRangeNavIconCss = BitIconInfo.GetCss(PrevYearRangeNavIcon, PrevYearRangeNavIconName ?? "Up");
+    var nextYearRangeNavIconCss = BitIconInfo.GetCss(NextYearRangeNavIcon, NextYearRangeNavIconName ?? "Up bit-ico-r180");
+    var nowButtonIconCss = BitIconInfo.GetCss(NowButtonIcon, NowButtonIconName ?? "Clock");
+    var hideTimePickerIconCss = BitIconInfo.GetCss(HideTimePickerIcon, HideTimePickerIconName ?? "CalendarMirrored");
+    var increaseHourIconCss = BitIconInfo.GetCss(TimePickerIncreaseHourIcon, TimePickerIncreaseHourIconName ?? "ChevronDownSmall bit-ico-r180");
+    var decreaseHourIconCss = BitIconInfo.GetCss(TimePickerDecreaseHourIcon, TimePickerDecreaseHourIconName ?? "ChevronDownSmall");
+    var increaseMinuteIconCss = BitIconInfo.GetCss(TimePickerIncreaseMinuteIcon, TimePickerIncreaseMinuteIconName ?? "ChevronDownSmall bit-ico-r180");
+    var decreaseMinuteIconCss = BitIconInfo.GetCss(TimePickerDecreaseMinuteIcon, TimePickerDecreaseMinuteIconName ?? "ChevronDownSmall");
 
     var ariaLabel = ResolveAriaLabel();
 }
@@ -233,8 +233,9 @@
                                     @* A day out of the calendar's supported range has no date to offer, so it
                                        stays an empty cell keeping the columns of the week aligned, exactly like
                                        an outside day hidden by ShowOutsideDays. *@
-                                    if (nullableDate.HasValue is false ||
-                                        (ShowOutsideDaysOfMonth() is false && IsInMonth(nullableDate.Value, index) is false))
+                                    var isInMonth = nullableDate.HasValue && IsInMonth(nullableDate.Value, index);
+
+                                    if (nullableDate.HasValue is false || (isInMonth is false && ShowOutsideDaysOfMonth() is false))
                                     {
                                         <div role="gridcell" style="@Styles?.DayButton" class="bit-cal-dbe @Classes?.DayButton"></div>
                                         continue;
@@ -244,8 +245,8 @@
 
                                     var disabled = Disabled || IsDayDisabled(date);
                                     var isSelected = IsSelectedDate(date);
-                                    var isToday = IsInMonth(date, index) && date == today.Date;
-                                    var (style, klass) = GetDayButtonCss(date, index);
+                                    var isToday = isInMonth && date == today.Date;
+                                    var (style, klass) = GetDayButtonCss(date, today, isSelected, isInMonth);
                                     var dayEvents = GetDayEvents(date);
                                     var opensEventDialog = ShowEventDetails && dayEvents.Count > 0;
                                     @* A read-only calendar still browses, so its days stay focusable - but they no
@@ -620,7 +621,7 @@
                 <div style="@Styles?.TimeInputContainer" class="bit-cal-tic @Classes?.TimeInputContainer">
                     <div style="@Styles?.HourInputContainer" class="bit-cal-tpr @Classes?.HourInputContainer">
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
                                 @onpointerdown="() => HandleOnPointerDown(true, true)"
                                 type="button"
                                 title="@TimePickerIncreaseHourTitle"
@@ -651,7 +652,7 @@
                                class="bit-cal-tin @Classes?.TimePickerHourInput"
                                autocomplete="@BitAutoCompleteValue.NewPassword" />
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
                                 @onpointerdown="() => HandleOnPointerDown(false, true)"
                                 type="button"
                                 title="@TimePickerDecreaseHourTitle"
@@ -668,7 +669,7 @@
                     <div aria-hidden="true" style="@Styles?.TimePickerHourMinuteSeparator" class="bit-cal-tpr bit-cal-tdv @Classes?.TimePickerHourMinuteSeparator">:</div>
                     <div style="@Styles?.MinuteInputContainer" class="bit-cal-tpr @Classes?.MinuteInputContainer">
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
                                 @onpointerdown="() => HandleOnPointerDown(true, false)"
                                 type="button"
                                 title="@TimePickerIncreaseMinuteTitle"
@@ -698,7 +699,7 @@
                                class="bit-cal-tin @Classes?.TimePickerMinuteInput"
                                autocomplete="@BitAutoCompleteValue.NewPassword" />
                         <button @onpointerup="HandleOnPointerUpOrOut"
-                                @onpointerout="HandleOnPointerUpOrOut"
+                                @onpointerleave="HandleOnPointerUpOrOut"
                                 @onpointerdown="() => HandleOnPointerDown(false, false)"
                                 type="button"
                                 title="@TimePickerDecreaseMinuteTitle"

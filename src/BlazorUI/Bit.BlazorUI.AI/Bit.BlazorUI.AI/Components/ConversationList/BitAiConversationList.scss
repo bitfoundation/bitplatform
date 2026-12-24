@@ -98,6 +98,12 @@
     color: var(--bit-AiConversationList-selected-color, #{$clr-pri-fg});
 }
 
+// The button under a list cut to its PageSize, which draws the next page.
+.bit-aicvl-mor {
+    align-self: flex-start;
+    margin-top: spacing(0.5);
+}
+
 .bit-aicvl-ttl {
     flex: 1 1 auto;
     min-width: 0;

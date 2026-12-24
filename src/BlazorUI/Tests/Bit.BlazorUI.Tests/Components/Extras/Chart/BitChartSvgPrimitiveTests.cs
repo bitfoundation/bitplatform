@@ -229,6 +229,17 @@ public class BitChartSvgPrimitiveTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitChartSvgPrimitiveShouldLeaveTheDashOffsetOffAPathThatDrawsItselfIn()
+    {
+        // The stylesheet draws it as one dash of the path's whole length, which an offset would push off the line.
+        var drawn = Render(new BitChartSvgPath { D = "M0,0 L1,1", DashOffset = 0.5, AnimateDraw = true }).Find("path");
+        var faded = Render(new BitChartSvgPath { D = "M0,0 L1,1", Dash = "4 2", DashOffset = 0.5, AnimateFade = true }).Find("path");
+
+        Assert.IsFalse(drawn.HasAttribute("stroke-dashoffset"));
+        Assert.AreEqual("0.5", faded.GetAttribute("stroke-dashoffset"));
+    }
+
+    [TestMethod]
     public void BitChartSvgPrimitiveShouldFadeAPathInWithoutAPathLength()
     {
         var path = Render(new BitChartSvgPath { D = "M0,0 L1,1", AnimateFade = true }).Find("path");

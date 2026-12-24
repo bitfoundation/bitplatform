@@ -4,9 +4,27 @@ namespace Bit.BlazorUI;
 
 internal static class UtilsJsRuntimeExtensions
 {
+    // A question the script answers at once and that changes nothing: asked in-process on WebAssembly, where the
+    // asynchronous call costs a promise and a second crossing for the answer. A failure is handed back in the task, as
+    // the asynchronous call does, so a caller that keeps the task and awaits it later meets it there.
+    private static ValueTask<T> Read<[DynamicallyAccessedMembers(IJSRuntimeExtensions.JsonSerialized)] T>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
+    {
+        if (OperatingSystem.IsBrowser() is false) return jsRuntime.Invoke<T>(identifier, args);
+
+        try
+        {
+            return jsRuntime.FastInvoke<T>(identifier, args);
+        }
+        catch (Exception ex)
+        {
+            return ValueTask.FromException<T>(ex);
+        }
+    }
+
+
     internal static ValueTask<decimal> BitUtilsGetBodyWidth(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<decimal>("BitBlazorUI.Utils.getBodyWidth");
+        return jsRuntime.Read<decimal>("BitBlazorUI.Utils.getBodyWidth");
     }
 
 
@@ -39,14 +57,14 @@ internal static class UtilsJsRuntimeExtensions
     // Auto (the content's) comes down to - only the browser knows either.
     internal static ValueTask<bool> BitUtilsIsRtl(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.isRtl", element);
+        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isRtl", element);
     }
 
     // The same, asked for a horizontal arrow the key handler moves the focus for: the script refuses it with
     // ArrowKeyOvertaken once a Tab or a pointer press has taken the focus from where the key was pressed.
     internal static ValueTask<bool> BitUtilsIsRtlArrow(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.isRtl", element, true);
+        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isRtl", element, true);
     }
 
     // What Utils.isRtl throws for an arrow key the user has moved on from (Utils.ARROW_KEY_OVERTAKEN).
@@ -55,7 +73,7 @@ internal static class UtilsJsRuntimeExtensions
 
     internal static ValueTask<BoundingClientRect> BitUtilsGetBoundingClientRect(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<BoundingClientRect>("BitBlazorUI.Utils.getBoundingClientRect", element);
+        return jsRuntime.Read<BoundingClientRect>("BitBlazorUI.Utils.getBoundingClientRect", element);
     }
 
 
@@ -123,19 +141,19 @@ internal static class UtilsJsRuntimeExtensions
 
     internal static ValueTask<bool> BitUtilsContainsActiveElement(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.containsActiveElement", elementId);
+        return jsRuntime.Read<bool>("BitBlazorUI.Utils.containsActiveElement", elementId);
     }
 
 
     internal static ValueTask<bool> BitUtilsPrefersReducedMotion(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.prefersReducedMotion", element);
+        return jsRuntime.Read<bool>("BitBlazorUI.Utils.prefersReducedMotion", element);
     }
 
 
     internal static ValueTask<bool> BitUtilsIsHoverDevice(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.isHoverDevice");
+        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isHoverDevice");
     }
 
 
@@ -181,16 +199,6 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsDisposeTabOut(this IJSRuntime jsRuntime, string elementId)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeTabOut", elementId);
-    }
-
-
-    // Reports, through the OnEscapeVerdict callback, as each Escape goes down inside the element, whether it
-    // belongs to something in there - an open popup of a component in its content, an IME composition, a
-    // surface nested inside it - rather than to the surface itself; see Utils.setupEscapeGuard.
-    internal static ValueTask BitUtilsSetupEscapeGuard<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
-        this IJSRuntime jsRuntime, string elementId, DotNetObjectReference<T> dotnetObj) where T : class
-    {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupEscapeGuard", elementId, dotnetObj);
     }
 
 
@@ -358,6 +366,36 @@ internal static class UtilsJsRuntimeExtensions
     }
 
 
+    // Opens a surface that holds the page in one call (Utils.openSurface): watches its Escapes (escapeId), records the
+    // focus, traps it (trapAnchorId), holds the page (lock) or forwards the gestures to the scroller behind
+    // (forwardRootId), takes the overflow of a scroller (takeOverflow), and focuses its content - each step the call it
+    // was, for the ones asked for. A scroller is a selector, an ElementReference, or null for the page. Returns the
+    // scroll offset of the scroller whose overflow was taken, else 0.
+    // The reference is typed and annotated as BitUtilsWatchEscape's is, so a trimmed app keeps the callbacks the watch
+    // calls back through it. A surface that sets nothing up until it first opens (BitPanel) names its transition-end
+    // element and its Escape guard's root on that open, both told through the same reference.
+    internal static ValueTask<float> BitUtilsOpenSurface<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        this IJSRuntime jsRuntime, string key, string? escapeId, DotNetObjectReference<T>? dotnetObj, bool surfaceEscape, bool storeFocus,
+        string? storeScopeId, string? trapAnchorId, bool @lock, object? lockScroller, string? forwardRootId, object? forwardScroller,
+        bool takeOverflow, object? overflowScroller, bool focusFirst, string? focusSelector = null, ElementReference? focusFallback = null,
+        string? transitionEndId = null, string? escapeGuardId = null)
+        where T : class
+    {
+        return jsRuntime.Invoke<float>("BitBlazorUI.Utils.openSurface", key, escapeId, dotnetObj, surfaceEscape, storeFocus, storeScopeId, trapAnchorId,
+                                       @lock, lockScroller, forwardRootId, forwardScroller, takeOverflow, overflowScroller, focusFirst,
+                                       focusSelector, focusFallback, transitionEndId, escapeGuardId);
+    }
+
+    // Closes a surface in one call (Utils.closeSurface): the steps of BitUtilsOpenSurface taken back, and the focus handed
+    // back while nothing else holds it, a focus still inside restoreScopeId counting as lost.
+    internal static ValueTask BitUtilsCloseSurface(this IJSRuntime jsRuntime, string key, string? escapeId, bool surfaceEscape, bool trap, bool unlock, bool stopForward,
+                                                   bool giveOverflowBack, bool restoreFocus, string? restoreScopeId)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.closeSurface", key, escapeId, surfaceEscape, trap, unlock, stopForward, giveOverflowBack, restoreFocus,
+                                    restoreScopeId);
+    }
+
+
     // Hands the wheel and the touch drag that land on the popup registered under the given key to the given
     // scroller, for the popups that cover the page without holding it: their layer is fixed to the viewport,
     // so a gesture on it is chained to the document rather than to the region an application shell scrolls.
@@ -448,9 +486,9 @@ internal static class UtilsJsRuntimeExtensions
     }
 
 
-    internal static ValueTask BitUtilsRegisterPreventShiftWheel(this IJSRuntime jsRuntime, ElementReference element, bool active)
+    internal static ValueTask BitUtilsRegisterSpinInput(this IJSRuntime jsRuntime, ElementReference element, string[] keys, bool preventShiftWheel)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerPreventShiftWheel", element, active);
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerSpinInput", element, keys, preventShiftWheel);
     }
 
 

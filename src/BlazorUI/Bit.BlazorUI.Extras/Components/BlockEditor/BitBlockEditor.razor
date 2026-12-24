@@ -4,7 +4,7 @@
 @using Microsoft.AspNetCore.Components.Forms
 
 @{
-    CountBlocks();
+    UpdateBlocksKey();
 }
 
 <div @ref="RootElement"
@@ -31,7 +31,8 @@
        .NET); it claims Escape then, which clears the selection. It carries the selected blocks as Markdown and HTML,
        which a copy writes as the key goes down: rendered with the selection, so they are never behind it. It is the
        first of the lists the pointer drags blocks in (BitSortable's browser layer reads data-bit-srt-*), and the lists
-       of children are the others. *@
+       of children are the others. The blocks render behind a gate (_BitBlockEditorBlocksGate), so a render for
+       the toolbar over selected text or for a panel's field draws none of them again. *@
     <div @ref="_docRef"
          class="bit-bke-doc @Classes?.Document"
          style="@Styles?.Document"
@@ -45,7 +46,7 @@
          data-bke-clip-text="@Clip.Text"
          data-bke-clip-html="@Clip.Html"
          data-bit-srt-list="@SortListId(null)">
-        @RenderBlocks(_doc.Blocks)
+        @BlocksGate
     </div>
 
     @if (_menuOpen && Selecting)

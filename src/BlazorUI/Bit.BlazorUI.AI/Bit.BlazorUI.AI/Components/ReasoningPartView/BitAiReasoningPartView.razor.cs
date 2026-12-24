@@ -20,6 +20,13 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
 
 
 
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
     /// <summary>
     /// Gets or sets the cascading parameters for the reasoning panel component.
     /// </summary>
@@ -72,6 +79,14 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
     private void BuildCssStyle(BitCssParts parts)
     {
         parts.Add(Styles?.Root);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The body, drawn while the panel is open, is a box the reasoning scrolls in (data-bit-ai-scroll), which takes a tab stop while it has something to scroll.
+        if (_open) await _scrollBox.ReportAsync(_js);
     }
 
     protected override void OnParametersSet()

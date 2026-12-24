@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
 @* Without a message there is nothing to show: the component renders nothing rather than throw (see "A component
    never throws" in src/BlazorUI/CLAUDE.md). *@
 @if (Message is null)
@@ -9,7 +11,7 @@
 }
 
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -17,7 +19,7 @@
     @if (Options.ShowMessageActions)
     {
         <div style="@Styles?.Actions" class="bit-aimac-act @Classes?.Actions">
-            @{ var text = Message.GetText(); }
+            @{ var text = _Text; }
 
             <BitAiCopyButton Content="@text" Disabled="Disabled" />
 

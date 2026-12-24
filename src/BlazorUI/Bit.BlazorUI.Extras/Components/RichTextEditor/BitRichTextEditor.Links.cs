@@ -94,7 +94,13 @@ public partial class BitRichTextEditor
 
     private async Task OnLinkKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await ApplyLinkAsync();
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await ApplyLinkAsync();
     }
 
     /// <summary>

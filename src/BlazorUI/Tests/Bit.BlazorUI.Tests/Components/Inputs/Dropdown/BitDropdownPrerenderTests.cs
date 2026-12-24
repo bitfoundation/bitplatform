@@ -13,7 +13,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.Dropdown;
 public class BitDropdownPrerenderTests
 {
     [TestMethod]
-    public async Task BitDropdownShouldPrerenderItsSelectionAndItsItemsWithoutJavaScript()
+    public async Task BitDropdownShouldPrerenderItsSelectionWithoutJavaScript()
     {
         var html = await Prerenderer.RenderAsync<BitDropdown<BitDropdownItem<string>, string>>(new Dictionary<string, object?>
         {
@@ -35,7 +35,8 @@ public class BitDropdownPrerenderTests
         StringAssert.Contains(html, "Orange");
         StringAssert.Contains(html, "<option value=\"f-ora\"");
         StringAssert.Contains(html, ">Orange</option>");
-        StringAssert.Contains(html, "aria-selected=\"true\"");
+        // The list itself is left out of a closed callout, and comes with the opening.
+        Assert.IsFalse(html.Contains("role=\"option\""));
         StringAssert.Contains(html, "bit-input-hidden");
     }
 }

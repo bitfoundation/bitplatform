@@ -11,7 +11,7 @@
     // the splat takes it off the root, which would otherwise be a second stop.
     var tabIndex = TabIndex ?? GetSplattedAttribute("tabindex");
 }
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      tabindex="@((string?)null)"
      id="@_RootId"
      role="region"
@@ -20,11 +20,11 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
-     @onkeydown="HandleKeyDown"
-     @onfocusin="HandleFocusIn"
-     @onfocusout="HandleFocusOut"
-     @onmouseenter="HandleMouseEnter"
-     @onmouseleave="HandleMouseLeave">
+     @onkeydown="@(NoKeyboard is false && Disabled is false ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleKeyDown) : default)"
+     @onfocusin="@(AutoPlay && PauseOnFocus ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusIn) : default)"
+     @onfocusout="@((AutoPlay && PauseOnFocus) || _focused ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusOut) : default)"
+     @onmouseenter="@(AutoPlay && PauseOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleMouseEnter) : default)"
+     @onmouseleave="@((AutoPlay && PauseOnHover) || _hovered ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleMouseLeave) : default)">
 
     @* The controls are rendered before the items so the play/pause button is the first thing the keyboard
        reaches, which is what the carousel pattern of the ARIA authoring practices asks of anything that
@@ -127,7 +127,7 @@
              class="bit-swp-cnt @Classes?.Container"
              style="@JoinStyles(_directionStyle, Styles?.Container)">
             <CascadingValue Value="this" IsFixed="true">
-                @ChildContent
+                @BitPassContent.Create(ChildContent, _parametersVersion)
             </CascadingValue>
         </div>
     </div>

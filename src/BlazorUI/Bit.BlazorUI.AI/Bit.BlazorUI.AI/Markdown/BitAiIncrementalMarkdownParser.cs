@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Text;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// Parses Markdown that arrives a token at a time, reusing the work done for the text already seen.
@@ -23,6 +25,16 @@
 /// the blocks before a stable point are kept exactly as the parser produced them.
 /// </para>
 /// <para>
+/// The shapes models write a lot of never reach a stable point while they are being written: one long list, table, quote
+/// or code block. The items of a top-level list and the rows of a top-level table the text has moved past are built from
+/// lines that can no longer change, so each parse takes the previous parse's item or row of the same lines again rather
+/// than building a new one, and a quote the text ends inside is read by a parser like this one of its own, which keeps the
+/// blocks of the quote the text has moved past (see <see cref="BitAiBlockReuse"/>); the view draws only the item, row or
+/// block being written. A fenced code block still open at the end of the text holds everything after its opening line
+/// until a closing fence, so the text that arrives is only read for one, and appended to the code, rather than the whole
+/// block parsed again (see <see cref="ContinueFence"/>).
+/// </para>
+/// <para>
 /// A link reference or footnote definition makes text anywhere depend on text anywhere else, so
 /// once a document contains one it is parsed whole on every call. Those documents are rare in chat
 /// and the cost is the same as it was before incremental parsing existed.
@@ -38,6 +50,8 @@ public sealed class BitAiIncrementalMarkdownParser
     private readonly List<int> _blockStarts = [];
     private readonly Queue<int> _candidates = new();
     private readonly HashSet<string> _stableHeadingIds = new(StringComparer.Ordinal);
+    private readonly BitAiBlockReuse _reuse = new();
+    private OpenFence? _fence;
     private string _source = string.Empty;
     private int _stableLength;
     private int _scanned;
@@ -61,7 +75,23 @@ public sealed class BitAiIncrementalMarkdownParser
     /// <param name="source">The whole text received so far, not just the new part.</param>
     /// <param name="isComplete"><see langword="true"/> once no more text will arrive.</param>
     /// <returns>The document. A new instance is returned each call; the blocks may be shared.</returns>
-    public BitAiMarkdownDocument Parse(string? source, bool isComplete = false)
+    public BitAiMarkdownDocument Parse(string? source, bool isComplete = false) => Parse(source, isComplete, 0, null);
+
+    /// <summary>Whether the text holds a link reference or footnote definition, which has it parsed whole.</summary>
+    internal bool HasDefinitions => _hasDefinitions;
+
+    /// <summary>
+    /// Parses the source as it currently stands, as the content of a quote when <paramref name="depth"/> is above 0 (see
+    /// <see cref="BitAiBlockReuse"/>).
+    /// </summary>
+    /// <param name="source">The whole text received so far.</param>
+    /// <param name="isComplete"><see langword="true"/> once no more text will arrive.</param>
+    /// <param name="depth">How deep the text is nested: 0 for a document, one more for the content of a quote.</param>
+    /// <param name="outerHeadingIds">
+    /// The heading identifiers taken before the text, which come before the text's own: those of the document before the
+    /// quote. They are the same on every call, as the text before the quote no longer changes.
+    /// </param>
+    internal BitAiMarkdownDocument Parse(string? source, bool isComplete, int depth, IEnumerable<string>? outerHeadingIds)
     {
         source ??= string.Empty;
 
@@ -73,11 +103,25 @@ public sealed class BitAiIncrementalMarkdownParser
         ScanForCandidates();
 
         var document = new BitAiMarkdownDocument { IsOpen = !isComplete };
+
+        if (isComplete is false && _fence is not null && ContinueFence(source) is { } code)
+        {
+            document.Blocks.AddRange(_stable);
+            document.Blocks.AddRange(_fence.Before);
+            document.Blocks.Add(code);
+            return document;
+        }
+
+        _fence = null;
+
         if (_stableLength < source.Length)
         {
             _blockStarts.Clear();
-            var wholeSource = _stableLength == 0;
-            var tail = BitAiMarkdownParser.Parse(source[_stableLength..], _options, isComplete, _blockStarts, _stableHeadingIds, out var sawDefinitions);
+            var tailStart = _stableLength;
+            var wholeSource = tailStart == 0;
+            var usedHeadingIds = outerHeadingIds is null ? _stableHeadingIds : outerHeadingIds.Concat(_stableHeadingIds);
+            var tail = BitAiMarkdownParser.Parse(source, tailStart, _options, isComplete, _blockStarts, usedHeadingIds, _reuse, out var sawDefinitions, depth);
+            _reuse.EndParse();
 
             if (sawDefinitions)
             {
@@ -86,13 +130,19 @@ public sealed class BitAiIncrementalMarkdownParser
                 _stable.Clear();
                 _candidates.Clear();
                 _stableHeadingIds.Clear();
+                _reuse.Clear();
                 _stableLength = 0;
                 return wholeSource ? tail : BitAiMarkdownParser.Parse(source, _options, isComplete);
             }
 
+            var blockCount = tail.Blocks.Count;
+            var lastStart = _blockStarts.Count == blockCount && blockCount > 0 ? tailStart + _blockStarts[^1] : -1;
             var promoted = PromoteStableBlocks(tail.Blocks);
+            var rest = tail.Blocks.GetRange(promoted, blockCount - promoted);
             document.Blocks.AddRange(_stable);
-            document.Blocks.AddRange(tail.Blocks.GetRange(promoted, tail.Blocks.Count - promoted));
+            document.Blocks.AddRange(rest);
+
+            if (isComplete is false) NoteOpenFence(rest, lastStart);
         }
         else
         {
@@ -108,11 +158,96 @@ public sealed class BitAiIncrementalMarkdownParser
         _stable.Clear();
         _candidates.Clear();
         _stableHeadingIds.Clear();
+        _reuse.Clear();
+        _fence = null;
         _source = string.Empty;
         _stableLength = 0;
         _scanned = 0;
         _lastCandidate = 0;
         _hasDefinitions = false;
+    }
+
+    // Remembers a fenced code block the text ends inside, once its opening line is whole (its info string can no longer
+    // change). Nothing before it can change while it is open: everything after its opening line is its code until a
+    // closing fence, and no parse of the blocks before it looks past that line. So the blocks before it in the tail are
+    // kept as they are, and the code is read on from the start of its first line.
+    private void NoteOpenFence(List<BitAiMarkdownBlock> rest, int start)
+    {
+        if (start < 0 || rest.Count == 0 || rest[^1] is not BitAiCodeBlock { IsFenced: true, IsOpen: true } code) return;
+
+        var newline = _source.IndexOf('\n', start);
+        if (newline < 0) return;
+
+        var opening = _source.AsSpan(start, newline - start).TrimStart();
+        var fence = opening[0];
+        var length = 0;
+        while (length < opening.Length && opening[length] == fence) length++;
+
+        _fence = new OpenFence(rest.GetRange(0, rest.Count - 1), fence, length, code.Language, code.Meta, newline + 1);
+    }
+
+    /// <summary>
+    /// Reads the text that arrived since the last parse into the open fenced code block the text ends inside, exactly as
+    /// <see cref="BitAiMarkdownParser"/> reads a fenced block: the whole lines are appended to its code, and the line still
+    /// being written follows them, unless it may yet be the closing fence.
+    /// </summary>
+    /// <returns>The block, or <see langword="null"/> once a line closes it, which leaves the text to a parse of the tail.</returns>
+    private BitAiCodeBlock? ContinueFence(string source)
+    {
+        var fence = _fence!;
+        var body = fence.Body;
+        var start = fence.Next;
+
+        while (source.IndexOf('\n', start) is var newline and >= 0)
+        {
+            var end = newline > start && source[newline - 1] == '\r' ? newline - 1 : newline;
+            var line = source.AsSpan(start, end - start);
+            if (BitAiMarkdownParser.IsClosingFence(line, fence.Fence, fence.Length)) return null;
+
+            if (body.Length > 0) body.Append('\n');
+            body.Append(line);
+            start = newline + 1;
+        }
+
+        fence.Next = start;
+
+        var last = source.AsSpan(start);
+        if (BitAiMarkdownParser.IsClosingFence(last, fence.Fence, fence.Length)) return null;
+
+        string code;
+        if (BitAiMarkdownParser.IsFencePrefix(last, fence.Fence, fence.Length))
+        {
+            code = body.ToString();
+        }
+        else
+        {
+            var whole = body.Length;
+            if (whole > 0) body.Append('\n');
+            body.Append(last);
+            code = body.ToString();
+            body.Length = whole;
+        }
+
+        return new BitAiCodeBlock { IsFenced = true, Language = fence.Language, Meta = fence.Meta, Code = code, IsOpen = true };
+    }
+
+    // An open fenced code block at the end of the text: the blocks of the tail before it, its fence, its info, the code of
+    // its whole lines so far and where the next line starts.
+    private sealed class OpenFence(List<BitAiMarkdownBlock> before, char fence, int length, string? language, string? meta, int next)
+    {
+        public List<BitAiMarkdownBlock> Before { get; } = before;
+
+        public char Fence { get; } = fence;
+
+        public int Length { get; } = length;
+
+        public string? Language { get; } = language;
+
+        public string? Meta { get; } = meta;
+
+        public StringBuilder Body { get; } = new();
+
+        public int Next { get; set; } = next;
     }
 
     // Queues the start of each line that could begin a stable block, looking at each line once.

@@ -62,9 +62,9 @@
                whatever the field holds, a value is cleared whatever the input shows, and text not committed yet
                is wiped while there is any. *@
             <input @ref="InputElement" @attributes="InputHtmlAttributes"
-                   @onclick="@HandleOnClick"
-                   @onkeyup="@HandleOnKeyUp"
-                   @onfocus="@HandleOnFocus"
+                   @onclick="@(OnClick.HasDelegate ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnClick) : default)"
+                   @onkeyup="@(OnKeyUp.HasDelegate ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyUp) : default)"
+                   @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
                    @onkeydown="@HandleOnKeyDown"
                    @onfocusin="@HandleInputFocusIn"
                    @onfocusout="@HandleInputFocusOut"
@@ -370,8 +370,10 @@
              aria-busy="@(_isLoading ? "true" : null)"
              style="@Styles?.ScrollContainer"
              class="bit-srb-scn @Classes?.ScrollContainer">
-            @foreach (var (text, index) in _viewSuggestedItems.Select((t, i) => (t, i)))
+            @for (var i = 0; i < _viewSuggestedItems.Count; i++)
             {
+                var index = i;
+                var text = _viewSuggestedItems[index];
                 var isSelected = index == _selectedIndex;
                 @* Keyed by position rather than by text: the ids the aria-activedescendant of the input
                    points at are built from the index, so a row has to keep the index it was rendered with. *@

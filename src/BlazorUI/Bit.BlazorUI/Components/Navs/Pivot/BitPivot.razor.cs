@@ -25,7 +25,9 @@ public partial class BitPivot : BitComponentBase
     private int _menuFocusIndex = -1;
     private readonly BitTypeahead _typeahead = new();
     private int _visibleItemCount;
-    private string? _preventedKeys;
+    private (string?, bool, bool)? _preventedKeys;
+    // The header as it was last measured (see GetHeaderLayout), so a render that leaves it alone measures nothing.
+    private int? _measuredHeader;
     private ElementReference _moreRef;
     private ElementReference _menuRef;
     private ElementReference _headerRef;
@@ -645,6 +647,7 @@ public partial class BitPivot : BitComponentBase
                 }
 
                 CloseMenu();
+                _measuredHeader = GetHeaderLayout();
                 _slideAtEnd = false;
                 _slideAtStart = true;
                 _slideHasOverflow = false;
@@ -681,13 +684,23 @@ public partial class BitPivot : BitComponentBase
                 _jsSetupRunning = false;
             }
         }
-        else if (_jsSetup)
+        else if (_jsSetup && behavior is BitPivotOverflowBehavior.Menu or BitPivotOverflowBehavior.Slide)
         {
-            try
+            // Measuring the header is a round trip and a layout of the page, and most renders - another panel shown, a
+            // fold reported, the menu opened - change nothing it is laid out from. A resize of the header is the
+            // script's own to notice.
+            var header = GetHeaderLayout();
+
+            if (header is null || header != _measuredHeader)
             {
-                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
+                _measuredHeader = header;
+
+                try
+                {
+                    ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
+                }
+                catch (JSDisconnectedException) { } // we can ignore this exception here
             }
-            catch (JSDisconnectedException) { } // we can ignore this exception here
         }
 
         // A selection made from the keyboard, from the overflow menu, or from the bound key can land
@@ -733,6 +746,60 @@ public partial class BitPivot : BitComponentBase
     }
 
 
+
+    // Everything of the pivot and its tabs that the size of the header hangs on, in one number, or null when it holds
+    // something of the page's own (a template, splatted attributes), which can take another size at any render.
+    private int? GetHeaderLayout()
+    {
+        if (HeaderStart is not null || HeaderEnd is not null) return null;
+
+        var layout = new HashCode();
+
+        layout.Add(ClassBuilder.Value);
+        layout.Add(StyleBuilder.Value);
+        layout.Add(Classes?.HeaderContainer);
+        layout.Add(Styles?.HeaderContainer);
+        layout.Add(Classes?.Header);
+        layout.Add(Styles?.Header);
+        layout.Add(Classes?.HeaderItemContent);
+        layout.Add(Styles?.HeaderItemContent);
+        layout.Add(Classes?.HeaderIconContainer);
+        layout.Add(Styles?.HeaderIconContainer);
+        layout.Add(Classes?.HeaderIcon);
+        layout.Add(Styles?.HeaderIcon);
+        layout.Add(Classes?.HeaderText);
+        layout.Add(Styles?.HeaderText);
+        layout.Add(Classes?.HeaderItemCount);
+        layout.Add(Styles?.HeaderItemCount);
+        layout.Add(Classes?.DismissButton);
+        layout.Add(Styles?.DismissButton);
+        layout.Add(Classes?.DismissIcon);
+        layout.Add(Styles?.DismissIcon);
+        layout.Add(Classes?.OverflowButton);
+        layout.Add(Styles?.OverflowButton);
+        layout.Add(Classes?.SlideButton);
+        layout.Add(Styles?.SlideButton);
+        layout.Add(DismissIcon?.GetCssClasses());
+        layout.Add(DismissIcon?.Content);
+        layout.Add(DismissIconName);
+
+        foreach (var item in _allItems)
+        {
+            if (item.Header is not null || item.HtmlAttributes is { Count: > 0 }) return null;
+
+            layout.Add(item);
+            layout.Add(item.HeaderText);
+            layout.Add(item.ItemCount);
+            layout.Add(item.Icon?.GetCssClasses());
+            layout.Add(item.Icon?.Content);
+            layout.Add(item.IconName);
+            layout.Add(item.Dismissible);
+            layout.Add(item._ClassNames);
+            layout.Add(item._StyleValue);
+        }
+
+        return layout.ToHashCode();
+    }
 
     [JSInvokable("OnSetOverflowItems")]
     public void OnSetOverflowItems(JsonElement indexes)
@@ -802,29 +869,19 @@ public partial class BitPivot : BitComponentBase
     // keys belong to it.
     private async Task UpdatePreventedKeys()
     {
-        List<string> keys = [" "];
-
-        if (Navigable)
-        {
-            keys.Add("Home");
-            keys.Add("End");
-
-            if (_isVertical)
-            {
-                keys.Add("ArrowUp");
-                keys.Add("ArrowDown");
-            }
-        }
-
-        var registration = $"{_HeaderId}|{string.Join(',', keys)}";
+        var registration = (_HeaderId, Navigable, Navigable && _isVertical);
 
         if (_preventedKeys == registration) return;
 
         _preventedKeys = registration;
 
+        string[] keys = Navigable is false ? [" "]
+                      : _isVertical ? [" ", "Home", "End", "ArrowUp", "ArrowDown"]
+                      : [" ", "Home", "End"];
+
         try
         {
-            await _js.BitPivotSetupKeys(_HeaderId, [.. keys]);
+            await _js.BitPivotSetupKeys(_HeaderId, keys);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -945,19 +1002,12 @@ public partial class BitPivot : BitComponentBase
     // announced on the tab itself - as long as something handles them.
     internal string? GetItemKeyShortcuts(BitPivotItem item)
     {
-        List<string> keys = [];
+        var canDismiss = CanDismissItem(item);
+        var canReorder = GetItemReorderable(item) && OnItemReorder.HasDelegate;
 
-        if (CanDismissItem(item))
-        {
-            keys.Add("Delete");
-        }
-
-        if (GetItemReorderable(item) && OnItemReorder.HasDelegate)
-        {
-            keys.Add(_isVertical ? "Control+ArrowUp Control+ArrowDown" : "Control+ArrowLeft Control+ArrowRight");
-        }
-
-        return keys.Count == 0 ? null : string.Join(' ', keys);
+        return BitStringJoin.Join(' ', canDismiss ? "Delete" : null,
+                                       canReorder is false ? null
+                                       : _isVertical ? "Control+ArrowUp Control+ArrowDown" : "Control+ArrowLeft Control+ArrowRight");
     }
 
     internal string GetMenuItemId(int index)
@@ -1070,6 +1120,9 @@ public partial class BitPivot : BitComponentBase
         if (IsDisposing) return;
 
         var index = _allItems.IndexOf(item);
+        // A panel is drawn by the pivot, so the one a kept or mounted tab had would stay in the page - hidden, its
+        // content still alive - until the pivot rendered for something else.
+        var hadPanel = item != _selectedItem && (MountAll || _mountedItems.Contains(item));
 
         _allItems.Remove(item);
         _mountedItems.Remove(item);
@@ -1118,6 +1171,8 @@ public partial class BitPivot : BitComponentBase
 
             RefreshItems(other);
         }
+
+        if (hadPanel) StateHasChanged();
 
         if (_selectedItem != item) return;
 
@@ -1383,8 +1438,6 @@ public partial class BitPivot : BitComponentBase
         {
             await SelectItem(item);
         }
-
-        StateHasChanged();
     }
 
 
@@ -1600,34 +1653,23 @@ public partial class BitPivot : BitComponentBase
 
     private string GetItemStyle(BitPivotItem? item)
     {
-        List<string?> list =
-        [
+        return BitStringJoin.Join(';',
             // The same mapping the base class uses for the visibility of any element, which this had
             // the two values of the other way around.
             item?.Visibility switch
             {
                 BitVisibility.Hidden => "visibility:hidden",
                 BitVisibility.Collapsed => "display:none",
-                _ => string.Empty
+                _ => null
             },
             Styles?.Body,
             item?.BodyStyle,
-            item != _selectedItem ? "display:none" : string.Empty
-        ];
-
-        return string.Join(';', list.Where(s => s.HasValue()));
+            item != _selectedItem ? "display:none" : null) ?? string.Empty;
     }
 
     private string GetItemClass(BitPivotItem? item)
     {
-        List<string?> list =
-        [
-            (item?.Disabled is true) ? "disabled" : string.Empty,
-            Classes?.Body,
-            item?.BodyClass
-        ];
-
-        return string.Join(' ', list.Where(s => s.HasValue()));
+        return BitStringJoin.Join(' ', item?.Disabled is true ? "disabled" : null, Classes?.Body, item?.BodyClass) ?? string.Empty;
     }
 
     private void OnSetSelectedKey()
@@ -1761,8 +1803,6 @@ public partial class BitPivot : BitComponentBase
                 if (MoveMenuFocusToCharacter(e) is false) return;
                 break;
         }
-
-        StateHasChanged();
     }
 
     // The type-ahead of the WAI-ARIA menu pattern, which is the quick way through a menu holding a long fold, with the

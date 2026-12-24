@@ -10,7 +10,8 @@
             orientationLock: BitSwipeOrientation,
             dotnetObj: DotNetObject,
             isResponsive: boolean,
-            scrollContainerId: string) {
+            scrollContainerId: string,
+            reports: number = BitSwipeReports.None) {
 
             if (isResponsive) {
                 const windowWidth = window.innerWidth;
@@ -63,6 +64,9 @@
             // its content is scrolled to, and whose click a drag ends in is not a press of it.
             let fromHandle = false;
             let moved = false;
+            // The frame a reported move waits for (see reportMove): the moves of a frame go to .NET as one call, with
+            // the last offsets, rather than one call each.
+            let moveFrame = 0;
 
             // The physical edge the surface is pinned to: the logical pair is read against the direction it is
             // laid out in, the physical pair stays where it is named in both.
@@ -114,7 +118,30 @@
                 originalTransform = element.style.transform;
                 dragTransform = originalTransform;
 
-                await dotnetObj.invokeMethodAsync('OnStart', startX, startY);
+                if (reports & BitSwipeReports.Start) await dotnetObj.invokeMethodAsync('OnStart', startX, startY);
+            };
+
+            // A move is told to .NET only where the component asked for it (BitSwipeReports.Move), and once a frame at
+            // most, with the offsets of the last move of the frame: the moves come faster than a frame, and a call each
+            // is a round trip each on the server. It is not awaited - the drag follows the pointer here whatever .NET
+            // does with it - and a move still waiting when the gesture ends is dropped (dropMove), since OnEnd carries
+            // the final offsets.
+            const reportMove = () => {
+                if ((reports & BitSwipeReports.Move) === 0 || moveFrame !== 0) return;
+
+                moveFrame = requestAnimationFrame(() => {
+                    moveFrame = 0;
+                    if (disposed) return;
+
+                    Utils.notifyDotNet(dotnetObj, 'OnMove', diffX, diffY);
+                });
+            };
+
+            const dropMove = () => {
+                if (moveFrame === 0) return;
+
+                cancelAnimationFrame(moveFrame);
+                moveFrame = 0;
             };
 
             const onMove = async (e: TouchEvent | PointerEvent): Promise<void> => {
@@ -215,7 +242,7 @@
 
                 dragTransform = element.style.transform;
 
-                await dotnetObj.invokeMethodAsync('OnMove', diffX, diffY);
+                reportMove();
 
                 // A surface that scrolls its own content is dragged away only from the end of that content:
                 // pulling a bottom sheet down while it is scrolled means scrolling it back up, and it is the
@@ -352,7 +379,8 @@
                         element.style.transform = originalTransform;
                     }
 
-                    if (!disposed) await dotnetObj.invokeMethodAsync('OnEnd', diffX, diffY);
+                    dropMove();
+                    if (!disposed && (reports & BitSwipeReports.End)) await dotnetObj.invokeMethodAsync('OnEnd', diffX, diffY);
                     diffX = diffY = 0;
                     orientation = BitSwipeOrientation.None;
                 }
@@ -370,7 +398,8 @@
                 if (snaps) element.style.height = '';
                 stopFollowingWindow();
 
-                dotnetObj.invokeMethodAsync('OnEnd', 0, 0);
+                dropMove();
+                if (reports & BitSwipeReports.End) dotnetObj.invokeMethodAsync('OnEnd', 0, 0);
             };
 
             const swallowNextClick = () => {
@@ -524,6 +553,7 @@
                 element.removeEventListener('pointerleave', onPointerEnd, false);
                 element.removeEventListener('pointercancel', onPointerCancel);
                 stopFollowingWindow();
+                dropMove();
             });
             Swipes._swipes.push(swipe);
 
@@ -579,6 +609,14 @@
         None,
         Horizontal,
         Vertical
+    }
+
+    // The steps of a gesture the component asked to hear of (the C# BitSwipeReports, handed over as its number).
+    enum BitSwipeReports {
+        None = 0,
+        Start = 1,
+        Move = 2,
+        End = 4
     }
 }
 

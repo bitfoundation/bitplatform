@@ -595,6 +595,32 @@ public class BitDataGridColumnTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDataGridRowsAndCellsShouldDrawAnItemTakenAwayAndHandedBack()
+    {
+        var component = RenderGrid(Columns(new Col { ["Field"] = "Name" }));
+
+        // Neither renders for a pass that changes nothing it draws, and without an item it draws nothing: the item it drew
+        // before that is a change once it is back.
+        var cell = component.FindComponent<_BitDataGridCell<Product>>();
+        var item = cell.Instance.Item;
+        var text = item!.Name!;
+
+        cell.Render(parameters => parameters.Add(p => p.Item, null!));
+        Assert.AreEqual(string.Empty, cell.Markup.Trim());
+
+        cell.Render(parameters => parameters.Add(p => p.Item, item));
+        Assert.Contains(text, cell.Markup);
+
+        var row = component.FindComponent<_BitDataGridRow<Product>>();
+
+        row.Render(parameters => parameters.Add(p => p.Item, null!));
+        Assert.AreEqual(string.Empty, row.Markup.Trim());
+
+        row.Render(parameters => parameters.Add(p => p.Item, item));
+        Assert.Contains(text, row.Markup);
+    }
+
+    [TestMethod]
     public async Task BitDataGridShouldIgnoreANullStateToApply()
     {
         var component = RenderGrid(Columns(new Col { ["Field"] = "Name" }));

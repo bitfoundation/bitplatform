@@ -145,14 +145,25 @@ public partial class BitRichTextEditor
     // shortcuts a find bar is expected to answer to. Escape is the panel's own (see OnPanelKeyDown).
     private async Task OnFindKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await StepFindAsync(e.ShiftKey ? -1 : 1);
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await StepFindAsync(e.ShiftKey ? -1 : 1);
     }
 
     // Enter in the replace box replaces the current match and Ctrl/Cmd+Enter replaces them all, so the whole
     // find-and-replace round trip stays on the keyboard.
     private async Task OnReplaceKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key != "Enter") return;
+        if (e.Key != "Enter")
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
         if (e.CtrlKey || e.MetaKey) await ReplaceAllAsync();
         else await ReplaceCurrentAsync();
     }

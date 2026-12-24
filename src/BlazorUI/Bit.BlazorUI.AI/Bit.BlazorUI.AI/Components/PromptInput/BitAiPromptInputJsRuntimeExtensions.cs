@@ -81,4 +81,14 @@ internal static class BitAiPromptInputJsRuntimeExtensions
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.AiPromptInput.unregisterSubmitKey", id);
     }
+
+    internal static ValueTask BitAiPromptInputRegisterAutoResize(this IJSRuntime jsRuntime, string id, ElementReference textarea, int maxRows)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.AiPromptInput.registerAutoResize", id, textarea, maxRows);
+    }
+
+    internal static ValueTask BitAiPromptInputUnregisterAutoResize(this IJSRuntime jsRuntime, string id)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.AiPromptInput.unregisterAutoResize", id);
+    }
 }

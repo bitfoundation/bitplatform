@@ -195,6 +195,9 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var twoWayParameters = parameters.Where(p => p.IsTwoWayBound).ToArray();
         var isBaseTypeComponentBase = classInfo.IsBaseTypeComponentBase;
         var takesParametersDictionary = classInfo.TakesParametersDictionary;
+        // A class right on ComponentBase hands nothing on, so it walks the view itself - unless it awaits on the way, past
+        // which a view may not be read any more.
+        var walksView = isBaseTypeComponentBase && parameters.All(p => string.IsNullOrWhiteSpace(p.CallOnSetAsyncMethodName));
         var awaitsOnSet = parameters.Any(p => string.IsNullOrWhiteSpace(p.CallOnSetAsyncMethodName) is false);
         // A class that sees the internals of BitComponentBase counts its passes on the one counter there, which every
         // class of the hierarchy moves, so a pass awaiting in a base class sees a newer one still awaiting in a derived
@@ -226,9 +229,12 @@ namespace {namespaceName}
     public partial class {className}
     {{
 ");
-        // Which of the class's parameters the markup set on the current pass, one flag a parameter at its index in the
+        // Which of the class's parameters the markup set on the current pass, one bit a parameter at its index in the
         // switch below, rather than their names in a set that every pass cleared and filled again (see __IsAssigned).
-        builder.AppendLine($"        private readonly bool[] __assignedParameters = new bool[{parameters.Count}];");
+        for (var field = 0; field <= (parameters.Count - 1) / 64; field++)
+        {
+            builder.AppendLine($"        private ulong __assignedParameters{field};");
+        }
         if (awaitsOnSet && takesParametersDictionary is false)
         {
             builder.AppendLine("        private int __setParametersPass;");
@@ -247,9 +253,12 @@ namespace {namespaceName}
         if (twoWayParameters.Length > 0) builder.AppendLine("");
         builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-        public override async Task SetParametersAsync(ParameterView parameters)
+        public override {(awaitsOnSet ? "async " : "")}Task SetParametersAsync(ParameterView parameters)
         {{");
-        builder.AppendLine($"            global::System.Array.Clear(__assignedParameters);");
+        for (var field = 0; field <= (parameters.Count - 1) / 64; field++)
+        {
+            builder.AppendLine($"            __assignedParameters{field} = 0;");
+        }
         if (awaitsOnSet)
         {
             builder.AppendLine($"            var __pass = ++{passCounter};");
@@ -275,7 +284,7 @@ namespace {namespaceName}
         {
             builder.AppendLine("            var parametersDictionary = TakeParametersDictionary(parameters);");
         }
-        else
+        else if (walksView is false)
         {
             builder.AppendLine("            var parametersDictionary = new Dictionary<string, object?>();");
             builder.AppendLine("            foreach (var parameter in parameters)");
@@ -284,9 +293,9 @@ namespace {namespaceName}
             builder.AppendLine("            }");
         }
         var loopStart = builder.Length;
-        builder.AppendLine("            foreach (var parameter in parametersDictionary)");
+        builder.AppendLine($"            foreach (var parameter in {(walksView ? "parameters" : "parametersDictionary")})");
         builder.AppendLine("            {");
-        builder.AppendLine("                switch (parameter.Key)");
+        builder.AppendLine($"                switch (parameter.{(walksView ? "Name" : "Key")})");
         builder.AppendLine("                {");
         if (paramsCascadeName is not null)
         {
@@ -302,7 +311,7 @@ namespace {namespaceName}
             var varName = $"@{paramName.ToLowerInvariant()}";
             var paramType = par.PropertyType;
             builder.AppendLine($"                    case nameof({paramName}):");
-            builder.AppendLine($"                       __assignedParameters[{index}] = true;");
+            builder.AppendLine($"                       {AssignedField(index)} |= {AssignedBit(index)};");
             if (par.IsTwoWayBound)
             {
                 builder.AppendLine($"                       {paramName}HasBeenSet = true;");
@@ -344,7 +353,7 @@ namespace {namespaceName}
                     : $"                           if (__pass != {passCounter}) return;");
                 builder.AppendLine("                       }");
             }
-            builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
+            if (walksView is false) builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
             builder.AppendLine("                       break;");
             if (par.IsTwoWayBound)
             {
@@ -353,7 +362,7 @@ namespace {namespaceName}
                 builder.AppendLine($"                    case nameof({changedName}):");
                 builder.AppendLine($"                       var {changedVarName} = parameter.Value is null ? default! : (EventCallback<{paramType}>)parameter.Value;");
                 builder.AppendLine($"                       {changedName} = {changedVarName};");
-                builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
+                if (walksView is false) builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
                 builder.AppendLine("                       break;");
             }
         }
@@ -388,8 +397,13 @@ namespace {namespaceName}
         var baseParameters = isBaseTypeComponentBase || takesParametersDictionary
             ? "ParameterView.Empty"
             : "ParameterView.FromDictionary(parametersDictionary)";
-        builder.AppendLine($"            await base.SetParametersAsync({baseParameters});");
+        // A body with nothing to await is no state machine: a pass of every component comes through here, and on the
+        // WebAssembly interpreter the machine is most of what a small one costs.
+        var baseCall = isBaseTypeComponentBase ? "__RunLifecycleAsync()" : $"base.SetParametersAsync({baseParameters})";
+        builder.AppendLine($"            {(awaitsOnSet ? "await" : "return")} {baseCall};");
         builder.AppendLine(@"        }");
+
+        if (isBaseTypeComponentBase) builder.AppendLine(_lifecycle);
 
         builder.AppendLine("");
 
@@ -400,7 +414,7 @@ namespace {namespaceName}
         {{");
         for (var index = 0; index < parameters.Count; index++)
         {
-            builder.AppendLine($"            nameof({parameters[index].PropertyName}) => __assignedParameters[{index}],");
+            builder.AppendLine($"            nameof({parameters[index].PropertyName}) => ({AssignedField(index)} & {AssignedBit(index)}) != 0,");
         }
         builder.AppendLine("            _ => false");
         builder.AppendLine("        };");
@@ -504,6 +518,86 @@ namespace {namespaceName}
 
         return builder.ToString();
     }
+
+    private static string AssignedField(int index) => $"__assignedParameters{index / 64}";
+
+    private static string AssignedBit(int index) => $"0x{1UL << (index % 64):X}UL";
+
+    // The lifecycle ComponentBase.SetParametersAsync runs once it has assigned the parameters, written into the classes
+    // right on ComponentBase - the items and options a list renders by the hundred - for the reason BitComponentBase runs
+    // its own copy: every parameter is assigned by the time this runs, while ComponentBase.SetParametersAsync, handed an
+    // empty view, still builds a setter of every [Parameter] property through reflection the first time each type, each
+    // closed generic one included, renders. BitItemLifecycleTests holds it to the lifecycle of a ComponentBase.
+    private const string _lifecycle = @"
+        private bool __isInitialized;
+
+        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private Task __RunLifecycleAsync()
+        {
+            if (__isInitialized) return __CallOnParametersSetAsync();
+
+            __isInitialized = true;
+
+            return __RunInitAndSetParametersAsync();
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private async Task __RunInitAndSetParametersAsync()
+        {
+            OnInitialized();
+            var task = OnInitializedAsync();
+
+            if (task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled)
+            {
+                if (task.Status != TaskStatus.Faulted) StateHasChanged();
+
+                try
+                {
+                    await task;
+                }
+                catch
+                {
+                    if (task.IsCanceled is false) throw;
+                }
+            }
+
+            await __CallOnParametersSetAsync();
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private Task __CallOnParametersSetAsync()
+        {
+            OnParametersSet();
+            var task = OnParametersSetAsync();
+
+            var shouldAwaitTask = task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled;
+
+            if (task.Status != TaskStatus.Faulted) StateHasChanged();
+
+            return shouldAwaitTask ? __RenderOnCompletionAsync(task) : Task.CompletedTask;
+        }
+
+        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private async Task __RenderOnCompletionAsync(Task task)
+        {
+            try
+            {
+                await task;
+            }
+            catch
+            {
+                if (task.IsCanceled) return;
+
+                throw;
+            }
+
+            StateHasChanged();
+        }
+";
 
     private static string BuildClassNameForCode(INamedTypeSymbol classSymbol)
     {

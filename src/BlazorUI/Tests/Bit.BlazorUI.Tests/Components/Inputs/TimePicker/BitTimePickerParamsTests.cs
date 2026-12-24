@@ -27,6 +27,9 @@ public class BitTimePickerParamsTests : BunitTestContext
         };
     }
 
+    // Open, for the tests that read the callout's time inputs, which a closed picker leaves out of the markup.
+    private static void Open(RenderTreeBuilder builder) => builder.AddAttribute(100, nameof(BitTimePicker.IsOpen), true);
+
     [TestMethod]
     public void BitTimePickerParamsShouldHaveCorrectParamName()
     {
@@ -66,7 +69,7 @@ public class BitTimePickerParamsTests : BunitTestContext
         var component = RenderComponent<BitParams>(parameters =>
         {
             parameters.Add(p => p.Parameters, paramsList);
-            parameters.AddChildContent(RenderTimePicker());
+            parameters.AddChildContent(RenderTimePicker(Open));
         });
 
         var root = component.Find(".bit-tpc");
@@ -526,13 +529,14 @@ public class BitTimePickerParamsTests : BunitTestContext
         var component = RenderComponent<BitParams>(parameters =>
         {
             parameters.Add(p => p.Parameters, new List<IBitComponentParams> { new BitTimePickerParams() });
-            parameters.AddChildContent(RenderTimePicker());
+            parameters.AddChildContent(RenderTimePicker(Open));
         });
 
         var root = component.Find(".bit-tpc");
         var instance = component.FindComponent<BitTimePicker>().Instance;
 
-        Assert.AreEqual("bit-tpc", root.GetAttribute("class"));
+        // Open, it is focused, which is the one class the cascade has nothing to do with.
+        Assert.AreEqual("bit-tpc", string.Join(" ", root.ClassList.Where(c => c != "bit-tpc-foc")));
         Assert.AreEqual(2, component.FindAll(".bit-tpc-tin").Count);
         Assert.AreEqual(BitTimeFormat.TwentyFourHours, instance.TimeFormat);
         Assert.AreEqual(1, instance.MinuteStep);

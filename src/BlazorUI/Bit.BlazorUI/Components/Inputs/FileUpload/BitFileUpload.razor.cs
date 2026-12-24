@@ -1350,6 +1350,8 @@ public partial class BitFileUpload : BitInputBase<string?>
 
     protected override async Task OnParametersSetAsync()
     {
+        ParametersVersion++;
+
         CascadingParameters?.UpdateParameters(this);
 
         await base.OnParametersSetAsync();
@@ -1439,6 +1441,11 @@ public partial class BitFileUpload : BitInputBase<string?>
     // item once the button that was pressed is gone. A custom FileViewTemplate registers nothing, which is
     // exactly right: the focus then falls back to the browse button rather than into markup this component
     // knows nothing about.
+    /// <summary>
+    /// The parameter pass the component is in, which a row renders again for (see _BitFileUploadItem.ShouldRender).
+    /// </summary>
+    internal int ParametersVersion { get; private set; }
+
     internal void RegisterItem(string fileId, _BitFileUploadItem item) => _itemRefs[fileId] = item;
 
     internal void UnregisterItem(string fileId, _BitFileUploadItem item)

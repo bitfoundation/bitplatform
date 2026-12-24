@@ -65,6 +65,34 @@ public class BitAiVoiceInputE2ETests : E2ETestBase
         }
     }
 
+    // While it listens a ring pulses around the button, moving only what the compositor moves alone - its opacity and its
+    // transform - rather than the spread of a box-shadow, which repainted it on every frame of the dictation. Reduced
+    // motion stops it and leaves the ring standing still.
+    [TestMethod]
+    public async Task Listening_ThePulseMovesOnlyItsOpacityAndTransform_AndReducedMotionStopsIt()
+    {
+        await OpenWithRecognizerAsync();
+
+        var button = Button("vi-basic");
+        await button.ClickAsync();
+        await Expect(Text("vi-listening")).ToHaveTextAsync("True");
+
+        var animated = await button.EvaluateAsync<string[]>(
+            """
+            e => {
+                const a = e.getAnimations({ subtree: true }).find(x => x.animationName === 'bit-aivci-pls' && x.effect.pseudoElement === '::after');
+                return a ? [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))]
+                    .filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort() : [];
+            }
+            """);
+        CollectionAssert.AreEqual(new[] { "opacity", "transform" }, animated);
+
+        await Page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        var still = await button.EvaluateAsync<string[]>("e => { const s = getComputedStyle(e, '::after'); return [s.animationName, s.boxShadow]; }");
+        Assert.AreEqual("none", still[0]);
+        Assert.AreNotEqual("none", still[1], "The ring stands still rather than going.");
+    }
+
     [TestMethod]
     public async Task APress_StartsListening_AndSaysSoInItsNameItsStateAndALiveRegion()
     {
