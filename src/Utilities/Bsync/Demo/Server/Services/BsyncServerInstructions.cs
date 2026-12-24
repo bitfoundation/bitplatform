@@ -17,7 +17,7 @@ public static class BsyncServerInstructions
     /// Release build 1.2.0.03 for 1.2.0-pre-03), and the build checks it against ReleaseVersion in Bit.Build.props
     /// (see the ReleaseVersionLiteral item of this project), so a release cannot leave it behind.
     /// </summary>
-    public const string BsyncVersion = "11.2.0";
+    public const string BsyncVersion = "12.0.0-pre-01";
 
     public static readonly string Text = $"""
         Bit.Bsync is local-first document replication for .NET and Blazor. Writes commit to a replica on the device -
