@@ -291,6 +291,7 @@
                 <input @ref="_comboBoxInputRef"
                        @onkeydown="@HandleOnKeyDown"
                        data-bit-esc="@ComboEscapeClaim"
+                       data-bit-select-focus="@SelectsComboInputOnFocus"
                        @bind-value:get="_comboInputText"
                        @bind-value:set="HandleOnComboElementInput"
                        @bind-value:event="oninput"
@@ -595,6 +596,7 @@
                and its state - from the one in the field for as long as the panel is on the screen. *@
             @* Bound rather than value + @oninput, for the reason the combo input of the field is (above). *@
             <input @ref="_comboBoxInputResponsiveRef" @onkeydown="@((k) => HandleOnKeyDown(k))" @onchange="@HandleOnComboChange" @onfocusin="HandleComboInputFocusIn" @onfocusout="HandleComboInputFocusOut"
+                   data-bit-select-focus="@SelectsComboInputOnFocus"
                    @bind-value:get="_comboInputText"
                    @bind-value:set="HandleOnComboElementInput"
                    @bind-value:event="oninput"

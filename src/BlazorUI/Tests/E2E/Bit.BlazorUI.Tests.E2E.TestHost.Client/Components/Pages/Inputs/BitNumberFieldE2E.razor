@@ -31,8 +31,10 @@
     {
         <BitNumberField Id="nf-late" Label="Shown later" @bind-Value="_lateValue" />
         <BitNumberField Id="nf-late-value" Label="Shown later with a value" DefaultValue="1363" TValue="int?" />
+        <BitNumberField Id="nf-late-format" Label="Shown later, formatted" NumberFormat="N0" Culture="_enUs" @bind-Value="_lateFormatted" />
     }
     <span id="late-value">[@_lateValue]</span>
+    <span id="late-formatted">[@_lateFormatted]</span>
 </E2ESection>
 
 <E2ESection Id="disabled" Title="Disabled">
@@ -550,6 +552,7 @@
     private int? _basicValue;
     private bool _showLate;
     private int? _lateValue;
+    private int? _lateFormatted = 1234;
 
     private bool _disabled = true;
     private int _disabledClicks;

@@ -17,11 +17,6 @@ internal static class BitTextFieldJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.TextField.setupComposition", id, input);
     }
 
-    internal static ValueTask BitTextFieldSetupSelectOnFocus(this IJSRuntime jsRuntime, string id, ElementReference input)
-    {
-        return jsRuntime.InvokeVoid("BitBlazorUI.TextField.setupSelectOnFocus", id, input);
-    }
-
     internal static ValueTask BitTextFieldSetupChromeFocus(this IJSRuntime jsRuntime, string id, ElementReference root)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.TextField.setupChromeFocus", id, root);

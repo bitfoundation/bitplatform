@@ -633,14 +633,15 @@ public abstract class E2ETestBase
 
     /// <summary>
     /// How long <see cref="TypeBeforeTheSetupAsync"/> holds back each message the page sends: long enough for the first
-    /// half of the text to be typed before the scripts of the box, a round trip behind its render, are set up.
+    /// half of the text to be typed before anything .NET sends after the render of the box arrives.
     /// </summary>
     private const int LateSetupDelay = 700;
 
     /// <summary>
     /// Slows the connection of the open page down, clicks the button that shows the box, and types into the box as soon
-    /// as it is there - the first half before the scripts of the box are set up, the second half once they are (#16003).
-    /// A WebAssembly page has no circuit to hold back, so its box is set up before the first key.
+    /// as it is there - the first half before anything .NET sends after that render arrives (a script set up on the
+    /// box, a select), the second half once all of it has (#16003).
+    /// A WebAssembly page has no circuit to hold back, so there nothing is late.
     /// </summary>
     protected async Task TypeBeforeTheSetupAsync(ILocator show, ILocator box, string before, string after)
     {
@@ -648,8 +649,7 @@ public abstract class E2ETestBase
 
         await Page.Keyboard.TypeAsync(before);
 
-        // Nothing the page shows says that the setup has arrived: the wait is long enough for its round trips.
-        await Page.WaitForTimeoutAsync(LateSetupDelay * 4);
+        await WaitForTheSetupAsync();
 
         await Page.Keyboard.TypeAsync(after);
     }
@@ -659,11 +659,22 @@ public abstract class E2ETestBase
     /// </summary>
     protected async Task ShowBeforeTheSetupAsync(ILocator show, ILocator box)
     {
-        await Page.EvaluateAsync(SlowDownScript(LateSetupDelay));
+        await SlowDownTheOpenPageAsync();
 
         await show.ClickAsync();
         await box.FocusAsync();
     }
+
+    /// <summary>
+    /// Holds back every message the page that is open already sends from here on, by <see cref="LateSetupDelay"/>.
+    /// </summary>
+    protected Task SlowDownTheOpenPageAsync() => Page.EvaluateAsync(SlowDownScript(LateSetupDelay));
+
+    /// <summary>
+    /// Waits for whatever .NET sends in answer to what the slowed down page did last. Nothing the page shows says that it
+    /// has arrived, so the wait is long enough for its round trips.
+    /// </summary>
+    protected Task WaitForTheSetupAsync() => Page.WaitForTimeoutAsync(LateSetupDelay * 4);
 
     /// <summary>
     /// The time between two keys of <see cref="TypeFastAsync"/>.

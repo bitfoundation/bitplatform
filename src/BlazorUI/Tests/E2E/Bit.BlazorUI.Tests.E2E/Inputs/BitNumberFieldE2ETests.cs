@@ -228,6 +228,37 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("5", "678")]
+    [DataRow("567", "8")]
+    public async Task Focus_ASlowConnection_ReplacesAFormattedNumber(string before, string after)
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Text("btn-late"), Input("nf-late-format"), before, after);
+        await Expect(Input("nf-late-format")).ToHaveValueAsync("5678");
+
+        await BlurAsync();
+        await Expect(Text("late-formatted")).ToHaveTextAsync("[5678]");
+        await Expect(Input("nf-late-format")).ToHaveValueAsync("5,678");
+    }
+
+    [TestMethod]
+    public async Task Focus_ReturningBeforeTheCommitIsAnswered_KeepsTheCommittedNumber()
+    {
+        await OpenAsync(Url);
+
+        await ShowBeforeTheSetupAsync(Text("btn-late"), Input("nf-late-format"));
+        await Page.Keyboard.TypeAsync("500");
+        await BlurAsync();
+        await Input("nf-late-format").FocusAsync();
+        await Expect(Input("nf-late-format")).ToHaveValueAsync("500");
+
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await WaitForTheSetupAsync();
+        await Expect(Text("late-formatted")).ToHaveTextAsync("[501]");
+    }
+
+    [TestMethod]
     public async Task Focus_ALateSetup_StillSelectsATextNobodyTypedIn()
     {
         await OpenAsync(Url);

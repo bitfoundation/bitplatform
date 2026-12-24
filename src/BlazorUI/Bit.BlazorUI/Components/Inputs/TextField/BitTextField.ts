@@ -254,61 +254,6 @@
             }, { signal });
         }
 
-        // Selecting the value from the focus handler alone is not enough: the click that gave the input
-        // its focus ends with a mouseup that puts the caret where it landed and drops the selection
-        // again, so that one mouseup is swallowed.
-        public static setupSelectOnFocus(id: string, inputElement: HTMLInputElement) {
-            if (!inputElement) return;
-
-            const signal = TextField.getSignal(id, 'selectOnFocus');
-
-            let justFocused = false;
-
-            const select = () => {
-                try {
-                    inputElement.select();
-                } catch {
-                    // Selection APIs are not available on every input type.
-                }
-            };
-
-            inputElement.addEventListener('focus', () => {
-                justFocused = true;
-                select();
-            }, { signal });
-
-            // An auto-focused field is given its focus on the very render this setup follows, so the focus
-            // event is already gone by the time the listener above exists and the value would never be
-            // selected. Whatever already holds the focus is selected right away instead - unless it has been typed in
-            // by now, over a slow connection, and the next key would replace what was typed.
-            if (document.activeElement === inputElement && !Utils.isTypedIn(inputElement)) {
-                justFocused = true;
-                select();
-            }
-
-            // Only the interaction that brings the focus in has its mouseup swallowed. A press on a field
-            // that is already focused - the first click after a Tab, or any click after the first one -
-            // must place the caret where it landed, so the flag is dropped before that mouseup arrives.
-            // The focus of a click is given during the default action of the mousedown, which is after
-            // this listener runs, so an unfocused field is still seen as unfocused here.
-            inputElement.addEventListener('mousedown', () => {
-                if (document.activeElement === inputElement) {
-                    justFocused = false;
-                }
-            }, { signal });
-
-            inputElement.addEventListener('mouseup', e => {
-                if (!justFocused) return;
-
-                justFocused = false;
-                e.preventDefault();
-            }, { signal });
-
-            inputElement.addEventListener('blur', () => {
-                justFocused = false;
-            }, { signal });
-        }
-
         // The frame of the field shows a text cursor across its whole width, so a press on the chrome inside it -
         // the prefix, the suffix, the decorative icon, the busy indicator - puts the caret in the input instead
         // of doing nothing wherever the input itself does not reach. It is handled here rather than in .NET, where
@@ -581,16 +526,16 @@
         // rule a browser raises its own change by. That leaves every engine that does raise it alone: it raises it ahead
         // of blur, which moves that text along, and a text the mask put back to what it was raises nothing anywhere. A
         // native change still arriving after this one, for the same text, is kept from the page, so one edit commits once.
-        // Set up by .NET for every masked field before it is typed into, so the text at its first focus is known.
+        // .NET sets it up after the render that shows the field, which over a slow connection is after the first keys, their
+        // layout or even the blur: the text to compare with is the one Utils.settledText followed from the focus on.
         public static setupMaskedChange(id: string, inputElement: HTMLInputElement) {
             if (!inputElement) return;
 
             const signal = TextField.getSignal(id, 'maskedChange');
             const el = inputElement as MaskedInput;
 
-            let settled = el.value;
+            let settled = Utils.settledText(el);
             let raised: string | null = null;
-            el._bitMaskWrote = false;
 
             el.addEventListener('focus', () => {
                 settled = el.value;
@@ -615,7 +560,7 @@
                 el._bitMaskWrote = false;
             }, { signal });
 
-            el.addEventListener('blur', () => {
+            const raiseOwedChange = () => {
                 if (!el._bitMaskWrote) return;
                 el._bitMaskWrote = false;
 
@@ -623,7 +568,12 @@
 
                 raised = el.value;
                 el.dispatchEvent(new Event('change', { bubbles: true }));
-            }, { signal });
+            };
+
+            el.addEventListener('blur', raiseOwedChange, { signal });
+
+            // The focus is gone already, and so is the blur the change was owed at.
+            if (!el.matches(':focus')) raiseOwedChange();
         }
 
         // Writes the text of a masked field, laid out over its mask, back into the input without throwing the caret to the
