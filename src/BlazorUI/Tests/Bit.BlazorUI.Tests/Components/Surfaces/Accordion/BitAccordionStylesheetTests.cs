@@ -266,11 +266,39 @@ public class BitAccordionStylesheetTests
 
         // The side facing the text is the start of an expander that closes the header and the end of one that leads it.
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-eiw {"), "margin-inline: spacing(1) spacing(0.625);");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-acd-sei > .bit-acd-hwr) .bit-acd-eiw {"), "margin-inline: spacing(0.625) spacing(1);");
+        const string leading = "\n:where(.bit-acd-sei > .bit-acd-hwr > .bit-acd-hed) .bit-acd-eiw {";
+        const string empty = "\n.bit-acd-eiw:where(:empty) {";
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, leading), "margin-inline: spacing(0.625) spacing(1);");
 
-        // On the wrapper alone, which an ExpanderTemplate and the spinner share, and outside the box that turns over.
-        StringAssert.DoesNotMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-eic {"), new Regex("margin"));
-        StringAssert.DoesNotMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-spn {"), new Regex("margin"));
+        // A template that renders nothing takes no room.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, empty), "margin-inline: 0;");
+
+        // The three weigh the same, so source order is what decides between them.
+        var wrapperIndex = stylesheet.IndexOf("\n.bit-acd-eiw {", System.StringComparison.Ordinal);
+        var leadingIndex = stylesheet.IndexOf(leading, System.StringComparison.Ordinal);
+        Assert.IsTrue(wrapperIndex < leadingIndex, "The margin of a leading expander has to follow the default one.");
+        Assert.IsTrue(leadingIndex < stylesheet.IndexOf(empty, System.StringComparison.Ordinal), "The margin of an empty expander has to follow the other two.");
+
+        // On the wrapper alone, which an ExpanderTemplate and the spinner share, and outside the box that turns over:
+        // what stands in it has a margin of zero, which keeps an element rule of the app's from giving it one.
+        foreach (var part in new[] { "eic", "spn" })
+        {
+            var margins = Regex.Matches(SourceFiles.GetScssBlock(stylesheet, $"\n.bit-acd-{part} {{"), @"margin[\w-]*:[^;]*;").Select(m => m.Value).ToArray();
+
+            CollectionAssert.AreEqual(new[] { "margin: 0;" }, margins, part);
+        }
+    }
+
+    [TestMethod]
+    public void BitAccordionShouldKeepItsStateOffTheAccordionsInItsActions()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The Actions stand in the header line beside the heading, so a rule that reaches the parts from the header line
+        // hands the state of the accordion to one placed there as well.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-sei > .bit-acd-hwr > .bit-acd-hed {"), "order: -1;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(stylesheet, "\n    &.bit-dis {"), "> .bit-acd-hwr > .bit-acd-hed {"), "cursor: default;");
+        StringAssert.DoesNotMatch(stylesheet, new Regex(@"\.bit-acd-sei > \.bit-acd-hwr(?! > \.bit-acd-hed)"));
     }
 
     [TestMethod]
@@ -285,7 +313,7 @@ public class BitAccordionStylesheetTests
     [TestMethod]
     public void BitAccordionShouldMarkADisabledAccordionInForcedColors()
     {
-        StringAssert.Contains(ReadStylesheet(), "@media (forced-colors: active) {\n    .bit-acd.bit-dis > .bit-acd-hwr {");
+        StringAssert.Contains(ReadStylesheet(), "@media (forced-colors: active) {\n    .bit-acd.bit-dis > .bit-acd-hwr > .bit-acd-hed {");
     }
 
     [TestMethod]

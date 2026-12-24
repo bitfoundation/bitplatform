@@ -174,20 +174,90 @@ public class BitAccordionE2ETests : E2ETestBase
         var room = Px(await StyleAsync(HeaderPart("acd-rtl", "bit-acd-ico"), "margin-left"));
         Assert.IsTrue(room > 0, $"the icon keeps {room}px");
 
-        // The icon and an ExpanderTemplate alike; a right-to-left header has the expander on the left of the text. The
-        // wrapper is measured rather than the chevron in it, whose turned line box is not as wide as it is tall.
-        foreach (var id in new[] { "acd-exp-default", "acd-exp-tpl", "acd-rtl", "acd-rtl-inh" })
+        // The spinner of a busy header stands in the expander's place.
+        await Page.Locator("#btn-busy").ClickAsync();
+        await Expect(HeaderPart("acd-busy", "bit-acd-spn")).ToBeVisibleAsync();
+
+        // The icon, an ExpanderTemplate and the spinner alike; a right-to-left header has the expander on the left of the
+        // text. The wrapper is measured rather than the chevron in it, whose turned line box is not as wide as it is tall.
+        foreach (var id in new[] { "acd-exp-default", "acd-exp-tpl", "acd-busy", "acd-rtl", "acd-rtl-inh" })
         {
-            var text = (await HeaderPart(id, "bit-acd-wrp").BoundingBoxAsync())!;
-            var expander = (await HeaderPart(id, "bit-acd-eiw").BoundingBoxAsync())!;
-            var gap = Math.Max(expander.X - (text.X + text.Width), text.X - (expander.X + expander.Width));
+            var gap = await GapAsync(id, "bit-acd-wrp");
             Assert.IsTrue(gap >= room - 0.5, $"{id}: the expander is {gap}px from the text, the icon {room}px");
         }
 
-        // A leading expander has what follows it on its other side.
-        var leading = (await HeaderPart("acd-exp-start", "bit-acd-eiw").BoundingBoxAsync())!;
-        var icon = (await HeaderPart("acd-exp-start", "bit-acd-ico").BoundingBoxAsync())!;
-        Assert.IsTrue(icon.X - (leading.X + leading.Width) >= room - 0.5, $"the leading expander is {icon.X - (leading.X + leading.Width)}px from the icon");
+        // A leading expander has what follows it, here the icon, on its other side.
+        foreach (var id in new[] { "acd-exp-start", "acd-rtl-start" })
+        {
+            var gap = await GapAsync(id, "bit-acd-ico");
+            Assert.IsTrue(gap >= room - 0.5, $"{id}: the leading expander is {gap}px from the icon, which keeps {room}px");
+        }
+
+        async Task<double> GapAsync(string id, string neighbor)
+        {
+            var other = (await HeaderPart(id, neighbor).BoundingBoxAsync())!;
+            var expander = (await HeaderPart(id, "bit-acd-eiw").BoundingBoxAsync())!;
+            return Math.Max(expander.X - (other.X + other.Width), other.X - (expander.X + expander.Width));
+        }
+    }
+
+    [TestMethod]
+    public async Task Expander_StaysWhereItIs_AsItTurnsOverAndAsTheHeaderGoesBusy()
+    {
+        await OpenAsync(Url);
+
+        foreach (var id in new[] { "acd-exp-default", "acd-exp-start", "acd-rtl-start" })
+        {
+            var closed = await CenterAsync(id, "bit-acd-eic");
+
+            await Header(id).ClickAsync();
+            await Expect(HeaderPart(id, "bit-acd-eiw")).ToHaveCSSAsync("transform", new Regex(@"^matrix\(-1, "));
+
+            Assert.AreEqual(closed, await CenterAsync(id, "bit-acd-eic"), 0.5, $"{id}: the expander moved as it turned over");
+        }
+
+        var idle = await CenterAsync("acd-busy", "bit-acd-eic");
+        await Page.Locator("#btn-busy").ClickAsync();
+        await Expect(HeaderPart("acd-busy", "bit-acd-spn")).ToBeVisibleAsync();
+        Assert.AreEqual(idle, await CenterAsync("acd-busy", "bit-acd-spn"), 0.5, "the spinner is not where the expander was");
+
+        async Task<double> CenterAsync(string id, string part)
+        {
+            var box = (await HeaderPart(id, part).BoundingBoxAsync())!;
+            return box.X + box.Width / 2;
+        }
+    }
+
+    [TestMethod]
+    public async Task ExpanderTemplate_ThatRendersNothing_TakesNoRoom()
+    {
+        await OpenAsync(Url);
+
+        await Expect(HeaderPart("acd-exp-blank", "bit-acd-eiw")).ToHaveTextAsync("More");
+        Assert.AreNotEqual(0, Px(await StyleAsync(HeaderPart("acd-exp-blank", "bit-acd-eiw"), "margin-right")));
+
+        await Header("acd-exp-blank").ClickAsync();
+        await Expect(HeaderPart("acd-exp-blank", "bit-acd-eiw")).ToHaveTextAsync("");
+
+        // The title starts where the header's padding ends, in line with the content of the panel.
+        var header = (await Header("acd-exp-blank").BoundingBoxAsync())!;
+        var title = (await HeaderPart("acd-exp-blank", "bit-acd-ttl").BoundingBoxAsync())!;
+        Assert.AreEqual(Px(await StyleAsync(Header("acd-exp-blank"), "padding-left")), title.X - header.X, 0.5);
+    }
+
+    [TestMethod]
+    public async Task Actions_AnAccordionInThem_KeepsItsOwnStateAndPlacement()
+    {
+        await OpenAsync(Url);
+
+        // The outer one is disabled with a leading expander, the one in its Actions neither.
+        var title = (await HeaderPart("acd-act-inner", "bit-acd-ttl").BoundingBoxAsync())!;
+        var expander = (await HeaderPart("acd-act-inner", "bit-acd-eiw").BoundingBoxAsync())!;
+        Assert.IsTrue(expander.X > title.X, $"expander {expander.X}, title {title.X}");
+
+        await Expect(Header("acd-act-inner")).ToHaveCSSAsync("cursor", "pointer");
+        Assert.AreEqual(await StyleAsync(HeaderPart("acd-basic", "bit-acd-ttl"), "color"), await StyleAsync(HeaderPart("acd-act-inner", "bit-acd-ttl"), "color"));
+        await Expect(Page.Locator("#acd-act-outer-hdr")).ToHaveCSSAsync("cursor", "default");
     }
 
     [TestMethod]

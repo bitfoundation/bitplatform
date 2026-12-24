@@ -126,15 +126,16 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
     --bit-acd-dur-full: #{$mot-duration-long-full};
     --bit-acd-dur: #{mot-scaled-duration(var(--bit-acd-dur-full))};
 
-    // Every rule that reaches from the root into a part of the accordion is chained down through the header line
-    // or through the content container, because an accordion can hold another accordion: a plain descendant
-    // selector here would hand the state of the outer one - disabled, expanded, borderless, the side its expander
-    // sits on - to every accordion nested inside its panel.
+    // Every rule that reaches from the root into a part of the accordion is chained down through the heading of the
+    // header line or through the content container, because an accordion can hold another accordion: a plain
+    // descendant selector here would hand the state of the outer one - disabled, expanded, borderless, the side its
+    // expander sits on - to every accordion nested inside its panel, and one that stops at the header line to those
+    // in its Actions, which stand beside the heading.
     &.bit-dis {
         color: var(--bit-Accordion-disabled-color, #{$clr-fg-dis});
         background-color: var(--bit-Accordion-disabled-background, #{$clr-bg-dis});
 
-        > .bit-acd-hwr {
+        > .bit-acd-hwr > .bit-acd-hed {
             .bit-acd-ttl,
             .bit-acd-des,
             .bit-acd-ico,
@@ -415,7 +416,8 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
 // The room around the expander is the wrapper's rather than that of what stands in it, so the icon, the spinner of a
 // busy header and an ExpanderTemplate all keep the same distance from the text, which is the one the icon at the other
 // end keeps. It also has to stay outside the box that turns over: the two sides differ, and an uneven margin inside it
-// would move the icon as it rotates.
+// would move the icon as it rotates. The smaller one, on the side of the header's edge, lines all three up with each
+// other there.
 .bit-acd-eiw {
     display: flex;
     flex-shrink: 0;
@@ -427,19 +429,27 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
 
 // The expander leads the header instead of closing it. The order lives on the icon rather than on the content
 // beside it, so a header that carries an Icon keeps that one first among what is left.
-.bit-acd-sei > .bit-acd-hwr {
+.bit-acd-sei > .bit-acd-hwr > .bit-acd-hed {
     .bit-acd-eiw {
         order: -1;
     }
 }
 
-// A leading expander has the text on its other side. :where() keeps the rule at the weight of the one above, so a
-// margin the app gives the wrapper through Classes wins over both alike.
-:where(.bit-acd-sei > .bit-acd-hwr) .bit-acd-eiw {
+// A leading expander has the text on its other side. :where() keeps the rule at the weight of the wrapper's own, so a
+// margin the app gives the wrapper through Classes wins over both alike; it has to follow that one for the same reason.
+:where(.bit-acd-sei > .bit-acd-hwr > .bit-acd-hed) .bit-acd-eiw {
     margin-inline: spacing(0.625) spacing(1);
 }
 
+// An ExpanderTemplate that renders nothing for a state leaves no blank in the header.
+.bit-acd-eiw:where(:empty) {
+    margin-inline: 0;
+}
+
+// The zero margin here and on the spinner keeps an element rule of the app's (button i, button span) out of the wrapper:
+// a margin on one side of the icon would move it every time it turns over.
 .bit-acd-eic {
+    margin: 0;
     display: flex;
     align-items: center;
     font-size: var(--bit-acd-icn-fontsize, var(--bit-Accordion-icon-size, #{$siz-icon-md}));
@@ -448,6 +458,7 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
 // The spinner of a busy header takes the expander's slot and its size, and is drawn in the expander's color, so
 // the wait reads the same wherever the expander sits and whatever color a theme gives it.
 .bit-acd-spn {
+    margin: 0;
     @include spinner-ring(var(--bit-acd-icn-fontsize, var(--bit-Accordion-icon-size, #{$siz-icon-md})), currentcolor, $clr-brd-sec);
 }
 
@@ -593,7 +604,7 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
 // Windows High Contrast / forced-colors: the palette is reduced to the system pair, so a disabled accordion -
 // greyed out through its colors alone - would read as a live one. It is re-established in the system color.
 @media (forced-colors: active) {
-    .bit-acd.bit-dis > .bit-acd-hwr {
+    .bit-acd.bit-dis > .bit-acd-hwr > .bit-acd-hed {
         .bit-acd-hdr,
         .bit-acd-ttl,
         .bit-acd-des,
