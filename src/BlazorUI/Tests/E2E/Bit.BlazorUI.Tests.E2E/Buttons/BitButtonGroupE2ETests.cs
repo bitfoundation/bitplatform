@@ -767,13 +767,48 @@ public class BitButtonGroupE2ETests : E2ETestBase
         Assert.IsTrue((await Group("grp-not-fullwidth").BoxAsync()).Width < 400);
 
         await Expect(Group("grp-justified")).ToHaveClassAsync(HasClass("bit-btg-jst"));
-        var widths = new List<double>();
-        for (var i = 0; i < 3; i++) widths.Add((await ItemAt("grp-justified", i).BoxAsync()).Width);
+        var widths = await WidthsAsync("grp-justified");
         Assert.IsTrue(widths.Max() - widths.Min() <= 1.5, $"Justified buttons share the width evenly ({string.Join(", ", widths)}).");
 
-        var uneven = new List<double>();
-        for (var i = 0; i < 3; i++) uneven.Add((await ItemAt("grp-unjustified", i).BoxAsync()).Width);
-        Assert.IsTrue(uneven.Max() - uneven.Min() > 20, "Without Justified the buttons follow their content.");
+        var full = await WidthsAsync("grp-unjustified");
+        Assert.IsTrue(full.Max() - full.Min() <= 1.5, $"The buttons of a full width group share the row evenly ({string.Join(", ", full)}).");
+        ButtonsE2EHelpers.AreClose(600, full.Sum(), 3, "the buttons fill the row");
+
+        var uneven = await WidthsAsync("grp-uneven");
+        Assert.IsTrue(uneven.Max() - uneven.Min() > 20, "Without FullWidth the buttons follow their content.");
+    }
+
+    // A label that needs more than its share is kept whole, and the buttons beside it share what it leaves.
+    [TestMethod]
+    public async Task FullWidth_InARowTooNarrowForEqualButtons_KeepsTheLongLabelWhole()
+    {
+        await OpenAsync(ItemsApi);
+
+        var natural = await WidthsAsync("grp-uneven");
+        var narrow = await WidthsAsync("grp-fullwidth-narrow");
+        var longest = natural.IndexOf(natural.Max());
+
+        Assert.IsTrue(natural[longest] > 121, $"The long label needs more than a third of the row ({natural[longest]}px).");
+        ButtonsE2EHelpers.AreClose(natural[longest], narrow[longest], 1.5, "the button of the long label");
+
+        var others = narrow.Where((_, i) => i != longest).ToList();
+        Assert.IsTrue(others.Max() - others.Min() <= 1.5, $"The other buttons share the rest evenly ({string.Join(", ", others)}).");
+    }
+
+    [TestMethod]
+    public async Task FullWidth_OfAVerticalGroup_KeepsTheHeightOfItsButtons()
+    {
+        await OpenAsync(ItemsApi);
+
+        ButtonsE2EHelpers.AreClose(600, (await Group("grp-fullwidth-vertical").BoxAsync()).Width, 0.5, "full width");
+        ButtonsE2EHelpers.AreClose((await Group("grp-uneven-vertical").BoxAsync()).Height, (await Group("grp-fullwidth-vertical").BoxAsync()).Height, 0.5, "the height of the column");
+    }
+
+    private async Task<List<double>> WidthsAsync(string id)
+    {
+        var widths = new List<double>();
+        for (var i = 0; i < 3; i++) widths.Add((await ItemAt(id, i).BoxAsync()).Width);
+        return widths;
     }
 
     [TestMethod]

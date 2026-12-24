@@ -50,6 +50,8 @@ $rte-focus-ring: focus-ring-color($rte-focus);
 $rte-error: var(--bit-RichTextEditor-error-color, #{$clr-err});
 $rte-padding: var(--bit-RichTextEditor-padding, #{spacing(1.75) spacing(2)});
 $rte-bar-background: var(--bit-RichTextEditor-toolbar-background, #{$clr-bg-sec});
+// The room at both ends of a toolbar row, which is also how far the divider of a group stands ahead of it.
+$rte-toolbar-inset: spacing(1);
 $rte-button-size: var(--bit-RichTextEditor-button-size, #{$siz-ctrl-md});
 $rte-button-radius: var(--bit-RichTextEditor-button-radius, #{$shp-radius-button});
 $rte-button-active-color: var(--bit-RichTextEditor-button-active-color, #{$clr-pri});
@@ -153,8 +155,8 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: spacing(0.5);
-    padding: spacing(0.75) spacing(1);
+    gap: spacing(0.5) calc(#{spacing(0.75)} + #{$shp-border-width} + #{$rte-toolbar-inset});
+    padding: spacing(0.75) $rte-toolbar-inset;
     background: $rte-bar-background;
     border-bottom: $shp-border-width $shp-border-style $rte-divider;
 }
@@ -168,14 +170,19 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
 
 .bit-rte-grp {
     display: flex;
+    position: relative;
     align-items: center;
     gap: spacing(0.25);
-    padding-inline-end: spacing(0.75);
-    margin-inline-end: spacing(0.25);
-    border-inline-end: $shp-border-width $shp-border-style $rte-divider;
 
-    &:last-child {
-        border-inline-end: none;
+    // The divider stands ahead of its group, as far from it as the toolbar is inset. So the one of a group that starts a
+    // wrapped row falls just past the edge of the toolbar, where the root clips it, and a row neither starts nor ends
+    // with a line that divides nothing - which no selector can tell, since none knows where a row wraps.
+    &:not(:first-child)::before {
+        content: "";
+        inset-block: 0;
+        position: absolute;
+        inset-inline-start: calc(-1 * (#{$rte-toolbar-inset} + #{$shp-border-width}));
+        border-inline-start: $shp-border-width $shp-border-style $rte-divider;
     }
 }
 

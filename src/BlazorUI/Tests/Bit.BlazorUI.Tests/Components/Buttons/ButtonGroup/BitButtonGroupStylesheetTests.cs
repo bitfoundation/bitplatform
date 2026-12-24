@@ -196,6 +196,22 @@ public partial class BitButtonGroupStylesheetTests
                        "The badge is tinted with its own text color again.");
     }
 
+    [TestMethod]
+    public void BitButtonGroupShouldShareAFullWidthRowEquallyBetweenItsButtons()
+    {
+        var stylesheet = ReadStylesheet();
+        const string selector = "\n.bit-btg-flw:where(:not(.bit-btg-vrt):not(.bit-btg-wrp)) .bit-btg-itm {";
+
+        // A basis of zero takes the texts out of the sum. The width floor is Justified's to give up, not this rule's.
+        var rule = SourceFiles.GetScssBlock(stylesheet, selector);
+
+        StringAssert.Contains(rule, "flex: 1 1 0;");
+        Assert.IsFalse(rule.Contains("min-width"), "A full width group cuts its labels short.");
+
+        // The rules of the same weight that keep the buttons at their natural width come after it.
+        Assert.IsTrue(stylesheet.IndexOf(selector) < stylesheet.IndexOf("\n.bit-btg-scr,\n.bit-btg-scb {"), "A scrolling group shares its row out.");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "ButtonGroup", "BitButtonGroup.scss");
 
     [GeneratedRegex(@"^//\s+(--bit-ButtonGroup-[a-z-]+)\s", RegexOptions.Multiline)]

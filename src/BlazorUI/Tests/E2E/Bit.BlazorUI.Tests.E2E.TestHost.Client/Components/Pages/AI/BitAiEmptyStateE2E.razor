@@ -10,6 +10,21 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="layout" Title="In a stack and in a row">
+    <div style="width:600px">
+        <BitStack Id="ems-stack">
+            <BitAiEmptyState Id="ems-stacked" />
+        </BitStack>
+        <BitStack Id="ems-row" Horizontal NoShrinkContent>
+            <div id="ems-row-side" style="width:200px">Beside it</div>
+            <BitAiEmptyState Id="ems-in-row" Description="Ask." />
+        </BitStack>
+        <div id="ems-middle" style="height:400px;display:flex;align-items:center;justify-content:center">
+            <BitAiEmptyState Id="ems-in-middle" />
+        </div>
+    </div>
+</E2ESection>
+
 <E2ESection Id="suggestions" Title="Suggestions">
     <div style="width:600px">
         <BitAiEmptyState Id="ems-suggestions" Suggestions="_suggestions" OnSuggestion="HandleOnSuggestion" />

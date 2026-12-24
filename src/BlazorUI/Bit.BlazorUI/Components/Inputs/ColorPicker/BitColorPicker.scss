@@ -69,6 +69,8 @@
  * It is two offset gradients rather than an image, so it stays crisp at any zoom and costs no request.
  * The square is passed in rather than read off the public variable inside, because a swatch draws a
  * smaller grid than a track does while both still resolve through the same override.
+ * It stops at the inside of the border: a background reaches under the border by default, where nothing
+ * covers the grid and a border color that isn't opaque would let its squares show through.
  */
 @mixin checkerboard($size: var(--bit-ColorPicker-checkerboard-size, #{spacing(0.75)})) {
     $square: var(--bit-ColorPicker-checkerboard-color, #{$clr-brd-sec});
@@ -78,6 +80,7 @@
                       linear-gradient(45deg, $square 25%, transparent 25%, transparent 75%, $square 75%);
     background-size: calc(#{$size} * 2) calc(#{$size} * 2);
     background-position: 0 0, #{$size} #{$size};
+    background-clip: padding-box;
 }
 
 $clp-private-properties:
@@ -507,9 +510,12 @@ $clp-private-properties:
     font-size: var(--bit-clp-icon-size-sz, var(--bit-ColorPicker-icon-size, #{$siz-icon-md}));
 }
 
+// The box cuts the color to the curve inside its border. A color that inherited the radius instead would be
+// rounder than that curve, which is the radius less the border, and leave the checkerboard bare in the corners.
 .bit-clp-pre {
     @include checkerboard;
     flex-shrink: 0;
+    overflow: hidden;
     position: relative;
     box-sizing: border-box;
     width: var(--bit-clp-preview-size-sz, var(--bit-ColorPicker-preview-size, #{spacing(6)}));
@@ -521,7 +527,6 @@ $clp-private-properties:
 .bit-clp-prc {
     inset: 0;
     position: absolute;
-    border-radius: inherit;
 }
 
 .bit-clp-inps {
@@ -622,6 +627,7 @@ $clp-private-properties:
     padding: 0;
     flex-shrink: 0;
     cursor: pointer;
+    overflow: hidden;
     position: relative;
     box-sizing: border-box;
     width: var(--bit-clp-swatch-size-sz, var(--bit-ColorPicker-swatch-size, #{spacing(3)}));
@@ -631,12 +637,11 @@ $clp-private-properties:
     transition: transform $mot-duration-short $mot-easing;
 
     // The swatch color rides on top of the checkerboard, so a semi-transparent preset advertises itself
-    // as one instead of looking like a paler solid.
+    // as one instead of looking like a paler solid. It is cut to the corners by the swatch (see .bit-clp-pre).
     &::after {
         inset: 0;
         content: "";
         position: absolute;
-        border-radius: inherit;
         background-color: var(--bit-clp-prt-clr);
     }
 

@@ -710,7 +710,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _revealPending;
     private List<BitDataGridGroup<TItem>>? _viewGroups;
     private List<BitDataGridAggregateResult> _footerAggregates = new();
-    private int _totalCount;
+    // The total the last OnRead answer gave; null until one has come in, which a total of 0 is told apart from by.
+    private int? _totalCount;
+    // Whether Items has been given while not Loading, so an empty view is one the app loaded (see TotalCountPending).
+    private bool _itemsLoaded;
 
     private int _currentPage = 1;
     private int _effectivePageSize;
@@ -1092,7 +1095,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool IsRowSelected(TItem item) => _selected.Contains(item);
     /// <summary>Total number of rows in the current (filtered) view; the provider-reported total in
     /// server and queryable modes.</summary>
-    public int TotalCount => IsServerMode ? _totalCount : IsQueryableMode ? _queryableTotal : _view.Count;
+    public int TotalCount => IsServerMode ? _totalCount ?? 0 : IsQueryableMode ? _queryableTotal : _view.Count;
     private int _queryableTotal;
     // Paging is suppressed while grouping is active: the grouped view renders every row, so a pager
     // would misrepresent the data and leave page math out of sync with what is displayed. Treat paging
@@ -1112,6 +1115,11 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool PreviousPagesDisabled => Disabled || CurrentPage <= 1;
 
     private bool NextPagesDisabled => Disabled || CurrentPage >= TotalPages;
+
+    // Whether the total is 0 only because no rows have come in yet: the first of them are loading, or no read of them has
+    // succeeded. The pager names no range and no page until it is known, rather than "0–0 of 0". Once it is, a total of 0
+    // holds while the rows are read again, as any other does.
+    private bool TotalCountPending => TotalCount == 0 && (IsServerMode ? _totalCount is null : Loading && !_itemsLoaded);
 
     /// <summary>
     /// The page sizes the pager dropdown offers. The size actually in effect is always among them:
@@ -1489,6 +1497,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (!OnViewChange.HasDelegate) _lastViewItems = null;
         else if (_lastViewItems is null) _viewMayHaveChanged = true;
 
+        if (Items is not null && !Loading) _itemsLoaded = true;
+
         // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and ARIA state in
         // mutually exclusive ways, tree mode flattens the bound Items and never calls the remote callbacks, and the
         // synchronous selector and the async lazy providers resolve children in incompatible ways. A grid given more
@@ -1787,7 +1797,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // A failure the grid handles itself takes this Virtualize out of the page (see FailReadAsync), so a request it
         // made before that - one waiting on the window read ahead of it, say - is not read: Retry reads afresh.
-        if (_readError is not null) return new ItemsProviderResult<TItem>(Array.Empty<TItem>(), _totalCount);
+        if (_readError is not null) return new ItemsProviderResult<TItem>(Array.Empty<TItem>(), _totalCount ?? 0);
 
         BitDataGridReadResult<TItem>? result;
         if (head is null)
@@ -1827,7 +1837,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Mirroring LoadServerDataAsync's stale-response guard, bail out before committing anything so
         // this superseded window can't overwrite state the newer request owns.
         if (result is null || request.CancellationToken.IsCancellationRequested)
-            return new ItemsProviderResult<TItem>(Array.Empty<TItem>(), _totalCount);
+            return new ItemsProviderResult<TItem>(Array.Empty<TItem>(), _totalCount ?? 0);
 
         var previousAggregates = _footerAggregates;
         CommitServerWindow(result, request.StartIndex);

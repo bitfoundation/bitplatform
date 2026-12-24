@@ -40,6 +40,24 @@ public class BitCheckboxStylesheetTests
     }
 
     [TestMethod]
+    public void BitCheckboxShouldStandItsBoxOnTheFirstLineOfTheLabelBesideIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The row lines the box up with the text by their baselines and the label centers the row, so nothing is computed
+        // from a height the page can change. An older engine takes all of it, which it does not an lh or an @property.
+        var row = SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-fln {");
+
+        StringAssert.Contains(row, "align-items: baseline;");
+        StringAssert.Contains(row, "> .bit-chb-box::before {");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-lbl {"), "align-items: center;");
+        Assert.IsFalse(Regex.IsMatch(stylesheet, @"\d+lh\b|@property"), "The first line is measured with what an older engine drops.");
+
+        // A label above or below the box is centered across it.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chb-ltp, .bit-chb-lbt) > .bit-chb-lbl > .bit-chb-fln {"), "align-items: center;");
+    }
+
+    [TestMethod]
     public void BitCheckboxShouldPublishItsColorAndSizeOnlyWhereTheyAreSet()
     {
         var root = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-chb {");
@@ -173,6 +191,17 @@ public class BitCheckboxStylesheetTests
 
         // A press anywhere on the card dips the box, as a press on the label does.
         StringAssert.Contains(stylesheet, ".bit-chb-hit:active ~ .bit-chb-lbl .bit-chb-box");
+    }
+
+    [TestMethod]
+    public void BitCheckboxCardShouldDrawNoRingAroundItsOwnBoxWhereverTheLabelPutsIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The box is a child of the label, or of the row it shares with a plain label. Child combinators reach both, and
+        // never the box of a checkbox nested in the card.
+        StringAssert.Contains(stylesheet, "> .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box,");
+        StringAssert.Contains(stylesheet, "> .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-fln > .bit-chb-box {");
     }
 
     // The own rule of a variant, not the card rule the Outline and Fill variants share.

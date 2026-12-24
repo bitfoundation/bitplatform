@@ -120,7 +120,8 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public bool FixedToggle { get; set; }
 
     /// <summary>
-    /// Expand the ButtonGroup width to 100% of the available width.
+    /// Expand the ButtonGroup width to 100% of the available width, which its buttons share equally. A button whose text
+    /// needs more than its share takes the room it needs, unless the group is Justified.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool FullWidth { get; set; }
@@ -164,7 +165,8 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
 
     /// <summary>
-    /// Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup.
+    /// Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup, cutting a text that
+    /// does not fit short with an ellipsis.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Justified { get; set; }
