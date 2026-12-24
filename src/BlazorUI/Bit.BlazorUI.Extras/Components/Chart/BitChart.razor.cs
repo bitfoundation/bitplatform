@@ -188,6 +188,8 @@ public partial class BitChart : BitComponentBase
     private int _attaching;
     /// <summary>What the gesture bridge is currently registered for; null until the first attempt.</summary>
     private string? _zoomSignature;
+    /// <summary>Whether a render is already bringing the gesture bridge in line (see <see cref="SyncGesturesAsync"/>).</summary>
+    private bool _syncingGestures;
 
     // Drag-zoom selection box in viewBox coordinates (x, y, w, h).
     private (double X, double Y, double W, double H)? _dragBox;
@@ -307,40 +309,59 @@ public partial class BitChart : BitComponentBase
                 // Interop unavailable (e.g. during prerender) - stay at the fixed virtual size.
                 _sizeRegistered = false;
             }
-
-            // Removed while the registration was out: there is no plot left to attach the gestures to.
-            if (IsDisposing) return;
         }
 
-        // The gesture bridge is keyed by what it was asked to listen for, so turning zoom off (or
-        // switching between panning and drag-to-zoom) at runtime tears the old listeners down instead
-        // of leaving the chart reacting to gestures it no longer offers.
-        var z = _config.Options.Zoom;
-        bool wantZoom = TakesGestures;
-        bool pan = z.Pan && !z.DragZoom;
-        string signature = wantZoom ? $"{z.Wheel}|{pan}|{z.DragZoom}" : "";
-        if (_zoomSignature == signature) return;
+        await SyncGesturesAsync();
+    }
 
-        if (_zoomHandle is not null)
-        {
-            await DetachAsync(_zoomHandle);
-            _zoomHandle = null;
-        }
-        _zoomSignature = signature;
-        if (!wantZoom) return;
+    /// <summary>
+    /// Brings the gesture bridge in line with what the chart offers now. The bridge is keyed by what it was asked to
+    /// listen for, so turning zoom off (or switching between panning and drag-to-zoom) at runtime tears the old listeners
+    /// down instead of leaving the chart reacting to gestures it no longer offers.
+    /// One render does this at a time, reading what is wanted again after every wait: a chart rendered again meanwhile
+    /// leaves no listeners behind that nothing detaches, and one removed meanwhile has no plot left to attach them to.
+    /// </summary>
+    private async Task SyncGesturesAsync()
+    {
+        if (_syncingGestures) return;
 
+        _syncingGestures = true;
         try
         {
-            // A concrete class is required here (not an anonymous type): the trimmer strips
-            // anonymous type members in release builds, which breaks System.Text.Json
-            // serialization during the JS interop call.
-            _zoomHandle = await AttachAsync(dotRef => JS.BitChartRegister(_plotEl, dotRef,
-                new BitChartZoomPayload { Wheel = z.Wheel, Pan = pan, Drag = z.DragZoom }));
+            while (IsDisposing is false)
+            {
+                var z = _config.Options.Zoom;
+                bool wantZoom = TakesGestures;
+                bool pan = z.Pan && !z.DragZoom;
+                string signature = wantZoom ? $"{z.Wheel}|{pan}|{z.DragZoom}" : "";
+                if (_zoomSignature == signature) return;
+
+                if (_zoomHandle is not null)
+                {
+                    await DetachAsync(_zoomHandle);
+                    _zoomHandle = null;
+                    _zoomSignature = "";
+                    continue;
+                }
+
+                _zoomSignature = signature;
+                if (!wantZoom) return;
+
+                // A concrete class is required here (not an anonymous type): the trimmer strips
+                // anonymous type members in release builds, which breaks System.Text.Json
+                // serialization during the JS interop call.
+                _zoomHandle = await AttachAsync(dotRef => JS.BitChartRegister(_plotEl, dotRef,
+                    new BitChartZoomPayload { Wheel = z.Wheel, Pan = pan, Drag = z.DragZoom }));
+            }
         }
         catch
         {
             // Interop unavailable (e.g. during prerender) - zoom stays inert until the next render.
             _zoomSignature = null;
+        }
+        finally
+        {
+            _syncingGestures = false;
         }
     }
 

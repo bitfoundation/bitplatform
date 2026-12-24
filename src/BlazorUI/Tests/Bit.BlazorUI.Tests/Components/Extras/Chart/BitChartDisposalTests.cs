@@ -14,6 +14,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Chart;
 /// Covers a BitChart removed while it registers with its script (a chart swapped for another state right after it was
 /// drawn): the script reports the size of the plot as it registers, so the chart's reference has to outlive the
 /// registration, and the listeners it brings back have to be detached although the disposal had no handle for them yet.
+/// The gestures registered for options that changed while that registration (or its detaching) was out are covered too.
 /// </summary>
 [TestClass]
 public class BitChartDisposalTests : BunitTestContext
@@ -28,14 +29,11 @@ public class BitChartDisposalTests : BunitTestContext
         _js = new ChartJSRuntime();
         Services.AddSingleton<IJSRuntime>(_js);
 
-        var options = new BitChartOptions();
-        options.Zoom.Enabled = true;
-
         return RenderComponent<BitChart>(p =>
         {
             p.Add(c => c.Type, BitChartType.Bar);
             p.Add(c => c.Data, new BitChartData { Labels = { "Jan", "Feb" }, Datasets = { new BitChartDataset { Label = "Alpha", Data = { 1, 2 } } } });
-            p.Add(c => c.Options, options);
+            p.Add(c => c.Options, ZoomOptions());
         });
     }
 
@@ -107,10 +105,7 @@ public class BitChartDisposalTests : BunitTestContext
 
         observe.Answer.SetResult(size);
         await WaitUntilAsync(() => _js.Calls(Register).Count == 1);
-        _js.Calls(Register).Single().Answer.SetResult(zoom);
-        // The render that attached the gestures has ended once the dispatcher comes back to the test.
-        await Task.Delay(50);
-        await component.InvokeAsync(() => { });
+        await AnswerAsync(component, _js.Calls(Register).Single(), zoom);
 
         await component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask());
 
@@ -119,6 +114,87 @@ public class BitChartDisposalTests : BunitTestContext
         Assert.IsTrue(releasedAtDetach.All(released => released is false));
         Assert.IsTrue(IsReleased(observe.Reference));
     }
+
+    [TestMethod]
+    public async Task GesturesChangedWhileTheyRegisterShouldReplaceTheOnesThatComeBack()
+    {
+        var component = RenderChart();
+        await AnswerAsync(component, _js.Calls(Observe).Single(), new RecordingReference());
+        var pan = new RecordingReference();
+        var drag = new RecordingReference();
+
+        component.Render(p => p.Add(c => c.Options, ZoomOptions(dragZoom: true)));
+        Assert.HasCount(1, _js.Calls(Register), "One registration of the gestures is out at a time.");
+
+        await AnswerAsync(component, _js.Calls(Register)[0], pan);
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], pan.Calls.ToList());
+        Assert.HasCount(2, _js.Calls(Register));
+
+        await AnswerAsync(component, _js.Calls(Register)[1], drag);
+        Assert.IsEmpty(drag.Calls);
+
+        await component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask());
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], drag.Calls.ToList());
+    }
+
+    [TestMethod]
+    public async Task GesturesTurnedOffWhileTheyRegisterShouldBeDetached()
+    {
+        var component = RenderChart();
+        await AnswerAsync(component, _js.Calls(Observe).Single(), new RecordingReference());
+        var zoom = new RecordingReference();
+
+        component.Render(p => p.Add(c => c.Options, new BitChartOptions()));
+        await AnswerAsync(component, _js.Calls(Register).Single(), zoom);
+
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], zoom.Calls.ToList());
+        Assert.HasCount(1, _js.Calls(Register));
+    }
+
+    [TestMethod]
+    public async Task GesturesWantedAgainWhileTheyDetachShouldBeRegisteredAgain()
+    {
+        var component = RenderChart();
+        await AnswerAsync(component, _js.Calls(Observe).Single(), new RecordingReference());
+        var detached = new TaskCompletionSource();
+        await AnswerAsync(component, _js.Calls(Register).Single(), new RecordingReference(answer: detached.Task));
+
+        component.Render(p => p.Add(c => c.Loading, true));
+        component.Render(p => p.Add(c => c.Loading, false));
+        await component.InvokeAsync(() => detached.SetResult());
+
+        Assert.HasCount(2, _js.Calls(Register));
+    }
+
+    [TestMethod]
+    public async Task AChartRemovedWhileItsGesturesDetachShouldNotRegisterThemAgain()
+    {
+        var component = RenderChart();
+        await AnswerAsync(component, _js.Calls(Observe).Single(), new RecordingReference());
+        var detached = new TaskCompletionSource();
+        var register = _js.Calls(Register).Single();
+        await AnswerAsync(component, register, new RecordingReference(answer: detached.Task));
+
+        component.Render(p => p.Add(c => c.Options, ZoomOptions(dragZoom: true)));
+        var disposal = component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask());
+        await component.InvokeAsync(() => detached.SetResult());
+        await disposal;
+
+        Assert.HasCount(1, _js.Calls(Register));
+        Assert.IsTrue(IsReleased(register.Reference));
+    }
+
+    private static BitChartOptions ZoomOptions(bool dragZoom = false)
+    {
+        var options = new BitChartOptions();
+        options.Zoom.Enabled = true;
+        options.Zoom.DragZoom = dragZoom;
+        return options;
+    }
+
+    // Answers on the dispatcher, where the chart takes the answer in before the call returns.
+    private static Task AnswerAsync(IRenderedComponent<BitChart> component, Registration registration, IJSObjectReference handle)
+        => component.InvokeAsync(() => registration.Answer.SetResult(handle));
 
     private static bool IsReleased(DotNetObjectReference<BitChart> reference)
     {
@@ -162,7 +238,7 @@ public class BitChartDisposalTests : BunitTestContext
         {
             if (identifier is not (Observe or Register)) return ValueTask.FromResult(default(TValue)!);
 
-            var registration = new Registration(identifier, (DotNetObjectReference<BitChart>)args![1]!, new(TaskCreationOptions.RunContinuationsAsynchronously));
+            var registration = new Registration(identifier, (DotNetObjectReference<BitChart>)args![1]!, new());
             lock (_registrations) _registrations.Add(registration);
             return Answer<TValue>(registration.Answer.Task);
         }
@@ -173,8 +249,8 @@ public class BitChartDisposalTests : BunitTestContext
         private static async ValueTask<TValue> Answer<TValue>(Task<IJSObjectReference> answer) => (TValue)(object)await answer;
     }
 
-    /// <summary>A browser-side object that records what .NET asks of it, and answers each call with a default value.</summary>
-    private sealed class RecordingReference(Action? onCall = null) : IJSObjectReference
+    /// <summary>A browser-side object that records what .NET asks of it, and answers each call with a default value (once <paramref name="answer"/> is done).</summary>
+    private sealed class RecordingReference(Action? onCall = null, Task? answer = null) : IJSObjectReference
     {
         private readonly List<string> _calls = [];
 
@@ -186,10 +262,11 @@ public class BitChartDisposalTests : BunitTestContext
             }
         }
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
             Record(identifier);
-            return ValueTask.FromResult(default(TValue)!);
+            if (answer is not null) await answer;
+            return default!;
         }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
