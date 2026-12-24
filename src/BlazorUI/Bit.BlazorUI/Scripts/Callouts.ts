@@ -177,6 +177,8 @@
             component ??= document.getElementById(componentId);
             if (component == null) return false;
 
+            Callouts.settleAnchor(component);
+
             // WebKit brings the element a focus() lands on into view at its next rendering update rather than at once,
             // so a callout that a key opens right after that focus would be laid out against a component still out
             // of view - and hidden as detached from it, where nothing inside can take the focus. The scroll the
@@ -969,6 +971,8 @@
                 const callout = document.getElementById(params.calloutId);
                 if (component == null || callout == null) continue;
 
+                Callouts.settleAnchor(component);
+
                 // Not an entry: replaying the open animation on every viewport change would be a flicker.
                 Callouts.position(component, callout, params.responsiveMode, params.dropDirection, params.isRtl,
                     params.scrollContainerId, params.scrollOffset, params.headerId, params.footerId,
@@ -978,6 +982,14 @@
 
                 Callouts.recordAnchor(params.calloutId, component);
             }
+        }
+
+        // Has whatever holds the component where the user moved it (Draggables) put it back there before it is measured. A
+        // render that sets its style attribute again takes that position away until the end of the task, and on WebAssembly
+        // a callout is opened from the very task that rendered. It is an event rather than a call, so that neither script
+        // brings the other into a trimmed bundle, and it bubbles, since what was moved may be around the component.
+        export function settleAnchor(component: HTMLElement) {
+            component.dispatchEvent(new Event('bit-settle', { bubbles: true }));
         }
 
         // Where the component of a callout was on the screen when the callout was last placed against it, which

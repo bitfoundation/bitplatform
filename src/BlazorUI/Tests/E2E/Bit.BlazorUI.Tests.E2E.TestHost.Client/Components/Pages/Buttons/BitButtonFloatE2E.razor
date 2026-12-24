@@ -25,6 +25,13 @@
         <button id="btn-remove-float" type="button" @onclick="() => _present = !_present">Remove float</button>
         <button id="btn-toggle-class" type="button" @onclick="() => _marked = !_marked">Toggle class</button>
         <button id="btn-toggle-style" type="button" @onclick="() => _styled = !_styled">Toggle style</button>
+        <button id="btn-toggle-id" type="button" @onclick="() => _renamed = !_renamed">Toggle id</button>
+        <button id="btn-toggle-href" type="button" @onclick="() => _linked = !_linked">Toggle href</button>
+        <button id="btn-open-callout" type="button" @onclick="OpenCallout">Open callout</button>
+        <label>
+            Style
+            <input id="float-style" @bind="_style" />
+        </label>
         <button id="btn-ping" type="button" @onclick="() => _pings++">Ping</button>
         <span id="pings">@_pings</span>
         <span id="float-clicks">@_clicks</span>
@@ -33,22 +40,28 @@
 
     <E2ESection Id="absolute" Title="FloatAbsolute">
         <div id="float-container" style="position: relative; width: 300px; height: 200px; border: 1px solid #999;">
-            <BitButton Id="float-abs-btn" IconOnly AriaLabel="Edit" IconName="@BitIconName.Edit" Draggable FloatAbsolute
-                       FloatPosition="_absPosition" FloatOffset="@_absOffset" OnClick="() => _absClicks++" />
+            <BitButton Id="float-abs-btn" IconOnly AriaLabel="Edit" IconName="@BitIconName.Edit" Draggable
+                       Float="_absFixed" FloatAbsolute="_absFixed is false" FloatPosition="_absPosition" FloatOffset="@_absOffset" OnClick="() => _absClicks++" />
         </div>
         <button id="btn-abs-topleft" type="button" @onclick="() => _absPosition = BitPosition.TopLeft">Abs top left</button>
         <button id="btn-abs-offset" type="button" @onclick="ToggleAbsOffset">Abs offset</button>
+        <button id="btn-abs-box" type="button" @onclick="() => _absFixed = !_absFixed">Abs box</button>
         <span id="float-abs-clicks">@_absClicks</span>
     </E2ESection>
 </div>
 
 @if (_present)
 {
-    <BitButton Id="float-btn" Rounded IconOnly AriaLabel="Add" Size="BitSize.Large" IconName="@BitIconName.Add"
+    <BitButton Id="@(_renamed ? "float-btn-renamed" : "float-btn")" Href="@(_linked ? "#float-link" : null)" Rounded IconOnly AriaLabel="Add" Size="BitSize.Large" IconName="@BitIconName.Add"
                Float="_float" Draggable="_draggable" FloatPosition="_position" FloatOffset="@_offset"
-               Class="@(_marked ? "e2e-marked" : null)" Style="@(_styled ? "--e2e-styled:1" : null)"
+               Class="@(_marked ? "e2e-marked" : null)" Style="@(_styled ? $"--e2e-styled:1;{_style}" : _style)"
                OnClick="() => _clicks++" />
 }
+
+@* Opened by the very render that sets the style of the button it is anchored to (see OpenCallout). *@
+<BitCallout Id="float-callout" AnchorId="float-btn" LazyRender @bind-IsOpen="_calloutOpen">
+    <div id="float-callout-content" style="width: 80px; height: 40px;">Callout</div>
+</BitCallout>
 
 <E2EStatus />
 
@@ -61,11 +74,22 @@
     private bool _present = true;
     private bool _marked;
     private bool _styled;
+    private bool _renamed;
+    private bool _linked;
+    private bool _calloutOpen;
+    private string? _style;
     private int _pings;
 
     private BitPosition _absPosition = BitPosition.BottomRight;
+    private bool _absFixed;
     private string? _absOffset = "10";
     private int _absClicks;
+
+    private void OpenCallout()
+    {
+        _styled = !_styled;
+        _calloutOpen = true;
+    }
 
     private void ToggleAbsOffset() => _absOffset = _absOffset == "10" ? "30px" : "10";
 }

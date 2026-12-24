@@ -376,16 +376,20 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     box-shadow: var(--bit-btn-shd, var(--bit-Button-float-shadow, #{$box-shadow-card}));
 }
 
-// A floating button that can be moved says so with the cursor; the script swaps it for a grabbing one
-// for the duration of the drag, and restores this one after.
-// The touch that drags it is kept from the browser, which would take it for a scroll and cancel the drag. It is said
-// here rather than by a class the script adds, since a render that changes the button's classes drops any class but its
-// own. The content is included because one that scrolls or clips (.bit-btn-nwr) answers for the touches on it itself.
+// A floating button that can be moved says so with the cursor, and with a grabbing one for as long as it is held.
+// The touch that drags it is kept from the browser, which would take it for a scroll and cancel the drag - while the
+// script that drags it is there to answer (data-bit-drag): before that, and on a static page, a swipe that starts on the
+// button scrolls the page as it does anywhere else. The content is included for the parts an app makes scrollable, which
+// answer for the touches on them themselves.
 .bit-btn-drg {
     cursor: grab;
-    touch-action: none;
 
-    * {
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:where([data-bit-drag]),
+    &:where([data-bit-drag]) * {
         touch-action: none;
     }
 }
