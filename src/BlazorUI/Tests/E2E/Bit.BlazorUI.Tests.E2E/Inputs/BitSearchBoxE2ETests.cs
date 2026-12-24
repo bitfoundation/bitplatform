@@ -703,6 +703,15 @@ public class BitSearchBoxE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task SelectTextOnFocus_ALateSetup_KeepsTheTermTypedBeforeIt()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Page.Locator("#btn-late"), Input("sb-late"), "abc", "defg");
+        await Expect(Input("sb-late")).ToHaveValueAsync("abcdefg");
+    }
+
+    [TestMethod]
     public async Task FullWidth_FillsTheFlexContainer()
     {
         await OpenAsync(Url);

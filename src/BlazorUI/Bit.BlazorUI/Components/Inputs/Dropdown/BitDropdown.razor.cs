@@ -2873,34 +2873,15 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         _inputSearchHasFocus = false;
     }
 
-    private async Task HandleComboInputFocusIn()
+    // Whether the browser selects the term already in the combo input as it takes the focus (see Utils.takeFocus), so that
+    // typing replaces it instead of appending to it - which is what the user coming back to search for something else is
+    // about to do. A read-only input is left alone: the selection would only be a highlight over text the user cannot
+    // change.
+    private bool SelectsComboInputOnFocus => SelectTextOnFocus && ReadOnly is false;
+
+    private void HandleComboInputFocusIn()
     {
         _inputComboHasFocus = true;
-
-        await SelectComboInputText();
-    }
-
-    // The term already in the input is selected when it takes the focus, so that typing replaces it
-    // instead of appending to it - which is what the user coming back to search for something else is
-    // about to do. An empty input has nothing to select, and neither has a read-only one, where the
-    // selection would only be a highlight over text the user cannot change.
-    private async ValueTask SelectComboInputText()
-    {
-        if (SelectTextOnFocus is false) return;
-        if (Combo is false || Disabled || ReadOnly) return;
-        if (_comboInputText.HasNoValue()) return;
-        if (IsRendered is false || IsDisposed) return;
-
-        var element = ComboInputElement;
-        if (element is null) return;
-
-        try
-        {
-            await _js.BitUtilsSelectText(element.Value);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
-        catch (InvalidOperationException) { } // the input has not been rendered yet, so there is no text to select
-        catch (JSException) { } // the input is no longer in the document, failing to select its text is not fatal
     }
 
     private void HandleComboInputFocusOut()
