@@ -1201,6 +1201,7 @@ bsync.UsePostgreSql(dataSource).AddCollection&lt;OrderDocument&gt;(<span class="
         <li><strong>Retired types are removed</strong>: <code>BsyncBudgetedBlobEncryption</code>, <code>IBsyncEncryptionUsageBudget</code>, <code>BsyncOrchestrationEncryptionUsageBudget</code> (above) and <code>BsyncServerSyncCollection.ScanLimit</code>.</li>
         <li><strong><code>BSYNC006</code></strong>: name every <code>[BsyncDocument]</code> collection. Use the name the warning reports (the class name in camel case), so existing replicas, pending writes and server data keep it.</li>
         <li><strong>SQL workflow migrations</strong> run explicitly. Change Tracking capture migrates to version 2. Stop all old capture workers first, because old runtimes refuse version 2. Change Tracking needs same-database publication and an external restore epoch.</li>
+        <li><strong><code>Bit.Bsync.Server.SqlServer</code> brings <code>Microsoft.Data.SqlClient</code> 8.0.0.</strong> A connection string with <code>Attestation Protocol=AAS</code> needs SqlClient's Azure extension package, in the same version, referenced by the app; open one such connection before the cutover. <code>MultiSubnetFailover</code> now defaults to <code>true</code> on TCP and waiting for a pooled connection counts toward <code>Connect Timeout</code>, so set either one yourself if you relied on the old default.</li>
     </ul>
 </div>
 

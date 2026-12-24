@@ -1718,6 +1718,10 @@ experimental.
 - **SQL workflow migrations** run explicitly. Change Tracking capture migrates to version 2. Stop all old capture
   workers first, because old runtimes refuse version 2. Change Tracking needs same-database publication and an external
   restore epoch.
+- **`Bit.Bsync.Server.SqlServer` brings `Microsoft.Data.SqlClient` 8.0.0.** A connection string with
+  `Attestation Protocol=AAS` needs SqlClient's Azure extension package, in the same version, referenced by the app; open
+  one such connection before the cutover. `MultiSubnetFailover` now defaults to `true` on TCP and waiting for a pooled
+  connection counts toward `Connect Timeout`, so set either one yourself if you relied on the old default.
 
 ### Support matrix
 
