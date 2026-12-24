@@ -2245,6 +2245,52 @@ public class BitPhoneInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPhoneInputShouldCommitTheTypedNumberBeforeOnEnter()
+    {
+        var log = new List<string>();
+        string? value = null;
+
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Add(p => p.OnChange, (string? v) => log.Add($"change:{v}"));
+            parameters.Add(p => p.OnEnter, (KeyboardEventArgs _) => log.Add($"enter:{value}"));
+        });
+
+        component.Find("input.bit-phi-inp").Input("5551234");
+        Assert.IsTrue(string.IsNullOrEmpty(value));
+
+        component.Find("input.bit-phi-inp").KeyDown(Key.Enter);
+        CollectionAssert.AreEqual(new[] { "change:+15551234", "enter:+15551234" }, log);
+
+        // The change event the browser raises for that same edit once the key is handled reports nothing again.
+        component.Find("input.bit-phi-inp").Change("5551234");
+        CollectionAssert.AreEqual(new[] { "change:+15551234", "enter:+15551234" }, log);
+
+        component.Find("input.bit-phi-inp").Input("555");
+        component.Find("input.bit-phi-inp").Change("555");
+        Assert.AreEqual("+1555", value);
+    }
+
+    [TestMethod]
+    public void BitPhoneInputShouldDrawTheNumberCommittedOnEnter()
+    {
+        var component = RenderComponent<BitPhoneInput>(parameters =>
+        {
+            parameters.Add(p => p.DefaultCountry, BitCountries.UnitedStates);
+            parameters.Add(p => p.OnEnter, () => { });
+        });
+
+        // The dialing code is taken off the number for the country it names.
+        component.Find("input.bit-phi-inp").Input("+447911123456");
+        component.Find("input.bit-phi-inp").KeyDown(Key.Enter);
+
+        Assert.AreEqual("GB", component.Instance.Country?.Iso2);
+        Assert.AreEqual("7911123456", component.Find("input.bit-phi-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
     public void BitPhoneInputShouldKeepTheFocusRingWhileTheCalloutIsOpen()
     {
         var component = RenderComponent<BitPhoneInput>();

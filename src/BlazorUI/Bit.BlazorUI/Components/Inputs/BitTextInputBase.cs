@@ -32,6 +32,11 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     private string? _typedText;
     private string? _typedTextBase;
 
+    // The typed text Enter committed ahead of the change event of the same edit, as the element reported it and as the
+    // component lays it out, either of which that event may carry (see TakeEnterCommit).
+    private string? _enterCommittedText;
+    private string? _enterCommittedLayout;
+
     // How many commits of the element's text are running, and the value the latest of them wrote into the Value - what
     // the binding hands back while they run (see IsOwnCommitEcho). _catchOwnWrite is up only while a commit starts, which
     // is when it writes the Value (see TrackOwnWrite).
@@ -266,6 +271,9 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     {
         _typedText = text;
         _typedTextBase = source;
+
+        // A newer edit, whose own change event is one to commit.
+        _enterCommittedText = null;
     }
 
     /// <summary>
@@ -313,6 +321,41 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     /// Lets go of the typed text, for a component that has just put a text of its own into the element.
     /// </summary>
     private protected void ReleaseTypedText() => _typedText = null;
+
+    /// <summary>
+    /// Records that Enter is committing the typed text, which it does ahead of the change event the browser raises for
+    /// the same edit once the key has been handled.
+    /// </summary>
+    /// <param name="typed">The text the element reported.</param>
+    /// <param name="layout">That text as the component lays it out in the element.</param>
+    private protected void RecordEnterCommit(string typed, string? layout)
+    {
+        _enterCommittedText = typed;
+        _enterCommittedLayout = layout;
+    }
+
+    /// <summary>
+    /// Whether the text the element holds is one Enter has committed, with nothing typed and no change event since.
+    /// </summary>
+    private protected bool IsCommittedOnEnter => _enterCommittedText is not null;
+
+    /// <summary>
+    /// Whether a change event carrying <paramref name="text"/> only repeats the edit Enter has committed, with nothing
+    /// typed since. Committed again it would report that edit twice, and on a server circuit, where it is raised before
+    /// what OnEnter did reaches the browser, it would put back a text the app has just cleared.
+    /// </summary>
+    /// <param name="text">The text the change event carries.</param>
+    /// <param name="shown">The text the value is shown as, which a render may have put into the element meanwhile.</param>
+    private protected bool TakeEnterCommit(string? text, string? shown)
+    {
+        if (_enterCommittedText is not { } typed) return false;
+
+        _enterCommittedText = null;
+
+        return IsSameText(text, typed) || IsSameText(text, _enterCommittedLayout) || IsSameText(text, shown);
+
+        static bool IsSameText(string? x, string? y) => string.Equals(x ?? string.Empty, y ?? string.Empty, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Readies the commit of the text that reached <see cref="HandleOnStringValueChangeAsync"/> - the one of the base

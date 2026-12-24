@@ -34,6 +34,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     // The text the element last reported, which the browser side fitted the height to as it was typed.
     private string? _reportedText;
     private string? _oldValueForCount;
+    private string? _enterCommittedValue;
     private Func<string?, int>? _oldCountStrategy;
     private DotNetObjectReference<BitTextField>? _dotnetObj;
     private string? _inputMode;
@@ -480,8 +481,9 @@ public partial class BitTextField : BitTextInputBase<string?>
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
 
     /// <summary>
-    /// Callback for when the Enter key is pressed while input has focus. It is not raised while an input
-    /// method editor is composing, where Enter commits the candidate rather than the value.
+    /// Callback for when the Enter key is pressed while input has focus. It is raised after the typed text has been
+    /// committed, so the bound value it observes is already the one the user just entered. It is not raised while an
+    /// input method editor is composing, where Enter commits the candidate rather than the value.
     /// </summary>
     [Parameter] public EventCallback<KeyboardEventArgs> OnEnter { get; set; }
 
@@ -1546,6 +1548,13 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         if (e.Key == "Enter")
         {
+            if (OnEnter.HasDelegate)
+            {
+                await CommitTypedText();
+
+                if (IsDisposed) return;
+            }
+
             await OnEnter.InvokeAsync(e);
         }
         else if (e.Key == "Escape")
@@ -1560,6 +1569,47 @@ public partial class BitTextField : BitTextInputBase<string?>
             }
 
             await OnEscape.InvokeAsync(e);
+        }
+    }
+
+    // Enter is the commit gesture of a text input, but the browser raises the change event for it only once the keydown
+    // has been handled - and never for a textarea - so the text the value has not caught up with (Immediate off, a
+    // debounce or a throttle still running) is committed here, for OnEnter to see it in the value. The input events have
+    // reported that text already, so no round trip is needed to read it.
+    private async Task CommitTypedText()
+    {
+        if (Disabled || ReadOnly || InvalidValueBinding()) return;
+
+        if (TypedText is not { } typed) return;
+
+        // Older than what is committed here, or the same (see HandleOnChange).
+        ResetInputRateLimiter();
+
+        var text = ActiveMask is { } mask && typed.Length > 0 ? ApplyMask(typed, mask) : typed;
+
+        if (string.Equals(text, CurrentValueAsString ?? string.Empty, StringComparison.Ordinal)) return;
+
+        // Committed by an Enter before this one, with nothing typed since: the text is only still held because the value
+        // is not it (Trim).
+        if (IsCommittedOnEnter && string.Equals(CurrentValue, _enterCommittedValue, StringComparison.Ordinal)) return;
+
+        RecordEnterCommit(typed, text);
+
+        _trimOnParse = Trim;
+        try
+        {
+            var commit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+
+            // The commit writes the Value as it starts. The counter and the height already follow the text it came from,
+            // and the renders of one event are batched: an OnEnter that clears the value would otherwise bring back the
+            // one they were last synced with, and neither would follow.
+            _enterCommittedValue = _oldValueForCount = _oldValue = Value;
+
+            await commit;
+        }
+        finally
+        {
+            _trimOnParse = false;
         }
     }
 
@@ -1589,22 +1639,30 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     private async Task HandleOnChange(ChangeEventArgs e)
     {
-        // Trimming belongs to the change event only: doing it on every keystroke of an Immediate text field
-        // would swallow the space the moment it is typed.
-        _trimOnParse = Trim;
-
-        // The change event carries the latest text the input holds, so an input event still waiting out its
-        // debounce or throttle is older than what is committed here and must not land after it - it would put
-        // back the untrimmed text, or the shorter one it was raised for.
-        ResetInputRateLimiter();
-
-        try
+        if (TakeEnterCommit(e.Value?.ToString(), CurrentValueAsString))
         {
-            await HandleOnStringValueChangeAsync(e);
+            // What the value was moved to since (an OnEnter clearing it) is for its own render to show.
+            if (string.Equals(CurrentValue, _enterCommittedValue, StringComparison.Ordinal) is false) return;
         }
-        finally
+        else
         {
-            _trimOnParse = false;
+            // Trimming belongs to the commit of a finished edit (this event, or Enter) only: doing it on every
+            // keystroke of an Immediate text field would swallow the space the moment it is typed.
+            _trimOnParse = Trim;
+
+            // The change event carries the latest text the input holds, so an input event still waiting out its
+            // debounce or throttle is older than what is committed here and must not land after it - it would put
+            // back the untrimmed text, or the shorter one it was raised for.
+            ResetInputRateLimiter();
+
+            try
+            {
+                await HandleOnStringValueChangeAsync(e);
+            }
+            finally
+            {
+                _trimOnParse = false;
+            }
         }
 
         // Whatever the commit made of the text - all of it, trimmed, or refused - the input shows the value from here on.

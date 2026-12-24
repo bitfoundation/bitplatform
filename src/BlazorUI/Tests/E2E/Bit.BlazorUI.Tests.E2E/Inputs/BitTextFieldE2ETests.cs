@@ -1933,6 +1933,65 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task OnEnter_RunsAfterTheTypedTextIsCommitted()
+    {
+        await OpenAsync(Url);
+
+        await Input("tf-enter-value").ClickAsync();
+        await Page.Keyboard.TypeAsync("hello");
+        await Expect(Text("enter-value")).ToHaveTextAsync("[]");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Text("value-at-enter")).ToHaveTextAsync("[hello]");
+
+        // Neither the change event of the key nor the one of the blur reports the same edit again.
+        await Input("tf-events").ClickAsync();
+        await Expect(Text("ev-click")).ToHaveTextAsync("1");
+        await Expect(Text("enter-changes")).ToHaveTextAsync("1");
+        await Expect(Input("tf-enter-value")).ToHaveValueAsync("hello");
+    }
+
+    [TestMethod]
+    public async Task OnEnter_ClearingTheValueLeavesTheFieldEmpty()
+    {
+        await OpenAsync(Url);
+
+        await Input("tf-enter-send").ClickAsync();
+        foreach (var text in new[] { "one", "two" })
+        {
+            await Page.Keyboard.TypeAsync(text);
+            await Page.Keyboard.PressAsync("Enter");
+            await Expect(Input("tf-enter-send")).ToHaveValueAsync("");
+        }
+
+        await Input("tf-events").ClickAsync();
+        await Expect(Text("ev-click")).ToHaveTextAsync("1");
+        await Expect(Text("enter-sent")).ToHaveTextAsync("[one;two;]");
+        await Expect(Text("enter-send-value")).ToHaveTextAsync("[]");
+        await Expect(Input("tf-enter-send")).ToHaveValueAsync("");
+    }
+
+    [TestMethod]
+    public async Task OnEnter_ClearingAMultilineFieldFitsItsHeightAgain()
+    {
+        await OpenAsync(Url);
+
+        var input = Input("tf-enter-send-multiline");
+        await input.ClickAsync();
+        var height = await input.EvaluateAsync<double>("el => el.offsetHeight");
+
+        await Page.Keyboard.TypeAsync("a");
+        await Page.Keyboard.PressAsync("Shift+Enter");
+        await Page.Keyboard.PressAsync("Shift+Enter");
+        await Page.Keyboard.TypeAsync("b");
+        Assert.IsGreaterThan(height, await input.EvaluateAsync<double>("el => el.offsetHeight"));
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(Text("enter-sent-multiline")).ToHaveTextAsync("[a\n\nb;]");
+        await Expect(input).ToHaveJSPropertyAsync("offsetHeight", height);
+    }
+
+    [TestMethod]
     public async Task Events_TheFocusLifecycleAndClicksAreReported()
     {
         await OpenAsync(Url);

@@ -381,7 +381,7 @@ public partial class BitTextFieldDemo : IDisposable
         {
             Name = "OnEnter",
             Type = "EventCallback<KeyboardEventArgs>",
-            Description = "Callback for when the Enter key is pressed while input has focus.",
+            Description = "Callback for when the Enter key is pressed while input has focus. It is raised after the typed text has been committed, so the bound value it observes is already the one the user just entered.",
         },
         new()
         {

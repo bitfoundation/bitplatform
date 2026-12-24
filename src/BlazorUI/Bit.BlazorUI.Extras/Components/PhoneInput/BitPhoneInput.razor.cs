@@ -446,7 +446,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     [Parameter] public EventCallback<BitCountry?> OnCountryChange { get; set; }
 
     /// <summary>
-    /// The callback that is invoked when the Enter key is pressed in the number input.
+    /// The callback that is invoked when the Enter key is pressed in the number input. It is invoked after the typed
+    /// number has been committed, so the bound value it observes is already the one the user just entered.
     /// </summary>
     [Parameter] public EventCallback<KeyboardEventArgs> OnEnter { get; set; }
 
@@ -1951,6 +1952,36 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         catch (JSException) { } // the element might not be ready/visible yet
     }
 
+    // The change event of an edit Enter has committed already has nothing left to commit (see CommitTypedNumber).
+    private Task HandleOnChange(ChangeEventArgs e)
+        => TakeEnterCommit(e.Value?.ToString(), Number) ? Task.CompletedTask : HandleOnStringValueChangeAsync(e);
+
+    // The browser raises the change event for an Enter only once the keydown has been handled, so the number the Value
+    // has not caught up with (Immediate off, a debounce or a throttle still running) is committed here, for OnEnter to
+    // see it in the Value.
+    private async Task CommitTypedNumber()
+    {
+        if (HoldsTypedTextFor(Number) is false || TypedText is not { } typed) return;
+
+        // Older than what is committed here, or the same.
+        ResetInputRateLimiter();
+
+        var text = NormalizeTyped(typed);
+
+        if (string.Equals(text ?? string.Empty, Number ?? string.Empty, StringComparison.Ordinal)) return;
+
+        // Committed by an Enter before this one, with nothing typed since: the text is only still held because the
+        // Number refused it.
+        if (IsCommittedOnEnter) return;
+
+        RecordEnterCommit(typed, text);
+
+        await HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+
+        // The key handler skips the renders of its event, and the commit may have moved the number and the country.
+        StateHasChanged();
+    }
+
     protected override async Task HandleOnStringValueChangeAsync(ChangeEventArgs e)
     {
         if (Disabled || ReadOnly) return;
@@ -2180,6 +2211,13 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         if (e.Key == "Enter")
         {
+            if (OnEnter.HasDelegate)
+            {
+                await CommitTypedNumber();
+
+                if (IsDisposed) return;
+            }
+
             await OnEnter.InvokeAsync(e);
         }
         else if (e.Key == "Escape")

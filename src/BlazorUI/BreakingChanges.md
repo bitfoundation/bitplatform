@@ -298,6 +298,16 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `OnEnter` of `BitTextField` and `BitPhoneInput` is raised after the typed text is committed ([#16001](https://github.com/bitfoundation/bitplatform/issues/16001))
+
+Without `Immediate`, or with a debounce or a throttle still running, `OnEnter` was raised before the text just typed
+reached the bound value, which it got from the change event the browser raises after the key. A field with an `OnEnter`
+now commits that text first, as `BitNumberField` does, so **`ValueChanged` and `OnChange` are raised before `OnEnter`**
+instead of after it. The change event that follows does not report the same edit again. In a `Multiline` field, where
+the browser raises no change event for the key, an Enter now commits the text typed so far, too.
+
+A field without an `OnEnter` has nothing to change, nor has one with `Immediate` and no debounce or throttle.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
