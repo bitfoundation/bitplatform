@@ -676,3 +676,41 @@ $scheme-nesting-depth: 4;
     --bit-#{$prefix}-sa-top: max(var(--bit-AppShell-safe-area-top, 0px), #{$device-top});
     --bit-callout-sa-bottom: max(var(--bit-AppShell-safe-area-bottom, 0px), #{$device-bottom});
 }
+
+/*
+ * own-direction-text / own-direction-text-clip
+ * --------------------------------------------------
+ * A line of text that reads in its own direction inside a part that keeps the direction of the component: cut at the
+ * text's own end, and lined up by the part's text-align as the plain text would be. Two elements, since the ellipsis
+ * needs a block and the block needs a baseline: the outer one takes the direction (a class of the component, set off
+ * BitTextDirection) and sits on the line of the part at the baseline of its text, in every engine; the inner one clips.
+ *   - The part is never given the direction itself: the logical sides an app styles it with would change with the
+ *     language of the text.
+ *   - The ellipsis is the part's (text-overflow does not inherit on its own), so the part says text-overflow: ellipsis.
+ *   - $room is what the clip leaves on each side of the text without taking any of the layout's: a glyph drawn past
+ *     its advance is cut without it, in a part exactly as wide as its text. The part has to let it show.
+ *
+ * Usage:
+ *   .bit-xyz-txo { @include own-direction-text; }
+ *   .bit-xyz-txi { @include own-direction-text-clip; }
+ *   .bit-xyz-ltx { direction: ltr; }
+ *   .bit-xyz-rtx { direction: rtl; }
+ */
+@mixin own-direction-text {
+    max-width: 100%;
+    display: inline-flex;
+    unicode-bidi: isolate;
+    text-overflow: inherit;
+}
+
+@mixin own-direction-text-clip($room: 0px) {
+    min-width: 0;
+    display: block;
+    overflow: hidden;
+    text-overflow: inherit;
+
+    @if $room != 0px {
+        padding-inline: $room;
+        margin-inline: calc(-1 * #{$room});
+    }
+}

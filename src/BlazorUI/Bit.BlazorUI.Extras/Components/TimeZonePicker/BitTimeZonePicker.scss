@@ -236,8 +236,31 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     text-overflow: ellipsis;
 }
 
+// They read in a direction of their own (see the direction classes below), which reorders nothing around them.
+.bit-tzp-txt,
+.bit-tzp-pls {
+    unicode-bidi: isolate;
+}
+
 .bit-tzp-pls {
     color: var(--bit-tzp-plc);
+}
+
+// A name or a country of a row, inside the part an app styles, whose sides stay those of the row.
+.bit-tzp-txo {
+    @include own-direction-text;
+}
+
+.bit-tzp-txi {
+    @include own-direction-text-clip;
+}
+
+.bit-tzp-ltx {
+    direction: ltr;
+}
+
+.bit-tzp-rtx {
+    direction: rtl;
 }
 
 // The offset leads every row and the field, in figures of one width so the offsets of the list line up in a column.

@@ -93,6 +93,23 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
+
+A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the
+selection, the placeholder, the rows of the list) and the names of a `BitTimeZonePicker` now read in the direction all
+their letters agree on, and are cut at their own end; a text with letters of both directions, or of none (a price, a
+time), reads in the direction of the component, as before. Nothing changes in the API. The markup and the layout do:
+
+- The text sits in two elements of its own (`bit-drp-txo` > `bit-drp-txi`, `bit-tzp-txo` > `bit-tzp-txi`) inside the part
+  it was written straight into: `TextContainer` and `ItemText` of the dropdown, `ItemName` and `ItemCountry` of the time
+  zone picker. The parts keep their classes, their styles and the direction of the component. A test that reads the
+  inner HTML of one of them should read its text instead.
+- A row of a `MultiSelect` dropdown keeps its text on one line and ends it with an ellipsis, as a row of a single select
+  one does, instead of wrapping over the row below. For rows that wrap, set `white-space: normal` and a height of your own
+  through `Styles.ItemButton` and `Styles.ItemWrapper`.
+- The text container of a `Combo` dropdown without `Chips` is a flex row: the selected text gives way with an ellipsis,
+  and the input takes the rest of the field, never less than half of it.
+
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
 Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its

@@ -28,6 +28,7 @@
     var headerId = itemType == BitDropdownItemType.Header ? Dropdown.GetItemHeaderId(Item) : id;
     var groupId = itemType == BitDropdownItemType.Normal ? Dropdown.GetItemGroupId(Item) : null;
     var text = Dropdown.GetText(Item);
+    var textClass = BitDropdown<TItem, TValue>.GetTextClass(text);
     var isHidden = Dropdown.GetIsHidden(Item);
 
     // A custom header template renders whatever it likes, so neither the id its items point at nor the
@@ -136,16 +137,20 @@
                                class="bit-drp-iic @itemIcon.GetCssClasses() @Dropdown.Classes?.ItemIcon" />
                         }
                         <span style="@Dropdown.Styles?.ItemText" class="bit-drp-itx @Dropdown.Classes?.ItemText">
-                            @if (highlighted)
-                            {
-                                @text!.Substring(0, highlightIndex)
-                                <span style="@Dropdown.Styles?.ItemHighlight" class="bit-drp-hlt @Dropdown.Classes?.ItemHighlight">@text!.Substring(highlightIndex, highlightLength)</span>
-                                @text!.Substring(highlightIndex + highlightLength)
-                            }
-                            else
-                            {
-                                @text
-                            }
+                            <span class="@textClass">
+                                <span class="bit-drp-txi">
+                                    @if (highlighted)
+                                    {
+                                        @text!.Substring(0, highlightIndex)
+                                        <span style="@Dropdown.Styles?.ItemHighlight" class="bit-drp-hlt @Dropdown.Classes?.ItemHighlight">@text!.Substring(highlightIndex, highlightLength)</span>
+                                        @text!.Substring(highlightIndex + highlightLength)
+                                    }
+                                    else
+                                    {
+                                        @text
+                                    }
+                                </span>
+                            </span>
                         </span>
                     }
                 </button>
@@ -183,16 +188,20 @@
                            class="bit-drp-iic @itemIcon.GetCssClasses() @Dropdown.Classes?.ItemIcon" />
                     }
                     <span style="@Dropdown.Styles?.ItemText" class="bit-drp-itx @Dropdown.Classes?.ItemText">
-                        @if (highlighted)
-                        {
-                            @text!.Substring(0, highlightIndex)
-                            <span style="@Dropdown.Styles?.ItemHighlight" class="bit-drp-hlt @Dropdown.Classes?.ItemHighlight">@text!.Substring(highlightIndex, highlightLength)</span>
-                            @text!.Substring(highlightIndex + highlightLength)
-                        }
-                        else
-                        {
-                            @text
-                        }
+                        <span class="@textClass">
+                            <span class="bit-drp-txi">
+                                @if (highlighted)
+                                {
+                                    @text!.Substring(0, highlightIndex)
+                                    <span style="@Dropdown.Styles?.ItemHighlight" class="bit-drp-hlt @Dropdown.Classes?.ItemHighlight">@text!.Substring(highlightIndex, highlightLength)</span>
+                                    @text!.Substring(highlightIndex + highlightLength)
+                                }
+                                else
+                                {
+                                    @text
+                                }
+                            </span>
+                        </span>
                     </span>
                 }
             </button>
