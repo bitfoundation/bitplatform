@@ -673,6 +673,13 @@ public class BitMessageE2ETests : E2ETestBase
         action = await Page.BoxAsync("#act-open");
         Assert.IsTrue(action.Top >= content.Bottom - 1, "The action wraps below the content once the two do not fit on a line.");
         Assert.IsTrue(content.Top <= (await Page.BoxAsync("#act-fit .bit-msg-ict")).Bottom, "The content stays beside its icon.");
+
+        var rtlMessage = await Page.BoxAsync("#act-fit-rtl");
+        rtlContent = await Page.BoxAsync("#act-fit-rtl .bit-msg-cnc");
+        rtlAction = await Page.BoxAsync("#act-open-rtl");
+        Assert.IsTrue(rtlAction.Top >= rtlContent.Bottom - 1, "Right to left, the action wraps below the content as well.");
+        Assert.IsTrue(rtlAction.Left >= rtlMessage.Left - 1 && rtlAction.Right <= rtlMessage.Right + 1
+                      && rtlAction.Top >= rtlMessage.Top - 1 && rtlAction.Bottom <= rtlMessage.Bottom + 1, "It stays inside the message.");
     }
 
     [TestMethod]
