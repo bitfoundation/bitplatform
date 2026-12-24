@@ -374,6 +374,27 @@
                   OnFocusIn="() => _focusInCount++"
                   OnFocusOut="() => _focusOutCount++" />
     <span id="ev-enter">@_enterCount</span>
+    <BitTextField Id="tf-enter-value" Label="OnEnter value" @bind-Value="_enterValue"
+                  OnChange="() => _enterChanges++"
+                  OnEnter="() => _valueAtEnter = _enterValue" />
+    <span id="enter-value">[@_enterValue]</span>
+    <span id="enter-changes">@_enterChanges</span>
+    <span id="value-at-enter">[@_valueAtEnter]</span>
+    <BitTextField Id="tf-enter-send" Label="OnEnter clears" @bind-Value="_enterSendValue"
+                  OnEnter="() => { _enterSent += _enterSendValue + ';'; _enterSendValue = null; }" />
+    <span id="enter-send-value">[@_enterSendValue]</span>
+    <span id="enter-sent">[@_enterSent]</span>
+    <BitTextField Id="tf-enter-send-callback" Label="OnEnter clears a value with a callback" Value="@_enterSendCallbackValue" ValueChanged="v => _enterSendCallbackValue = v"
+                  OnEnter="() => { _enterSentCallback += _enterSendCallbackValue + ';'; _enterSendCallbackValue = null; }" />
+    <span id="enter-send-callback-value">[@_enterSendCallbackValue]</span>
+    <span id="enter-sent-callback">[@_enterSentCallback]</span>
+    <BitTextField Id="tf-enter-line" Label="OnEnter breaks the line" Multiline Value="@_enterLineValue" ValueChanged="v => _enterLineValue = v?.ToUpperInvariant()"
+                  OnEnter="() => _enterLines++" />
+    <span id="enter-line-value">[@_enterLineValue]</span>
+    <span id="enter-lines">@_enterLines</span>
+    <BitTextField Id="tf-enter-send-multiline" Label="OnEnter clears a multiline" Multiline AutoHeight PreventEnter @bind-Value="_enterSendMultilineValue"
+                  OnEnter="e => { if (e.ShiftKey) return; _enterSentMultiline += _enterSendMultilineValue + ';'; _enterSendMultilineValue = null; }" />
+    <span id="enter-sent-multiline">[@_enterSentMultiline]</span>
     <span id="ev-escape">@_escCount</span>
     <span id="ev-keydown">@_keyDownCount</span>
     <span id="ev-last-keydown">@_lastKeyDown</span>
@@ -394,6 +415,26 @@
 
 <E2ESection Id="selection" Title="Selection">
     <BitTextField Id="tf-select-focus" Label="SelectOnFocus" SelectOnFocus DefaultValue="Focus me and start typing" />
+    <button id="btn-late" type="button" @onclick="() => _showLate = true">Show</button>
+    @if (_showLate)
+    {
+        <BitTextField Id="tf-late" Label="SelectOnFocus, shown later" SelectOnFocus />
+        <BitTextField Id="tf-late-value" Label="SelectOnFocus, shown later with a text" SelectOnFocus DefaultValue="hello" />
+    }
+    <button id="btn-late-mask" type="button" @onclick="() => _showLateMask = true">Show the masked one</button>
+    @if (_showLateMask)
+    {
+        <BitTextField Id="tf-late-mask" Label="Mask, shown later" Mask="##/##/####" Prefix="Date" AutoFocus SelectOnFocus @bind-Value="_lateMasked" />
+    }
+    <span id="late-mask-value">[@_lateMasked]</span>
+    <button id="btn-late-auto" type="button" @onclick="() => _showLateAuto = true">Show the auto-focused one</button>
+    @if (_showLateAuto)
+    {
+        <BitTextField Id="tf-late-auto" Label="AutoFocus, shown later" AutoFocus SelectOnFocus DefaultValue="hello" />
+    }
+    <BitTextField Id="tf-select-edit" Label="Edited on F2" Immediate @bind-Value="_editText"
+                  ReadOnly="@(_editing is false)" SelectOnFocus="_editing" OnKeyDown="EditKey" />
+    <span id="select-edit-value">[@_editText]</span>
     <BitTextField Id="tf-select-ro" Label="ReadOnly SelectOnFocus" SelectOnFocus ReadOnly DefaultValue="AB12-CD34-EF56" />
     <BitTextField @ref="_selectionRef" Id="tf-select-api" Label="Driven from code" DefaultValue="bit BlazorUI components" />
     <button id="btn-select-all" type="button" @onclick="SelectAll">SelectAsync</button>
@@ -619,8 +660,20 @@
     ];
 
     private string? _basicValue;
+    private bool _showLate;
+    private bool _showLateAuto;
+    private bool _showLateMask;
+    private string? _lateMasked;
+    private bool _editing;
+    private string? _editText = "hello";
     private string? _maskedDate;
     private string? _maskedPhone;
+
+    private void EditKey(KeyboardEventArgs e)
+    {
+        if (e.Key is "F2") _editing = true;
+        if (e.Key is "Enter") _editing = false;
+    }
 
     private bool _disabled = true;
     private int _disabledClicks;
@@ -705,6 +758,17 @@
     private int _ghostReadOnlyAccepted;
 
     private int _enterCount;
+    private int _enterChanges;
+    private string? _enterValue;
+    private string? _valueAtEnter;
+    private string? _enterSent;
+    private string? _enterSendValue;
+    private string? _enterSentCallback;
+    private string? _enterSendCallbackValue;
+    private int _enterLines;
+    private string? _enterLineValue;
+    private string? _enterSentMultiline;
+    private string? _enterSendMultilineValue;
     private int _escCount;
     private int _keyDownCount;
     private string? _lastKeyDown;

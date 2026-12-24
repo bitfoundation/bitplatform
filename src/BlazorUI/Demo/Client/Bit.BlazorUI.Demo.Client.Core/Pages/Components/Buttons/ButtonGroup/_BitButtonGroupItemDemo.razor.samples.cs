@@ -206,7 +206,7 @@ private List<BitButtonGroupItem> fixedToggleItems =
 ];";
 
     private readonly string example11RazorCode = @"
-<BitButtonGroup FullWidth Variant=""BitVariant.Outline"" Items=""justifiedItems"" />
+<BitButtonGroup Variant=""BitVariant.Outline"" Items=""justifiedItems"" />
 
 <BitButtonGroup FullWidth Justified Variant=""BitVariant.Outline"" Items=""justifiedItems"" />";
     private readonly string example11CsharpCode = @"

@@ -439,6 +439,59 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
     --bit-chg-itl-brd: initial;
 }
 
+// The parts of an item made of lines of text, in a row of their own that the label centers in whatever height it has.
+// The circle stands on the first line of the text: beside one that wraps, or one with a description under it, it would
+// otherwise sit between the lines. Everything the row is laid out by is the label's, so a style handed to
+// Styles.ItemLabel still reaches it. A template and a picture have a height of their own, so such an item gets no row
+// and its circle stays centered on it.
+.bit-chg-ifl {
+    min-width: 0;
+    display: flex;
+    flex: 1 1 auto;
+    gap: inherit;
+    flex-wrap: inherit;
+    flex-direction: inherit;
+    justify-content: inherit;
+    align-items: baseline;
+
+    > .bit-chg-rad,
+    > .bit-chg-icw {
+        display: flex;
+        align-items: center;
+    }
+
+    // The baseline of the circle and of the icon: an empty line of text in the middle of each, in the font of the item.
+    // The baselines meeting is what puts the middle of each in the middle of the first line, whatever their sizes. The
+    // ring carries the one of the circle, so it is laid out in the circle here rather than over it.
+    > .bit-chg-rad::before {
+        top: auto;
+        min-height: 0;
+        flex-shrink: 0;
+        display: flex;
+        transform: none;
+        content: "\200b";
+        position: relative;
+        align-items: center;
+    }
+
+    > .bit-chg-icw::before {
+        width: 0;
+        flex-shrink: 0;
+        content: "\200b";
+    }
+}
+
+// The container of an icon item has no font size, so the empty lines take the font of the text wrapper.
+:where(.bit-chg-ihi > .bit-chg-itl > .bit-chg-ifl) > :is(.bit-chg-rad, .bit-chg-icw)::before {
+    line-height: spacing(1.875);
+    font-size: var(--bit-chg-fontsize, var(--bit-ChoiceGroup-font-size, #{$tg-fs-sm}));
+}
+
+// A text above or below the circle is centered across it.
+:where(.bit-chg-ltp, .bit-chg-lbm) > .bit-chg-cnt > .bit-chg-icn > .bit-chg-itl > .bit-chg-ifl {
+    align-items: center;
+}
+
 .bit-chg-txd {
     display: flex;
     flex-direction: column;
@@ -556,7 +609,8 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
         display: flex;
         min-height: 0;
         max-width: none;
-        align-items: center;
+        // The text and its description share a line height, so the first lines meet and neither centers on the other.
+        align-items: flex-start;
     }
 
     .bit-chg-iic {

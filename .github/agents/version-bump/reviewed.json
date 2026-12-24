@@ -3,5 +3,15 @@
     "file": "src/Utilities/Belemetry/Bit.Belemetry/Diagnostics/BelemetrySupportBundleContents.cs",
     "line": "/// <summary>What wrote it (<c>Bit.Belemetry 11.0.0</c>).</summary>",
     "why": "doc comment example"
+  },
+  {
+    "file": "src/Utilities/Bsync/docs/engineering/bitplatform-port-plan.md",
+    "line": "| K1 | Done | Libraries, `Bit.Bsync.Testing` and the unit/integration test projects (and their crash hosts) target `net11.0;net10.0`; every framework-versioned dependency has a range per framework (net10 floor kept at the patched version Bsync pinned, so NuGet audit still passes; net11 takes `[11.0.0,12.0.0)`; Npgsql `[11.0.0,12.0.0)`). `Bit.Bsync.Tests` 1,137/1,137 and `Bit.Bsync.Tests.SqliteEncrypted` 39/39 pass on both frameworks. .NET 11 adds analyzer BL0016 (JS interop outside try/catch), suppressed in `Bit.Bsync.Blazor` as `Bit.Build.props` does. Samples, tools, the browser tests and the package consumers stay on `net10.0`. The bitlabs workflows install the 10.0 and 11.0 SDKs and write one TRX file per framework. |",
+    "why": "upper bound of the net11 dependency ranges"
+  },
+  {
+    "file": "src/Utilities/Bsync/docs/engineering/bitplatform-port-plan.md",
+    "line": "| K1 | **Target `net11.0;net10.0`** in every package; the generator stays `netstandard2.0`. Dependencies use a version range per framework, inline (bitplatform has no central package management): `Condition=\"'$(TargetFramework)' == 'net10.0'\" ... Version=\"[10.0.0,11.0.0)\"` and `[11.0.0,12.0.0)` for net11.0, as `Bit.Bsqlite.csproj` does. | Every package is `net10.0` only with exact pins: Microsoft.Extensions.* and ASP.NET Core 10.0.12, `Microsoft.Data.Sqlite.Core` 10.0.12, `Microsoft.EntityFrameworkCore.Relational` 10.0.12, `Npgsql` 10.0.3, `Microsoft.Data.SqlClient` 7.1.1, `System.Security.Cryptography.Pkcs` 9.0.21 (a security floor for SqlClient; re-check it for net11), `Xamarin.AndroidX.Work.Runtime` 2.11.2.1. Boilerplate defaults to net11.0 and EF Core 11; EF-10-built providers fail there (\"Method not found\"). | Both frameworks build, test and pack. |",
+    "why": "upper bound of the net11 dependency ranges"
   }
 ]

@@ -361,6 +361,134 @@ public class BitDataGridServerReadTests : BunitTestContext
         });
     }
 
+    private static string PagerRange(IRenderedComponent<BitDataGrid<TestRow>> component) => component.Find(".bit-dtg-pager-info > span").TextContent;
+
+    private static string PagerPage(IRenderedComponent<BitDataGrid<TestRow>> component) => component.Find(".bit-dtg-pager-current").TextContent;
+
+    // Until the first page is in, a total of 0 only says that nothing has been read: the pager names no count (#15995).
+    [TestMethod]
+    [DataRow(5, "1–2 of 5", "Page 1 of 3", DisplayName = "Rows come back")]
+    [DataRow(0, "0–0 of 0", "Page 1 of 1", DisplayName = "No rows come back")]
+    public void BitDataGridShouldNameNoCountInItsPagerBeforeTheFirstPageIsIn(int count, string range, string page)
+    {
+        var reads = new PendingReads();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, reads.OnRead);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        Assert.AreEqual("", PagerRange(component));
+        Assert.AreEqual("", PagerPage(component));
+
+        reads.All[0].Answer.SetResult(new BitDataGridReadResult<TestRow>(CreateRows(Math.Min(count, 2)), count));
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(range, PagerRange(component));
+            Assert.AreEqual(page, PagerPage(component));
+        });
+
+        // A total read before holds while the next page is read.
+        if (count == 0) return;
+        component.Find("button[aria-label='Next page']").Click();
+        Assert.HasCount(2, reads.All);
+        Assert.AreEqual("3–4 of 5", PagerRange(component));
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldNameNoCountInItsPagerWhenTheFirstReadFails()
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, Reader(CreateRows(5), [], _ => true));
+            parameters.Add(p => p.OnReadError, (Exception _) => { });
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        Assert.HasCount(1, component.FindAll(".bit-dtg-read-error"));
+        Assert.AreEqual("", PagerRange(component));
+        Assert.AreEqual("", PagerPage(component));
+    }
+
+    // A total of 0 that was read is a total like any other: it holds while the rows are read again, and when that fails.
+    [TestMethod]
+    public async Task BitDataGridShouldKeepACountOfNoneInItsPagerWhileItReadsAgain()
+    {
+        var reads = new PendingReads();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, reads.OnRead);
+            parameters.Add(p => p.OnReadError, (Exception _) => { });
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+        reads.All[0].Answer.SetResult(new BitDataGridReadResult<TestRow>([], 0));
+        component.WaitForAssertion(() => Assert.AreEqual("0–0 of 0", PagerRange(component)));
+
+        Task refresh = Task.CompletedTask;
+        await component.InvokeAsync(() => { refresh = component.Instance.RefreshAsync(); });
+        component.Render();
+
+        Assert.HasCount(2, reads.All);
+        Assert.AreEqual("true", Table(component).GetAttribute("aria-busy"));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+
+        reads.All[1].Answer.SetException(new InvalidOperationException("The server is down."));
+        await refresh;
+
+        component.WaitForAssertion(() => Assert.HasCount(1, component.FindAll(".bit-dtg-read-error")));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldKeepACountOfNoneInItsPagerWhileItsItemsLoadAgain()
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, null);
+            parameters.Add(p => p.Loading, true);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+        Assert.AreEqual("", PagerRange(component));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows(0));
+            parameters.Add(p => p.Loading, false);
+        });
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+
+        component.Render(parameters => parameters.Add(p => p.Loading, true));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+    }
+
+    // An app loading its Items itself says so through Loading; the rows it already has are still counted.
+    [TestMethod]
+    [DataRow(0, true, "", DisplayName = "Loading its first rows")]
+    [DataRow(5, true, "1–2 of 5", DisplayName = "Loading over the rows it has")]
+    [DataRow(0, false, "0–0 of 0", DisplayName = "Empty")]
+    public void BitDataGridShouldNameNoCountInItsPagerWhileItsFirstItemsLoad(int count, bool loading, string range)
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows(count));
+            parameters.Add(p => p.Loading, loading);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        Assert.AreEqual(range, PagerRange(component));
+    }
+
     // A failed page leaves the total read before, so the pager still pages away from it.
     [TestMethod]
     public void BitDataGridShouldKeepThePagerOfAFailedPage()

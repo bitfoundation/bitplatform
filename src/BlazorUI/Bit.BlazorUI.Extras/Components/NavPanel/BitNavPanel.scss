@@ -373,6 +373,13 @@ $npn-private-properties: w, tw;
     flex-grow: 1;
 }
 
+// The default glyph of the toggle button draws the panel as the narrow column on its left, so it is mirrored in a
+// right-to-left layout, where the column is on the right. The Placement has no say in it: it picks the edge of the
+// drawer, which hides this button, and not the side of the column.
+.bit-npn:is(.bit-rtl, :dir(rtl)) .bit-npn-tic {
+    transform: scaleX(-1);
+}
+
 // The close button is the drawer's, so it is out of the layout entirely on the screens where the panel is a
 // column of the page and the toggle button is the control that belongs there.
 .bit-npn-cbw {

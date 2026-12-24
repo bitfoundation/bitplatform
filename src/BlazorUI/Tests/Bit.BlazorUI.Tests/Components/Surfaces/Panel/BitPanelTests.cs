@@ -1508,6 +1508,30 @@ public class BitPanelTests : BunitTestContext
         Assert.IsTrue(com.Find(".bit-pnl-cnt").ClassList.Contains("bit-pnl-sec"));
     }
 
+    [TestMethod,
+        DataRow(false, false, true),
+        DataRow(true, false, false),
+        DataRow(false, true, false)
+    ]
+    public void BitPanelCloseButtonShouldSitBesideTheBodyOnlyWithoutAHeader(bool headerText, bool header, bool beside)
+    {
+        var com = RenderComponent<BitPanel>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.ShowCloseButton, true);
+
+            if (headerText) parameters.Add(p => p.HeaderText, "Header Text");
+            if (header) parameters.Add(p => p.Header, Markup("<div>Header</div>"));
+
+            parameters.AddChildContent("<div>Test Content</div>");
+        });
+
+        Assert.AreEqual(beside, com.Find(".bit-pnl-cnt").ClassList.Contains("bit-pnl-cor"));
+        Assert.AreEqual(beside ? 0 : 1, com.FindAll(".bit-pnl-hcn").Count);
+        Assert.AreEqual(1, com.FindAll(".bit-pnl-cls").Count);
+        Assert.AreEqual(1, com.FindAll(beside ? ".bit-pnl-cnt > .bit-pnl-cls" : ".bit-pnl-hcn > .bit-pnl-cls").Count);
+    }
+
     [TestMethod]
     public void BitPanelBodyAliasTest()
     {

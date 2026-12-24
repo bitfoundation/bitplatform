@@ -247,6 +247,49 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await Expect(Page.Locator("#rte-groups .bit-rte-tlb .bit-rte-grp")).ToHaveCountAsync(labels.Length == 0 ? 0 : 1);
     }
 
+    // The divider stands ahead of its group: between the two groups it divides on one row, and past the edge of the
+    // toolbar - where the root clips it - for a group that starts a wrapped row, so no row starts or ends with one.
+    [TestMethod]
+    [DataRow("rte-ext", false)]
+    [DataRow("rte-groups", true)]
+    public async Task Toolbar_ADivider_OnlyShowsBetweenTwoGroupsOfOneRow(string id, bool rtl)
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#toolbar-select").SelectOptionAsync("AllExtended");
+        await Expect(Page.Locator("#rte-groups .bit-rte-grp")).ToHaveCountAsync(22);
+
+        var result = await Page.Locator($"#{id}").EvaluateAsync<string>(@"(root, rtl) => {
+            if (rtl) root.dir = 'rtl';
+            root.style.width = '420px';
+            const rect = el => { const r = el.getBoundingClientRect(); return rtl ? { start: -r.right, end: -r.left, top: r.top } : { start: r.left, end: r.right, top: r.top }; };
+            const toolbar = rect(root.querySelector('.bit-rte-tlb'));
+            const groups = [...root.querySelectorAll('.bit-rte-grp')];
+            const errors = [];
+            let wrapped = 0, divided = 0;
+            if (getComputedStyle(groups[0], '::before').content !== 'none') errors.push('the first group has a divider');
+            for (let i = 1; i < groups.length; i++) {
+                const style = getComputedStyle(groups[i], '::before');
+                const group = rect(groups[i]), previous = rect(groups[i - 1]);
+                const start = group.start + parseFloat(style.insetInlineStart);
+                const width = parseFloat(style.borderInlineStartWidth);
+                const end = start + width;
+                if (group.start < previous.end) {
+                    wrapped++;
+                    if (end > toolbar.start + 0.1) errors.push(i + ' starts a row with a divider');
+                } else {
+                    divided++;
+                    if (!(width > 0 && start > previous.end && end < group.start)) errors.push(i + ' is not divided from the group before it');
+                }
+            }
+            if (!wrapped || !divided) errors.push('wrapped ' + wrapped + ', divided ' + divided);
+            if (getComputedStyle(root).overflowX !== 'clip') errors.push('the root does not clip');
+            return errors.join('; ');
+        }", rtl);
+
+        Assert.AreEqual(string.Empty, result);
+    }
+
     [TestMethod]
     public async Task Toolbar_AllAndAllExtended_RenderTheirGroups()
     {

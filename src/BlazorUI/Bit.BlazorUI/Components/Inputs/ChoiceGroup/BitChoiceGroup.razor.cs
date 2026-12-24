@@ -1012,6 +1012,20 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
                 : string.Empty;
     }
 
+    // An item written by the component alone, with no picture in it, is made of lines of text: its parts are laid out in
+    // a row of their own (bit-chg-ifl), where the circle stands on the first of the lines. A template or a picture has a
+    // height the stylesheet cannot know, so the circle stays centered on it, and a tile lays its parts out itself.
+    internal bool IsMadeOfLines(TItem item)
+    {
+        if (GetTemplate(item) is not null || ItemTemplate is not null || ItemLabelTemplate is not null) return false;
+        if (GetImageSrc(item).HasValue()) return false;
+        if (Inline is false && GetIconCss(item) is not null) return false;
+        if (ItemPrefixTemplate is not null && GetPrefix(item).HasValue() is false) return false;
+        if (ItemSuffixTemplate is not null && GetSuffix(item).HasValue() is false) return false;
+
+        return true;
+    }
+
     internal string GetName()
     {
         return Name.HasValue() ? Name! : _Name;

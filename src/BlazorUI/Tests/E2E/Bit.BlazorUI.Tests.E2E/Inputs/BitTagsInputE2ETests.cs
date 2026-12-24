@@ -657,6 +657,22 @@ public class BitTagsInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task EditableTags_ASlowConnection_KeepsTheFirstLettersTyped()
+    {
+        await OpenAsync(Route);
+
+        await SlowDownTheOpenPageAsync();
+        await Tags("tgi-edit").Nth(0).FocusAsync();
+        await Page.Keyboard.PressAsync("F2");
+        await Expect(Root("tgi-edit").Locator("input.bit-tgi-eip")).ToBeFocusedAsync();
+        await Page.Keyboard.TypeAsync("ren");
+        await WaitForTheSetupAsync();
+        await Page.Keyboard.TypeAsync("amed");
+        await Page.Keyboard.PressAsync("Enter");
+        await ExpectTextAsync("edit-value", "renamed|dotnet|web");
+    }
+
+    [TestMethod]
     public async Task EditableTags_F2OpensEscapeCancelsAndARefusedEditIsHandedBack()
     {
         await OpenAsync(Route);

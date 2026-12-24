@@ -284,8 +284,16 @@ $tag-private-properties:
     // An inset outline rather than the shared focus ring: the root clips its content to the corner it draws,
     // so a ring painted outside the element would be cut off by it. Drawn in the color of the label by
     // default, which is the one color guaranteed to contrast with whatever the tag is painted in.
+    // It takes the corners of the root, which would cut the square ones of the content off, but not where the
+    // dismiss button stands between the content and the end of the tag.
     &:focus-visible {
+        border-radius: inherit;
         @include focus-ring-inset(var(--bit-tag-fcs-clr));
+
+        &:has(+ .bit-tag-cls) {
+            border-start-end-radius: 0;
+            border-end-end-radius: 0;
+        }
     }
 
     // A button carries the disabled state itself; an anchor has no such state, so the link tag reports it
@@ -377,6 +385,19 @@ $tag-private-properties:
     .bit-tag-cls {
         padding-inline: var(--bit-tag-pad-x) #{spacing(0.375)};
     }
+
+    // So have the corners their focus rings take from the root (see .bit-tag-int and .bit-tag-cls).
+    > .bit-tag-int:focus-visible:has(+ .bit-tag-cls) {
+        border-radius: inherit;
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+    }
+
+    > .bit-tag-cls:focus-visible {
+        border-radius: inherit;
+        border-start-end-radius: 0;
+        border-end-end-radius: 0;
+    }
 }
 
 // A tag that has a width of its own to protect keeps its content on one line and ends it with an ellipsis.
@@ -452,8 +473,11 @@ $tag-private-properties:
     }
 
     // The same inset outline as the content, and for the same reason: the root clips whatever is drawn
-    // outside its corner.
+    // outside its corner. It takes the corners of the end of the tag, where the button stands.
     &:focus-visible {
+        border-radius: inherit;
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
         @include focus-ring-inset(var(--bit-tag-fcs-clr));
     }
 
@@ -706,6 +730,12 @@ $tag-private-properties:
 
 .bit-tag-cir {
     --bit-tag-radius: #{$shp-radius-full};
+}
+
+// The ends of a pill curve into the inset of its text, so a theme whose small controls are packed tighter than this
+// keeps the text of a small one off the curve.
+.bit-tag-sm.bit-tag-cir {
+    --bit-tag-sz-pad-x: max(calc(#{$siz-ctrl-pad-x-sm} / 2), #{spacing(0.75)});
 }
 
 .bit-tag-sqr {

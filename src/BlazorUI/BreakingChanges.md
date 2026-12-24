@@ -298,6 +298,36 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `BitButtonGroup`, `BitCheckbox`, `BitChoiceGroup`, `BitEmptyState`, `BitRichTextEditor` and `BitPivotItem` lay out a few details differently ([#15997](https://github.com/bitfoundation/bitplatform/issues/15997))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **`BitButtonGroup`**: the buttons of a `FullWidth` group share the whole row equally instead of what their texts leave of
+  it. A button whose text needs more than its share keeps the text whole and takes the room it needs; `Justified` still makes
+  every button the same width whatever its text. A vertical, a wrapping and a scrolling group lay their buttons out as before.
+  For the widths of before, set `Styles="@(new() { Button = "flex-basis: auto" })"`.
+- **`BitCheckbox`**: beside a `Label` that wraps, the box stands on its first line instead of in the middle of the lines. A
+  label of one line, a label above or below the box, a `LabelTemplate` and a custom face (`ChildContent`) stay where they
+  were. The box and the text of a `Label` are now in a `.bit-chb-fln` element inside `.bit-chb-lbl`, which a selector with
+  a child combinator (`.bit-chb-lbl > .bit-chb-box`) has to name. For the centered box of before, set
+  `Styles="@(new() { Box = "align-self: center" })"`.
+- **`BitChoiceGroup`**: beside a text that wraps, or one with a description under it, the circle stands on the first line
+  instead of in the middle of the lines. An item of one line, one with an image or a template, and a label above or below
+  the circle stay where they were. The parts of an item with neither an image nor a template are now in a `.bit-chg-ifl`
+  element inside `.bit-chg-itl`, which a selector with a child combinator (`.bit-chg-itl > .bit-chg-rad`) has to name. For
+  the centered circle of before, set `Styles="@(new() { ItemRadioButton = "align-self: center" })"`.
+- **Text set in another size** through `Styles.Label` of a `BitCheckbox` or `Styles.ItemText` of a `BitChoiceGroup` shares its
+  baseline with the size the box or the circle is lined up for, which leaves the two a few pixels off center. Set the size
+  through `--bit-Checkbox-font-size` / `--bit-ChoiceGroup-font-size` (or `Size`), which both follow.
+- **`BitEmptyState`** (and `BitAiEmptyState`) is `align-self: stretch`, so it fills the width of a `BitStack` or any flex
+  column that does not stretch its items. In a row it keeps the width of its text and takes the height of the row. Its parts
+  stand in the middle of an empty state taller than they are; for the top of it, set `Style="justify-content: flex-start"`.
+- **`BitRichTextEditor`**: the divider between two groups of the toolbar is the `::before` of the second one rather than
+  the border at the end of the first. CSS that hid or recolored it through the border of `.bit-rte-grp` sets
+  `--bit-RichTextEditor-divider-color` or styles `.bit-rte-grp::before` instead.
+- **`BitPivotItem`** writes its `ItemCount` with the thousands separator and the digits (`NumberFormat.NativeDigits`) of the
+  current culture: `(12,345)` in English, `(۱۲٬۳۴۵)` in Persian.
+
 ### `BitIcon` and `BitActionButton` draw their icon in the role's text color ([#15998](https://github.com/bitfoundation/bitplatform/issues/15998))
 
 An explicit `Color` painted the glyph of a Text or an Outline `BitIcon`, and the icon and the spinner of a
@@ -330,6 +360,46 @@ The text color is picked for the page, so a **colored icon inside a filled contr
 lose contrast: in the light theme, a Warning icon on a primary fill went from 2.4:1 to 1.04:1, and a Secondary one from
 1.9:1 to 1.25:1. That includes an Outline or a Text button, which is filled under the pointer. Leave `Color` unset there
 and let the icon follow the text around it, with `--bit-Icon-color: currentColor` on the icon or on any element around it.
+
+### `OnEnter` of `BitTextField` and `BitPhoneInput` is raised after the typed text is committed ([#16001](https://github.com/bitfoundation/bitplatform/issues/16001))
+
+Without `Immediate`, or with a debounce or a throttle still running, `OnEnter` was raised before the text just typed
+reached the bound value, which it got from the change event the browser raises after the key. A field with an `OnEnter`
+now commits that text first, as `BitNumberField` does, so **`ValueChanged` and `OnChange`** (and the
+`NumberChanged`, `CountryChanged` and `OnCountryChange` of `BitPhoneInput`) **are raised before `OnEnter`** instead of
+after it, and `OnEnter` waits for their handlers to complete. The change event that follows does not report the same edit
+again.
+
+- In a `Multiline` field, an Enter kept from breaking the line by `PreventEnter` commits, too, though the browser raises
+  no change event for it. One that breaks the line (without `PreventEnter`, or with Shift held) goes on with the edit: it
+  raises `OnEnter` but commits nothing, as before.
+- The commit starts before `OnKeyDown` is raised for the Enter, so a value an `OnKeyDown` handler sets replaces the typed
+  text rather than being replaced by it.
+- `OnEnter` runs after the render of the commit, no longer in the same pass as the key press: a unit test awaits the key
+  (`KeyDownAsync`), and the submit of a form the field is in may run before it.
+- With `Immediate` and `Trim`, Enter trims the value before `OnEnter` as well.
+- With `Immediate`, `OnEnter` waits for the handlers of the latest text committed as it was typed, too, where they are
+  asynchronous and still running.
+
+A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, no `Trim` and
+synchronous handlers.
+
+### `BitAccordion`'s expander keeps its distance on its wrapper ([#16002](https://github.com/bitfoundation/bitplatform/issues/16002))
+
+The expander stood closer to the text than the icon at the other end does: its icon, and the spinner of a busy header,
+had a margin of 5px on both sides, and an `ExpanderTemplate` had none. The room is now a margin of the wrapper around
+all three (`bit-acd-eiw`, the `ExpanderIconWrapper` class-style part): 8px on the side of the text and 5px on the side
+of the header's edge. The same goes for the items of a `BitAccordionList`, whose parts are `ItemExpanderIconWrapper`,
+`ItemExpanderIcon` and so on.
+
+An app that sets no spacing or paint of its own on these parts has nothing to change. One that does:
+
+| What the app sets | What happens now | What to write |
+| --- | --- | --- |
+| a margin on `ExpanderIcon`, `ExpandedIcon` or `Spinner`, or on `.bit-acd-eic` / `.bit-acd-spn` | it adds to the wrapper's margin instead of replacing the default, so `margin: 0` does nothing | the same margin on `ExpanderIconWrapper` |
+| a margin on `ExpanderIconWrapper`, or on `.bit-acd-eiw` | it is the whole distance, where it used to add to the icon's own 5px | 5px more on each side it sets |
+| spacing inside an `ExpanderTemplate` | it adds to the wrapper's margin | `margin: 0` on `ExpanderIconWrapper` |
+| a background, a border or a radius on `ExpanderIconWrapper` | it is drawn tight around the icon, since the 5px is outside the box | `margin-inline: 0; padding-inline: 5px` on `ExpanderIconWrapper` |
 
 ### Every callout keeps 8px from the edges of the screen ([#15994](https://github.com/bitfoundation/bitplatform/issues/15994))
 

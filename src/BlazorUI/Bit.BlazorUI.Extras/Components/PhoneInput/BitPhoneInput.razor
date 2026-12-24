@@ -137,7 +137,7 @@
            otherwise write that keystroke's text back over the keys typed since. *@
         <input @ref="InputElement"
                @attributes="InputHtmlAttributes"
-               @onchange="HandleOnStringValueChangeAsync"
+               @onchange="HandleOnChange"
                @bind:get="ElementValue"
                @bind:set="HandleOnElementInput"
                @bind:event="oninput"

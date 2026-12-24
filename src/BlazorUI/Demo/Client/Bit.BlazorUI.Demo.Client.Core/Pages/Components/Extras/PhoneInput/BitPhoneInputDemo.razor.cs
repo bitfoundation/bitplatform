@@ -421,7 +421,7 @@ public partial class BitPhoneInputDemo
             Name = "OnEnter",
             Type = "EventCallback<KeyboardEventArgs>",
             DefaultValue = "",
-            Description = "The callback that is invoked when the Enter key is pressed in the number input.",
+            Description = "The callback that is invoked when the Enter key is pressed in the number input. It is invoked after the typed number has been committed, so the bound value it observes is already the one the user just entered.",
         },
         new()
         {

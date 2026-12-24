@@ -87,7 +87,23 @@
                it however it likes. *@
             if (HasSections)
             {
-                if (Header is not null || HeaderText.HasValue() || ShowCloseButton)
+                var closeIcon = BitIconInfo.From(CloseIcon, CloseIconName ?? "Cancel");
+
+                RenderFragment closeButton =
+                    @<button @onclick="HandleOnCloseClick"
+                             type="button"
+                             title="@(CloseButtonTitle ?? BitStrings.Current.Close)"
+                             aria-label="@(CloseButtonTitle ?? BitStrings.Current.Close)"
+                             disabled="@(Disabled)"
+                             aria-disabled="@(Disabled ? "true" : null)"
+                             style="@Styles?.CloseButton"
+                             class="bit-pnl-cls @Classes?.CloseButton">
+                        <i aria-hidden="true"
+                           style="@Styles?.CloseIcon"
+                           class="bit-pnl-cli @closeIcon?.GetCssClasses() @Classes?.CloseIcon" />
+                    </button>;
+
+                if (HasHeader)
                 {
                     <div style="@Styles?.HeaderContainer" class="bit-pnl-hcn @Classes?.HeaderContainer">
                         @* The header is what a panel that has one is named by, so it carries the id the
@@ -111,22 +127,15 @@
 
                         @if (ShowCloseButton)
                         {
-                            var closeIcon = BitIconInfo.From(CloseIcon, CloseIconName ?? "Cancel");
-
-                            <button @onclick="HandleOnCloseClick"
-                                    type="button"
-                                    title="@(CloseButtonTitle ?? BitStrings.Current.Close)"
-                                    aria-label="@(CloseButtonTitle ?? BitStrings.Current.Close)"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@(Disabled ? "true" : null)"
-                                    style="@Styles?.CloseButton"
-                                    class="bit-pnl-cls @Classes?.CloseButton">
-                                <i aria-hidden="true"
-                                   style="@Styles?.CloseIcon"
-                                   class="bit-pnl-cli @closeIcon?.GetCssClasses() @Classes?.CloseIcon" />
-                            </button>
+                            @closeButton
                         }
                     </div>
+                }
+                else if (ShowCloseButton)
+                {
+                    @* With no title there is no header row: the close button is laid out at the corner of the panel, in a
+                       column of its own beside the body (bit-pnl-cor on the container). *@
+                    @closeButton
                 }
 
                 <div style="@Styles?.Body" class="bit-pnl-bdy @Classes?.Body">

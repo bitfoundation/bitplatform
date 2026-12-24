@@ -167,6 +167,17 @@ public class BitDialogStylesheetTests
         }
     }
 
+    // A margin of the buttons' own would hold the outer ones off the edges the message above them is aligned to.
+    [TestMethod]
+    public void BitDialogActionsShouldBeSpacedByTheirBandAndLineUpWithTheMessage()
+    {
+        var band = GetRule(GetRules(ReadStylesheet()), "bct");
+
+        StringAssert.Contains(band, "\n    gap: spacing(0.5) spacing(1);");
+        StringAssert.Contains(band, "\n        margin: 0;");
+        Assert.AreEqual(1, Regex.Matches(band, @"\bmargin[a-z-]*:").Count, "An action holds a margin of its own.");
+    }
+
     [TestMethod]
     public void BitDialogBusyOkButtonShouldStayUndimmedAndIgnoreHover()
     {

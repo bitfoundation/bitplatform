@@ -285,7 +285,7 @@ public partial class BitPanelDemo
             Name = "ShowCloseButton",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Shows a close button at the end of the header row.",
+            Description = "Shows a close button at the end of the header row, or at the top corner beside the content when the panel has no header.",
         },
         new()
         {
@@ -497,7 +497,7 @@ public partial class BitPanelDemo
                    Name = "HeaderContainer",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "Custom CSS classes/styles for the header row of the BitPanel, which holds the header beside the close button."
+                   Description = "Custom CSS classes/styles for the header row of the BitPanel, which holds the header beside the close button. A panel with no header has none."
                },
                new()
                {

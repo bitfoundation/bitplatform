@@ -46,7 +46,7 @@ const named = {
     Warning: 'exclamation-triangle',
     // The Extras' (fabric.mdl2.bit.blazoui.extras.scss).
     ChevronLeftEnd6: 'chevron-bar-left', ChevronLeftSmall: 'chevron-left', ClearFilter: 'funnel',
-    ColumnOptions: 'layout-three-columns', ColumnRightTwoThirds: 'layout-sidebar-reverse',
+    ColumnOptions: 'layout-three-columns', ColumnRightTwoThirds: 'layout-sidebar',
     ExcelDocument: 'file-earmark-excel', TextDocument: 'file-earmark-text',
     // The AI package's (fabric.mdl2.bit.blazoui.ai.scss).
     Attach: 'paperclip', AutoEnhanceOn: 'magic', BackToWindow: 'fullscreen-exit', Dislike: 'hand-thumbs-down',

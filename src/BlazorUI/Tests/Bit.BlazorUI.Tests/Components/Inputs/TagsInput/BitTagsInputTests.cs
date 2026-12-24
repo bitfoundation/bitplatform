@@ -6163,16 +6163,15 @@ public class BitTagsInputTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, new List<string> { "apple" });
         });
 
-        var selected = Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count;
-
         await com.Find(".bit-tgi-tag").KeyDownAsync(Key.F2);
 
         // The little input needs the very same Enter and IME handling as the main one, and its whole text is
-        // selected so that the correction can simply be typed over.
+        // selected so that the correction can simply be typed over - by the browser, as the focus comes in.
         var edits = Context.JSInterop.Invocations["BitBlazorUI.TagsInput.setup"].Where(i => i.Arguments[1] is true).ToList();
 
         Assert.AreEqual(1, edits.Count);
-        Assert.AreEqual(selected + 1, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.IsTrue(com.Find(".bit-tgi-eip").HasAttribute("data-bit-select-focus"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
     }
 
     [TestMethod]
@@ -6187,8 +6186,6 @@ public class BitTagsInputTests : BunitTestContext
 
         await com.Find(".bit-tgi-tag").KeyDownAsync(Key.F2);
 
-        var selected = Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count;
-
         await com.Find(".bit-tgi-eip").InputAsync(new ChangeEventArgs { Value = "ab" });
         await com.Find(".bit-tgi-eip").KeyDownAsync(Key.Enter);
 
@@ -6198,7 +6195,7 @@ public class BitTagsInputTests : BunitTestContext
 
         Assert.AreEqual("selectionStart", caret.Arguments[1]);
         Assert.AreEqual(2, caret.Arguments[2]);
-        Assert.AreEqual(selected, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.IsFalse(com.Find(".bit-tgi-eip").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]

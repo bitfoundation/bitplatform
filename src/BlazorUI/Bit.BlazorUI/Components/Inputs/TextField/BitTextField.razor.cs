@@ -21,8 +21,6 @@ public partial class BitTextField : BitTextInputBase<string?>
     private bool _oldPreventEnter;
     private bool _compositionSetup;
     private bool _compositionSetupIsMultiline;
-    private bool _selectOnFocusSetup;
-    private bool _selectOnFocusSetupIsMultiline;
     private bool _chromeFocusSetup;
     private bool _maskedChangeSetup;
     private MaskedText? _maskedText;
@@ -480,8 +478,11 @@ public partial class BitTextField : BitTextInputBase<string?>
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
 
     /// <summary>
-    /// Callback for when the Enter key is pressed while input has focus. It is not raised while an input
-    /// method editor is composing, where Enter commits the candidate rather than the value.
+    /// Callback for when the Enter key is pressed while input has focus. It is raised after the typed text has been
+    /// committed, so the bound value it observes is already the one the user just entered. An Enter that breaks the line of
+    /// a <see cref="Multiline"/> field (without <see cref="PreventEnter"/>, or with Shift held) goes on with the edit and
+    /// commits nothing. It is not raised while an input method editor is composing, where Enter commits the candidate
+    /// rather than the value.
     /// </summary>
     [Parameter] public EventCallback<KeyboardEventArgs> OnEnter { get; set; }
 
@@ -699,8 +700,9 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     /// <summary>
     /// Specifies whether to remove any leading or trailing whitespace from the value.
-    /// The trimming happens when the input reports a change, which is what lets a space still be typed in
-    /// the middle of a word while <see cref="BitTextInputBase{TValue}.Immediate"/> is enabled.
+    /// The trimming happens when the edit is finished (the input reports a change, or Enter commits the text for
+    /// <see cref="OnEnter"/>), which is what lets a space still be typed in the middle of a word while
+    /// <see cref="BitTextInputBase{TValue}.Immediate"/> is enabled.
     /// </summary>
     [Parameter] public bool Trim { get; set; }
 
@@ -915,17 +917,6 @@ public partial class BitTextField : BitTextInputBase<string?>
         // is computed from the parameters the field ends up with rather than from the ones it was written with.
         CascadingParameters?.UpdateParameters(this);
 
-        // The counter follows what the input reports while the user types, which is what keeps it live even
-        // when Immediate is off. It is only re-synced from the Value when the Value itself changes, or when
-        // the way the characters are counted does.
-        if (_oldValueForCount != Value || _oldCountStrategy != CountStrategy)
-        {
-            _oldValueForCount = Value;
-            _oldCountStrategy = CountStrategy;
-            _hasText = string.IsNullOrEmpty(Value) is false;
-            _charCount = CountOf(Value);
-        }
-
         // A value that moved without the field moving it - the page emptying it after a send, say - is what the
         // input shows from then on, whatever had been typed into it before - but for the value the latest of the field's
         // own commits wrote, handed back by the binding while the commits run, which is left to the commit to settle
@@ -934,6 +925,20 @@ public partial class BitTextField : BitTextInputBase<string?>
         if (IsOwnCommitEcho is false)
         {
             ReleaseTypedTextIfMoved(Value);
+        }
+
+        // The counter follows what the input reports while the user types, which is what keeps it live even
+        // when Immediate is off. It is only re-synced from the Value when the Value itself changes, or when
+        // the way the characters are counted does.
+        if (_oldValueForCount != Value || _oldCountStrategy != CountStrategy)
+        {
+            _oldValueForCount = Value;
+            _oldCountStrategy = CountStrategy;
+
+            // What the input shows: the text typed into it while it is held, the value otherwise.
+            var shown = TypedText is { Length: > 0 } held && ActiveMask is { } shownMask ? ApplyMask(held, shownMask) : TypedText ?? Value;
+            _hasText = string.IsNullOrEmpty(shown) is false;
+            _charCount = CountOf(shown);
         }
 
         SyncLiveRegion();
@@ -964,8 +969,6 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         await SetupComposition(isMultiline);
 
-        await SetupSelectOnFocus(isMultiline);
-
         await SetupChromeFocus();
 
         await SetupMaskedChange();
@@ -974,7 +977,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         // the size of the field all move it, and none of them raises an input event the browser side listens
         // for, so each of them is measured again from here. Typed text the browser side has fitted already.
         var isValueChanged = _oldValue != Value;
-        var isValueTyped = isValueChanged && string.Equals(Value, _reportedText, StringComparison.Ordinal);
+        var isValueTyped = isValueChanged && _reportedText is not null && string.Equals(Value, _reportedText, StringComparison.Ordinal);
 
         if (isValueChanged) _reportedText = null;
 
@@ -1072,26 +1075,6 @@ public partial class BitTextField : BitTextInputBase<string?>
         await _js.BitTextFieldSetupComposition(UniqueId, InputElement);
     }
 
-    private async Task SetupSelectOnFocus(bool isMultiline)
-    {
-        if (SelectOnFocus is false)
-        {
-            if (_selectOnFocusSetup is false) return;
-
-            _selectOnFocusSetup = false;
-            await _js.BitTextFieldDisposeFeature(UniqueId, "selectOnFocus");
-            return;
-        }
-
-        if (_selectOnFocusSetup && _selectOnFocusSetupIsMultiline == isMultiline) return;
-
-        _jsSetup = true;
-        _selectOnFocusSetup = true;
-        _selectOnFocusSetupIsMultiline = isMultiline;
-
-        await _js.BitTextFieldSetupSelectOnFocus(UniqueId, InputElement);
-    }
-
     // The listener sits on the root, which never changes, so it is only wired once the field draws any chrome
     // a press can land on, and taken away again when the last of it goes.
     private async Task SetupChromeFocus()
@@ -1112,9 +1095,9 @@ public partial class BitTextField : BitTextInputBase<string?>
     }
 
     // A masked field's layout is written into the input by a script, after which WebKit raises no change as the field
-    // loses the focus; the script raises the one it owed (TextField.setupMaskedChange). Wired before the field is typed
-    // into, so the text it compares with is known from the first focus on. A masked field is never multiline (see
-    // ActiveMask), so a switch to multiline takes the listeners away with the input, and one back wires the new input.
+    // loses the focus; the script raises the one it owed (TextField.setupMaskedChange). A masked field is never multiline
+    // (see ActiveMask), so a switch to multiline takes the listeners away with the input, and one back wires the new
+    // input.
     private async Task SetupMaskedChange()
     {
         var masked = ActiveMask is not null;
@@ -1191,7 +1174,13 @@ public partial class BitTextField : BitTextInputBase<string?>
     {
         // What the input holds from here on, as far as a render knows: the text the event carried, so a render writes
         // nothing into it (see ElementValue).
-        RecordTypedText(text, Value);
+        var edit = RecordTypedText(text, Value);
+
+        if (await IsTypedTextStale(CurrentValue, () => _js.BitUtilsGetProperty(InputElement, "value")))
+        {
+            if (IsTypedTextCommitted) UpdateCharCount(CurrentValueAsString);
+            return;
+        }
 
         // A masked field lays each keystroke out at once, and writes the layout into the input through a script that keeps
         // the caret on the character it was on - never through a render, which would park the caret at the end - and only
@@ -1209,11 +1198,13 @@ public partial class BitTextField : BitTextInputBase<string?>
                 }
                 catch (JSException) { } // the element might not be ready yet
 
+                if (IsEditToCommit(edit) is false) return;
+
                 text = masked;
             }
         }
 
-        await HandleOnStringValueInputAsync(new ChangeEventArgs { Value = text });
+        await HandleOnStringValueInputAsync(new BitTypedEventArgs { Value = text, Edit = edit });
     }
 
     protected override async Task HandleOnStringValueChangeAsync(ChangeEventArgs e)
@@ -1237,7 +1228,13 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // The callback is raised before the base class hands the event to the rate limiter, so a field
         // watching what is typed hears every keystroke even while the value itself is debounced.
-        await OnInput.InvokeAsync(e);
+        var onInput = OnInput.InvokeAsync(e);
+        var isWaitedFor = onInput.IsCompleted is false;
+
+        await onInput;
+
+        // Committed meanwhile, by an Enter say, or let go of along with the value moving.
+        if (isWaitedFor && e is BitTypedEventArgs { Edit: var edit } && IsEditToCommit(edit) is false) return;
 
         await base.HandleOnStringValueInputAsync(e);
     }
@@ -1542,10 +1539,23 @@ public partial class BitTextField : BitTextInputBase<string?>
     {
         if (Disabled) return;
 
+        // An Enter that only breaks the line goes on with the edit, for which the browser raises no change event either.
+        var breaksLine = Multiline && (PreventEnter is false || e.ShiftKey);
+
+        // Started ahead of OnKeyDown, whose handler may set a value of its own (a suggestion picked).
+        var commit = e.Key == "Enter" && OnEnter.HasDelegate && breaksLine is false ? CommitTypedText() : Task.FromResult(false);
+
         await OnKeyDown.InvokeAsync(e);
 
         if (e.Key == "Enter")
         {
+            if (await commit)
+            {
+                // Lets the render of the commit out before OnEnter: in one batch with it, a page that clears the value
+                // hands in the value of its last render again, which reaches the field only where another parameter moved.
+                await Task.Yield();
+            }
+
             await OnEnter.InvokeAsync(e);
         }
         else if (e.Key == "Escape")
@@ -1560,6 +1570,72 @@ public partial class BitTextField : BitTextInputBase<string?>
             }
 
             await OnEscape.InvokeAsync(e);
+        }
+    }
+
+    // Enter is the commit gesture of a text input, but the browser raises the change event for it only once the keydown
+    // has been handled - and never for a textarea, whose Enter commits only where PreventEnter makes it end the edit (see
+    // HandleOnKeyDown) - so the text the value has not caught up with (Immediate off, a debounce or a throttle still
+    // running) is committed here, for OnEnter to see it in the value. The input events have reported that text already, so
+    // no round trip is needed to read it - but for one already on its way, for what was typed right after an Enter whose
+    // OnEnter moved the value (see IsTypedTextStale). Reports whether a commit was made or waited for.
+    private async Task<bool> CommitTypedText()
+    {
+        // A page may make the field read-only for as long as it saves what was committed.
+        if (Disabled || ReadOnly || InvalidValueBinding()) return await WaitForLatestCommit();
+
+        if (LiveTextRead.IsCompleted is false) await LiveTextRead;
+
+        // Older than what is committed here, or the same (see HandleOnChange).
+        ResetInputRateLimiter();
+
+        var value = CurrentValueAsString ?? string.Empty;
+        var typed = TypedText;
+
+        if (typed is null || IsTypedTextCommitted || string.Equals(typed, value, StringComparison.Ordinal))
+        {
+            // Nothing typed since the last commit. A text the value shows is let go of, so what OnEnter makes of the
+            // value is shown, even while the handlers of that commit still run.
+            if (string.Equals(typed, value, StringComparison.Ordinal)) ReleaseTypedText();
+
+            // An input event of Immediate commits a text as it is typed, untrimmed.
+            if (TypedText is not null || Trim is false || string.Equals(value.Trim(), value, StringComparison.Ordinal))
+            {
+                RecordEnterCommit(typed ?? value, value);
+                RecordEnter(CurrentValue);
+                _oldValueForCount = _oldValue = Value;
+
+                // The page may still be saving what was committed before, by an Enter pressed already or as it was typed.
+                return await WaitForLatestCommit();
+            }
+
+            typed = value;
+        }
+
+        var text = ActiveMask is { } mask && typed.Length > 0 ? ApplyMask(typed, mask) : typed;
+
+        RecordEnterCommit(typed, text);
+
+        _trimOnParse = Trim;
+        try
+        {
+            LatestCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+
+            // The commit writes the Value as it starts. The counter and the height already follow the text it came from,
+            // and a render of the page while the commit runs would otherwise sync them with the value before it.
+            _oldValueForCount = _oldValue = Value;
+            RecordEnter(CurrentValue);
+
+            // A value trimmed with no typed text held is what the input shows from here on.
+            if (TypedText is null) UpdateCharCount(CurrentValueAsString);
+
+            await LatestCommit;
+
+            return true;
+        }
+        finally
+        {
+            _trimOnParse = false;
         }
     }
 
@@ -1589,22 +1665,33 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     private async Task HandleOnChange(ChangeEventArgs e)
     {
-        // Trimming belongs to the change event only: doing it on every keystroke of an Immediate text field
-        // would swallow the space the moment it is typed.
-        _trimOnParse = Trim;
-
-        // The change event carries the latest text the input holds, so an input event still waiting out its
-        // debounce or throttle is older than what is committed here and must not land after it - it would put
-        // back the untrimmed text, or the shorter one it was raised for.
-        ResetInputRateLimiter();
-
-        try
+        if (TakeEnterCommit(e.Value?.ToString(), CurrentValueAsString))
         {
-            await HandleOnStringValueChangeAsync(e);
+            await WaitForLatestCommit();
+
+            // What the value was moved to since (an OnEnter clearing it) is for its own render to show, and so is a text
+            // typed since. What is left is the text the commit trimmed, laid out or was refused.
+            if (IsTypedTextCommitted is false) return;
         }
-        finally
+        else
         {
-            _trimOnParse = false;
+            // Trimming belongs to the commit of a finished edit (this event, or Enter) only: doing it on every
+            // keystroke of an Immediate text field would swallow the space the moment it is typed.
+            _trimOnParse = Trim;
+
+            // The change event carries the latest text the input holds, so an input event still waiting out its
+            // debounce or throttle is older than what is committed here and must not land after it - it would put
+            // back the untrimmed text, or the shorter one it was raised for.
+            ResetInputRateLimiter();
+
+            try
+            {
+                await (LatestCommit = HandleOnStringValueChangeAsync(e));
+            }
+            finally
+            {
+                _trimOnParse = false;
+            }
         }
 
         // Whatever the commit made of the text - all of it, trimmed, or refused - the input shows the value from here on.

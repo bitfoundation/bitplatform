@@ -148,6 +148,17 @@ public partial class BitIconStylesheetTests
         StringAssert.Contains(root, "border-width: var(--bit-Icon-border-width, #{$shp-border-width});");
     }
 
+    // An icon font's own class makes the box an inline-block later at the same weight, so the centering cannot depend on
+    // a display of the icon's.
+    [TestMethod]
+    public void BitIconShouldCenterTheGlyphOfABoxWithoutDependingOnItsDisplay()
+    {
+        var rule = SourceFiles.GetScssBlock(SourceFiles.StripScssComments(ReadStylesheet()), "\n.bit-ico-fil,\n.bit-ico-out,\n.bit-ico-cir {");
+
+        StringAssert.Contains(rule, "text-align: center;");
+        StringAssert.Contains(rule, "align-content: center;");
+    }
+
     [TestMethod]
     public void BitIconShouldDrawTheThemedFocusRingOnEveryFocusableIcon()
     {
