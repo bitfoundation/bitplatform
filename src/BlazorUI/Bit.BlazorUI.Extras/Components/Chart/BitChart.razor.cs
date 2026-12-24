@@ -184,6 +184,8 @@ public partial class BitChart : BitComponentBase
     private ElementReference _plotEl;
     private IJSObjectReference? _zoomHandle;
     private DotNetObjectReference<BitChart>? _dotRef;
+    /// <summary>How many registrations with the script are still out (see <see cref="AttachAsync"/>).</summary>
+    private int _attaching;
     /// <summary>What the gesture bridge is currently registered for; null until the first attempt.</summary>
     private string? _zoomSignature;
 
@@ -298,14 +300,16 @@ public partial class BitChart : BitComponentBase
             _sizeRegistered = true;
             try
             {
-                _dotRef ??= DotNetObjectReference.Create(this);
-                _sizeHandle = await JS.BitChartObserve(_plotEl, _dotRef, _config.Options.Responsive);
+                _sizeHandle = await AttachAsync(dotRef => JS.BitChartObserve(_plotEl, dotRef, _config.Options.Responsive));
             }
             catch
             {
                 // Interop unavailable (e.g. during prerender) - stay at the fixed virtual size.
                 _sizeRegistered = false;
             }
+
+            // Removed while the registration was out: there is no plot left to attach the gestures to.
+            if (IsDisposing) return;
         }
 
         // The gesture bridge is keyed by what it was asked to listen for, so turning zoom off (or
@@ -319,9 +323,7 @@ public partial class BitChart : BitComponentBase
 
         if (_zoomHandle is not null)
         {
-            try { await _zoomHandle.InvokeVoidAsync("dispose"); await _zoomHandle.DisposeAsync(); }
-            catch (JSDisconnectedException) { }
-            catch (Exception) { }
+            await DetachAsync(_zoomHandle);
             _zoomHandle = null;
         }
         _zoomSignature = signature;
@@ -329,18 +331,58 @@ public partial class BitChart : BitComponentBase
 
         try
         {
-            _dotRef ??= DotNetObjectReference.Create(this);
             // A concrete class is required here (not an anonymous type): the trimmer strips
             // anonymous type members in release builds, which breaks System.Text.Json
             // serialization during the JS interop call.
-            _zoomHandle = await JS.BitChartRegister(_plotEl, _dotRef,
-                new BitChartZoomPayload { Wheel = z.Wheel, Pan = pan, Drag = z.DragZoom });
+            _zoomHandle = await AttachAsync(dotRef => JS.BitChartRegister(_plotEl, dotRef,
+                new BitChartZoomPayload { Wheel = z.Wheel, Pan = pan, Drag = z.DragZoom }));
         }
         catch
         {
             // Interop unavailable (e.g. during prerender) - zoom stays inert until the next render.
             _zoomSignature = null;
         }
+    }
+
+    /// <summary>
+    /// Registers with the script and returns the handle that detaches it again, or null for a chart removed meanwhile.
+    /// The disposal of such a chart had no handle to detach yet, so it is done here, and the script reports to the
+    /// reference as it registers (the first size), so the reference is released only once the registration is back.
+    /// </summary>
+    private async Task<IJSObjectReference?> AttachAsync(Func<DotNetObjectReference<BitChart>, ValueTask<IJSObjectReference>> attach)
+    {
+        _attaching++;
+        try
+        {
+            var handle = await attach(_dotRef ??= DotNetObjectReference.Create(this));
+            if (IsDisposing is false) return handle;
+
+            await DetachAsync(handle);
+            return null;
+        }
+        finally
+        {
+            _attaching--;
+            ReleaseReference();
+        }
+    }
+
+    private static async ValueTask DetachAsync(IJSObjectReference? handle)
+    {
+        if (handle is null) return;
+
+        try
+        {
+            await handle.InvokeVoidAsync("dispose");
+            await handle.DisposeAsync();
+        }
+        catch (Exception) { } // The page is gone, and its listeners with it.
+    }
+
+    // Whichever ends last, the disposal or a registration it did not wait for, releases the reference.
+    private void ReleaseReference()
+    {
+        if (IsDisposed && _attaching == 0) _dotRef?.Dispose();
     }
 
     /// <summary>Whether the script listens for the zoom and pan gestures over the plot.</summary>
@@ -355,6 +397,7 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnResize(double width, double height)
     {
+        if (IsDisposing) return;
         if (width <= 0 || height <= 0) return;
         if (_measuredWidth is { } w && _measuredHeight is { } h
             && Math.Abs(w - width) < 1 && Math.Abs(h - height) < 1) return;
@@ -376,7 +419,7 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnWheelZoomSteps(double fracX, double fracY, int steps)
     {
-        if (steps == 0) return;
+        if (IsDisposing || steps == 0) return;
         var z = _config.Options.Zoom;
         double factor = Math.Pow(steps < 0 ? 1 - z.Speed : 1 + z.Speed, Math.Abs(steps));
         foreach (var id in AxesForMode())
@@ -399,7 +442,7 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnPinchZoom(double fracX, double fracY, double scale)
     {
-        if (!double.IsFinite(scale) || scale <= 0) return;
+        if (IsDisposing || !double.IsFinite(scale) || scale <= 0) return;
         double factor = 1 / scale;
         foreach (var id in AxesForMode())
         {
@@ -414,6 +457,8 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnDragMove(double x0, double y0, double x1, double y1)
     {
+        if (IsDisposing) return;
+
         _dragBox = (Math.Min(x0, x1) * _vw, Math.Min(y0, y1) * _vh,
                     Math.Abs(x1 - x0) * _vw, Math.Abs(y1 - y0) * _vh);
         StateHasChanged();
@@ -422,6 +467,8 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnDragEnd(double x0, double y0, double x1, double y1)
     {
+        if (IsDisposing) return;
+
         _dragBox = null;
         // Ignore tiny drags (treated as a click).
         if (Math.Abs(x1 - x0) < 0.01 && Math.Abs(y1 - y0) < 0.01) { StateHasChanged(); return; }
@@ -476,6 +523,8 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnPan(double dx, double dy)
     {
+        if (IsDisposing) return;
+
         foreach (var id in AxesForMode())
         {
             var (min, max) = CurrentRange(id);
@@ -490,7 +539,12 @@ public partial class BitChart : BitComponentBase
     }
 
     [JSInvokable]
-    public void OnResetZoom() => ResetZoom();
+    public void OnResetZoom()
+    {
+        if (IsDisposing) return;
+
+        ResetZoom();
+    }
 
     /// <summary>
     /// Invoked when Escape is pressed anywhere on the page while a tooltip the pointer opened is showing. WCAG 1.4.13
@@ -500,7 +554,7 @@ public partial class BitChart : BitComponentBase
     [JSInvokable]
     public void OnDismissTooltip()
     {
-        if (_hoverAnchor is null || _focusKey is not null) return;
+        if (IsDisposing || _hoverAnchor is null || _focusKey is not null) return;
         ClearHover();
         NotifyHover();
         StateHasChanged();
@@ -1749,15 +1803,11 @@ public partial class BitChart : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        try
-        {
-            if (_sizeHandle is not null) { await _sizeHandle.InvokeVoidAsync("dispose"); await _sizeHandle.DisposeAsync(); }
-            if (_zoomHandle is not null) { await _zoomHandle.InvokeVoidAsync("dispose"); await _zoomHandle.DisposeAsync(); }
-        }
-        catch (JSDisconnectedException) { }
-        catch (Exception) { }
-        _dotRef?.Dispose();
+        await DetachAsync(_sizeHandle);
+        await DetachAsync(_zoomHandle);
 
         await base.DisposeAsync(disposing);
+
+        ReleaseReference();
     }
 }

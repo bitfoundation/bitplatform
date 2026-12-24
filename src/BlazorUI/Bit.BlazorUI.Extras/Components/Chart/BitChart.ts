@@ -19,7 +19,7 @@
                 const w = Math.round(r.width), h = Math.round(r.height);
                 if (w > 0 && h > 0 && (Math.abs(w - lastW) > 1 || Math.abs(h - lastH) > 1)) {
                     lastW = w; lastH = h;
-                    dotnet.invokeMethodAsync('OnResize', w, h);
+                    Utils.notifyDotNet(dotnet, 'OnResize', w, h);
                 }
             }
 
@@ -50,7 +50,7 @@
 
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                dotnet.invokeMethodAsync('OnDismissTooltip');
+                Utils.notifyDotNet(dotnet, 'OnDismissTooltip');
             }
             document.addEventListener('keydown', onDocumentKeyDown, true);
 
@@ -244,12 +244,12 @@
                     const y0 = r.height ? (state.startY - r.top) / r.height : 0;
                     const x1 = r.width ? (e.clientX - r.left) / r.width : 0;
                     const y1 = r.height ? (e.clientY - r.top) / r.height : 0;
-                    dotnet.invokeMethodAsync('OnDragEnd', x0, y0, x1, y1);
+                    Utils.notifyDotNet(dotnet, 'OnDragEnd', x0, y0, x1, y1);
                 }
             }
 
             function onDouble() {
-                dotnet.invokeMethodAsync('OnResetZoom');
+                Utils.notifyDotNet(dotnet, 'OnResetZoom');
             }
 
             element.addEventListener('wheel', onWheel, { passive: false });
