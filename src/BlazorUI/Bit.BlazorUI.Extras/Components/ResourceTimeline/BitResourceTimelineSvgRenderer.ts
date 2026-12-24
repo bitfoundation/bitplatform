@@ -261,8 +261,8 @@
                 height: Math.max(0, v.height - v.axisHeight)
             });
             // Time-axis clip: the date row from the edge of the resource column. The
-            // engine only titles a period with room for it in view, so this just
-            // keeps a title from ever painting over the resource column.
+            // engine keeps the titles inside it, so this just keeps one from ever
+            // painting over the resource column.
             ResourceTimelineNodePool.applyAttrs(this._timeAxisClipRect, {
                 x: v.axisWidth, y: 0,
                 width: Math.max(0, v.width - v.axisWidth),
@@ -584,6 +584,21 @@
             }
         }
 
+        // The name of a resource. A shortened one carries the whole name as its <title>,
+        // which keeps it in the page for a screen reader or a search.
+        private _name(row: ResourceTimelineSceneResourceRow, x: number, font: string, color: string): void {
+            const node = this._pools.resLabels.acquire('text');
+            const title = row.shortened ? row.name : '';
+            // Writing the text drops the title, and one of the two may be the same as
+            // the last frame's where the other is not.
+            if (node.__title !== title) node.__text = undefined;
+            const written = node.__text === row.drawnName;
+            this._writeText(node, row.drawnName, x, row.midY, font, color, 'left', 'middle');
+            if (written) return;
+            node.__title = title;
+            if (title) node.appendChild(el('title')).textContent = title;
+        }
+
         private _buildResourceAxis(scene: ResourceTimelineScene): void {
             const c = scene.config;
             const colors = c.colors;
@@ -616,11 +631,9 @@
                 if (row.hasChildren) {
                     this._text(p.resChevrons, row.collapsed ? '▶' : '▼', row.leftPad, row.midY,
                         c.resourceChevronFont, colors.label, 'left', 'middle');
-                    this._text(p.resLabels, row.name, row.leftPad + c.resourceChevronGap, row.midY,
-                        c.resourceGroupFont, colors.dateLabel, 'left', 'middle');
+                    this._name(row, row.leftPad + c.resourceChevronGap, c.resourceGroupFont, colors.dateLabel);
                 } else {
-                    this._text(p.resLabels, row.name, row.leftPad, row.midY,
-                        c.resourceLabelFont, colors.label, 'left', 'middle');
+                    this._name(row, row.leftPad, c.resourceLabelFont, colors.label);
                 }
             }
         }

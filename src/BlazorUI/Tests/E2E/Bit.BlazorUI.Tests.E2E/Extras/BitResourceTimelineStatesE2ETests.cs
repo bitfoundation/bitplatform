@@ -509,8 +509,16 @@ public class BitResourceTimelineStatesE2ETests : BitResourceTimelineE2ETestBase
         var root = await BoxAsync(timeline);
         var axisStart = root.X + AxisWidth;
 
-        // the long name ends in an ellipsis within the resource column, the short one is left alone
-        var name = await BoxAsync(timeline.GetByText(new Regex("^Checkout.*…$")));
+        // the long name ends in an ellipsis within the resource column, and is whole in the page; the short one is left alone
+        await Expect(timeline.GetByText("Checkout and payment confirmation", new() { Exact = true })).ToHaveCountAsync(1);
+        var drawn = id == "rte-svg"
+            ? timeline.Locator("text", new() { HasTextRegex = new Regex("^Checkout.*…") })
+            : timeline.GetByText("Checkout and payment confirmation", new() { Exact = true });
+        if (id == "rte-html")
+        {
+            Assert.IsTrue(await drawn.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis'"));
+        }
+        var name = await BoxAsync(drawn);
         Assert.IsTrue(name.X + name.Width <= axisStart, $"The name ends at {name.X + name.Width}, past the column's end at {axisStart}.");
         await Expect(timeline.GetByText("Search", new() { Exact = true })).ToBeVisibleAsync();
 
@@ -531,6 +539,28 @@ public class BitResourceTimelineStatesE2ETests : BitResourceTimelineE2ETestBase
             var last = await BoxAsync(timeline.GetByText("00", new() { Exact = true }).Last);
             return Math.Max(0, last.X + last.Width - end) + Math.Max(0, end - 40 - last.X);
         }, 0);
+    }
+
+    [TestMethod]
+    public async Task EdgeLabels_WithFontsAndSpacingOfThePage_AreMeasuredAsTheyAreDrawn()
+    {
+        await OpenStatesAsync();
+        var timeline = Timeline("rte-page");
+        await timeline.ScrollIntoViewIfNeededAsync();
+
+        // the variable of the font is resolved in the page, so the name that fits in it is whole
+        var name = timeline.GetByText("Quality control", new() { Exact = true });
+        await Expect(name).ToHaveCSSAsync("font-family", "Arial");
+        await Expect(name).ToHaveCSSAsync("letter-spacing", "normal");
+        await Expect(name).ToHaveCSSAsync("text-transform", "none");
+        Assert.IsTrue(await name.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth"), "A name that fits its column is cut off.");
+
+        // the midnight the range starts at is labelled within the axis, clear of the label after it
+        var root = await BoxAsync(timeline);
+        var first = await BoxAsync(timeline.GetByText(new Regex(@"^12\sAM$")).First);
+        var second = await BoxAsync(timeline.GetByText(new Regex(@"^2\sAM$")).First);
+        Assert.IsTrue(first.X >= root.X + AxisWidth, $"The first label starts at {first.X}, before the axis at {root.X + AxisWidth}.");
+        Assert.IsTrue(first.X + first.Width + 3 <= second.X, $"The first label ends at {first.X + first.Width}, too close to the next at {second.X}.");
     }
 
     // ---------------------------------------------------------------- accessibility

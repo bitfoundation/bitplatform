@@ -487,14 +487,39 @@ test('a day title gives way to the incoming one by its short date instead of sta
         'the incoming title sits at its own midnight, not at the viewport edge');
 });
 
+test('a short date that fits its day without the paddings is still its title', () => {
+    // Midnight is 40px into the content area, and the short date takes 35px of them.
+    const { scene } = sceneAtScroll(920);
+    const [outgoing, incoming] = scene.days.filter(d => d.label != null);
+    assert.equal(outgoing.label, SHORT_DAY_LABEL);
+    assert.equal(outgoing.labelX, 150 + 2.5, 'in the middle of the room it has');
+    assert.equal(incoming.label, DAY_LABEL);
+});
+
 test('a day with no room left for even its short date has no title', () => {
-    // Midnight is 40px and then only a few pixels into the content area.
-    for (const scrollX of [920, 957]) {
+    // Midnight is 30px and then only a few pixels into the content area.
+    for (const scrollX of [930, 957]) {
         const { engine, scene } = sceneAtScroll(scrollX);
         const day2StartX = engine.getTimeToX(START + 24 * HOUR);
         const labeled = scene.days.filter(d => d.label != null);
         assert.equal(labeled[0].label, DAY_LABEL, 'the first title is the one of the incoming day');
         assert.ok(Math.abs(labeled[0].labelX - (day2StartX + DAY_LABEL_PAD)) < 1e-6);
+    }
+});
+
+test('a view too narrow for either of its two days still titles the wider one, inside it', () => {
+    // A 50px pane with midnight at 30px or 20px: 35px of title fit neither side.
+    for (const [scrollX, expected] of [[930, 'Aug 9'], [940, 'Aug 0']]) {
+        const engine = makeSceneEngine([]);
+        engine._time.formatDate = () => DAY_LABEL;
+        engine._time.formatShortDate = (ts) => ts < START + 24 * HOUR ? 'Aug 9' : 'Aug 0';
+        engine._viewportW = 200;
+        engine._visibleWidth = 50;
+        engine.scrollX = scrollX;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const titles = engine.buildScene().days.filter(d => d.label != null);
+        assert.deepEqual(titles.map(d => d.label), [expected]);
+        assert.ok(titles[0].labelX >= 150 && titles[0].labelX + 35 <= 200, `at ${titles[0].labelX}`);
     }
 });
 
@@ -736,49 +761,120 @@ test('UTC ticks do not linger in the scene once the row is turned off', () => {
 // The fixture measures 7px a character.
 const TEXT_W = (text) => text.length * 7;
 
-test('a resource name longer than the resource column ends in an ellipsis', () => {
+function namesScene(resources) {
     const engine = makeSceneEngine([]);
-    const name = 'Checkout and payment confirmation';
-    engine.resources = [
-        { id: 'g', name },
-        { id: 'c', name, parentId: 'g' },
-        { id: 's', name: 'Short' }
-    ];
+    engine.resources = resources;
     engine._rebuildResourceStructure();
+    return { engine, rows: engine.buildScene().resourceRows };
+}
 
-    const [group, child, short] = engine.buildScene().resourceRows;
-    for (const [row, left] of [[group, group.leftPad + engine.config.resourceChevronGap], [child, child.leftPad]]) {
-        assert.ok(row.name.endsWith('…') && row.name.length > 2, `"${row.name}" must be shortened`);
-        assert.ok(name.startsWith(row.name.slice(0, -1)), `"${row.name}" must keep the start of the name`);
-        assert.ok(left + TEXT_W(row.name) < engine.config.resourceAxisWidth, `"${row.name}" must fit the column`);
-    }
-    assert.equal(short.name, 'Short', 'a name that fits is left alone');
+const drawnName = (name) => namesScene([{ id: 'a', name }]).rows[0].drawnName;
 
-    // The column resized: the name follows its width.
+test('a resource name longer than the resource column is drawn with an ellipsis', () => {
+    const groupName = 'Checkout and payment confirmation';
+    const childName = 'Payments and refunds of the shop';
+    const { engine, rows: [group, child, short] } = namesScene([
+        { id: 'g', name: groupName },
+        { id: 'c', name: childName, parentId: 'g' },
+        { id: 's', name: 'Short' }
+    ]);
+    // A bold letter is wider, so a name fitted in the wrong font would not fit.
+    const width = (text, bold) => text.length * (bold ? 9 : 7);
+    const ctx = engine._measureCtx = { font: '', measureText: (t) => ({ width: width(t, ctx.font.includes('bold')) }) };
+    engine._decorGen++;
+
+    const check = () => {
+        engine.buildScene();
+        for (const [row, name, left, bold] of [
+            [group, groupName, group.leftPad + engine.config.resourceChevronGap, true],
+            [child, childName, child.leftPad, false]
+        ]) {
+            assert.equal(row.name, name, 'the scene keeps the whole name');
+            assert.equal(row.shortened, true);
+            assert.ok(row.drawnName.endsWith('…') && row.drawnName.length > 2, `"${row.drawnName}" must be shortened`);
+            assert.ok(name.startsWith(row.drawnName.slice(0, -1)), `"${row.drawnName}" must keep the start of the name`);
+            const room = engine.config.resourceAxisWidth - 4 - left;
+            assert.ok(width(row.drawnName, bold) <= room, `"${row.drawnName}" must fit the column`);
+            assert.ok(width(row.drawnName, bold) > room - 3 * 9, `"${row.drawnName}" must fill the column`);
+        }
+        return child.drawnName;
+    };
+    const at150 = check();
+    assert.equal(short.drawnName, 'Short', 'a name that fits is left alone');
+    assert.equal(short.shortened, false);
+
+    // The column resized: the names follow its width, narrower and wider.
+    engine.config.resourceAxisWidth = 110;
+    assert.ok(check().length < at150.length);
+    engine.config.resourceAxisWidth = 150;
+    assert.equal(check(), at150);
     engine.config.resourceAxisWidth = 400;
-    assert.equal(engine.buildScene().resourceRows[0].name, name);
+    assert.equal(engine.buildScene().resourceRows[0].drawnName, groupName);
+});
+
+test('a name may take the column up to its border before it is shortened', () => {
+    // A leaf name starts at 8px of the 150: 20 letters end at 148, 21 past the border.
+    assert.equal(drawnName('x'.repeat(20)), 'x'.repeat(20));
+    assert.equal(drawnName('x'.repeat(21)), 'x'.repeat(18) + '…', 'a shortened one keeps clear of the border');
+});
+
+test('white space around or within a name does not make it look shortened', () => {
+    assert.equal(drawnName('Room 1'.padEnd(50)), 'Room 1');
+    assert.equal(drawnName(' '.repeat(50)), '');
+    assert.equal(drawnName('Room\n' + ' '.repeat(40) + '1'), 'Room 1');
+    const { rows: [row] } = namesScene([{ id: 'a', name: 'Room 1'.padEnd(50) }]);
+    assert.equal(row.shortened, false);
+});
+
+test('one long name at two depths is fitted once for each, not again on every frame', () => {
+    const name = 'Checkout and payment confirmation';
+    const { engine } = namesScene([{ id: 'g', name }, { id: 'c', name, parentId: 'g' }]);
+    let measured = 0;
+    engine._measureCtx.measureText = (t) => { measured++; return { width: t.length * 7 }; };
+    engine.buildScene();
+    assert.equal(measured, 0);
+});
+
+test('the measured widths do not pile up under names that change with every load', () => {
+    const { engine } = namesScene([]);
+    for (let load = 0; load < 50; load++) {
+        engine.resources = Array.from({ length: 5 }, (_, i) => ({ id: 'r' + i, name: `Load ${load} of the resource ${i}` }));
+        engine._rebuildResourceStructure();
+        engine.buildScene();
+    }
+    assert.ok(engine._labelWidths.size < 60, `${engine._labelWidths.size} widths kept`);
+    assert.ok(engine._fittedLabels.size <= 5, `${engine._fittedLabels.size} fitted names kept`);
 });
 
 test('a resource without a name draws none, not an ellipsis', () => {
-    const engine = makeSceneEngine([]);
-    engine.resources = [{ id: 'a', name: null }, { id: 'b', name: '' }];
-    engine._rebuildResourceStructure();
-    assert.deepEqual(engine.buildScene().resourceRows.map(r => r.name), ['', '']);
+    const { rows } = namesScene([{ id: 'a', name: null }, { id: 'b', name: '' }]);
+    assert.deepEqual(rows.map(r => [r.name, r.drawnName, r.shortened]), [['', '', false], ['', '', false]]);
 });
 
-test('a shortened name never ends in half a surrogate pair', () => {
-    const engine = makeSceneEngine([]);
-    engine.resources = [{ id: 'a', name: '😀'.repeat(40) }];
-    engine._rebuildResourceStructure();
-    assert.match(engine.buildScene().resourceRows[0].name, /^(😀)+…$/u);
+test('a shortened name never ends in a part of a character', () => {
+    // With a letter ahead too, so that the cut meets the pairs at odd and at even positions.
+    for (const lead of ['', 'a']) {
+        assert.match(drawnName(lead + '😀'.repeat(40)), /^a?(😀)+…$/u);
+        // A letter with its vowel sign, and an emoji with its variation selector.
+        assert.match(drawnName(lead + '\u0BAE\u0BC2'.repeat(40)), /^a?(\u0BAE\u0BC2)+…$/);
+        assert.match(drawnName(lead + '\u26A0\uFE0F'.repeat(40)), /^a?(\u26A0\uFE0F)+…$/);
+    }
 });
 
 test('the ellipsis of a right-to-left name stays at its end', () => {
     // Drawn left to right, a bare ellipsis would land at the right, where the name starts.
-    const engine = makeSceneEngine([]);
-    engine.resources = [{ id: 'a', name: '\u0633'.repeat(40) }];
-    engine._rebuildResourceStructure();
-    assert.match(engine.buildScene().resourceRows[0].name, /^\u0633+…\u200F$/);
+    assert.match(drawnName('\u0633'.repeat(40)), /^\u0633+…\u200F$/);
+    // Adlam, a right-to-left script outside the Basic Multilingual Plane.
+    assert.match(drawnName('\u{1E900}'.repeat(40)), /^\u{1E900}+…\u200F$/u);
+    // Digits after a right-to-left word are part of it ...
+    assert.match(drawnName('\u0633\u0633 ' + '1'.repeat(40)), /^\u0633\u0633 1+…\u200F$/);
+    // ... and Arabic digits after a Latin one are part of that.
+    assert.match(drawnName('Room ' + '\u0661'.repeat(40)), /^Room \u0661+…$/);
+
+    const { rows } = namesScene([
+        { id: 'a', name: '\u0633'.repeat(40) }, { id: 'b', name: 'Room ' + '\u0633'.repeat(40) }, { id: 'c', name: '\u0633' }
+    ]);
+    assert.deepEqual(rows.map(r => r.rightToLeft), [true, false, false], 'which shortened names are cut off at their left');
 });
 
 test('the first and the last hour labels are held inside the time axis', () => {
@@ -798,19 +894,101 @@ test('the first and the last hour labels are held inside the time axis', () => {
     }
 });
 
-test('an hour label with no room inside the edge is left out instead of covering the next one', () => {
-    // 44px apart, the least the hour row keeps: a 35px label moved in from the
-    // edge would reach the one after it.
+test('12-hour labels are kept far enough apart for the first and the last to be moved in', () => {
+    // At 44px an hour, a 35px label moved in from the edge would reach the one an hour after it.
     const engine = makeSceneEngine([], { config: { hour12: true, locale: 'en-US' } });
     engine._pixelsPerHour = 44;
     engine._pixelsPerMs = 44 / HOUR;
-    engine._time.formatHour = () => '12 AM';
+    for (const scrollX of [0, 48 * 44 - 1050]) {
+        engine.scrollX = scrollX;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const { hourTicks } = engine.buildScene();
+        assert.ok(hourTicks.some(t => t.x === (scrollX === 0 ? 150 : 1200)), 'fixture: a tick sits at the edge');
+        assert.equal(hourTicks[1].ts - hourTicks[0].ts, 2 * HOUR);
+        for (let i = 0; i < hourTicks.length; i++) {
+            const { label, labelX } = hourTicks[i];
+            assert.ok(label != null, `the tick at ${hourTicks[i].x} has no label`);
+            assert.ok(labelX - TEXT_W(label) / 2 >= 150 && labelX + TEXT_W(label) / 2 <= 1200, `"${label}" is cut at ${labelX}`);
+            if (i === 0) continue;
+            const gap = labelX - hourTicks[i - 1].labelX - (TEXT_W(label) + TEXT_W(hourTicks[i - 1].label)) / 2;
+            assert.ok(gap >= 4 - 1e-6, `"${label}" is ${gap}px from the label before it`);
+        }
+    }
+});
+
+test('an hour label wider than the time axis is left out, and its tick stays', () => {
+    const engine = makeSceneEngine([], { config: { hour12: true, locale: 'en-US' } });
+    engine._viewportW = 180;
+    engine._visibleWidth = 30;
     engine.visibleTimeRange = engine.calculateVisibleTimeRange();
     const { hourTicks } = engine.buildScene();
-    assert.equal(hourTicks[0].x, 150, 'the tick itself stays');
-    assert.equal(hourTicks[0].label, null);
-    assert.equal(hourTicks[1].label, '12 AM');
-    assert.equal(hourTicks[1].labelX, hourTicks[1].x);
+    assert.deepEqual(hourTicks.map(t => [t.x, t.label]), [[150, null]]);
+});
+
+test('a tick a rounding error past an edge of the axis is still on it', () => {
+    for (const past of [1e-9, 0.6]) {
+        const engine = makeSceneEngine([]);
+        engine.scrollX = 1920 - 1050 - past;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const { hourTicks, gridV } = engine.buildScene();
+        const last = hourTicks[hourTicks.length - 1];
+        assert.deepEqual([last.x, last.ts, last.label], [1200, START + 48 * HOUR, '00'], `${past}px past the edge`);
+        assert.equal(gridV[gridV.length - 1].x, 1200);
+    }
+});
+
+test('an hour label never moves against the scroll as it meets an edge of the axis', () => {
+    const engine = makeSceneEngine([]);
+    let before = new Map();
+    for (let scrollX = 0; scrollX <= 870; scrollX++) {
+        engine.scrollX = scrollX;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const now = new Map(engine.buildScene().hourTicks.map(t => [t.ts, t.labelX]));
+        for (const [ts, x] of now) {
+            assert.ok(!before.has(ts) || x <= before.get(ts), `a label moved from ${before.get(ts)} to ${x} at scroll ${scrollX}`);
+        }
+        before = now;
+    }
+});
+
+test('a font that changes without an event is noticed by the texts measured in it', () => {
+    let size = 7;
+    const { engine } = namesScene([{ id: 'a', name: 'Conference room South' }]);
+    engine._measureCtx.measureText = (t) => ({ width: t.length * size });
+    engine._decorGen++;
+    assert.match(engine.buildScene().resourceRows[0].drawnName, /…$/);
+    assert.equal(engine._fontsChanged(), false);
+
+    size = 6;
+    assert.equal(engine._fontsChanged(), true);
+    engine._relayout = () => { };
+    engine._handleFontsLoaded();
+    assert.equal(engine.buildScene().resourceRows[0].drawnName, 'Conference room South');
+    assert.equal(engine._fontsChanged(), false);
+});
+
+test('the HTML and SVG renderers measure at the scale of the screen, the canvas one does not', () => {
+    // Whole pixels a letter, as a browser may round them: 7px at 13px, 9 device pixels at 125% of it.
+    const measure = (engine) => {
+        const ctx = engine._measureCtx = { font: '', measureText: (t) => ({ width: t.length * Math.round(0.55 * parseFloat(/([\d.]+)px/.exec(ctx.font)[1])) }) };
+        engine._relayout = () => { };
+        engine._handleFontsLoaded();
+        return engine._labelWidth('Olivia', '13px sans-serif');
+    };
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
+    try {
+        globalThis.devicePixelRatio = 1.25;
+        for (const [renderer, width] of [['canvas', 6 * 7], ['Html', 6 * 9 / 1.25], ['Svg', 6 * 9 / 1.25]]) {
+            const engine = makeSceneEngine([]);
+            engine.config.renderer = renderer;
+            assert.equal(engine._fontsChanged(), renderer !== 'canvas', renderer);
+            assert.ok(Math.abs(measure(engine) - width) < 1e-9, renderer);
+            assert.equal(engine._fontsChanged(), false);
+        }
+    } finally {
+        if (had) Object.defineProperty(globalThis, 'devicePixelRatio', had);
+        else delete globalThis.devicePixelRatio;
+    }
 });
 
 test('a day title is whole at any scroll, never cut at an edge of the axis', () => {

@@ -124,8 +124,16 @@
     export interface ResourceTimelineSceneResourceRow {
         midY: number;
         leftPad: number;
-        /** The name as drawn: ending in an ellipsis when the column is too narrow for the whole of it. */
+        /** The whole name, which a renderer that makes elements keeps in the page whatever of it is drawn. */
         name: string;
+        /** The name as drawn: ending in an ellipsis when the column is too narrow for the whole of it. */
+        drawnName: string;
+        /** Whether drawnName leaves out a part of the name. */
+        shortened: boolean;
+        /** The room the name has in the column, in pixels. */
+        nameWidth: number;
+        /** Whether a shortened name starts in a right-to-left script, and so is cut off at its left. */
+        rightToLeft: boolean;
         hasChildren: boolean;
         collapsed: boolean;
     }
@@ -757,7 +765,7 @@
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             ctx.fillStyle = colors.dateLabel;
-            // The engine only titles a period with room for it in view; clipped as
+            // The engine keeps the titles inside the time axis; clipped to it as
             // well, so none can paint over the resource column.
             ctx.save();
             ctx.beginPath();
@@ -838,8 +846,8 @@
 
             ctx.textBaseline = 'middle';
 
-            // Clip labels to the axis so long (left-aligned, indented) names don't
-            // bleed across the divider into the content area.
+            // The engine shortens a name to the column; clipped to it as well, so a
+            // deep indent cannot push one across the divider into the content area.
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, startY, axisWidth - 1, visibleEndY - startY);
@@ -857,11 +865,11 @@
 
                     ctx.fillStyle = colors.dateLabel;
                     ctx.font = c.resourceGroupFont;
-                    ctx.fillText(row.name, row.leftPad + c.resourceChevronGap, row.midY);
+                    ctx.fillText(row.drawnName, row.leftPad + c.resourceChevronGap, row.midY);
                 } else {
                     ctx.fillStyle = colors.label;
                     ctx.font = c.resourceLabelFont;
-                    ctx.fillText(row.name, row.leftPad, row.midY);
+                    ctx.fillText(row.drawnName, row.leftPad, row.midY);
                 }
             }
 

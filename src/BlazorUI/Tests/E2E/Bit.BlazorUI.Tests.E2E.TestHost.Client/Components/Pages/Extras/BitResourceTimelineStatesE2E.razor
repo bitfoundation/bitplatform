@@ -137,6 +137,9 @@
     <div style="width:900px;height:160px">
         <BitResourceTimeline Id="rte-svg" Config="_edgeLabelsConfig" Options="_svgOptions" />
     </div>
+    <div style="width:900px;height:160px;letter-spacing:3px;word-spacing:8px;text-transform:uppercase;--e2e-font:Arial">
+        <BitResourceTimeline Id="rte-page" Config="_pageFontsConfig" Options="_pageFontsOptions" />
+    </div>
 </E2ESection>
 
 <E2EStatus />
@@ -245,6 +248,34 @@
         Allocations =
         [
             new() { Id = "el", ResourceId = "e1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3) },
+        ],
+    };
+
+    // Fonts only the page can resolve, in a page that spaces its own texts out. Starts and ends at midnight, whose
+    // 12-hour label is the widest one.
+    private readonly BitResourceTimelineOptions _pageFontsOptions = new()
+    {
+        Renderer = BitResourceTimelineRendererType.Html,
+        TimeZone = "UTC",
+        Locale = "en-US",
+        Hour12 = true,
+        PixelsPerHour = 44,
+        ResourceLabelFont = "13px var(--e2e-font)",
+        ResourceGroupFont = "bold 20px Arial",
+    };
+
+    private readonly BitResourceTimelineConfig _pageFontsConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(1),
+        Resources =
+        [
+            new() { Id = "p1", Name = "Quality control" },
+            new() { Id = "p2", Name = "Search" },
+        ],
+        Allocations =
+        [
+            new() { Id = "pl", ResourceId = "p1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3) },
         ],
     };
 

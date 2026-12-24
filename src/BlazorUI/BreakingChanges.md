@@ -285,6 +285,22 @@ happen at another moment than they did:
   press - hands the focus back once the press is over, so the keypress of the same Enter does not activate the trigger
   and open the callout again.
 
+### `BitResourceTimeline` shortens long names and spaces its hour labels by their width ([#15989](https://github.com/bitfoundation/bitplatform/issues/15989))
+
+A resource name wider than its column ends in an ellipsis instead of being cut in the middle of a letter, and the labels
+of the time axis are moved in from its edges, shortened or left out rather than cut there.
+
+- The HTML renderer keeps the whole name as the text of its element. With the SVG renderer the `<text>` of a shortened
+  name holds the shortened one, and its `<title>` the whole of it: a test that reads the name off the `<text>` should
+  look for the `<title>`.
+- The hour ticks, and the grid lines under them, are as far apart as the widest hour label needs. With `Hour12` they
+  thin out a little earlier as the timeline is zoomed out; the 24-hour labels are spaced as before.
+- A `ResourceLabelFont`, `ResourceGroupFont`, `DateLabelFont`, `HourLabelFont`, `BarLabelFont` or `ResourceChevronFont`
+  written with a `var()`, or sized in `em` or `%`, is resolved on the root of the component for every renderer. The
+  canvas renderer used to ignore the first and to count the others from 10px.
+- The labels no longer take the `letter-spacing`, `word-spacing`, `text-transform` and `text-indent` of the page around
+  the timeline.
+
 ### `BitResourceTimeline`'s `AlwaysShowBarTexts` stacks the bars for their texts ([#15949](https://github.com/bitfoundation/bitplatform/issues/15949))
 
 With `AlwaysShowBarTexts` on, the texts of bars narrower than `MinBarWidthForLabels` were drawn but not counted when the

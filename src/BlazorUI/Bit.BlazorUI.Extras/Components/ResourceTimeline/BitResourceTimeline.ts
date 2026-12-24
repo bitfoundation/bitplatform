@@ -288,6 +288,8 @@
 
             this.engine = new ResourceTimelineEngine(viewport, dotnetObj, ResourceTimelineInstance.engineOptions(options, strings, disabled), registry);
 
+            this.engine.fontResolver = font => this.resolveFont(font);
+
             this._onThemeChange = () => this.scheduleThemeCheck();
             this._onStyleLoad = (e: Event) => {
                 if (ResourceTimelineInstance.isStyleNode(e.target as Node | null)) this.scheduleThemeCheck();
@@ -363,7 +365,8 @@
             const theme = this.readTheme();
             if (!theme) return;
 
-            const fingerprint = ResourceTimelineInstance.fingerprint(theme);
+            // The fonts of the options are resolved in the page as the theme is, and may hold variables of it.
+            const fingerprint = ResourceTimelineInstance.fingerprint(theme) + '|' + this.engine.resolvedFonts();
             if (!force && fingerprint === this._themeFingerprint) return;
 
             this._themeFingerprint = fingerprint;
@@ -411,6 +414,27 @@
             }
 
             return null;
+        }
+
+        // A font of the options as the browser computes it on the root of the component (a var() replaced, an em or a %
+        // in px), or null when it is no font the browser takes. What it computes to is put together from its parts where
+        // the shorthand itself is not reported.
+        private resolveFont(font: string): string | null {
+            const probe = this.ensureProbe();
+            if (!probe) return null;
+
+            try {
+                probe.style.font = font;
+                if (!probe.style.length || !probe.style.font && !font.includes('var(')) return null;
+
+                const style = getComputedStyle(probe);
+
+                return style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            } catch {
+                return null;
+            } finally {
+                probe.style.font = '';
+            }
         }
 
         private ensureProbe() {

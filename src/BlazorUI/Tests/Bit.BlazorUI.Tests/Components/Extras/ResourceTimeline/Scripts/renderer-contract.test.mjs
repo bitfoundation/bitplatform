@@ -1,12 +1,13 @@
 ﻿// Scene contract: bar ids, non-overlap within a row, working-time bands,
-// surface stripes, Hour12 labels. The canvas renderer's paint needs a real
+// surface stripes, Hour12 labels. The canvas renderer's pixels need a real
 // canvas, so this mostly locks the display list; the HTML and SVG renderers
-// paint into a minimal stand-in DOM, enough to check the elements they make.
+// paint into a minimal stand-in DOM, enough to check the elements they make, and
+// the canvas one into a context that records the texts it draws.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeBareEngine, loadDomRenderers } from './helpers/engine-fixture.mjs';
+import { makeBareEngine, loadDomRenderers, loadCanvasRenderer } from './helpers/engine-fixture.mjs';
 
 const HOUR = 3600000;
 const START = Date.parse('2026-05-04T00:00:00Z'); // Monday
@@ -85,7 +86,11 @@ class FakeElement {
     }
 
     get textContent() { return this._text; }
-    set textContent(value) { this._text = value == null ? '' : String(value); }
+    set textContent(value) {
+        for (const child of this.childNodes) child.parentNode = null;
+        this.childNodes = [];
+        this._text = value == null ? '' : String(value);
+    }
 
     appendChild(child) {
         if (child.parentNode) child.parentNode.removeChild(child);
@@ -362,7 +367,7 @@ for (const [name, Renderer] of Object.entries(renderers)) {
     test(`the ${name} renderer draws an hour label where the scene holds it, and none for a tick without one`, () => {
         const built = makeSceneEngine([bar('a', 'r0', 1, 3)]).buildScene();
         const tick = { ts: START, labelY: 40 };
-        const scene = { ...built, utcTicks: [], hourTicks: [
+        const scene = { ...built, config: { ...built.config, hourLabelFont: '12px hours' }, utcTicks: [], hourTicks: [
             { ...tick, x: 150, label: 'held', labelX: 171 },
             { ...tick, x: 400, label: null, labelX: 400 }
         ] };
@@ -377,7 +382,8 @@ for (const [name, Renderer] of Object.entries(renderers)) {
             const drawn = [];
             const walk = (node) => {
                 if (node.style.display === 'none') return;
-                if (node.textContent === 'held' || node.textContent === 'null') {
+                // Every element in the font of the hour labels, whatever it says.
+                if (node.style.font === '12px hours') {
                     drawn.push([node.textContent, +(node.getAttribute('x') ?? parseFloat(node.style.left))]);
                 }
                 for (const child of node.childNodes) walk(child);
@@ -385,6 +391,41 @@ for (const [name, Renderer] of Object.entries(renderers)) {
             walk(wrapper);
             assert.deepEqual(drawn, [['held', 171]]);
 
+            renderer.dispose();
+        });
+    });
+
+    test(`the ${name} renderer keeps the whole of a shortened name in the page`, () => {
+        const built = makeSceneEngine([]).buildScene();
+        const row = { midY: 80, leftPad: 8, hasChildren: false, collapsed: false, nameWidth: 138, rightToLeft: false };
+        const long = { ...row, name: 'Checkout and payment confirmation', drawnName: 'Checkout and…', shortened: true };
+        const other = { ...row, name: 'Checkout and payment refunds', drawnName: 'Checkout and…', shortened: true };
+        const whole = { ...row, name: 'Checkout and…', drawnName: 'Checkout and…', shortened: false };
+
+        withFakeDocument(() => {
+            const wrapper = new FakeElement('div');
+            const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+            const renderer = new Renderer(wrapper, host);
+            renderer.resize(built.viewport.width, built.viewport.height);
+
+            const shown = () => {
+                const out = [];
+                const walk = (node) => {
+                    if (node.style.display === 'none') return;
+                    if (/^Checkout/.test(node.textContent) && node.tagName !== 'title') {
+                        out.push([node.textContent, ...node.childNodes.map(c => c.tagName + ':' + c.textContent)]);
+                    }
+                    for (const child of node.childNodes) walk(child);
+                };
+                walk(wrapper);
+                return out;
+            };
+            // The same element, frame after frame, as the rows scroll under it.
+            for (const r of [long, other, whole, long, long]) {
+                renderer.render({ ...built, resourceRows: [r] });
+                const svg = r.shortened ? [r.drawnName, 'title:' + r.name] : [r.drawnName];
+                assert.deepEqual(shown(), [name === 'Html' ? [r.name] : svg]);
+            }
             renderer.dispose();
         });
     });
@@ -764,4 +805,42 @@ test('weekend wash still builds when a surface is set', () => {
     const scene = engine.buildScene();
     assert.ok(scene.surface.length > 0);
     assert.ok(scene.nonWorking.length >= 1);
+});
+
+const CanvasRenderer = await loadCanvasRenderer();
+
+test('the canvas renderer draws the names and the hour labels as the scene fits them', () => {
+    const built = makeSceneEngine([]).buildScene();
+    const tick = { ts: START, labelY: 40 };
+    const row = { leftPad: 8, collapsed: false, nameWidth: 138, rightToLeft: false, shortened: true };
+    const scene = {
+        ...built,
+        days: [],
+        hourTicks: [{ ...tick, x: 150, label: 'held', labelX: 171 }, { ...tick, x: 400, label: null, labelX: 400 }],
+        utcTicks: [{ ...tick, x: 1200, label: 'utc', labelX: 1185 }, { ...tick, x: 500, label: null, labelX: 500 }],
+        viewport: { ...built.viewport, utcRowY: 41 },
+        resourceRows: [
+            { ...row, midY: 80, hasChildren: true, name: 'A long group', drawnName: 'A long…' },
+            { ...row, midY: 120, hasChildren: false, name: 'A long leaf', drawnName: 'A long l…' }
+        ]
+    };
+
+    // A context that takes every call and property, and keeps the texts drawn.
+    const texts = [];
+    const ctx = new Proxy({ fillText: (text, x) => texts.push([text, x]) }, {
+        get: (target, key) => key in target ? target[key] : () => { }
+    });
+    withFakeDocument(() => {
+        const create = globalThis.document.createElement;
+        globalThis.document.createElement = (tag) => Object.assign(create(tag), { getContext: () => ctx });
+        const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+        const renderer = new CanvasRenderer(new FakeElement('div'), host);
+        renderer.resize(scene.viewport.width, scene.viewport.height);
+        renderer.render(scene);
+        renderer.dispose();
+    });
+    assert.deepEqual(texts, [
+        ['held', 171], ['utc', 1185],
+        ['▼', 8], ['A long…', 8 + built.config.resourceChevronGap], ['A long l…', 8]
+    ]);
 });
