@@ -590,7 +590,8 @@
                 between the two pairs is bubbling: focus and blur are raised by the input alone, while focusin and focusout also
                 reach it from whatever is inside it, which is what makes them the ones to watch when a whole group of controls is
                 being tracked. All of them are skipped while the field is disabled. <b>OnEnter</b> runs after the typed text is
-                committed, with or without <b>Immediate</b>, so it reads it from the bound value. <b>OnEnter</b> and <b>OnEscape</b> are also
+                committed, with or without <b>Immediate</b>, so it reads it from the bound value - but for an Enter that breaks the line
+                of a <b>Multiline</b> field, which goes on with the edit and commits nothing. <b>OnEnter</b> and <b>OnEscape</b> are also
                 skipped while an input method editor is composing, where the two keys commit and cancel a candidate rather than
                 the value - so a form is never submitted in the middle of typing a Chinese or Japanese word.
                 <br /><br />

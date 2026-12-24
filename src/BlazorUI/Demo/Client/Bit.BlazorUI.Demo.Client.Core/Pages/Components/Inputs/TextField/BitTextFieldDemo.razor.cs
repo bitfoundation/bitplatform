@@ -381,7 +381,7 @@ public partial class BitTextFieldDemo : IDisposable
         {
             Name = "OnEnter",
             Type = "EventCallback<KeyboardEventArgs>",
-            Description = "Callback for when the Enter key is pressed while input has focus. It is raised after the typed text has been committed, so the bound value it observes is already the one the user just entered.",
+            Description = "Callback for when the Enter key is pressed while input has focus. It is raised after the typed text has been committed, so the bound value it observes is already the one the user just entered. An Enter that breaks the line of a Multiline field (without PreventEnter, or with Shift held) commits nothing.",
         },
         new()
         {
@@ -602,7 +602,7 @@ public partial class BitTextFieldDemo : IDisposable
             Name = "Trim",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Specifies whether to remove any leading or trailing whitespace from the value. The trimming happens when the input reports a change, which is what lets a space still be typed in the middle of a word while Immediate is enabled.",
+            Description = "Specifies whether to remove any leading or trailing whitespace from the value. The trimming happens when the edit is finished (the input reports a change, or Enter commits the text for OnEnter), which is what lets a space still be typed in the middle of a word while Immediate is enabled.",
         },
         new()
         {

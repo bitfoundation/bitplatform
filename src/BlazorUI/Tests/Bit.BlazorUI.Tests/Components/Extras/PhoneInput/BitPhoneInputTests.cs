@@ -1350,7 +1350,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         // A Shift+Tab from the search box goes back to the button with the list left open, and a Tab on the button
         // goes back into it, both on the JS side.
-        component.Find(".bit-phi-srch").KeyDown(new KeyboardEventArgs { Key = "Tab", ShiftKey = true });
+        component.Find(".bit-phi-srch").KeyDown(Key.Tab + Key.Shift);
         component.Find("button.bit-phi-drp").KeyDown("Tab");
 
         Assert.IsTrue(component.Instance.IsOpen);
@@ -1382,7 +1382,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         // The focus leaves the field backwards. Which Tab the JS side took is not guessed at here: the list is
         // dismissed by where the focus lands, through the CloseCallout callback.
-        component.Find("button.bit-phi-drp").KeyDown(new KeyboardEventArgs { Key = "Tab", ShiftKey = true });
+        component.Find("button.bit-phi-drp").KeyDown(Key.Tab + Key.Shift);
 
         Assert.IsTrue(component.Instance.IsOpen);
 
@@ -1966,7 +1966,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         component.Render(parameters => parameters.Add(p => p.NoSearchBox, true));
 
-        component.Find("button.bit-phi-drp").KeyDown(new KeyboardEventArgs { Key = "c", CtrlKey = true });
+        component.Find("button.bit-phi-drp").KeyDown(Key.Get('c') + Key.Control);
 
         Assert.IsFalse(component.Instance.IsOpen);
     }
@@ -2003,7 +2003,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         component.Find("button.bit-phi-drp").Click();
         component.Find("input.bit-phi-srch").KeyDown("ArrowDown");
-        component.Find("input.bit-phi-srch").KeyDown(new KeyboardEventArgs { Key = "ArrowUp", AltKey = true });
+        component.Find("input.bit-phi-srch").KeyDown(Key.Up + Key.Alt);
 
         // With a search box Alt+Up only closes the list.
         Assert.IsFalse(component.Instance.IsOpen);
@@ -2014,7 +2014,7 @@ public class BitPhoneInputTests : BunitTestContext
         var dropdown = component.Find("button.bit-phi-drp");
         dropdown.Click();
         dropdown.KeyDown("ArrowDown");
-        dropdown.KeyDown(new KeyboardEventArgs { Key = "ArrowUp", AltKey = true });
+        dropdown.KeyDown(Key.Up + Key.Alt);
 
         // A select-only list takes the option the arrows are on.
         Assert.IsFalse(component.Instance.IsOpen);
@@ -2245,7 +2245,7 @@ public class BitPhoneInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitPhoneInputShouldCommitTheTypedNumberBeforeOnEnter()
+    public async Task BitPhoneInputShouldCommitTheTypedNumberBeforeOnEnter()
     {
         var log = new List<string>();
         string? value = null;
@@ -2261,7 +2261,7 @@ public class BitPhoneInputTests : BunitTestContext
         component.Find("input.bit-phi-inp").Input("5551234");
         Assert.IsTrue(string.IsNullOrEmpty(value));
 
-        component.Find("input.bit-phi-inp").KeyDown(Key.Enter);
+        await component.Find("input.bit-phi-inp").KeyDownAsync(Key.Enter);
         CollectionAssert.AreEqual(new[] { "change:+15551234", "enter:+15551234" }, log);
 
         // The change event the browser raises for that same edit once the key is handled reports nothing again.
@@ -2274,7 +2274,7 @@ public class BitPhoneInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitPhoneInputShouldDrawTheNumberCommittedOnEnter()
+    public async Task BitPhoneInputShouldDrawTheNumberCommittedOnEnter()
     {
         var component = RenderComponent<BitPhoneInput>(parameters =>
         {
@@ -2284,7 +2284,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         // The dialing code is taken off the number for the country it names.
         component.Find("input.bit-phi-inp").Input("+447911123456");
-        component.Find("input.bit-phi-inp").KeyDown(Key.Enter);
+        await component.Find("input.bit-phi-inp").KeyDownAsync(Key.Enter);
 
         Assert.AreEqual("GB", component.Instance.Country?.Iso2);
         Assert.AreEqual("7911123456", component.Find("input.bit-phi-inp").GetAttribute("value"));
@@ -3215,12 +3215,12 @@ public class BitPhoneInputTests : BunitTestContext
 
         var input = component.Find("input.bit-phi-inp");
 
-        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        input.KeyDown(Key.Escape);
 
         Assert.AreEqual(1, escaped);
         Assert.AreEqual(1, keyDowns);
 
-        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        input.KeyDown(Key.Enter);
 
         Assert.AreEqual(1, escaped);
         Assert.AreEqual(2, keyDowns);

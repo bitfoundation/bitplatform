@@ -384,6 +384,14 @@
                   OnEnter="() => { _enterSent += _enterSendValue + ';'; _enterSendValue = null; }" />
     <span id="enter-send-value">[@_enterSendValue]</span>
     <span id="enter-sent">[@_enterSent]</span>
+    <BitTextField Id="tf-enter-send-callback" Label="OnEnter clears a value with a callback" Value="@_enterSendCallbackValue" ValueChanged="v => _enterSendCallbackValue = v"
+                  OnEnter="() => { _enterSentCallback += _enterSendCallbackValue + ';'; _enterSendCallbackValue = null; }" />
+    <span id="enter-send-callback-value">[@_enterSendCallbackValue]</span>
+    <span id="enter-sent-callback">[@_enterSentCallback]</span>
+    <BitTextField Id="tf-enter-line" Label="OnEnter breaks the line" Multiline Value="@_enterLineValue" ValueChanged="v => _enterLineValue = v?.ToUpperInvariant()"
+                  OnEnter="() => _enterLines++" />
+    <span id="enter-line-value">[@_enterLineValue]</span>
+    <span id="enter-lines">@_enterLines</span>
     <BitTextField Id="tf-enter-send-multiline" Label="OnEnter clears a multiline" Multiline AutoHeight PreventEnter @bind-Value="_enterSendMultilineValue"
                   OnEnter="e => { if (e.ShiftKey) return; _enterSentMultiline += _enterSendMultilineValue + ';'; _enterSendMultilineValue = null; }" />
     <span id="enter-sent-multiline">[@_enterSentMultiline]</span>
@@ -723,6 +731,10 @@
     private string? _valueAtEnter;
     private string? _enterSent;
     private string? _enterSendValue;
+    private string? _enterSentCallback;
+    private string? _enterSendCallbackValue;
+    private int _enterLines;
+    private string? _enterLineValue;
     private string? _enterSentMultiline;
     private string? _enterSendMultilineValue;
     private int _escCount;

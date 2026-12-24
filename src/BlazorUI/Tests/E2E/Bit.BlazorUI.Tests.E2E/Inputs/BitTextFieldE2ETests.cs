@@ -1951,23 +1951,42 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task OnEnter_ClearingTheValueLeavesTheFieldEmpty()
+    [DataRow("")]
+    [DataRow("-callback")]
+    public async Task OnEnter_ClearingTheValueLeavesTheFieldEmpty(string binding)
     {
         await OpenAsync(Url);
 
-        await Input("tf-enter-send").ClickAsync();
+        await Input($"tf-enter-send{binding}").ClickAsync();
         foreach (var text in new[] { "one", "two" })
         {
             await Page.Keyboard.TypeAsync(text);
             await Page.Keyboard.PressAsync("Enter");
-            await Expect(Input("tf-enter-send")).ToHaveValueAsync("");
+            await Expect(Input($"tf-enter-send{binding}")).ToHaveValueAsync("");
         }
 
         await Input("tf-events").ClickAsync();
         await Expect(Text("ev-click")).ToHaveTextAsync("1");
-        await Expect(Text("enter-sent")).ToHaveTextAsync("[one;two;]");
-        await Expect(Text("enter-send-value")).ToHaveTextAsync("[]");
-        await Expect(Input("tf-enter-send")).ToHaveValueAsync("");
+        await Expect(Text($"enter-sent{binding}")).ToHaveTextAsync("[one;two;]");
+        await Expect(Text($"enter-send{binding}-value")).ToHaveTextAsync("[]");
+        await Expect(Input($"tf-enter-send{binding}")).ToHaveValueAsync("");
+    }
+
+    [TestMethod]
+    public async Task OnEnter_BreakingTheLineLeavesTheTextBeingTypedAlone()
+    {
+        await OpenAsync(Url);
+
+        await Input("tf-enter-line").ClickAsync();
+        await Page.Keyboard.TypeAsync("hello");
+        await Page.Keyboard.PressAsync("Enter");
+        await Page.Keyboard.TypeAsync("wo");
+        await Expect(Text("enter-lines")).ToHaveTextAsync("1");
+        await Expect(Text("enter-line-value")).ToHaveTextAsync("[]");
+        await Expect(Input("tf-enter-line")).ToHaveValueAsync("hello\nwo");
+
+        await Input("tf-events").ClickAsync();
+        await Expect(Input("tf-enter-line")).ToHaveValueAsync("HELLO\nWO");
     }
 
     [TestMethod]

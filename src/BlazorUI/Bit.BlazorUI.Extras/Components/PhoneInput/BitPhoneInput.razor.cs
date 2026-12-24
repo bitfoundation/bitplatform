@@ -1959,27 +1959,41 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // The browser raises the change event for an Enter only once the keydown has been handled, so the number the Value
     // has not caught up with (Immediate off, a debounce or a throttle still running) is committed here, for OnEnter to
     // see it in the Value.
-    private async Task CommitTypedNumber()
+    private async Task<bool> CommitTypedNumber()
     {
-        if (HoldsTypedTextFor(Number) is false || TypedText is not { } typed) return;
+        if (LiveTextRead.IsCompleted is false) await LiveTextRead;
 
         // Older than what is committed here, or the same.
         ResetInputRateLimiter();
 
+        if (HoldsTypedTextFor(Number) is false || TypedText is not { } typed || IsTypedTextCommitted)
+        {
+            // Nothing is left to commit, and so for the change event of the same edit.
+            RecordEnterCommit(TypedText ?? Number ?? string.Empty, Number);
+            RecordEnter(Number);
+
+            // Enter pressed again while the page still saves what the one before it committed.
+            if (EnterCommit.IsCompleted is false) await EnterCommit;
+
+            return false;
+        }
+
         var text = NormalizeTyped(typed);
 
-        if (string.Equals(text ?? string.Empty, Number ?? string.Empty, StringComparison.Ordinal)) return;
-
-        // Committed by an Enter before this one, with nothing typed since: the text is only still held because the
-        // Number refused it.
-        if (IsCommittedOnEnter) return;
+        if (string.Equals(text ?? string.Empty, Number ?? string.Empty, StringComparison.Ordinal)) return false;
 
         RecordEnterCommit(typed, text);
 
-        await HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+        EnterCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+
+        RecordEnter(Number);
+
+        await EnterCommit;
 
         // The key handler skips the renders of its event, and the commit may have moved the number and the country.
         StateHasChanged();
+
+        return true;
     }
 
     protected override async Task HandleOnStringValueChangeAsync(ChangeEventArgs e)
@@ -1994,7 +2008,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         // An input event of Immediate commits the text the input holds as it is typed, which the input goes on being
         // rendered with (see ElementValue); the change event, and every other move of the Number, puts the Number in it.
-        var typed = e is BitPhoneInputTypedEventArgs;
+        var typed = e is BitTypedEventArgs;
         var before = Number;
 
         await SetNumber(text, reportSettledValue, typed);
@@ -2043,17 +2057,21 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         // What the input holds from here on - the text the event carried, which the binding takes it to hold - typed over
         // the current Number (see ElementValue).
-        RecordTypedText(typed ?? string.Empty, Number);
+        var edit = RecordTypedText(typed ?? string.Empty, Number);
+
+        if (await IsTypedTextStale(Number, () => _js.BitUtilsGetProperty(InputElement, "value"))) return;
 
         if (text != typed)
         {
             // Only written back when the text actually changed, and only into an input that still holds the text the
             // event carried (see WriteTypedText).
             await WriteTypedText(text, expected: typed ?? string.Empty);
+
+            if (IsEditToCommit(edit) is false) return;
         }
 
         // Marked as an input event's, for the commit Immediate makes of it (see HandleOnStringValueChangeAsync).
-        await base.HandleOnStringValueInputAsync(new BitPhoneInputTypedEventArgs { Value = text });
+        await base.HandleOnStringValueInputAsync(new BitTypedEventArgs { Value = text, Edit = edit });
     }
 
     // Writes what the component made of a typed text into the input, through the helper that keeps the caret on the
@@ -2068,9 +2086,6 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         }
         catch (JSException) { } // the element might not be ready/visible yet
     }
-
-    // The input events the base class commits under Immediate, told apart from the change event in the commit.
-    private sealed class BitPhoneInputTypedEventArgs : ChangeEventArgs { }
 
     // What the field shows for the text that was typed into it: Strict throws away what cannot be part
     // of a number, the current pattern lays out what is left, and MaxLength caps the result - the
@@ -2207,15 +2222,17 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
         if (Disabled || ReadOnly) return;
 
+        var commit = e.Key == "Enter" && OnEnter.HasDelegate ? CommitTypedNumber() : Task.FromResult(false);
+
         await OnKeyDown.InvokeAsync(e);
 
         if (e.Key == "Enter")
         {
-            if (OnEnter.HasDelegate)
+            if (await commit)
             {
-                await CommitTypedNumber();
-
-                if (IsDisposed) return;
+                // Lets the render of the commit out before OnEnter: in one batch with it, a page that clears the value
+                // hands in the value of its last render again, which reaches the field only where another parameter moved.
+                await Task.Yield();
             }
 
             await OnEnter.InvokeAsync(e);

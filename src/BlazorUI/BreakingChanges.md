@@ -302,11 +302,21 @@ overlap.
 
 Without `Immediate`, or with a debounce or a throttle still running, `OnEnter` was raised before the text just typed
 reached the bound value, which it got from the change event the browser raises after the key. A field with an `OnEnter`
-now commits that text first, as `BitNumberField` does, so **`ValueChanged` and `OnChange` are raised before `OnEnter`**
-instead of after it. The change event that follows does not report the same edit again. In a `Multiline` field, where
-the browser raises no change event for the key, an Enter now commits the text typed so far, too.
+now commits that text first, as `BitNumberField` does, so **`ValueChanged` and `OnChange`** (and the
+`NumberChanged`, `CountryChanged` and `OnCountryChange` of `BitPhoneInput`) **are raised before `OnEnter`** instead of
+after it, and `OnEnter` waits for their handlers to complete. The change event that follows does not report the same edit
+again.
 
-A field without an `OnEnter` has nothing to change, nor has one with `Immediate` and no debounce or throttle.
+- In a `Multiline` field, an Enter kept from breaking the line by `PreventEnter` commits, too, though the browser raises
+  no change event for it. One that breaks the line (without `PreventEnter`, or with Shift held) goes on with the edit: it
+  raises `OnEnter` but commits nothing, as before.
+- The commit starts before `OnKeyDown` is raised for the Enter, so a value an `OnKeyDown` handler sets replaces the typed
+  text rather than being replaced by it.
+- `OnEnter` runs after the render of the commit, no longer in the same pass as the key press: a unit test awaits the key
+  (`KeyDownAsync`), and the submit of a form the field is in may run before it.
+- With `Immediate` and `Trim`, Enter trims the value before `OnEnter` as well.
+
+A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, and no `Trim`.
 
 ## 11.2.0
 
