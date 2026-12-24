@@ -177,6 +177,7 @@ public partial class BitDataGridDemo
         new() { Name = "--bit-DataGrid-font-size", DefaultValue = "--bit-tpg-fs-sm", Description = "Font size of the grid." },
         new() { Name = "--bit-DataGrid-line-height", DefaultValue = "1.4", Description = "Line height of the cells." },
         new() { Name = "--bit-DataGrid-border-color", DefaultValue = "--bit-clr-brd-ter", Description = "Color of the border and of the row and column lines." },
+        new() { Name = "--bit-DataGrid-input-border-color", DefaultValue = "--bit-clr-brd-pri", Description = "Border of the search box, the filter fields, the cell editors and the page size list." },
         new() { Name = "--bit-DataGrid-border-radius", DefaultValue = "--bit-shp-radius-surface", Description = "Corner radius of the grid." },
         new() { Name = "--bit-DataGrid-cell-padding", DefaultValue = "spacing(1) spacing(1.25)", Description = "Padding of the cells." },
         new() { Name = "--bit-DataGrid-header-background", DefaultValue = "--bit-clr-bg-sec", Description = "Background of the header rows and the column chooser." },
