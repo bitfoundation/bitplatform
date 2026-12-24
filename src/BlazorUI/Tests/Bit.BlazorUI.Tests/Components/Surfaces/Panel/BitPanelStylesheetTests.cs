@@ -229,25 +229,23 @@ public class BitPanelStylesheetTests
         StringAssert.Contains(GetRule(rules, "ftr"), "padding: 0 var(--bit-Panel-padding, #{$spa-dialog}) var(--bit-Panel-padding, #{$spa-dialog});");
     }
 
-    // With no title beside it the close button takes no height of its own, and the body leaves room for it in its corner.
+    // With no title beside it the close button takes no row of its own: it has a column beside the body, so the two never
+    // overlap.
     [TestMethod]
-    public void BitPanelCloseButtonWithoutAHeaderShouldSitInARoomTheBodyLeavesIt()
+    public void BitPanelCloseButtonWithoutAHeaderShouldTakeAColumnBesideTheBody()
     {
         var rules = GetRules(ReadStylesheet());
-        var row = GetRule(rules, "hco");
-        var room = SourceFiles.GetScssBlock(rules, "\n.bit-pnl-hco + .bit-pnl-bdy::before {");
-        var button = SourceFiles.GetScssBlock(rules, "\n:where(.bit-pnl-hco) > .bit-pnl-cls {");
+        var panel = GetRule(rules, "cor");
+        var button = SourceFiles.GetScssBlock(rules, "\n:where(.bit-pnl-cor) > .bit-pnl-cls {");
+        var body = SourceFiles.GetScssBlock(rules, "\n:where(.bit-pnl-cor) > .bit-pnl-bdy {");
 
-        StringAssert.Contains(row, "height: 0;");
-        StringAssert.Contains(row, "padding-block: 0;");
-        StringAssert.Contains(row, "background-color: inherit;");
-
-        StringAssert.Contains(room, "float: inline-end;");
-        StringAssert.Contains(room, "width: $siz-ctrl-md;");
-        StringAssert.Contains(room, "height: $siz-ctrl-md;");
+        StringAssert.Contains(panel, "display: grid;");
+        StringAssert.Contains(panel, "grid-template-rows: auto minmax(0, 1fr) auto;");
+        StringAssert.Contains(panel, "grid-template-columns: minmax(0, 1fr) auto;");
 
         StringAssert.Contains(button, "margin-block-start: var(--bit-Panel-padding, #{$spa-dialog});");
-        StringAssert.Contains(button, "background-color: var(--bit-pnl-cls-bg, inherit);");
+        StringAssert.Contains(button, "margin-inline-end: var(--bit-Panel-padding, #{$spa-dialog});");
+        StringAssert.Contains(body, "padding-inline-end: spacing(1);");
     }
 
     [TestMethod]

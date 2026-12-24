@@ -502,12 +502,12 @@ public partial class BitPanel : BitComponentBase
     [Parameter] public string? ScrollerSelector { get; set; }
 
     /// <summary>
-    /// Shows the close button of the panel, at the end of the header row, or over the top corner of the content when
+    /// Shows the close button of the panel, at the end of the header row, or at the top corner beside the content when
     /// the panel has no header.
     /// </summary>
     /// <remarks>
-    /// Without a header the first lines of the content run beside the button, and a block as wide as the panel starts
-    /// below it.
+    /// Without a header there is no header row: the content starts at the top of the panel, level with the button, and
+    /// the button keeps a column of its own at the end of the panel that the content never runs into.
     /// It is what a panel that cannot be dismissed by a click on the overlay - a <see cref="Blocking"/> or a
     /// <see cref="Modeless"/> one - needs to be closable with the pointer at all. The dismissal it performs
     /// is reported through <see cref="OnDismissing"/> as <see cref="BitPanelDismissReason.CloseButton"/>,
@@ -1129,8 +1129,8 @@ public partial class BitPanel : BitComponentBase
     // panel the user can still click out of would leave them unable to tab back to what they clicked on.
     private bool ShouldTrapFocus => NoFocusTrap is false && Modeless is false;
 
-    // Whether the panel was given a title, which the close button sits beside; without one it sits over the corner of
-    // the body.
+    // Whether the panel was given a title, which the close button sits beside in the header row; without one there is no
+    // such row, and the button sits beside the body.
     private bool HasHeader => Header is not null || HeaderText.HasValue();
 
     // Whether the panel builds the chrome that goes around a body of its own. The close button counts: it stays put
@@ -1235,6 +1235,12 @@ public partial class BitPanel : BitComponentBase
         if (HasSections)
         {
             classes.Add("bit-pnl-sec");
+        }
+
+        // With no title the close button is laid out beside the body rather than in a row above it.
+        if (ShowCloseButton && HasHeader is false)
+        {
+            classes.Add("bit-pnl-cor");
         }
 
         if (IsOpen)

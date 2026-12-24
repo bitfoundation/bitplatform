@@ -293,26 +293,29 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     padding: var(--bit-Panel-padding, #{$spa-dialog}) var(--bit-Panel-padding, #{$spa-dialog}) 0;
 }
 
-// The row of a close button with no title beside it. It takes no height, so the content starts at the top of the panel
-// and the button sits over its corner, where the body below leaves room for it. It takes the surface it is on from the
-// container and hands it to the button, so what the body scrolls under the button is not read through it.
-.bit-pnl-hco {
-    height: 0;
-    z-index: 1;
-    padding-block: 0;
-    align-self: flex-end;
-    background-color: inherit;
-}
+// The panel of a close button with no title beside it. There is no header row, so the content starts at the top of the
+// panel, and the button takes a column of its own beside the body. The two never overlap, whatever the content is, however
+// the app lays out or pads the body, and wherever its scrollbar is.
+.bit-pnl-cor {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
 
-// The room the content leaves for that button: a float, so its first lines run beside the button and the rest takes the
-// whole width, while a block that cannot sit beside it (a stack as wide as the panel) starts below it. It scrolls away
-// with the content.
-.bit-pnl-hco + .bit-pnl-bdy::before {
-    content: "";
-    float: inline-end;
-    width: $siz-ctrl-md;
-    height: $siz-ctrl-md;
-    margin-inline-start: spacing(1);
+    > .bit-pnl-grb {
+        grid-area: 1 / 1 / auto / -1;
+    }
+
+    > .bit-pnl-bdy {
+        grid-area: 2 / 1;
+    }
+
+    > .bit-pnl-cls {
+        grid-area: 2 / 2;
+    }
+
+    > .bit-pnl-ftr {
+        grid-area: 3 / 1 / auto / -1;
+    }
 }
 
 // A title of one line sits level with the close button beside it; a longer one grows the row downwards.
@@ -372,10 +375,12 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     }
 }
 
-// The button over the corner of the content, at the weight of one class so the app's own still wins over it.
-:where(.bit-pnl-hco) > .bit-pnl-cls {
+// The button at the corner keeps the inset the header row gives it, at the weight of one class so the app's own still wins
+// over it.
+:where(.bit-pnl-cor) > .bit-pnl-cls {
+    margin-inline-start: 0;
     margin-block-start: var(--bit-Panel-padding, #{$spa-dialog});
-    background-color: var(--bit-pnl-cls-bg, inherit);
+    margin-inline-end: var(--bit-Panel-padding, #{$spa-dialog});
 }
 
 // The part that gives way when the panel is capped to the screen it slides over: it takes the scrolling the
@@ -387,6 +392,11 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     // The scrolling stops at the body rather than carrying on into the page underneath, which the panel
     // itself no longer does for it now that it is the body that scrolls.
     overscroll-behavior: contain;
+}
+
+// The column of the close button is the inset of the panel on that side, so the body adds only the gap between the two.
+:where(.bit-pnl-cor) > .bit-pnl-bdy {
+    padding-inline-end: spacing(1);
 }
 
 .bit-pnl-ftr {

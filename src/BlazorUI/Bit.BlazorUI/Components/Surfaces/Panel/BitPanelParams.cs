@@ -152,7 +152,7 @@ public partial class BitPanelParams : BitComponentBaseParams, IBitComponentParam
     public string? ScrollerSelector { get; set; }
 
     /// <summary>
-    /// Shows the close button of the panel, at the end of the header row, or over the top corner of the content when
+    /// Shows the close button of the panel, at the end of the header row, or at the top corner beside the content when
     /// the panel has no header.
     /// </summary>
     public bool? ShowCloseButton { get; set; }

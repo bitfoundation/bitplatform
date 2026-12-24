@@ -348,8 +348,9 @@ public class BitPanelE2ETests : E2ETestBase
         await OpenPanelAsync("btn-closeonly-open", "closeonly-panel");
         await WaitForTransitionsAsync("closeonly-panel");
 
-        var close = Part("closeonly-panel", ".bit-pnl-hcn > .bit-pnl-cls");
+        var close = Part("closeonly-panel", ".bit-pnl-cls");
         await Expect(close).ToBeVisibleAsync();
+        await Expect(Part("closeonly-panel", ".bit-pnl-hcn")).ToHaveCountAsync(0);
         await Expect(Part("closeonly-panel", ".bit-pnl-hdr")).ToHaveCountAsync(0);
         await Expect(Part("closeonly-panel", ".bit-pnl-ftr")).ToHaveCountAsync(0);
 
@@ -368,16 +369,15 @@ public class BitPanelE2ETests : E2ETestBase
             return [...range.getClientRects()].some(r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
         }"), "A line of the title runs under the close button.");
 
-        // It stays put over what scrolls under it, opaque and still answering.
+        // It stays put beside what scrolls, and still answers.
         await Part("closeonly-panel", ".bit-pnl-bdy").EvaluateAsync("el => el.scrollTop = 500");
         Assert.AreEqual(button.Y, (await BoxAsync(close)).Y, 1);
-        await Expect(close).ToHaveCSSAsync("background-color", await Container("closeonly-panel").EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor"));
         await close.ClickAsync();
         await Expect(Container("closeonly-panel")).ToBeHiddenAsync();
     }
 
     [TestMethod]
-    public async Task ShowCloseButton_Alone_KeepsABlockAsWideAsThePanelBelowIt()
+    public async Task ShowCloseButton_Alone_KeepsAFullSizeStackBesideItWithNothingToScroll()
     {
         await OpenAsync(PagePath);
         await OpenPanelAsync("btn-closestack-open", "closestack-panel");
@@ -386,7 +386,56 @@ public class BitPanelE2ETests : E2ETestBase
         var button = await BoxAsync(Part("closestack-panel", ".bit-pnl-cls"));
         var stack = await BoxAsync(Page.Locator("#closestack-stack"));
 
-        Assert.AreEqual(button.Y + button.Height, stack.Y, 1);
+        Assert.AreEqual(button.Y, stack.Y, 1);
+        Assert.IsTrue(stack.X + stack.Width <= button.X, "The stack runs under the close button.");
+        Assert.AreEqual(0, await Part("closestack-panel", ".bit-pnl-bdy").EvaluateAsync<int>("el => el.scrollHeight - el.clientHeight"));
+    }
+
+    // Whatever the body holds and however the app lays it out, the button has a column of its own: nothing is under it, not a
+    // positioned content, not an edge-to-edge one and not the scrollbar.
+    [TestMethod]
+    [DataRow("closeflex", "#closeflex-block")]
+    [DataRow("closebody", "#closebody-first")]
+    public async Task ShowCloseButton_Alone_IsNeverOverlappedByTheBody(string id, string content)
+    {
+        await OpenAsync(PagePath);
+        await OpenPanelAsync($"btn-{id}-open", $"{id}-panel");
+        await WaitForTransitionsAsync($"{id}-panel");
+
+        var close = Part($"{id}-panel", ".bit-pnl-cls");
+        var body = Part($"{id}-panel", ".bit-pnl-bdy");
+        var button = await BoxAsync(close);
+        var bodyBox = await BoxAsync(body);
+
+        Assert.IsTrue(bodyBox.X + bodyBox.Width <= button.X + 0.5, "The body runs under the close button.");
+        Assert.AreEqual(await body.EvaluateAsync<float>("el => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop)"),
+                        (await BoxAsync(Page.Locator(content))).Y, 1);
+
+        await body.EvaluateAsync("el => el.scrollTop = 500");
+        await close.ClickAsync();
+        await Expect(Container($"{id}-panel")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task ShowCloseButton_Alone_InABottomPanel_FitsTheContentAndScrollsItOnceCapped()
+    {
+        await OpenAsync(PagePath);
+        await OpenPanelAsync("btn-closebottom-open", "closebottom-panel");
+        await WaitForTransitionsAsync("closebottom-panel");
+
+        var body = Part("closebottom-panel", ".bit-pnl-bdy");
+        Assert.AreEqual(0, await body.EvaluateAsync<int>("el => el.scrollHeight - el.clientHeight"));
+
+        await Page.Locator("#closebottom-tall").ClickAsync();
+        await Expect(body.Locator("div")).ToHaveCSSAsync("height", "3000px");
+
+        // The panel is capped at 85% of the screen, with its footer still inside it and the body taking the scrolling.
+        var panel = await BoxAsync(Container("closebottom-panel"));
+        var footer = await BoxAsync(Part("closebottom-panel", ".bit-pnl-ftr"));
+        Assert.AreEqual(Page.ViewportSize!.Height * 0.85, panel.Height, 1);
+        Assert.AreEqual(panel.Y + panel.Height, footer.Y + footer.Height, 1);
+        Assert.AreEqual(panel.Width, footer.Width, 1);
+        Assert.IsTrue(await body.EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight"));
     }
 
     // ---------- Placement and size ----------

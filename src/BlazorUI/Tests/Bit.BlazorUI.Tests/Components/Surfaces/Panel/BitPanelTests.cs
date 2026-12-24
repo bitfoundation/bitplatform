@@ -1513,7 +1513,7 @@ public class BitPanelTests : BunitTestContext
         DataRow(true, false, false),
         DataRow(false, true, false)
     ]
-    public void BitPanelCloseButtonShouldSitOverTheContentOnlyWithoutAHeader(bool headerText, bool header, bool over)
+    public void BitPanelCloseButtonShouldSitBesideTheBodyOnlyWithoutAHeader(bool headerText, bool header, bool beside)
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
@@ -1526,8 +1526,10 @@ public class BitPanelTests : BunitTestContext
             parameters.AddChildContent("<div>Test Content</div>");
         });
 
-        Assert.AreEqual(over, com.Find(".bit-pnl-hcn").ClassList.Contains("bit-pnl-hco"));
-        Assert.AreEqual(1, com.FindAll(".bit-pnl-hcn > .bit-pnl-cls").Count);
+        Assert.AreEqual(beside, com.Find(".bit-pnl-cnt").ClassList.Contains("bit-pnl-cor"));
+        Assert.AreEqual(beside ? 0 : 1, com.FindAll(".bit-pnl-hcn").Count);
+        Assert.AreEqual(1, com.FindAll(".bit-pnl-cls").Count);
+        Assert.AreEqual(1, com.FindAll(beside ? ".bit-pnl-cnt > .bit-pnl-cls" : ".bit-pnl-hcn > .bit-pnl-cls").Count);
     }
 
     [TestMethod]
