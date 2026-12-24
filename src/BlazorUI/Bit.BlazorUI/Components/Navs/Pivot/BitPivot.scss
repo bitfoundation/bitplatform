@@ -5,9 +5,9 @@
 // nested in its panel that does not set its own (the overflow menu is rendered inside the root, so it
 // inherits them from there too):
 //   --bit-Pivot-color                        accent: the Link indicator, the fill of the selected
-//                                            Tab, the outer edge of the selected Outline tab,
-//                                            the drop marker and the More button holding
-//                                            the selection                                   (default: $clr-pri)
+//                                            Tab, the outer edge of the selected Outline tab
+//                                            (the More button holding the selection is drawn
+//                                            the same way) and the drop marker               (default: $clr-pri)
 //   --bit-Pivot-focus-color                  focus ring color                                (default: $clr-pri-focus)
 //   --bit-Pivot-disabled-color               indicator and Tab fill of a disabled selection  (default: $clr-pri-dis)
 //   --bit-Pivot-disabled-text-color          text of a disabled item                         (default: $clr-pri-dis-text)
@@ -80,7 +80,12 @@ $pnl: "> .bit-pvt-cct";
 $tab: in-tablist(".bit-pvti");
 $sel: in-tablist(".bit-pvti-sel");
 // The tabs, and the More button of the Menu behavior, which is drawn like one of them beside the tablist.
-$itm: "#{$tab}, #{in-header('.bit-pvt-mor')}";
+$mor: in-header(".bit-pvt-mor");
+$itm: "#{$tab}, #{$mor}";
+// The More button while the selected tab is folded away. A header showing no selection at all reads as if nothing were
+// selected, so the button holding the tab is marked the way the tab itself would be: every rule of the selected tab
+// below is written for it too.
+$mrs: in-header(".bit-pvt-mor-sel");
 
 $pvt-private-properties:
     gap,
@@ -120,7 +125,8 @@ $pvt-private-properties:
             color: var(--bit-pvt-clr-dis-text);
         }
 
-        #{$sel}::before {
+        #{$sel}::before,
+        #{$mrs}::before {
             background-color: var(--bit-pvt-clr-dis);
         }
     }
@@ -201,13 +207,15 @@ $pvt-private-properties:
     // The indicator runs along the edge of the tab facing the panel, as it does under a Top header. It is
     // mirrored rather than moved, so a radius that rounds only the edge facing the label (Material's) still
     // rounds the right one.
-    #{$tab}::before {
+    #{$tab}::before,
+    #{$mor}::before {
         top: 0;
         bottom: auto;
         transform: scale(0, -1);
     }
 
-    #{$sel}::before {
+    #{$sel}::before,
+    #{$mrs}::before {
         transform: scale(1, -1);
     }
 
@@ -319,7 +327,8 @@ $pvt-private-properties:
 
     // The indicator runs down the side here, so it collapses along the other axis. The selected state is
     // restated below, since this rule outweighs the unqualified .bit-pvti-sel::before.
-    #{$tab}::before {
+    #{$tab}::before,
+    #{$mor}::before {
         bottom: auto;
         transform: scaleY(0);
         inset-inline-start: 0;
@@ -334,7 +343,8 @@ $pvt-private-properties:
         border-end-end-radius: var(--bit-Pivot-indicator-radius, #{$shp-radius-tab-indicator});
     }
 
-    #{$sel} {
+    #{$sel},
+    #{$mrs} {
         &::before {
             transform: scaleY(1);
         }
@@ -380,11 +390,13 @@ $pvt-private-properties:
     // Every item carries the indicator color, not just the selected one, so the item losing the selection
     // stays painted while its indicator scales away. Unselected items are collapsed to a zero scale (see
     // .bit-pvti::before), so this paints nothing until an item is selected.
-    #{$tab}::before {
+    #{$tab}::before,
+    #{$mor}::before {
         background-color: var(--bit-pvt-role-main, var(--bit-Pivot-indicator-color, var(--bit-Pivot-color, #{$clr-pri})));
     }
 
-    #{$sel} {
+    #{$sel},
+    #{$mrs} {
         @media(hover:hover) {
             &:hover {
                 &::before {
@@ -415,7 +427,8 @@ $pvt-private-properties:
         }
     }
 
-    #{$sel} {
+    #{$sel},
+    #{$mrs} {
         color: var(--bit-pvt-itm-clr, var(--bit-pvt-role-text, var(--bit-Pivot-item-selected-color, #{$clr-pri-text})));
         background-color: var(--bit-pvt-itm-bg, var(--bit-pvt-role-main, var(--bit-Pivot-item-selected-background, var(--bit-Pivot-color, #{$clr-pri}))));
     }
@@ -423,6 +436,7 @@ $pvt-private-properties:
     // A disabled selection keeps its fill, in the muted pair of the role, so the text on it stays legible
     // instead of fading out over the full accent.
     &.bit-dis #{$sel},
+    &.bit-dis #{$mrs},
     #{$sel}.bit-dis {
         color: var(--bit-pvt-clr-dis-text);
         background-color: var(--bit-pvt-clr-dis);
@@ -443,12 +457,14 @@ $pvt-private-properties:
         }
     }
 
-    #{$sel} {
+    #{$sel},
+    #{$mrs} {
         border-#{$near}-color: transparent;
         border-#{$far}-color: var(--bit-pvt-role-main, var(--bit-Pivot-indicator-color, var(--bit-Pivot-color, #{$clr-pri})));
     }
 
     &.bit-dis #{$sel},
+    &.bit-dis #{$mrs},
     #{$sel}.bit-dis {
         border-#{$far}-color: var(--bit-pvt-clr-dis);
     }
@@ -464,13 +480,15 @@ $pvt-private-properties:
             @include forced-hidden-border;
         }
 
-        #{$sel} {
+        #{$sel},
+        #{$mrs} {
             border-color: CanvasText;
             border-#{$near}-color: Canvas;
             border-#{$far}-color: Highlight;
         }
 
         &.bit-dis #{$sel},
+        &.bit-dis #{$mrs},
         #{$sel}.bit-dis {
             border-#{$far}-color: GrayText;
         }
@@ -494,7 +512,8 @@ $pvt-private-properties:
         }
     }
 
-    #{$tab}::before {
+    #{$tab}::before,
+    #{$mor}::before {
         display: none;
     }
 
@@ -507,7 +526,8 @@ $pvt-private-properties:
             z-index: 1;
         }
 
-        #{$sel} {
+        #{$sel},
+        #{$mrs} {
             z-index: 2;
         }
 
@@ -518,7 +538,8 @@ $pvt-private-properties:
         }
     }
 
-    #{$sel} {
+    #{$sel},
+    #{$mrs} {
         border-color: var(--bit-Pivot-divider-color, #{$clr-brd-sec});
         color: var(--bit-pvt-itm-clr, var(--bit-Pivot-item-selected-color, #{$clr-fg-pri}));
         background-color: var(--bit-pvt-itm-bg, var(--bit-Pivot-item-selected-background, #{$clr-bg-pri}));
@@ -817,7 +838,8 @@ $pvt-private-properties:
     }
 }
 
-.bit-pvti-sel {
+.bit-pvti-sel,
+.bit-pvt-mor-sel {
     color: var(--bit-pvt-itm-clr, var(--bit-Pivot-item-selected-color, #{$clr-fg-pri}));
     background-color: var(--bit-pvt-itm-bg, var(--bit-Pivot-item-selected-background, transparent));
     font-weight: var(--bit-Pivot-item-selected-font-weight, #{$tg-fw-semibold});
@@ -1048,11 +1070,9 @@ $pvt-private-properties:
         pointer-events: none;
     }
 
-    // The selected tab can be one of the ones folded away, and a header showing no selection at all
-    // reads as if nothing were selected, so the button holding it carries the selection instead.
-    &.bit-pvt-mor-sel {
-        color: var(--bit-pvt-clr);
-        font-weight: var(--bit-Pivot-item-selected-font-weight, #{$tg-fw-semibold});
+    // Holding the selection it is on the disabled fill of a Tab pivot, which its text is paired with.
+    &.bit-pvt-mor-sel:disabled {
+        color: var(--bit-pvt-clr-dis-text);
     }
 }
 
@@ -1159,11 +1179,13 @@ $pvt-private-properties:
 // system colors put the distinctions back. Each selector carries the weight of the header-type rule it
 // replaces, and comes after it.
 @media (forced-colors: active) {
-    .bit-pvt #{$sel}::before {
+    .bit-pvt #{$sel}::before,
+    .bit-pvt #{$mrs}::before {
         background-color: Highlight;
     }
 
     .bit-pvt.bit-dis #{$sel}::before,
+    .bit-pvt.bit-dis #{$mrs}::before,
     .bit-pvt #{$sel}.bit-dis::before {
         background-color: GrayText;
     }
@@ -1192,7 +1214,8 @@ $pvt-private-properties:
     // is drawn on the inside of the tab, over the Highlight fill, so it takes the selection's text color. The
     // hover of its dismiss button, which the opt-out reaches as well, would repaint it in theme colors, so it is
     // set back too.
-    .bit-pvt-tab:not(.bit-dis) #{$sel}:not(.bit-dis) {
+    .bit-pvt-tab:not(.bit-dis) #{$sel}:not(.bit-dis),
+    .bit-pvt-tab:not(.bit-dis) #{$mrs} {
         forced-color-adjust: none;
         color: HighlightText;
         border-color: Highlight;
@@ -1220,15 +1243,6 @@ $pvt-private-properties:
                 --bit-pvt-itm-clr: initial;
                 --bit-pvt-itm-bg: initial;
             }
-        }
-    }
-
-    // A background role is the page's own color, Canvas here, which the More button holding the selection is drawn
-    // in - invisible in every engine. It is the text color here. (The accented edge of a selected Outline tab, which
-    // reads it too, is the system Highlight in this mode - see outline-edges.)
-    @each $role in $bit-background-color-roles {
-        .bit-pvt-#{$role} {
-            --bit-pvt-role-main: CanvasText;
         }
     }
 }

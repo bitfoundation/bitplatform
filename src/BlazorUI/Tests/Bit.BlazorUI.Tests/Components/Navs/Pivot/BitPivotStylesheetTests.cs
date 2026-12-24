@@ -245,18 +245,44 @@ public class BitPivotStylesheetTests
         // Every tab hides the edges it reserves; the selected one is framed, open on the panel's side, and accented in the
         // system selection color.
         Assert.AreEqual("@include forced-hidden-border", Declarations(rules, "#{$itm}"));
-        Assert.AreEqual("border-color: CanvasText; border-#{$near}-color: Canvas; border-#{$far}-color: Highlight", Declarations(rules, "#{$sel}"));
-        Assert.AreEqual("border-#{$far}-color: GrayText", Declarations(rules, "&.bit-dis #{$sel}, #{$sel}.bit-dis"));
+        Assert.AreEqual("border-color: CanvasText; border-#{$near}-color: Canvas; border-#{$far}-color: Highlight", Declarations(rules, "#{$sel}, #{$mrs}"));
+        Assert.AreEqual("border-#{$far}-color: GrayText", Declarations(rules, "&.bit-dis #{$sel}, &.bit-dis #{$mrs}, #{$sel}.bit-dis"));
 
         // A hidden edge lying over the rule would cut it under every tab, so the rule is laid over the tabs there, and the
         // selected tab - open to it - and a focused one, whose ring the rule would cover, over the rule.
         Assert.AreEqual("z-index: 1", Declarations(outline, "#{$hwr}::before"));
-        Assert.AreEqual("z-index: 2", Declarations(outline, "#{$sel}"));
+        Assert.AreEqual("z-index: 2", Declarations(outline, "#{$sel}, #{$mrs}"));
         Assert.AreEqual("z-index: 2", Declarations(outline, "&:focus-visible"));
 
         // The forced rules weigh what the ones they replace do, so they win by coming after every one of them.
         var forced = rules.Select(r => r.Header == forcedColors || r.Ancestors.Contains(forcedColors)).ToArray();
         Assert.IsTrue(forced.SkipWhile(f => f is false).All(f => f), "A rule of the outline edges comes after their forced-colors block.");
+    }
+
+
+
+    [TestMethod]
+    public void BitPivotShouldMarkTheMoreButtonHoldingTheSelectionTheWayItMarksTheSelectedTab()
+    {
+        var (_, body) = SplitStylesheet();
+
+        // The button sits beside the tablist, so no rule of a selected tab reaches it by itself: one written for the tab
+        // alone leaves a header whose selected tab is folded away without that part of its selection.
+        var missing = SourceFiles.GetScssRules(body)
+                                 .Select(r => Regex.Replace(r.Header, @"\s+", " "))
+                                 .Where(h => h.Contains("#{$sel}") && h.Contains("#{$mrs}") is false)
+                                 // The ring drawn inside a tab the tablist clips; nothing clips the button.
+                                 .Where(h => h.EndsWith(":focus-visible") is false)
+                                 .ToList();
+
+        Assert.AreEqual(0, missing.Count, $"Rules of the selected tab alone: {string.Join(" | ", missing)}");
+
+        // The indicator the button scales in is placed and painted by the rules of every tab's.
+        var indicators = SourceFiles.GetScssRules(body).Select(r => Regex.Replace(r.Header, @"\s+", " ")).Where(h => h.Contains("#{$tab}::before")).ToList();
+        Assert.IsTrue(indicators.Count > 0);
+        Assert.IsTrue(indicators.All(h => h == "#{$tab}::before, #{$mor}::before"), string.Join(" | ", indicators));
+
+        StringAssert.Contains(body, "\n.bit-pvti-sel,\n.bit-pvt-mor-sel {");
     }
 
 

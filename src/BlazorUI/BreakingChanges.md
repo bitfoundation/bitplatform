@@ -416,6 +416,13 @@ To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on
 still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
 the left edge and 3px from the right one, as it used to.
 
+### `BitPivot`'s More button is marked the way the selected tab is ([#15983](https://github.com/bitfoundation/bitplatform/issues/15983))
+
+With `OverflowBehavior="BitPivotOverflowBehavior.Menu"`, the button of the overflow menu only turned the pivot's color
+while the selected tab was folded away. It is drawn as the selected tab would be now: the indicator in `Link`, the fill in
+`Tab`, the open frame in `Outline`. **Its icon takes the color of the selected tab's text** instead of the accent. For the
+accent of before, style `.bit-pvt-mor-sel`; its class is unchanged.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
