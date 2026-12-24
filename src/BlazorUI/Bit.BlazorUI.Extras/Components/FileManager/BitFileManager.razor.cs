@@ -5,8 +5,9 @@ namespace Bit.BlazorUI;
 
 /// <summary>
 /// BitFileManager browses the files and folders of a storage the app supplies through a
-/// <see cref="BitFileManagerProvider"/>: a folder's items in a details list (name, date modified, type and size) under
-/// sortable headers, a path of its ancestors above it, Back, Forward and Up, and a selection of one item or many.
+/// <see cref="BitFileManagerProvider"/>: a folder's items in a details list (name, date modified, type and size, or the
+/// app's own columns) under sortable headers or as tiles, a folder tree beside them, a path of its ancestors above them,
+/// Back, Forward and Up, a details pane that previews the current item, and a selection of one item or many.
 /// </summary>
 /// <remarks>
 /// The file manager never reaches a storage by itself: every folder and item comes from the <see cref="Provider"/>, which
@@ -23,13 +24,24 @@ namespace Bit.BlazorUI;
 /// Shift extends the selection and Ctrl moves the focus alone, Space selects, Ctrl+A selects everything, Escape clears the
 /// selection, typing jumps to a name, Enter opens, and Backspace or Alt+Up goes up, Alt+Left back and Alt+Right forward.
 /// A click selects, Ctrl+click toggles, Shift+click selects a range, and a double click opens (a tap, on a touch screen).
-/// A file opened raises <see cref="OnOpen"/>.
+/// A file opened raises <see cref="OnOpen"/>. In tiles, Left and Right move along a row and Up and Down between rows.
+/// <br />
+/// The folder tree lists a folder's subfolders the first time it is expanded, and follows the list: the folder shown is its
+/// current one, with its ancestors expanded. It is one tab stop too: Up and Down move between the folders, Right expands
+/// one (or goes to its first subfolder) and Left collapses it (or goes to the folder it is in), the two the other way round
+/// in a layout read right to left, and Enter or a click shows the folder in the list. The tree and the details pane are
+/// resized by dragging the handle beside them, or with the arrow keys on it.
 /// </remarks>
 public partial class BitFileManager : BitComponentBase
 {
     // The height of a row, in pixels, which the stylesheet's $flm-row-height draws: every row is as high, which is what
     // lets the list draw only the rows in view.
     internal const float RowHeight = 36f;
+
+    // The height of a tile, and the narrowest one: as many tiles go to a row as fit at that width (the stylesheet's
+    // $flm-tile-height draws the height).
+    internal const float TileHeight = 136f;
+    internal const float TileMinWidth = 120f;
 
     // How long the items of a listing are gathered before they are drawn (BL-56 §10).
     private static readonly long FlushTicks = Stopwatch.Frequency / 10;
@@ -140,7 +152,14 @@ public partial class BitFileManager : BitComponentBase
     private readonly Func<_BitFileManagerRow, IReadOnlyDictionary<string, object>?> _rowAttributes;
     private readonly Func<_BitFileManagerRow, object> _rowKey;
     private readonly RenderFragment<_BitFileManagerRow> _renderRow;
+    private readonly RenderFragment<_BitFileManagerRow> _renderTile;
     private readonly RenderFragment _renderHeader;
+
+    // The selectors of the icons and of the types last given, and the version of the icons they drew: a row draws its icon
+    // again once the version moved.
+    private Func<BitFileManagerItem, BitIconInfo?>? _iconSelector;
+    private Func<BitFileManagerItem, string?>? _typeSelector;
+    private int _iconsVersion;
 
 
 
@@ -150,6 +169,7 @@ public partial class BitFileManager : BitComponentBase
         _rowAttributes = RowAttributes;
         _rowKey = static row => row.Item.Id;
         _renderRow = row => builder => BuildRow(builder, row);
+        _renderTile = row => builder => BuildTile(builder, row);
         _renderHeader = BuildHeader;
     }
 
@@ -164,6 +184,22 @@ public partial class BitFileManager : BitComponentBase
     /// Custom CSS classes for different parts of the file manager.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitFileManagerClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The columns of the details view, in their order: the built-in ones (<see cref="BitFileManagerColumn.Name"/>,
+    /// <see cref="BitFileManagerColumn.Modified"/>, <see cref="BitFileManagerColumn.Type"/>,
+    /// <see cref="BitFileManagerColumn.Size"/>) and the app's own, each showing a value or a template of every item. Keep
+    /// the list in a field: columns made anew on every render are taken for new ones.
+    /// <br />
+    /// The default value is <strong>null</strong>, which shows the four built-in columns.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public IEnumerable<BitFileManagerColumn>? Columns { get; set; }
+
+    /// <summary>
+    /// What the details pane shows of the current item in place of its name and its properties (type, size, dates and
+    /// location). The preview above it stays, unless <see cref="PreviewTemplate"/> replaces it too.
+    /// </summary>
+    [Parameter] public RenderFragment<BitFileManagerItem>? DetailsTemplate { get; set; }
 
     /// <summary>
     /// What the file manager shows in place of the list for a folder with no items (none the <see cref="Filter"/> keeps),
@@ -200,6 +236,12 @@ public partial class BitFileManager : BitComponentBase
     [Parameter, TwoWayBound] public string? FolderId { get; set; }
 
     /// <summary>
+    /// The icon of an item, in place of the one of its kind, in the list, the tiles, the tree and the details pane: a glyph
+    /// of an icon set (<c>BitIconInfo.Bit("Contact")</c>, <c>BitIconInfo.Bi("person")</c>). Null keeps the one of its kind.
+    /// </summary>
+    [Parameter] public Func<BitFileManagerItem, BitIconInfo?>? IconSelector { get; set; }
+
+    /// <summary>
     /// The callback raised when a call to the provider fails: the operation, the item, the exception, and the words the
     /// user was shown, which are the provider's <see cref="BitFileManagerException.UserMessage"/> or the file manager's
     /// own for its kind - never the message of an exception, which goes to the app here alone.
@@ -211,6 +253,14 @@ public partial class BitFileManager : BitComponentBase
     /// instead.
     /// </summary>
     [Parameter] public EventCallback<BitFileManagerItem> OnOpen { get; set; }
+
+    /// <summary>
+    /// What the details pane shows of the current item in place of its preview. Without it, an image is shown in a
+    /// <see cref="BitImageViewer"/>, a PDF in a <see cref="BitPdfViewer"/>, text and code up to 256 KB in a
+    /// <see cref="BitCodeBlock"/>, and a sound or a video in the browser's own player, all read through the provider's
+    /// <see cref="BitFileManagerProvider.OpenAsync"/>; anything else shows the large icon of its kind.
+    /// </summary>
+    [Parameter] public RenderFragment<BitFileManagerItem>? PreviewTemplate { get; set; }
 
     /// <summary>
     /// The storage the file manager shows, and the only way it reaches one. Without it, the file manager shows its empty
@@ -234,6 +284,20 @@ public partial class BitFileManager : BitComponentBase
     [Parameter, ResetClassBuilder] public BitSelectionMode SelectionMode { get; set; } = BitSelectionMode.Multiple;
 
     /// <summary>
+    /// Whether the details pane is shown beside the list: a preview of the current item, and its properties. The toolbar's
+    /// Details pane button shows and hides it; bind it (<c>@bind-ShowDetails</c>) to keep the choice. A narrow file manager
+    /// leaves it out.
+    /// </summary>
+    [Parameter, TwoWayBound] public bool ShowDetails { get; set; }
+
+    /// <summary>
+    /// Whether the folder tree is shown beside the list. A narrow file manager leaves it out.
+    /// <br />
+    /// The default value is <strong>true</strong>.
+    /// </summary>
+    [Parameter] public bool ShowTree { get; set; } = true;
+
+    /// <summary>
     /// How the items are sorted: by a column, in one direction, with folders first either way. The column headers sort the
     /// list; bind it (<c>@bind-Sort</c>) to keep the choice.
     /// <br />
@@ -250,6 +314,20 @@ public partial class BitFileManager : BitComponentBase
     /// Custom CSS styles for different parts of the file manager.
     /// </summary>
     [Parameter, ResetStyleBuilder] public BitFileManagerClassStyles? Styles { get; set; }
+
+    /// <summary>
+    /// The type of an item, in place of the one of its kind ("Image", "PSD file"), in the Type column and the details pane,
+    /// and what a sort by type compares. Null keeps the one of its kind.
+    /// </summary>
+    [Parameter] public Func<BitFileManagerItem, string?>? TypeSelector { get; set; }
+
+    /// <summary>
+    /// How the items are shown: in rows under column headers, or as tiles. The toolbar switches between the two; bind it
+    /// (<c>@bind-View</c>) to keep the choice.
+    /// <br />
+    /// The default value is <see cref="BitFileManagerView.Details"/>.
+    /// </summary>
+    [Parameter, TwoWayBound] public BitFileManagerView View { get; set; }
 
 
 
@@ -388,6 +466,11 @@ public partial class BitFileManager : BitComponentBase
 
     private void BuildCssStyle(BitCssParts parts)
     {
+        // The tracks of the app's columns, which the rows and the header are laid out in (the built-in ones are the
+        // stylesheet's own).
+        if (_gridColumns is not null) parts.Add($"--bit-flm-cols:{_gridColumns}");
+        if (_gridNarrowColumns is not null) parts.Add($"--bit-flm-ncols:{_gridNarrowColumns}");
+
         parts.Add(Styles?.Root);
     }
 
@@ -403,25 +486,38 @@ public partial class BitFileManager : BitComponentBase
     protected override void OnParametersSet()
     {
         _attributesVersion++;
+        // What an app's column template reads can have changed with any parameter: its gated cells are drawn again.
+        _columnsVersion++;
 
         var rebuild = false;
 
         // The words themselves, not the instance they are in, which the app can reword in place.
         var words = RowWords(Words);
         var cultureChanged = ReferenceEquals(CultureInfo.CurrentCulture, _textsCulture) is false;
-        if (cultureChanged || Equals(FileSizeFormatter, _textsFormatter) is false || words.AsSpan().SequenceEqual(_textsWords) is false)
+        // A delegate the parent makes again on every render compares equal while it is the same method over the same target.
+        var typesChanged = Equals(TypeSelector, _typeSelector) is false;
+        if (cultureChanged || typesChanged || Equals(FileSizeFormatter, _textsFormatter) is false || words.AsSpan().SequenceEqual(_textsWords) is false)
         {
             _textsWords = words;
             _textsFormatter = FileSizeFormatter;
             _textsCulture = CultureInfo.CurrentCulture;
+            _typeSelector = TypeSelector;
             _textsVersion++;
 
             // The culture compares the names, which every sort falls back to; the words of the types only sort by type.
-            rebuild = _items.Count > 0 && (cultureChanged || _sort.Column == BitFileManagerSortColumn.Type);
+            rebuild = _items.Count > 0 && (cultureChanged || (_sort.Key is null && _sort.Column == BitFileManagerSortColumn.Type));
         }
 
-        _listClasses = new() { Header = "bit-flm-hdg", Item = Classes?.Row is { Length: > 0 } row ? $"bit-flm-row {row}" : "bit-flm-row" };
-        _listStyles = Styles?.Row is { Length: > 0 } style ? new() { Item = style } : null;
+        if (Equals(IconSelector, _iconSelector) is false)
+        {
+            _iconSelector = IconSelector;
+            _iconsVersion++;
+        }
+
+        // The values an app's column sorts by are read off its columns.
+        if (UpdateColumns() && _sort.Key is not null && _items.Count > 0) rebuild = true;
+
+        UpdateView();
 
         if (Sort != _boundSort)
         {
@@ -492,6 +588,10 @@ public partial class BitFileManager : BitComponentBase
             }
         }
 
+        // The tree shown again finds the folder shown, which it did not follow while it was hidden; a details pane hidden
+        // lets its preview go.
+        UpdatePanes();
+
         // After the navigation the parameters started, whose folder is the one the ids are of.
         if (NormalizeSelection() is false)
         {
@@ -524,6 +624,16 @@ public partial class BitFileManager : BitComponentBase
             await _setup;
         }
 
+        // The folder of the tree a key went to, once the render that draws it is made.
+        if (_pendingTreeFocus is { } nodeId && IsDisposed is false)
+        {
+            _pendingTreeFocus = null;
+            await FocusTreeNodeAsync(nodeId);
+        }
+
+        // The details pane previews its item, once it shows another one.
+        if (ShowDetails && IsDisposed is false) StartPreview();
+
         // The row a listing or a move left current, once the render that draws it has handed the list its rows.
         if (_pendingFocusId is { } id && _list is not null && IsDisposed is false)
         {
@@ -548,6 +658,8 @@ public partial class BitFileManager : BitComponentBase
         _navigation?.Cancel();
         _navigation?.Dispose();
         _navigation = null;
+        ResetTree();
+        await ReleasePreviewAsync();
 
         if (_setup is { } setup)
         {
@@ -604,6 +716,8 @@ public partial class BitFileManager : BitComponentBase
         _target = null;
         _anchorId = null;
         _focusId = null;
+        ResetTree();
+        _ = ReleasePreviewAsync();
 
         _boundFolderSeen = true;
         _boundFolderId = FolderId;
@@ -778,6 +892,9 @@ public partial class BitFileManager : BitComponentBase
             _retry = null;
             Done(cts);
 
+            // The tree's folder takes its subfolders from the listing, which is newer than any listing of the tree's own.
+            TakeFoldersFromListing(folder);
+
             // What is gone drops out of the selection; an anchor or a focus on a gone item is let go.
             var pruned = NormalizeSelection();
             if (_anchorId is not null && _rowsById.ContainsKey(_anchorId) is false) _anchorId = null;
@@ -838,6 +955,7 @@ public partial class BitFileManager : BitComponentBase
         _folder = folder;
         _path = path;
         _crumbs = BuildCrumbs(path);
+        FollowInTree(path);
 
         switch (move)
         {
@@ -1034,8 +1152,11 @@ public partial class BitFileManager : BitComponentBase
     {
         var rows = new List<_BitFileManagerRow>(_items.Count);
         var generation = ++_rowsGeneration;
-        // The texts are written as a row is drawn, but a sort by type reads every row's.
-        var byType = _sort.Column == BitFileManagerSortColumn.Type;
+        // The texts are written as a row is drawn, but a sort by type reads every row's; a sort by an app's column reads the
+        // value of each row once. A key no column has sorts by name.
+        var keyColumn = _sort.Key is { } key ? FindColumn(key) : null;
+        var sort = _sort.Key is not null && keyColumn is null ? new BitFileManagerSort(BitFileManagerSortColumn.Name, _sort.Descending) : _sort;
+        var byType = sort.Key is null && sort.Column == BitFileManagerSortColumn.Type;
 
         foreach (var item in _items)
         {
@@ -1048,6 +1169,7 @@ public partial class BitFileManager : BitComponentBase
             }
 
             if (byType) WriteTexts(row);
+            if (keyColumn is not null) row.SortKey = keyColumn.SortValue is { } value ? value(item) : keyColumn.Value?.Invoke(item);
             row.Generation = generation;
             rows.Add(row);
         }
@@ -1061,7 +1183,7 @@ public partial class BitFileManager : BitComponentBase
             }
         }
 
-        rows.Sort(new _BitFileManagerSorter(_sort, CultureInfo.CurrentCulture));
+        rows.Sort(new _BitFileManagerSorter(sort, CultureInfo.CurrentCulture));
 
         for (var i = 0; i < rows.Count; i++) rows[i].Index = i;
 
@@ -1075,10 +1197,37 @@ public partial class BitFileManager : BitComponentBase
         if (row.TextsVersion == _textsVersion) return;
 
         var item = row.Item;
-        row.TypeText = _BitFileManagerKinds.Type(row.Kind, item.Name, Words);
-        row.ModifiedText = item.Modified?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        row.TypeText = TypeOf(item, row.Kind);
+        row.ModifiedText = item.Modified is { } modified ? FormatDate(modified) : null;
         row.SizeText = item.IsFolder || item.Size is not { } size ? null : FormatSize(size);
         row.TextsVersion = _textsVersion;
+    }
+
+    // The type of an item: the app's, else the one of its kind.
+    private string TypeOf(BitFileManagerItem item, _BitFileManagerKind? kind = null) =>
+        TypeSelector?.Invoke(item) ?? _BitFileManagerKinds.Type(kind ?? _BitFileManagerKinds.Of(item), item.Name, Words);
+
+    private static string FormatDate(DateTimeOffset date) => date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+
+    // The icon of an item: the app's (its classes, and the ligature some sets write as text), else the one of its kind.
+    private (string Class, string? Content) IconOf(BitFileManagerItem item, _BitFileManagerKind kind)
+    {
+        if (IconSelector?.Invoke(item) is { IsEmpty: false } icon)
+        {
+            var css = icon.GetCssClasses();
+            return (item.IsFolder ? $"bit-flm-ico bit-flm-fld {css}" : $"bit-flm-ico {css}", icon.Content);
+        }
+
+        return (_BitFileManagerKinds.Icon(kind), null);
+    }
+
+    // A row's icon, read again only once the selector changed.
+    private void WriteIcon(_BitFileManagerRow row)
+    {
+        if (row.IconVersion == _iconsVersion) return;
+
+        (row.IconClass, row.IconContent) = IconOf(row.Item, row.Kind);
+        row.IconVersion = _iconsVersion;
     }
 
     // The words the texts of the rows are written with.
@@ -1159,7 +1308,19 @@ public partial class BitFileManager : BitComponentBase
         var attributes = row.Attributes ??= new Dictionary<string, object>(8, StringComparer.Ordinal);
         attributes.Clear();
 
-        attributes["aria-rowindex"] = (row.Index + 2).ToString(CultureInfo.InvariantCulture);
+        var tiles = View == BitFileManagerView.Tiles;
+
+        if (tiles)
+        {
+            // An option is named by its name alone, and described by its type and size (a text of its own the tile holds,
+            // which would otherwise be read as part of its name).
+            attributes["aria-label"] = row.Item.Name;
+            attributes["aria-describedby"] = TileDescriptionId(row);
+        }
+        else
+        {
+            attributes["aria-rowindex"] = (row.Index + 2).ToString(CultureInfo.InvariantCulture);
+        }
 
         if (SelectionMode != BitSelectionMode.None)
         {
@@ -1168,8 +1329,11 @@ public partial class BitFileManager : BitComponentBase
 
             if (selected)
             {
-                attributes["class"] = Classes?.SelectedRow is { Length: > 0 } selectedClass ? $"bit-flm-sel {selectedClass}" : "bit-flm-sel";
-                if (Styles?.SelectedRow is { Length: > 0 } selectedStyle) attributes["style"] = selectedStyle;
+                var (selectedClass, selectedStyle, own) = tiles
+                    ? (Classes?.SelectedTile, Styles?.SelectedTile, "bit-flm-tsl")
+                    : (Classes?.SelectedRow, Styles?.SelectedRow, "bit-flm-sel");
+                attributes["class"] = selectedClass is { Length: > 0 } ? $"{own} {selectedClass}" : own;
+                if (selectedStyle is { Length: > 0 }) attributes["style"] = selectedStyle;
             }
         }
 
@@ -1286,6 +1450,14 @@ public partial class BitFileManager : BitComponentBase
         if (NavigationKeys.Contains(key) && e.MetaKey is false)
         {
             await MoveAsync(row, key, e.ShiftKey, e.CtrlKey);
+            return;
+        }
+
+        // In tiles, Left and Right move along a row: the other way round in a layout read right to left.
+        if (key is "ArrowLeft" or "ArrowRight" && e.MetaKey is false && View == BitFileManagerView.Tiles)
+        {
+            var rtl = await IsRtlArrowAsync(_js, key);
+            await MoveAsync(row, rtl ? (key == "ArrowLeft" ? "ArrowRight" : "ArrowLeft") : key, e.ShiftKey, e.CtrlKey);
             return;
         }
 
@@ -1545,12 +1717,14 @@ public partial class BitFileManager : BitComponentBase
         return [.. ids];
     }
 
-    private async Task SortByAsync(BitFileManagerSortColumn column)
+    private async Task SortByAsync(BitFileManagerColumn column)
     {
-        if (Disabled) return;
+        if (Disabled || column.Sortable is false) return;
 
         // The column sorted already turns around; another one starts from its first direction.
-        var sort = _sort.Column == column ? _sort with { Descending = _sort.Descending is false } : new BitFileManagerSort(column);
+        var sort = IsSortedBy(column) ? _sort with { Descending = _sort.Descending is false }
+                 : column.BuiltIn is { } builtIn ? new BitFileManagerSort(builtIn)
+                 : BitFileManagerSort.ByKey(column.SortKey!);
         _sort = sort;
         _boundSort = sort;
         BuildRows();
@@ -1584,24 +1758,42 @@ public partial class BitFileManager : BitComponentBase
             var text = CountText(_rows.Count);
             if (_selected.Count == 0) return text;
 
-            long size = 0;
-            var sized = false;
-            foreach (var id in _selected)
-            {
-                if (_rowsById.TryGetValue(id, out var row) && row.Item is { IsFolder: false, Size: { } bytes })
-                {
-                    size += bytes;
-                    sized = true;
-                }
-            }
-
-            var selected = sized ? Format(Words.SelectedWithSize, _selected.Count, FormatSize(size)) : Format(Words.Selected, _selected.Count);
-            return $"{text}, {selected}";
+            return $"{text}, {SelectedText()}";
         }
     }
 
-    private string? AriaSort(BitFileManagerSortColumn column) =>
-        _sort.Column != column ? null : _sort.Descending ? "descending" : "ascending";
+    // How many items are selected, and the size of the files among them.
+    private string SelectedText()
+    {
+        long size = 0;
+        var sized = false;
+        foreach (var id in _selected)
+        {
+            if (_rowsById.TryGetValue(id, out var row) && row.Item is { IsFolder: false, Size: { } bytes })
+            {
+                size += bytes;
+                sized = true;
+            }
+        }
+
+        return sized ? Format(Words.SelectedWithSize, _selected.Count, FormatSize(size)) : Format(Words.Selected, _selected.Count);
+    }
+
+    private string? AriaSort(BitFileManagerColumn column) =>
+        IsSortedBy(column) is false ? null : _sort.Descending ? "descending" : "ascending";
+
+    // Whether the items are sorted by the column: a built-in one while no app's column is named, an app's one by its key. A
+    // sort by a key no column has sorts by name.
+    private bool IsSortedBy(BitFileManagerColumn column)
+    {
+        if (_sort.Key is { } key)
+        {
+            if (column.SortKey == key) return true;
+            return column.BuiltIn == BitFileManagerSortColumn.Name && FindColumn(key) is null;
+        }
+
+        return column.BuiltIn == _sort.Column;
+    }
 
     private string AllChecked
     {
@@ -1621,9 +1813,9 @@ public partial class BitFileManager : BitComponentBase
 
     private static string Format(string format, params object[] args) => string.Format(CultureInfo.CurrentCulture, format, args);
 
-    // A row's cells: its checkbox (with Multiple), its icon and name, when it was last changed, its type and its size. Text
-    // only, never markup: a name is whatever the provider holds. The checkbox is drawn for the pointer (a screen reader
-    // hears aria-selected on the row, and selects with Space), and its click selects without leaving the other items.
+    // A row's cells: its checkbox (with Multiple), then a cell per column - the icon and the name, when it was last changed,
+    // its type and its size, or a value or a template of the app's. Text only, never markup: a name is whatever the provider
+    // holds. A template that puts components in is drawn behind a gate, again only when the item or a parameter changed.
     private void BuildRow(RenderTreeBuilder builder, _BitFileManagerRow row)
     {
         var item = row.Item;
@@ -1635,60 +1827,146 @@ public partial class BitFileManager : BitComponentBase
             builder.OpenElement(0, "div");
             builder.AddAttribute(1, "role", "gridcell");
             builder.AddAttribute(2, "class", "bit-flm-cel bit-flm-cck");
-            builder.OpenElement(3, "span");
-            builder.AddAttribute(4, "class", "bit-flm-chk");
-            builder.AddAttribute(5, "aria-hidden", "true");
-            if (Disabled is false)
-            {
-                if (row.OnCheckClick.HasDelegate is false)
-                {
-                    row.OnCheckClick = EventCallback.Factory.Create<MouseEventArgs>(this, () => OnCheckClickAsync(row));
-                }
-
-                builder.AddAttribute(6, "onclick", row.OnCheckClick);
-                builder.AddEventStopPropagationAttribute(7, "onclick", true);
-                builder.AddEventStopPropagationAttribute(8, "ondblclick", true);
-            }
-            builder.OpenElement(9, "span");
-            builder.AddAttribute(10, "class", "bit-flm-chb");
-            builder.OpenElement(11, "i");
-            builder.AddAttribute(12, "class", "bit-flm-chi bit-icon bit-icon--CheckMark");
-            builder.CloseElement();
-            builder.CloseElement();
-            builder.CloseElement();
+            BuildCheck(builder, row);
             builder.CloseElement();
         }
 
-        builder.OpenElement(20, "div");
-        builder.AddAttribute(21, "role", "gridcell");
-        builder.AddAttribute(22, "class", "bit-flm-cel bit-flm-cnm");
-        builder.OpenElement(23, "i");
-        builder.AddAttribute(24, "class", _BitFileManagerKinds.Icon(row.Kind));
-        builder.AddAttribute(25, "aria-hidden", "true");
-        builder.CloseElement();
-        builder.OpenElement(26, "span");
-        builder.AddAttribute(27, "class", "bit-flm-nam");
-        builder.AddAttribute(28, "title", item.Name);
-        builder.AddContent(29, item.Name);
+        foreach (var state in _columns)
+        {
+            var column = state.Column;
+
+            builder.OpenRegion(10);
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "role", "gridcell");
+            builder.AddAttribute(2, "class", state.CellClass);
+
+            switch (column.BuiltIn)
+            {
+                case BitFileManagerSortColumn.Name:
+                    WriteIcon(row);
+                    builder.OpenElement(3, "i");
+                    builder.AddAttribute(4, "class", row.IconClass);
+                    builder.AddAttribute(5, "aria-hidden", "true");
+                    builder.AddContent(6, row.IconContent);
+                    builder.CloseElement();
+                    builder.OpenElement(7, "span");
+                    builder.AddAttribute(8, "class", "bit-flm-nam");
+                    builder.AddAttribute(9, "title", item.Name);
+                    builder.AddContent(10, item.Name);
+                    builder.CloseElement();
+                    break;
+                case BitFileManagerSortColumn.Modified:
+                    builder.AddContent(11, row.ModifiedText);
+                    break;
+                case BitFileManagerSortColumn.Type:
+                    builder.AddContent(12, row.TypeText);
+                    break;
+                case BitFileManagerSortColumn.Size:
+                    builder.AddContent(13, row.SizeText);
+                    break;
+                default:
+                    if (column.Template is { } template)
+                    {
+                        if (state.Gates(item))
+                        {
+                            builder.OpenRegion(14);
+                            BitItemGate.Open(builder, null, new BitItemState<BitFileManagerItem>(item, _columnsVersion), state.Gated);
+                            builder.CloseRegion();
+                        }
+                        else
+                        {
+                            builder.AddContent(15, template(item));
+                        }
+                    }
+                    else
+                    {
+                        builder.AddContent(16, column.Value?.Invoke(item));
+                    }
+                    break;
+            }
+
+            builder.CloseElement();
+            builder.CloseRegion();
+        }
+    }
+
+    // A tile: its checkbox (with Multiple), its thumbnail - or the large icon of its kind - and its name over two lines, and
+    // its type and size, which describe the option (aria-describedby) and are not shown.
+    private void BuildTile(RenderTreeBuilder builder, _BitFileManagerRow row)
+    {
+        var item = row.Item;
+
+        WriteTexts(row);
+        WriteIcon(row);
+
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "bit-flm-tcd");
+
+        if (SelectionMode == BitSelectionMode.Multiple) BuildCheck(builder, row);
+
+        // A thumbnail only from an address the browser may load as an image (BL-56 §5): never a script's.
+        if (_BitFileManagerKinds.SafeUrl(item.ThumbnailUrl) is { } thumbnail)
+        {
+            builder.OpenElement(3, "img");
+            builder.AddAttribute(4, "class", "bit-flm-thm");
+            builder.AddAttribute(5, "src", thumbnail);
+            builder.AddAttribute(6, "alt", string.Empty);
+            builder.AddAttribute(7, "loading", "lazy");
+            builder.AddAttribute(8, "draggable", "false");
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.OpenElement(9, "i");
+            builder.AddAttribute(10, "class", $"{row.IconClass} bit-flm-tic");
+            builder.AddAttribute(11, "aria-hidden", "true");
+            builder.AddContent(12, row.IconContent);
+            builder.CloseElement();
+        }
+
+        builder.OpenElement(13, "span");
+        builder.AddAttribute(14, "class", "bit-flm-tnm");
+        builder.AddAttribute(15, "title", item.Name);
+        builder.AddContent(16, item.Name);
         builder.CloseElement();
         builder.CloseElement();
 
-        builder.OpenElement(30, "div");
-        builder.AddAttribute(31, "role", "gridcell");
-        builder.AddAttribute(32, "class", "bit-flm-cel bit-flm-cmd");
-        builder.AddContent(33, row.ModifiedText);
-        builder.CloseElement();
-
-        builder.OpenElement(40, "div");
-        builder.AddAttribute(41, "role", "gridcell");
-        builder.AddAttribute(42, "class", "bit-flm-cel bit-flm-cty");
-        builder.AddContent(43, row.TypeText);
-        builder.CloseElement();
-
-        builder.OpenElement(50, "div");
-        builder.AddAttribute(51, "role", "gridcell");
-        builder.AddAttribute(52, "class", "bit-flm-cel bit-flm-csz");
-        builder.AddContent(53, row.SizeText);
+        builder.OpenElement(17, "span");
+        builder.AddAttribute(18, "id", TileDescriptionId(row));
+        builder.AddAttribute(19, "class", "bit-flm-tds");
+        builder.AddContent(20, row.SizeText is null ? row.TypeText : $"{row.TypeText}, {row.SizeText}");
         builder.CloseElement();
     }
+
+    // The checkbox of a row or a tile, drawn for the pointer (a screen reader hears aria-selected on the row, and selects
+    // with Space); its click selects without leaving the other items.
+    private void BuildCheck(RenderTreeBuilder builder, _BitFileManagerRow row)
+    {
+        builder.OpenRegion(100);
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "bit-flm-chk");
+        builder.AddAttribute(2, "aria-hidden", "true");
+        if (Disabled is false)
+        {
+            if (row.OnCheckClick.HasDelegate is false)
+            {
+                row.OnCheckClick = EventCallback.Factory.Create<MouseEventArgs>(this, () => OnCheckClickAsync(row));
+            }
+
+            builder.AddAttribute(3, "onclick", row.OnCheckClick);
+            builder.AddEventStopPropagationAttribute(4, "onclick", true);
+            builder.AddEventStopPropagationAttribute(5, "ondblclick", true);
+        }
+        builder.OpenElement(6, "span");
+        builder.AddAttribute(7, "class", "bit-flm-chb");
+        builder.OpenElement(8, "i");
+        builder.AddAttribute(9, "class", "bit-flm-chi bit-icon bit-icon--CheckMark");
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseRegion();
+    }
+
+    // The id of the text that describes a tile.
+    private string TileDescriptionId(_BitFileManagerRow row) => string.Create(CultureInfo.InvariantCulture, $"{_Id}-td{row.Index}");
 }

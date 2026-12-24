@@ -3,14 +3,16 @@
 
 @{
     var multiple = SelectionMode == BitSelectionMode.Multiple;
+    var tiles = View == BitFileManagerView.Tiles;
     var canGoBack = _historyIndex > 0;
     var canGoForward = _historyIndex >= 0 && _historyIndex < _history.Count - 1;
     var canGoUp = _path.Count > 1;
 }
 
 @* A storage browsed through its provider (BL-56 §5): the toolbar and the path of the folder above, the bar that runs while
-   it is read, the list of its items (or its empty, loading or error state), the status bar and the live region. Disabled,
-   it runs none of the page's activation handlers (DisabledAwareHtmlAttributes) and none of its own. *@
+   it is read, the folder tree, the list of its items (or its empty, loading or error state) and the details pane, the status
+   bar and the live region. Disabled, it runs none of the page's activation handlers (DisabledAwareHtmlAttributes) and none
+   of its own. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      id="@_RootId"
      role="region"
@@ -20,7 +22,8 @@
      dir="@Dir.ToHtmlDir()">
     <div class="bit-flm-hed">
         @* One tab stop, the arrow keys between the buttons (the script moves the tabindex the first one starts with); a
-           button that has nowhere to go stays in reach, and says so (aria-disabled). *@
+           button that has nowhere to go stays in reach, and says so (aria-disabled). The view and the details pane say
+           whether they are on (aria-pressed). *@
         <div role="toolbar"
              aria-label="@Words.Toolbar"
              data-bit-flm-rove
@@ -67,6 +70,41 @@
                        TabIndex="-1"
                        OnClick="RefreshAsync"
                        Class="bit-flm-rfb" />
+            <div role="separator" aria-orientation="vertical" class="bit-flm-tsp"></div>
+            <BitButton IconOnly
+                       IconName="BulletedList"
+                       Variant="BitVariant.Text"
+                       Title="@Words.DetailsView"
+                       AriaLabel="@Words.DetailsView"
+                       Disabled="Disabled"
+                       TabIndex="-1"
+                       OnClick="() => SetViewAsync(BitFileManagerView.Details)"
+                       aria-pressed="@(tiles ? "false" : "true")"
+                       Class="bit-flm-vdt"
+                       Classes="_detailsViewIcon" />
+            <BitButton IconOnly
+                       IconName="Tiles"
+                       Variant="BitVariant.Text"
+                       Title="@Words.TilesView"
+                       AriaLabel="@Words.TilesView"
+                       Disabled="Disabled"
+                       TabIndex="-1"
+                       OnClick="() => SetViewAsync(BitFileManagerView.Tiles)"
+                       aria-pressed="@(tiles ? "true" : "false")"
+                       Class="bit-flm-vtl"
+                       Classes="_tilesViewIcon" />
+            <BitButton IconOnly
+                       IconName="ColumnRightTwoThirds"
+                       Variant="BitVariant.Text"
+                       Title="@Words.DetailsPane"
+                       AriaLabel="@Words.DetailsPane"
+                       Disabled="Disabled"
+                       TabIndex="-1"
+                       OnClick="ToggleDetailsAsync"
+                       aria-pressed="@(ShowDetails ? "true" : "false")"
+                       aria-controls="@(ShowDetails ? PaneId : null)"
+                       Class="bit-flm-dpb"
+                       Classes="_detailsPaneIcon" />
         </div>
 
         <div style="@Styles?.Address" class="bit-flm-adr @Classes?.Address">
@@ -88,57 +126,145 @@
     <div style="@Styles?.Progress" class="bit-flm-prg@(Busy ? " bit-flm-prb" : null) @Classes?.Progress" aria-hidden="true"></div>
 
     <div class="bit-flm-bdy@(_selected.Count > 0 ? " bit-flm-sma" : null)">
-        @if (_error is not null)
+        @if (ShowTree)
         {
-            <div style="@Styles?.Error" class="bit-flm-err @Classes?.Error">
-                <span class="bit-flm-erm">@_error</span>
-                <BitButton Variant="BitVariant.Outline"
-                           Size="BitSize.Small"
-                           Disabled="Disabled"
-                           OnClick="RefreshAsync"
-                           Class="bit-flm-rty">@Words.Retry</BitButton>
+            @* The folders, as far as they are expanded: one tab stop, the arrow keys between them (Right expands, Left
+               collapses), Enter or a click shows the folder in the list. It follows the list: the folder shown is its
+               current one, with its ancestors expanded. *@
+            <div role="tree"
+                 id="@TreeId"
+                 aria-label="@Words.FolderTree"
+                 aria-disabled="@(Disabled ? "true" : null)"
+                 style="inline-size:@(Px(_treeWidth));@Styles?.Tree"
+                 class="bit-flm-tre @Classes?.Tree">
+                @foreach (var node in TreeRows)
+                {
+                    BuildTreeNode(__builder, node);
+                }
             </div>
+
+            @* Resizes the tree: dragged (the script), or the arrow keys, Home and End. *@
+            <div role="separator"
+                 aria-orientation="vertical"
+                 aria-controls="@TreeId"
+                 aria-label="@Words.ResizeTree"
+                 aria-valuenow="@Px(_treeWidth, unit: false)"
+                 aria-valuemin="@Px(TreeMinWidth, unit: false)"
+                 aria-valuemax="@Px(TreeMaxWidth, unit: false)"
+                 aria-disabled="@(Disabled ? "true" : null)"
+                 tabindex="0"
+                 data-bit-flm-split="tree"
+                 style="@Styles?.Splitter"
+                 class="bit-flm-spl @Classes?.Splitter"
+                 @onkeydown="OnTreeSplitterKeyDownAsync"></div>
         }
-        else if (_rows.Count > 0)
+
+        <div class="bit-flm-man">
+            @if (_error is not null)
+            {
+                <div style="@Styles?.Error" class="bit-flm-err @Classes?.Error">
+                    <span class="bit-flm-erm">@_error</span>
+                    <BitButton Variant="BitVariant.Outline"
+                               Size="BitSize.Small"
+                               Disabled="Disabled"
+                               OnClick="RefreshAsync"
+                               Class="bit-flm-rty">@Words.Retry</BitButton>
+                </div>
+            }
+            else if (_rows.Count > 0 && tiles)
+            {
+                @* The tiles of the folder, as many to a row as fit, of which only the ones in view are drawn: a listbox, each
+                   tile an option named by its name and described by its type and its size. *@
+                <BitVirtualize @ref="_list"
+                               TItem="_BitFileManagerRow"
+                               Id="@GridId"
+                               Items="_rows"
+                               ItemSize="TileHeight"
+                               MinLaneSize="TileMinWidth"
+                               ItemKey="_rowKey"
+                               Role="listbox"
+                               ItemRole="option"
+                               ItemAttributes="_rowAttributes"
+                               ItemTemplate="_renderTile"
+                               AriaLabel="@(_folder?.Name ?? Words.FileManager)"
+                               aria-multiselectable="@(multiple ? "true" : null)"
+                               aria-busy="@(Busy ? "true" : null)"
+                               aria-disabled="@(Disabled ? "true" : null)"
+                               Class="@(_stale ? $"bit-flm-lst bit-flm-lti bit-flm-stl {Classes?.List}" : $"bit-flm-lst bit-flm-lti {Classes?.List}")"
+                               Style="@Styles?.List"
+                               Classes="_listClasses"
+                               Styles="_listStyles" />
+            }
+            else if (_rows.Count > 0)
+            {
+                @* The rows of the folder, of which only the ones in view are drawn: each says where it is among all of them
+                   (aria-rowindex, the header row being the first), so a screen reader counts them as the grid's whole. *@
+                <BitVirtualize @ref="_list"
+                               TItem="_BitFileManagerRow"
+                               Id="@GridId"
+                               Items="_rows"
+                               ItemSize="RowHeight"
+                               ItemKey="_rowKey"
+                               Role="grid"
+                               ItemRole="row"
+                               ItemAttributes="_rowAttributes"
+                               ItemTemplate="_renderRow"
+                               HeaderTemplate="_renderHeader"
+                               AriaLabel="@(_folder?.Name ?? Words.FileManager)"
+                               aria-rowcount="@((_rows.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                               aria-multiselectable="@(multiple ? "true" : null)"
+                               aria-busy="@(Busy ? "true" : null)"
+                               aria-disabled="@(Disabled ? "true" : null)"
+                               Class="@(_stale ? $"bit-flm-lst bit-flm-stl {Classes?.List}" : $"bit-flm-lst {Classes?.List}")"
+                               Style="@Styles?.List"
+                               Classes="_listClasses"
+                               Styles="_listStyles" />
+            }
+            else if (Busy)
+            {
+                <div style="@Styles?.Loading" class="bit-flm-ldg @Classes?.Loading">@Words.Loading</div>
+            }
+            else
+            {
+                <div style="@Styles?.Empty" class="bit-flm-emp @Classes?.Empty">
+                    @if (EmptyTemplate is not null)
+                    {
+                        @EmptyTemplate
+                    }
+                    else
+                    {
+                        @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                    }
+                </div>
+            }
+        </div>
+
+        @if (ShowDetails)
         {
-            @* The rows of the folder, of which only the ones in view are drawn: each says where it is among all of them
-               (aria-rowindex, the header row being the first), so a screen reader counts them as the grid's whole. *@
-            <BitVirtualize @ref="_list"
-                           TItem="_BitFileManagerRow"
-                           Id="@GridId"
-                           Items="_rows"
-                           ItemSize="RowHeight"
-                           ItemKey="_rowKey"
-                           Role="grid"
-                           ItemRole="row"
-                           ItemAttributes="_rowAttributes"
-                           ItemTemplate="_renderRow"
-                           HeaderTemplate="_renderHeader"
-                           AriaLabel="@(_folder?.Name ?? Words.FileManager)"
-                           aria-rowcount="@((_rows.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))"
-                           aria-multiselectable="@(multiple ? "true" : null)"
-                           aria-busy="@(Busy ? "true" : null)"
-                           aria-disabled="@(Disabled ? "true" : null)"
-                           Class="@(_stale ? $"bit-flm-lst bit-flm-stl {Classes?.List}" : $"bit-flm-lst {Classes?.List}")"
-                           Style="@Styles?.List"
-                           Classes="_listClasses"
-                           Styles="_listStyles" />
-        }
-        else if (Busy)
-        {
-            <div style="@Styles?.Loading" class="bit-flm-ldg @Classes?.Loading">@Words.Loading</div>
-        }
-        else
-        {
-            <div style="@Styles?.Empty" class="bit-flm-emp @Classes?.Empty">
-                @if (EmptyTemplate is not null)
-                {
-                    @EmptyTemplate
-                }
-                else
-                {
-                    @(EmptyText ?? BitStrings.Current.NoItemsFound)
-                }
+            @* Resizes the details pane, as the tree's handle does the tree. *@
+            <div role="separator"
+                 aria-orientation="vertical"
+                 aria-controls="@PaneId"
+                 aria-label="@Words.ResizeDetails"
+                 aria-valuenow="@Px(_detailsWidth, unit: false)"
+                 aria-valuemin="@Px(DetailsMinWidth, unit: false)"
+                 aria-valuemax="@Px(DetailsMaxWidth, unit: false)"
+                 aria-disabled="@(Disabled ? "true" : null)"
+                 tabindex="0"
+                 data-bit-flm-split="details"
+                 style="@Styles?.Splitter"
+                 class="bit-flm-spl @Classes?.Splitter"
+                 @onkeydown="OnDetailsSplitterKeyDownAsync"></div>
+
+            @* The current item - or the selection, when it is more than one item, or the folder shown, when no item is
+               current - previewed and described. A region of its own, in reach of the keyboard, which scrolls. *@
+            <div role="region"
+                 id="@PaneId"
+                 aria-label="@Words.DetailsPane"
+                 tabindex="0"
+                 style="inline-size:@(Px(_detailsWidth));@Styles?.DetailsPane"
+                 class="bit-flm-pan @Classes?.DetailsPane">
+                @{ BuildPane(__builder); }
             </div>
         }
     </div>
@@ -154,10 +280,18 @@
     // The icons of Back and Forward point the other way in a layout read right to left.
     private static readonly BitButtonClassStyles _flipInRtl = new() { Icon = "bit-flm-fli" };
 
-    // The column headers: the header's checkbox (with Multiple) and a button per column that sorts by it, one tab stop with
-    // the arrow keys between them, as the toolbar. A header names its sort (aria-sort) while the list is sorted by it.
+    // The glyphs the core's font does not hold, drawn from the Extras' own subset (fabric.mdl2.bit.blazoui.extras.scss).
+    private static readonly BitButtonClassStyles _detailsViewIcon = new() { Icon = "bit-icon-ex bit-icon-ex--BulletedList" };
+    private static readonly BitButtonClassStyles _tilesViewIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Tiles" };
+    private static readonly BitButtonClassStyles _detailsPaneIcon = new() { Icon = "bit-icon-ex bit-icon-ex--ColumnRightTwoThirds" };
+
+    // The column headers: the header's checkbox (with Multiple) and a cell per column, whose button sorts by it, one tab stop
+    // with the arrow keys between them, as the toolbar. A header names its sort (aria-sort) while the list is sorted by it;
+    // a column of the app's that cannot sort has its title alone.
     private void BuildHeader(RenderTreeBuilder __builder)
     {
+        var first = SelectionMode != BitSelectionMode.Multiple;
+
         <div role="row"
              aria-rowindex="1"
              data-bit-flm-rove
@@ -178,25 +312,143 @@
                     </button>
                 </div>
             }
-            @HeaderCell(BitFileManagerSortColumn.Name, "bit-flm-cnm", Words.Name, SelectionMode != BitSelectionMode.Multiple)
-            @HeaderCell(BitFileManagerSortColumn.Modified, "bit-flm-cmd", Words.Modified, false)
-            @HeaderCell(BitFileManagerSortColumn.Type, "bit-flm-cty", Words.Type, false)
-            @HeaderCell(BitFileManagerSortColumn.Size, "bit-flm-csz", Words.Size, false)
+            @foreach (var state in _columns)
+            {
+                var column = state.Column;
+                var sortable = column.Sortable;
+                var tabStop = sortable && first;
+                if (tabStop) first = false;
+
+                <div role="columnheader" aria-sort="@AriaSort(column)" class="bit-flm-cel @state.CellClass">
+                    @if (sortable)
+                    {
+                        <button type="button"
+                                tabindex="@(tabStop ? "0" : "-1")"
+                                aria-disabled="@(Disabled ? "true" : null)"
+                                class="bit-flm-srt"
+                                @onclick="() => SortByAsync(column)">
+                            <span class="bit-flm-srl">@ColumnTitle(column)</span>
+                            @if (IsSortedBy(column))
+                            {
+                                <i class="bit-flm-sri bit-icon @(_sort.Descending ? "bit-icon--ChevronDown" : "bit-icon--ChevronUp")" aria-hidden="true"></i>
+                            }
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="bit-flm-hdt">@ColumnTitle(column)</span>
+                    }
+                </div>
+            }
         </div>
     }
 
-    private RenderFragment HeaderCell(BitFileManagerSortColumn column, string cssClass, string text, bool first) =>
-        @<div role="columnheader" aria-sort="@AriaSort(column)" class="bit-flm-cel @cssClass">
-            <button type="button"
-                    tabindex="@(first ? "0" : "-1")"
-                    aria-disabled="@(Disabled ? "true" : null)"
-                    class="bit-flm-srt"
-                    @onclick="() => SortByAsync(column)">
-                <span class="bit-flm-srl">@text</span>
-                @if (_sort.Column == column)
+    // A folder of the tree: its expander (drawn for the pointer: aria-expanded speaks for it), its icon and its name, indented
+    // by its depth.
+    private void BuildTreeNode(RenderTreeBuilder __builder, _BitFileManagerNode node)
+    {
+        var id = node.Item.Id;
+        var current = id == _folder?.Id;
+        var (iconClass, iconContent) = IconOf(node.Item, _BitFileManagerKind.Folder);
+
+        <div @key="id"
+             @ref="_treeRefs[id]"
+             role="treeitem"
+             aria-level="@node.Level"
+             aria-setsize="@node.SetSize"
+             aria-posinset="@node.PosInSet"
+             aria-expanded="@(node.CanExpand ? (node.Expanded ? "true" : "false") : null)"
+             aria-selected="@(current ? "true" : "false")"
+             aria-busy="@(node.Loading ? "true" : null)"
+             tabindex="@(id == TreeTabStop ? "0" : "-1")"
+             style="@NodeStyle(node, Styles?.TreeNode)"
+             class="bit-flm-tni@(current ? " bit-flm-tcu" : null) @Classes?.TreeNode"
+             @onclick="node.OnClick"
+             @onkeydown="node.OnKeyDown">
+            <span class="bit-flm-tex" aria-hidden="true" @onclick="node.OnToggle" @onclick:stopPropagation>
+                @if (node.CanExpand)
                 {
-                    <i class="bit-flm-sri bit-icon @(_sort.Descending ? "bit-icon--ChevronDown" : "bit-icon--ChevronUp")" aria-hidden="true"></i>
+                    <i class="bit-flm-txi bit-icon @(node.Expanded ? "bit-icon--ChevronDown" : "bit-icon--ChevronRight")"></i>
                 }
-            </button>
-        </div>;
+            </span>
+            <i class="@iconClass" aria-hidden="true">@iconContent</i>
+            <span class="bit-flm-tnn">@node.Item.Name</span>
+        </div>
+    }
+
+    // The details pane: the summary of a selection of more than one item, or the preview and the properties of the current
+    // item (the folder shown, when none is).
+    private void BuildPane(RenderTreeBuilder __builder)
+    {
+        if (_selected.Count > 1 && SelectionMode == BitSelectionMode.Multiple)
+        {
+            <div style="@Styles?.Preview" class="bit-flm-pvw @Classes?.Preview">
+                <i class="bit-flm-ico bit-flm-pic bit-icon bit-icon--Page bit-icon-ex bit-icon-ex--Page" aria-hidden="true"></i>
+            </div>
+            <div class="bit-flm-pnm">@SelectionSummary</div>
+            return;
+        }
+
+        if (PaneItem is not { } item) return;
+
+        <div style="@Styles?.Preview" class="bit-flm-pvw @Classes?.Preview">
+            @if (PreviewTemplate is not null)
+            {
+                @PreviewTemplate(item)
+            }
+            else if (_preview is { } preview && ReferenceEquals(preview.Item, item))
+            {
+                switch (preview.Kind)
+                {
+                    case _BitFileManagerKind.Image:
+                        <BitImageViewer Src="@preview.Url" Alt="@item.Name" Height="12rem" ShowFullScreenButton Class="bit-flm-pim" />
+                        break;
+                    case _BitFileManagerKind.Pdf:
+                        <BitPdfViewer Source="preview.Pdf" ShowToolbar="false" Class="bit-flm-ppd" />
+                        break;
+                    case _BitFileManagerKind.Audio:
+                        <audio controls preload="metadata" src="@preview.Url" aria-label="@item.Name" class="bit-flm-pau"></audio>
+                        break;
+                    case _BitFileManagerKind.Video:
+                        <video controls preload="metadata" src="@preview.Url" aria-label="@item.Name" class="bit-flm-pvd"></video>
+                        break;
+                    default:
+                        <BitCodeBlock Code="@preview.Text" Language="@preview.Language" MaxHeight="16rem" Class="bit-flm-ptx" />
+                        break;
+                }
+            }
+            else
+            {
+                var (iconClass, iconContent) = IconOf(item, _BitFileManagerKinds.Of(item));
+                <i class="@iconClass bit-flm-pic" aria-hidden="true">@iconContent</i>
+            }
+        </div>
+
+        if (DetailsTemplate is not null)
+        {
+            @DetailsTemplate(item)
+            return;
+        }
+
+        <div class="bit-flm-pnm">@item.Name</div>
+        <dl style="@Styles?.Properties" class="bit-flm-prp @Classes?.Properties">
+            <div><dt>@Words.Type</dt><dd>@TypeOf(item)</dd></div>
+            @if (item is { IsFolder: false, Size: { } size })
+            {
+                <div><dt>@Words.Size</dt><dd>@FormatSize(size)</dd></div>
+            }
+            @if (item.Modified is { } modified)
+            {
+                <div><dt>@Words.Modified</dt><dd>@FormatDate(modified)</dd></div>
+            }
+            @if (item.Created is { } created)
+            {
+                <div><dt>@Words.Created</dt><dd>@FormatDate(created)</dd></div>
+            }
+            @if (LocationOf(item) is { } location)
+            {
+                <div><dt>@Words.Location</dt><dd>@location</dd></div>
+            }
+        </dl>
+    }
 }

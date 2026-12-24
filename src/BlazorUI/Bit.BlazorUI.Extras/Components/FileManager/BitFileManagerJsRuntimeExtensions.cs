@@ -14,4 +14,16 @@ internal static class BitFileManagerJsRuntimeExtensions
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.dispose", id);
     }
+
+    // An address the browser makes of the bytes of a file the details pane previews (an image, a sound, a video handed as a
+    // stream), which the pane lets go of once it previews something else.
+    public static ValueTask<string?> BitFileManagerObjectUrl(this IJSRuntime jsRuntime, DotNetStreamReference stream, string contentType)
+    {
+        return jsRuntime.Invoke<string?>("BitBlazorUI.FileManager.objectUrl", stream, contentType);
+    }
+
+    public static ValueTask BitFileManagerRevokeUrl(this IJSRuntime jsRuntime, string url)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.revokeUrl", url);
+    }
 }

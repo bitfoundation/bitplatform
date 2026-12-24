@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.FileManager;
+﻿using System.Text;
+
+namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.FileManager;
 
 public partial class BitFileManagerDemo
 {
@@ -12,6 +14,24 @@ public partial class BitFileManagerDemo
             Description = "Custom CSS classes for different parts of the file manager.",
             LinkType = LinkType.Link,
             Href = "#class-styles",
+        },
+        new()
+        {
+            Name = "Columns",
+            Type = "IEnumerable<BitFileManagerColumn>?",
+            DefaultValue = "null",
+            Description = "The columns of the details view, in their order: the built-in ones (BitFileManagerColumn.Name, Modified, Type, Size) and the app's own, each showing a value or a template of every item. Keep the list in a field: columns made anew on every render are taken for new ones. Unset, the four built-in columns.",
+            LinkType = LinkType.Link,
+            Href = "#file-manager-column",
+        },
+        new()
+        {
+            Name = "DetailsTemplate",
+            Type = "RenderFragment<BitFileManagerItem>?",
+            DefaultValue = "null",
+            Description = "What the details pane shows of the current item in place of its name and its properties (type, size, dates and location). The preview above it stays, unless PreviewTemplate replaces it too.",
+            LinkType = LinkType.Link,
+            Href = "#file-manager-item",
         },
         new()
         {
@@ -59,6 +79,13 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "IconSelector",
+            Type = "Func<BitFileManagerItem, BitIconInfo?>?",
+            DefaultValue = "null",
+            Description = "The icon of an item, in place of the one of its kind, in the list, the tiles, the tree and the details pane: a glyph of an icon set (BitIconInfo.Bit(\"Contact\"), BitIconInfo.Bi(\"person\")). Null keeps the one of its kind.",
+        },
+        new()
+        {
             Name = "OnError",
             Type = "EventCallback<BitFileManagerErrorEventArgs>",
             DefaultValue = "",
@@ -72,6 +99,15 @@ public partial class BitFileManagerDemo
             Type = "EventCallback<BitFileManagerItem>",
             DefaultValue = "",
             Description = "The callback raised when a file is opened: by Enter, a double click or a tap on its row. A folder opened is gone into instead.",
+            LinkType = LinkType.Link,
+            Href = "#file-manager-item",
+        },
+        new()
+        {
+            Name = "PreviewTemplate",
+            Type = "RenderFragment<BitFileManagerItem>?",
+            DefaultValue = "null",
+            Description = "What the details pane shows of the current item in place of its preview. Without it, an image is shown in a BitImageViewer, a PDF in a BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's OpenAsync; anything else shows the large icon of its kind.",
             LinkType = LinkType.Link,
             Href = "#file-manager-item",
         },
@@ -109,6 +145,27 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "ShowDetails",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the details pane is shown beside the list: a preview of the current item, and its properties. The toolbar's Details pane button shows and hides it; bind it (@bind-ShowDetails) to keep the choice. A narrow file manager leaves it out.",
+        },
+        new()
+        {
+            Name = "ShowDetailsChanged",
+            Type = "EventCallback<bool>",
+            DefaultValue = "",
+            Description = "The callback raised when the toolbar's Details pane button shows or hides the details pane.",
+        },
+        new()
+        {
+            Name = "ShowTree",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Whether the folder tree is shown beside the list. A narrow file manager leaves it out.",
+        },
+        new()
+        {
             Name = "Sort",
             Type = "BitFileManagerSort?",
             DefaultValue = "null",
@@ -141,7 +198,29 @@ public partial class BitFileManagerDemo
             LinkType = LinkType.Link,
             Href = "#class-styles",
         },
-    ];
+        new()
+        {
+            Name = "TypeSelector",
+            Type = "Func<BitFileManagerItem, string?>?",
+            DefaultValue = "null",
+            Description = "The type of an item, in place of the one of its kind (\"Image\", \"PSD file\"), in the Type column and the details pane, and what a sort by type compares. Null keeps the one of its kind.",
+        },
+        new()
+        {
+            Name = "View",
+            Type = "BitFileManagerView",
+            DefaultValue = "BitFileManagerView.Details",
+            Description = "How the items are shown: in rows under column headers, or as tiles. The toolbar switches between the two; bind it (@bind-View) to keep the choice.",
+            LinkType = LinkType.Link,
+            Href = "#file-manager-view-enum",
+        },
+        new()
+        {
+            Name = "ViewChanged",
+            Type = "EventCallback<BitFileManagerView>",
+            DefaultValue = "",
+            Description = "The callback raised when the toolbar switches the view.",
+        },    ];
 
     private readonly List<ComponentParameter> componentPublicMembers =
     [
@@ -204,7 +283,8 @@ public partial class BitFileManagerDemo
                 new() { Name = "GetItemAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerItem?>>", DefaultValue = "", Description = "An item by its id, or null when it is not there (abstract)." },
                 new() { Name = "ListAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The items of a folder, as they arrive (abstract)." },
                 new() { Name = "GetAncestorsAsync", Type = "Func<string, CancellationToken, ValueTask<IReadOnlyList<BitFileManagerItem>>>", DefaultValue = "", Description = "The folders from the root down to the item's own; the default walks ParentId through GetItemAsync." },
-                new() { Name = "Changed", Type = "event Action<BitFileManagerChange>?", DefaultValue = "", Description = "Raised by a provider with the Changes capability, through OnChanged." },
+                new() { Name = "ListFoldersAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The folders of a folder, which the folder tree lists; the default filters ListAsync." },
+                new() { Name = "OpenAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerContent>>", DefaultValue = "", Description = "A file's content, an address or a stream, which the details pane previews (under the Download capability)." },                new() { Name = "Changed", Type = "event Action<BitFileManagerChange>?", DefaultValue = "", Description = "Raised by a provider with the Changes capability, through OnChanged." },
             ],
         },
         new()
@@ -254,6 +334,24 @@ public partial class BitFileManagerDemo
             [
                 new() { Name = "Column", Type = "BitFileManagerSortColumn", DefaultValue = "Name", Description = "What the items are sorted by.", LinkType = LinkType.Link, Href = "#file-manager-sort-column-enum" },
                 new() { Name = "Descending", Type = "bool", DefaultValue = "false", Description = "Whether the largest, the latest or the last in the alphabet comes first." },
+                new() { Name = "Key", Type = "string?", DefaultValue = "null", Description = "The Key of one of the app's Columns the items are sorted by, in place of the Column; null for a built-in column." },
+                new() { Name = "ByKey", Type = "Func<string, bool, BitFileManagerSort>", DefaultValue = "", Description = "BitFileManagerSort.ByKey(string key, bool descending = false) - a sort by one of the app's columns." },            ],
+        },
+        new()
+        {
+            Id = "file-manager-column",
+            Title = "BitFileManagerColumn",
+            Description = "A column of the details view: one of the four built-in ones, or one of the app's own, which shows a Value or a Template of each item.",
+            Parameters =
+            [
+                new() { Name = "Name / Modified / Type / Size", Type = "BitFileManagerColumn", DefaultValue = "", Description = "The built-in columns (static): the name with its icon, when each item was last changed, its type and its size. A narrow file manager leaves out the date and the type." },
+                new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "The header of the column." },
+                new() { Name = "Value", Type = "Func<BitFileManagerItem, string?>?", DefaultValue = "null", Description = "The text each cell shows, which the column also sorts by when it has no SortValue." },
+                new() { Name = "Template", Type = "RenderFragment<BitFileManagerItem>?", DefaultValue = "null", Description = "What each cell shows, in place of its Value." },
+                new() { Name = "SortValue", Type = "Func<BitFileManagerItem, IComparable?>?", DefaultValue = "null", Description = "What the column sorts by: a number, a date, a string. A column with a Template alone does not sort." },
+                new() { Name = "Key", Type = "string?", DefaultValue = "null", Description = "The name of the column in the Sort (BitFileManagerSort.Key); without one, the Title names it." },
+                new() { Name = "Width", Type = "string?", DefaultValue = "null", Description = "How wide the column is, as a track of a CSS grid (8rem, 1fr, minmax(6rem, 10rem)). Unset, minmax(6rem, 10rem)." },
+                new() { Name = "Class", Type = "string?", DefaultValue = "null", Description = "The CSS class of the column's header and of each of its cells." },
             ],
         },
         new()
@@ -298,7 +396,9 @@ public partial class BitFileManagerDemo
                 new() { Name = "SizeOneByte / SizeBytes / SizeKilobytes / SizeMegabytes / SizeGigabytes / SizeTerabytes", Type = "string", DefaultValue = "\"1 byte\", \"{0} bytes\", \"{0} KB\", ...", Description = "The sizes." },
                 new() { Name = "ErrorNotFound / ErrorDenied / ErrorConflict / ErrorInvalidName / ErrorInvalidTarget / ErrorTooLarge / ErrorQuotaExceeded / ErrorUnavailable / ErrorNotSupported / ErrorOther", Type = "string", DefaultValue = "", Description = "What the user is shown for each kind of error the provider did not word itself." },
                 new() { Name = "FileManager / Toolbar / Path / Loading / Retry / SelectAll", Type = "string", DefaultValue = "\"File manager\", \"Folders\", \"Path\", \"Loading...\", \"Retry\", \"Select all\"", Description = "The names of the region, the toolbar and the path, the loading state, the Retry button and the header's checkbox." },
-            ],
+                new() { Name = "DetailsView / TilesView / DetailsPane", Type = "string", DefaultValue = "\"Details\", \"Tiles\", \"Details pane\"", Description = "The toolbar's view buttons and its details pane button, and the name of the details pane." },
+                new() { Name = "FolderTree / ResizeTree / ResizeDetails", Type = "string", DefaultValue = "\"Folder tree\", \"Resize the folder tree\", \"Resize the details pane\"", Description = "The name of the folder tree, and of the handles that resize it and the details pane." },
+                new() { Name = "Created / Location", Type = "string", DefaultValue = "\"Date created\", \"Location\"", Description = "The labels of the details pane's properties beside the column headers' words." },            ],
         },
         new()
         {
@@ -307,17 +407,22 @@ public partial class BitFileManagerDemo
             Parameters =
             [
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitFileManager." },
-                new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar: the Back, Forward, Up and Refresh buttons." },
+                new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar: the Back, Forward, Up and Refresh buttons, the view buttons and the details pane button." },
                 new() { Name = "Address", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the path of the folder." },
                 new() { Name = "Progress", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the bar that runs while a folder is read." },
-                new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of the items." },
+                new() { Name = "Tree", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the folder tree." },
+                new() { Name = "TreeNode", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each folder of the folder tree." },
+                new() { Name = "Splitter", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the handles that resize the folder tree and the details pane." },                new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of the items: the grid of their rows, or the list of their tiles." },
                 new() { Name = "HeaderRow", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the row of the column headers." },
                 new() { Name = "Row", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each row of an item." },
                 new() { Name = "SelectedRow", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each selected row, on top of its Row." },
-                new() { Name = "Loading", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list while a folder with no item yet is read." },
+                new() { Name = "Tile", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each tile of an item, in the tiles view." },
+                new() { Name = "SelectedTile", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each selected tile, on top of its Tile." },                new() { Name = "Loading", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list while a folder with no item yet is read." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list for a folder with no items." },
                 new() { Name = "Error", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error and its Retry button." },
-                new() { Name = "StatusBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the status bar." },
+                new() { Name = "DetailsPane", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the details pane." },
+                new() { Name = "Preview", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the preview of the current item, in the details pane." },
+                new() { Name = "Properties", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the properties of the current item, in the details pane." },                new() { Name = "StatusBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the status bar." },
             ],
         },
     ];
@@ -325,6 +430,16 @@ public partial class BitFileManagerDemo
     private readonly List<ComponentSubEnum> componentSubEnums =
     [
         new()
+        {
+            Id = "file-manager-view-enum",
+            Name = "BitFileManagerView",
+            Description = "How a BitFileManager shows the items of a folder.",
+            Items =
+            [
+                new() { Name = "Details", Value = "0", Description = "A row per item, under the column headers that sort them." },
+                new() { Name = "Tiles", Value = "1", Description = "A tile per item, as many to a row as fit: its thumbnail (or the large icon of its kind) and its name." },
+            ]
+        },        new()
         {
             Id = "file-manager-sort-column-enum",
             Name = "BitFileManagerSortColumn",
@@ -424,19 +539,21 @@ public partial class BitFileManagerDemo
         new() { Name = "--bit-FileManager-secondary-color", DefaultValue = "--bit-clr-fg-sec", Description = "The dates, types and sizes, the column headers and the status bar." },
         new() { Name = "--bit-FileManager-border-color", DefaultValue = "--bit-clr-brd-sec", Description = "Border of the file manager and between its parts." },
         new() { Name = "--bit-FileManager-radius", DefaultValue = "--bit-shp-radius-surface", Description = "Corner radius of the file manager." },
-        new() { Name = "--bit-FileManager-font-size", DefaultValue = "--bit-tg-fs-sm", Description = "Text size of the rows." },
-        new() { Name = "--bit-FileManager-row-hover-background", DefaultValue = "--bit-clr-bg-pri-hover", Description = "A row under the pointer." },
-        new() { Name = "--bit-FileManager-selected-background", DefaultValue = "14% of --bit-clr-pri", Description = "A selected row. Classes.SelectedRow and Styles.SelectedRow restyle one file manager's." },
-        new() { Name = "--bit-FileManager-selected-hover-background", DefaultValue = "22% of --bit-clr-pri", Description = "A selected row under the pointer." },
+        new() { Name = "--bit-FileManager-font-size", DefaultValue = "--bit-tg-fs-sm", Description = "Text size of the rows, the tiles and the tree." },
+        new() { Name = "--bit-FileManager-row-hover-background", DefaultValue = "--bit-clr-bg-pri-hover", Description = "A row, a tile or a folder of the tree under the pointer." },
+        new() { Name = "--bit-FileManager-selected-background", DefaultValue = "14% of --bit-clr-pri", Description = "A selected row or tile, and the folder of the tree shown in the list. Classes.SelectedRow and Styles.SelectedRow restyle one file manager's rows." },
+        new() { Name = "--bit-FileManager-selected-hover-background", DefaultValue = "22% of --bit-clr-pri", Description = "A selected row or tile, or the folder of the tree shown in the list, under the pointer." },
         new() { Name = "--bit-FileManager-folder-color", DefaultValue = "--bit-clr-wrn", Description = "The icon of a folder." },
         new() { Name = "--bit-FileManager-icon-color", DefaultValue = "--bit-clr-fg-sec", Description = "The icon of a file." },
         new() { Name = "--bit-FileManager-check-color", DefaultValue = "--bit-clr-pri", Description = "The checkbox of a selected row, and of the header." },
         new() { Name = "--bit-FileManager-progress-color", DefaultValue = "--bit-clr-pri", Description = "The bar that runs while a folder is read." },
-    ];
+        new() { Name = "--bit-FileManager-splitter-color", DefaultValue = "--bit-FileManager-border-color", Description = "The line of a handle that resizes the folder tree or the details pane." },
+        new() { Name = "--bit-FileManager-splitter-active-color", DefaultValue = "--bit-clr-pri", Description = "The line of a handle under the pointer, dragged or focused." },    ];
 
 
 
     private const string picturesPath = "Pictures";
+    private const string assets = "/_content/Bit.BlazorUI.Demo.Client.Core";
 
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
@@ -453,7 +570,13 @@ public partial class BitFileManagerDemo
     private BitFileManagerSort? sort;
     private bool failListing;
     private string? lastError;
+    private bool showTree = true;
+    private BitFileManagerView view = BitFileManagerView.Tiles;
+    private bool showDetails = true;
+    private BitFileManagerSort? columnSort;
 
+    // The items the Columns example tags as shared.
+    private static readonly HashSet<string> sharedNames = ["Pictures", "Budget.xlsx", "README.md"];
     private readonly BitFileManagerStrings frenchStrings = new()
     {
         Name = "Nom",
@@ -492,26 +615,46 @@ public partial class BitFileManagerDemo
     {
         var files = new BitFileManagerMemoryProvider("My files");
 
-        files.AddFile("Documents/Reports/Annual report 2025.pdf", 2_457_600, Day.AddDays(-40));
+        files.AddFile("Documents/Reports/Annual report 2025.pdf", 2_457_600, Day.AddDays(-40), contentUrl: $"{assets}/samples/sample-pdf.pdf");
         files.AddFile("Documents/Reports/Q1 summary.docx", 48_200, Day.AddDays(-30));
         files.AddFile("Documents/Reports/Q2 summary.docx", 51_900, Day.AddDays(-20));
         files.AddFile("Documents/Invoices/Invoice 2.pdf", 182_000, Day.AddDays(-12));
         files.AddFile("Documents/Invoices/Invoice 10.pdf", 176_400, Day.AddDays(-2));
         files.AddFile("Documents/Budget.xlsx", 96_300, Day.AddDays(-5));
         files.AddFile("Documents/Pitch.pptx", 4_200_000, Day.AddDays(-8));
-        files.AddFile("Pictures/Vacation/Beach.jpg", 3_145_728, Day.AddDays(-60));
-        files.AddFile("Pictures/Vacation/Mountains.png", 5_242_880, Day.AddDays(-58));
-        files.AddFile("Pictures/Profile.png", 204_800, Day.AddDays(-90));
+        files.AddFile("Pictures/Vacation/Beach.jpg", 3_145_728, Day.AddDays(-60), contentUrl: $"{assets}/images/carousel/img1.jpg", thumbnailUrl: $"{assets}/images/carousel/img1.jpg");
+        files.AddFile("Pictures/Vacation/Mountains.jpg", 5_242_880, Day.AddDays(-58), contentUrl: $"{assets}/images/carousel/img4.jpg", thumbnailUrl: $"{assets}/images/carousel/img4.jpg");
+        files.AddFile("Pictures/Forest.jpg", 2_516_582, Day.AddDays(-45), contentUrl: $"{assets}/images/carousel/img3.jpg", thumbnailUrl: $"{assets}/images/carousel/img3.jpg");
+        files.AddFile("Pictures/Profile.png", 204_800, Day.AddDays(-90), contentUrl: $"{assets}/images/persona/persona-female.png", thumbnailUrl: $"{assets}/images/persona/persona-female.png");
         files.AddFile("Music/Song.mp3", 6_291_456, Day.AddDays(-120));
         files.AddFile("Videos/Intro.mp4", 52_428_800, Day.AddDays(-15));
-        files.AddFile("Projects/App/Program.cs", 1_240, Day.AddDays(-1));
-        files.AddFile("Projects/App/App.csproj", 640, Day.AddDays(-1));
+        files.AddFile("Projects/App/Program.cs", 0, Day.AddDays(-1), content: Encoding.UTF8.GetBytes(ProgramCs));
+        files.AddFile("Projects/App/App.csproj", 0, Day.AddDays(-1), content: Encoding.UTF8.GetBytes(AppCsproj));
         files.AddFile("Projects/Archive.zip", 10_485_760, Day.AddDays(-200));
-        files.AddFile("Notes.txt", 2_048, Day.AddDays(-3));
-        files.AddFile("README.md", 4_096, Day);
+        files.AddFile("Notes.txt", 0, Day.AddDays(-3), content: Encoding.UTF8.GetBytes("Call the printer.\nRenew the domain before the 15th.\nBack up the photos."));
+        files.AddFile("README.md", 0, Day, content: Encoding.UTF8.GetBytes("# My files\n\nWhat is kept here, and where."));
 
         return files;
     }
+
+    private const string ProgramCs = "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\n\napp.MapGet(\"/\", () => \"Hello!\");\n\napp.Run();";
+
+    private const string AppCsproj = "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>";
+
+    // The icons and types of the Icons and types example: a folder of each kind of media drawn as that kind, and a markdown
+    // file called one.
+    private static BitIconInfo? IconOf(BitFileManagerItem item) => item.Name switch
+    {
+        "Music" when item.IsFolder => BitIconInfo.Bit(BitIconName.MusicInCollection),
+        "Pictures" when item.IsFolder => BitIconInfo.Bit(BitIconName.Photo2),
+        "Videos" when item.IsFolder => BitIconInfo.Bit(BitIconName.Video),
+        _ when item.Name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) => BitIconInfo.Bit(BitIconName.MarkDownLanguage),
+        _ => null
+    };
+
+    private static string? TypeOf(BitFileManagerItem item) =>
+        item.Name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? "Markdown document" :
+        item.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ? "C# project" : null;
 
     private static bool IsFolderOrPicture(BitFileManagerItem item) =>
         item.IsFolder || item.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || item.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase);

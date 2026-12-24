@@ -1,0 +1,49 @@
+﻿namespace Bit.BlazorUI;
+
+// A folder of a BitFileManager's folder tree (BL-56 §5, §11): its subfolders are listed the first time it is expanded, or
+// taken from the listing of the folder when the list shows it, and a folder whose listing came back empty has no expander.
+internal sealed class _BitFileManagerNode
+{
+    public _BitFileManagerNode(BitFileManagerItem item, _BitFileManagerNode? parent)
+    {
+        Item = item;
+        Parent = parent;
+    }
+
+    // The folder, as last read: a listing that returns a newer instance of it takes the older one's place.
+    public BitFileManagerItem Item { get; set; }
+
+    public _BitFileManagerNode? Parent { get; }
+
+    // Its subfolders, sorted by name; null until they are listed.
+    public List<_BitFileManagerNode>? Children { get; set; }
+
+    public bool Expanded { get; set; }
+
+    // Whether its subfolders are being listed (aria-busy), and that listing, which a second expand waits for.
+    public bool Loading { get; set; }
+
+    public Task? Listing { get; set; }
+
+    // Where it is in the tree as it is drawn: its row, in the drawing it was last in (Generation; an older one means it is
+    // not drawn), its depth from 1 (the root), how many folders share its parent, and its place among them, from 1.
+    public int Row { get; set; } = -1;
+
+    public int Generation { get; set; } = -1;
+
+    public int Level { get; set; }
+
+    public int SetSize { get; set; }
+
+    public int PosInSet { get; set; }
+
+    // Whether it may have subfolders: until they are listed, as long as the provider does not say it has none.
+    public bool CanExpand => Children is null ? Item.HasFolders is not false : Children.Count > 0;
+
+    // Its handlers, made once, so a render hands the very same values to its element.
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    public EventCallback<MouseEventArgs> OnToggle { get; set; }
+
+    public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
+}

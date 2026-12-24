@@ -1001,7 +1001,7 @@ public class BitFileManagerTests : BunitTestContext
     {
         var manager = RenderManager(Seed());
 
-        CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1" }, manager.FindAll(".bit-flm-tbr button").Select(b => b.GetAttribute("tabindex")).ToList());
+        CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1", "-1", "-1", "-1" }, manager.FindAll(".bit-flm-tbr button").Select(b => b.GetAttribute("tabindex")).ToList());
         Assert.AreEqual("toolbar", manager.Find(".bit-flm-tbr").GetAttribute("role"));
         Assert.IsTrue(manager.Find(".bit-flm-tbr").HasAttribute("data-bit-flm-rove"));
 

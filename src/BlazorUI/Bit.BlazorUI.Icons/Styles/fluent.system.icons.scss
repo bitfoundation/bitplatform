@@ -87,8 +87,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Build::before { content: "\F48C"; }
 [bit-icons="fluent"] .bit-icon--BuildQueue::before { font-family: 'bit Fluent System Icons'; content: "\E791"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BuildQueue::before { content: "\E790"; }
-[bit-icons="fluent"] .bit-icon--BulletedList::before { font-family: 'bit Fluent System Icons'; content: "\F318"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BulletedList::before { content: "\F317"; }
+[bit-icons="fluent"] .bit-icon--BulletedList::before, [bit-icons="fluent"] .bit-icon-ex--BulletedList::before { font-family: 'bit Fluent System Icons'; content: "\F318"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BulletedList::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--BulletedList::before { content: "\F317"; }
 [bit-icons="fluent"] .bit-icon--Bullseye::before { font-family: 'bit Fluent System Icons'; content: "\F2A2"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Bullseye::before { content: "\F2A1"; }
 [bit-icons="fluent"] .bit-icon--Cake::before { font-family: 'bit Fluent System Icons'; content: "\E92B"; }
@@ -827,8 +827,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocumentSettings::before { content: "\E79E"; }
 [bit-icons="fluent"] .bit-icon--TextField::before { font-family: 'bit Fluent System Icons'; content: "\F383"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextField::before { content: "\F382"; }
-[bit-icons="fluent"] .bit-icon--Tiles::before { font-family: 'bit Fluent System Icons'; content: "\E9C1"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before { content: "\E9C0"; }
+[bit-icons="fluent"] .bit-icon--Tiles::before, [bit-icons="fluent"] .bit-icon-ex--Tiles::before { font-family: 'bit Fluent System Icons'; content: "\E9C1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Tiles::before { content: "\E9C0"; }
 [bit-icons="fluent"] .bit-icon--Timeline::before { font-family: 'bit Fluent System Icons'; content: "\F479"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Timeline::before { content: "\F478"; }
 [bit-icons="fluent"] .bit-icon--TimelineProgress::before { font-family: 'bit Fluent System Icons'; content: "\F479"; }

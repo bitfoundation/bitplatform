@@ -3,12 +3,15 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitFileManager (BL-56 stage 2) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
+/// BitFileManager (BL-56 stages 2 and 3) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
 /// and with the folder glyph drawn; opening a folder by a double click and by Enter, the path, Up by Backspace, and Back and
 /// Forward by Alt+Left and Alt+Right, which leave the browser's history alone; the selection by the pointer, the checkboxes
 /// and the keys, which take nothing from the page (Space scrolls nothing, Ctrl+A selects no text); the toolbar and the
 /// header row as one tab stop each; sorting by a header; a folder of 10,000 files drawn by the rows in view; the empty and
-/// error states; a file manager read right to left and one too narrow for every column; and axe over each.
+/// error states; the folder tree following the list and walked by its keys, and resized by its handle (dragged, and by the
+/// keys); tiles flowing into rows, the arrows moving along and across them, with a thumbnail drawn; the details pane
+/// previewing text, an image sent as a stream and one at an address; the app's columns; a file manager read right to left
+/// and one too narrow for every column, which leaves its tree out; and axe over each.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -25,6 +28,13 @@ public class BitFileManagerE2ETests : E2ETestBase
 
     private static async Task<LocatorBoundingBoxResult> BoxAsync(ILocator locator) =>
         await locator.BoundingBoxAsync() ?? throw new AssertFailedException("The element has no box.");
+
+    private ILocator Nodes(string id) => Page.Locator($"#{id} [role=treeitem]");
+
+    private ILocator Node(string id, string name) =>
+        Nodes(id).Filter(new() { Has = Page.Locator(".bit-flm-tnn", new() { HasTextRegex = new Regex($"^{Regex.Escape(name)}$") }) });
+
+    private ILocator Tile(string id, string name) => Page.Locator($"#{id} .bit-flm-til[aria-label=\"{name}\"]");
 
     [TestMethod]
     public async Task TheRowsLineUpUnderTheirHeaders_FoldersFirst_WithTheFolderGlyphDrawn()
@@ -195,7 +205,7 @@ public class BitFileManagerE2ETests : E2ETestBase
         await Expect(Page.Locator("#flm-basic .bit-flm-fwd")).ToHaveAttributeAsync("tabindex", "0");
         await Expect(back).ToHaveAttributeAsync("tabindex", "-1");
         await Page.Keyboard.PressAsync("End");
-        await Expect(Page.Locator("#flm-basic .bit-flm-rfb")).ToBeFocusedAsync();
+        await Expect(Page.Locator("#flm-basic .bit-flm-dpb")).ToBeFocusedAsync();
 
         // Tab leaves the toolbar for the path, not for its next button.
         await Page.Keyboard.PressAsync("Tab");
@@ -305,6 +315,19 @@ public class BitFileManagerE2ETests : E2ETestBase
         var transform = await Page.Locator("#flm-rtl .bit-flm-bck .bit-flm-fli").EvaluateAsync<string>("e => getComputedStyle(e).transform");
         StringAssert.StartsWith(transform, "matrix(-1, 0, 0, 1");
         Assert.AreEqual("none", await Page.Locator("#flm-basic .bit-flm-bck .bit-flm-fli").EvaluateAsync<string>("e => getComputedStyle(e).transform"));
+
+        // The tree is on the right, and a collapsed folder's chevron points left.
+        var tree = await BoxAsync(Page.Locator("#flm-rtl [role=tree]"));
+        var list = await BoxAsync(Page.Locator("#flm-rtl .bit-flm-man"));
+        Assert.IsGreaterThan(list.X, tree.X, "The tree is on the right of the list.");
+        StringAssert.StartsWith(await Node("flm-rtl", "Documents").Locator(".bit-flm-txi").EvaluateAsync<string>("e => getComputedStyle(e).transform"), "matrix(-1, 0, 0, 1");
+        Assert.AreEqual("none", await Node("flm-basic", "Documents").Locator(".bit-flm-txi").EvaluateAsync<string>("e => getComputedStyle(e).transform"));
+
+        // Right goes in, read right to left, with Left.
+        await Node("flm-rtl", "Documents").ClickAsync();
+        await Expect(Node("flm-rtl", "Documents")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(Node("flm-rtl", "Reports")).ToBeVisibleAsync();
     }
 
     [TestMethod]
@@ -318,6 +341,8 @@ public class BitFileManagerE2ETests : E2ETestBase
         await Expect(row.Locator(".bit-flm-cmd")).ToBeHiddenAsync();
         await Expect(row.Locator(".bit-flm-cty")).ToBeHiddenAsync();
         await Expect(Page.Locator("#flm-narrow .bit-flm-hdr .bit-flm-cmd")).ToBeHiddenAsync();
+        await Expect(Page.Locator("#flm-narrow [role=tree]")).ToBeHiddenAsync();
+        await Expect(Page.Locator("#flm-narrow .bit-flm-spl")).ToBeHiddenAsync();
 
         var name = await BoxAsync(row.Locator(".bit-flm-cnm"));
         Assert.IsGreaterThan(100, name.Width, "The name takes the room the date and the type left.");
@@ -336,12 +361,176 @@ public class BitFileManagerE2ETests : E2ETestBase
         await AssertNoAxeViolationsAsync("#basic");
         await AssertNoAxeViolationsAsync("#large");
         await AssertNoAxeViolationsAsync("#empty");
+        await AssertNoAxeViolationsAsync("#columns");
         await AssertNoAxeViolationsAsync("#rtl");
+
+        // The tiles with one selected, and the details pane with the text it previews.
+        await Tile("flm-views", "notes.txt").ClickAsync();
+        await Expect(Page.Locator("#flm-views .bit-flm-pvw .bit-cdb")).ToContainTextAsync("Hello from the file");
+        await AssertNoAxeViolationsAsync("#views");
         await AssertNoAxeViolationsAsync("#narrow");
 
         await Page.Locator("#flm-fail").ClickAsync();
         await Page.Locator("#flm-failing .bit-flm-rfb").ClickAsync();
         await Expect(Page.Locator("#flm-failing .bit-flm-erm")).ToBeVisibleAsync();
         await AssertNoAxeViolationsAsync("#failing");
+    }
+
+    [TestMethod]
+    public async Task TheTreeFollowsTheList_AndItsKeysWalkAndExpandIt_TakingNothingFromThePage()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Nodes("flm-basic")).ToHaveTextAsync(["Files", "Documents", "Pictures"]);
+        await Expect(Node("flm-basic", "Files")).ToHaveAttributeAsync("aria-selected", "true");
+
+        // The list goes into a folder, and the tree follows.
+        await Row("flm-basic", "Documents").DblClickAsync();
+        await Expect(Node("flm-basic", "Documents")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(Node("flm-basic", "Documents")).ToHaveAttributeAsync("tabindex", "0");
+
+        // A click shows a folder of the tree in the list.
+        await Node("flm-basic", "Files").ClickAsync();
+        await Expect(Page.Locator("#flm-folder")).ToHaveTextAsync("root");
+        await Expect(Node("flm-basic", "Files")).ToBeFocusedAsync();
+
+        var scrolled = await Page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop");
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Node("flm-basic", "Documents")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(Nodes("flm-basic")).ToHaveTextAsync(["Files", "Documents", "Reports", "Pictures"]);
+        await Expect(Node("flm-basic", "Documents")).ToHaveAttributeAsync("aria-expanded", "true");
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(Node("flm-basic", "Reports")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Names("flm-basic")).ToHaveTextAsync(["annual.pdf"]);
+        await Expect(Node("flm-basic", "Reports")).ToBeFocusedAsync();
+        await Expect(Node("flm-basic", "Reports")).ToHaveAttributeAsync("aria-selected", "true");
+
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(Node("flm-basic", "Documents")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(Node("flm-basic", "Documents")).ToHaveAttributeAsync("aria-expanded", "false");
+        await Page.Keyboard.PressAsync("End");
+        await Expect(Node("flm-basic", "Pictures")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync(" ");
+        await Expect(Names("flm-basic")).ToHaveTextAsync(["cat.png", "dog.jpg"]);
+
+        Assert.AreEqual(scrolled, await Page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop"), 1, "The keys scrolled nothing.");
+    }
+
+    [TestMethod]
+    public async Task TheTreesHandleResizesIt_DraggedAndByTheKeys()
+    {
+        await OpenAsync(Url);
+
+        var tree = Page.Locator("#flm-basic [role=tree]");
+        var handle = Page.Locator("#flm-basic .bit-flm-spl[data-bit-flm-split=tree]");
+        await Expect(handle).ToHaveAttributeAsync("aria-valuenow", "224");
+        Assert.AreEqual(224, (await BoxAsync(tree)).Width, 1);
+
+        var box = await BoxAsync(handle);
+        await Page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync(box.X + box.Width / 2 + 60, box.Y + box.Height / 2, new() { Steps = 6 });
+        await Page.Mouse.UpAsync();
+
+        await Expect(handle).ToHaveAttributeAsync("aria-valuenow", "284");
+        Assert.AreEqual(284, (await BoxAsync(tree)).Width, 1);
+
+        await handle.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(handle).ToHaveAttributeAsync("aria-valuenow", "300");
+        Assert.AreEqual(300, (await BoxAsync(tree)).Width, 1);
+        await Page.Keyboard.PressAsync("Home");
+        await Expect(handle).ToHaveAttributeAsync("aria-valuenow", "128");
+        Assert.AreEqual(128, (await BoxAsync(tree)).Width, 1);
+    }
+
+    [TestMethod]
+    public async Task TilesFlowIntoRows_TheArrowsMovingAlongAndAcrossThem_WithAThumbnailDrawn()
+    {
+        await OpenAsync(Url);
+
+        var tiles = Page.Locator("#flm-views .bit-flm-til");
+        await Expect(Page.Locator("#flm-views [role=listbox]")).ToBeVisibleAsync();
+        await Expect(tiles.First).ToHaveAttributeAsync("aria-label", "Albums");
+
+        // As many to a row as fit: the first row is the tiles as high as the first.
+        var first = await BoxAsync(tiles.Nth(0));
+        var lanes = 0;
+        for (var i = 0; i < await tiles.CountAsync(); i++)
+        {
+            if (Math.Abs((await BoxAsync(tiles.Nth(i))).Y - first.Y) < 1) lanes++;
+        }
+        Assert.IsGreaterThan(1, lanes, "More than one tile to a row.");
+        Assert.IsGreaterThan(first.X, (await BoxAsync(tiles.Nth(1))).X);
+
+        var thumbnail = Tile("flm-views", "photo.png").Locator("img");
+        await Expect(thumbnail).ToBeVisibleAsync();
+        Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("async e => { await e.decode().catch(() => {}); return e.naturalWidth; }"));
+
+        await tiles.Nth(0).ClickAsync();
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(tiles.Nth(1)).ToBeFocusedAsync();
+        await Expect(tiles.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(tiles.Nth(0)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(tiles.Nth(lanes)).ToBeFocusedAsync();
+
+        // The toolbar switches to the rows, and back.
+        await Page.Locator("#flm-views .bit-flm-vdt").ClickAsync();
+        await Expect(Page.Locator("#flm-view")).ToHaveTextAsync("Details");
+        await Expect(Page.Locator("#flm-views [role=grid]")).ToBeVisibleAsync();
+        await Page.Locator("#flm-views .bit-flm-vtl").ClickAsync();
+        await Expect(Page.Locator("#flm-views [role=listbox]")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task TheDetailsPanePreviewsText_AnImageSentAsAStream_AndOneAtAnAddress()
+    {
+        await OpenAsync(Url);
+
+        var pane = Page.Locator("#flm-views .bit-flm-pan");
+        await Expect(pane).ToBeVisibleAsync();
+
+        await Tile("flm-views", "notes.txt").ClickAsync();
+        await Expect(pane.Locator(".bit-flm-pnm")).ToHaveTextAsync("notes.txt");
+        await Expect(pane.Locator(".bit-cdb")).ToContainTextAsync("Hello from the file");
+
+        // Sent as a stream: drawn from an address the browser made of its bytes.
+        await Tile("flm-views", "square.svg").ClickAsync();
+        var image = pane.Locator(".bit-flm-pvw img");
+        await Expect(image).ToHaveAttributeAsync("src", new Regex("^blob:"));
+        Assert.IsGreaterThan(0, await image.EvaluateAsync<int>("async e => { await e.decode().catch(() => {}); return e.naturalWidth; }"));
+
+        await Tile("flm-views", "photo.png").ClickAsync();
+        await Expect(image).ToHaveAttributeAsync("src", new Regex("/samples/fileinput-photo\\.png$"));
+
+        // The toolbar hides the pane.
+        await Page.Locator("#flm-views .bit-flm-dpb").ClickAsync();
+        await Expect(pane).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#flm-views .bit-flm-dpb")).ToHaveAttributeAsync("aria-pressed", "false");
+    }
+
+    [TestMethod]
+    public async Task TheAppsColumnsLineUpUnderTheirHeaders_AndSortByTheirValues()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Page.Locator("#flm-columns .bit-flm-hdr [role=columnheader]")).ToHaveTextAsync(["", "Name", "Owner", "Size"]);
+
+        var row = Row("flm-columns", "readme.md");
+        await Expect(row.Locator(".bit-flm-ccu")).ToHaveTextAsync("Sam");
+        var header = await BoxAsync(Page.Locator("#flm-columns .bit-flm-hdr .bit-flm-ccu"));
+        var cell = await BoxAsync(row.Locator(".bit-flm-ccu"));
+        Assert.AreEqual(header.X, cell.X, 1);
+        Assert.AreEqual(header.Width, cell.Width, 1);
+
+        await Page.Locator("#flm-columns .bit-flm-hdr .bit-flm-ccu button").ClickAsync();
+        await Expect(Page.Locator("#flm-columns .bit-flm-hdr .bit-flm-ccu")).ToHaveAttributeAsync("aria-sort", "ascending");
     }
 }
