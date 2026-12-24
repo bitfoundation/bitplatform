@@ -95,7 +95,9 @@
                     </div>
 
                     @* A busy header stands the spinner in the expander's slot - even where the expander is hidden, since
-                       the cursor alone tells nothing to a touch or a keyboard user - so waiting moves nothing around it. *@
+                       the cursor alone tells nothing to a touch or a keyboard user. It is the size of the expander icon,
+                       so waiting moves nothing around it where that icon shows; where the expander is hidden the slot
+                       comes and goes with the spinner, and the text makes room for it. *@
                     @if (_IsBusy)
                     {
                         <span style="@Styles?.ExpanderIconWrapper" class="bit-acd-eiw @Classes?.ExpanderIconWrapper">
