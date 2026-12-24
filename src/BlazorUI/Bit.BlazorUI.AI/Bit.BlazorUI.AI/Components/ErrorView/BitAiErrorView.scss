@@ -42,7 +42,8 @@
 
 // The message keeps its actions beside its text where they fit. Here they always take a row of their own, so the detail
 // is disclosed across the whole width and the button that discloses it does not move away as it is pressed.
-.bit-aierv .bit-msg-mac {
+// The view is held in :where() so the rule weighs a single class, and one an app hands the actions still wins over it.
+:where(.bit-aierv) .bit-msg-mac {
     flex-basis: 100%;
 }
 

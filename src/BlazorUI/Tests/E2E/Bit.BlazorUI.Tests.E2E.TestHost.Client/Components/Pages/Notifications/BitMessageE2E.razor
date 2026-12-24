@@ -7,6 +7,7 @@
 <style>
     .msg-box { width: 420px; display: flex; flex-direction: column; gap: 8px; }
     .msg-narrow { width: 260px; }
+    .msg-half { box-sizing: border-box; width: 50%; flex: 0 1 auto; }
 </style>
 
 <E2ESection Id="basic" Title="Basic">
@@ -72,6 +73,7 @@
         <BitMessage Id="ttl-long" Title="Background jobs are not working properly">Since 12:06.</BitMessage>
         <BitMessage Id="ttl-short" Title="Heads up">@LongText</BitMessage>
         <BitMessage Id="ttl-both" Title="@LongText">@LongText</BitMessage>
+        <BitMessage Id="ttl-end" Title="Sync" Styles="@(new() { ContentContainer = "flex: 1;", Content = "text-align: end;" })"><span id="ttl-end-text">3 of 10</span></BitMessage>
     </div>
 </E2ESection>
 
@@ -180,6 +182,15 @@
         </BitMessage>
     </div>
     <button id="btn-act-narrow" @onclick="() => _actionsWidth = 260">Narrow</button>
+    <div class="msg-box msg-narrow">
+        <BitMessage Id="act-wide" Multiline OnDismiss="() => { }">
+            <Content>The import failed.</Content>
+            <Actions><pre id="act-wide-pre" style="overflow: auto; margin: 0;">System.InvalidOperationException: the sequence contains no matching element</pre></Actions>
+        </BitMessage>
+    </div>
+    <div class="msg-box">
+        <BitMessage Id="act-container" Multiline Classes="@(new() { Container = "msg-half" })">Held to half of the row by a class of the page.</BitMessage>
+    </div>
 </E2ESection>
 
 <E2ESection Id="icons" Title="Icons">

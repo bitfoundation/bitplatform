@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System;
+using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Notifications.Message;
@@ -115,24 +116,25 @@ public class BitMessageStylesheetTests
         var inline = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-msg-cwi {");
 
         // Each is held to its own text rather than to a share of the line, so the other one gets the rest; the shares
-        // only tell where both are too long. A percentage cut a title off beside a content that left it the room.
-        foreach (var (part, share) in new[] { ("> .bit-msg-ttl {", "flex: 6 1 0;"), ("> .bit-msg-cnt {", "flex: 4 1 0;") })
-        {
-            var declarations = SourceFiles.GetScssDeclarations(inline, part);
-            StringAssert.Contains(declarations, share);
-            StringAssert.Contains(declarations, "max-width: max-content;");
-        }
+        // only tell where both are too long. A percentage cut a title off beside a content that left it the room. Only
+        // the content's columns are auto, the ones a grid stretches over what is left of a line both fit on.
+        StringAssert.Contains(inline, "grid-template-columns: repeat(3, minmax(0, max-content)) repeat(2, minmax(0, auto));");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(inline, "> .bit-msg-ttl {"), "grid-column: span 3;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(inline, "> .bit-msg-cnt {"), "grid-column: span 2;");
     }
 
     [TestMethod]
     public void BitMessageMultilineBodyShouldWrapTheActionsOnlyWhereTheyDoNotFit()
     {
         var stylesheet = ReadStylesheet();
-        var body = SourceFiles.GetScssBlock(stylesheet, "\n.bit-msg-mbd {");
+        const string content = "\n:where(.bit-msg-mbd) > .bit-msg-con {";
 
         // The content asks for the width of its text, not for the whole line, or the actions would always wrap.
-        StringAssert.Contains(body, "flex-wrap: wrap;");
-        StringAssert.Contains(SourceFiles.GetScssDeclarations(body, "> .bit-msg-con {"), "width: auto;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-mbd {"), "flex-wrap: wrap;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, content), "width: auto;");
+
+        // It weighs what the rule it overrides does, so it only wins by coming after it.
+        Assert.IsTrue(stylesheet.IndexOf(content, StringComparison.Ordinal) > stylesheet.IndexOf("\n.bit-msg-con {", StringComparison.Ordinal));
 
         // On a single line the body draws no box, so the content and the actions are laid out among the buttons.
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-bdy {"), "display: contents;");

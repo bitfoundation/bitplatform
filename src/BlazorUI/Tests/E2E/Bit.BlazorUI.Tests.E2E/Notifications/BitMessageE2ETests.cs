@@ -306,6 +306,12 @@ public class BitMessageE2ETests : E2ETestBase
         var bothTitle = await Page.BoxAsync("#ttl-both .bit-msg-ttl");
         Assert.AreEqual(0.6, bothTitle.Width / bothLine.Width, 0.03);
 
+        // What is left of a line both fit on is the content's, so a text aligned to its end sits at the end of the line.
+        var endLine = await Page.BoxAsync("#ttl-end .bit-msg-cnw");
+        var endText = await Page.BoxAsync("#ttl-end-text");
+        Assert.IsTrue(endLine.Width > 250, "The page stretches the line over the message.");
+        Assert.AreEqual(endLine.Right, endText.Right, 2);
+
         async Task<bool> IsCutAsync(string id, string part) => await Part(id, part).EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth + 1");
     }
 
@@ -667,6 +673,27 @@ public class BitMessageE2ETests : E2ETestBase
         action = await Page.BoxAsync("#act-open");
         Assert.IsTrue(action.Top >= content.Bottom - 1, "The action wraps below the content once the two do not fit on a line.");
         Assert.IsTrue(content.Top <= (await Page.BoxAsync("#act-fit .bit-msg-ict")).Bottom, "The content stays beside its icon.");
+    }
+
+    [TestMethod]
+    public async Task Actions_OnMultiline_HoldingSomethingThatDoesNotWrap_StayInsideTheMessage()
+    {
+        await OpenAsync("/e2e/message");
+
+        var actions = await Page.BoxAsync("#act-wide .bit-msg-act");
+        var dismiss = await Page.BoxAsync("#act-wide .bit-msg-dmb");
+        Assert.IsTrue(actions.Right <= dismiss.Left + 1, "The row ends ahead of the dismiss button.");
+        Assert.IsTrue(await Page.Locator("#act-wide-pre").EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth + 1"), "The long line scrolls inside it.");
+    }
+
+    [TestMethod]
+    public async Task Classes_ASingleClassOnTheContainerOfAMultilineMessage_WinsOverItsLayout()
+    {
+        await OpenAsync("/e2e/message");
+
+        var body = await Page.BoxAsync("#act-container .bit-msg-bdy");
+        var container = await Page.BoxAsync("#act-container .bit-msg-con");
+        Assert.AreEqual(body.Width / 2, container.Width, 2);
     }
 
     [TestMethod]

@@ -430,6 +430,11 @@ line where the content leaves it more; only where both are too long do they spli
   (`.bit-msg > .bit-msg-act`, `.bit-msg-rct > .bit-msg-con`) goes through it, or uses a descendant.
 - The focus reaches the actions of a multiline message before its expander and dismiss buttons, as on a single line,
   rather than after them, and a row of actions below the text ends where the text does, ahead of those buttons.
+- The content container of a multiline message (`Classes.Container` / `Styles.Container`) grows to the room beside the
+  actions, so a `width` set on it is only where it starts from. Set `flex-grow: 0` with it to hold it to that width.
+- The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
+  `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
+  them, needs a `display: flex` on the wrapper to go with it.
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 
