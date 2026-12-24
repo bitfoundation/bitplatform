@@ -126,6 +126,24 @@ public class BitIconE2ETests : E2ETestBase
         }
     }
 
+    // The class of the icon font makes the box an inline-block whatever the icon asks for, so a content drawn with it is
+    // what shows where a glyph lands: the glyph itself is a ::before, which has no box to measure.
+    [TestMethod]
+    [DataRow("#ico-variant-sized-Outline")]
+    [DataRow("#ico-variant-sized-Fill")]
+    [DataRow("#ico-variant-sized-circular")]
+    public async Task Variant_InABoxOfItsOwnSize_KeepsTheGlyphInTheMiddle(string id)
+    {
+        await OpenAsync(Path);
+
+        var box = (await Page.Locator(id).BoundingBoxAsync())!;
+        var glyph = (await Page.Locator($"{id} > span").BoundingBoxAsync())!;
+
+        Assert.IsTrue(box.Width >= 48 && box.Height >= 48, "The box takes the size it was given.");
+        Assert.AreEqual(box.X + box.Width / 2, glyph.X + glyph.Width / 2, 1);
+        Assert.AreEqual(box.Y + box.Height / 2, glyph.Y + glyph.Height / 2, 2);
+    }
+
     [TestMethod]
     public async Task Variant_Disabled_EveryVariantTakesTheDisabledColors()
     {

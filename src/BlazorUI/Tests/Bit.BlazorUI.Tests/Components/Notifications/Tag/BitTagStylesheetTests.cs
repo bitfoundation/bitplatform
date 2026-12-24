@@ -228,6 +228,15 @@ public class BitTagStylesheetTests
     }
 
     [TestMethod]
+    public void BitTagSmallPillShouldKeepItsTextOffTheCurve()
+    {
+        // Fluent 2 insets a small control by 8px, half of which leaves the text of a pill on the curve of its ends.
+        var pill = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-tag-sm.bit-tag-cir {");
+
+        StringAssert.Contains(pill, "--bit-tag-sz-pad-x: max(calc(#{$siz-ctrl-pad-x-sm} / 2), #{spacing(0.75)});");
+    }
+
+    [TestMethod]
     public void BitTagHeightShouldBeSetInsideTheRule()
     {
         var stylesheet = ReadStylesheet();

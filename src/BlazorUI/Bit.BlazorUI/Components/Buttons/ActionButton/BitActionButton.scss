@@ -41,6 +41,9 @@ $acb-private-properties: clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text,
     text-decoration: none;
     box-sizing: border-box;
     font-family: $tg-font-family;
+    // The line height a browser gives a button, set for the anchor an Href makes of it too: that one inherits the
+    // page's otherwise, and stands taller than the buttons beside it.
+    line-height: normal;
     font-weight: $tg-font-weight;
     letter-spacing: $tg-ctrl-letter-spacing;
     text-transform: $tg-ctrl-text-transform;

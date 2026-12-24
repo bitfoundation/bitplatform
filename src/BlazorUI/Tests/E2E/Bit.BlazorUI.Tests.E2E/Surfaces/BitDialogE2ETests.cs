@@ -273,6 +273,21 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Buttons_InARow_EndAtTheEdgeOfTheMessageWithRoomBetweenThem()
+    {
+        await OpenAsync(PagePath);
+        await OpenDialogAsync("btn-labels-open", "labels-dialog");
+        await Container("labels-dialog").EvaluateAsync("el => Promise.all(el.getAnimations().map(a => a.finished))");
+
+        var message = await BoxAsync(Part("labels-dialog", ".bit-dlg-msg"));
+        var ok = await BoxAsync(Part("labels-dialog", ".bit-dlg-okb"));
+        var cancel = await BoxAsync(Part("labels-dialog", ".bit-dlg-cnb"));
+
+        Assert.AreEqual(message.X + message.Width, cancel.X + cancel.Width, 0.5);
+        Assert.AreEqual(8, cancel.X - (ok.X + ok.Width), 0.5);
+    }
+
+    [TestMethod]
     public async Task Buttons_ShowCancelAndCloseButtonFalse_LeaveOnlyTheOkAction()
     {
         await OpenAsync(PagePath);

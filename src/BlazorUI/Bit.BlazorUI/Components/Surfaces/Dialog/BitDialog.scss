@@ -382,6 +382,10 @@ $dlg-private-properties:
     flex-direction: $layout-dialog-actions-direction;
     justify-content: $layout-dialog-actions-justify;
     padding: 0 var(--bit-dlg-pad) var(--bit-dlg-pad);
+
+    // The room between the actions is the band's rather than a margin of each button, which would also hold the
+    // outer ones off the edges the message above them is aligned to. Stacked ones sit closer than the ones in a row.
+    gap: spacing(0.5) spacing(1);
     background-color: var(--bit-dlg-bg);
 
     // The actions are the last opaque band of a Dialog without a footer, so they take the bottom corners
@@ -401,7 +405,7 @@ $dlg-private-properties:
         min-height: $siz-ctrl-md;
         align-items: center;
         box-sizing: border-box;
-        margin: spacing(0.25) spacing(0.5);
+        margin: 0;
         justify-content: center;
         font-size: $tg-fs-sm;
         padding: $siz-ctrl-pad-y-sm $siz-ctrl-pad-x-md;

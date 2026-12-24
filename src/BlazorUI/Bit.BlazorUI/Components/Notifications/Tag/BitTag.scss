@@ -708,6 +708,12 @@ $tag-private-properties:
     --bit-tag-radius: #{$shp-radius-full};
 }
 
+// The ends of a pill curve into the inset of its text, so a theme whose small controls are packed tighter than this
+// keeps the text of a small one off the curve.
+.bit-tag-sm.bit-tag-cir {
+    --bit-tag-sz-pad-x: max(calc(#{$siz-ctrl-pad-x-sm} / 2), #{spacing(0.75)});
+}
+
 .bit-tag-sqr {
     --bit-tag-radius: #{$shp-radius-none};
 }
