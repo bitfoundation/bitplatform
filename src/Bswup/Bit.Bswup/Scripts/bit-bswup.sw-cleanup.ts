@@ -1,4 +1,4 @@
-(self as any)['bit-bswup.sw-cleanup version'] = '11.3.0-pre-01';
+(self as any)['bit-bswup.sw-cleanup version'] = '12.0.0-pre-01';
 
 interface BitBswupGlobals {
     clients: any
