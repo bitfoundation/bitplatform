@@ -416,6 +416,22 @@ To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on
 still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
 the left edge and 3px from the right one, as it used to.
 
+### `BitTimeZonePicker` lines up with the other fields ([#15986](https://github.com/bitfoundation/bitplatform/issues/15986))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **The padding of the field** is 8px on both sides at every `Size`, as in `BitTextField` and `BitDropdown`, instead of the
+  padding of a button. `Size` no longer sets it, so `--bit-TimeZonePicker-padding` applies to a picker with an explicit
+  `Size` as well. For the padding of a medium field as it was, set `--bit-TimeZonePicker-padding: 0 16px` (`0 12px` under
+  the Fluent 2 preset).
+- **The caret** (`bit-tzp-car`, the `Caret` class-style part) is the chevron icon of `BitDropdown`, an `<i>`, instead of a
+  `<span>` drawn as a triangle with its borders. CSS that recolored it through `border-top-color` sets
+  `--bit-TimeZonePicker-caret-color` or `color`, and one that resized it through `border-width` sets `font-size`. The new
+  `CaretDownIcon` and `CaretDownIconName` replace the icon.
+- **The offset, the place and the country of a row** share a baseline and are in a `.bit-tzp-itc` element inside
+  `.bit-tzp-itm`, which a selector with a child combinator (`.bit-tzp-itm > .bit-tzp-inm`) has to name. A row with an
+  `ItemTemplate` renders as before.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

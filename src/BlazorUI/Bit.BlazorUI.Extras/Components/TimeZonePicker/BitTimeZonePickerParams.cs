@@ -57,6 +57,16 @@ public partial class BitTimeZonePickerParams : BitComponentBaseParams, IBitCompo
     public BitColorKind? Border { get; set; }
 
     /// <summary>
+    /// The icon of the caret down element of the field, from an external icon library.
+    /// </summary>
+    public BitIconInfo? CaretDownIcon { get; set; }
+
+    /// <summary>
+    /// The icon name of the caret down element of the field from the Fluent UI icon set.
+    /// </summary>
+    public string? CaretDownIconName { get; set; }
+
+    /// <summary>
     /// Custom CSS classes for different parts of the BitTimeZonePicker.
     /// </summary>
     public BitTimeZonePickerClassStyles? Classes { get; set; }
@@ -264,6 +274,16 @@ public partial class BitTimeZonePickerParams : BitComponentBaseParams, IBitCompo
         if (Border.HasValue)
         {
             bitTimeZonePicker.TakeFromCascade(nameof(Border), Border.Value, static p => p.Border, static (p, v) => p.Border = v);
+        }
+
+        if (CaretDownIcon is not null)
+        {
+            bitTimeZonePicker.TakeFromCascade(nameof(CaretDownIcon), CaretDownIcon, static p => p.CaretDownIcon, static (p, v) => p.CaretDownIcon = v);
+        }
+
+        if (CaretDownIconName.HasValue())
+        {
+            bitTimeZonePicker.TakeFromCascade(nameof(CaretDownIconName), CaretDownIconName, static p => p.CaretDownIconName, static (p, v) => p.CaretDownIconName = v);
         }
 
         if (Classes is not null)

@@ -20,7 +20,7 @@ public partial class BitTimeZonePickerStylesheetTests
         StringAssert.Contains(stylesheet, "--bit-tzp-fs: var(--bit-tzp-sz-fs, var(--bit-TimeZonePicker-font-size, #{$tg-fs-sm}));");
         StringAssert.Contains(stylesheet, "--bit-tzp-lbl-fs: var(--bit-tzp-sz-fs, var(--bit-TimeZonePicker-label-font-size, var(--bit-TimeZonePicker-font-size, #{$tg-fs-sm})));");
         StringAssert.Contains(stylesheet, "--bit-tzp-h: var(--bit-tzp-sz-h, var(--bit-TimeZonePicker-min-height, #{$siz-ctrl-md}));");
-        StringAssert.Contains(stylesheet, "--bit-tzp-pad: var(--bit-tzp-sz-pad, var(--bit-TimeZonePicker-padding, 0 #{$siz-ctrl-pad-x-md}));");
+        StringAssert.Contains(stylesheet, "--bit-tzp-ico: var(--bit-tzp-sz-ico, #{$siz-icon-md});");
         StringAssert.Contains(stylesheet, "--bit-tzp-itm-h: var(--bit-tzp-sz-itm-h, var(--bit-TimeZonePicker-item-height, #{$siz-item-md}));");
 
         StringAssert.Contains(stylesheet, "--bit-tzp-bg: var(--bit-tzp-kind-bg, var(--bit-TimeZonePicker-background, #{$clr-bg-pri}));");
@@ -38,7 +38,7 @@ public partial class BitTimeZonePickerStylesheetTests
 
         // The root and the callout both start the values the Size, Color, Background and Border classes publish out
         // unset, and those classes - declared further down at the same weight - still win where they are carried.
-        foreach (var property in new[] { "--bit-tzp-sz-fs", "--bit-tzp-sz-h", "--bit-tzp-sz-pad", "--bit-tzp-sz-itm-h",
+        foreach (var property in new[] { "--bit-tzp-sz-fs", "--bit-tzp-sz-h", "--bit-tzp-sz-ico", "--bit-tzp-sz-itm-h",
                                          "--bit-tzp-role-main", "--bit-tzp-role-focus", "--bit-tzp-kind-bg", "--bit-tzp-kind-brd", "--bit-tzp-kind-brd-hover" })
         {
             StringAssert.Contains(resets, $"{property}: initial;");
@@ -56,6 +56,41 @@ public partial class BitTimeZonePickerStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-lbl {"), "font-size: var(--bit-tzp-lbl-fs);");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-rlb {"), "font-size: var(--bit-tzp-lbl-fs);");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-cal {"), "@include tzp-vars;");
+    }
+
+    [TestMethod]
+    public void BitTimeZonePickerShouldStartItsTextWhereTheOtherFieldsDo()
+    {
+        var field = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-tzp-fld {");
+        var dropdown = SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "Dropdown", "BitDropdown.scss");
+
+        StringAssert.Contains(field, "padding: var(--bit-TimeZonePicker-padding, 0 #{spacing(1)});");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(dropdown, "\n.bit-drp-tcn {"), "padding-inline-start: spacing(1);");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(dropdown, "\n.bit-drp-icn {"), "padding: 0 spacing(1);");
+    }
+
+    [TestMethod]
+    public void BitTimeZonePickerShouldDrawItsCaretAsAnIconOfItsSize()
+    {
+        var caret = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-tzp-car {");
+
+        StringAssert.Contains(caret, "font-size: var(--bit-tzp-ico);");
+        StringAssert.Contains(caret, "color: var(--bit-TimeZonePicker-caret-color, #{$clr-fg-sec});");
+        Assert.IsFalse(caret.Contains("border"), "The caret is a glyph, not a triangle drawn with borders.");
+    }
+
+    [TestMethod]
+    public void BitTimeZonePickerShouldKeepTheOffsetAndTheNameOnOneBaseline()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-ofs {"), "align-self: baseline;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-txt {"), "align-self: baseline;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-itc {"), "align-items: baseline;");
+
+        // The field and the rows themselves keep what they hold in their middle, a template included.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-tcn {"), "align-items: center;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tzp-itm {"), "align-items: center;");
     }
 
     [TestMethod]
@@ -100,6 +135,6 @@ public partial class BitTimeZonePickerStylesheetTests
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "TimeZonePicker", "BitTimeZonePicker.scss");
 
-    [GeneratedRegex(@"var\(--bit-TimeZonePicker-[a-z-]+, (0 )?var\(--bit-tzp-(sz-[a-z-]+|role-[a-z]+|kind-[a-z-]+|fs|h|pad)\b")]
+    [GeneratedRegex(@"var\(--bit-TimeZonePicker-[a-z-]+, (0 )?var\(--bit-tzp-(sz-[a-z-]+|role-[a-z]+|kind-[a-z-]+|fs|h)\b")]
     private static partial Regex PublicBeforePrivate();
 }

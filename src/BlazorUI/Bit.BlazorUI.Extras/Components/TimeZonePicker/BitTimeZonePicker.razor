@@ -94,7 +94,9 @@
                 <span class="bit-tzp-pls">@Placeholder</span>
             }
         </span>
-        <span aria-hidden="true" style="@Styles?.Caret" class="bit-tzp-car @Classes?.Caret"></span>
+        <i aria-hidden="true"
+           style="@Styles?.Caret"
+           class="bit-tzp-car @BitIconInfo.GetCss(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90") @Classes?.Caret" />
     </button>
 
     @if (HasErrorLine)
@@ -279,14 +281,16 @@
             }
             else
             {
-                @if (NoOffset is false)
-                {
-                    <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
-                }
-                <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
-                {
-                    <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
-                }
+                <span class="bit-tzp-itc">
+                    @if (NoOffset is false)
+                    {
+                        <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
+                    }
+                    <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
+                    {
+                        <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
+                    }
+                </span>
             }
         </button>
     };

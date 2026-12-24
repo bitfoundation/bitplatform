@@ -726,6 +726,36 @@ public class BitTimeZonePickerBehaviorTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimeZonePickerShouldDrawTheChevronOfTheDropdownAsItsCaret()
+    {
+        var caret = RenderPicker<string>().Find(".bit-tzp-fld > .bit-tzp-car");
+
+        Assert.AreEqual("I", caret.TagName);
+        Assert.AreEqual("true", caret.GetAttribute("aria-hidden"));
+        Assert.IsTrue(caret.ClassList.Contains("bit-icon"));
+        Assert.IsTrue(caret.ClassList.Contains("bit-icon--ChevronRight"));
+        Assert.IsTrue(caret.ClassList.Contains("bit-ico-r90"));
+    }
+
+    [TestMethod]
+    public void BitTimeZonePickerShouldRespectTheCaretDownIcon()
+    {
+        var named = RenderPicker<string>(parameters => parameters.Add(p => p.CaretDownIconName, "ChevronDown"));
+
+        Assert.IsTrue(named.Find(".bit-tzp-car").ClassList.Contains("bit-icon--ChevronDown"));
+        Assert.IsFalse(named.Find(".bit-tzp-car").ClassList.Contains("bit-ico-r90"));
+
+        var both = RenderPicker<string>(parameters =>
+        {
+            parameters.Add(p => p.CaretDownIconName, "ChevronDown");
+            parameters.Add(p => p.CaretDownIcon, BitIconInfo.Css("fa-solid fa-chevron-down"));
+        });
+
+        Assert.IsTrue(both.Find(".bit-tzp-car").ClassList.Contains("fa-chevron-down"));
+        Assert.IsFalse(both.Find(".bit-tzp-car").ClassList.Contains("bit-icon--ChevronDown"));
+    }
+
+    [TestMethod]
     public void BitTimeZonePickerShouldRenderNoResponsivePartsByDefault()
     {
         var component = RenderPicker<string>(parameters => parameters.Add(p => p.Label, "Time zone"));

@@ -208,6 +208,19 @@
                        Classes="@(new() { Text = "custom-text", Offset = "custom-offset", Item = "custom-item", Callout = "custom-callout", ItemCountry = "custom-country" })" />
 </E2ESection>
 
+<E2ESection Id="alignment" Title="Beside the other fields">
+    <div style="width: 300px;">
+        <BitTextField Id="tzp-beside-text" Label="Name" DefaultValue="Tokyo" />
+        <BitDropdown Id="tzp-beside-dropdown" Label="Country" Items="_countryItems" DefaultValue="@("jp")" />
+        <BitTimeZonePicker Id="tzp-beside" Label="Time zone" NoOffset DefaultValue="@("Asia/Tokyo")" />
+    </div>
+    @* The offset in letters of another height, as the ones of a second font are, and rows taller than their text. *@
+    <BitTimeZonePicker Id="tzp-baseline" DefaultValue="@("Asia/Tokyo")" Style="--bit-TimeZonePicker-item-height: 60px;"
+                       Styles="@(new() { Offset = "font-size: 9px;", ItemCountry = "font-size: 10px;" })" />
+    <BitTimeZonePicker Id="tzp-caret-icon" TValue="string" CaretDownIcon="@BitIconInfo.Css("my-caret-icon")" />
+    <BitTimeZonePicker Id="tzp-caret-iconname" TValue="string" CaretDownIconName="@BitIconName.ChevronDown" />
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div dir="rtl">
         <BitTimeZonePicker Id="tzp-rtl" TValue="string" Dir="BitDir.Rtl" TimeZones="_persianTimeZones" Label="منطقه زمانی" DefaultValue="@("Asia/Tehran")" />
@@ -287,6 +300,12 @@
         new("Asia/Tehran", "تهران", "IR", "Iran Standard Time", "ایران"),
         new("Asia/Kabul", "کابل", "AF", "Afghanistan Standard Time", "افغانستان"),
         new("Asia/Dubai", "دبی", "AE", "Arabian Standard Time", "امارات")
+    ];
+
+    private static readonly List<BitDropdownItem<string>> _countryItems =
+    [
+        new() { Text = "Japan", Value = "jp" },
+        new() { Text = "Iran", Value = "ir" }
     ];
 
     private readonly BitTimeZonePickerParams[] _params =
