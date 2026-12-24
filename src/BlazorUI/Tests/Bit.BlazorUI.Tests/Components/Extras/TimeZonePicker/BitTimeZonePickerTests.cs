@@ -362,7 +362,7 @@ public class BitTimeZonePickerTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "Tehran" }, ItemNames(component));
 
         // A space on the field stays its native click, and a modified key a shortcut.
-        component.Find("button.bit-tzp-fld").KeyDown(new KeyboardEventArgs { Key = "a", CtrlKey = true });
+        component.Find("button.bit-tzp-fld").KeyDown(Key.Get('a') + Key.Control);
 
         CollectionAssert.AreEqual(new[] { "3", ":", "3", "0" }, TypedIntoTheSearchBox());
         Assert.AreEqual("+3:30", component.Find(".bit-tzp-srch").GetAttribute("value"));
@@ -823,23 +823,25 @@ public class BitTimeZonePickerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitTimeZonePickerShouldReadItsTextsInTheirOwnDirection()
+    [DataRow(null)]
+    [DataRow(BitDir.Rtl)]
+    [DataRow(BitDir.Auto)]
+    public void BitTimeZonePickerShouldReadItsTextsInTheirOwnDirection(BitDir? dir)
     {
-        var component = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Rtl));
-        Assert.AreEqual("auto", component.Find(".bit-tzp-txt").GetAttribute("dir"));
+        void AssertDirection(string selector, string expected, Action<ComponentParameterCollectionBuilder<BitTimeZonePicker<string>>> configure)
+        {
+            var component = RenderPicker<string>(parameters => { parameters.Add(p => p.Dir, dir); configure(parameters); });
+            var element = component.Find(selector);
 
-        var unknown = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Mars/Olympus_Mons"));
-        Assert.AreEqual("auto", unknown.Find(".bit-tzp-txt").GetAttribute("dir"));
+            Assert.IsTrue(element.ClassList.Contains(expected), element.OuterHtml);
+            // A dir of its own would take the text away from what the dir="auto" around it reads.
+            Assert.AreEqual(0, component.FindAll(".bit-tzp-fld [dir], .bit-tzp-itm [dir]").Count);
+        }
 
-        var empty = RenderPicker<string>(parameters => parameters.Add(p => p.Placeholder, "Pick"));
-        Assert.AreEqual("auto", empty.Find(".bit-tzp-pls").GetAttribute("dir"));
-
-        // An Auto direction with no label to read is taken from the text itself.
-        var auto = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Auto));
-        Assert.IsNull(auto.Find(".bit-tzp-txt").GetAttribute("dir"));
-
-        var labelled = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Auto).Add(p => p.Label, "Zone"));
-        Assert.AreEqual("auto", labelled.Find(".bit-tzp-txt").GetAttribute("dir"));
+        AssertDirection(".bit-tzp-txt", "bit-tzp-ltx", p => p.Add(x => x.DefaultValue, "Asia/Tokyo"));
+        AssertDirection(".bit-tzp-txt", "bit-tzp-ltx", p => p.Add(x => x.DefaultValue, "Mars/Olympus_Mons"));
+        AssertDirection(".bit-tzp-pls", "bit-tzp-ltx", p => p.Add(x => x.Placeholder, "Pick"));
+        AssertDirection(".bit-tzp-pls", "bit-tzp-rtx", p => p.Add(x => x.Placeholder, "منطقه زمانی"));
     }
 
     [TestMethod]

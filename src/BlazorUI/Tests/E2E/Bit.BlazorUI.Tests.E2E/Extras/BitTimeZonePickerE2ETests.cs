@@ -680,8 +680,36 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
 
         var callout = await OpenCalloutAsync("tzp-rtl-long");
         var option = callout.Locator("[role=option]").First;
-        await Expect(option.Locator(".bit-tzp-inm")).ToHaveCSSAsync("direction", "ltr");
-        await Expect(option.Locator(".bit-tzp-icn")).ToHaveCSSAsync("direction", "ltr");
+        await Expect(option.Locator(".bit-tzp-inm > .bit-tzp-txo")).ToHaveCSSAsync("direction", "ltr");
+        await Expect(option.Locator(".bit-tzp-icn > .bit-tzp-txo")).ToHaveCSSAsync("direction", "ltr");
+
+        // The parts an app styles keep the direction of the field, and with it their logical sides.
+        await Expect(option.Locator(".bit-tzp-inm")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(option.Locator(".bit-tzp-icn")).ToHaveCSSAsync("direction", "rtl");
+    }
+
+    [TestMethod]
+    public async Task Rtl_ANameStretchedByTheApp_StaysBesideItsOffset()
+    {
+        await OpenAsync(Route);
+
+        var option = (await OpenCalloutAsync("tzp-rtl-styled")).Locator("[role=option]").First;
+        var offset = (await option.Locator(".bit-tzp-ofs").BoundingBoxAsync())!;
+        var name = (await option.Locator(".bit-tzp-inm .bit-tzp-txi").BoundingBoxAsync())!;
+
+        Assert.AreEqual(8, offset.X - (name.X + name.Width), 1, "The name starts where its offset ends.");
+    }
+
+    [TestMethod]
+    public async Task AutoDir_WithNoOffset_OpensAListOfTheDirectionOfTheField()
+    {
+        await OpenAsync(Route);
+
+        await Expect(Field("tzp-auto")).ToHaveCSSAsync("direction", "rtl");
+
+        var callout = await OpenCalloutAsync("tzp-auto");
+        await Expect(callout).ToHaveCSSAsync("direction", "rtl");
+        await Expect(callout.Locator(".bit-tzp-inm").First).ToHaveCSSAsync("direction", "rtl");
     }
 
     [TestMethod]

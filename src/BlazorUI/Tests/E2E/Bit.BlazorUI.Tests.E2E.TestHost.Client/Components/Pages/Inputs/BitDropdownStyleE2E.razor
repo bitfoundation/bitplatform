@@ -177,7 +177,110 @@
                      FitWidth
                      Items="@(_directionItems["en"])"
                      DefaultValue="@("en")" />
+        <BitDropdown Id="@($"dd-dir-{dir}-fit-clear")"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Dir="dir"
+                     FitWidth
+                     ShowClearButton
+                     Items="@(_directionItems["en"])"
+                     DefaultValue="@("en")" />
+        <BitDropdown Id="@($"dd-dir-{dir}-multi")"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Dir="dir"
+                     MultiSelect
+                     Style="width: 16rem"
+                     Items="_directionList"
+                     DefaultValues="@(["fa", "cpp"])" />
     }
+
+    <BitDropdown Id="dd-dir-mixed"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Dir="BitDir.Rtl"
+                 Style="width: 8rem"
+                 Items="_directionList"
+                 DefaultValue="@("mixed")" />
+    <BitDropdown Id="dd-dir-rows"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Dir="BitDir.Rtl"
+                 Style="width: 8rem"
+                 Styles="@(new() { Callout = "max-width: 8rem" })"
+                 Items="_directionList"
+                 DefaultValue="@("time")" />
+    <BitDropdown Id="dd-dir-rows-multi"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Dir="BitDir.Rtl"
+                 MultiSelect
+                 Style="width: 8rem"
+                 Styles="@(new() { Callout = "max-width: 8rem" })"
+                 Items="_directionList" />
+    <BitDropdown Id="dd-dir-chips"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Dir="BitDir.Rtl"
+                 MultiSelect
+                 Chips
+                 Style="width: 8rem"
+                 Placeholder="Select the certificates of the server"
+                 Items="_directionList" />
+    <div style="text-align: justify">
+        <BitDropdown Id="dd-dir-combo"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Dir="BitDir.Rtl"
+                     Combo
+                     Style="width: 8rem"
+                     Placeholder="Select the certificates of the server"
+                     Items="_directionList" />
+    </div>
+    <div dir="auto">
+        <BitDropdown Id="dd-dir-auto"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Style="width: 8rem"
+                     Placeholder="فارسی"
+                     Items="_directionList" />
+    </div>
+    <div dir="rtl" style="text-align: justify">
+        <BitDropdown Id="dd-dir-justify"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Style="width: 16rem"
+                     Items="_directionList"
+                     DefaultValue="@("en")" />
+    </div>
+    <style>
+        @@layer e2e {
+            .e2e-centered {
+                text-align: center;
+            }
+        }
+    </style>
+    <BitDropdown Id="dd-dir-centered"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Style="width: 16rem"
+                 Classes="@(new() { TextContainer = "e2e-centered" })"
+                 Items="_directionList"
+                 DefaultValue="@("en")" />
+    <BitDropdown Id="dd-dir-template"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Style="width: 8rem"
+                 Items="_directionList"
+                 DefaultValue="@("en-long")">
+        <TextTemplate Context="dropdown">
+            <div style="display: flex">@dropdown.SelectedItem?.Text</div>
+        </TextTemplate>
+    </BitDropdown>
+</E2ESection>
+
+<E2ESection Id="narrow-combo" Title="A narrow ComboBox with a selection">
+    <BitDropdown Id="dd-narrow-combo"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Combo
+                 Style="width: 200px"
+                 Items="_comboItems"
+                 DefaultValue="@("apple")" />
+    <BitDropdown Id="dd-narrow-combo-long"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Combo
+                 Style="width: 240px"
+                 Items="_comboItems"
+                 DefaultValue="@("team")" />
 </E2ESection>
 
 <E2EStatus />
@@ -193,6 +296,21 @@
 
     private readonly Dictionary<string, List<BitDropdownItem<string>>> _directionItems =
         _directionTexts.ToDictionary(t => t.Key, t => new List<BitDropdownItem<string>> { new() { Text = t.Value, Value = t.Key } });
+
+    private readonly List<BitDropdownItem<string>> _directionList =
+    [
+        .. _directionTexts.Select(t => new BitDropdownItem<string> { Text = t.Value, Value = t.Key }),
+        new() { Text = "C++", Value = "cpp" },
+        new() { Text = "USB کابل شارژ سریع", Value = "mixed" },
+        new() { Text = "08:00 - 12:00", Value = "time" },
+    ];
+
+    private readonly List<BitDropdownItem<string>> _comboItems =
+    [
+        new() { Text = "Apple", Value = "apple" },
+        new() { Text = "Banana", Value = "banana" },
+        new() { Text = "Customer support team", Value = "team" },
+    ];
 
     private readonly Dictionary<string, List<BitDropdownItem<string>>> _lists = [];
 

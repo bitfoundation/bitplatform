@@ -43,6 +43,12 @@
             });
         }
 
+        // True when the element is a part inside the anchor component of an open callout and none of these components is
+        // inside it: scrolling it - the text of a field, as it is typed in - moves nothing a callout is placed against.
+        export function isInnerPartOfComponent(node: Node | null): boolean {
+            return Callouts.componentContains(node) && Callouts.isOpenedFrom(node as Element) === false;
+        }
+
         // True when one of the open callouts was opened from a component inside the given element - a dropdown
         // or a menu inside a modal, whose popup is relocated to the body and so is no longer inside it itself.
         export function isOpenedFrom(root: Element | null): boolean {

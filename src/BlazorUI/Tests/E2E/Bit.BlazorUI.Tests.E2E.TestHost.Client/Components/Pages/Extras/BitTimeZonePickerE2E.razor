@@ -213,7 +213,9 @@
         <BitTimeZonePicker Id="tzp-rtl" TValue="string" Dir="BitDir.Rtl" TimeZones="_persianTimeZones" Label="منطقه زمانی" DefaultValue="@("Asia/Tehran")" />
         <BitTimeZonePicker Id="tzp-rtl-inherited" TValue="string" TimeZones="_persianTimeZones" DefaultValue="@("Asia/Tehran")" />
         <BitTimeZonePicker Id="tzp-rtl-long" TValue="string" DefaultValue="@("Etc/A_time_zone_longer_than_its_field")" Style="width: 10rem" />
+        <BitTimeZonePicker Id="tzp-rtl-styled" TValue="string" NoCountry Styles="@(new() { ItemName = "flex: 1" })" Style="width: 24rem" />
     </div>
+    <BitTimeZonePicker Id="tzp-auto" TValue="string" Dir="BitDir.Auto" NoOffset TimeZones="_persianTimeZones" DefaultValue="@("Asia/Tehran")" />
 </E2ESection>
 
 <E2ESection Id="dialog" Title="Inside a dialog">

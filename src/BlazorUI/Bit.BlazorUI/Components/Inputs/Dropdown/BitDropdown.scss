@@ -389,6 +389,8 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     // of a positioned ancestor outside it - a page widened by a pixel nobody can see.
     position: relative;
     display: contents;
+    // Handed on to the text inside (see .bit-drp-txo).
+    text-overflow: inherit;
 }
 
 // The two pieces of text the dropdown carries for a screen reader and for nobody else: the live region that
@@ -482,10 +484,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     font-size: var(--bit-drp-fs);
     line-height: normal;
     border-radius: var(--bit-drp-radius);
-    // At both ends: the overflow and the round corners clip at the padding box, which without a room at the end cut
-    // the last letter of a text exactly as wide as the container (FitWidth). The same at each, since the direction of
-    // the text (dir="auto") is not always the one of the field.
-    padding-inline: spacing(1);
+    padding-inline-start: spacing(1);
 
     // Centered as a line box of its own rather than as a line box stretched over the control: where
     // the line box is stretched, the glyphs sit on the half-leading the font's ascent and descent
@@ -500,11 +499,45 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     }
 }
 
-// A text reading in its own direction still lines up with the start of the field. Chromium knows the prefixed value
-// only and Firefox the standard one only.
-.bit-drp-tcn:where([dir="auto"]) {
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
+// The text the component writes clips itself (.bit-drp-txi) with a room at each end, which the container lets show: its
+// own overflow and round corners cut the last letter of a text exactly as wide as the container (FitWidth).
+.bit-drp-tco {
+    min-width: 0;
+    overflow: visible;
+}
+
+// A text of the dropdown - of the field, of one of the selected items in it, of a row of the list - reading in its own
+// direction inside the part that holds it.
+.bit-drp-txo {
+    @include own-direction-text;
+}
+
+.bit-drp-txi {
+    @include own-direction-text-clip(spacing(0.5));
+}
+
+.bit-drp-ltx {
+    direction: ltr;
+}
+
+.bit-drp-rtx {
+    direction: rtl;
+}
+
+// The ComboBox lays the selected text and its input out in a row: the text gives way, and the input keeps the room to
+// show what is typed. On one line of text, as they would otherwise be, the input was replaced by the ellipsis.
+.bit-drp-tcc {
+    display: flex;
+    padding-block: 0;
+    align-items: baseline;
+}
+
+.bit-drp-hvl > .bit-drp-wrp > .bit-drp-tcc > .bit-drp-tdp {
+    min-width: 0;
+    flex: 0 1 auto;
+    display: block;
+    overflow: hidden;
+    padding-inline-end: spacing(0.5);
 }
 
 .bit-drp-sch {
@@ -611,12 +644,6 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         --bit-drp-icn-clr: initial;
         color: var(--bit-drp-icn-clr, var(--bit-Dropdown-icon-color, #{$clr-fg-sec}));
     }
-}
-
-// The room at the end of the text is the gap the caret keeps from it, so the text has the same width to show in and a
-// FitWidth dropdown is no wider. The chips keep a room of their own.
-:where(.bit-drp:not(.bit-drp-sch) > .bit-drp-wrp > .bit-drp-tcn) + .bit-drp-icn:where(:not(.bit-drp-clr)) {
-    padding-inline-start: 0;
 }
 
 .bit-drp-iwr {
@@ -730,6 +757,27 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     @include input-placeholder(var(--bit-Dropdown-placeholder-color, #{$clr-fg-sec}));
 }
 
+// A placeholder longer than the ComboBox input is cut at its own end too, so the input reads in its direction until there
+// is a text in it, still lined up with the start of the field - which is what the parts around the input are aligned to,
+// whatever the page aligns its text to. Read at no specificity at all, so a class an app hands the input still wins.
+// Chromium knows the prefixed value only and Firefox the standard one only.
+:where(.bit-drp-tcc, .bit-drp-sch .bit-drp-tcn, .bit-drp-cbi) {
+    text-align: start;
+}
+
+:where(.bit-drp-ltp:placeholder-shown, .bit-drp-rtp:placeholder-shown) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+}
+
+:where(.bit-drp-ltp:placeholder-shown) {
+    direction: ltr;
+}
+
+:where(.bit-drp-rtp:placeholder-shown) {
+    direction: rtl;
+}
+
 .bit-drp-pre,
 .bit-drp-suf {
     height: 100%;
@@ -768,6 +816,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     font-weight: $tg-fw-regular;
     user-select: none;
     position: relative;
+    white-space: nowrap;
     align-items: center;
     font-size: var(--bit-drp-itm-fs);
     background-color: transparent;
@@ -819,6 +868,8 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
 }
 
 .bit-drp-itx {
+    min-width: 0;
+    text-overflow: ellipsis;
     line-height: spacing(2.5);
     color: var(--bit-drp-itm-clr);
 }
@@ -1057,6 +1108,11 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     position: fixed;
     z-index: $zindex-overlay;
     background-color: var(--bit-Dropdown-overlay-background, transparent);
+}
+
+// Over the room the text next to it leaves past its end (.bit-drp-txi), which would take the pointer there.
+.bit-drp-clr {
+    position: relative;
 }
 
 .bit-drp-clr,
