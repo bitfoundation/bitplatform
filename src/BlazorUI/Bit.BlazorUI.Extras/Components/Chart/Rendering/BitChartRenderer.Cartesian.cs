@@ -115,7 +115,21 @@ public sealed partial class BitChartRenderer
             rightReserve = rightAxes.Sum(ReserveAxisWidth);
 
             // Auto-rotate category labels on the bottom (x) axis when they don't fit.
-            if (indexIsCategory && ScaleVisible(indexScaleOpts) && indexScaleOpts.Ticks.Display)
+            bool rotates = indexIsCategory && ScaleVisible(indexScaleOpts) && indexScaleOpts.Ticks.Display;
+            if (rotates) RotateIndexLabels();
+
+            // The outer labels reach past the plot, further than the axes beside it do at times. The room left for them
+            // narrows the plot, which can slant the labels, and a slanted label reaches elsewhere than a flat one: the
+            // two are settled in turns. The room only grows, so the labels keep the rotation a plot this wide gives them.
+            for (int pass = 0; pass < 4; pass++)
+            {
+                var (left, right) = ReserveLabelOverhang(bottomXAxes.Concat(topXAxes), Unzoomed, indexScale, centered, area.Width, leftReserve, rightReserve);
+                if (left <= leftReserve + 1e-3 && right <= rightReserve + 1e-3) break;
+                (leftReserve, rightReserve) = (left, right);
+                if (rotates) RotateIndexLabels();
+            }
+
+            void RotateIndexLabels()
             {
                 // The labels were thinned for the steepest slant they might take. Once the rotation is decided they
                 // are thinned again for it, over the plot's final width, so the height reserved below is measured on
@@ -143,13 +157,15 @@ public sealed partial class BitChartRenderer
             // stack reserves height on its own side.
             bottomReserve = leftAxes.Sum(ReserveAxisHeight);
             topReserve = rightAxes.Sum(ReserveAxisHeight);
-            rightReserve = 0;
 
             // The category labels are thinned over the plot's final height before their width is reserved, so the
             // width is measured on the very labels drawn: thinned over the full height instead, a stride the shorter
             // plot changes could draw a label the reservation never measured.
             indexScale.SetPixelRange(area.Top + topReserve, area.Bottom - bottomReserve);
             leftReserve = ReserveAxisWidth(indexScale);
+
+            // The value labels under (or over) the plot are centered on their ticks, the outer ones on its edges.
+            (leftReserve, rightReserve) = ReserveLabelOverhang(leftAxes.Concat(rightAxes).Concat(centerAxes), Unzoomed, indexScale, centered, area.Width, leftReserve, 0);
         }
 
         var plot = new BitChartArea(area.Left + leftReserve, area.Top + topReserve, area.Right - rightReserve, area.Bottom - bottomReserve);
@@ -232,12 +248,18 @@ public sealed partial class BitChartRenderer
         void RecordDataRange(string id, BitChartAxisScale s)
         {
             if (s.Forced is null) { scene.DataRanges[id] = (s.Min, s.Max); return; }
-            var ext = dataExtents[id];
-            if (s.Type == BitChartScaleType.Category) { scene.DataRanges[id] = ext; return; }
+            if (s.Type == BitChartScaleType.Category) { scene.DataRanges[id] = dataExtents[id]; return; }
+            var probe = Unzoomed(s);
+            scene.DataRanges[id] = (probe.Min, probe.Max);
+        }
+
+        BitChartAxisScale Unzoomed(BitChartAxisScale s)
+        {
+            var ext = dataExtents[xScales.Concat(valueScales).First(kv => ReferenceEquals(kv.Value, s)).Key];
             var probe = new BitChartAxisScale(s.Options, s.Horizontal) { Culture = Culture };
             probe.SetDataRange(ext.Min, ext.Max);
             probe.SetPixelRange(s.PixelStart, s.PixelEnd);
-            scene.DataRanges[id] = (probe.Min, probe.Max);
+            return probe;
         }
 
         BitChartAxisScale XScaleFor(BitChartDataset ds)
@@ -449,6 +471,89 @@ public sealed partial class BitChartRenderer
     }
 
     private readonly Dictionary<BitChartAxisScale, double> _widthReserve = new();
+
+    /// <summary>
+    /// Widens the room left on each side of the plot to what the labels of its horizontal axes need: a label at an edge
+    /// of the plot is centered on it, so half of it reaches past, over the axis drawn there or into the room kept here.
+    /// </summary>
+    /// <remarks>
+    /// The room of a zoomed axis does not follow the labels it happens to show, which would move the plot under the
+    /// pointer with every step of a zoom or a pan: a numeric axis keeps the room it has <paramref name="unzoomed"/>, and
+    /// a category axis, any of whose labels may come to stand at an edge, leaves room for its widest one.
+    /// </remarks>
+    private (double Left, double Right) ReserveLabelOverhang(IEnumerable<BitChartAxisScale> axes, Func<BitChartAxisScale, BitChartAxisScale> unzoomed,
+        BitChartAxisScale indexScale, bool centered, double width, double left, double right)
+    {
+        // Labels too long for the chart still run out of it rather than squeeze the plot away.
+        double most = width / 4;
+        foreach (var axis in axes)
+        {
+            double length = axis.PixelEnd - axis.PixelStart;
+            if (!ScaleVisible(axis.Options) || !axis.Options.Ticks.Display || length <= 0) continue;
+
+            bool isIndex = ReferenceEquals(axis, indexScale);
+            bool isCategory = isIndex && axis.Type == BitChartScaleType.Category;
+            var font = axis.Options.Ticks.Font;
+            if (isCategory && axis.Forced is not null)
+            {
+                double widest = axis.Options.Ticks.Callback is null
+                    ? BitChartCategoryWidths.Widest(_data.Labels, font.Size, font.Weight)
+                    : axis.Ticks.Select(t => BitChartTextMeasure.Width(t.Label, font.Size, font.Weight)).DefaultIfEmpty().Max();
+                // In the middle of its band, the closest a label comes to an edge is half a band.
+                double edge = centered || axis.Options.Offset ? 0.5 / (axis.Max - axis.Min + 1) : 0;
+                Fit(edge, widest);
+                Fit(1 - edge, widest);
+                continue;
+            }
+
+            foreach (var tick in (axis.Forced is null ? axis : unzoomed(axis)).Ticks)
+            {
+                if (tick.Minor || string.IsNullOrEmpty(tick.Label)) continue;
+                double px = isCategory ? axis.PixelForIndex((int)tick.Value, centered) : tick.Pixel;
+                // Where along the plot the tick stands, which holds however wide the plot ends up.
+                Fit((px - axis.PixelStart) / length, BitChartTextMeasure.Width(tick.Label, font.Size, font.Weight));
+            }
+
+            void Fit(double at, double label)
+            {
+                if (label <= 0 || at < -1e-6 || at > 1 + 1e-6) return;
+                var (before, after) = LabelReach(axis, label, secondary: IsVertical && !isIndex);
+                // The room each side needs for the label to end at the chart's edge, given the room on the other side.
+                if (at < 0.5) left = Math.Max(left, Math.Min(most, (before - at * (width - right)) / (1 - at)));
+                else if (at > 0.5) right = Math.Max(right, Math.Min(most, (after - (1 - at) * (width - left)) / at));
+            }
+        }
+        return (left, right);
+    }
+
+    /// <summary>How far a label <paramref name="w"/> wide reaches to the left and to the right of its tick on a horizontal axis, as it is drawn.</summary>
+    private (double Before, double After) LabelReach(BitChartAxisScale axis, double w, bool secondary)
+    {
+        var tk = axis.Options.Ticks;
+        // A secondary x axis centers its labels whatever its options say (DrawSecondaryXAxis).
+        if (secondary) return (w / 2, w / 2);
+
+        double before, after;
+        if (Math.Abs(axis.LabelRotation) > 1e-3)
+        {
+            // A turned label ends at its tick, and its line leans over to the side it is turned to.
+            double rad = axis.LabelRotation * Math.PI / 180;
+            double run = w * Math.Cos(rad), lean = tk.Font.Size * Math.Sin(rad);
+            before = Math.Max(run, 0) + Math.Max(-lean, 0);
+            after = Math.Max(-run, 0) + Math.Max(lean, 0);
+        }
+        else
+        {
+            after = tk.Align switch
+            {
+                BitPlacement.Start => Rtl ? 0 : w,
+                BitPlacement.End => Rtl ? w : 0,
+                _ => w / 2
+            };
+            before = w - after;
+        }
+        return (before - TickLabelOffset(tk), after + TickLabelOffset(tk));
+    }
 
     // ---- extents ----
 

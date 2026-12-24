@@ -258,6 +258,7 @@ public partial class BitChart : BitComponentBase
         inputs.Add((Config is null ? Data : Config.Data, 0));
         inputs.Add((Config is null ? Options : Config.Options, 0));
         inputs.Add((Strings, 0));
+        inputs.Add((null, Dir == BitDir.Rtl ? 1 : 0));
         if ((Config?.Data ?? Data) is { } data)
         {
             inputs.Add((data.Labels, data.Labels?.Count ?? 0));
@@ -676,7 +677,7 @@ public partial class BitChart : BitComponentBase
         else
             _vh = responsive && _measuredHeight is { } mh && mh > 0 ? mh : basis / aspect;
 
-        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings).Render();
+        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings) { Rtl = Dir == BitDir.Rtl }.Render();
         _notes = _scene.PluginContext is { } pctx
             ? _config.Options.Plugins.Custom.SelectMany(p => p.Describe(pctx)).Where(n => n.HasValue()).ToList()
             : [];

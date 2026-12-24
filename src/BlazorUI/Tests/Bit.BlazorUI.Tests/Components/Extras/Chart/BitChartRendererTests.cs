@@ -1183,6 +1183,200 @@ public class BitChartRendererTests
             }
     }
 
+    // ---- the overhang of the outer labels ----
+
+    /// <summary>The left and right ends of a text as it is drawn: turned around its anchor, anchored by the direction it reads in.</summary>
+    private static (double Left, double Right) Extent(BitChartSvgText t, bool rtl = false)
+    {
+        double width = BitChartTextMeasure.Width(t.Text, t.FontSize, t.FontWeight);
+        string anchor = !rtl || t.PhysicalAnchor || t.Anchor == "middle" ? t.Anchor : t.Anchor == "start" ? "end" : "start";
+        double from = anchor switch { "start" => 0, "end" => -width, _ => -width / 2 };
+        double rad = t.Rotation * Math.PI / 180;
+        // The four corners of the text's box, its capitals reaching up from the baseline by 0.72 of the font size.
+        var xs = new[] { from, from + width }
+            .SelectMany(x => new[] { 0, -t.FontSize * 0.72 }.Select(y => t.X + x * Math.Cos(rad) - y * Math.Sin(rad)))
+            .ToList();
+        return (xs.Min(), xs.Max());
+    }
+
+    private static List<string> Months(int count)
+        => Enumerable.Range(0, count).Select(i => new DateTime(2026, 11, 1).AddMonths(i - count + 1).ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList();
+
+    private static BitChartData Values(List<string> labels)
+        => new() { Labels = labels, Datasets = { new BitChartDataset { Label = "S", Data = labels.Select((_, i) => (double?)i).ToList() } } };
+
+    private static BitChartOptions WithX(Action<BitChartScaleOptions>? configure = null, BitChartScaleType type = BitChartScaleType.Category)
+    {
+        var x = new BitChartScaleOptions { Id = "x", Type = type };
+        configure?.Invoke(x);
+        return new BitChartOptions { MaintainAspectRatio = false, Scales = { ["x"] = x } };
+    }
+
+    [TestMethod]
+    [DataRow(BitChartType.Line, 0.0)]
+    [DataRow(BitChartType.Line, 50.0)]
+    [DataRow(BitChartType.Bar, 0.0)]
+    [DataRow(BitChartType.Bar, 50.0)]
+    public void EveryCategoryLabelShouldStayInsideTheChart(BitChartType type, double maxRotation)
+    {
+        // The first and the last point of a line sit on the plot's edges and their labels are centered on them, so the
+        // plot leaves room for the half of each that reaches past it (#15980).
+        foreach (int count in new[] { 2, 6, 12, 40 })
+            foreach (bool valueAxis in new[] { true, false })
+                for (double width = 250; width <= 1000; width += 25)
+                {
+                    var labels = Months(count);
+                    var options = WithX(x => x.Ticks.MaxRotation = maxRotation);
+                    options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = valueAxis };
+                    var scene = Render(new BitChartConfig(type, Values(labels), options), w: width);
+
+                    var drawn = scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).ToList();
+                    Assert.IsTrue(drawn.Count >= 2);
+                    foreach (var t in drawn)
+                    {
+                        var (left, right) = Extent(t);
+                        Assert.IsTrue(left >= 0 && right <= width,
+                            $"{count} labels, width {width}: '{t.Text}' at {t.Rotation:0.#} degrees is drawn from {left:0.#} to {right:0.#}");
+                    }
+                }
+    }
+
+    [TestMethod]
+    public void ThePlotShouldLeaveTheLargerOfTheAxisRoomAndTheLabelOverhang()
+    {
+        BitChartArea Plot(string first, string last, bool valueAxis)
+        {
+            var options = WithX(x => x.Ticks.MaxRotation = 0);
+            options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = valueAxis };
+            return Render(new BitChartConfig(BitChartType.Line, Values([first, "B", last]), options)).PlotArea!.Value;
+        }
+
+        const string wide = "A long category name";
+        double half = BitChartTextMeasure.Width(wide, new BitChartFont().Size) / 2;
+        double room = Plot("A", "C", valueAxis: true).Left;
+
+        Assert.AreEqual(room, Plot("A", wide, valueAxis: true).Left, 1e-6, "a label the axis already has room for costs nothing");
+        Assert.AreEqual(4 + half, Plot(wide, "C", valueAxis: true).Left, 1e-6, "a wider one takes its half, not its half and the axis' room");
+        Assert.AreEqual(4 + half, Plot(wide, "C", valueAxis: false).Left, 1e-6);
+        Assert.AreEqual(600 - 4 - half, Plot("A", wide, valueAxis: true).Right, 1e-6);
+    }
+
+    [TestMethod]
+    public void CategoryLabelsInsideTheirBandsShouldCostThePlotNoWidth()
+    {
+        // Beside bars, or under Offset, the outer labels sit in the middle of their bands and reach past nothing.
+        Assert.AreEqual(596, Render(new BitChartConfig(BitChartType.Bar, Values(Months(6)), WithX())).PlotArea!.Value.Right, 1e-6);
+        Assert.AreEqual(596, Render(new BitChartConfig(BitChartType.Line, Values(Months(6)), WithX(x => x.Offset = true))).PlotArea!.Value.Right, 1e-6);
+        // Labels that are not drawn reach past nothing either.
+        Assert.AreEqual(596, Render(new BitChartConfig(BitChartType.Line, Values(Months(6)), WithX(x => x.Ticks.Display = false))).PlotArea!.Value.Right, 1e-6);
+        Assert.AreEqual(596, Render(new BitChartConfig(BitChartType.Line, Values(Months(6)), WithX(x => x.Display = false))).PlotArea!.Value.Right, 1e-6);
+    }
+
+    [TestMethod]
+    [DataRow(BitPlacement.Start, false)]
+    [DataRow(BitPlacement.Start, true)]
+    [DataRow(BitPlacement.End, false)]
+    [DataRow(BitPlacement.End, true)]
+    public void AlignedCategoryLabelsShouldStayInsideTheChartInBothDirections(BitPlacement align, bool rtl)
+    {
+        var labels = Months(6);
+        var options = WithX(x => { x.Ticks.Align = align; x.Ticks.LabelOffset = 5; });
+        var scene = new BitChartRenderer(new BitChartConfig(BitChartType.Line, Values(labels), options), new BitChartRenderState(), 600, 300) { Rtl = rtl }.Render();
+
+        var drawn = scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).ToList();
+        Assert.IsTrue(drawn.Count >= 2);
+        foreach (var t in drawn)
+        {
+            var (left, right) = Extent(t, rtl);
+            Assert.IsTrue(left >= 0 && right <= 600, $"'{t.Text}' is drawn from {left:0.#} to {right:0.#}");
+        }
+    }
+
+    [TestMethod]
+    public void EveryLabelOfANumericHorizontalAxisShouldStayInsideTheChart()
+    {
+        // The labels of the values under horizontal bars, of a scatter chart's x and of a secondary x axis are centered
+        // on ticks that reach the plot's edges as well.
+        var points = new BitChartDataset { Points = [new(0, 1), new(40_000_000, 2)] };
+        var secondary = new BitChartDataset { XAxisID = "x2", Points = [new(0, 1), new(40_000_000, 2)] };
+        for (double width = 250; width <= 1000; width += 25)
+            foreach (var (name, config) in new[]
+            {
+                ("horizontal bars", new BitChartConfig(BitChartType.Bar, new BitChartData { Labels = { "A", "B" }, Datasets = { new BitChartDataset { Data = { 10_000_000, 40_000_000 } } } },
+                    new BitChartOptions { IndexAxis = BitChartIndexAxis.Y })),
+                ("scatter", new BitChartConfig(BitChartType.Scatter, new BitChartData { Datasets = { points } })),
+                ("secondary x", new BitChartConfig(BitChartType.Scatter, new BitChartData { Datasets = { secondary } }))
+            })
+            {
+                var scene = Render(config, w: width);
+                var drawn = scene.Background.OfType<BitChartSvgText>().ToList();
+                Assert.IsTrue(drawn.Any(t => t.Text == "40,000,000"), name);
+                foreach (var t in drawn)
+                {
+                    var (left, right) = Extent(t);
+                    Assert.IsTrue(left >= 0 && right <= width, $"{name}, width {width}: '{t.Text}' is drawn from {left:0.#} to {right:0.#}");
+                }
+            }
+    }
+
+    [TestMethod]
+    public void LabelsTooLongForTheChartShouldNotSqueezeThePlotAway()
+    {
+        string endless = new('W', 200);
+        foreach (int count in new[] { 1, 2, 5 })
+            foreach (double maxRotation in new[] { 0.0, 50.0 })
+            {
+                var options = WithX(x => x.Ticks.MaxRotation = maxRotation);
+                var plot = Render(new BitChartConfig(BitChartType.Line, Values(Enumerable.Repeat(endless, count).ToList()), options), w: 300).PlotArea!.Value;
+                Assert.IsTrue(plot.Width >= 140, $"{count} labels, up to {maxRotation} degrees: the plot is {plot.Width:0.#}px wide");
+            }
+    }
+
+    [TestMethod]
+    [DataRow(BitChartType.Line, 0.0)]
+    [DataRow(BitChartType.Line, 50.0)]
+    [DataRow(BitChartType.Bar, 0.0)]
+    public void PanningAZoomedCategoryAxisShouldNotMoveThePlot(BitChartType type, double maxRotation)
+    {
+        // The labels at the edges change with every step of the pan; the plot under the pointer must not, unless a label
+        // too long to lie flat comes in and slants them all, which lays the axis out again.
+        var labels = Months(40);
+        labels[20] = "A longer month";
+        var plots = new Dictionary<double, BitChartArea>();
+        for (double min = 3; min <= 30; min += 0.25)
+        {
+            var state = new BitChartRenderState { AxisRanges = { ["x"] = (min, min + 5.5) } };
+            var scene = Render(new BitChartConfig(type, Values(labels), WithX(x => x.Ticks.MaxRotation = maxRotation)), state: state);
+            var plot = scene.PlotArea!.Value;
+            var drawn = scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).ToList();
+            double rotation = Math.Round(drawn[0].Rotation, 6);
+            plots.TryAdd(rotation, plot);
+            Assert.AreEqual(plots[rotation].Left, plot.Left, 1e-6, $"from {min}");
+            Assert.AreEqual(plots[rotation].Right, plot.Right, 1e-6, $"from {min}");
+            foreach (var t in drawn)
+            {
+                var (left, right) = Extent(t);
+                Assert.IsTrue(left >= 0 && right <= 600, $"from {min}: '{t.Text}' is drawn from {left:0.#} to {right:0.#}");
+            }
+        }
+        Assert.IsTrue(plots.Count <= 2, $"the labels lie flat or slanted, at {string.Join(", ", plots.Keys)} degrees");
+    }
+
+    [TestMethod]
+    public void ZoomingANumericHorizontalAxisShouldNotMoveThePlot()
+    {
+        BitChartArea Plot((double, double)? range)
+        {
+            var state = new BitChartRenderState();
+            if (range is { } r) state.AxisRanges["x"] = r;
+            var data = new BitChartData { Datasets = { new BitChartDataset { Points = [new(0, 0), new(5000, 50)] } } };
+            return Render(new BitChartConfig(BitChartType.Scatter, data), state: state).PlotArea!.Value;
+        }
+
+        Assert.AreEqual(Plot(null), Plot((512.25, 3100.5)));
+        Assert.AreEqual(Plot(null), Plot((1024, 1100)));
+    }
+
     // ---- stack grouping ----
 
     [TestMethod]

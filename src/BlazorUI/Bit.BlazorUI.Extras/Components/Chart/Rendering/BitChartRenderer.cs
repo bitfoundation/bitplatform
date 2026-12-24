@@ -39,6 +39,12 @@ public sealed partial class BitChartRenderer
 
     private readonly BitChartStrings _strings;
 
+    /// <summary>
+    /// Whether the chart reads right to left, which is the side a tick label aligned to the Start or the End runs to. The
+    /// drawing itself leaves that to SVG; only the room reserved for such a label has to know it.
+    /// </summary>
+    internal bool Rtl { get; init; }
+
     public BitChartScene Render()
     {
         var scene = new BitChartScene { Width = _w, Height = _h };

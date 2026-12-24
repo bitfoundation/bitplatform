@@ -228,6 +228,28 @@ public class BitChartRenderTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheRoomOfAnAlignedLabelShouldFollowTheDirection()
+    {
+        // A label aligned to the Start runs rightwards from its tick, or leftwards in a right-to-left chart, so the room
+        // for the outer one is on the other side once the direction changes (#15980).
+        var data = TwoSeries();
+        var options = new BitChartOptions
+        {
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { Align = BitPlacement.Start } }, ["y"] = new BitChartScaleOptions { Id = "y", Display = false } }
+        };
+        var component = Render(data, options, BitChartType.Line);
+        double X(string label) => double.Parse(component.FindAll("text").First(t => t.TextContent == label).GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(4, X("Jan"), 0.01);
+        Assert.AreEqual(596 - BitChartTextMeasure.Width("Mar", new BitChartFont().Size), X("Mar"), 0.01);
+
+        component.Render(p => p.Add(c => c.Dir, BitDir.Rtl));
+
+        Assert.AreEqual(4 + BitChartTextMeasure.Width("Jan", new BitChartFont().Size), X("Jan"), 0.01);
+        Assert.AreEqual(596, X("Mar"), 0.01);
+    }
+
+    [TestMethod]
     public async Task TheWheelsNotchesSummedShouldZoomAsFarAsTheNotchesOneByOne()
     {
         BitChartOptions Zoom() => new()
