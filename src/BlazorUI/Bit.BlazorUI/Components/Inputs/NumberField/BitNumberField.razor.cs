@@ -42,7 +42,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private TValue _pageStep = default!;
     private bool _hasPageStep;
     private (bool, bool, bool, bool)? _registeredPreventKeys;
-    private bool? _registeredSelectOnFocus;
     private bool _plainTextSwappedInBrowser;
     private string _inputMode;
     private string _LabelId => field ??= $"BitNumberField-{UniqueId}-label";
@@ -1012,34 +1011,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _isSelfValueChangePending = false;
 
         await RegisterPreventKeys();
-
-        await RegisterSelectOnFocus();
-    }
-
-    /// <summary>
-    /// Selects the text of the input as it takes the focus, unless <see cref="NoSelectOnFocus"/> is set. The selection
-    /// is made by the browser at the focus event itself: one sent from here in answer to the focus would arrive a round
-    /// trip later, when the first keys typed are already in the input (selected, and replaced by the next key) or the
-    /// user has moved on - and select() focuses the input again in Chromium and WebKit. A <see cref="NumberFormat"/>'s
-    /// plain number is swapped in by the same listener, for the same reason (see <see cref="GetInputValueAsString"/>).
-    /// The listener is registered once per input, and again only when NoSelectOnFocus or HideInput (which swaps the
-    /// input) changes.
-    /// </summary>
-    private async Task RegisterSelectOnFocus()
-    {
-        if (IsDisposed) return;
-
-        var active = NoSelectOnFocus is false && HideInput is false;
-
-        // A field that never selects on focus never asks for the listener at all.
-        if (_registeredSelectOnFocus == active || (_registeredSelectOnFocus is null && active is false)) return;
-
-        try
-        {
-            await _js.BitUtilsRegisterSelectOnFocus(InputElement, active);
-            _registeredSelectOnFocus = active;
-        }
-        catch { } // JS is unavailable (e.g. a disconnected circuit); the field only goes without the select-all.
     }
 
     /// <summary>
@@ -2045,10 +2016,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         ClassBuilder.Reset();
         StyleBuilder.Reset();
 
-        // The text was selected by the browser as the focus came in, and a NumberFormat's plain number swapped in
-        // there too (see RegisterSelectOnFocus), which the render this focus causes must not do again; without the
-        // listener (it is registered after the first render) that render is still what swaps it.
-        _plainTextSwappedInBrowser = _registeredSelectOnFocus is true && GetPlainText() is not null;
+        // The browser selected the text as the focus came in, and swapped a NumberFormat's plain number in there too
+        // (see Utils.takeFocus), which the render this focus causes must not do again: a round trip later, it would write
+        // over the first keys typed.
+        _plainTextSwappedInBrowser = GetPlainText() is not null;
     }
 
     private async Task HandleOnPointerDown(PointerEventArgs e, bool isIncrement)

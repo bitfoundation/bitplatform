@@ -2613,17 +2613,13 @@ public class BitSearchBoxTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "Apple");
         });
 
-        // The select-all is registered with the input once and made by the browser at the focus event itself (an
-        // empty field has nothing to select, which it checks there): a select() sent from .NET in answer to the focus
-        // would land a round trip late, on the keys the user typed by then.
-        var registrations = Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"];
-        Assert.AreEqual(1, registrations.Count);
-        Assert.AreEqual(true, registrations[0].Arguments[1]);
+        // The select-all is made by the browser at the focus event itself, from the mark on the input: a select() sent
+        // from .NET in answer to the focus would land a round trip late, on the keys the user typed by then.
+        Assert.IsTrue(component.Find(".bit-srb-inp").HasAttribute("data-bit-select-focus"));
 
         component.Find(".bit-srb-inp").FocusIn();
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
     }
 
     [TestMethod]
@@ -2636,9 +2632,7 @@ public class BitSearchBoxTests : BunitTestContext
 
         component.Render(parameters => parameters.Add(p => p.SelectTextOnFocus, false));
 
-        var registrations = Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"];
-        Assert.AreEqual(2, registrations.Count);
-        Assert.AreEqual(false, registrations[1].Arguments[1]);
+        Assert.IsFalse(component.Find(".bit-srb-inp").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]
@@ -2652,7 +2646,7 @@ public class BitSearchBoxTests : BunitTestContext
         component.Find(".bit-srb-inp").FocusIn();
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
+        Assert.IsFalse(component.Find(".bit-srb-inp").HasAttribute("data-bit-select-focus"));
     }
 
     #endregion

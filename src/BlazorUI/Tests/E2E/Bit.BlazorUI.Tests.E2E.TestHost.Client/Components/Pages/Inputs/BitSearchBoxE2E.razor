@@ -168,6 +168,11 @@
         }
         <BitSearchBox Id="sb-spell" SpellCheck="false" AutoCorrect="false" AutoCapitalize="none" AutoComplete="on" />
         <BitSearchBox Id="sb-selectfocus" SelectTextOnFocus DefaultValue="Click me to select this term" />
+        <button id="btn-late" type="button" @onclick="() => _showLate = true">Show</button>
+        @if (_showLate)
+        {
+            <BitSearchBox Id="sb-late" SelectTextOnFocus />
+        }
     </div>
     <div id="fullwidth-box" style="display: flex; gap: 16px; width: 480px;">
         <BitSearchBox Id="sb-fullwidth" FullWidth Placeholder="FullWidth" />
@@ -447,6 +452,7 @@
     private readonly List<string> _products = ["Product 1", "Product 2", "Product 3", "Promotion", "Prototype", "Gadget"];
 
     private string? _basicValue;
+    private bool _showLate;
     private int _readOnlyChanges;
 
     private bool _disabled = true;

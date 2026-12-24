@@ -1,0 +1,13 @@
+﻿<BitTextField @bind-Value="_text" ShowCount OnEnter="Send" />
+
+@code {
+    private string? _text;
+
+    [Parameter] public Action<string?>? OnSend { get; set; }
+
+    private void Send()
+    {
+        OnSend?.Invoke(_text);
+        _text = null;
+    }
+}

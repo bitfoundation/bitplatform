@@ -31,6 +31,16 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     // edits) that text was typed over (see TypedText).
     private string? _typedText;
     private string? _typedTextBase;
+    // The input events are counted, and the newest of them a commit has been made of is kept: an event waiting for
+    // something (a script laying its text out, an OnInput of the app) is overtaken by newer ones meanwhile, and the
+    // commit of its text is not one of theirs.
+    private int _typedEdit;
+    private int _committedEdit;
+
+    // The typed text Enter committed ahead of the change event of the same edit, as the element reported it and as the
+    // component lays it out, either of which that event may carry (see TakeEnterCommit).
+    private string? _enterCommittedText;
+    private string? _enterCommittedLayout;
 
     // How many commits of the element's text are running, and the value the latest of them wrote into the Value - what
     // the binding hands back while they run (see IsOwnCommitEcho). _catchOwnWrite is up only while a commit starts, which
@@ -225,10 +235,13 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
         await (_rateLimiter ??= new()).Run(e, DebounceTime, ThrottleTime, async args => await InvokeAsync(async () =>
         {
+            // Only what the event carries is committed: a newer text typed while it was waiting has a commit of its own.
+            if (args is BitTypedEventArgs { Edit: var edit } && edit > _committedEdit) _committedEdit = edit;
+
             _committingInputEvents++;
             try
             {
-                await HandleOnStringValueChangeAsync(args);
+                await (LatestCommit = HandleOnStringValueChangeAsync(args));
             }
             finally
             {
@@ -262,10 +275,17 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     /// Holds the text an input event carried, typed over <paramref name="source"/>: the value, or the part of it the
     /// element edits. Recorded before anything is awaited, since a render that runs meanwhile is drawn from it.
     /// </summary>
-    private protected void RecordTypedText(string? text, string? source)
+    /// <returns>The number of the edit, for the <see cref="BitTypedEventArgs"/> its commit is made with.</returns>
+    private protected int RecordTypedText(string? text, string? source)
     {
         _typedText = text;
         _typedTextBase = source;
+        _typedEdit++;
+
+        // A newer edit, whose own change event is one to commit.
+        _enterCommittedText = null;
+
+        return _typedEdit;
     }
 
     /// <summary>
@@ -299,7 +319,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     {
         if (_typedText is null) return;
 
-        if (string.Equals(_typedText, sourceText ?? string.Empty, StringComparison.Ordinal))
+        if (_typedText.Length > 0 && string.Equals(_typedText, sourceText ?? string.Empty, StringComparison.Ordinal))
         {
             _typedText = null;
         }
@@ -313,6 +333,133 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     /// Lets go of the typed text, for a component that has just put a text of its own into the element.
     /// </summary>
     private protected void ReleaseTypedText() => _typedText = null;
+
+    /// <summary>
+    /// Records that Enter is committing the typed text, which it does ahead of the change event the browser raises for
+    /// the same edit once the key has been handled.
+    /// </summary>
+    /// <param name="typed">The text the element reported.</param>
+    /// <param name="layout">That text as the component lays it out in the element.</param>
+    private protected void RecordEnterCommit(string typed, string? layout)
+    {
+        _enterCommittedText = typed;
+        _enterCommittedLayout = layout;
+    }
+
+    /// <summary>
+    /// Whether the typed text still held has been committed already, with nothing typed since.
+    /// </summary>
+    private protected bool IsTypedTextCommitted => _typedText is not null && _committedEdit == _typedEdit;
+
+    /// <summary>
+    /// Whether the input event of <paramref name="edit"/>, whose handling was waited for (a script laying the text out, an
+    /// OnInput of the app), still has something to commit: not once a commit was made of its text or of a newer one, or
+    /// the source moved away from it, meanwhile.
+    /// </summary>
+    private protected bool IsEditToCommit(int edit) => _typedText is not null && _committedEdit < edit;
+
+    /// <summary>
+    /// The latest commit of the element's text - by an input event, a change event or an Enter - which may still be waiting
+    /// for a handler of the app: the Value it wrote, or is about to, is not one the page has settled on until it completes.
+    /// </summary>
+    private protected Task LatestCommit { get; set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Waits for the <see cref="LatestCommit"/>, for an Enter with nothing of its own to commit, and tells whether it was
+    /// still running.
+    /// </summary>
+    private protected async Task<bool> WaitForLatestCommit()
+    {
+        if (LatestCommit.IsCompleted) return false;
+
+        await LatestCommit;
+
+        return true;
+    }
+
+    // What an Enter left the source at, for the next input event to tell whether OnEnter has moved it since.
+    private bool _isEnterLatest;
+    private string? _enterSource;
+    private Task<string?> _liveTextRead = Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Records what an Enter left <paramref name="source"/> at, whether or not it had anything to commit.
+    /// </summary>
+    private protected void RecordEnter(string? source)
+    {
+        _isEnterLatest = true;
+        _enterSource = source;
+    }
+
+    /// <summary>
+    /// The read of the element's live text that is still on its way (see <see cref="IsTypedTextStale"/>).
+    /// </summary>
+    private protected Task LiveTextRead => _liveTextRead;
+
+    /// <summary>
+    /// Whether the text just recorded is one the element does not hold any longer. What is typed after an Enter whose
+    /// OnEnter moved the source goes, on a server circuit, onto the old text until the render of the move arrives, and is
+    /// replaced along with it by then: no event tells, so the element is asked once, for all that is typed until it answers.
+    /// </summary>
+    private protected async Task<bool> IsTypedTextStale(string? source, Func<ValueTask<string>> readElement)
+    {
+        var text = _typedText;
+
+        var isMoved = _isEnterLatest && string.Equals(source, _enterSource, StringComparison.Ordinal) is false;
+
+        _isEnterLatest = false;
+
+        if (isMoved)
+        {
+            _liveTextRead = ReadLiveText(readElement);
+        }
+        else if (_liveTextRead.IsCompleted)
+        {
+            return false;
+        }
+
+        var live = await _liveTextRead;
+
+        // Typed into since: the newer event goes on from here.
+        if (ReferenceEquals(_typedText, text) is false) return true;
+
+        if (live is null || string.Equals(live, text ?? string.Empty, StringComparison.Ordinal)) return false;
+
+        // Still held, as what the input was last rendered with, but with nothing in it to commit.
+        _committedEdit = _typedEdit;
+
+        return true;
+    }
+
+    private static async Task<string?> ReadLiveText(Func<ValueTask<string>> readElement)
+    {
+        try
+        {
+            return await readElement();
+        }
+        catch (JSDisconnectedException) { } // the circuit is gone
+        catch (JSException) { } // the element might not be ready yet
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a change event carrying <paramref name="text"/> only repeats the edit Enter has committed, with nothing
+    /// typed since. Committed again it would report that edit twice, and on a server circuit, where it is raised before
+    /// what OnEnter did reaches the browser, it would put back a text the app has just cleared.
+    /// </summary>
+    /// <param name="text">The text the change event carries.</param>
+    /// <param name="shown">The text the value is shown as, which a render may have put into the element meanwhile.</param>
+    private protected bool TakeEnterCommit(string? text, string? shown)
+    {
+        if (_enterCommittedText is not { } typed) return false;
+
+        _enterCommittedText = null;
+
+        return IsSameText(text, typed) || IsSameText(text, _enterCommittedLayout) || IsSameText(text, shown);
+
+        static bool IsSameText(string? x, string? y) => string.Equals(x ?? string.Empty, y ?? string.Empty, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Readies the commit of the text that reached <see cref="HandleOnStringValueChangeAsync"/> - the one of the base
@@ -330,6 +477,9 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     private protected bool PrepareStringValueCommit()
     {
         if (_committingInputEvents > 0) return true;
+
+        // The latest text the input holds, whatever is still waited for.
+        _committedEdit = _typedEdit;
 
         _rateLimiter?.Reset();
 

@@ -158,7 +158,8 @@
                data-bit-esc claims the Escape that clears the field (see Utils.claimEscape), so a dialog around it
                does not close on that same press.
                data-bit-focus-value is the plain number a NumberFormat is edited as, which the browser swaps in as
-               the focus comes in (see GetInputValueAsString). *@
+               the focus comes in (see GetInputValueAsString), and data-bit-select-focus has it select the text there
+               (see Utils.takeFocus). *@
             <input @ref="InputElement" @attributes="@InputHtmlAttributes"
                    @onblur="@(OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnBlur) : default)"
                    @onclick="@(OnClick.HasDelegate ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnClick) : default)"
@@ -176,6 +177,7 @@
                    readonly="@(ReadOnly || InputReadOnly)"
                    data-bit-esc="@(ClearsOnEscape() ? "claim" : null)"
                    data-bit-focus-value="@GetPlainText()"
+                   data-bit-select-focus="@(NoSelectOnFocus is false)"
                    required="@Required"
                    style="@Styles?.Input"
                    autofocus="@AutoFocus"

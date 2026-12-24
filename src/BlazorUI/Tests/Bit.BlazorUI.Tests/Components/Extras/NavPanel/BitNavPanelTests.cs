@@ -139,6 +139,23 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNavPanelToggleButtonShouldMarkOnlyItsDefaultIconToBeMirrored()
+    {
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+        });
+
+        // The class the stylesheet mirrors the glyph through, which an icon of the app's own never carries.
+        Assert.IsNotNull(component.Find(".bit-npn-tbn i.bit-npn-tic.bit-icon-ex--ColumnRightTwoThirds"));
+
+        component.Render(parameters => parameters.Add(p => p.ToggleIconName, "GlobalNavButton"));
+
+        Assert.IsNotNull(component.Find(".bit-npn-tbn i.bit-icon--GlobalNavButton"));
+        Assert.AreEqual(0, component.FindAll(".bit-npn-tic").Count);
+    }
+
+    [TestMethod]
     public void BitNavPanelToggleButtonShouldAcceptCustomAriaLabelAndIcon()
     {
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>

@@ -646,23 +646,18 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, 5);
         });
 
-        // The select-all is registered with the input once and made by the browser at the focus event itself: a
-        // select() sent from .NET in answer to the focus would land after the first keys typed (selecting them, for
-        // the next key to replace) or after the user moved on (taking the focus back in Chromium and WebKit).
-        var registrations = Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"];
-        Assert.AreEqual(1, registrations.Count);
-        Assert.AreEqual(true, registrations[0].Arguments[1]);
+        // The select-all is made by the browser at the focus event itself, from the mark on the input: a select() sent
+        // from .NET in answer to the focus, or a listener it sets up after the render, would land after the first keys
+        // typed (selecting them, for the next key to replace) or after the user moved on.
+        Assert.IsTrue(component.Find("input").HasAttribute("data-bit-select-focus"));
 
         component.Find("input").FocusIn();
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
 
-        // Turned off, the listener is told so in place.
         component.Render(parameters => parameters.Add(p => p.NoSelectOnFocus, true));
 
-        Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"][1].Arguments[1]);
+        Assert.IsFalse(component.Find("input").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]
@@ -717,24 +712,6 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         component.Find("input").FocusOut();
 
         Assert.AreEqual("$987", component.Find("input").GetAttribute("value"));
-    }
-
-    [TestMethod]
-    public void BitNumberFieldShouldSwapInThePlainNumberOfANumberFormatItselfWhenTheBrowserCannot()
-    {
-        // Strict JS interop: the select-on-focus listener cannot be registered, so nothing in the browser swaps the
-        // text and the render the focus causes does it, as it did before the listener.
-        Context.JSInterop.Mode = JSRuntimeMode.Strict;
-
-        var component = RenderComponent<BitNumberField<int>>(parameters =>
-        {
-            parameters.Add(p => p.DefaultValue, 1234567);
-            parameters.Add(p => p.NumberFormat, "N0");
-        });
-
-        component.Find("input").FocusIn();
-
-        Assert.AreEqual("1234567", component.Find("input").GetAttribute("value"));
     }
 
     [TestMethod]

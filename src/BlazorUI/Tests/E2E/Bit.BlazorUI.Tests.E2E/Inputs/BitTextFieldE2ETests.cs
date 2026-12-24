@@ -1933,6 +1933,84 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task OnEnter_RunsAfterTheTypedTextIsCommitted()
+    {
+        await OpenAsync(Url);
+
+        await Input("tf-enter-value").ClickAsync();
+        await Page.Keyboard.TypeAsync("hello");
+        await Expect(Text("enter-value")).ToHaveTextAsync("[]");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Text("value-at-enter")).ToHaveTextAsync("[hello]");
+
+        // Neither the change event of the key nor the one of the blur reports the same edit again.
+        await Input("tf-events").ClickAsync();
+        await Expect(Text("ev-click")).ToHaveTextAsync("1");
+        await Expect(Text("enter-changes")).ToHaveTextAsync("1");
+        await Expect(Input("tf-enter-value")).ToHaveValueAsync("hello");
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("-callback")]
+    public async Task OnEnter_ClearingTheValueLeavesTheFieldEmpty(string binding)
+    {
+        await OpenAsync(Url);
+
+        await Input($"tf-enter-send{binding}").ClickAsync();
+        foreach (var text in new[] { "one", "two" })
+        {
+            await Page.Keyboard.TypeAsync(text);
+            await Page.Keyboard.PressAsync("Enter");
+            await Expect(Input($"tf-enter-send{binding}")).ToHaveValueAsync("");
+        }
+
+        await Input("tf-events").ClickAsync();
+        await Expect(Text("ev-click")).ToHaveTextAsync("1");
+        await Expect(Text($"enter-sent{binding}")).ToHaveTextAsync("[one;two;]");
+        await Expect(Text($"enter-send{binding}-value")).ToHaveTextAsync("[]");
+        await Expect(Input($"tf-enter-send{binding}")).ToHaveValueAsync("");
+    }
+
+    [TestMethod]
+    public async Task OnEnter_BreakingTheLineLeavesTheTextBeingTypedAlone()
+    {
+        await OpenAsync(Url);
+
+        await Input("tf-enter-line").ClickAsync();
+        await Page.Keyboard.TypeAsync("hello");
+        await Page.Keyboard.PressAsync("Enter");
+        await Page.Keyboard.TypeAsync("wo");
+        await Expect(Text("enter-lines")).ToHaveTextAsync("1");
+        await Expect(Text("enter-line-value")).ToHaveTextAsync("[]");
+        await Expect(Input("tf-enter-line")).ToHaveValueAsync("hello\nwo");
+
+        await Input("tf-events").ClickAsync();
+        await Expect(Input("tf-enter-line")).ToHaveValueAsync("HELLO\nWO");
+    }
+
+    [TestMethod]
+    public async Task OnEnter_ClearingAMultilineFieldFitsItsHeightAgain()
+    {
+        await OpenAsync(Url);
+
+        var input = Input("tf-enter-send-multiline");
+        await input.ClickAsync();
+        var height = await input.EvaluateAsync<double>("el => el.offsetHeight");
+
+        await Page.Keyboard.TypeAsync("a");
+        await Page.Keyboard.PressAsync("Shift+Enter");
+        await Page.Keyboard.PressAsync("Shift+Enter");
+        await Page.Keyboard.TypeAsync("b");
+        Assert.IsGreaterThan(height, await input.EvaluateAsync<double>("el => el.offsetHeight"));
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(Text("enter-sent-multiline")).ToHaveTextAsync("[a\n\nb;]");
+        await Expect(input).ToHaveJSPropertyAsync("offsetHeight", height);
+    }
+
+    [TestMethod]
     public async Task Events_TheFocusLifecycleAndClicksAreReported()
     {
         await OpenAsync(Url);
@@ -2007,6 +2085,97 @@ public class BitTextFieldE2ETests : E2ETestBase
 
         await Page.Keyboard.TypeAsync("x");
         await Expect(input).ToHaveValueAsync("x");
+    }
+
+    [TestMethod]
+    public async Task SelectOnFocus_ALateSetup_KeepsTheTextTypedBeforeIt()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Page.Locator("#btn-late"), Input("tf-late"), "abc", "defg");
+        await Expect(Input("tf-late")).ToHaveValueAsync("abcdefg");
+    }
+
+    [TestMethod]
+    public async Task SelectOnFocus_ASlowConnection_TypingStillReplacesTheText()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Page.Locator("#btn-late"), Input("tf-late-value"), "abc", "defg");
+        await Expect(Input("tf-late-value")).ToHaveValueAsync("abcdefg");
+    }
+
+    [TestMethod]
+    public async Task SelectOnFocus_ASlowConnection_KeepsACaretPlacedSinceTheFocus()
+    {
+        await OpenAsync(Url);
+
+        await ShowBeforeTheSetupAsync(Page.Locator("#btn-late"), Input("tf-late-value"));
+        await Page.Keyboard.PressAsync("End");
+        await WaitForTheSetupAsync();
+        await Page.Keyboard.TypeAsync("0");
+        await Expect(Input("tf-late-value")).ToHaveValueAsync("hello0");
+    }
+
+    [TestMethod]
+    public async Task SelectOnFocus_AnAutoFocusedField_IsSelectedWithoutWaitingForDotNet()
+    {
+        await OpenAsync(Url);
+
+        await SlowDownTheOpenPageAsync();
+        await Page.Locator("#btn-late-auto").ClickAsync();
+        await Expect(Input("tf-late-auto")).ToBeFocusedAsync();
+        await Expect(Input("tf-late-auto")).ToHaveJSPropertyAsync("selectionStart", 0);
+        await Expect(Input("tf-late-auto")).ToHaveJSPropertyAsync("selectionEnd", 5);
+
+        await Page.Keyboard.TypeAsync("abc");
+        await WaitForTheSetupAsync();
+        await Page.Keyboard.TypeAsync("defg");
+        await Expect(Input("tf-late-auto")).ToHaveValueAsync("abcdefg");
+    }
+
+    [TestMethod]
+    public async Task SelectOnFocus_TurnedOnWhileFocused_SelectsWhatWasEnteredBefore()
+    {
+        await OpenAsync(Url);
+
+        var input = Input("tf-select-edit");
+        await input.FocusAsync();
+
+        foreach (var text in new[] { "Bob", "Al" })
+        {
+            await Page.Keyboard.PressAsync("F2");
+            await Expect(input).ToBeEditableAsync();
+            await Page.Keyboard.TypeAsync(text);
+            await Expect(Page.Locator("#select-edit-value")).ToHaveTextAsync($"[{text}]");
+            await Page.Keyboard.PressAsync("Enter");
+            await Expect(input).Not.ToBeEditableAsync();
+        }
+    }
+
+    [TestMethod]
+    public async Task Mask_ASlowConnection_CommitsWhatWasTypedBeforeTheSetup()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Page.Locator("#btn-late-mask"), Input("tf-late-mask"), "1224", "");
+        await Expect(Input("tf-late-mask")).ToHaveValueAsync("12/24");
+
+        await BlurAsync();
+        await Expect(Page.Locator("#late-mask-value")).ToHaveTextAsync("[12/24]");
+    }
+
+    [TestMethod]
+    public async Task Mask_ASlowConnection_CommitsWhatWasLeftBeforeTheSetup()
+    {
+        await OpenAsync(Url);
+
+        await ShowBeforeTheSetupAsync(Page.Locator("#btn-late-mask"), Input("tf-late-mask"));
+        await Page.Keyboard.TypeAsync("1224");
+        await Expect(Input("tf-late-mask")).ToHaveValueAsync("12/24");
+
+        await BlurAsync();
+        await Expect(Page.Locator("#late-mask-value")).ToHaveTextAsync("[12/24]");
     }
 
     [TestMethod]

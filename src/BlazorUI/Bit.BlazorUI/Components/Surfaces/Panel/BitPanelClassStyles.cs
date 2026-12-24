@@ -19,7 +19,7 @@ public class BitPanelClassStyles
 
     /// <summary>
     /// Custom CSS classes/styles for the header container of the BitPanel, which holds the header beside the
-    /// close button.
+    /// close button. A panel with no header has none: its close button is styled through <see cref="CloseButton"/>.
     /// </summary>
     public string? HeaderContainer { get; set; }
 

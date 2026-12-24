@@ -468,6 +468,24 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
     }
 
     [TestMethod]
+    public async Task SelectTextOnFocus_ASlowConnection_KeepsTheFirstLettersTyped()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-selecttext");
+        await input.FocusAsync();
+        await input.FillAsync("ban");
+        await Page.Locator("#outside-selecttext").EvaluateAsync("el => el.focus({ preventScroll: true })");
+
+        await SlowDownTheOpenPageAsync();
+        await input.EvaluateAsync("el => el.focus({ preventScroll: true })");
+        await Page.Keyboard.TypeAsync("ap");
+        await WaitForTheSetupAsync();
+        await Page.Keyboard.TypeAsync("ple");
+        await Expect(input).ToHaveValueAsync("apple");
+    }
+
+    [TestMethod]
     public async Task ReadOnlyCombo_TheInputIsReadOnly_AndThePickIsRefused()
     {
         await OpenAsync(Url);
