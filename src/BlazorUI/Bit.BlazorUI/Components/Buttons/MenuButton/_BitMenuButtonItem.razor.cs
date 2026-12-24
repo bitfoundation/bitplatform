@@ -217,7 +217,7 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
                 preferredSide: "end",
                 alignment: string.Empty,
                 noFlip: false,
-                collisionPadding: 0,
+                collisionPadding: CalloutsJsRuntimeExtensions.DefaultCollisionPadding,
                 alignmentOffset: 0,
                 arrowPadding: 0);
         }

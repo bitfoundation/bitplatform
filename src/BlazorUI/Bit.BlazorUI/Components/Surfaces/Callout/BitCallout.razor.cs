@@ -24,6 +24,8 @@ public partial class BitCallout : BitComponentBase
     private bool _placeAfterRender;
     // The inline styles the last render gave the callout and its arrow (see OnAfterRenderAsync).
     private string? _renderedStyles;
+    // The parameters the last render asked the callout to be placed with (see OnAfterRenderAsync).
+    private (BitDropDirection?, bool?, int?, int, BitPlacement?, BitPlacement?, bool, int, int, int?) _renderedPlacement;
     private bool _contentRendered;
     private bool _selfDrivenIsOpen;
     private bool _focusTrapped;
@@ -187,13 +189,16 @@ public partial class BitCallout : BitComponentBase
     /// <summary>
     /// The distance in pixels the callout keeps from the edges of the screen when it is placed and when it
     /// is slid back onto it, so that a callout at the edge of the page is not pressed flat against it, and
-    /// one under a fixed header or over a fixed toolbar can be kept clear of it. It defaults to zero.
+    /// one under a fixed header or over a fixed toolbar can be kept clear of it. It defaults to 8, and zero
+    /// lets the callout go right up to the edges.
     /// </summary>
     /// <remarks>
     /// The padding is taken off the room every side is measured against, so it also decides which side has
-    /// enough room for the callout, not only where the callout comes to rest.
+    /// enough room for the callout, not only where the callout comes to rest. A callout that fits on the
+    /// screen, or between its anchor and the edge, but not along with the padding gives up as much of it as
+    /// it takes to stay whole and clear of its anchor.
     /// </remarks>
-    [Parameter] public int CollisionPadding { get; set; }
+    [Parameter] public int CollisionPadding { get; set; } = CalloutsJsRuntimeExtensions.DefaultCollisionPadding;
 
     /// <summary>
     /// Alias for ChildContent.
@@ -814,6 +819,12 @@ public partial class BitCallout : BitComponentBase
         var stylesChanged = firstRender is false && renderedStyles != _renderedStyles;
         _renderedStyles = renderedStyles;
 
+        // The script places the callout with what it was opened with, so an open callout whose placement parameters
+        // changed hands it the new ones, which lays it out again as well.
+        var renderedPlacement = (Direction, ExplicitRtl, MaxWindowWidth, Gap, Placement, Alignment, NoFlip, CollisionPadding, AlignmentOffset, ArrowPadding);
+        var placementChanged = firstRender is false && renderedPlacement != _renderedPlacement;
+        _renderedPlacement = renderedPlacement;
+
         // The opening that had to wait for a render: an IsOpen (or DefaultIsOpen) that starts out true
         // reaches OnSetIsOpen before the first render, when neither the callout element nor the .NET object
         // reference the JS side needs exist yet, and a lazily rendered content is only put in the callout
@@ -838,10 +849,14 @@ public partial class BitCallout : BitComponentBase
             // went anywhere - a second right-click somewhere else would flash the menu it only moved.
             if (IsOpen)
             {
-                await RepositionCallout();
+                await (placementChanged ? UpdatePlacement() : RepositionCallout());
 
                 await MoveKeyboardToPoint();
             }
+        }
+        else if (placementChanged && IsOpen)
+        {
+            await UpdatePlacement();
         }
         else if (stylesChanged && IsOpen)
         {
@@ -1277,6 +1292,28 @@ public partial class BitCallout : BitComponentBase
         try
         {
             await _js.BitCalloutReposition();
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private async Task UpdatePlacement()
+    {
+        if (IsDisposed || _dotnetObj is null) return;
+
+        try
+        {
+            await _js.BitCalloutUpdatePlacement(
+                calloutId: _ContentId,
+                dropDirection: Direction ?? BitDropDirection.TopAndBottom,
+                isRtl: ExplicitRtl,
+                maxWindowWidth: MaxWindowWidth ?? 0,
+                gap: Gap,
+                preferredSide: Placement.ToEdgeName(fallback: ""),
+                alignment: Alignment.ToAlignmentName(),
+                noFlip: NoFlip,
+                collisionPadding: CollisionPadding,
+                alignmentOffset: AlignmentOffset,
+                arrowPadding: ArrowPadding ?? 0);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
