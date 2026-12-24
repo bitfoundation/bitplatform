@@ -145,6 +145,16 @@ public class BitSnackBarStylesheetTests
         Assert.IsFalse(Regex.IsMatch(rules, @"--bit-snb-off\s*:(?!\s*initial;)"), "--bit-snb-off is given a value by the stylesheet.");
     }
 
+    [TestMethod]
+    public void BitSnackBarOffsetOfEachAxisShouldBeRegisteredAsALength()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Unregistered, a plain 0 stays a number, which calc() cannot add the safe area to, and the stack loses its edge.
+        StringAssert.Contains(stylesheet, "$snb-length-properties: off-block, off-inline;");
+        StringAssert.Contains(stylesheet, "@property --bit-snb-#{$name} {\n        syntax: \"<length-percentage>\";\n        inherits: false;\n        initial-value: 8px;");
+    }
+
     [TestMethod,
         DataRow("tlf", "top: var(--bit-snb-off-top);", "left: var(--bit-snb-off-left);"),
         DataRow("trg", "top: var(--bit-snb-off-top);", "right: var(--bit-snb-off-right);"),

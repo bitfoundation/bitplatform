@@ -56,6 +56,20 @@ $snb-private-properties:
     // What the component writes into an inline style, which wins over this on the element it is written on.
     dur-full, max-w, off;
 
+// The offset of each axis is registered as a length, so a plain 0 - whichever variable or parameter it came from -
+// reaches the calc() adding the safe area to it as 0px: calc() cannot add a unitless 0 to a length, and the stack
+// would lose the edge it is pinned to. Only the root reads them, so they do not inherit. A browser without @property
+// still needs the unit.
+$snb-length-properties: off-block, off-inline;
+
+@each $name in $snb-length-properties {
+    @property --bit-snb-#{$name} {
+        syntax: "<length-percentage>";
+        inherits: false;
+        initial-value: 8px;
+    }
+}
+
 .bit-snb {
     @each $name in $snb-private-properties {
         --bit-snb-#{$name}: initial;
