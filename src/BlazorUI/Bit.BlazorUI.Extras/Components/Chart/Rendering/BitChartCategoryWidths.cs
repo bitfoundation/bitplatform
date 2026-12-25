@@ -27,7 +27,7 @@ internal static class BitChartCategoryWidths
         return widest;
     }
 
-    private sealed class Entry(string[] labels, double fontSize, string weight, double widest)
+    internal sealed class Entry(string[] labels, double fontSize, string weight, double widest)
     {
         public double Widest { get; } = widest;
 

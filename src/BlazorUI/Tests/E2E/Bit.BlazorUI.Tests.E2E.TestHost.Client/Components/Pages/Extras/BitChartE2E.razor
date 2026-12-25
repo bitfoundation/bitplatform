@@ -192,6 +192,8 @@
     <div class="box"><BitChart Id="cht-rtl-radar" Dir="BitDir.Rtl" Type="BitChartType.Radar" Data="_radarData" Options="NoAnim()" /></div>
     <div class="box"><BitChart Id="cht-ltr-align" Type="BitChartType.Bar" Data="_barData" Options="AlignedAtStart()" /></div>
     <div class="box"><BitChart Id="cht-rtl-align" Dir="BitDir.Rtl" Type="BitChartType.Bar" Data="_barData" Options="AlignedAtStart()" /></div>
+    @* Aligned categories with no value axis beside them to give them room, in a direction only the page names. *@
+    <div class="box" id="edge-align-scope" dir="rtl"><BitChart Id="cht-edge-align" Type="BitChartType.Line" Data="_barData" Options="AlignedAtStartToTheEdges()" /></div>
     @* The two horizontal bar charts as the pictures ToBase64ImageAsync paints of them. *@
     <button id="btn-rtl-png" @onclick="RasterizeHorizontalTwins">ToBase64ImageAsync of both horizontal bar charts</button>
     <span id="rtl-png-status">@_horizontalPngStatus</span>
@@ -531,6 +533,13 @@
         Animation = new() { Animate = false },
         Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = new() { Align = BitPlacement.Start } } }
     };
+
+    private static BitChartOptions AlignedAtStartToTheEdges()
+    {
+        var options = AlignedAtStart();
+        options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = false };
+        return options;
+    }
 
     // A failed export is written as null, so the test reports it as one instead of waiting on a frame that never draws.
     private async Task EmbedRtlLabelsSvg()

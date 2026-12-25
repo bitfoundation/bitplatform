@@ -163,6 +163,16 @@ public sealed class BitChartAxisScale
         return Math.Clamp(skip, 1, end - start);
     }
 
+    /// <summary>The most labels a category axis this long draws, whichever part of its range is in view.</summary>
+    internal int MostCategoryLabels(double length)
+    {
+        int count = _categories?.Count ?? 0;
+        if (Options.Ticks.AutoSkip is false) return count;
+        int most = Math.Min(count, Math.Max(1, Options.Ticks.MaxTicksLimit ?? count));
+        // The widest label only takes more room than this.
+        return Options.AutoSkipTicks ? Math.Min(most, Math.Max(2, (int)(length / CategoryLabelRoom(0)) + 1)) : most;
+    }
+
     /// <summary>
     /// The widest label of the whole category list as <see cref="BitChartTextMeasure"/> measures it - what the
     /// rotation step measures too - or 0 where the labels are not the categories themselves (a callback writes them)
@@ -416,10 +426,62 @@ public sealed class BitChartAxisScale
             ? BitChartTimeAxis.Format(value, Min, Max, Options.TimeUnit, Options.TimeFormat, Culture)
             : value.ToString(Culture);
 
-    public string FormatValue(double value, int decimals)
+    /// <summary>
+    /// The widest label a numeric or time axis can come to draw while it is zoomed, from its full range - which this
+    /// scale has to hold - down to the smallest one, <paramref name="minRangeFraction"/> of it: a zoomed axis writes
+    /// more decimals, or a finer unit of time, than the full one.
+    /// </summary>
+    /// <remarks>
+    /// Beside its ticks this measures values the axis does not draw yet, which a callback or a time formatter of the
+    /// app's may have no text for: what was measured until one throws stands, rather than the chart not being drawn.
+    /// </remarks>
+    internal double WidestZoomedLabel(double minRangeFraction)
+    {
+        var tk = Options.Ticks;
+        double widest = 0;
+        foreach (var t in Ticks)
+            if (!t.Minor) Measure(t.Label);
+
+        // Without a limit there is no deepest zoom to measure, so it is taken to be the default one.
+        double deepest = (Max - Min) * (minRangeFraction > 0 ? Math.Min(minRangeFraction, 1) : new BitChartZoomOptions().MinRangeFraction);
+
+        if (Type == BitChartScaleType.Time)
+        {
+            try
+            {
+                foreach (var label in BitChartTimeAxis.SampleLabels(Min, Max, deepest, Options.TimeUnit, Options.TimeFormat, Culture))
+                    Measure(label);
+            }
+            catch (Exception) when (Options.TimeFormat is not null) { }
+            return widest;
+        }
+
+        int decimals = 0;
+        if (Type != BitChartScaleType.Logarithmic)
+        {
+            int maxTicks = Math.Max(2, tk.Count ?? tk.MaxTicksLimit ?? 11);
+            double step = tk.StepSize ?? NiceNumber(deepest / (maxTicks - 1), round: true);
+            decimals = DecimalsFor(step > 0 ? step : 1);
+        }
+        // The ends hold the most digits. The values a third of a range away from them are no round ones, as the ticks of
+        // a zoomed axis, which start where the range does, are not either.
+        try
+        {
+            foreach (double value in new[] { Min, Max, Min + deepest / 3, Max - deepest / 3 })
+                Measure(FormatValue(Math.Round(value, 8), decimals, 0));
+        }
+        catch (Exception) when (tk.Callback is not null) { }
+        return widest;
+
+        void Measure(string label) => widest = Math.Max(widest, BitChartTextMeasure.Width(label, tk.Font.Size, tk.Font.Weight));
+    }
+
+    public string FormatValue(double value, int decimals) => FormatValue(value, decimals, LabelIndex());
+
+    private string FormatValue(double value, int decimals, int index)
     {
         if (Options.Ticks.Callback is { } cb)
-            return cb(value, LabelIndex());
+            return cb(value, index);
         if (Options.Ticks.Precision is { } p) decimals = p;
         string format = Options.Ticks.Format ?? "N" + Math.Max(0, decimals);
         string s = value.ToString(format, Culture);
