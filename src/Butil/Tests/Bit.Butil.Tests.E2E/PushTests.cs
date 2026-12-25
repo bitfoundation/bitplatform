@@ -26,6 +26,18 @@ public class PushTests : ButilPageTest
     }
 
     [TestMethod]
+    public async Task The_Rotation_Control_Leaves_A_Subscription_It_Did_Not_Create_Alone()
+    {
+        await InstallPushManagerAsync("key");
+
+        await ClickAndExpectAsync("push-rotate", "push:rotate:");
+        Assert.AreEqual("push:rotate:refused", await CurrentStatusAsync());
+
+        await ClickAndExpectAsync("push-get", "push:get:");
+        Assert.AreEqual($"push:get:True/https://push.example/1/p256dh/auth/{Base64Url.EncodeToString(Key)}", await CurrentStatusAsync());
+    }
+
+    [TestMethod]
     public async Task GetSubscription_Reports_The_Key_Of_A_Subscription_This_Page_Did_Not_Create()
     {
         await InstallPushManagerAsync("key");

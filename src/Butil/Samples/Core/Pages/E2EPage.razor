@@ -1533,6 +1533,14 @@
 
     private async Task PushRotateKey()
     {
+        // Clicked by hand, without the tests' stand-in, this reaches the browser's own registration. A subscription
+        // found there is somebody's, and the Unsubscribe below would remove it for good.
+        if ((await push.GetSubscription()).IsActive)
+        {
+            Set("push:rotate:refused");
+            return;
+        }
+
         var createdA = await push.Subscribe(PushKeyA);
         var readA = await push.GetSubscription();
         var removed = await push.Unsubscribe();
