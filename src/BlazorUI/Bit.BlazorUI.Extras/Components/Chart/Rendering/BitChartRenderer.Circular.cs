@@ -401,12 +401,18 @@ public sealed partial class BitChartRenderer
         return sb.ToString();
     }
 
-    /// <summary>Builds an SVG arc/ring path. Handles full circles.</summary>
+    /// <summary>
+    /// Builds an SVG arc/ring path. A full turn has no ends to join, so each of its edges is a circle of its own: a
+    /// line between the two edges, or out from the center, would be drawn as a seam with the border of the slice.
+    /// </summary>
     private static string ArcPath(double cx, double cy, double inner, double outer, double a0, double a1)
     {
-        double span = a1 - a0;
-        bool full = span >= 2 * Math.PI - 1e-3;
-        if (full) a1 = a0 + 2 * Math.PI - 1e-3;
+        if (a1 - a0 >= 2 * Math.PI - 1e-3)
+        {
+            // The inner circle runs against the outer one, which is what leaves the hole unfilled.
+            string circle = CirclePath(cx, cy, outer, a0, 1);
+            return inner <= 0.01 ? circle : $"{circle} {CirclePath(cx, cy, inner, a0, 0)}";
+        }
 
         int large = (a1 - a0) > Math.PI ? 1 : 0;
         double x0o = cx + outer * Math.Cos(a0), y0o = cy + outer * Math.Sin(a0);
@@ -424,5 +430,14 @@ public sealed partial class BitChartRenderer
                $"A {BitChartSvg.V(outer)} {BitChartSvg.V(outer)} 0 {large} 1 {BitChartSvg.V(x1o)} {BitChartSvg.V(y1o)} " +
                $"L {BitChartSvg.V(x1i)} {BitChartSvg.V(y1i)} " +
                $"A {BitChartSvg.V(inner)} {BitChartSvg.V(inner)} 0 {large} 0 {BitChartSvg.V(x0i)} {BitChartSvg.V(y0i)} Z";
+    }
+
+    /// <summary>Builds a closed circle of two half arcs, since one arc cannot end where it starts.</summary>
+    private static string CirclePath(double cx, double cy, double r, double start, int sweep)
+    {
+        double dx = r * Math.Cos(start), dy = r * Math.Sin(start);
+        return $"M {BitChartSvg.V(cx + dx)} {BitChartSvg.V(cy + dy)} " +
+               $"A {BitChartSvg.V(r)} {BitChartSvg.V(r)} 0 1 {sweep} {BitChartSvg.V(cx - dx)} {BitChartSvg.V(cy - dy)} " +
+               $"A {BitChartSvg.V(r)} {BitChartSvg.V(r)} 0 1 {sweep} {BitChartSvg.V(cx + dx)} {BitChartSvg.V(cy + dy)} Z";
     }
 }

@@ -38,7 +38,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
             parameters.Add(p => p.Value, _twoId);
         });
 
-        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").TextContent);
         Assert.IsTrue(component.Instance.Items!.Last().IsSelected);
         Assert.IsFalse(component.Instance.Items!.First().IsSelected);
     }
@@ -97,7 +97,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
         });
 
         Assert.AreEqual(2, component.Instance.SelectedItems.Count);
-        Assert.AreEqual("One, Two", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("One, Two", component.Find(".bit-drp-tdp").TextContent);
     }
 
     [TestMethod]
@@ -111,7 +111,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
             parameters.Add(p => p.Value, _twoId);
         });
 
-        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").TextContent);
     }
 
     [TestMethod]
@@ -129,7 +129,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
             parameters.Add(p => p.ValueChanged, (long value) => changes.Add(value));
         });
 
-        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").TextContent);
 
         component.FindAll(".bit-drp-itm")[0].Click();
 
@@ -176,7 +176,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
             parameters.Add(p => p.Value, 20L);
         });
 
-        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Two", component.Find(".bit-drp-tdp").TextContent);
     }
 
     [TestMethod]
@@ -192,7 +192,7 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        Assert.AreEqual("Two!", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Two!", component.Find(".bit-drp-tdp").TextContent);
         Assert.AreEqual("One!", component.FindAll(".bit-drp-itm")[0].TextContent.Trim());
     }
 

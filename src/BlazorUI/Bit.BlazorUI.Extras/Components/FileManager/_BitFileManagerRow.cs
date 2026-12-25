@@ -30,6 +30,17 @@ internal sealed class _BitFileManagerRow
 
     public int TextsVersion { get; set; } = -1;
 
+    // Its icon, as the IconSelector drew it (its classes and the ligature some sets write as text), for the version of the
+    // selector it was read with.
+    public string? IconClass { get; set; }
+
+    public string? IconContent { get; set; }
+
+    public int IconVersion { get; set; } = -1;
+
+    // What it is sorted by in a column of the app's own: the column's SortValue, or its text.
+    public object? SortKey { get; set; }
+
     // The attributes of its element (the list's item), kept between the renders whose version and index are the same:
     // what is selected, the Escape claim, the handlers.
     public Dictionary<string, object>? Attributes { get; set; }

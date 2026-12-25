@@ -159,11 +159,11 @@ public partial class BitMessage : BitComponentBase
     /// <remarks>
     /// A single line that is clipped hides the rest of its text from everyone who reads it with their eyes, which is
     /// what a narrow viewport or a zoomed page does to any message longer than a few words (WCAG 1.4.10 Reflow).
-    /// With this set the message keeps its compact single line wherever it fits, and wraps - moving its actions to
-    /// their own row - wherever it does not, going back to one line once it is given the room again. The browser
-    /// measures the fit, so it takes effect once the message is interactive. <see cref="Truncate"/> is the other
-    /// answer to the same problem and wins where both are set; a <see cref="MaxLines"/> cap only holds on a message
-    /// that is <see cref="Multiline"/> of its own.
+    /// With this set the message keeps its compact single line wherever it fits, and wraps - moving its actions below
+    /// the text where they do not fit beside it - wherever it does not, going back to one line once it is given the
+    /// room again. The browser measures the fit, so it takes effect once the message is interactive.
+    /// <see cref="Truncate"/> is the other answer to the same problem and wins where both are set; a
+    /// <see cref="MaxLines"/> cap only holds on a message that is <see cref="Multiline"/> of its own.
     /// </remarks>
     [Parameter] public bool AutoMultiline { get; set; }
 

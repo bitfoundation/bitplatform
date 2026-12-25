@@ -169,8 +169,8 @@
             // Fill, then column tints, then ticks, then the hour labels, then day
             // labels. The label group is last so a date-row tint cannot cover the
             // titles (and so the titles stay above the axis fill). The hour (and
-            // UTC) labels are clipped to the time axis, so one centered on a tick
-            // at the edge of the resource column does not paint into the corner.
+            // UTC) labels, which the engine moves in from the edges of the time
+            // axis, are clipped to it as well, so none can paint into the corner.
             this._timeAxisFillGroup = el('g');
             this._timeAxisTintGroup = el('g');
             this._timeAxisMarkGroup = el('g');
@@ -260,8 +260,9 @@
                 width: Math.max(0, v.axisWidth - 1),
                 height: Math.max(0, v.height - v.axisHeight)
             });
-            // Time-axis clip: a pushed-out day title can sit left of the content
-            // area; clip so it slides behind the resource column.
+            // Time-axis clip: the date row from the edge of the resource column. The
+            // engine keeps the titles inside it, so this just keeps one from ever
+            // painting over the resource column.
             ResourceTimelineNodePool.applyAttrs(this._timeAxisClipRect, {
                 x: v.axisWidth, y: 0,
                 width: Math.max(0, v.width - v.axisWidth),
@@ -572,13 +573,30 @@
                 this._line(p.axisTicks, tick.x, v.utcRowY! - 8, tick.x, v.utcRowY!, colors.tick);
             }
             for (const tick of scene.hourTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.localHourLabel, 'center', 'middle');
             }
             for (const tick of scene.utcTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.utcHourLabel, 'center', 'middle');
             }
+        }
+
+        // The name of a resource. A shortened one carries the whole name as its <title>,
+        // which keeps it in the page for a screen reader or a search.
+        private _name(row: ResourceTimelineSceneResourceRow, x: number, font: string, color: string): void {
+            const node = this._pools.resLabels.acquire('text');
+            const title = row.shortened ? row.name : '';
+            // Writing the text drops the title, and one of the two may be the same as
+            // the last frame's where the other is not.
+            if (node.__title !== title) node.__text = undefined;
+            const written = node.__text === row.drawnName;
+            this._writeText(node, row.drawnName, x, row.midY, font, color, 'left', 'middle');
+            if (written) return;
+            node.__title = title;
+            if (title) node.appendChild(el('title')).textContent = title;
         }
 
         private _buildResourceAxis(scene: ResourceTimelineScene): void {
@@ -613,11 +631,9 @@
                 if (row.hasChildren) {
                     this._text(p.resChevrons, row.collapsed ? '▶' : '▼', row.leftPad, row.midY,
                         c.resourceChevronFont, colors.label, 'left', 'middle');
-                    this._text(p.resLabels, row.name, row.leftPad + c.resourceChevronGap, row.midY,
-                        c.resourceGroupFont, colors.dateLabel, 'left', 'middle');
+                    this._name(row, row.leftPad + c.resourceChevronGap, c.resourceGroupFont, colors.dateLabel);
                 } else {
-                    this._text(p.resLabels, row.name, row.leftPad, row.midY,
-                        c.resourceLabelFont, colors.label, 'left', 'middle');
+                    this._name(row, row.leftPad, c.resourceLabelFont, colors.label);
                 }
             }
         }

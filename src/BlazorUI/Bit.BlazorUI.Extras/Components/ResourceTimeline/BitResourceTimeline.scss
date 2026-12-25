@@ -121,6 +121,16 @@ $rtm-private-properties: dir;
     background: transparent;
 }
 
+// The engine measures its labels on a canvas outside the page, which inherits none of what a page may set around the
+// timeline; the text of the surface (the context of a canvas takes the spacing of its element) is drawn without it too.
+.bit-rtm-srf,
+.bit-rtm-srf * {
+    text-indent: 0;
+    word-spacing: normal;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
 // The spacer the script sizes to the whole (virtual) content, which is what the viewport scrolls.
 .bit-rtm-spc {
     z-index: 1;

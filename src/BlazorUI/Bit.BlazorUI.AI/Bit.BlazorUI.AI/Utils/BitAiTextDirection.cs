@@ -1,6 +1,4 @@
-﻿using System.Text;
-
-namespace Bit.BlazorUI;
+﻿namespace Bit.BlazorUI;
 
 /// <summary>
 /// The direction Markdown content reads in, from its first strongly directional character - what a browser's
@@ -84,30 +82,11 @@ internal static class BitAiTextDirection
     /// <summary>
     /// The direction of the first strongly directional character of a text.
     /// </summary>
-    /// <remarks>
-    /// .NET does not publish the bidirectional class of a character, so a letter is taken as right to left when it is in
-    /// one of the blocks of the right-to-left scripts (Hebrew through Arabic Extended-A, the Hebrew and Arabic presentation
-    /// forms, and their counterparts outside the Basic Multilingual Plane), and as left to right otherwise. The marks of
-    /// direction count as well; digits, punctuation and combining marks are no letters and are passed over.
-    /// </remarks>
     internal static string? Of(string text)
     {
         foreach (var rune in text.EnumerateRunes())
         {
-            var value = rune.Value;
-
-            if (value == 0x200F) return "rtl";
-            if (value == 0x200E) return "ltr";
-
-            if (Rune.IsLetter(rune) is false) continue;
-
-            return value is (>= 0x0590 and <= 0x08FF)
-                         or (>= 0xFB1D and <= 0xFDFF)
-                         or (>= 0xFE70 and <= 0xFEFF)
-                         or (>= 0x10800 and <= 0x10FFF)
-                         or (>= 0x1E800 and <= 0x1EFFF)
-                ? "rtl"
-                : "ltr";
+            if (BitTextDirection.Of(rune) is { } dir) return dir;
         }
 
         return null;

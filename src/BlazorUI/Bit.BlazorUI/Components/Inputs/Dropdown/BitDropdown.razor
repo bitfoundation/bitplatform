@@ -170,7 +170,7 @@
         }
 
         <span style="@Styles?.TextContainer"
-              class="bit-drp-tcn @Classes?.TextContainer">
+              class="bit-drp-tcn @TextContainerClass @Classes?.TextContainer">
 
             @* No live region here: this element names the combobox through aria-labelledby, so a screen
                reader reads the new selection when the focus returns to the trigger. Announcing it on every
@@ -243,12 +243,38 @@
                            is selected are exactly what it is for. They are rendered in its place the
                            same way the overflow chip renders the ones it stands for, and the pointer
                            gets them from the title. *@
-                        <span aria-hidden="true" title="@GetSelectedItemsText()">@GetText()</span>
+                        var countText = GetText();
+                        <span aria-hidden="true" title="@GetSelectedItemsText()" class="@GetTextClass(countText)"><span class="bit-drp-txi">@countText</span></span>
                         <span class="bit-drp-vhd">@GetSelectedItemsText()</span>
                     }
                     else
                     {
-                        @GetText()
+                        var selectedText = GetText();
+                        @if (selectedText.HasValue())
+                        {
+                            <span class="@GetTextClass(selectedText)">
+                                <span class="bit-drp-txi">
+                                    @if (_selectedItems.Count > 1 && BitTextDirection.Of(selectedText) is null)
+                                    {
+                                        @* Items of both directions are listed in the direction of the field, each one read in
+                                           its own: run together as one text, the signs of one land beside another. *@
+                                        @for (var i = 0; i < _selectedItems.Count; i++)
+                                        {
+                                            var itemText = GetText(_selectedItems[i]);
+                                            @if (i > 0)
+                                            {
+                                                @MultiSelectDelimiter
+                                            }
+                                            <span class="@GetTextClass(itemText)"><span class="bit-drp-txi">@itemText</span></span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @selectedText
+                                    }
+                                </span>
+                            </span>
+                        }
                     }
                 }
 
@@ -260,9 +286,9 @@
                     {
                         @PlaceholderTemplate(this)
                     }
-                    else
+                    else if (Placeholder.HasValue())
                     {
-                        @Placeholder
+                        <span class="@GetTextClass(Placeholder)"><span class="bit-drp-txi">@Placeholder</span></span>
                     }
                 }
             </span>
@@ -299,7 +325,7 @@
                        @onfocusin="HandleComboInputFocusIn"
                        @onfocusout="HandleComboInputFocusOut"
                        style="@Styles?.ComboBoxInput"
-                       class="bit-drp-inp @Classes?.ComboBoxInput"
+                       class="bit-drp-inp @ComboPlaceholderClass @Classes?.ComboBoxInput"
                        type="text"
                        role="@(comboboxOnFieldInput ? "combobox" : null)"
                        readonly="@ReadOnly"
@@ -601,7 +627,7 @@
                    @bind-value:set="HandleOnComboElementInput"
                    @bind-value:event="oninput"
                    style="@Styles?.ComboBoxInput"
-                   class="bit-drp-icb @Classes?.ComboBoxInput"
+                   class="bit-drp-icb @ComboPlaceholderClass @Classes?.ComboBoxInput"
                    type="text"
                    role="combobox"
                    readonly="@ReadOnly"

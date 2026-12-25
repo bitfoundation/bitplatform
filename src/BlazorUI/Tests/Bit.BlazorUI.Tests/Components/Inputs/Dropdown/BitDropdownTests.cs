@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using AngleSharp.Dom;
 using Bunit;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.Dropdown;
@@ -232,7 +233,7 @@ public class BitDropdownTests : BunitTestContext
         var textSpan = component.Find(".bit-drp-tdp");
         var expectedText = items?.Find(i => i.Value == defaultValue && i.ItemType == BitDropdownItemType.Normal)?.Text;
 
-        Assert.AreEqual(expectedText, textSpan.InnerHtml);
+        Assert.AreEqual(expectedText, textSpan.TextContent);
     }
 
     [TestMethod,
@@ -266,7 +267,7 @@ public class BitDropdownTests : BunitTestContext
             expectedText += i.Text;
         });
 
-        Assert.AreEqual(expectedText, textSpan.InnerHtml);
+        Assert.AreEqual(expectedText, textSpan.TextContent);
     }
 
     [TestMethod,
@@ -288,7 +289,7 @@ public class BitDropdownTests : BunitTestContext
         var textSpan = component.Find(".bit-drp-tdp");
         var expectedText = items?.Find(i => i.Value == value && i.ItemType == BitDropdownItemType.Normal)?.Text;
 
-        Assert.AreEqual(expectedText, textSpan.InnerHtml);
+        Assert.AreEqual(expectedText, textSpan.TextContent);
     }
 
     [TestMethod,
@@ -322,7 +323,7 @@ public class BitDropdownTests : BunitTestContext
             expectedText.Append(i.Text);
         });
 
-        Assert.AreEqual(expectedText.ToString(), textSpan.InnerHtml);
+        Assert.AreEqual(expectedText.ToString(), textSpan.TextContent);
     }
 
     [TestMethod,
@@ -381,7 +382,7 @@ public class BitDropdownTests : BunitTestContext
             }
         }
 
-        Assert.AreEqual(expectedText.ToString(), targetSpan.InnerHtml);
+        Assert.AreEqual(expectedText.ToString(), targetSpan.TextContent);
     }
 
     [TestMethod,
@@ -1575,12 +1576,12 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").Click();
 
         var callout = component.Find(".bit-drp-cal");
-        callout.KeyDown(new KeyboardEventArgs { Key = "a", CtrlKey = true });
+        callout.KeyDown(Key.Get('a') + Key.Control);
 
         Assert.AreEqual(items.Count, component.FindAll(".bit-drp-iwr.bit-drp-chd").Count);
 
         // A second Ctrl+A clears the selection, since every item is selected already.
-        callout.KeyDown(new KeyboardEventArgs { Key = "a", CtrlKey = true });
+        callout.KeyDown(Key.Get('a') + Key.Control);
 
         Assert.AreEqual(0, component.FindAll(".bit-drp-iwr.bit-drp-chd").Count);
     }
@@ -1752,7 +1753,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("New Item");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         Assert.AreEqual(1, component.Instance.SelectedItems.Count);
         Assert.AreEqual("New Item", component.Instance.SelectedItems[0].Text);
@@ -1991,10 +1992,10 @@ public class BitDropdownTests : BunitTestContext
         var wrapper = component.Find(".bit-drp-wrp");
 
         // Alt+ArrowUp dismisses the popup per the APG combobox pattern, so it must not open it.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowUp", AltKey = true });
+        wrapper.KeyDown(Key.Up + Key.Alt);
         Assert.IsFalse(isOpen);
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        wrapper.KeyDown(Key.Up);
         Assert.IsTrue(isOpen);
     }
 
@@ -2090,7 +2091,7 @@ public class BitDropdownTests : BunitTestContext
 
         // Escape abandons the term, which has to reach the filtering (and its subscribers) rather than
         // only blanking the input: an ItemsProvider would otherwise keep serving the abandoned term.
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        comboInput.KeyDown(Key.Escape);
 
         Assert.AreEqual(4, component.FindAll(".bit-drp-itm").Count);
         Assert.IsTrue(component.Find(".bit-drp-inp").GetAttribute("value").HasNoValue());
@@ -2159,7 +2160,7 @@ public class BitDropdownTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "Broccoli", "Apple" },
                                   component.Instance.SelectedItems.Select(i => i.Text).ToArray());
 
-        Assert.AreEqual("Broccoli, Apple", component.Find(".bit-drp-tdp").InnerHtml);
+        Assert.AreEqual("Broccoli, Apple", component.Find(".bit-drp-tdp").TextContent);
     }
 
     [TestMethod]
@@ -2318,14 +2319,14 @@ public class BitDropdownTests : BunitTestContext
         var wrapper = component.Find(".bit-drp-wrp");
 
         // Alt+ArrowDown reveals the popup without moving the focus into it, per the APG combobox pattern.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowDown", AltKey = true });
+        wrapper.KeyDown(Key.Down + Key.Alt);
 
         Assert.IsTrue(component.Instance.IsOpen);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"].Count);
 
         // The plain ArrowDown keeps opening the popup with the focus on the selected (or first) option.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowUp", AltKey = true });
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        wrapper.KeyDown(Key.Up + Key.Alt);
+        wrapper.KeyDown(Key.Down);
 
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"].Count);
     }
@@ -2482,7 +2483,7 @@ public class BitDropdownTests : BunitTestContext
 
         // A search-first dropdown hands the focus to the search box on open, so an Enter open must
         // not pull it onto an option like the plain open does.
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Enter);
 
         Assert.IsTrue(component.Instance.IsOpen);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"].Count);
@@ -2556,7 +2557,7 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").FocusIn();
         Assert.IsTrue(component.Instance.IsOpen);
 
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
         Assert.IsFalse(component.Instance.IsOpen);
         Assert.AreEqual(1, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
 
@@ -2803,7 +2804,7 @@ public class BitDropdownTests : BunitTestContext
 
         // A dismissal moves the focus back to the trigger itself; the focus event that move produces
         // must not reopen the callout the user just closed.
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
         Assert.IsFalse(component.Instance.IsOpen);
 
         component.Find(".bit-drp-wrp").FocusIn();
@@ -2845,7 +2846,7 @@ public class BitDropdownTests : BunitTestContext
 
         // A click that comes long after the focus (with the callout dismissed in between) opens the
         // callout itself again, so the note the focus left cannot outlive the interaction it belongs to.
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
         Assert.IsFalse(component.Instance.IsOpen);
 
         wrapper.Click();
@@ -2934,7 +2935,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("ban");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // Without the parameter a term that matches no item exactly commits to nothing at all.
         Assert.IsNull(component.Instance.Value);
@@ -2949,7 +2950,7 @@ public class BitDropdownTests : BunitTestContext
 
         comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("ban");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         Assert.AreEqual("f-ban", component.Instance.Value);
     }
@@ -2971,7 +2972,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("ora");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // A term that names an item the list already has selects that item instead of creating a
         // second one that only looks like it.
@@ -2996,7 +2997,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("b");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // The list is not filtered by a term shorter than MinSearchLength, so its first item is not a
         // match of anything the user typed and must not be committed.
@@ -3043,10 +3044,10 @@ public class BitDropdownTests : BunitTestContext
         // Alt+ArrowDown reveals the popup without moving the focus into it, so the Tab that leaves the
         // dropdown is seen by the trigger and not by the callout - and must still dismiss the popup,
         // which is rendered at the end of the document and would otherwise be left behind, open.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowDown", AltKey = true });
+        wrapper.KeyDown(Key.Down + Key.Alt);
         Assert.IsTrue(component.Instance.IsOpen);
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Tab" });
+        wrapper.KeyDown(Key.Tab);
 
         Assert.IsFalse(component.Instance.IsOpen);
     }
@@ -3134,7 +3135,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("New Item");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         Assert.AreEqual(1, added.Count);
         Assert.AreEqual(1, component.Instance.SelectedItems.Count);
@@ -3145,7 +3146,7 @@ public class BitDropdownTests : BunitTestContext
 
         comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("Another Item");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         Assert.AreEqual(1, added.Count);
         Assert.AreEqual(1, component.Instance.SelectedItems.Count);
@@ -3276,7 +3277,7 @@ public class BitDropdownTests : BunitTestContext
 
         // Tab dismisses the callout, and the browser then raises the change event of the input the
         // focus is leaving. That commit must not reveal the popup again behind the user.
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Tab" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Tab);
         Assert.IsFalse(component.Instance.IsOpen);
 
         component.Find(".bit-drp-inp").Change("app");
@@ -3299,7 +3300,7 @@ public class BitDropdownTests : BunitTestContext
 
         // The press reached the field, but the focus the opening hands to the list may have landed on an option since:
         // the close asks the script to bring a focus it stranded back to the field.
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Escape);
 
         Assert.IsFalse(component.Instance.IsOpen);
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.reclaimFocus"].Count);
@@ -3325,7 +3326,7 @@ public class BitDropdownTests : BunitTestContext
         // Tab closes the list, which discards the term that never became a selection; the change event
         // the browser raises on the blur arrives after that and restates the term. Taking it would put the
         // term back into the input and filter the next opening by it.
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Tab" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Tab);
         Assert.IsFalse(component.Instance.IsOpen);
 
         component.Find(".bit-drp-inp").Change("app");
@@ -3499,14 +3500,14 @@ public class BitDropdownTests : BunitTestContext
 
         // Reaching the last item of a long list should not take opening it and then pressing a second
         // key, so Home and End jump to the ends of the list from the closed dropdown as well.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "End" });
+        wrapper.KeyDown(Key.End);
 
         Assert.IsTrue(component.Instance.IsOpen);
         var invocations = Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"];
         Assert.AreEqual("last", invocations[^1].Arguments[1]);
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Escape" });
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Home" });
+        wrapper.KeyDown(Key.Escape);
+        wrapper.KeyDown(Key.Home);
 
         invocations = Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"];
         Assert.AreEqual("first", invocations[^1].Arguments[1]);
@@ -3661,7 +3662,7 @@ public class BitDropdownTests : BunitTestContext
         Assert.AreEqual("Banana", target.TextContent.Trim());
         Assert.AreEqual(target.GetAttribute("id"), component.Find(".bit-drp-inp").GetAttribute("aria-activedescendant"));
 
-        component.Find(".bit-drp-inp").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        component.Find(".bit-drp-inp").KeyDown(Key.Enter);
 
         Assert.AreEqual("f-ban", component.Instance.Value);
     }
@@ -3793,7 +3794,7 @@ public class BitDropdownTests : BunitTestContext
         Assert.IsNull(component.Instance.SearchInputElement);
 
         // The same key press that opens a non-combo dropdown onto its search box.
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Enter);
     }
 
     // A dropdown that is not typed into is named after the element that shows the selection, and an
@@ -4136,7 +4137,7 @@ public class BitDropdownTests : BunitTestContext
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Down);
 
         invocations = Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"];
         Assert.AreEqual(true, invocations[^1].Arguments[6]);
@@ -4155,7 +4156,7 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").Click();
 
         var callout = component.Find(".bit-drp-cal");
-        callout.KeyDown(new KeyboardEventArgs { Key = "b" });
+        callout.KeyDown(Key.Get('b'));
 
         // Without a search box a printable key is a type-ahead, which is a move of the focus.
         var invocations = Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusItem"];
@@ -4170,7 +4171,7 @@ public class BitDropdownTests : BunitTestContext
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
-        callout.KeyDown(new KeyboardEventArgs { Key = "b" });
+        callout.KeyDown(Key.Get('b'));
 
         // With one, the key belongs to the search box - the keydown listener of Dropdowns.ts hands it
         // back to it - so the component must not move the focus away from the field being typed into.
@@ -4206,8 +4207,8 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderOpenForTypeahead();
 
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "B" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('b'));
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('B'));
 
         CollectionAssert.AreEqual(new[] { ("b", false), ("b", false) },
                                   TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
@@ -4218,8 +4219,8 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderOpenForTypeahead();
 
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "r" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('b'));
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('r'));
 
         CollectionAssert.AreEqual(new[] { ("b", false), ("br", true) },
                                   TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
@@ -4237,7 +4238,7 @@ public class BitDropdownTests : BunitTestContext
         {
             var component = RenderOpenForTypeahead();
 
-            component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
+            component.Find(".bit-drp-cal").KeyDown(Key.Get('b'));
 
             Assert.AreEqual(name, TypeaheadSearches().Single().Culture);
         }
@@ -4252,10 +4253,10 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderOpenForTypeahead();
 
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "b" });
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('b'));
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
         component.Find(".bit-drp-wrp").Click();
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "r" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Get('r'));
 
         CollectionAssert.AreEqual(new[] { ("b", false), ("r", false) },
                                   TypeaheadSearches().Select(s => (s.Text, s.FromCurrent)).ToList());
@@ -4273,7 +4274,7 @@ public class BitDropdownTests : BunitTestContext
         });
 
         var trigger = component.Find(".bit-drp-wrp");
-        trigger.KeyDown(new KeyboardEventArgs { Key = "b" });
+        trigger.KeyDown(Key.Get('b'));
 
         // The key opens the list, and it is the search box that it lands in: the callout leaves every
         // printable key to that box, so a type-ahead here would spend the character on a focus move and
@@ -4287,7 +4288,7 @@ public class BitDropdownTests : BunitTestContext
         var focus = Context.JSInterop.Invocations["BitBlazorUI.Dropdowns.focusSearchBox"];
         Assert.AreEqual(1, focus[^1].Arguments[1]);
 
-        trigger.KeyDown(new KeyboardEventArgs { Key = "a" });
+        trigger.KeyDown(Key.Get('a'));
 
         Assert.AreEqual("ba", component.Find(".bit-drp-sin").GetAttribute("value"));
     }
@@ -4583,7 +4584,7 @@ public class BitDropdownTests : BunitTestContext
         Assert.AreEqual(0, component.FindAll(".bit-drp-ctg").Count);
         Assert.IsNull(comboInput.GetAttribute("aria-activedescendant"));
 
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // Typing the exact text of a disabled item must not select what clicking it would refuse.
         Assert.IsNull(component.Instance.Value);
@@ -4604,7 +4605,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("Fruits");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // A header names the items under it and is not one of them, so its text cannot be committed.
         Assert.IsNull(component.Instance.Value);
@@ -4629,7 +4630,7 @@ public class BitDropdownTests : BunitTestContext
 
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.Input("Banana");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        comboInput.KeyDown(Key.Enter);
 
         // An item that is not on the screen cannot be clicked, so it cannot be typed into either.
         Assert.IsNull(component.Instance.Value);
@@ -4676,17 +4677,17 @@ public class BitDropdownTests : BunitTestContext
         });
 
         var wrapper = component.Find(".bit-drp-wrp");
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        wrapper.KeyDown(Key.Enter);
         Assert.IsTrue(component.Instance.IsOpen);
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        wrapper.KeyDown(Key.Escape);
 
         // The callout is what the first press dismisses; the selection is left alone.
         Assert.IsFalse(component.Instance.IsOpen);
         Assert.AreEqual("f-app", component.Instance.Value);
         Assert.AreEqual(0, clearCount);
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        wrapper.KeyDown(Key.Escape);
 
         // With nothing left to dismiss the press reaches the selection, through the very same clear the
         // clear button goes through - so it reports itself the same way.
@@ -4748,7 +4749,7 @@ public class BitDropdownTests : BunitTestContext
         var wrapper = component.Find(".bit-drp-wrp");
         Assert.IsFalse(wrapper.HasAttribute("data-bit-esc"));
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        wrapper.KeyDown(Key.Escape);
 
         Assert.AreEqual(0, clearCount);
         Assert.IsFalse(component.Find(".bit-drp-wrp").HasAttribute("data-bit-esc"));
@@ -4771,7 +4772,7 @@ public class BitDropdownTests : BunitTestContext
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Escape", ShiftKey = true });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Escape + Key.Shift);
 
         Assert.AreEqual(0, clearCount);
         Assert.AreEqual("f-app", component.Instance.Value);
@@ -4790,7 +4791,7 @@ public class BitDropdownTests : BunitTestContext
         var wrapper = component.Find(".bit-drp-wrp");
         Assert.IsFalse(wrapper.HasAttribute("data-bit-esc"));
 
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        wrapper.KeyDown(Key.Enter);
         Assert.IsTrue(component.Instance.IsOpen);
 
         Assert.AreEqual("claim", component.Find(".bit-drp-wrp").GetAttribute("data-bit-esc"));
@@ -4833,7 +4834,7 @@ public class BitDropdownTests : BunitTestContext
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
-        component.Find(".bit-drp-wrp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-wrp").KeyDown(Key.Escape);
 
         Assert.AreEqual("f-app", component.Instance.Value);
     }
@@ -4855,14 +4856,14 @@ public class BitDropdownTests : BunitTestContext
         var comboInput = component.Find(".bit-drp-inp");
         comboInput.FocusIn();
         comboInput.Input("ban");
-        comboInput.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        comboInput.KeyDown(Key.Escape);
 
         // The typed term (and the callout it revealed) is what this press takes back. The keydown of
         // the input bubbles through the trigger, which must not act on the same press a second time.
         Assert.IsFalse(component.Instance.IsOpen);
         Assert.AreEqual("f-app", component.Instance.Value);
 
-        component.Find(".bit-drp-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-inp").KeyDown(Key.Escape);
 
         Assert.IsNull(component.Instance.Value);
     }
@@ -4927,12 +4928,12 @@ public class BitDropdownTests : BunitTestContext
         });
 
         var wrapper = component.Find(".bit-drp-wrp");
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "ArrowDown", AltKey = true });
+        wrapper.KeyDown(Key.Down + Key.Alt);
         Assert.IsTrue(component.Instance.IsOpen);
 
         // The trigger around the ComboBox input answers the keys the input did not: the focus never
         // reached it here, so nothing else is going to dismiss the callout.
-        wrapper.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        wrapper.KeyDown(Key.Escape);
 
         Assert.IsFalse(component.Instance.IsOpen);
     }
@@ -5709,7 +5710,7 @@ public class BitDropdownTests : BunitTestContext
         Assert.AreEqual("--s: footer;", footer.GetAttribute("style"));
 
         // The header sits above the list and the footer below it, which the positioning has to leave room for.
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
         component.Find(".bit-drp-wrp").Click();
 
         toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
@@ -5812,7 +5813,7 @@ public class BitDropdownTests : BunitTestContext
         // The callout takes the width of the dropdown unless asked to keep its own.
         Assert.AreEqual(true, toggle.Arguments[14]);
 
-        component.Find(".bit-drp-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-drp-cal").KeyDown(Key.Escape);
 
         component.Render(parameters =>
         {
@@ -6438,5 +6439,130 @@ public class BitDropdownTests : BunitTestContext
         var root = component.Find(".bit-drp");
 
         Assert.AreEqual("page-listbox", root.GetAttribute("aria-owns"));
+    }
+
+    [TestMethod]
+    [DataRow("Apple", "bit-drp-ltx")]
+    [DataRow("EQS 450+", "bit-drp-ltx")]
+    [DataRow("فارسی", "bit-drp-rtx")]
+    [DataRow("🇸🇦 المملكة العربية السعودية", "bit-drp-rtx")]
+    [DataRow("USB کابل شارژ سریع", null)]
+    [DataRow("08:00 - 12:00", null)]
+    [DataRow("$10 - $20", null)]
+    [DataRow("日本語", "bit-drp-ltx")]
+    [DataRow("עברית 12", "bit-drp-rtx")]
+    [DataRow("کابل USB", null)]
+    [DataRow("\u200Eفارسی", null)]
+    public void BitDropdownShouldReadItsTextInItsOwnDirection(string text, string? directionClass)
+    {
+        List<BitDropdownItem<string>> items = [new() { Text = text, Value = "v" }];
+
+        // The same whatever the Dir: the class is no dir attribute an Auto one would pass over.
+        foreach (var dir in new BitDir?[] { null, BitDir.Ltr, BitDir.Rtl, BitDir.Auto })
+        {
+            var selected = RenderTextField(p => p.Add(x => x.Dir, dir).Add(x => x.DefaultValue, "v"), items);
+            AssertDirection(selected.Find(".bit-drp-tcn .bit-drp-txo"), text, directionClass);
+
+            var empty = RenderTextField(p => p.Add(x => x.Dir, dir).Add(x => x.Placeholder, text));
+            AssertDirection(empty.Find(".bit-drp-tcn .bit-drp-txo"), text, directionClass);
+        }
+
+        var list = RenderTextField(p => p.Add(x => x.IsOpen, true), items);
+        AssertDirection(list.Find(".bit-drp-itx > .bit-drp-txo"), text, directionClass);
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldPutNoDirectionOnTheElementsAnAppStyles()
+    {
+        var component = RenderTextField(p => p.Add(x => x.DefaultValue, "f-app").Add(x => x.IsOpen, true));
+
+        Assert.AreEqual(0, component.FindAll(".bit-drp-tcn[dir], .bit-drp-tcn [dir], .bit-drp-itx[dir], .bit-drp-itx [dir]").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-drp-tcn.bit-drp-ltx, .bit-drp-itx.bit-drp-ltx").Count);
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldReadEachOfItsSelectedItemsInItsOwnDirection()
+    {
+        List<BitDropdownItem<string>> items =
+        [
+            new() { Text = "فارسی", Value = "fa" },
+            new() { Text = "C++", Value = "cpp" },
+            new() { Text = "Go", Value = "go" }
+        ];
+
+        var mixed = RenderTextField(p => p.Add(x => x.MultiSelect, true).Add(x => x.DefaultValues, ["fa", "cpp"]), items);
+        var text = mixed.Find(".bit-drp-tdp > .bit-drp-txo");
+        AssertDirection(text, "فارسی, C++", null);
+
+        var parts = text.QuerySelectorAll(".bit-drp-txo");
+        Assert.AreEqual(2, parts.Length);
+        AssertDirection(parts[0], "فارسی", "bit-drp-rtx");
+        AssertDirection(parts[1], "C++", "bit-drp-ltx");
+
+        // Items of one direction are one text, which can be cut in the middle of an item.
+        var same = RenderTextField(p => p.Add(x => x.MultiSelect, true).Add(x => x.DefaultValues, ["cpp", "go"]), items);
+        AssertDirection(same.FindAll(".bit-drp-tcn .bit-drp-txo").Single(), "C++, Go", "bit-drp-ltx");
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldReadTheCountOfItsSelectionApartFromTheNamesItStandsFor()
+    {
+        var component = RenderTextField(p => p
+            .Add(x => x.MultiSelect, true)
+            .Add(x => x.MaxDisplayedItems, 1)
+            .Add(x => x.SelectedItemsTextFormat, "{0} / 12")
+            .Add(x => x.DefaultValues, ["fa", "en"]), [new() { Text = "فارسی", Value = "fa" }, new() { Text = "English", Value = "en" }]);
+
+        AssertDirection(component.FindAll(".bit-drp-tcn .bit-drp-txo").Single(), "2 / 12", null);
+        Assert.AreEqual("فارسی, English", component.Find(".bit-drp-tcn .bit-drp-vhd").TextContent);
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldTellTheStylesheetWhatItsTextContainerHolds()
+    {
+        void AssertContainer(string? expected, Action<ComponentParameterCollectionBuilder<BitDropdown<BitDropdownItem<string>, string>>> configure)
+        {
+            var classes = RenderTextField(configure).Find(".bit-drp-tcn").ClassList;
+
+            Assert.AreEqual(expected == "bit-drp-tco", classes.Contains("bit-drp-tco"));
+            Assert.AreEqual(expected == "bit-drp-tcc", classes.Contains("bit-drp-tcc"));
+        }
+
+        AssertContainer("bit-drp-tco", p => p.Add(x => x.DefaultValue, "f-app"));
+        AssertContainer("bit-drp-tco", p => p.Add(x => x.Placeholder, "Pick"));
+        AssertContainer("bit-drp-tcc", p => p.Add(x => x.Combo, true).Add(x => x.DefaultValue, "f-app"));
+        AssertContainer(null, p => p.Add(x => x.MultiSelect, true).Add(x => x.Chips, true).Add(x => x.DefaultValues, ["f-app"]));
+        AssertContainer(null, p => p.Add(x => x.DefaultValue, "f-app").Add(x => x.TextTemplate, _ => "<b>text</b>"));
+        AssertContainer(null, p => p.Add(x => x.PlaceholderTemplate, _ => "<b>placeholder</b>"));
+
+        // Each template counts only while it is the one showing.
+        AssertContainer("bit-drp-tco", p => p.Add(x => x.Placeholder, "Pick").Add(x => x.TextTemplate, _ => "<b>text</b>"));
+        AssertContainer("bit-drp-tco", p => p.Add(x => x.DefaultValue, "f-app").Add(x => x.PlaceholderTemplate, _ => "<b>placeholder</b>"));
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldReadThePlaceholderOfAnEmptyChipsOrComboFieldInItsOwnDirection()
+    {
+        var chips = RenderTextField(p => p.Add(x => x.MultiSelect, true).Add(x => x.Chips, true).Add(x => x.Placeholder, "Pick"));
+        AssertDirection(chips.Find(".bit-drp-tcn .bit-drp-txo"), "Pick", "bit-drp-ltx");
+
+        Assert.IsTrue(RenderTextField(p => p.Add(x => x.Combo, true).Add(x => x.Placeholder, "Pick")).Find(".bit-drp-inp").ClassList.Contains("bit-drp-ltp"));
+        Assert.IsTrue(RenderTextField(p => p.Add(x => x.Combo, true).Add(x => x.Placeholder, "فارسی")).Find(".bit-drp-inp").ClassList.Contains("bit-drp-rtp"));
+    }
+
+    private static void AssertDirection(IElement element, string text, string? directionClass)
+    {
+        Assert.AreEqual(text, element.TextContent);
+        Assert.AreEqual(directionClass == "bit-drp-ltx", element.ClassList.Contains("bit-drp-ltx"), text);
+        Assert.AreEqual(directionClass == "bit-drp-rtx", element.ClassList.Contains("bit-drp-rtx"), text);
+    }
+
+    private IRenderedComponent<BitDropdown<BitDropdownItem<string>, string>> RenderTextField(Action<ComponentParameterCollectionBuilder<BitDropdown<BitDropdownItem<string>, string>>> configure, List<BitDropdownItem<string>>? items = null)
+    {
+        return RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items ?? GetShortDropdownItems());
+            configure(parameters);
+        });
     }
 }

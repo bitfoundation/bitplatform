@@ -110,6 +110,41 @@ internal static class _BitFileManagerKinds
                  : words.KindFile
     };
 
+    // Whether the details pane previews an item of the kind (BL-56 §5): an image, a PDF, text or code, a sound or a video.
+    internal static bool Previews(_BitFileManagerKind kind) => kind is _BitFileManagerKind.Image or _BitFileManagerKind.Pdf or
+        _BitFileManagerKind.Text or _BitFileManagerKind.Code or _BitFileManagerKind.Audio or _BitFileManagerKind.Video;
+
+    // An address from the provider (a thumbnail, a content's Url) as the file manager may write it into a src (BL-56 §5): an
+    // http, https or blob one, or a relative one, which the browser resolves against the page; null for every other scheme
+    // (javascript:, data:, vbscript:). An address holding a control character is refused outright: a browser drops a tab
+    // or a line break anywhere inside one, so "java&#9;script:" is javascript: to it.
+    internal static string? SafeUrl(string? url)
+    {
+        if (url is null) return null;
+
+        var trimmed = url.Trim();
+        if (trimmed.Length == 0) return null;
+
+        foreach (var c in trimmed)
+        {
+            if (char.IsControl(c)) return null;
+        }
+
+        // The text before the first colon is a scheme only when no slash, question mark or hash comes before it.
+        var colon = trimmed.IndexOf(':');
+        if (colon < 0) return trimmed;
+
+        var delimiter = trimmed.IndexOfAny(['/', '?', '#']);
+        if (delimiter >= 0 && delimiter < colon) return trimmed;
+
+        var scheme = trimmed.AsSpan(0, colon);
+        return scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+               scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ||
+               scheme.Equals("blob", StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : null;
+    }
+
     // The extension of a name, in lower case and without its dot; empty for none, and for a name that only starts with a
     // dot (".gitignore"), whose dot does not start an extension.
     internal static string Extension(string name)

@@ -63,7 +63,7 @@
 [bit-icons="fontawesome"] .bit-icon--BugSolid::before { font-family: 'bit FA Free'; content: "\F188"; }
 [bit-icons="fontawesome"] .bit-icon--Build::before { font-family: 'bit FA Free'; content: "\F6E3"; }
 [bit-icons="fontawesome"] .bit-icon--BuildQueue::before { font-family: 'bit FA Free'; content: "\F0CB"; }
-[bit-icons="fontawesome"] .bit-icon--BulletedList::before { font-family: 'bit FA Free'; content: "\F0CA"; }
+[bit-icons="fontawesome"] .bit-icon--BulletedList::before, [bit-icons="fontawesome"] .bit-icon-ex--BulletedList::before { font-family: 'bit FA Free'; content: "\F0CA"; }
 [bit-icons="fontawesome"] .bit-icon--Bullseye::before { font-family: 'bit FA Free'; content: "\F140"; }
 [bit-icons="fontawesome"] .bit-icon--Bus::before { font-family: 'bit FA Free'; content: "\F207"; }
 [bit-icons="fontawesome"] .bit-icon--BusSolid::before { font-family: 'bit FA Free'; content: "\F207"; }
@@ -432,7 +432,7 @@
 [bit-icons="fontawesome"] .bit-icon--TextDocument::before, [bit-icons="fontawesome"] .bit-icon-ex--TextDocument::before { font-family: 'bit FA Free'; content: "\F15C"; }
 [bit-icons="fontawesome"] .bit-icon--TextDocumentSettings::before { font-family: 'bit FA Free'; content: "\F15C"; }
 [bit-icons="fontawesome"] .bit-icon--Ticket::before { font-family: 'bit FA Free'; content: "\F145"; }
-[bit-icons="fontawesome"] .bit-icon--Tiles::before { font-family: 'bit FA Free'; content: "\F009"; }
+[bit-icons="fontawesome"] .bit-icon--Tiles::before, [bit-icons="fontawesome"] .bit-icon-ex--Tiles::before { font-family: 'bit FA Free'; content: "\F009"; }
 [bit-icons="fontawesome"] .bit-icon--Timeline::before { font-family: 'bit FA Free'; content: "\E29C"; }
 [bit-icons="fontawesome"] .bit-icon--TimelineProgress::before { font-family: 'bit FA Free'; content: "\F828"; }
 [bit-icons="fontawesome"] .bit-icon--ToDoLogoInverse::before { font-family: 'bit FA Free'; content: "\F14A"; }

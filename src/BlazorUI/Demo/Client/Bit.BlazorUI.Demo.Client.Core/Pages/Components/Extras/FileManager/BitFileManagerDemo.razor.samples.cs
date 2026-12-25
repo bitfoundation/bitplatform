@@ -3,6 +3,8 @@
 public partial class BitFileManagerDemo
 {
     private const string CreateFilesCode = @"
+private const string assets = ""/_content/Bit.BlazorUI.Demo.Client.Core"";
+
 private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
 private readonly BitFileManagerMemoryProvider files = CreateFiles();
@@ -11,26 +13,31 @@ private static BitFileManagerMemoryProvider CreateFiles()
 {
     var files = new BitFileManagerMemoryProvider(""My files"");
 
-    files.AddFile(""Documents/Reports/Annual report 2025.pdf"", 2_457_600, Day.AddDays(-40));
+    files.AddFile(""Documents/Reports/Annual report 2025.pdf"", 2_457_600, Day.AddDays(-40), contentUrl: $""{assets}/samples/sample-pdf.pdf"");
     files.AddFile(""Documents/Reports/Q1 summary.docx"", 48_200, Day.AddDays(-30));
     files.AddFile(""Documents/Reports/Q2 summary.docx"", 51_900, Day.AddDays(-20));
     files.AddFile(""Documents/Invoices/Invoice 2.pdf"", 182_000, Day.AddDays(-12));
     files.AddFile(""Documents/Invoices/Invoice 10.pdf"", 176_400, Day.AddDays(-2));
     files.AddFile(""Documents/Budget.xlsx"", 96_300, Day.AddDays(-5));
     files.AddFile(""Documents/Pitch.pptx"", 4_200_000, Day.AddDays(-8));
-    files.AddFile(""Pictures/Vacation/Beach.jpg"", 3_145_728, Day.AddDays(-60));
-    files.AddFile(""Pictures/Vacation/Mountains.png"", 5_242_880, Day.AddDays(-58));
-    files.AddFile(""Pictures/Profile.png"", 204_800, Day.AddDays(-90));
+    files.AddFile(""Pictures/Vacation/Beach.jpg"", 3_145_728, Day.AddDays(-60), contentUrl: $""{assets}/images/carousel/img1.jpg"", thumbnailUrl: $""{assets}/images/carousel/img1.jpg"");
+    files.AddFile(""Pictures/Vacation/Mountains.jpg"", 5_242_880, Day.AddDays(-58), contentUrl: $""{assets}/images/carousel/img4.jpg"", thumbnailUrl: $""{assets}/images/carousel/img4.jpg"");
+    files.AddFile(""Pictures/Forest.jpg"", 2_516_582, Day.AddDays(-45), contentUrl: $""{assets}/images/carousel/img3.jpg"", thumbnailUrl: $""{assets}/images/carousel/img3.jpg"");
+    files.AddFile(""Pictures/Profile.png"", 204_800, Day.AddDays(-90), contentUrl: $""{assets}/images/persona/persona-female.png"", thumbnailUrl: $""{assets}/images/persona/persona-female.png"");
     files.AddFile(""Music/Song.mp3"", 6_291_456, Day.AddDays(-120));
     files.AddFile(""Videos/Intro.mp4"", 52_428_800, Day.AddDays(-15));
-    files.AddFile(""Projects/App/Program.cs"", 1_240, Day.AddDays(-1));
-    files.AddFile(""Projects/App/App.csproj"", 640, Day.AddDays(-1));
+    files.AddFile(""Projects/App/Program.cs"", 0, Day.AddDays(-1), content: System.Text.Encoding.UTF8.GetBytes(ProgramCs));
+    files.AddFile(""Projects/App/App.csproj"", 0, Day.AddDays(-1), content: System.Text.Encoding.UTF8.GetBytes(AppCsproj));
     files.AddFile(""Projects/Archive.zip"", 10_485_760, Day.AddDays(-200));
-    files.AddFile(""Notes.txt"", 2_048, Day.AddDays(-3));
-    files.AddFile(""README.md"", 4_096, Day);
+    files.AddFile(""Notes.txt"", 0, Day.AddDays(-3), content: System.Text.Encoding.UTF8.GetBytes(""Call the printer.\nRenew the domain before the 15th.\nBack up the photos.""));
+    files.AddFile(""README.md"", 0, Day, content: System.Text.Encoding.UTF8.GetBytes(""# My files\n\nWhat is kept here, and where.""));
 
     return files;
-}";
+}
+
+private const string ProgramCs = ""var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\n\napp.MapGet(\""/\"", () => \""Hello!\"");\n\napp.Run();"";
+
+private const string AppCsproj = ""<Project Sdk=\""Microsoft.NET.Sdk.Web\"">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>"";";
 
     private readonly string example1RazorCode = @"
 <BitFileManager Provider=""files"" />";
@@ -128,6 +135,8 @@ protected override void OnInitialized()
     private readonly string example9RazorCode = @"
 <BitFileManager Provider=""largeFiles"" />";
     private readonly string example9CsharpCode = @"
+private const string assets = ""/_content/Bit.BlazorUI.Demo.Client.Core"";
+
 private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
 private BitFileManagerMemoryProvider largeFiles = default!;
@@ -142,6 +151,84 @@ protected override void OnInitialized()
 }";
 
     private readonly string example10RazorCode = @"
+<BitToggle @bind-Value=""showTree"" Label=""ShowTree"" />
+
+<BitFileManager Provider=""files"" ShowTree=""showTree"" />";
+    private readonly string example10CsharpCode = CreateFilesCode + @"
+
+private bool showTree = true;";
+
+    private readonly string example11RazorCode = @"
+<BitFileManager Provider=""files"" @bind-View=""view"" />
+
+<div>View: @view</div>";
+    private readonly string example11CsharpCode = CreateFilesCode + @"
+
+private BitFileManagerView view = BitFileManagerView.Tiles;";
+
+    private readonly string example12RazorCode = @"
+<BitFileManager Provider=""files"" @bind-ShowDetails=""showDetails"" />
+
+<BitFileManager Provider=""files"" ShowDetails>
+    <DetailsTemplate Context=""item"">
+        <BitStack Gap=""0.25rem"">
+            <BitText Typography=""BitTypography.Subtitle1"">@item.Name</BitText>
+            <BitText Typography=""BitTypography.Caption1"">Id: @item.Id</BitText>
+        </BitStack>
+    </DetailsTemplate>
+</BitFileManager>";
+    private readonly string example12CsharpCode = CreateFilesCode + @"
+
+private bool showDetails = true;";
+
+    private readonly string example13RazorCode = @"
+<BitFileManager Provider=""files"" Columns=""columns"" @bind-Sort=""columnSort"" />
+
+<div>Sort: @(columnSort is { } s ? $""{s.Key ?? s.Column.ToString()}{(s.Descending ? "", descending"" : """")}"" : ""null (by name)"")</div>
+
+@code {
+    private readonly BitFileManagerColumn[] columns =
+    [
+        BitFileManagerColumn.Name,
+        new()
+        {
+            Key = ""extension"",
+            Title = ""Extension"",
+            Width = ""7rem"",
+            Value = item => item.IsFolder ? null : Path.GetExtension(item.Name).TrimStart('.').ToUpperInvariant(),
+        },
+        new()
+        {
+            Title = ""Sharing"",
+            Width = ""7rem"",
+            Template = item => @<text>@if (sharedNames.Contains(item.Name)) { <BitTag Text=""Shared"" Size=""BitSize.Small"" Variant=""BitVariant.Outline"" Color=""BitColor.Info"" /> }</text>,
+        },
+        BitFileManagerColumn.Size,
+    ];
+}";
+    private readonly string example13CsharpCode = CreateFilesCode + @"
+
+private BitFileManagerSort? columnSort;
+
+private static readonly HashSet<string> sharedNames = [""Pictures"", ""Budget.xlsx"", ""README.md""];";
+
+    private readonly string example14RazorCode = @"
+<BitFileManager Provider=""files"" IconSelector=""IconOf"" TypeSelector=""TypeOf"" />";
+    private readonly string example14CsharpCode = CreateFilesCode + @"
+
+private static BitIconInfo? IconOf(BitFileManagerItem item) => item.Name switch
+{
+    ""Music"" when item.IsFolder => BitIconInfo.Bit(BitIconName.MusicInCollection),
+    ""Pictures"" when item.IsFolder => BitIconInfo.Bit(BitIconName.Photo2),
+    ""Videos"" when item.IsFolder => BitIconInfo.Bit(BitIconName.Video),
+    _ when item.Name.EndsWith("".md"", StringComparison.OrdinalIgnoreCase) => BitIconInfo.Bit(BitIconName.MarkDownLanguage),
+    _ => null
+};
+
+private static string? TypeOf(BitFileManagerItem item) =>
+    item.Name.EndsWith("".md"", StringComparison.OrdinalIgnoreCase) ? ""Markdown document"" :
+    item.Name.EndsWith("".csproj"", StringComparison.OrdinalIgnoreCase) ? ""C# project"" : null;";
+    private readonly string example15RazorCode = @"
 <style>
     .custom-selected {
         color: white;
@@ -157,7 +244,7 @@ protected override void OnInitialized()
 <BitFileManager Provider=""files""
                 Strings=""frenchStrings""
                 FileSizeFormatter=""@(size => $""{size:N0} o"")"" />";
-    private readonly string example10CsharpCode = CreateFilesCode + @"
+    private readonly string example15CsharpCode = CreateFilesCode + @"
 
 private readonly BitFileManagerStrings frenchStrings = new()
 {
@@ -176,9 +263,9 @@ private readonly BitFileManagerStrings frenchStrings = new()
     Refresh = ""Actualiser"",
 };";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example16RazorCode = @"
 <div dir=""rtl"">
     <BitFileManager Provider=""files"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example11CsharpCode = CreateFilesCode;
+    private readonly string example16CsharpCode = CreateFilesCode;
 }

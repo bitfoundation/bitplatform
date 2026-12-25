@@ -84,7 +84,7 @@
 [bit-icons="material"] .bit-icon--Build::before { font-family: 'bit Material Symbols'; content: "\F8CD"; }
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Build::before { content: "\10F8CD"; }
 [bit-icons="material"] .bit-icon--BuildQueue::before { font-family: 'bit Material Symbols'; content: "\F1BB"; }
-[bit-icons="material"] .bit-icon--BulletedList::before { font-family: 'bit Material Symbols'; content: "\E241"; }
+[bit-icons="material"] .bit-icon--BulletedList::before, [bit-icons="material"] .bit-icon-ex--BulletedList::before { font-family: 'bit Material Symbols'; content: "\E241"; }
 [bit-icons="material"] .bit-icon--Bullseye::before { font-family: 'bit Material Symbols'; content: "\E719"; }
 [bit-icons="material"] .bit-icon--Cake::before { font-family: 'bit Material Symbols'; content: "\E7E9"; }
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Cake::before { content: "\10E7E9"; }
@@ -681,8 +681,8 @@
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocument::before, [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--TextDocument::before { content: "\10E873"; }
 [bit-icons="material"] .bit-icon--TextDocumentSettings::before { font-family: 'bit Material Symbols'; content: "\E873"; }
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocumentSettings::before { content: "\10E873"; }
-[bit-icons="material"] .bit-icon--Tiles::before { font-family: 'bit Material Symbols'; content: "\E9B0"; }
-[bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before { content: "\10E9B0"; }
+[bit-icons="material"] .bit-icon--Tiles::before, [bit-icons="material"] .bit-icon-ex--Tiles::before { font-family: 'bit Material Symbols'; content: "\E9B0"; }
+[bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before, [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Tiles::before { content: "\10E9B0"; }
 [bit-icons="material"] .bit-icon--Timeline::before { font-family: 'bit Material Symbols'; content: "\E922"; }
 [bit-icons="material"] .bit-icon--TimelineProgress::before { font-family: 'bit Material Symbols'; content: "\E922"; }
 [bit-icons="material"] .bit-icon--Timer::before { font-family: 'bit Material Symbols'; content: "\E425"; }
