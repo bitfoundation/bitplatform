@@ -864,6 +864,17 @@ public class BitNumberFieldE2ETests : E2ETestBase
         await Expect(Input("nf-label-template")).ToHaveAttributeAsync("aria-labelledby", (await label.GetAttributeAsync("id"))!);
     }
 
+    [TestMethod]
+    public async Task LabelTemplate_KeepsTheRoomOfAPlainLabel()
+    {
+        await OpenAsync(Url);
+
+        var plain = await BoxOfAsync(Page.Locator("#nf-lp-top label"));
+        var template = await BoxOfAsync(Page.Locator("#nf-label-template label"));
+
+        Assert.AreEqual(plain.Height, template.Height, 0.5, "the content of the template is pressed against the field");
+    }
+
 
     // ---------- Description, error, loading ----------
 
