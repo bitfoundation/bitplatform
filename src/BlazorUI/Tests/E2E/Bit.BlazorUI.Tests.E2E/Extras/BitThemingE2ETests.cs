@@ -12,7 +12,8 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// preference), BitThemeNotifications, the JavaScript API reaching .NET, BitExternalThemeLoader, every packaged
 /// preset - core light / dark and the Fluent 2, Material and Cupertino bundles - painting the document and scoped
 /// regions with its own tokens, and the html attributes on /e2e/theming/attributes (bit-theme, bit-theme-default,
-/// bit-theme-system with a renamed light / dark pair, bit-theme-color-meta, bit-theme-view-transition).
+/// bit-theme-system with a renamed light / dark pair, bit-theme-color-meta, bit-theme-view-transition), with bit-theme
+/// kept through an enhanced navigation whose response does not have it, unless the response switches the page to the OS.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -465,6 +466,148 @@ public class BitThemingE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Attributes_System_KeepsTheResolvedTheme_ThroughAnEnhancedNavigation()
+    {
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await OpenBeforeInteractiveAsync($"{AttributesRoute}?bit-theme-system=&bit-theme-light=fluent-light&bit-theme-dark=fluent-dark");
+
+        var html = Page.Locator("html");
+        var surface = Page.Locator("#probe-surface");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "fluent-dark");
+        var background = await surface.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
+        Assert.AreNotEqual(White, background);
+
+        // The response has no bit-theme, as no server can resolve the OS scheme, so its merge takes the attribute away.
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "fluent-dark");
+        await Expect(surface).ToHaveCSSAsync("background-color", background);
+
+        // A change of the OS scheme still reaches the page, and what it resolved to is kept through the next navigation.
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "fluent-light");
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=3"), "The enhanced navigation took bit-theme away.");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "fluent-light");
+    }
+
+    [TestMethod]
+    public async Task Attributes_APinnedTheme_IsKeptThroughAnEnhancedNavigation_WithoutBeingAnnouncedAgain()
+    {
+        await OpenBeforeInteractiveAsync(AttributesRoute);
+
+        var html = Page.Locator("html");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "light");
+        await Page.EvaluateAsync("() => { window.__changes = []; document.addEventListener('bit-theme-change', e => window.__changes.push(e.detail.newTheme)); BitBlazorUI.Theme.set('dark'); }");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+        Assert.AreEqual("dark", await Page.EvaluateAsync<string>("() => BitBlazorUI.Theme.get()"));
+        Assert.AreEqual("dark", await Page.EvaluateAsync<string>("() => window.__changes.join()"), "The theme never changed, so it is announced once.");
+    }
+
+    [TestMethod]
+    public async Task Attributes_ViewTransition_ASwapStillWaiting_LandsWhenTheAttributeIsTakenAway()
+    {
+        await OpenAsync($"{AttributesRoute}?bit-theme-view-transition=");
+
+        // A transition whose callback runs when the test says so, for the attribute to go while the swap waits on it.
+        await Page.EvaluateAsync("() => { document.startViewTransition = cb => ({ updateCallbackDone: new Promise(done => window.__runTransition = () => { cb(); done(); }) }); }");
+
+        var html = Page.Locator("html");
+        await Page.EvaluateAsync("() => { BitBlazorUI.Theme.set('dark'); document.documentElement.removeAttribute('bit-theme'); }");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "light");
+        Assert.AreEqual("dark", await Page.EvaluateAsync<string>("() => BitBlazorUI.Theme.get()"));
+
+        await Page.EvaluateAsync("() => window.__runTransition()");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+        await Expect(Page.Locator("#notified-new")).ToHaveTextAsync("dark");
+    }
+
+    [TestMethod]
+    public async Task Attributes_ViewTransition_AThemeSetAsAnEnhancedNavigationLoads_IsPainted()
+    {
+        await OpenBeforeInteractiveAsync($"{AttributesRoute}?bit-theme=dark&bit-theme-view-transition=");
+        await RenderRootAttributesAsync("bit-theme-view-transition");
+
+        // A transition runs its callback after the call, in every engine: the attribute is put back in between.
+        await Page.EvaluateAsync("""
+            () => {
+                document.startViewTransition = cb => ({ updateCallbackDone: new Promise(done => setTimeout(() => { cb(); done(); })) });
+                window.__changes = [];
+                document.addEventListener('bit-theme-change', e => window.__changes.push(e.detail.oldTheme + '>' + e.detail.newTheme));
+                Blazor.addEventListener('enhancedload', () => {
+                    window.__loaded = BitBlazorUI.Theme.get();
+                    BitBlazorUI.Theme.set('light');
+                });
+            }
+            """);
+
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+
+        await Page.WaitForFunctionAsync("() => window.__changes.length > 0");
+        await Expect(Page.Locator("html")).ToHaveAttributeAsync("bit-theme", "light");
+        Assert.AreEqual("dark", await Page.EvaluateAsync<string>("() => window.__loaded"));
+        Assert.AreEqual("dark>light", await Page.EvaluateAsync<string>("() => window.__changes.join()"));
+    }
+
+    // The server stores the preference in the cookie, or in a place of its own the page cannot read (no cookie).
+    [TestMethod]
+    [DataRow("bit-theme=dark&bit-theme-persist-cookie=", "system", DisplayName = "The cookie says system")]
+    [DataRow("bit-theme=dark&bit-theme-persist-cookie=", null, DisplayName = "The cookie is cleared")]
+    [DataRow("bit-theme=dark", null, DisplayName = "Nothing is stored in the browser")]
+    public async Task Attributes_AResponseSwitchingToSystem_FollowsTheOperatingSystem(string query, string? stored)
+    {
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await OpenBeforeInteractiveAsync($"{AttributesRoute}?{query}");
+
+        var html = Page.Locator("html");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+
+        await RenderRootAttributesAsync("bit-theme-system bit-theme-persist-cookie");
+        await StorePreferenceAsync(stored);
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "light");
+
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+    }
+
+    [TestMethod]
+    public async Task Attributes_AResponseSwitchingToSystem_FollowsTheOperatingSystem_WhenThePageHadTheMarkerAlready()
+    {
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await OpenBeforeInteractiveAsync($"{AttributesRoute}?bit-theme-system=&bit-theme-persist-cookie=");
+
+        // Pinned in the browser since the page loaded, so the marker of the response is not a new one.
+        await Page.EvaluateAsync("() => BitBlazorUI.Theme.set('dark')");
+        var html = Page.Locator("html");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+
+        await RenderRootAttributesAsync("bit-theme-system bit-theme-persist-cookie");
+        await StorePreferenceAsync("system");
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "light");
+    }
+
+    [TestMethod]
+    public async Task Attributes_APinnedPreference_OutranksTheSystemMarkerOfAResponse()
+    {
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await OpenBeforeInteractiveAsync($"{AttributesRoute}?bit-theme-persist=");
+
+        await Page.EvaluateAsync("() => BitBlazorUI.Theme.set('dark')");
+        var html = Page.Locator("html");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+
+        // A server that cannot read localStorage renders the marker whatever is stored there.
+        await RenderRootAttributesAsync("bit-theme-system bit-theme-persist");
+        Assert.IsTrue(await NavigateEnhancedAsync($"{AttributesRoute}?page=2"), "The enhanced navigation took bit-theme away.");
+        await Expect(html).ToHaveAttributeAsync("bit-theme", "dark");
+    }
+
+    [TestMethod]
     public async Task Attributes_ColorMeta_KeepsTheThemeColorTagWithTheLivePalette()
     {
         await OpenAsync($"{AttributesRoute}?bit-theme-color-meta=");
@@ -520,6 +663,69 @@ public class BitThemingE2ETests : E2ETestBase
     }
 
 
+
+    /// <summary>
+    /// Opens a page and keeps it prerendered - neither the circuit nor the WebAssembly runtime ever starts - which is while
+    /// its navigations are Blazor's enhanced ones: once the page is interactive, its router takes them over.
+    /// </summary>
+    private async Task OpenBeforeInteractiveAsync(string path)
+    {
+        await Page.RouteAsync("**/_blazor/negotiate**", Hold);
+        await Page.RouteAsync(new Regex(@"/_framework/dotnet\."), Hold);
+
+        // Firefox holds the load event up for the runtime held above, so the page is ready once its scripts have run.
+        await OpenAsync(path, "Loading", waitForLoad: false);
+        await Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+
+        static Task Hold(IRoute route) => Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Takes the page to another address through an enhanced navigation, and answers whether the merge of its response
+    /// took bit-theme off the document element, put back since or not.
+    /// </summary>
+    private Task<bool> NavigateEnhancedAsync(string path)
+    {
+        return Page.EvaluateAsync<bool>("""
+            path => new Promise(done => {
+                const root = document.documentElement;
+                let removed = false;
+                // An attribute written while there was none (an old value of null) had been taken away before.
+                const observer = new MutationObserver(records =>
+                    removed = removed || !root.hasAttribute('bit-theme') || records.some(record => record.oldValue === null));
+                observer.observe(root, { attributes: true, attributeFilter: ['bit-theme'], attributeOldValue: true });
+
+                const loaded = () => {
+                    Blazor.removeEventListener('enhancedload', loaded);
+                    setTimeout(() => { observer.disconnect(); done(removed); });
+                };
+                Blazor.addEventListener('enhancedload', loaded);
+                Blazor.navigateTo(path);
+            })
+            """, path);
+    }
+
+    /// <summary>
+    /// Has the documents the host answers with from now on carry these attributes on their html element, as a host page
+    /// that renders BitThemeSsr.BuildRootThemeAttributes does.
+    /// </summary>
+    private Task RenderRootAttributesAsync(string attributes)
+    {
+        return Page.RouteAsync($"**{AttributesRoute}?page=*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var body = await response.TextAsync();
+            await route.FulfillAsync(new() { Response = response, Body = body.Replace("<html lang=\"en\"", $"<html lang=\"en\" {attributes}") });
+        });
+    }
+
+    /// <summary>
+    /// Stores a preference in the cookie the way a server's response does, or clears it: the theme script is not told.
+    /// </summary>
+    private Task StorePreferenceAsync(string? preference)
+    {
+        return Page.EvaluateAsync("value => { document.cookie = `bit-theme-preference=${value ?? ''}; path=/; max-age=${value ? 600 : 0}`; }", preference);
+    }
 
     private static string ToRgb(string hex)
     {
