@@ -13,8 +13,8 @@ export const componentIcons = [
     'MusicInCollection', 'PDF', 'Page', 'Pause', 'Photo2', 'Play', 'PowerPointDocument', 'Refresh', 'Search', 'Sort',
     'StatusCircleInner', 'TextDocument', 'Up', 'Video', 'View', 'Warning', 'WarningSolid', 'WordDocument', 'ZipFolder',
     // Bit.BlazorUI.Extras.
-    'ChromeClose', 'ClearFilter', 'ClearNight', 'ColumnOptions', 'ColumnRightTwoThirds', 'Copy', 'FabricFolder', 'Ringer',
-    'Sunny',
+    'BulletedList', 'ChromeClose', 'ClearFilter', 'ClearNight', 'ColumnOptions', 'ColumnRightTwoThirds', 'Copy', 'FabricFolder',
+    'Ringer', 'Sunny', 'Tiles',
     // Bit.BlazorUI.AI.
     'Attach', 'AutoEnhanceOn', 'BackToWindow', 'Code', 'Dislike', 'DislikeSolid', 'Down', 'Download', 'FullScreen', 'Glimmer',
     'Lightbulb', 'Like', 'LikeSolid', 'MapLayers', 'Microphone', 'ReadOutLoud', 'Repair', 'Send', 'StopSolid',

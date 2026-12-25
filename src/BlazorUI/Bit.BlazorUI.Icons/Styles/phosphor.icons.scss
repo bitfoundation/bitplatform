@@ -65,7 +65,7 @@
 [bit-icons="phosphor"] .bit-icon--Build::before { font-family: 'bit Phosphor'; content: "\E80E"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Build::before { content: "\10E80E"; }
 [bit-icons="phosphor"] .bit-icon--BuildQueue::before { font-family: 'bit Phosphor'; content: "\E6AC"; }
-[bit-icons="phosphor"] .bit-icon--BulletedList::before { font-family: 'bit Phosphor'; content: "\E2F2"; }
+[bit-icons="phosphor"] .bit-icon--BulletedList::before, [bit-icons="phosphor"] .bit-icon-ex--BulletedList::before { font-family: 'bit Phosphor'; content: "\E2F2"; }
 [bit-icons="phosphor"] .bit-icon--Bullseye::before { font-family: 'bit Phosphor'; content: "\E47C"; }
 [bit-icons="phosphor"] .bit-icon--Bus::before { font-family: 'bit Phosphor'; content: "\E106"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Bus::before { content: "\10E106"; }
@@ -622,8 +622,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocumentSettings::before { content: "\10E23A"; }
 [bit-icons="phosphor"] .bit-icon--Ticket::before { font-family: 'bit Phosphor'; content: "\E490"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Ticket::before { content: "\10E490"; }
-[bit-icons="phosphor"] .bit-icon--Tiles::before { font-family: 'bit Phosphor'; content: "\E464"; }
-[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before { content: "\10E464"; }
+[bit-icons="phosphor"] .bit-icon--Tiles::before, [bit-icons="phosphor"] .bit-icon-ex--Tiles::before { font-family: 'bit Phosphor'; content: "\E464"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before, [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Tiles::before { content: "\10E464"; }
 [bit-icons="phosphor"] .bit-icon--TimelineProgress::before { font-family: 'bit Phosphor'; content: "\E152"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TimelineProgress::before { content: "\10E152"; }
 [bit-icons="phosphor"] .bit-icon--Timer::before { font-family: 'bit Phosphor'; content: "\E492"; }

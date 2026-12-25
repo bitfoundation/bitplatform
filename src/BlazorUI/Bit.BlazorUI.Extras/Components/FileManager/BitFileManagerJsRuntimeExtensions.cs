@@ -4,7 +4,7 @@ internal static class BitFileManagerJsRuntimeExtensions
 {
     // Takes the keys the list's rows act on from the browser and from the list's own navigation, hands Alt+Left, Alt+Right
     // and Alt+Up to the file manager from anywhere in it but a field, and moves the one tab stop of the toolbar and of the
-    // column headers with the arrow keys.
+    // column headers with the arrow keys. Says how wide the room of the panes is, whenever that changes.
     public static ValueTask BitFileManagerSetup(this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<BitFileManager> dotnetObj)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.setup", id, root, dotnetObj);
@@ -13,5 +13,24 @@ internal static class BitFileManagerJsRuntimeExtensions
     public static ValueTask BitFileManagerDispose(this IJSRuntime jsRuntime, string id)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.dispose", id);
+    }
+
+    // An address the browser makes of the bytes of a file the details pane previews (an image, a sound, a video handed as a
+    // stream), which the pane lets go of once it previews something else.
+    public static ValueTask<string?> BitFileManagerObjectUrl(this IJSRuntime jsRuntime, DotNetStreamReference stream, string contentType)
+    {
+        return jsRuntime.Invoke<string?>("BitBlazorUI.FileManager.objectUrl", stream, contentType);
+    }
+
+    // The bytes at an address, read by the browser: a PDF the details pane previews. It throws for an address that cannot be
+    // read, or that holds more than the limit; however long it takes, it is waited for.
+    public static ValueTask<IJSStreamReference?> BitFileManagerReadUrl(this IJSRuntime jsRuntime, string url, int limit)
+    {
+        return jsRuntime.Invoke<IJSStreamReference?>("BitBlazorUI.FileManager.readUrl", Timeout.InfiniteTimeSpan, url, limit);
+    }
+
+    public static ValueTask BitFileManagerRevokeUrl(this IJSRuntime jsRuntime, string url)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.revokeUrl", url);
     }
 }
