@@ -3,7 +3,8 @@
 /// <summary>
 /// Where BitDataGrid's parts line up (#15995): an aligned title stands over its values whether or not the column is
 /// sorted, one line parts the last row from the pager and a pinned band from its neighbour, the pager keeps to one row
-/// in a grid as narrow as a phone and names no count before it knows one, and the rows keep inside the bottom corners.
+/// in a grid as narrow as a phone and names no count before it knows one, and the rows and the
+/// header keep inside the corners (#15974).
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -187,5 +188,41 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
             """);
 
         CollectionAssert.AreEqual(new[] { false, false }, inside, "A part of the grid is drawn over its rounded corners.");
+    }
+
+    // The header is the first thing drawn in a grid with no toolbar, or with an empty one, which takes no room.
+    [TestMethod]
+    [DataRow("grid-corners", DisplayName = "No toolbar")]
+    [DataRow("grid-corners-empty-toolbar", DisplayName = "An empty toolbar")]
+    public async Task Corners_TheHeaderOfAGridWithNothingAboveIt_KeepsInsideItsRoundedTopCorners(string id)
+    {
+        await OpenAsync(Url);
+
+        await Expect(Viewport(id)).ToHaveCSSAsync("border-top-left-radius", "24px");
+        await Expect(Viewport(id)).ToHaveCSSAsync("border-top-right-radius", "24px");
+
+        if (IsWebKit) return;
+
+        await Grid(id).ScrollIntoViewIfNeededAsync();
+        var inside = await Grid(id).EvaluateAsync<bool[]>(
+            """
+            el => {
+                const rect = el.getBoundingClientRect();
+                return [rect.left + 4, rect.right - 4].map(x => el.contains(document.elementFromPoint(x, rect.top + 4)));
+            }
+            """);
+
+        CollectionAssert.AreEqual(new[] { false, false }, inside, "A part of the grid is drawn over its rounded corners.");
+    }
+
+    [TestMethod]
+    [DataRow("grid-corners-toolbar", DisplayName = "A toolbar")]
+    [DataRow("grid-corners-pager", DisplayName = "A pager")]
+    public async Task Corners_TheHeaderUnderAnotherPartOfTheGrid_IsSquare(string id)
+    {
+        await OpenAsync(Url);
+
+        await Expect(Viewport(id)).ToHaveCSSAsync("border-top-left-radius", "0px");
+        await Expect(Viewport(id)).ToHaveCSSAsync("border-top-right-radius", "0px");
     }
 }
