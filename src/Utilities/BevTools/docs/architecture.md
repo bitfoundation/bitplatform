@@ -340,6 +340,10 @@ the bridge is a page-level hub with one *target* per attached runtime rather tha
   no socket is left out of a snapshot, since .NET reads a socket it has not seen as one that opened. JS → .NET calls
   past the first 200 of a batch are folded (see the capability matrix); a JS error is shortened, its longest text
   first, until it fits; and a protocol request too large for a circuit is refused in the browser rather than sent.
+* **The badge keeps clear of Blazor's error bar**: the hub watches the `style` of `#blazor-error-ui` alone, and the page
+  only for added and removed nodes (the bar and the panel can be rendered after the attach), and sets an attribute on
+  `.bev-root` while the bar shows. The stylesheet never keys a rule on the page's own attributes with `:has()` on
+  `body` or `html`: such a rule makes the browser restyle the whole page whenever one of them changes.
 * **The hook** `window.__BIT_BEVTOOLS__` (frozen; `targets`, `request`, `traffic`, `subscribe`, `show`) exists while a
   target is attached, and is the only way in for external frontends. No message channel is opened on the page. The
   last detach removes every listener and restores `DotNet` and `WebSocket` as they were.

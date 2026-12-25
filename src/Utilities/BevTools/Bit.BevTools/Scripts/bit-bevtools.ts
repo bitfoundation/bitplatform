@@ -763,6 +763,49 @@ function stopObservingDom() {
     bevToolsDomChanged = false;
 }
 
+// Blazor's own error bar (#blazor-error-ui) covers the corner the badge sits in, so .bev-root carries an attribute while
+// the bar shows and the stylesheet moves the badge above it. Only the bar's own style is watched; the page is watched for
+// added and removed nodes alone, since a layout can render the bar - and Blazor the panel - after the hub attached.
+const ERROR_BAR_ATTRIBUTE = "data-bev-error-bar";
+let errorBarObserver: MutationObserver | null = null;
+let errorBar: HTMLElement | null = null;
+let errorBarShown = false;
+
+function noteErrorBar() {
+    if (!errorBarObserver) return;
+    const bar = document.getElementById("blazor-error-ui");
+    if (bar !== errorBar) {
+        // An observer cannot let go of one node: disconnecting is what drops the bar that was replaced.
+        errorBarObserver.disconnect();
+        errorBarObserver.observe(document.documentElement, { subtree: true, childList: true });
+        if (bar) errorBarObserver.observe(bar, { attributes: true, attributeFilter: ["style"] });
+        errorBar = bar;
+    }
+    // Blazor shows the bar with an inline display: block and its dismiss button hides it with display: none.
+    markErrorBar(!!bar && bar.style.display === "block");
+}
+
+function markErrorBar(shown: boolean) {
+    if (!shown && !errorBarShown) return;
+    errorBarShown = shown;
+    document.querySelectorAll(".bev-root").forEach(root => root.toggleAttribute(ERROR_BAR_ATTRIBUTE, shown));
+}
+
+function observeErrorBar() {
+    if (errorBarObserver || typeof MutationObserver === "undefined" || !document.documentElement) return;
+    errorBarObserver = new MutationObserver(noteErrorBar);
+    errorBarObserver.observe(document.documentElement, { subtree: true, childList: true });
+    noteErrorBar();
+}
+
+function stopObservingErrorBar() {
+    if (!errorBarObserver) return;
+    errorBarObserver.disconnect();
+    errorBarObserver = null;
+    errorBar = null;
+    markErrorBar(false);
+}
+
 function stat(): BevMessageStat {
     return { count: 0, bytes: 0, maxBytes: 0 };
 }
@@ -2344,6 +2387,7 @@ export function attach(ref: any, options: BevAttachOptions | null) {
     }
 
     if (target.trackResponsiveness) observeResponsiveness();
+    observeErrorBar();
 
     exposeHook();
     targetsChanged();
@@ -2373,6 +2417,7 @@ export function detach(targetId?: string) {
         unwrapDotNet();
         unwrapWebSockets();
         stopObservingDom();
+        stopObservingErrorBar();
         stopObservingResponsiveness();
         if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
         for (const socket of Array.from(sockets.keys())) forgetSocket(socket);

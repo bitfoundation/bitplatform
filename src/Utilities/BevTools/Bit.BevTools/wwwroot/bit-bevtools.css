@@ -124,8 +124,10 @@
 .bev-root .bev-badge { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2147483000; background: var(--bev-bg2); color: var(--bev-fg); border: 1px solid var(--bev-border); border-radius: 999px; padding: 4px 10px; font-family: var(--bev-sans); font-size: 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer; }
 .bev-root .bev-badge .bev-pill { padding: 0 6px; border-radius: 999px; font-weight: 600; }
 /* Blazor's own error bar (#blazor-error-ui in every project template, shown with display: block) runs along the bottom
-   with its dismiss button at the right, where the badge sits: the badge moves above it while it shows. */
-body:has(#blazor-error-ui[style*="display: block"]) .bev-root .bev-badge { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+   with its dismiss button at the right, where the badge sits: the badge moves above it while it shows. The hub sets the
+   attribute: a body:has(... [style*=...]) here makes every change of a style attribute in the page, such as a field
+   growing as it is typed in, restyle the whole page. */
+.bev-root[data-bev-error-bar] .bev-badge { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 
 /* Panel shell. The panel is the container its compact layout is keyed on (below): its own size decides, so a panel
    docked right on a desktop gets the layout a phone gets, and a phone on its side the header a phone upright gets. */
