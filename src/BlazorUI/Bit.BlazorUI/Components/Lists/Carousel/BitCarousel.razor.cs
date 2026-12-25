@@ -1909,9 +1909,10 @@ public partial class BitCarousel : BitComponentBase
                     await _js.BitUtilsGetBoundingClientRect(_carouselContainer);
                 }
                 catch (JSDisconnectedException) { } // the circuit is gone, nobody is left to watch the slides move
+                catch (OperationCanceledException) { } // the read was cancelled as the circuit went away, or was not answered in time
                 catch (JSException) { } // without the read the slides may only land on their places without moving
 
-                if (IsDisposed) return;
+                if (IsDisposing) return;
             }
 
             offset = isNext ? visible - scrollCount : 0;
@@ -2563,6 +2564,7 @@ public partial class BitCarousel : BitComponentBase
                 await _js.BitObserversUnregisterResize(UniqueId, _carouselContainer, _dotnetObj);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
+            catch (OperationCanceledException) { } // the call was cancelled as the circuit went away, or was not answered in time
             catch (JSException) { } // the call never reached the script, which is what the release below is for
 
             // Released here too, for an unregistering that never reached the script; releasing it twice is harmless.

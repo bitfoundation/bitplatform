@@ -394,6 +394,7 @@ public partial class BitTextRotator : BitComponentBase
         }
         catch (ObjectDisposedException) { } // the renderer went away between the tick and the dispatch
         catch (JSDisconnectedException) { } // the circuit went away while the preference was being read
+        catch (OperationCanceledException) { } // the read was cancelled as the circuit went away, or was not answered in time
         catch (Exception ex)
         {
             // An exception that escapes an async void handler takes the whole process down, so anything else is

@@ -400,6 +400,35 @@ public class BitTextRotatorTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(1, CurrentIndex(component)), _timeout);
     }
 
+    [TestMethod]
+    public async Task BitTextRotatorShouldIgnoreACancelledReadOfThePreference()
+    {
+        // The read is cancelled when the circuit goes away, or drops for a while, before it is answered.
+        var answer = Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.prefersReducedMotion", _ => true);
+        answer.SetCanceled();
+
+        var component = RenderComponent<BitTextRotator>(parameters =>
+        {
+            parameters.Add(p => p.Interval, 50d);
+            parameters.Add(p => p.Items, _items);
+        });
+
+        // A cancelled turn renders nothing for WaitForAssertion to check again after, so the reads are polled.
+        for (var i = 0; i < 100 && answer.Invocations.Count < 3; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        // The preference is asked for again at the next turns, and the cancelled ones do not move the rotator on.
+        Assert.IsTrue(answer.Invocations.Count >= 3);
+        Assert.IsFalse(Context.Renderer.UnhandledException.IsCompleted);
+        Assert.AreEqual(0, CurrentIndex(component));
+
+        answer.SetResult(false);
+
+        component.WaitForAssertion(() => Assert.AreEqual(1, CurrentIndex(component)), _timeout);
+    }
+
     [TestMethod,
         DataRow(null, false),
         DataRow("span", false),
