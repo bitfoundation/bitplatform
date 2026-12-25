@@ -118,9 +118,10 @@ public class BitIconInfo : IEquatable<BitIconInfo>
     /// text rather than with a class of its own, so those sets need this alongside the
     /// <see cref="BaseClass"/> that selects the font family. Class-based sets leave it null.
     /// <br />
-    /// Only a component that renders the icon's content puts this on the page - <see cref="BitIcon"/>
-    /// does. Everywhere the library draws a glyph of its own inside another control, only the classes
-    /// are rendered, so a ligature-based set has to be given to a <see cref="BitIcon"/>.
+    /// Only a component that renders the icon's content puts this on the page. <see cref="BitIcon"/>
+    /// does, and so do some of the components that draw an icon of their own, such as
+    /// <see cref="BitEmptyState"/> and <see cref="BitScrollToTop"/>. The others render the classes alone,
+    /// which leaves the glyph of a ligature-based set blank.
     /// </remarks>
     public string? Content { get; set; }
 
