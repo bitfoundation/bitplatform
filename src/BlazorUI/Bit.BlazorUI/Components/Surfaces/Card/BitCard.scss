@@ -119,6 +119,9 @@ $crd-root-only-properties: shd, shd-hov, shd-act, brd-wid, sbr, lft;
     position: relative;
     box-sizing: border-box;
     width: fit-content;
+    // fit-content never goes below the narrowest its content can be, so a title beside its actions would push the card
+    // past a narrow container; held to the container, the header shrinks its title instead. MaxWidth writes its own.
+    max-width: 100%;
     padding: #{$crd-pad};
     border-style: $shp-border-style;
     // The disabled colors come first in each chain, then what a parameter asked for, then the public variable,

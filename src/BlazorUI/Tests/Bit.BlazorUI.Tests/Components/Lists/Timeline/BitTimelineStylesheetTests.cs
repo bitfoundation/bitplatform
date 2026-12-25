@@ -73,6 +73,22 @@ public class BitTimelineStylesheetTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimelineShouldLetTheTextsOfAHorizontalOneWrap()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // A width of max-content is the narrowest an item can shrink to, so a horizontal timeline drops it to stay inside a
+        // narrow container. Every root declares its own, so a vertical timeline nested in a horizontal one keeps its own.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln {"), "--bit-tln-ttx-width: max-content;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-hrz {"), "--bit-tln-ttx-width: auto;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-ttx {"), "width: var(--bit-tln-ttx-width);");
+
+        // The contents on both sides of the line get the room of the taller one, so a wrapped text never meets the dot.
+        var centered = SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-hrz:not(.bit-tln-lps):not(.bit-tln-lpe) {");
+        StringAssert.Contains(centered, "grid-template-rows: 1fr auto 1fr;");
+    }
+
+    [TestMethod]
     public void BitTimelineShouldLetAParameterWinOverItsPublicVariable()
     {
         var stylesheet = ReadStylesheet();

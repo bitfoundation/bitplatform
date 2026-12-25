@@ -89,6 +89,27 @@ public class BitCardE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Dimensions_ANarrowContainer_HoldsTheCardAndItsHeader()
+    {
+        await OpenAsync(Url);
+
+        var box = await BoxAsync(El("crd-narrow-box"));
+        var card = await BoxAsync(El("crd-narrow"));
+        Near(box.Width, card.Width, "The card runs past its container");
+
+        // The title gives way to the actions, which stay whole inside the card.
+        var title = await BoxAsync(Part("crd-narrow", "bit-crd-ttl"));
+        var edit = await BoxAsync(El("crd-narrow-edit"));
+        var remove = await BoxAsync(El("crd-narrow-remove"));
+        Assert.IsTrue(title.X + title.Width <= edit.X, "The title runs under the actions.");
+        Assert.IsTrue(remove.X + remove.Width <= card.X + card.Width, "The actions run past the card.");
+
+        // The cap only holds a card back: a short one is still as wide as its content, and MaxWidth lifts it.
+        Assert.IsTrue((await BoxAsync(El("crd-narrow-short"))).Width < box.Width / 2, "A short card fills its container.");
+        Near(400, (await BoxAsync(El("crd-narrow-free"))).Width, "MaxWidth none");
+    }
+
+    [TestMethod]
     public async Task ScrollableBody_OnASectionedCard_ScrollsOnlyTheBody()
     {
         await OpenAsync(Url);

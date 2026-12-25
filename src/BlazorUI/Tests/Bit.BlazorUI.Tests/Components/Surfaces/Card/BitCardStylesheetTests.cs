@@ -36,6 +36,17 @@ public partial class BitCardStylesheetTests
     }
 
     [TestMethod]
+    public void BitCardShouldFitItsContentButNeverPastItsContainer()
+    {
+        var root = Block(ReadStylesheet(), ".bit-crd");
+
+        // fit-content alone is never narrower than the narrowest its content can be, which a header with actions makes
+        // wider than a phone's column.
+        StringAssert.Contains(root, "width: fit-content;");
+        StringAssert.Contains(root, "max-width: 100%;");
+    }
+
+    [TestMethod]
     public void BitCardShouldOnlyDrawTheAccentBarWhereItHasAColor()
     {
         var stylesheet = ReadStylesheet();

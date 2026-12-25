@@ -90,6 +90,43 @@ public class BitTimelineE2ETests : E2ETestBase
     [DataRow("items")]
     [DataRow("custom")]
     [DataRow("options")]
+    public async Task Horizontal_ANarrowContainer_ShrinksTheItemsAndWrapsTheirTexts(string api)
+    {
+        await OpenAsync("/e2e/timeline");
+
+        foreach (var feature in new[] { "narrow-h", "narrow-h-reversed", "narrow-h-alternate", "narrow-h-line-start", "narrow-h-rtl" })
+        {
+            var id = $"{api}-{feature}";
+            var root = await BoxAsync($"#{id}");
+            Assert.AreEqual(304, root.W, Tolerance, $"{id} is as wide as its container");
+            Assert.IsTrue(await Page.Locator($"#{id}").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), $"{id} runs past its container");
+
+            var dots = await DotsAsync(id);
+            Assert.IsTrue(dots.All(d => Math.Abs(d.Y - dots[0].Y) <= Tolerance), $"{id}: the dots on one horizontal line");
+
+            // Every text in the room of its own item, clear of the dot and inside the timeline.
+            for (var i = 0; i < dots.Count; i++)
+            {
+                var item = await BoxAsync($"#{id} > li >> nth={i}");
+                var texts = Item(id, i).Locator(".bit-tln-ttx");
+                for (var t = 0; t < await texts.CountAsync(); t++)
+                {
+                    var text = await BoxAsync($"#{id} > li >> nth={i}", $".bit-tln-ttx >> nth={t}");
+                    Assert.IsTrue(text.X >= item.X - Tolerance && text.Right <= item.Right + Tolerance, $"{id}: text {t} of item {i} runs into the next item");
+                    Assert.IsTrue(text.Y >= root.Y - Tolerance && text.Bottom <= root.Bottom + Tolerance, $"{id}: text {t} of item {i} runs out of the timeline");
+                    Assert.IsTrue(text.Bottom <= dots[i].Y + Tolerance || text.Y >= dots[i].Bottom - Tolerance, $"{id}: text {t} of item {i} runs over the dot");
+                }
+            }
+        }
+
+        // A wrapped text stays centered on its dot.
+        await Expect(Item($"{api}-narrow-h", 1).Locator(".bit-tln-pcn .bit-tln-ttx")).ToHaveCSSAsync("text-align", "center");
+    }
+
+    [TestMethod]
+    [DataRow("items")]
+    [DataRow("custom")]
+    [DataRow("options")]
     public async Task Disabled_TheTimelineDisablesEveryItem_AndAnItemItsOwn(string api)
     {
         await OpenAsync("/e2e/timeline");
