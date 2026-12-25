@@ -13,7 +13,8 @@ internal sealed class MinifierOptions
     public static readonly IReadOnlyList<string> BitAssemblies =
     [
         "Bit.B*",
-        "!*.Demo", "!*.Demo.*", "!*Sample", "!*Sample.*", "!*Samples", "!*Samples.*", "!*.Tests", "!*.Tests.*", "!*.TestKit", "!*.Benchmarks", "!Bit.Websites.*"
+        "!*.Demo", "!*.Demo.*", "!*Sample", "!*Sample.*", "!*Samples", "!*Samples.*", "!*.Tests", "!*.Tests.*", "!*.TestKit", "!*.Benchmarks", "!Bit.Websites.*",
+        "!*.PackageConsumer.*", "!*.SizeProbes.*", "!*.BrowserQualification", "!*.ObjectStoreQualification", "!*.ChunkBenchmark", "!*.FixtureCapture"
     ];
 
     /// <summary>

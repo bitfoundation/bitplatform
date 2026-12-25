@@ -102,7 +102,9 @@ public sealed class BsqliteProcessKillTests(TestContext output) : IDisposable
 
         using var process = Process.Start(start)!;
         var lines = new List<string>();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        // Only guards against a hang: each write syncs the rollback journal and the database to disk, so 150 of them take
+        // several times as long as on the other stores, and a busy CI runner needed more than a minute.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         while (lines.Count < killAfter)
         {
             var line = await process.StandardOutput.ReadLineAsync(timeout.Token);

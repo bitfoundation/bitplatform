@@ -81,7 +81,7 @@ public static partial class EntityFrameworkRetentionBatches
 
         public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.TrimStart().StartsWith("DELETE", StringComparison.OrdinalIgnoreCase))
+            if (Delete().IsMatch(command.CommandText))
             {
                 lock (Rows)
                 {
@@ -91,6 +91,10 @@ public static partial class EntityFrameworkRetentionBatches
 
             return ValueTask.FromResult(result);
         }
+
+        // EF Core 11 sends "SET NOCOUNT OFF;" before the statement on SQL Server.
+        [GeneratedRegex(@"^\s*(SET\s+NOCOUNT\s+OFF\s*;\s*)?DELETE\b", RegexOptions.IgnoreCase)]
+        private static partial Regex Delete();
 
         [GeneratedRegex("bs_[a-z_]+")]
         private static partial Regex Table();

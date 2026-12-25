@@ -13,11 +13,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
-    <!-- The download inbox (linked from Bit.Bsync.Maui below) uses the blob cache; Bit.Bsync.Offline does not bring it. -->
+    <!-- The download inbox (in Bit.Bsync.Maui) uses the blob cache; Bit.Bsync.Offline does not bring it. -->
     <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
-    <ProjectReference Include="..\..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" Condition="'$(NativeBackgroundTarget)' == ''" />
-    <!-- Restore ignores AdditionalProperties, so a platform build compiles the Bsync.Maui sources directly. -->
-    <Compile Include="..\..\..\Bit.Bsync.Maui\*.cs" Link="Maui/%(Filename)%(Extension)" Condition="'$(NativeBackgroundTarget)' != ''" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">

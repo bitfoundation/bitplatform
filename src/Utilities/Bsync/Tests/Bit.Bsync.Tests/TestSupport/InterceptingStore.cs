@@ -35,7 +35,22 @@ public sealed class InterceptingStore<T>(IBsyncLocalStore<T> inner) : IBsyncLoca
     public Task<IReadOnlyList<BsyncRecord<T>>> GetPendingAsync(int limit, IReadOnlySet<string>? exclude = null, CancellationToken cancellationToken = default) =>
         Inner.GetPendingAsync(limit, exclude, cancellationToken);
 
-    public Task<int> CountDirtyAsync(CancellationToken cancellationToken = default) => Inner.CountDirtyAsync(cancellationToken);
+    /// <summary>Runs after a count was read and before it is returned, with the 1-based call number.</summary>
+    public Func<int, Task>? AfterCountDirty { get; set; }
+
+    private int _dirtyCounts;
+
+    public async Task<int> CountDirtyAsync(CancellationToken cancellationToken = default)
+    {
+        var call = Interlocked.Increment(ref _dirtyCounts);
+        var count = await Inner.CountDirtyAsync(cancellationToken);
+        if (AfterCountDirty is { } hook)
+        {
+            await hook(call);
+        }
+
+        return count;
+    }
 
     public int FullQueries => Volatile.Read(ref _fullQueries);
 

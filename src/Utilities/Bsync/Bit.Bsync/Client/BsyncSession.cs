@@ -28,7 +28,9 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly SemaphoreSlim _trigger = new(0, 1);
     private Active? _active;
+    private readonly Lock _statusGate = new();
     private BsyncStatus _status = BsyncStatus.Starting;
+    private int _localWrites;
     private volatile bool _paused;
     private volatile bool _replicationEnabled;
     private int _disposed;
@@ -136,7 +138,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 }
 
                 _active = started;
-                SetStatus(BsyncStatus.Starting);
+                SetStatus(static _ => BsyncStatus.Starting);
                 if (_replicationEnabled) StartReplication(started);
 
                 if (_options.AttachLifecycle is { } attach)
@@ -171,12 +173,14 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     /// </summary>
     public async Task NotifyLocalWriteAsync(CancellationToken cancellationToken = default)
     {
+        // Before counting: a publish that counted earlier must not put its older count back (PublishAsync).
+        Interlocked.Increment(ref _localWrites);
         if (_active is { } active)
         {
             var pending = await active.Engine.CountDirtyAsync(cancellationToken).ConfigureAwait(false);
             if (ReferenceEquals(_active, active))
             {
-                SetStatus(_status with { Pending = pending });
+                SetStatus(status => status with { Pending = pending });
             }
 
             // A follower cannot push; ask the lease holder to, instead of leaving the write until its next interval (E1).
@@ -736,7 +740,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
 
         active.Stopping.Dispose();
-        SetStatus(_status with { State = BsyncState.Stopped, Pending = 0, Detail = null });
+        SetStatus(static status => status with { State = BsyncState.Stopped, Pending = 0, Detail = null });
         ThrowIfFailed(errors);
     }
 
@@ -970,7 +974,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                         ? coordination.Coordinator.RunAsync(coordination.Name, PullThenPushAsync, token)
                         : PullThenPushAsync(token)).ConfigureAwait(false);
                     var now = _options.TimeProvider.GetUtcNow();
-                    _status = _status with { LastPulled = now, LastPushed = now };
+                    lock (_statusGate) _status = _status with { LastPulled = now, LastPushed = now };
                     var issues = await IssuesAsync(active).ConfigureAwait(false);
                     SettleWaiters(active, run, result, caughtUp);
                     failures = 0;
@@ -983,7 +987,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     }
                     else if (result.IsComplete)
                     {
-                        _status = _status with { LastSynced = now };
+                        lock (_statusGate) _status = _status with { LastSynced = now };
                         await PublishAsync(active, BsyncState.Synced, null).ConfigureAwait(false);
                     }
                     else
@@ -1199,6 +1203,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
     private async Task PublishAsync(Active active, BsyncState state, string? detail)
     {
+        var localWrites = Volatile.Read(ref _localWrites);
         var pending = 0;
         try
         {
@@ -1212,10 +1217,11 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         await RefreshStorageAsync(active).ConfigureAwait(false);
         if (ReferenceEquals(_active, active))
         {
-            SetStatus(_status with
+            SetStatus(status => status with
             {
                 State = state,
-                Pending = pending,
+                // A local write since the count reports its own, newer count: never go back to "nothing pending".
+                Pending = localWrites == Volatile.Read(ref _localWrites) ? pending : status.Pending,
                 Detail = detail,
                 Conflicts = issues.Conflicts,
                 Rejected = issues.Rejected,
@@ -1282,11 +1288,16 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         var (conflicts, rejected) => $"{conflicts} conflict(s) wait for a decision and {rejected} change(s) were rejected by the server.",
     };
 
-    private void SetStatus(BsyncStatus status)
+    // The loop and local writes update the status concurrently: each change applies to the latest one.
+    private void SetStatus(Func<BsyncStatus, BsyncStatus> update)
     {
-        status = status with { PersistentStorage = _active?.PersistentStorage };
-        var previous = _status;
-        _status = status;
+        BsyncStatus previous, status;
+        lock (_statusGate)
+        {
+            previous = _status;
+            status = update(previous) with { PersistentStorage = _active?.PersistentStorage };
+            _status = status;
+        }
 
         // Timestamps alone are not a change worth announcing (F14). Without a peer channel a follower's tick is: another
         // tab may have changed the shared replica, so readers refresh. With one, the changing tab announces itself (E1).

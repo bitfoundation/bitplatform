@@ -108,6 +108,9 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   restored cleanly and then failed at run time with `MissingMethodException` or `TypeLoadException`. Sibling
   dependencies now pin the exact version (`[0.6.0]`) and keep every asset (`PrivateAssets="none"`,
   `Directory.Build.targets`), so a mismatch fails at restore: update every Bsync package together.
+- **Fixed: the status could say "nothing pending" right after a save.** The replication loop counted the pending changes,
+  then set `BsyncSession.Status`; a write saved in between was reported as pending and then hidden by the older count until
+  the loop's next update. A count older than a local write no longer replaces that write's own.
 - **Fixed: browser attachments in WebKit.** A chunked file of 1 MiB or more read back short (`EndOfStreamException`)
   in Safari/WebKit: WebKit frees the data of a Blob read from IndexedDB, and of an object stored from the Blob of its
   partial pieces, once another Blob sharing that data is garbage-collected. The browser blob store now keeps one Blob
