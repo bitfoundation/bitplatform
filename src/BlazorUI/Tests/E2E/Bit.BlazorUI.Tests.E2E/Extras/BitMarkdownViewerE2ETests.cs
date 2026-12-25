@@ -550,6 +550,8 @@ public class BitMarkdownViewerE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync(0, 0);
         await Expect(anchor).ToHaveCSSAsync("opacity", "0");
 
+        if (IsWebKit) Assert.Inconclusive("WebKit leaves links out of the Tab order unless the user turns that on (Safari's \"Press Tab to highlight each item\").");
+
         // Tabbing onto the permalink shows it as well.
         await Page.Locator("#toc-nav a.toc-item").Last.FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
