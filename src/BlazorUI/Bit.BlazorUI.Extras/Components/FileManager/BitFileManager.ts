@@ -45,8 +45,12 @@
                 return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
             };
 
-            // Inside one of this file manager's dialogs (delete, conflict, Move to), which keep their keys and menus.
-            const inDialog = (el: Element) => !!el.closest('.bit-dlg');
+            // Inside one of this file manager's dialogs (delete, conflict, Move to), which keep their keys and menus; not in a
+            // dialog of the app's the file manager itself is in.
+            const inDialog = (el: Element) => {
+                const dialog = el.closest('.bit-dlg');
+                return !!dialog && root.contains(dialog);
+            };
 
             // What a context menu is opened on: an item of the list (by its index), a folder of the tree (by its row), or the
             // list's empty space; null elsewhere, where the browser's menu stays.
@@ -79,6 +83,12 @@
                 if (!target || !root.contains(target)) return;
 
                 const key = e.key;
+
+                // Enter keeps the name typed, and would submit a form the file manager is in as well.
+                if (key === 'Enter' && own(target, 'bit-flm-rni')) {
+                    e.preventDefault();
+                    return;
+                }
 
                 // Shift+F10 and the Menu key open the context menu of the item or the folder the focus is on, at its middle.
                 if ((key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) && !e.altKey && !e.ctrlKey && !e.metaKey) {

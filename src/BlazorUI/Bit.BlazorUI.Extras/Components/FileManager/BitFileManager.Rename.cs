@@ -175,23 +175,37 @@ public partial class BitFileManager
             return;
         }
 
+        // Busy from before the app is asked: a question of its own takes the focus, and the field's blur would commit again.
+        rename.Busy = true;
+        rename.Problem = null;
+        StateHasChanged();
+
         var args = new BitFileManagerOperationEventArgs(BitFileManagerOperationKind.Rename, [item], item.ParentId, name);
-        await OnBeforeOperation.InvokeAsync(args);
+        try
+        {
+            await OnBeforeOperation.InvokeAsync(args);
+        }
+        catch (Exception)
+        {
+            rename.Busy = false;
+            StateHasChanged();
+            throw;
+        }
+
         if (args.Cancel || ReferenceEquals(_renaming, rename) is false)
         {
             EndRename(rename, focusBack: byKey);
             return;
         }
 
-        rename.Busy = true;
-        rename.Problem = null;
-        StateHasChanged();
-
         var token = _operationsCts.Token;
+        var log = StartLogging();
         BitFileManagerItem renamed;
+        BitFileManagerItem? latest;
         try
         {
             renamed = await provider.RenameAsync(item.Id, name, token) ?? throw new BitFileManagerException(BitFileManagerErrorKind.Other);
+            latest = await LatestAsync(provider, renamed, log, token);
         }
         catch (Exception) when (token.IsCancellationRequested || IsDisposed)
         {
@@ -221,8 +235,14 @@ public partial class BitFileManager
             await OnOperationCompleted.InvokeAsync(new BitFileManagerOperationResult(BitFileManagerOperationKind.Rename, item.ParentId, [], [new BitFileManagerOperationFailure(item, ex, message)], [], []));
             return;
         }
+        finally
+        {
+            StopLogging(log);
+        }
 
-        ApplyUpdated(renamed, item.ParentId);
+        if (token.IsCancellationRequested || IsDisposed) return;
+
+        ApplyResult(renamed, latest, item.ParentId);
         await FlushChangesAsync();
         EndRename(rename, focusBack: byKey);
 
@@ -284,7 +304,9 @@ public partial class BitFileManager
         if (args.Cancel || IsDisposed || Ready is false) return false;
 
         var token = _operationsCts.Token;
+        var log = StartLogging();
         BitFileManagerItem? created = null;
+        BitFileManagerItem? latest;
         try
         {
             for (var attempt = 0; created is null; attempt++)
@@ -298,6 +320,8 @@ public partial class BitFileManager
                     name = BitFileManagerNames.Numbered(Words.NewFolder, ++number, isFolder: true);
                 }
             }
+
+            latest = await LatestAsync(provider, created, log, token);
         }
         catch (Exception) when (token.IsCancellationRequested || IsDisposed)
         {
@@ -312,8 +336,14 @@ public partial class BitFileManager
             await OnOperationCompleted.InvokeAsync(new BitFileManagerOperationResult(BitFileManagerOperationKind.CreateFolder, parent.Id, [], [new BitFileManagerOperationFailure(parent, ex, message)], [], []));
             return false;
         }
+        finally
+        {
+            StopLogging(log);
+        }
 
-        ApplyAdded(created);
+        if (token.IsCancellationRequested || IsDisposed) return true;
+
+        ApplyResult(created, latest, null);
         await FlushChangesAsync();
 
         if (inTree)
@@ -338,10 +368,11 @@ public partial class BitFileManager
 
         await OnOperationCompleted.InvokeAsync(new BitFileManagerOperationResult(BitFileManagerOperationKind.CreateFolder, parent.Id, [created], [], [], []));
 
-        if (IsDisposed) return true;
+        // Gone again, or moved elsewhere, by the time the provider answered.
+        if (IsDisposed || latest is null || latest.ParentId != parent.Id) return true;
 
         // Renamed at once where it can be; otherwise the focus goes to it.
-        if (StartRename(created, inTree) is false && inTree is false && IndexOf(created.Id) >= 0)
+        if (StartRename(latest, inTree) is false && inTree is false && IndexOf(created.Id) >= 0)
         {
             _pendingFocusId = created.Id;
             _pendingFocus = true;
@@ -364,27 +395,29 @@ public partial class BitFileManager
         builder.AddAttribute(6, "aria-invalid", rename.Problem is null ? null : "true");
         builder.AddAttribute(7, "aria-describedby", rename.Problem is null ? null : RenameProblemId);
         builder.AddAttribute(8, "aria-busy", rename.Busy ? "true" : null);
-        builder.AddAttribute(9, "maxlength", "255");
-        builder.AddAttribute(10, "spellcheck", "false");
-        builder.AddAttribute(11, "autocomplete", "off");
+        // What is typed while the provider is asked would be lost; disabled would lose the focus as well.
+        builder.AddAttribute(9, "readonly", rename.Busy);
+        builder.AddAttribute(10, "maxlength", "255");
+        builder.AddAttribute(11, "spellcheck", "false");
+        builder.AddAttribute(12, "autocomplete", "off");
         // Escape gives up the name typed, and is the field's (One Escape does one thing, in src/BlazorUI/CLAUDE.md).
-        builder.AddAttribute(12, "data-bit-esc", "claim");
-        builder.AddAttribute(13, "oninput", rename.OnInput);
-        builder.AddAttribute(14, "onkeydown", rename.OnKeyDown);
-        builder.AddAttribute(15, "onblur", rename.OnBlur);
+        builder.AddAttribute(13, "data-bit-esc", "claim");
+        builder.AddAttribute(14, "oninput", rename.OnInput);
+        builder.AddAttribute(15, "onkeydown", rename.OnKeyDown);
+        builder.AddAttribute(16, "onblur", rename.OnBlur);
         // The keys and clicks of the field are its own, never the row's or the folder's it is in.
-        builder.AddEventStopPropagationAttribute(16, "onkeydown", true);
-        builder.AddEventStopPropagationAttribute(17, "onclick", true);
-        builder.AddEventStopPropagationAttribute(18, "ondblclick", true);
-        builder.AddEventStopPropagationAttribute(19, "onpointerdown", true);
+        builder.AddEventStopPropagationAttribute(17, "onkeydown", true);
+        builder.AddEventStopPropagationAttribute(18, "onclick", true);
+        builder.AddEventStopPropagationAttribute(19, "ondblclick", true);
+        builder.AddEventStopPropagationAttribute(20, "onpointerdown", true);
         builder.CloseElement();
 
         if (rename.Problem is { } problem)
         {
-            builder.OpenElement(20, "span");
-            builder.AddAttribute(21, "id", RenameProblemId);
-            builder.AddAttribute(22, "class", "bit-flm-rnw");
-            builder.AddContent(23, problem);
+            builder.OpenElement(21, "span");
+            builder.AddAttribute(22, "id", RenameProblemId);
+            builder.AddAttribute(23, "class", "bit-flm-rnw");
+            builder.AddContent(24, problem);
             builder.CloseElement();
         }
 

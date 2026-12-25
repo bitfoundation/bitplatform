@@ -179,7 +179,6 @@ public partial class BitFileManager : BitComponentBase
         _renderRow = row => builder => BuildRow(builder, row);
         _renderTile = row => builder => BuildTile(builder, row);
         _renderHeader = BuildHeader;
-        _onChanged = OnProviderChanged;
     }
 
 
@@ -893,6 +892,7 @@ public partial class BitFileManager : BitComponentBase
         var committed = false;
         // Whether the app's own callbacks are what runs, whose exceptions are the app's even once this one is superseded.
         var inCallbacks = false;
+        ChangeLog? log = null;
 
         try
         {
@@ -945,6 +945,9 @@ public partial class BitFileManager : BitComponentBase
             var batch = new List<BitFileManagerItem>();
             var drawn = Stopwatch.GetTimestamp();
 
+            // What changes from here on can be missing from what the listing returns, a page of it read before the change.
+            log = StartLogging();
+
             await foreach (var item in provider.ListAsync(folder.Id, token))
             {
                 if (IsCurrent(cts) is false) return false;
@@ -956,6 +959,7 @@ public partial class BitFileManager : BitComponentBase
                 {
                     TakeOverStaleRows();
                     AddItems(batch);
+                    TakeLoggedChanges(log, folder);
                     batch.Clear();
                     BuildRows();
                     StateHasChanged();
@@ -974,7 +978,12 @@ public partial class BitFileManager : BitComponentBase
             TakeOverStaleRows();
 
             AddItems(batch);
+            TakeLoggedChanges(log, folder);
             BuildRows();
+
+            // A reset of the folder, or of one it is in, has it listed again below: from here on, one does so by itself.
+            var reset = log.Resets.Exists(id => id is null || PathIndex(id) >= 0);
+            StopLogging(log);
 
             _loading = false;
             _listed = true;
@@ -986,7 +995,8 @@ public partial class BitFileManager : BitComponentBase
             TakeFoldersFromListing(folder);
 
             // What is gone drops out of the selection; an anchor or a focus on a gone item is let go.
-            var pruned = NormalizeSelection();
+            var pruned = NormalizeSelection() || _selectionDirty;
+            _selectionDirty = false;
             if (_anchorId is not null && _rowsById.ContainsKey(_anchorId) is false) _anchorId = null;
 
             // The focus goes to the item asked for, else to the folder the user came from (Up, Back), else stays where it
@@ -1012,6 +1022,11 @@ public partial class BitFileManager : BitComponentBase
 
             if (pruned) await NotifySelectionAsync();
 
+            if (reset && IsDisposed is false && _navigation is null && _folder?.Id == folder.Id)
+            {
+                Start(NavigateCoreAsync(folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: _pendingFocus));
+            }
+
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -1032,6 +1047,10 @@ public partial class BitFileManager : BitComponentBase
         {
             await FailAsync(cts, operation, asked, ex, committed && _folder is not null ? (_folder.Id, _BitFileManagerMove.Refresh) : (folderId, move));
             return false;
+        }
+        finally
+        {
+            StopLogging(log);
         }
     }
 
@@ -1540,6 +1559,12 @@ public partial class BitFileManager : BitComponentBase
 
     private async Task OnRowKeyDownAsync(_BitFileManagerRow row, KeyboardEventArgs e)
     {
+        // A key pressed inside a cell of the app's template is its field's or its button's: Delete takes a letter, never the
+        // items. Escape alone is the row's there too, which claims it (EscapeClaim).
+        var inCell = row.KeyInCell;
+        row.KeyInCell = false;
+        if (inCell && e.Key != "Escape") return;
+
         if (IsDisposing || Disabled || e.IsComposing) return;
 
         var ctrl = e.CtrlKey || e.MetaKey;
@@ -1966,61 +1991,83 @@ public partial class BitFileManager : BitComponentBase
         foreach (var state in _columns)
         {
             var column = state.Column;
+            var renaming = ReferenceEquals(state, RenameColumn) && IsRenaming(item.Id, inTree: false);
 
             builder.OpenRegion(10);
             builder.OpenElement(0, "div");
             builder.AddAttribute(1, "role", "gridcell");
+
+            // No column of the names is shown: the name is typed in this one, laid out as that one is.
+            if (renaming && column.BuiltIn != BitFileManagerSortColumn.Name)
+            {
+                builder.AddAttribute(2, "class", $"{state.CellClass} bit-flm-cnm");
+                BuildRenameInput(builder, _renaming!);
+                builder.CloseElement();
+                builder.CloseRegion();
+                continue;
+            }
+
             builder.AddAttribute(2, "class", state.CellClass);
+
+            if (column.Template is not null && column.BuiltIn is null && Disabled is false)
+            {
+                if (row.OnCellKeyDown.HasDelegate is false)
+                {
+                    row.OnCellKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, () => row.KeyInCell = true);
+                }
+
+                builder.AddAttribute(3, "onkeydown", row.OnCellKeyDown);
+            }
 
             switch (column.BuiltIn)
             {
                 case BitFileManagerSortColumn.Name:
                     WriteIcon(row);
-                    builder.OpenElement(3, "i");
-                    builder.AddAttribute(4, "class", row.IconClass);
-                    builder.AddAttribute(5, "aria-hidden", "true");
-                    builder.AddContent(6, row.IconContent);
+                    builder.OpenElement(4, "i");
+                    builder.AddAttribute(5, "class", row.IconClass);
+                    builder.AddAttribute(6, "aria-hidden", "true");
+                    builder.AddContent(7, row.IconContent);
                     builder.CloseElement();
-                    if (IsRenaming(item.Id, inTree: false))
+                    if (renaming)
                     {
                         BuildRenameInput(builder, _renaming!);
                     }
                     else
                     {
-                        builder.OpenElement(7, "span");
-                        builder.AddAttribute(8, "class", "bit-flm-nam");
-                        builder.AddAttribute(9, "title", item.Name);
-                        builder.AddContent(10, item.Name);
+                        builder.OpenElement(8, "span");
+                        builder.AddAttribute(9, "class", "bit-flm-nam");
+                        builder.AddAttribute(10, "title", item.Name);
+                        builder.AddContent(11, item.Name);
                         builder.CloseElement();
                         BuildMore(builder, row);
                     }
                     break;
                 case BitFileManagerSortColumn.Modified:
-                    builder.AddContent(11, row.ModifiedText);
+                    builder.AddContent(12, row.ModifiedText);
                     break;
                 case BitFileManagerSortColumn.Type:
-                    builder.AddContent(12, row.TypeText);
+                    builder.AddContent(13, row.TypeText);
                     break;
                 case BitFileManagerSortColumn.Size:
-                    builder.AddContent(13, row.SizeText);
+                    builder.AddContent(14, row.SizeText);
                     break;
                 default:
                     if (column.Template is { } template)
                     {
                         if (state.Gates(item))
                         {
-                            builder.OpenRegion(14);
+                            builder.OpenRegion(15);
                             BitItemGate.Open(builder, null, new BitItemState<BitFileManagerItem>(item, _columnsVersion), state.Gated);
                             builder.CloseRegion();
                         }
                         else
                         {
-                            builder.AddContent(15, template(item));
+                            builder.AddContent(16, template(item));
                         }
                     }
                     else
                     {
-                        builder.AddContent(16, column.Value?.Invoke(item));
+                        builder.AddContent(17, column.Value?.Invoke(item));
                     }
                     break;
             }

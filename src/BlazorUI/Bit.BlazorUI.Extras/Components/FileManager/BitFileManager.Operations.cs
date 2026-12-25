@@ -167,6 +167,29 @@ public partial class BitFileManager
         _attributesVersion++;
     }
 
+    // A cut lets go of the items a job moved. The ones it did not - failed, skipped, left by a cancel - stay cut.
+    private void ReleaseCut(_BitFileManagerJob job)
+    {
+        if (_clipboardCut is false) return;
+
+        // By the ids they were cut with, which a move can change.
+        var moved = new HashSet<string>(job.Items.Select(i => i.Id), StringComparer.Ordinal);
+        moved.ExceptWith(job.Failed.Select(f => f.Item.Id));
+        moved.ExceptWith(job.Skipped.Select(i => i.Id));
+        moved.ExceptWith(job.Canceled.Select(i => i.Id));
+
+        var left = _clipboard.FindAll(i => moved.Contains(i.Id) is false);
+        if (left.Count == 0)
+        {
+            ClearClipboard();
+            return;
+        }
+
+        _clipboard = left;
+        _cutIds.ExceptWith(moved);
+        _attributesVersion++;
+    }
+
     // Pastes the clipboard's items into a folder: moves the cut ones (and lets go of them), copies the copied ones.
     private Task PasteAsync(BitFileManagerItem? folder, bool focusList)
     {
@@ -230,6 +253,7 @@ public partial class BitFileManager
         var job = new _BitFileManagerJob(kind, items, target, targetChain ?? new(StringComparer.Ordinal))
         {
             FolderId = folderId,
+            FromCut = fromCut,
             Trash = kind == BitFileManagerOperationKind.Delete && (Capabilities & BitFileManagerCapabilities.Trash) != 0
         };
         _job = job;
@@ -251,8 +275,8 @@ public partial class BitFileManager
 
         await FlushChangesAsync();
 
-        // A cut is let go of once it is pasted.
-        if (fromCut) ClearClipboard();
+        // Not another provider's clipboard, which took the place of the one pasted.
+        if (fromCut && ReferenceEquals(_job, job)) ReleaseCut(job);
 
         // The focus was on an item that went: it goes to the row now in its place.
         if (_focusId is null || IndexOf(_focusId) < 0)
@@ -355,6 +379,7 @@ public partial class BitFileManager
 
         while (true)
         {
+            var log = StartLogging();
             try
             {
                 var result = move
@@ -362,20 +387,18 @@ public partial class BitFileManager
                     : await provider.CopyAsync(item.Id, target.Id, conflict, existing, token);
 
                 if (result is null) throw new BitFileManagerException(BitFileManagerErrorKind.Other);
-                if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+
+                var latest = await LatestAsync(provider, result, log, token);
+
+                // Another provider took this one's place, or the file manager is gone. A Cancel of the user's leaves the job
+                // where it is, and what the provider did all the same is done.
+                if (ReferenceEquals(_job, job) is false) throw new OperationCanceledException(token);
 
                 // The item a Replace put the new one in the place of is gone.
-                if (existing is not null && existing.Id != result.Id) ApplyRemoved(existing.Id, existing.ParentId);
+                if (conflict == BitFileManagerConflict.Replace && existing is not null && existing.Id != result.Id) ApplyRemoved(existing.Id, existing.ParentId);
 
                 job.Done.Add(result);
-                if (move)
-                {
-                    ApplyUpdated(result, item.ParentId);
-                }
-                else
-                {
-                    ApplyAdded(result);
-                }
+                ApplyResult(result, latest, move ? item.ParentId : null);
 
                 return;
             }
@@ -400,6 +423,10 @@ public partial class BitFileManager
 
                 conflict = answer.Value;
                 existing = ex.Existing;
+            }
+            finally
+            {
+                StopLogging(log);
             }
         }
     }
@@ -479,7 +506,7 @@ public partial class BitFileManager
         if (_job is not { Running: false, Failed.Count: > 0 } job) return Task.CompletedTask;
 
         var failed = job.Failed.Select(f => f.Item).ToList();
-        return StartJobAsync(job.Kind, failed, job.Target, job.Target is null ? null : job.TargetChain, focusList: false, fromCut: false);
+        return StartJobAsync(job.Kind, failed, job.Target, job.Target is null ? null : job.TargetChain, focusList: false, fromCut: job.FromCut);
     }
 
     private void DismissJob()
@@ -563,7 +590,8 @@ public partial class BitFileManager
             return;
         }
 
-        if (IsDisposed || ReferenceEquals(_picker, picker) is false) return;
+        // A listing the picker left can end without another item to stop at, its folder's place taken by another one.
+        if (token.IsCancellationRequested || IsDisposed || ReferenceEquals(_picker, picker) is false) return;
 
         var compare = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
         folders.Sort((a, b) =>
@@ -691,5 +719,6 @@ public partial class BitFileManager
         _clipboard = [];
         _clipboardCut = false;
         _cutIds.Clear();
+        ResetMenu();
     }
 }

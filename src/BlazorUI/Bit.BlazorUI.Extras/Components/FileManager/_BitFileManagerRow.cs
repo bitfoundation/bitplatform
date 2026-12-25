@@ -58,6 +58,12 @@ internal sealed class _BitFileManagerRow
 
     public object? OnPointerDown { get; set; }
 
+    public EventCallback<KeyboardEventArgs> OnCellKeyDown { get; set; }
+
+    // Whether the key the row is about to hear was pressed inside a cell the app's template draws (a field, a button), which
+    // heard it first.
+    public bool KeyInCell { get; set; }
+
     public EventCallback<MouseEventArgs> OnCheckClick { get; set; }
 
     public EventCallback<MouseEventArgs> OnMoreClick { get; set; }

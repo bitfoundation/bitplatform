@@ -1,0 +1,543 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AngleSharp.Dom;
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Bit.BlazorUI.Tests.Components.Extras.FileManager;
+
+/// <summary>
+/// What happens to a BitFileManager while something else is under way: the storage changing while a folder is listed or an
+/// operation runs, another provider taking the place of the one a menu or a late change is of, a picker gone out of before
+/// its listing ended, a paste that did not move everything - and the keys and the field of a rename in the app's own columns.
+/// </summary>
+[TestClass]
+public class BitFileManagerConcurrencyTests : BunitTestContext
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+    // Files/{Documents/{Reports/, notes.txt}, Pictures/{cat.png}, readme.md}: the same ids from every call.
+    private static HeldProvider Seed()
+    {
+        var provider = new HeldProvider();
+        provider.AddFolder("Documents/Reports/Old");
+        provider.AddFile("Documents/notes.txt", 12);
+        provider.AddFile("Pictures/cat.png", 5);
+        provider.AddFile("readme.md", 7);
+        return provider;
+    }
+
+    private IRenderedComponent<BitFileManager> RenderManager(BitFileManagerProvider provider, Action<ComponentParameterCollectionBuilder<BitFileManager>>? extra = null) =>
+        RenderComponent<BitFileManager>(p =>
+        {
+            p.Add(c => c.Provider, provider);
+            extra?.Invoke(p);
+        });
+
+    private static List<string> Names(IRenderedComponent<BitFileManager> manager) =>
+        manager.FindAll(".bit-flm-row .bit-flm-nam").Select(e => e.TextContent).ToList();
+
+    private static IElement Row(IRenderedComponent<BitFileManager> manager, string name) =>
+        manager.FindAll(".bit-flm-row").Single(r => r.QuerySelector(".bit-flm-nam")?.TextContent == name);
+
+    private static List<string> Folders(IRenderedComponent<BitFileManager> manager) =>
+        manager.FindAll("[role=treeitem] .bit-flm-tnn").Select(n => n.TextContent).ToList();
+
+    private static void Toggle(IRenderedComponent<BitFileManager> manager, string folder) =>
+        manager.FindAll("[role=treeitem]").Single(n => n.QuerySelector(".bit-flm-tnn")?.TextContent == folder).QuerySelector(".bit-flm-tex")!.Click();
+
+    private static bool PasteDisabled(IRenderedComponent<BitFileManager> manager) =>
+        manager.Find(".bit-flm-tbr button.bit-flm-psb") is var b && (b.HasAttribute("disabled") || b.GetAttribute("aria-disabled") == "true");
+
+    private static Task OpenMenu(IRenderedComponent<BitFileManager> manager, string area, int index) =>
+        manager.InvokeAsync(() => manager.Instance._ContextMenu(area, index, 10, 10));
+
+    private static Task Choose(IRenderedComponent<BitFileManager> manager, string key) =>
+        manager.InvokeAsync(() => manager.Instance.ChooseMenuItemAsync(key));
+
+    private static int IndexOf(IRenderedComponent<BitFileManager> manager, string name) =>
+        int.Parse(Row(manager, name).GetAttribute("data-bit-vir-index")!, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static void Cut(IRenderedComponent<BitFileManager> manager, params string[] names)
+    {
+        Row(manager, names[0]).Click();
+        foreach (var name in names.Skip(1)) Row(manager, name).Click(new MouseEventArgs { CtrlKey = true });
+        Row(manager, names[^1]).KeyDown(Key.Get('x') + Key.Control);
+    }
+
+    private static void GoTo(IRenderedComponent<BitFileManager> manager, BitFileManagerItem folder)
+    {
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(folder.Id)).Wait();
+        manager.WaitForAssertion(() => Assert.AreEqual(folder.Id, manager.Instance.Folder?.Id), Wait);
+    }
+
+
+
+    [TestMethod]
+    public void WhatChangesWhileAFolderIsListed_IsNotLostToTheListing()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        // The listing has read its page before anything below happens, and returns it after.
+        var hold = provider.HoldNextList();
+        var refresh = manager.InvokeAsync(manager.Instance.RefreshAsync);
+        var listings = provider.Lists.Count;
+
+        provider.AddFolder("Music");
+        provider.RenameAsync(provider.Find("readme.md")!.Id, "intro.md").AsTask().Wait();
+        provider.DeleteAsync(provider.Find("Pictures")!.Id).AsTask().Wait();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Music", "intro.md" }, Names(manager)), Wait);
+
+        hold.SetResult();
+        Assert.IsTrue(refresh.WaitAsync(Wait).Result);
+
+        CollectionAssert.AreEqual(new[] { "Documents", "Music", "intro.md" }, Names(manager));
+        CollectionAssert.AreEqual(new[] { "Files", "Documents", "Music" }, Folders(manager));
+        Assert.HasCount(listings, provider.Lists, "What changed is put over the listing, which is not made again.");
+    }
+
+    [TestMethod]
+    public void AResetWhileTheFolderIsListed_HasItListedAgain()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        var hold = provider.HoldNextList();
+        var refresh = manager.InvokeAsync(manager.Instance.RefreshAsync);
+        var listings = provider.Lists.Count(id => id == provider.RootId);
+
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset(provider.RootId))).Wait();
+        Assert.AreEqual(listings, provider.Lists.Count(id => id == provider.RootId), "Not while it is listed.");
+
+        hold.SetResult();
+        refresh.WaitAsync(Wait).Wait();
+
+        manager.WaitForAssertion(() => Assert.AreEqual(listings + 1, provider.Lists.Count(id => id == provider.RootId)), Wait);
+
+        // One of a folder it is not in leaves it as it is.
+        hold = provider.HoldNextList();
+        refresh = manager.InvokeAsync(manager.Instance.RefreshAsync);
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset(provider.Find("Pictures")!.Id))).Wait();
+        hold.SetResult();
+        refresh.WaitAsync(Wait).Wait();
+        Assert.AreEqual(listings + 2, provider.Lists.Count(id => id == provider.RootId));
+    }
+
+    [TestMethod]
+    public void AResetHasTheCollapsedFoldersOfTheTreeListedAgain_OnceTheyAreExpanded()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+        var documents = provider.Find("Documents")!.Id;
+        var reports = provider.Find("Documents/Reports")!.Id;
+        int Listed(string id) => provider.FolderLists.Count(l => l == id);
+
+        Toggle(manager, "Documents");
+        Toggle(manager, "Reports");
+        CollectionAssert.AreEqual(new[] { "Files", "Documents", "Reports", "Old", "Pictures" }, Folders(manager));
+        Toggle(manager, "Documents");
+        Assert.AreEqual(1, Listed(documents));
+        Assert.AreEqual(1, Listed(reports));
+
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset())).Wait();
+        Assert.AreEqual(1, Listed(documents), "A collapsed folder waits until it is expanded.");
+
+        Toggle(manager, "Documents");
+        Assert.AreEqual(2, Listed(documents));
+        CollectionAssert.AreEqual(new[] { "Files", "Documents", "Reports", "Pictures" }, Folders(manager));
+
+        Toggle(manager, "Reports");
+        Assert.AreEqual(2, Listed(reports), "Nor is what was under it kept.");
+        CollectionAssert.AreEqual(new[] { "Files", "Documents", "Reports", "Old", "Pictures" }, Folders(manager));
+    }
+
+    [TestMethod]
+    public void AChangeOfTheProviderLetGoOf_IsNotTakenForOneOfTheNewOne()
+    {
+        var first = Seed();
+        var second = Seed();
+        IRenderedComponent<BitFileManager>? manager = null;
+
+        // Heard ahead of the file manager, whose handler the event under way still calls after it was let go of.
+        first.Changed += _ => manager?.Render(p => p.Add(c => c.Provider, second));
+        manager = RenderManager(first);
+
+        manager.InvokeAsync(() => first.Raise(BitFileManagerChange.Deleted(second.Find("readme.md")!.Id, second.RootId))).Wait();
+
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "readme.md" }, Names(manager));
+
+        manager.InvokeAsync(() => second.Raise(BitFileManagerChange.Deleted(second.Find("readme.md")!.Id, second.RootId))).Wait();
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures" }, Names(manager), "The new one's are heard.");
+    }
+
+    [TestMethod]
+    public void AnAnswerOlderThanAChange_DoesNotTakeItsPlace()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+        var readme = provider.Find("readme.md")!.Id;
+
+        // Renamed by the user, and by someone else before the answer arrives.
+        var hold = provider.HoldNextResult();
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.F2);
+        manager.Find(".bit-flm-rni").Input("mine.md");
+        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        provider.RenameAsync(readme, "theirs.md").AsTask().Wait();
+        hold.SetResult();
+
+        manager.WaitForAssertion(() => Assert.IsNull(manager.Instance.Renaming), Wait);
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "theirs.md" }, Names(manager));
+
+        // Created, and deleted before the answer arrives.
+        hold = provider.HoldNextResult();
+        var created = manager.InvokeAsync(manager.Instance.CreateFolderAsync);
+        provider.DeleteAsync(provider.Find("New folder")!.Id).AsTask().Wait();
+        hold.SetResult();
+
+        Assert.IsTrue(created.WaitAsync(Wait).Result);
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "theirs.md" }, Names(manager));
+        Assert.IsNull(manager.Instance.Renaming, "There is nothing to rename.");
+        Assert.IsEmpty(manager.FindAll(".bit-flm-rni"));
+    }
+
+    [TestMethod]
+    public void AnAnswerStands_WhereTheProviderRaisesNoChanges()
+    {
+        var provider = Seed();
+        provider.Quiet = true;
+        var manager = RenderManager(provider);
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.F2);
+        manager.Find(".bit-flm-rni").Input("mine.md");
+        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "mine.md" }, Names(manager)), Wait);
+        manager.InvokeAsync(manager.Instance.CreateFolderAsync).Wait();
+        Assert.AreEqual("New folder", manager.Instance.Renaming?.Name);
+    }
+
+    [TestMethod]
+    public void ANameIsCommittedOnce_AndCannotBeTypedWhileItIs()
+    {
+        var provider = Seed();
+        var asked = new TaskCompletionSource();
+        var questions = 0;
+        var manager = RenderManager(provider, p => p.Add(c => c.OnBeforeOperation, async (BitFileManagerOperationEventArgs _) =>
+        {
+            questions++;
+            await asked.Task;
+        }));
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.F2);
+        Assert.IsFalse(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
+        manager.Find(".bit-flm-rni").Input("once.md");
+        var enter = manager.Find(".bit-flm-rni").KeyDownAsync(Key.Enter);
+        Assert.IsTrue(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
+
+        // The question of the app takes the focus.
+        manager.Find(".bit-flm-rni").Blur();
+        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        Assert.AreEqual(1, questions);
+
+        // The provider refuses it, and the field can be typed in again.
+        provider.FailWith = (kind, _) => kind == BitFileManagerOperationKind.Rename ? new BitFileManagerException(BitFileManagerErrorKind.Denied) : null;
+        manager.InvokeAsync(asked.SetResult).Wait();
+        enter.WaitAsync(Wait).Wait();
+        Assert.HasCount(1, manager.FindAll(".bit-flm-rnw"));
+        Assert.IsFalse(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
+
+        provider.FailWith = null;
+        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "once.md"), Wait);
+        Assert.AreEqual(2, questions);
+    }
+
+    [TestMethod]
+    public void WithoutAColumnOfTheNames_TheNameIsTypedInTheAppsOwn()
+    {
+        var provider = Seed();
+        var columns = new[] { BitFileManagerColumn.Size, new BitFileManagerColumn { Title = "File", Template = item => b => b.AddContent(0, $"* {item.Name}") } };
+        var manager = RenderManager(provider, p => p.Add(c => c.Columns, columns));
+
+        var row = manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md"));
+        row.Click();
+        manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md")).KeyDown(Key.F2);
+
+        var input = manager.Find(".bit-flm-row .bit-flm-ccu .bit-flm-rni");
+        Assert.AreEqual("readme.md", input.GetAttribute("value"));
+        input.Input("guide.md");
+        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.FindAll(".bit-flm-row .bit-flm-ccu").Any(c => c.TextContent == "* guide.md")), Wait);
+        Assert.IsEmpty(manager.FindAll(".bit-flm-rni"));
+    }
+
+    [TestMethod]
+    public void AKeyPressedInAFieldOfAColumnsTemplate_IsTheFields()
+    {
+        var provider = Seed();
+        var columns = new[]
+        {
+            BitFileManagerColumn.Name,
+            new BitFileManagerColumn { Title = "Tag", Template = _ => b => { b.OpenElement(0, "input"); b.AddAttribute(1, "class", "tag"); b.CloseElement(); } }
+        };
+        var manager = RenderManager(provider, p => p.Add(c => c.Columns, columns));
+        IElement Field() => Row(manager, "readme.md").QuerySelector("input.tag")!;
+        Row(manager, "readme.md").Click();
+
+        foreach (var key in new[] { Key.Delete, Key.F2, Key.Get('x') + Key.Control, Key.Get('c') + Key.Control, Key.Backspace, Key.Enter, Key.Get('d') }) Field().KeyDown(key);
+
+        Assert.IsEmpty(manager.FindAll(".bit-flm-dld"));
+        Assert.IsNull(manager.Instance.Renaming);
+        Assert.IsTrue(PasteDisabled(manager), "Nothing is cut or copied.");
+        CollectionAssert.AreEqual(new[] { provider.Find("readme.md")!.Id }, manager.Instance.Selection.ToArray(), "Typing jumps to no other item.");
+
+        // The row claims Escape wherever it is pressed in it, so it acts on it.
+        Field().KeyDown(Key.Escape);
+        Assert.IsEmpty(manager.Instance.Selection);
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.Delete);
+        Assert.HasCount(1, manager.FindAll(".bit-flm-dld"), "The row's own keys are heard.");
+    }
+
+    [TestMethod]
+    public void TheDirectionOfTheSortByMenu_KeepsWhatIsSortedBy()
+    {
+        BitFileManagerSort? sort = null;
+        var manager = RenderManager(Seed(), p =>
+        {
+            p.Add(c => c.Columns, new[] { BitFileManagerColumn.Name });
+            p.Add(c => c.Sort, new BitFileManagerSort(BitFileManagerSortColumn.Size));
+            p.Add(c => c.SortChanged, (BitFileManagerSort? s) => sort = s);
+        });
+
+        OpenMenu(manager, "list", -1).Wait();
+        Choose(manager, "dir:desc").Wait();
+        Assert.AreEqual(new BitFileManagerSort(BitFileManagerSortColumn.Size, true), sort, "A column that is not shown stays the one sorted by.");
+
+        manager.Render(p => p.Add(c => c.Sort, BitFileManagerSort.ByKey("owner")));
+        OpenMenu(manager, "list", -1).Wait();
+        Choose(manager, "dir:desc").Wait();
+        Assert.AreEqual(BitFileManagerSort.ByKey("owner", true), sort, "So does a key no column has.");
+    }
+
+    [TestMethod]
+    public void PasteOfTheToolbarsMoreMenu_GoesIntoTheFolderShown_AndOfAFoldersMenuIntoThatFolder()
+    {
+        Context.JSInterop.Setup<JsonElement>("BitBlazorUI.FileManager.menuPoint", _ => true).SetResult(JsonSerializer.SerializeToElement(new double[] { 5, 5 }));
+        var provider = Seed();
+        provider.AddFile("Pictures/a.txt", 1);
+        var manager = RenderManager(provider);
+
+        GoTo(manager, provider.Find("Pictures")!);
+        Row(manager, "a.txt").Click();
+        Row(manager, "a.txt").KeyDown(Key.Get('c') + Key.Control);
+        GoTo(manager, provider.Find("")!);
+
+        Row(manager, "Documents").Click();
+        manager.Find("button.bit-flm-ovf").Click();
+        Choose(manager, "paste").Wait();
+        manager.WaitForAssertion(() => Assert.IsNotNull(provider.Find("a.txt")), Wait);
+        Assert.IsNull(provider.Find("Documents/a.txt"));
+
+        OpenMenu(manager, "item", IndexOf(manager, "Documents")).Wait();
+        Choose(manager, "paste").Wait();
+        manager.WaitForAssertion(() => Assert.IsNotNull(provider.Find("Documents/a.txt")), Wait);
+    }
+
+    [TestMethod]
+    public void AMenuOpenedOnOneProvidersItems_DoesNothingToAnothers()
+    {
+        var first = Seed();
+        var second = Seed();
+        var manager = RenderManager(first, p => p.Add(c => c.ConfirmDelete, false));
+        Assert.AreEqual(first.Find("readme.md")!.Id, second.Find("readme.md")!.Id);
+
+        OpenMenu(manager, "item", IndexOf(manager, "readme.md")).Wait();
+        var menu = manager.FindComponent<BitMenuButton<BitMenuButtonItem>>();
+        Assert.IsTrue(menu.Instance.IsOpen);
+
+        manager.Render(p => p.Add(c => c.Provider, second));
+        Assert.IsFalse(menu.Instance.IsOpen, "It closes.");
+        Choose(manager, "delete").Wait();
+
+        Assert.IsNull(manager.Instance.JobSummary);
+        Assert.IsNotNull(first.Find("readme.md"));
+        Assert.IsNotNull(second.Find("readme.md"));
+
+        OpenMenu(manager, "item", IndexOf(manager, "readme.md")).Wait();
+        Choose(manager, "delete").Wait();
+        manager.WaitForAssertion(() => Assert.IsNull(second.Find("readme.md")), Wait);
+    }
+
+    [TestMethod]
+    public void AListingThePickerLeft_DoesNotTakeThePlaceOfTheFoldersShown()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        OpenMenu(manager, "item", IndexOf(manager, "readme.md")).Wait();
+        Choose(manager, "moveto").Wait();
+        manager.WaitForAssertion(() => Assert.HasCount(2, manager.FindAll(".bit-flm-pko")), Wait);
+
+        // Pictures, which has no folder in it: its listing ends without an item to stop at.
+        var hold = provider.HoldNextFolders();
+        manager.FindAll(".bit-flm-pko")[1].Click();
+        manager.Find(".bit-flm-pkl").KeyDown(Key.Backspace);
+        manager.WaitForAssertion(() => Assert.HasCount(2, manager.FindAll(".bit-flm-pko")), Wait);
+
+        manager.InvokeAsync(hold.SetResult).Wait();
+        provider.FoldersEnded.Task.WaitAsync(Wait).Wait();
+        manager.InvokeAsync(() => { }).Wait();
+
+        Assert.AreEqual("Files", manager.Find(".bit-flm-pkp").TextContent);
+        Assert.HasCount(2, manager.FindAll(".bit-flm-pko"));
+    }
+
+    [TestMethod]
+    public void ACutKeepsWhatAPasteDidNotMove_UntilARetryMovesIt()
+    {
+        var provider = Seed();
+        provider.AddFile("a.txt", 1);
+        var a = provider.Find("a.txt")!.Id;
+        provider.FailWith = (kind, id) => kind == BitFileManagerOperationKind.Move && id == a ? new BitFileManagerException(BitFileManagerErrorKind.Unavailable) : null;
+        var manager = RenderManager(provider);
+
+        Cut(manager, "a.txt", "readme.md");
+        GoTo(manager, provider.Find("Pictures")!);
+        manager.Find(".bit-flm-tbr button.bit-flm-psb").Click();
+
+        manager.WaitForAssertion(() => Assert.AreEqual("1 item moved to Pictures, 1 item failed", manager.Instance.JobSummary), Wait);
+        Assert.DoesNotContain("bit-flm-cut", Row(manager, "readme.md").GetAttribute("class") ?? string.Empty);
+        Assert.IsFalse(PasteDisabled(manager), "The one that failed can be pasted again.");
+
+        provider.FailWith = null;
+        manager.Find(".bit-flm-jry").Click();
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "a.txt"), Wait);
+        manager.WaitForAssertion(() => Assert.IsTrue(PasteDisabled(manager), "Nothing is left of the cut."), Wait);
+        Assert.DoesNotContain("bit-flm-cut", Row(manager, "a.txt").GetAttribute("class") ?? string.Empty);
+    }
+
+    [TestMethod]
+    public void ACanceledPasteKeepsWhatItDidNotMove_AndWhatWasMovedAllTheSameIsDone()
+    {
+        var provider = Seed();
+        provider.AddFile("a.txt", 1);
+        BitFileManagerOperationResult? result = null;
+        var manager = RenderManager(provider, p => p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r));
+
+        Cut(manager, "a.txt", "readme.md");
+        GoTo(manager, provider.Find("Pictures")!);
+
+        var hold = provider.HoldNextResult();
+        manager.Find(".bit-flm-tbr button.bit-flm-psb").Click();
+        manager.WaitForAssertion(() => Assert.IsNotNull(provider.Find("Pictures/a.txt")), Wait);
+        manager.Find(".bit-flm-jbc").Click();
+        hold.SetResult();
+
+        manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
+        CollectionAssert.AreEqual(new[] { "a.txt" }, result!.Done.Select(i => i.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "readme.md" }, result.Canceled.Select(i => i.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "a.txt", "cat.png" }, Names(manager));
+        Assert.IsFalse(PasteDisabled(manager));
+
+        manager.Find(".bit-flm-tbr button.bit-flm-psb").Click();
+        manager.WaitForAssertion(() => Assert.IsNotNull(provider.Find("Pictures/readme.md")), Wait);
+        manager.WaitForAssertion(() => Assert.IsTrue(PasteDisabled(manager)), Wait);
+    }
+
+    [TestMethod]
+    public void KeepBothLeavesTheItemInTheWayInTheList()
+    {
+        var provider = Seed();
+        provider.AddFile("Pictures/readme.md", 3);
+        var manager = RenderManager(provider, p => p.Add(c => c.ConflictBehavior, BitFileManagerConflict.KeepBoth));
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.Get('c') + Key.Control);
+        GoTo(manager, provider.Find("Pictures")!);
+        manager.Find(".bit-flm-tbr button.bit-flm-psb").Click();
+
+        manager.WaitForAssertion(() => Assert.AreEqual("1 item copied to Pictures", manager.Instance.JobSummary), Wait);
+        CollectionAssert.AreEquivalent(new[] { "cat.png", "readme (2).md", "readme.md" }, Names(manager));
+    }
+
+
+
+    // The in-memory provider, whose answers are held back once they are made: what it reads or does is of the moment it was
+    // asked, and arrives when the test says so. It ignores the token meanwhile, as a provider may.
+    private sealed class HeldProvider : BitFileManagerMemoryProvider
+    {
+        private TaskCompletionSource? _list;
+        private TaskCompletionSource? _folders;
+        private TaskCompletionSource? _result;
+
+        public List<string> Lists { get; } = [];
+
+        public List<string> FolderLists { get; } = [];
+
+        public TaskCompletionSource FoldersEnded { get; } = new();
+
+        public bool Quiet { get; set; }
+
+        public override BitFileManagerCapabilities Capabilities => Quiet ? base.Capabilities & ~BitFileManagerCapabilities.Changes : base.Capabilities;
+
+        public TaskCompletionSource HoldNextList() => _list = new();
+
+        public TaskCompletionSource HoldNextFolders() => _folders = new();
+
+        public TaskCompletionSource HoldNextResult() => _result = new();
+
+        public void Raise(BitFileManagerChange change) => OnChanged(change);
+
+        public override async IAsyncEnumerable<BitFileManagerItem> ListAsync(string folderId, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Lists.Add(folderId);
+            var hold = Interlocked.Exchange(ref _list, null);
+            var items = new List<BitFileManagerItem>();
+            await foreach (var item in base.ListAsync(folderId, CancellationToken.None)) items.Add(item);
+            if (hold is not null) await hold.Task;
+            foreach (var item in items) yield return item;
+        }
+
+        public override async IAsyncEnumerable<BitFileManagerItem> ListFoldersAsync(string folderId, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            FolderLists.Add(folderId);
+            var hold = Interlocked.Exchange(ref _folders, null);
+            var items = new List<BitFileManagerItem>();
+            await foreach (var item in base.ListFoldersAsync(folderId, CancellationToken.None)) items.Add(item);
+            if (hold is not null) await hold.Task;
+            foreach (var item in items) yield return item;
+            if (hold is not null) FoldersEnded.TrySetResult();
+        }
+
+        public override ValueTask<BitFileManagerItem> RenameAsync(string id, string name, CancellationToken cancellationToken = default) =>
+            HeldAsync(base.RenameAsync(id, name, cancellationToken));
+
+        public override ValueTask<BitFileManagerItem> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken = default) =>
+            HeldAsync(base.CreateFolderAsync(parentId, name, cancellationToken));
+
+        public override ValueTask<BitFileManagerItem> MoveAsync(string id, string folderId, BitFileManagerConflict conflict, BitFileManagerItem? existing = null, CancellationToken cancellationToken = default) =>
+            HeldAsync(base.MoveAsync(id, folderId, conflict, existing, cancellationToken));
+
+        private async ValueTask<BitFileManagerItem> HeldAsync(ValueTask<BitFileManagerItem> call)
+        {
+            var hold = Interlocked.Exchange(ref _result, null);
+            var result = await call;
+            if (hold is not null) await hold.Task;
+            return result;
+        }
+    }
+}

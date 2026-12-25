@@ -193,6 +193,7 @@ public partial class BitFileManager
         node.Loading = true;
         StateHasChanged();
 
+        var log = StartLogging();
         try
         {
             var folders = new List<BitFileManagerItem>();
@@ -203,6 +204,13 @@ public partial class BitFileManager
             }
 
             if (token.IsCancellationRequested || IsDisposed || node.Revision != revision) return;
+
+            // What changed while they were listed, which they can be from before.
+            foreach (var (id, changed) in log.Items)
+            {
+                folders.RemoveAll(f => f.Id == id);
+                if (changed is { IsFolder: true } && changed.ParentId == node.Item.Id) folders.Add(changed);
+            }
 
             SetChildren(node, folders);
         }
@@ -219,6 +227,7 @@ public partial class BitFileManager
         }
         finally
         {
+            StopLogging(log);
             node.Loading = false;
             node.Listing = null;
             _treeDirty = true;

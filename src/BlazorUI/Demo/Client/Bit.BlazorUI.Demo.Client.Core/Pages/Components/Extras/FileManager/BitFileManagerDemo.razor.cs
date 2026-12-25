@@ -787,6 +787,7 @@ public partial class BitFileManagerDemo
                 OnClick = items =>
                 {
                     commandMessage = $"Shared {string.Join(", ", items.Select(i => i.Name))}.";
+                    StateHasChanged();
                     return Task.CompletedTask;
                 }
             },
@@ -797,6 +798,7 @@ public partial class BitFileManagerDemo
                 OnClick = items =>
                 {
                     commandMessage = $"Opened {items[0].Name} in the editor.";
+                    StateHasChanged();
                     return Task.CompletedTask;
                 }
             }

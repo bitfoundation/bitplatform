@@ -3,8 +3,9 @@
 @* BitFileManager (BL-56 stages 2 to 4): a tree in memory browsed in a details list beside its folder tree, with the folder,
    the selection and the file opened shown beside it; a folder of 10,000 files; an empty folder; a storage that fails a
    listing on demand; tiles with thumbnails beside the details pane, which previews an image sent as a stream, text and an
-   image at an address; the app's own columns; one read right to left; one too narrow for the date and the type; and one
-   whose items are renamed, deleted, cut, copied and pasted, with what was done shown beside it. *@
+   image at an address; the app's own columns; one read right to left; one too narrow for the date and the type; one whose
+   items are renamed, deleted, cut, copied and pasted, with what was done shown beside it; and one in a form of a dialog of
+   the app's. *@
 
 <PageTitle>BitFileManager E2E</PageTitle>
 
@@ -72,6 +73,18 @@
     <div>Done: <span id="flm-done">@_done</span></div>
 </E2ESection>
 
+<E2ESection Id="dialog" Title="In a form of the app's dialog">
+    <button type="button" id="flm-dialog-open" @onclick="() => _dialogOpen = true">Pick a file</button>
+    <div>Submitted: <span id="flm-submitted">@_submitted</span></div>
+    <BitDialog @bind-IsOpen="_dialogOpen" Title="Pick a file" ShowOkButton="false" Class="flm-app-dialog">
+        <Body>
+            <form @onsubmit="() => _submitted++">
+                <BitFileManager Id="flm-dialog" Provider="_picked" ShowTree="false" Style="--bit-FileManager-height: 16rem" />
+            </form>
+        </Body>
+    </BitDialog>
+</E2ESection>
+
 @code {
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
@@ -81,6 +94,7 @@
     private readonly BitFileManagerMemoryProvider _failing = new("Remote");
     private readonly BitFileManagerMemoryProvider _media = new("Media");
     private readonly BitFileManagerMemoryProvider _work = new("Work");
+    private readonly BitFileManagerMemoryProvider _picked = new("Picked");
 
     private readonly BitFileManagerColumn[] _columns =
     [
@@ -97,6 +111,8 @@
     private string? _opened;
     private bool _fail;
     private string? _done;
+    private bool _dialogOpen;
+    private int _submitted;
 
     private void OnDone(BitFileManagerOperationResult result) => _done = $"{result.Operation} {result.Done.Count}";
 
@@ -133,6 +149,9 @@
         _work.AddFile("notes.txt", 40, Day.AddDays(-1));
         _work.AddFile("plan.docx", 9_000, Day.AddDays(-2));
         _work.AddFile("todo.md", 30, Day.AddDays(-3));
+
+        _picked.AddFile("Inside/deep.txt", 5, Day);
+        _picked.AddFile("letter.txt", 5, Day);
 
         _failing.AddFile("remote.txt", 10, Day);
         _failing.FailWith = (operation, _) => _fail && operation == BitFileManagerOperationKind.List

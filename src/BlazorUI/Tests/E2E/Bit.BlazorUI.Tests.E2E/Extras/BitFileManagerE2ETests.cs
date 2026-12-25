@@ -713,6 +713,43 @@ public class BitFileManagerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task InAFormOfTheAppsDialog_ItsMenusAndAltArrowsWork_AndEnterInTheNameSubmitsNothing()
+    {
+        await OpenAsync(Url);
+        await Page.Locator("#flm-dialog-open").ClickAsync();
+
+        var row = Row("flm-dialog", "letter.txt");
+        await Expect(row).ToBeVisibleAsync();
+
+        // The dialog is the app's, around the file manager: only its own dialogs keep their menus and keys from it.
+        var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "Move to" });
+        await row.ClickAsync(new() { Button = MouseButton.Right });
+        await Expect(menu.Locator("[role=menuitem]").First).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+
+        await row.FocusAsync();
+        await Page.Keyboard.PressAsync("Shift+F10");
+        await Expect(menu.Locator("[role=menuitem]").First).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+
+        await Row("flm-dialog", "Inside").ClickAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Names("flm-dialog")).ToHaveTextAsync(["deep.txt"]);
+        await Page.Keyboard.PressAsync("Alt+ArrowUp");
+        await Expect(Names("flm-dialog")).ToHaveTextAsync(["Inside", "letter.txt"]);
+
+        await row.ClickAsync();
+        await Page.Keyboard.PressAsync("F2");
+        await Expect(Page.Locator("#flm-dialog .bit-flm-rni")).ToBeFocusedAsync();
+        await Page.Keyboard.TypeAsync("note");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Row("flm-dialog", "note.txt")).ToBeFocusedAsync();
+        await Expect(Page.Locator("#flm-submitted")).ToHaveTextAsync("0");
+    }
+
+    [TestMethod]
     public async Task ANarrowToolbarShowsItsActionsInAMoreMenu_UnderItsButton()
     {
         await OpenAsync(Url);

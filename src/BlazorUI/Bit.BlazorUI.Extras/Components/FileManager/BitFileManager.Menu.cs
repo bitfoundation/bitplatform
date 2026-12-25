@@ -7,12 +7,15 @@
 // not offer at all is not shown.
 public partial class BitFileManager
 {
-    // The menu, opened at a point (a menu button's whose button is never shown), and what it was opened on: the items its
-    // actions act on, the folder its New folder and Paste act on, and whether it is the tree's.
+    // The menu, opened at a point (a menu button's whose button is never shown), and what it was opened on: the provider, the
+    // items its actions act on, the folder its New folder creates in, the one its Paste pastes into (the folder it was opened
+    // on, where it was one), and whether it is the tree's.
     private BitMenuButton<BitMenuButtonItem>? _menu;
     private List<BitMenuButtonItem> _menuItems = [];
     private List<BitFileManagerItem> _menuTargets = [];
     private BitFileManagerItem? _menuFolder;
+    private BitFileManagerItem? _menuPasteFolder;
+    private BitFileManagerProvider? _menuProvider;
     private bool _menuInTree;
     private readonly Dictionary<string, BitFileManagerCommand> _menuCommands = new(StringComparer.Ordinal);
 
@@ -69,9 +72,30 @@ public partial class BitFileManager
 
 
 
+    // What the menu about to open acts on.
+    private void SetMenuContext(List<BitFileManagerItem> targets, BitFileManagerItem? folder, BitFileManagerItem? pasteFolder, bool inTree)
+    {
+        _menuProvider = Provider;
+        _menuTargets = targets;
+        _menuFolder = folder;
+        _menuPasteFolder = pasteFolder;
+        _menuInTree = inTree;
+    }
+
+    // Another provider: a menu open on the old one's items closes, and lets them go.
+    private void ResetMenu()
+    {
+        _menuProvider = null;
+        _menuTargets = [];
+        _menuFolder = null;
+        _menuPasteFolder = null;
+        _menuOpen = false;
+        _menuFromToolbar = false;
+    }
+
     private async Task OpenMenuAsync(List<BitMenuButtonItem>? items, double x, double y, bool fromToolbar = false)
     {
-        if (items is not { Count: > 0 } || _menu is null) return;
+        if (items is not { Count: > 0 } || _menu is null || ReferenceEquals(_menuProvider, Provider) is false) return;
 
         _menuItems = items;
         _menuFromToolbar = fromToolbar;
@@ -92,9 +116,7 @@ public partial class BitFileManager
         if (IsDisposing || Disabled || _interactive is false) return;
 
         var targets = Targets();
-        _menuInTree = false;
-        _menuFolder = _folder;
-        _menuTargets = targets;
+        SetMenuContext(targets, _folder, _folder, inTree: false);
         var items = OverflowItems(targets);
 
         double[]? point = null;
@@ -108,6 +130,7 @@ public partial class BitFileManager
 
         await OpenMenuAsync(items, point[0], point[1], fromToolbar: true);
     }
+
     // A row's More button: the menu of the item, at the pointer.
     private async Task OnMoreClickAsync(_BitFileManagerRow row, MouseEventArgs e)
     {
@@ -124,6 +147,7 @@ public partial class BitFileManager
     {
         if (index < 0 || index >= _rows.Count) return null;
 
+        var provider = Provider;
         var row = _rows[index];
         if (SelectionMode != BitSelectionMode.None && _selected.Contains(row.Item.Id) is false) await SelectOnlyAsync(row);
 
@@ -131,12 +155,15 @@ public partial class BitFileManager
         _focusSent = null;
         if (_list is not null) await _list.ActivateIndexAsync(row.Index, focus: false);
 
-        _menuInTree = false;
-        _menuFolder = _folder;
-        _menuTargets = SelectionMode == BitSelectionMode.None ? [row.Item] : Targets();
-        if (_menuTargets.Count == 0) _menuTargets = [row.Item];
+        // The app, told of the selection, can have put another provider in this one's place.
+        if (ReferenceEquals(provider, Provider) is false) return null;
 
-        return ItemMenu(_menuTargets, inTree: false);
+        var targets = SelectionMode == BitSelectionMode.None ? [row.Item] : Targets();
+        if (targets.Count == 0) targets = [row.Item];
+
+        SetMenuContext(targets, _folder, targets is [{ IsFolder: true } folder] ? folder : _folder, inTree: false);
+
+        return ItemMenu(targets, inTree: false);
     }
 
     // The menu of the list's empty space, which lets go of the selection.
@@ -146,9 +173,7 @@ public partial class BitFileManager
 
         await ClearSelectionAsync();
 
-        _menuInTree = false;
-        _menuFolder = _folder;
-        _menuTargets = [];
+        SetMenuContext([], _folder, _folder, inTree: false);
 
         var groups = new List<List<BitMenuButtonItem>>();
         _menuCommands.Clear();
@@ -160,7 +185,7 @@ public partial class BitFileManager
         }
         if (_clipboard.Count > 0 && OffersPaste)
         {
-            make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_folder) is false));
+            make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
         groups.Add(make);
 
@@ -186,9 +211,7 @@ public partial class BitFileManager
         _treeFocusId = node.Item.Id;
         _treeFocusSent = null;
 
-        _menuInTree = true;
-        _menuFolder = node.Item;
-        _menuTargets = [node.Item];
+        SetMenuContext([node.Item], node.Item, node.Item, inTree: true);
 
         StateHasChanged();
         return ItemMenu(_menuTargets, inTree: true);
@@ -211,7 +234,7 @@ public partial class BitFileManager
         }
         if (folder is not null && _clipboard.Count > 0 && OffersPaste)
         {
-            open.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(folder) is false));
+            open.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
         groups.Add(open);
 
@@ -343,6 +366,9 @@ public partial class BitFileManager
     {
         if (item?.Key is not { } key || IsDisposing || Disabled) return;
 
+        // The ids of another provider's items can name something else in this one.
+        if (Provider is null || ReferenceEquals(_menuProvider, Provider) is false) return;
+
         var targets = _menuTargets;
         var one = targets.Count == 1 ? targets[0] : null;
 
@@ -373,7 +399,7 @@ public partial class BitFileManager
                 await CreateFolderInAsync(folder, inTree);
                 break;
             case "paste":
-                await PasteAsync(inTree || one is not { IsFolder: true } ? folder : one, focusList: inTree is false);
+                await PasteAsync(_menuPasteFolder, focusList: inTree is false);
                 break;
             case "cut":
                 SetClipboard(targets, cut: true);
@@ -406,7 +432,8 @@ public partial class BitFileManager
                 await SetViewAsync(BitFileManagerView.Tiles);
                 break;
             case "dir:asc" or "dir:desc":
-                await SortWithAsync(_sort.Key is { } sortKey && FindColumn(sortKey) is { } keyColumn ? keyColumn : BuiltInColumn(_sort.Column), key == "dir:desc");
+                // The direction alone: what is sorted by stays, a column that is not shown included.
+                await ApplySortAsync(_sort with { Descending = key == "dir:desc" });
                 break;
             default:
                 if (key.StartsWith("sort:", StringComparison.Ordinal) && int.TryParse(key.AsSpan(5), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var at) && at < _columns.Count)
@@ -417,17 +444,17 @@ public partial class BitFileManager
         }
     }
 
-    // A built-in column by what it sorts, the one of the names for one not shown.
-    private BitFileManagerColumn BuiltInColumn(BitFileManagerSortColumn column) =>
-        _columns.Find(c => c.Column.BuiltIn == column)?.Column ?? BitFileManagerColumn.Name;
-
     // Sorts by a column in a direction, as the Sort by menu asks.
-    private async Task SortWithAsync(BitFileManagerColumn column, bool descending)
+    private Task SortWithAsync(BitFileManagerColumn column, bool descending)
     {
-        if (Disabled || column.Sortable is false) return;
+        if (column.Sortable is false) return Task.CompletedTask;
 
-        var sort = column.BuiltIn is { } builtIn ? new BitFileManagerSort(builtIn, descending) : BitFileManagerSort.ByKey(column.SortKey!, descending);
-        if (sort == _sort) return;
+        return ApplySortAsync(column.BuiltIn is { } builtIn ? new BitFileManagerSort(builtIn, descending) : BitFileManagerSort.ByKey(column.SortKey!, descending));
+    }
+
+    private async Task ApplySortAsync(BitFileManagerSort sort)
+    {
+        if (Disabled || sort == _sort) return;
 
         _sort = sort;
         _boundSort = sort;
@@ -487,7 +514,7 @@ public partial class BitFileManager
         }
         if (Offers(BitFileManagerCapabilities.Move, BitFileManagerActions.Move) || Offers(BitFileManagerCapabilities.Copy, BitFileManagerActions.Copy))
         {
-            make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_folder) is false));
+            make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
 
         var commands = new List<BitMenuButtonItem>();

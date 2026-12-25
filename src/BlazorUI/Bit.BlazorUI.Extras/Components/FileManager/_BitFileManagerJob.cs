@@ -26,6 +26,9 @@ internal sealed class _BitFileManagerJob
     // The folder a delete's items are in, which the result names.
     public string? FolderId { get; init; }
 
+    // Whether it pastes a cut, which lets go of the items once they are moved.
+    public bool FromCut { get; init; }
+
     // Whether the delete goes to the provider's trash, which its words say.
     public bool Trash { get; init; }
 

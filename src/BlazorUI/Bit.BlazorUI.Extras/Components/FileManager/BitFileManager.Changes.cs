@@ -6,9 +6,15 @@
 // applying a change twice changes nothing more, so the events of the file manager's own operations are harmless.
 public partial class BitFileManager
 {
-    // The provider whose Changed is listened to, and the handler, made once.
+    // How many times an item an operation returned is read again, for the changes that keep coming to it meanwhile.
+    private const int MaxLatestReads = 3;
+
+    // The provider whose Changed is listened to, and the handler, made for that provider alone.
     private BitFileManagerProvider? _subscribed;
-    private readonly Action<BitFileManagerChange> _onChanged;
+    private Action<BitFileManagerChange>? _onChanged;
+
+    // What changed since each listing or operation under way began, which what it returns can be older than.
+    private readonly List<ChangeLog> _changeLogs = [];
 
     // What the changes applied leave to do: the rows to build again, the binding to tell of the selection, and the folder
     // to go to (the shown one, or one it is in, went) or to read again (one of them moved).
@@ -29,6 +35,8 @@ public partial class BitFileManager
 
         if (_interactive && Provider is { } provider && (provider.Capabilities & BitFileManagerCapabilities.Changes) != 0)
         {
+            // It names its provider: one raising a change as it is let go of still calls it, after another took its place.
+            _onChanged = change => OnProviderChanged(provider, change);
             provider.Changed += _onChanged;
             _subscribed = provider;
         }
@@ -40,20 +48,20 @@ public partial class BitFileManager
 
         _subscribed.Changed -= _onChanged;
         _subscribed = null;
+        _onChanged = null;
     }
 
     // A change raised on any thread, applied on the renderer's, in the order it was raised.
-    private void OnProviderChanged(BitFileManagerChange change)
+    private void OnProviderChanged(BitFileManagerProvider source, BitFileManagerChange change)
     {
         if (IsDisposed || change is null) return;
 
-        var source = _subscribed;
         _ = ObserveAsync(InvokeAsync(() => ApplyChangeAsync(source, change)));
     }
 
-    private async Task ApplyChangeAsync(BitFileManagerProvider? source, BitFileManagerChange change)
+    private async Task ApplyChangeAsync(BitFileManagerProvider source, BitFileManagerChange change)
     {
-        if (IsDisposed || source is null || ReferenceEquals(source, Provider) is false) return;
+        if (IsDisposed || ReferenceEquals(source, Provider) is false) return;
 
         switch (change.Kind)
         {
@@ -77,9 +85,90 @@ public partial class BitFileManager
         StateHasChanged();
     }
 
+    // Keeps what changes from now on, until StopLogging.
+    private ChangeLog StartLogging()
+    {
+        var log = new ChangeLog();
+        _changeLogs.Add(log);
+        return log;
+    }
+
+    private void StopLogging(ChangeLog? log)
+    {
+        if (log is not null) _changeLogs.Remove(log);
+    }
+
+    private void LogChange(string id, BitFileManagerItem? item)
+    {
+        foreach (var log in _changeLogs) log.Items[id] = item;
+    }
+
+    // What changed while the folder was listed, over the items the listing returned, which can be from before it: the rows
+    // are built by the caller.
+    private void TakeLoggedChanges(ChangeLog log, BitFileManagerItem folder)
+    {
+        foreach (var (id, item) in log.Items)
+        {
+            if (item is not null && item.ParentId == folder.Id)
+            {
+                PutItem(item);
+            }
+            else
+            {
+                TakeItem(id);
+            }
+        }
+
+        _rowsDirty = false;
+    }
+
+    // The item an operation returned, as it is now; null for one gone. It is the one returned, unless the provider said
+    // meanwhile that it changed: which of the two is newer cannot be told, so the item is read again.
+    private async Task<BitFileManagerItem?> LatestAsync(BitFileManagerProvider provider, BitFileManagerItem result, ChangeLog log, CancellationToken token)
+    {
+        BitFileManagerItem? latest = result;
+
+        for (var reads = 0; ; reads++)
+        {
+            var changed = log.Items.Remove(result.Id, out var last);
+            var reset = log.Resets.Count > 0;
+            log.Resets.Clear();
+
+            // The operation's own change, more often than not.
+            if (reset is false && (changed is false || Equals(last, latest))) return latest;
+
+            if (reads == MaxLatestReads) return changed ? last : latest;
+
+            try
+            {
+                latest = await provider.GetItemAsync(result.Id, token);
+            }
+            catch (Exception)
+            {
+                // The operation is done all the same: what the provider last said of the item stands.
+                return changed ? last : latest;
+            }
+        }
+    }
+
+    // What an operation returned, as LatestAsync read it, applied to what is shown.
+    private void ApplyResult(BitFileManagerItem result, BitFileManagerItem? latest, string? oldFolderId)
+    {
+        if (latest is null)
+        {
+            ApplyRemoved(result.Id, result.ParentId);
+        }
+        else
+        {
+            ApplyUpdated(latest, oldFolderId);
+        }
+    }
+
     // An item made: into the folder shown when it is that one's, and into the tree under its folder.
     private void ApplyAdded(BitFileManagerItem item)
     {
+        LogChange(item.Id, item);
+
         if (item.IsFolder) TreeAdd(item);
 
         if (_folder is not null && _stale is false && item.ParentId == _folder.Id) PutItem(item);
@@ -88,6 +177,8 @@ public partial class BitFileManager
     // An item changed - renamed, or moved from another folder - in place of the one of its id.
     private void ApplyUpdated(BitFileManagerItem item, string? oldFolderId)
     {
+        LogChange(item.Id, item);
+
         if (item.IsFolder) TreeUpdate(item, oldFolderId);
 
         // The folder shown, or one it is in: renamed, its path says the new name; moved, its path is read again.
@@ -128,6 +219,8 @@ public partial class BitFileManager
     // An item gone, with everything in it.
     private void ApplyRemoved(string id, string? folderId)
     {
+        LogChange(id, null);
+
         TreeRemove(id, folderId);
 
         // The folder shown, or one it is in: the file manager goes to the folder it was in.
@@ -314,9 +407,11 @@ public partial class BitFileManager
     }
 
     // A Reset: the tree lists again what it shows of the folder and of every folder under it, and the folder shown is read
-    // again when it is that folder or one inside it.
+    // again when it is that folder or one inside it: at once, or once the listing under way, which logs it, is over.
     private async Task ResetFromChangeAsync(string? folderId)
     {
+        foreach (var log in _changeLogs) log.Resets.Add(folderId);
+
         if (folderId is null)
         {
             if (_rootNode is { } root) ReloadTree(root);
@@ -331,22 +426,37 @@ public partial class BitFileManager
         if (_folder is not null && _loading is false && (folderId is null || PathIndex(folderId) >= 0)) await RefreshAsync();
     }
 
+    // An expanded folder is listed again at once, and so is every expanded one under it; a collapsed one forgets what it held,
+    // everything under it included, and is listed again once it is expanded.
     private void ReloadTree(_BitFileManagerNode node)
     {
+        var children = node.Children?.ToList() ?? [];
+
         node.Revision++;
+        node.Listing = null;
         _treeDirty = true;
 
         if (node.Expanded is false)
         {
+            foreach (var child in children) Forget(child);
             node.Folders = null;
             node.Children = null;
             return;
         }
 
-        var expanded = node.Children?.Where(c => c.Expanded).ToList() ?? [];
-        node.Listing = null;
         _ = ObserveAsync(ListFoldersAsync(node));
 
-        foreach (var child in expanded) ReloadTree(child);
+        foreach (var child in children) ReloadTree(child);
+    }
+
+
+
+    // What changed while a listing or an operation was under way: each item as it was last said to be (null for one gone),
+    // by id, and the folders reset (null for all of them).
+    private sealed class ChangeLog
+    {
+        public Dictionary<string, BitFileManagerItem?> Items { get; } = new(StringComparer.Ordinal);
+
+        public List<string?> Resets { get; } = [];
     }
 }
