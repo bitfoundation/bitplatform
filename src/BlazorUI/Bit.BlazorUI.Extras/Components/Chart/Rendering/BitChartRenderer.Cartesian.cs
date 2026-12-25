@@ -531,7 +531,7 @@ public sealed partial class BitChartRenderer
 
             if (CanZoomAcross(axis, isIndex))
             {
-                double widest = isCategory ? WidestCategoryLabel(axis) : unzoomed(axis).WidestZoomedLabel(_options.Zoom.MinRangeFraction);
+                double widest = isCategory ? WidestCategoryLabel(axis, width) : unzoomed(axis).WidestZoomedLabel(_options.Zoom.MinRangeFraction);
                 // The labels drawn now are measured as well, for a range past the data or a label the samples missed.
                 foreach (var tick in axis.Ticks)
                     if (!tick.Minor) widest = Math.Max(widest, BitChartTextMeasure.Width(tick.Label, font.Size, font.Weight));
@@ -573,11 +573,13 @@ public sealed partial class BitChartRenderer
             if (Math.Abs(axis.LabelRotation) <= 1e-3 && first is { } f && last is { } l && l.At - f.At > 1e-6)
                 plot = Math.Max(plot, (f.After + l.Before + gap) / (l.At - f.At));
 
-            // The room each side needs for the label to end at the chart's edge, given the room on the other side.
+            // The room each side needs for the label to end at the chart's edge, given the room on the other side. A label
+            // wider than the chart runs out of it whatever the room, so only the side it is nearer to makes any for it.
             void Fit(double at, double before, double after)
             {
-                if (at < 0.5) left = Math.Max(left, Math.Min(most, (before - at * (width - right)) / (1 - at)));
-                else if (at > 0.5) right = Math.Max(right, Math.Min(most, (after - (1 - at) * (width - left)) / at));
+                bool fits = before + after <= width;
+                if (at < 0.5 || (fits && at < 1)) left = Math.Max(left, Math.Min(most, (before - at * (width - right)) / (1 - at)));
+                if (at > 0.5 || (fits && at > 0)) right = Math.Max(right, Math.Min(most, (after - (1 - at) * (width - left)) / at));
             }
         }
         return new(left, right, plot);
@@ -589,11 +591,11 @@ public sealed partial class BitChartRenderer
            || (_options.Zoom.Enabled && _options.Zoom.Mode != BitChartZoomMode.Y && (isIndex || axis.Type != BitChartScaleType.Category));
 
     /// <summary>The widest label of the whole category list, the ones a callback writes included.</summary>
-    private double WidestCategoryLabel(BitChartAxisScale axis)
+    private double WidestCategoryLabel(BitChartAxisScale axis, double width)
     {
         var tk = axis.Options.Ticks;
         return tk.Callback is { } callback
-            ? BitChartCategoryWidths.Widest(_data.Labels, callback, axis.Ticks.Count, tk.Font.Size, tk.Font.Weight)
+            ? CallbackWidths.Widest(_data.Labels, callback, axis.MostCategoryLabels(width), tk.Font.Size, tk.Font.Weight)
             : BitChartCategoryWidths.Widest(_data.Labels, tk.Font.Size, tk.Font.Weight);
     }
 

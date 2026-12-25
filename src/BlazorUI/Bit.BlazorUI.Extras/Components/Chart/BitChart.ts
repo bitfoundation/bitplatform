@@ -64,10 +64,14 @@
             }
             document.addEventListener('keydown', onDocumentKeyDown, true);
 
-            // A direction switched on the page or on any part of it around the chart, which resizes nothing.
+            // A direction switched on the chart or on anything around it, which resizes nothing: by its dir, or by a class
+            // or a style setting the CSS direction. Only the chart's own ancestors are watched, since a class or a style
+            // changes all the time elsewhere on a page.
             reportDirection();
             const directions = new MutationObserver(reportDirection);
-            directions.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'], subtree: true });
+            for (let el: Element | null = element; el; el = el.parentElement) {
+                directions.observe(el, { attributes: true, attributeFilter: ['dir', 'class', 'style'] });
+            }
 
             let ro: ResizeObserver | null = null;
             let listening = false;

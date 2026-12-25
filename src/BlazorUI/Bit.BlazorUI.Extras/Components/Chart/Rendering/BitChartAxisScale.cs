@@ -163,6 +163,16 @@ public sealed class BitChartAxisScale
         return Math.Clamp(skip, 1, end - start);
     }
 
+    /// <summary>The most labels a category axis this long draws, whichever part of its range is in view.</summary>
+    internal int MostCategoryLabels(double length)
+    {
+        int count = _categories?.Count ?? 0;
+        if (Options.Ticks.AutoSkip is false) return count;
+        int most = Math.Min(count, Math.Max(1, Options.Ticks.MaxTicksLimit ?? count));
+        // The widest label only takes more room than this.
+        return Options.AutoSkipTicks ? Math.Min(most, Math.Max(2, (int)(length / CategoryLabelRoom(0)) + 1)) : most;
+    }
+
     /// <summary>
     /// The widest label of the whole category list as <see cref="BitChartTextMeasure"/> measures it - what the
     /// rotation step measures too - or 0 where the labels are not the categories themselves (a callback writes them)
@@ -421,6 +431,10 @@ public sealed class BitChartAxisScale
     /// scale has to hold - down to the smallest one, <paramref name="minRangeFraction"/> of it: a zoomed axis writes
     /// more decimals, or a finer unit of time, than the full one.
     /// </summary>
+    /// <remarks>
+    /// Beside its ticks this measures values the axis does not draw yet, which a callback or a time formatter of the
+    /// app's may have no text for: what was measured until one throws stands, rather than the chart not being drawn.
+    /// </remarks>
     internal double WidestZoomedLabel(double minRangeFraction)
     {
         var tk = Options.Ticks;
@@ -433,8 +447,12 @@ public sealed class BitChartAxisScale
 
         if (Type == BitChartScaleType.Time)
         {
-            foreach (var label in BitChartTimeAxis.SampleLabels(Min, Max, deepest, Options.TimeUnit, Options.TimeFormat, Culture))
-                Measure(label);
+            try
+            {
+                foreach (var label in BitChartTimeAxis.SampleLabels(Min, Max, deepest, Options.TimeUnit, Options.TimeFormat, Culture))
+                    Measure(label);
+            }
+            catch (Exception) when (Options.TimeFormat is not null) { }
             return widest;
         }
 
@@ -447,8 +465,12 @@ public sealed class BitChartAxisScale
         }
         // The ends hold the most digits. The values a third of a range away from them are no round ones, as the ticks of
         // a zoomed axis, which start where the range does, are not either.
-        foreach (double value in new[] { Min, Max, Min + deepest / 3, Max - deepest / 3 })
-            Measure(FormatValue(Math.Round(value, 8), decimals, 0));
+        try
+        {
+            foreach (double value in new[] { Min, Max, Min + deepest / 3, Max - deepest / 3 })
+                Measure(FormatValue(Math.Round(value, 8), decimals, 0));
+        }
+        catch (Exception) when (tk.Callback is not null) { }
         return widest;
 
         void Measure(string label) => widest = Math.Max(widest, BitChartTextMeasure.Width(label, tk.Font.Size, tk.Font.Weight));

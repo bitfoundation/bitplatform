@@ -140,6 +140,7 @@ public partial class BitChart : BitComponentBase
     [Parameter] public string? ZoomHint { get; set; } = "Press plus or minus to zoom, and 0 to reset the zoom.";
 
     private readonly BitChartRenderState _state = new();
+    private readonly BitChartCallbackWidths _callbackWidths = new();
     private BitChartConfig _config = new();
     private BitChartScene _scene = new();
 
@@ -226,6 +227,7 @@ public partial class BitChart : BitComponentBase
         if (rebuild)
         {
             _config = Config ?? new BitChartConfig(Type, Data ?? new BitChartData(), Options ?? new BitChartOptions());
+            _callbackWidths.Clear();
         }
 
         // A disabled or loading chart takes no input, so whatever was hovered or walked by the keyboard is let go of.
@@ -558,6 +560,7 @@ public partial class BitChart : BitComponentBase
     /// </summary>
     public void Refresh()
     {
+        _callbackWidths.Clear();
         Recompute();
         StateHasChanged();
     }
@@ -697,7 +700,7 @@ public partial class BitChart : BitComponentBase
         else
             _vh = responsive && _measuredHeight is { } mh && mh > 0 ? mh : basis / aspect;
 
-        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings) { Rtl = ExplicitRtl ?? _measuredRtl }.Render();
+        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings) { Rtl = ExplicitRtl ?? _measuredRtl, CallbackWidths = _callbackWidths }.Render();
         _notes = _scene.PluginContext is { } pctx
             ? _config.Options.Plugins.Custom.SelectMany(p => p.Describe(pctx)).Where(n => n.HasValue()).ToList()
             : [];

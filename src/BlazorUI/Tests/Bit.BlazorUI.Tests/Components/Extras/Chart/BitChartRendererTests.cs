@@ -1476,13 +1476,94 @@ public class BitChartRendererTests
     }
 
     [TestMethod]
-    public void ACallbackShouldNotBeHandedAPositionPastTheLabelsDrawn()
+    public void ACallbackWithNoTextForAPositionShouldNotBreakAZoomableChart()
     {
         // Measuring every category for a zoomable axis must not break a callback that looks its text up by position.
         var texts = Enumerable.Range(0, 11).Select(i => "T" + i).ToArray();
         var options = WithX(x => x.Ticks.Callback = (_, i) => texts[i]);
         options.Zoom.Enabled = true;
         Assert.IsNotNull(Render(new BitChartConfig(BitChartType.Line, Values(Months(200)), options)).PlotArea);
+    }
+
+    [TestMethod]
+    [DataRow(BitChartScaleType.Linear)]
+    [DataRow(BitChartScaleType.Time)]
+    public void AFormatterThatKnowsOnlyTheTicksDrawnShouldNotBreakAZoomableChart(BitChartScaleType type)
+    {
+        // The room of a zoomable axis is measured on values it does not draw yet, which a formatter may have no text for.
+        double from = type == BitChartScaleType.Time ? new DateTime(2020, 1, 1).ToOADate() : 0;
+        double to = type == BitChartScaleType.Time ? new DateTime(2024, 1, 1).ToOADate() : 10;
+        var years = Enumerable.Range(2020, 5).ToDictionary(y => new DateTime(y, 1, 1), y => "Year " + y);
+        var numbers = Enumerable.Range(0, 11).ToDictionary(v => (double)v, v => "No. " + v);
+        var options = WithX(x => { x.Ticks.Callback = (v, _) => numbers[v]; x.TimeFormat = d => years[d]; }, type);
+        options.Zoom.Enabled = true;
+        options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = false };
+        var data = new BitChartData { Datasets = { new BitChartDataset { Points = [new(from, 1), new(to, 2)] } } };
+
+        var scene = Render(new BitChartConfig(BitChartType.Line, data, options));
+
+        AssertLabelsInside(scene, 600, _ => true, type.ToString());
+    }
+
+    [TestMethod]
+    [DataRow(20)]
+    [DataRow(21)]
+    public void PanningShouldNotMoveThePlotOfACallbackThatGoesByThePosition(int widest)
+    {
+        // Every other label is blank by its position, so each category is drawn in some views and blank in others: the
+        // widest one is measured at a position that draws it, whether its index is even or odd.
+        var names = Months(40);
+        names[widest] = "A considerably longer month";
+        BitChartArea Plot((double, double)? range)
+        {
+            var options = WithX(x => { x.Ticks.MaxRotation = 0; x.Ticks.Callback = (v, i) => i % 2 == 1 ? names[(int)v] : ""; });
+            options.Zoom.Enabled = true;
+            options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = false };
+            var state = new BitChartRenderState();
+            if (range is { } r) state.AxisRanges["x"] = r;
+            return Render(new BitChartConfig(BitChartType.Line, Values(names), options), state: state).PlotArea!.Value;
+        }
+
+        var full = Plot(null);
+        foreach (double span in new[] { 1, 2, 5, 11 })
+            for (double min = 0; min + span <= 39; min++)
+            {
+                Assert.AreEqual(full.Left, Plot((min, min + span)).Left, 1e-6, $"{span} from {min}");
+                Assert.AreEqual(full.Right, Plot((min, min + span)).Right, 1e-6, $"{span} from {min}");
+            }
+    }
+
+    [TestMethod]
+    [DataRow(BitPlacement.Start)]
+    [DataRow(BitPlacement.End)]
+    public void ALabelAwayFromTheEdgesShouldStayInsideTheChartAsWell(BitPlacement align)
+    {
+        // The label of a category alone starts, or ends, in the middle of the plot, and one longer than half of it runs
+        // past the side it is aligned towards; so does one of several, past the edge further from its tick.
+        string Label(double width) => new('e', (int)(width / BitChartTextMeasure.Width("e", new BitChartFont().Size)));
+        string alone = Label(200), among = Label(255);
+        foreach (bool zoom in new[] { false, true })
+            foreach (var (wide, labels) in new (string, List<string>)[]
+            {
+                (alone, [alone]),
+                (among, align == BitPlacement.Start ? ["A", among, "C", "D"] : ["A", "B", among, "D"])
+            })
+            {
+                var options = WithX(x => { x.Ticks.Align = align; x.Ticks.MaxRotation = 0; x.Ticks.AutoSkip = false; });
+                options.Zoom.Enabled = zoom;
+                options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = false };
+                var scene = Render(new BitChartConfig(BitChartType.Line, Values(labels), options), w: 360);
+                AssertLabelsInside(scene, 360, t => t.Text == wide, $"{align}, {labels.Count} labels, zoom {zoom}");
+            }
+    }
+
+    [TestMethod]
+    public void ACenteredLabelWiderThanTheChartShouldNotSqueezeThePlot()
+    {
+        // No room beside the plot can bring it inside, so none is taken from the plot for nothing.
+        var options = WithX(x => x.Ticks.MaxRotation = 0);
+        options.Scales["y"] = new BitChartScaleOptions { Id = "y", Display = false };
+        Assert.AreEqual(292, Render(new BitChartConfig(BitChartType.Line, Values([new string('W', 200)]), options), w: 300).PlotArea!.Value.Width, 1e-6);
     }
 
     [TestMethod]

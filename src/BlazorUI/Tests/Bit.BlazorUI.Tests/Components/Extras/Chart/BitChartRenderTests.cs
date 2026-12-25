@@ -281,6 +281,41 @@ public class BitChartRenderTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task RefreshShouldMeasureTheTextsACallbackWritesAgain()
+    {
+        // The room for the widest label of a zoomable axis is kept while it pans, but not past a Refresh, which draws what
+        // the callback writes now (#15980).
+        string last = "A considerably longer month";
+        int calls = 0;
+        var options = new BitChartOptions
+        {
+            Zoom = { Enabled = true },
+            Scales =
+            {
+                ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { MaxRotation = 0, Callback = (v, _) => { calls++; return v == 2 ? last : "A"; } } },
+                ["y"] = new BitChartScaleOptions { Id = "y", Display = false }
+            }
+        };
+        var component = Render(TwoSeries(), options, BitChartType.Line);
+        double LastX() => component.FindAll("text").Where(t => t.TextContent is "A" || t.TextContent == last)
+            .Max(t => double.Parse(t.GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture));
+        double Room() => 596 - BitChartTextMeasure.Width(last, new BitChartFont().Size) / 2;
+
+        Assert.AreEqual(Room(), LastX(), 0.01);
+
+        // A rebuild for the same inputs calls it for the labels it draws alone.
+        calls = 0;
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(true));
+        int rebuilt = calls;
+
+        last = "Mar";
+        calls = 0;
+        await component.InvokeAsync(component.Instance.Refresh);
+        Assert.IsTrue(calls > rebuilt, "every category is measured again");
+        Assert.AreEqual(Room(), LastX(), 0.01);
+    }
+
+    [TestMethod]
     public async Task TheWheelsNotchesSummedShouldZoomAsFarAsTheNotchesOneByOne()
     {
         BitChartOptions Zoom() => new()

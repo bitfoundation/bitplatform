@@ -40,10 +40,14 @@ public sealed partial class BitChartRenderer
     private readonly BitChartStrings _strings;
 
     /// <summary>
-    /// Whether the chart is laid out right to left, by its own Dir or by the page's direction, which is the side a tick label aligned to the Start or the End runs to. The
-    /// drawing itself leaves that to SVG; only the room reserved for such a label has to know it.
+    /// Whether the chart is laid out right to left, by its own Dir or by the page's direction, which is the side a tick
+    /// label aligned to the Start or the End runs to. The drawing itself leaves that to SVG; only the room reserved for
+    /// such a label has to know it.
     /// </summary>
     internal bool Rtl { get; init; }
+
+    /// <summary>The label widths a chart keeps from one render to the next; a renderer on its own measures them itself.</summary>
+    internal BitChartCallbackWidths CallbackWidths { get; init; } = new();
 
     public BitChartScene Render()
     {

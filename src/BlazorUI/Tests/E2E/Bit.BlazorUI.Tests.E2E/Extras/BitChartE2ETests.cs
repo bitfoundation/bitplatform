@@ -954,9 +954,19 @@ public class BitChartE2ETests : E2ETestBase
         // The chart names no direction, so the room of its outer labels follows the one the page lays it out in, from the
         // start and when it is switched, which resizes nothing (#15980).
         await OpenAsync(Route);
-        foreach (var dir in new[] { "rtl", "ltr", "rtl" })
+        await Page.AddStyleTagAsync(new() { Content = ".edge-align-ltr { direction: ltr; } .edge-align-rtl { direction: rtl; }" });
+        foreach (var (dir, change) in new[]
         {
-            await Page.Locator("#edge-align-scope").EvaluateAsync("(e, dir) => e.dir = dir", dir);
+            ("rtl", "e => e.dir = 'rtl'"),
+            ("ltr", "e => e.dir = 'ltr'"),
+            // The CSS direction alone, by a style and by a class, each of which wins over the dir.
+            ("rtl", "e => e.style.direction = 'rtl'"),
+            ("ltr", "e => { e.style.direction = ''; }"),
+            ("rtl", "e => e.classList.add('edge-align-rtl')"),
+            ("ltr", "e => e.classList.replace('edge-align-rtl', 'edge-align-ltr')"),
+        })
+        {
+            await Page.Locator("#edge-align-scope").EvaluateAsync(change);
             // Polled, since the chart is drawn again once it is told of the direction.
             await Page.WaitForFunctionAsync(@"dir => {
                 const svg = document.querySelector('#cht-edge-align svg.bit-cht-svg');
