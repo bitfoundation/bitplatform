@@ -206,11 +206,12 @@ public class BitDataGridApiE2ETests : BitDataGridE2ETestBase
         await Page.Locator($"#{id} .bit-dtg-column-chooser").GetByLabel("Category", new() { Exact = true }).UncheckAsync();
         await ExpectHeaderTitlesAsync(id, "Id", "Name", "Price");
 
-        await Expect(Text("state-json")).ToContainTextAsync("\"CurrentPage\":2");
+        // The state is reported after the render that hides the column, so the last change is the one to wait for.
+        await Expect(Text("state-json")).ToContainTextAsync("\"Visible\":false");
         var json = await Text("state-json").InnerTextAsync();
+        StringAssert.Contains(json, "\"CurrentPage\":2");
         StringAssert.Contains(json, "\"ColumnId\":\"Name\"");
         StringAssert.Contains(json, "\"Width\":170");
-        StringAssert.Contains(json, "\"Visible\":false");
 
         await Page.Locator("#btn-recreate-restore").ClickAsync();
         await Expect(Text("state-status")).ToHaveTextAsync("restored");
