@@ -77,6 +77,14 @@
     </BitDataGrid>
 </E2ESection>
 
+<E2ESection Id="direction" Title="Values reading in their own direction">
+    <BitDataGrid TItem="Item" Id="grid-dir-rtl" Items="@_mixedItems" Dir="BitDir.Rtl" AriaLabel="Values, right to left">@DirectionColumns</BitDataGrid>
+    <div dir="rtl">
+        <BitDataGrid TItem="Item" Id="grid-dir-inherited" Items="@_mixedItems" AriaLabel="Values, right to left by the page">@DirectionColumns</BitDataGrid>
+    </div>
+    <BitDataGrid TItem="Item" Id="grid-dir-ltr" Items="@_mixedItems" AriaLabel="Values, left to right">@DirectionColumns</BitDataGrid>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -93,6 +101,15 @@
     private readonly List<Item> _items5 = CreateItems(5);
     private readonly List<Item> _items95 = CreateItems(95);
 
+    // A long and a short value of each direction.
+    private readonly List<Item> _mixedItems =
+    [
+        new() { Id = 1, Name = "F-150 Lightning Platinum" },
+        new() { Id = 2, Name = "EQS 450+" },
+        new() { Id = 3, Name = "خودروی برقی با نام بسیار بلند" },
+        new() { Id = 4, Name = "خودرو+" },
+    ];
+
     private bool _firstRead;
     private readonly TaskCompletionSource _answer = new();
 
@@ -108,6 +125,13 @@
         <BitDataGridColumn Property="i => i.Id" Width="100px" />
         <BitDataGridColumn Property="i => i.Name" Width="100px" />
     </BitDataGrid>;
+
+    private static readonly RenderFragment DirectionColumns = @<text>
+        <BitDataGridColumn TItem="Item" ColumnId="Start" Field="Name" Title="Start" Width="120px" />
+        <BitDataGridColumn TItem="Item" ColumnId="End" Field="Name" Title="End" Width="120px" Align="BitTextAlign.End" />
+        <BitDataGridColumn TItem="Item" ColumnId="Wrapped" Field="Name" Title="Wrapped" Width="120px" WrapText="true" />
+        <BitDataGridColumn TItem="Item" ColumnId="WrappedEnd" Field="Name" Title="Wrapped end" Width="120px" WrapText="true" Align="BitTextAlign.End" />
+    </text>;
 
     private static readonly RenderFragment AlignedColumns = @<text>
         <BitDataGridColumn TItem="Item" ColumnId="End" Field="Price" Title="End" Align="BitTextAlign.End" />

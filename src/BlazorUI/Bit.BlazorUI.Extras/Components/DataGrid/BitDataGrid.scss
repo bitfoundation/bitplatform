@@ -267,6 +267,23 @@ $dtg-private-properties:
     white-space: nowrap;
 }
 
+/* A value reading in its own direction (see CellTextClass) still lines up with its column: the cell places it, and the
+   lines of a wrapped one keep to the side the cell aligns its text to. Chromium knows the prefixed value only and
+   Firefox the standard one only. */
+.bit-dtg-ltx,
+.bit-dtg-rtx {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+}
+
+.bit-dtg-ltx {
+    direction: ltr;
+}
+
+.bit-dtg-rtx {
+    direction: rtl;
+}
+
 /* Wrapped cells: the value flows over as many lines as it needs and the row - a grid whose items
    stretch - grows to the tallest cell, so no extra height math is required. The overflow clip is
    lifted with it, since a clipped multi-line value would just hide the wrapped lines, and the

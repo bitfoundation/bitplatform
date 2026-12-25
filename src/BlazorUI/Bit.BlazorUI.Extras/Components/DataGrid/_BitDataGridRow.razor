@@ -244,7 +244,8 @@
         {
             @* Wrapped rather than emitted as bare text: the cell is a flex container, where text-overflow
                can only ellipsise a real element (see .bit-dtg-cell-text). *@
-            <span class="bit-dtg-cell-text">@column.GetFormattedValue(TheItem)</span>
+            var value = column.GetFormattedValue(TheItem);
+            <span class="@CellTextClass(value)">@value</span>
         }
     </text>;
 
@@ -294,6 +295,16 @@
         if (column.CellClassSelector?.Invoke(TheItem) is { Length: > 0 } selected) c += " " + selected;
         return c;
     }
+
+    // A value reads in its own direction, so one longer than its column loses its end rather than its beginning in a grid
+    // of the other direction. Written as a class rather than as a dir attribute, since the text of an element with a dir
+    // of its own is passed over by the dir="auto" of the elements around it: the grid's or the page's.
+    private static string CellTextClass(string value) => BitTextDirection.Of(value) switch
+    {
+        "ltr" => "bit-dtg-cell-text bit-dtg-ltx",
+        "rtl" => "bit-dtg-cell-text bit-dtg-rtx",
+        _ => "bit-dtg-cell-text"
+    };
 
     // The full cell text as a native tooltip, so a value the column is too narrow to render stays
     // readable. Only for cells rendering the column's own value: a Template owns its markup - and any
