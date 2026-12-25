@@ -47,6 +47,8 @@ public sealed class BitMarkdownFootnoteRenderer : BitMarkdownNodeRenderer
                 b.OpenElement(11, "hr");
                 b.CloseElement();
                 b.OpenElement(12, "ol");
+                if (r.HasMixedDirections(footnotes, footnotes.Children))
+                    b.AddAttribute(31, "class", BitMarkdownRenderer.MixedDirectionsClass);
                 r.AddContentDirection(b, 29, footnotes);
                 r.WriteNodes(b, footnotes.Children);
                 b.CloseElement();
@@ -71,7 +73,7 @@ public sealed class BitMarkdownFootnoteRenderer : BitMarkdownNodeRenderer
                     }
                     b.OpenElement(22, "p");
                     r.AddTextDirection(b, 28, paragraph.Inlines);
-                    r.WriteNodes(b, paragraph.Inlines);
+                    r.WriteText(b, 32, paragraph.Inlines);
                     WriteBackReferences(r, b, definition);
                     b.CloseElement();
                 }

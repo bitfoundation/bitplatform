@@ -58,9 +58,11 @@ public sealed class BitMarkdownContainerRenderer : BitMarkdownNodeRenderer
         // A <details> with no <summary> is labelled "Details" by the browser in whatever language
         // it likes; writing the title ourselves keeps the label the author's.
         b.OpenElement(7, "summary");
-        if (r.AutoDirection)
+        // The name standing in for a title is not the author's text, so it starts on the side the block does.
+        bool hasTitle = string.IsNullOrEmpty(container.Title) is false;
+        if (r.AutoDirection && hasTitle)
             b.AddAttribute(10, "dir", "auto");
-        b.AddContent(8, string.IsNullOrEmpty(container.Title) ? container.Name : container.Title);
+        b.AddContent(8, hasTitle ? container.Title : container.Name);
         b.CloseElement();
         r.WriteNodes(b, container.Children);
         b.CloseElement();

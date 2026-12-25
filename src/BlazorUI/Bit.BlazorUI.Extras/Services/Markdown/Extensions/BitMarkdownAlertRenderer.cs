@@ -18,13 +18,12 @@ public sealed class BitMarkdownAlertRenderer : BitMarkdownNodeRenderer
 
         b.OpenElement(0, "div");
         b.AddAttribute(1, "class", $"markdown-alert markdown-alert-{kind}");
-        r.AddContentDirection(b, 7, alert);
+        r.AddContentDirection(b, 6, alert);
         // The kind is announced rather than left to colour alone, which a screen reader
-        // and a monochrome print both miss.
+        // and a monochrome print both miss. The word is the renderer's rather than the author's, so it takes no
+        // direction of its own: it stays beside the bar, on the side the alert starts on.
         b.OpenElement(2, "p");
         b.AddAttribute(3, "class", "markdown-alert-title");
-        if (r.AutoDirection)
-            b.AddAttribute(6, "dir", "auto");
         b.AddMarkupContent(4, GetIcon(alert.Kind));
         b.AddContent(5, r.Strings.GetAlertTitle(alert.Kind));
         b.CloseElement();

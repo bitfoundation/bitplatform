@@ -38,6 +38,7 @@ public sealed class BitMarkdownMathRenderer : BitMarkdownNodeRenderer
         // changes, so the markup stays valid and the class a typesetter looks for stays right.
         b.OpenElement(3, "span");
         b.AddAttribute(4, "class", math.Display ? "math math-display" : "math math-inline");
+        r.AddCodeDirection(b, 7);
         b.AddContent(5, math.Display ? "$$" + math.Content + "$$" : "$" + math.Content + "$");
         b.CloseElement();
     }

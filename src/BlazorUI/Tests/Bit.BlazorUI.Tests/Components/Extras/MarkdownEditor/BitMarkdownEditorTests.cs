@@ -486,9 +486,33 @@ public class BitMarkdownEditorTests : BunitTestContext
     {
         var component = RenderComponent<BitMarkdownEditor>();
 
-        await component.InvokeAsync(() => component.Instance._OnChange("# سلام"));
+        // A text whose letters agree is given their direction, so its lines with no letters stay on their side.
+        await component.InvokeAsync(() => component.Instance._OnChange("# سلام\n\n---"));
+
+        component.WaitForAssertion(() => Assert.AreEqual("rtl", component.Find(".bit-mde-txa").GetAttribute("dir")));
+
+        // One with letters of both directions is read line by line.
+        await component.InvokeAsync(() => component.Instance._OnChange("# سلام\n\nHello"));
 
         component.WaitForAssertion(() => Assert.AreEqual("auto", component.Find(".bit-mde-txa").GetAttribute("dir")));
+    }
+
+    [TestMethod,
+        DataRow(BitDir.Auto, "# سلام\n\nHello", "rtl"),
+        DataRow(BitDir.Auto, "# Hello\n\nسلام", "ltr"),
+        DataRow(BitDir.Auto, "# ", "auto"),
+        DataRow(BitDir.Ltr, "# سلام", "ltr"),
+        DataRow(null, "# سلام", null)]
+    public void BitMarkdownEditorShouldTakeTheDirectionOfItsTextOnlyUnderAuto(BitDir? dir, string value, string? expected)
+    {
+        // The browser passes over the textarea and every block of the preview, so it has no text to read under auto.
+        var component = RenderComponent<BitMarkdownEditor>(parameters =>
+        {
+            parameters.Add(p => p.Dir, dir);
+            parameters.Add(p => p.DefaultValue, value);
+        });
+
+        Assert.AreEqual(expected, component.Find(".bit-mde").GetAttribute("dir"));
     }
 
     [TestMethod]

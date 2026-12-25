@@ -50,7 +50,7 @@ public sealed class BitMarkdownRenderer
     /// right-to-left and left-to-right languages needs, since one direction for the whole document
     /// lays out every block written in the other backwards. A block of blocks (a list, a quote, a table,
     /// an alert) is written with the direction its content starts in, a block with no letters in it (a
-    /// number) takes the direction around it, and code is left to right. Defaults to <c>false</c>.
+    /// number) takes the direction around it, and code and math are left to right. Defaults to <c>false</c>.
     /// </summary>
     public bool AutoDirection { get; init; }
 
@@ -59,20 +59,57 @@ public sealed class BitMarkdownRenderer
     // would leave the edge the cells around it are on.
     internal void AddTextDirection(RenderTreeBuilder builder, int sequence, IEnumerable<BitMarkdownNode> inlines)
     {
-        if (AutoDirection && BitMarkdownTextDirection.Of(inlines) is not null)
+        if (AutoDirection && BitMarkdownTextDirection.Of(inlines, this) is not null)
             builder.AddAttribute(sequence, "dir", "auto");
     }
+
+    // Writes the text of a block AddTextDirection was called for. One with no letters in it stays on the side of what is
+    // around it, but its characters keep the order they were written in: "-5" in a right-to-left table would read "5-".
+    // The checkbox a task opens with and the permalink a heading ends with are laid out by the block, so they stay out of it.
+    // The sequence number is a literal of the call site, as those of the two helpers below are.
+#pragma warning disable ASP0006
+    internal void WriteText(RenderTreeBuilder builder, int sequence, IReadOnlyList<BitMarkdownNode> inlines)
+    {
+        if (AutoDirection is false
+            || BitMarkdownTextDirection.Of(inlines, this) is not null
+            || BitMarkdownTextDirection.IsReorderable(inlines) is false)
+        {
+            WriteNodes(builder, inlines);
+            return;
+        }
+
+        int start = inlines[0] is BitMarkdownTaskCheckboxNode ? 1 : 0;
+        int end = inlines[^1] is BitMarkdownHeadingAnchorNode ? inlines.Count - 1 : inlines.Count;
+
+        WriteNodes(builder, inlines.Take(start));
+        builder.OpenElement(sequence, "bdi");
+        builder.AddAttribute(sequence + 1, "dir", "ltr");
+        WriteNodes(builder, inlines.Skip(start).Take(end - start));
+        builder.CloseElement();
+        WriteNodes(builder, inlines.Skip(end));
+    }
+#pragma warning restore ASP0006
 
     // The direction of a block holding other blocks. The browser's dir="auto" passes over every element with a dir of
     // its own, so it would find nothing to read in one and take it for left to right: a right-to-left list would keep its
     // indent on the left, away from its markers.
     internal void AddContentDirection(RenderTreeBuilder builder, int sequence, BitMarkdownNode block)
     {
-        if (AutoDirection && BitMarkdownTextDirection.Of(block) is { } direction)
+        if (AutoDirection && BitMarkdownTextDirection.Of(block, this) is { } direction)
             builder.AddAttribute(sequence, "dir", direction);
     }
 
-    // Code is left to right whatever the text around it, so it does not take the direction of a quote or a list item it is in.
+    // A list whose items do not all read the way it does. The marker of an item is on the side the item starts on, and
+    // the room for it on the side the list does, so the stylesheet gives such a list room on both.
+    internal bool HasMixedDirections(BitMarkdownNode list, IEnumerable<BitMarkdownNode> items)
+        => AutoDirection
+           && BitMarkdownTextDirection.Of(list, this) is { } direction
+           && items.Any(item => BitMarkdownTextDirection.Of(item, this) is { } own && own != direction);
+
+    internal const string MixedDirectionsClass = "bit-mdv-mixed-directions";
+
+    // Code and math are left to right whatever the text around them, so neither takes the direction of a quote or a list
+    // item it is in.
     internal void AddCodeDirection(RenderTreeBuilder builder, int sequence)
     {
         if (AutoDirection)
@@ -159,17 +196,29 @@ public sealed class BitMarkdownRenderer
     /// <summary>Renders a single node using the matching renderer (last registered wins).</summary>
     public void WriteNode(RenderTreeBuilder builder, BitMarkdownNode node)
     {
-        for (int i = _renderers.Count - 1; i >= 0; i--)
-        {
-            if (_renderers[i].Accept(node))
-            {
-                _renderers[i].Write(this, builder, node);
-                return;
-            }
-        }
-
-        throw new InvalidOperationException(
+        var renderer = FindRenderer(node) ?? throw new InvalidOperationException(
             $"No renderer registered for node type '{node.GetType().Name}'. " +
             "Register a BitMarkdownNodeRenderer for it via the pipeline builder.");
+
+        renderer.Write(this, builder, node);
+    }
+
+    // Whether what a node looks like is up to the app - a renderer of its own, a template of the viewer - so it may hold
+    // a text the document does not. A code block's template is left out: it is drawn into an element with a direction.
+    internal bool IsDrawnByTheApp(BitMarkdownNode node) => FindRenderer(node) switch
+    {
+        null => node.GetType().Assembly != typeof(BitMarkdownNode).Assembly,
+        BitMarkdownViewerTemplateRenderer => node is not BitMarkdownCodeBlockNode,
+        var renderer => renderer.GetType().Assembly != typeof(BitMarkdownRenderer).Assembly
+    };
+
+    private BitMarkdownNodeRenderer? FindRenderer(BitMarkdownNode node)
+    {
+        for (int i = _renderers.Count - 1; i >= 0; i--)
+        {
+            if (_renderers[i].Accept(node)) return _renderers[i];
+        }
+
+        return null;
     }
 }

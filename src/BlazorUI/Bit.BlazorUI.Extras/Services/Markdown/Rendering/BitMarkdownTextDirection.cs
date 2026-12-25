@@ -14,15 +14,15 @@ internal static class BitMarkdownTextDirection
     /// </summary>
     /// <returns>
     /// <c>"rtl"</c> or <c>"ltr"</c>; <c>null</c> when the nodes hold no such character (a number, a rule); and <c>"auto"</c>
-    /// when all there is to read is a node of an app's own, whose text only the browser sees.
+    /// when all there is to read is a node an app draws itself, whose text only the browser sees.
     /// </returns>
-    internal static string? Of(IEnumerable<BitMarkdownNode> nodes)
+    internal static string? Of(IEnumerable<BitMarkdownNode> nodes, BitMarkdownRenderer renderer)
     {
         string? direction = null;
 
         foreach (var node in nodes)
         {
-            if (Of(node) is not { } current) continue;
+            if (Of(node, renderer) is not { } current) continue;
 
             if (current is not "auto") return current;
 
@@ -32,29 +32,62 @@ internal static class BitMarkdownTextDirection
         return direction;
     }
 
-    /// <inheritdoc cref="Of(IEnumerable{BitMarkdownNode})"/>
-    internal static string? Of(BitMarkdownNode node)
+    /// <inheritdoc cref="Of(IEnumerable{BitMarkdownNode}, BitMarkdownRenderer)"/>
+    internal static string? Of(BitMarkdownNode node, BitMarkdownRenderer renderer)
     {
-        switch (node)
-        {
-            case BitMarkdownTextNode text: return Of(text.Text);
-            case BitMarkdownCodeSpanNode code: return Of(code.Content);
-            case BitMarkdownAbbreviationNode abbreviation: return Of(abbreviation.Text);
-        }
+        string? direction = Of(GetText(node));
 
-        string? direction = null;
+        if (direction is not null) return direction;
 
         foreach (var list in node.ChildLists)
         {
-            if (Of(list) is not { } current) continue;
+            if (Of(list, renderer) is not { } current) continue;
 
             if (current is not "auto") return current;
 
             direction = current;
         }
 
-        return direction ?? (node.GetType().Assembly == typeof(BitMarkdownNode).Assembly ? null : "auto");
+        return direction ?? (renderer.IsDrawnByTheApp(node) ? "auto" : null);
     }
+
+    /// <summary>
+    /// Whether a text with no letters in it would be reordered by the direction around it: a sign, a bracket or a second
+    /// number trades places with the number beside it in a right-to-left block (<c>-5</c> reads <c>5-</c>), which a single
+    /// number does not.
+    /// </summary>
+    internal static bool IsReorderable(IEnumerable<BitMarkdownNode> nodes)
+    {
+        foreach (var c in string.Concat(GetTexts(nodes)).AsSpan().Trim())
+        {
+            if (char.IsDigit(c) is false) return true;
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<string?> GetTexts(IEnumerable<BitMarkdownNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            // A formula keeps its own order, but trades places with what is beside it.
+            yield return node is BitMarkdownMathNode ? "$" : GetText(node);
+
+            foreach (var list in node.ChildLists)
+            {
+                foreach (var text in GetTexts(list)) yield return text;
+            }
+        }
+    }
+
+    // Math is not among them: it is written with a direction of its own, which the browser's reading passes over.
+    private static string? GetText(BitMarkdownNode node) => node switch
+    {
+        BitMarkdownTextNode text => text.Text,
+        BitMarkdownCodeSpanNode code => code.Content,
+        BitMarkdownAbbreviationNode abbreviation => abbreviation.Text,
+        _ => null
+    };
 
     /// <summary>
     /// The direction of the first strongly directional character of a text, or <c>null</c> when it has none.

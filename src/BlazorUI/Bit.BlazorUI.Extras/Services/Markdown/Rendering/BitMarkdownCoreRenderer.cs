@@ -25,14 +25,14 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
                 if (!string.IsNullOrEmpty(h.Id))
                     b.AddAttribute(1, "id", h.Id);
                 r.AddTextDirection(b, 37, h.Inlines);
-                r.WriteNodes(b, h.Inlines);
+                r.WriteText(b, 47, h.Inlines);
                 b.CloseElement();
                 break;
 
             case BitMarkdownParagraphNode p:
                 b.OpenElement(2, "p");
                 r.AddTextDirection(b, 38, p.Inlines);
-                r.WriteNodes(b, p.Inlines);
+                r.WriteText(b, 49, p.Inlines);
                 b.CloseElement();
                 break;
 
@@ -169,10 +169,17 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
         b.OpenElement(25, list.Ordered ? "ol" : "ul");
         if (list.Ordered && list.Start != 1)
             b.AddAttribute(26, "start", list.Start);
-        // The class GitHub puts on a list holding checkboxes, so a stylesheet can drop the
+        // The first is the class GitHub puts on a list holding checkboxes, so a stylesheet can drop the
         // bullets without depending on ":has()".
-        if (list.Items.Exists(i => i.IsTask))
-            b.AddAttribute(33, "class", "contains-task-list");
+        string? listClass = (list.Items.Exists(i => i.IsTask), r.HasMixedDirections(list, list.Items)) switch
+        {
+            (true, true) => $"contains-task-list {BitMarkdownRenderer.MixedDirectionsClass}",
+            (true, false) => "contains-task-list",
+            (false, true) => BitMarkdownRenderer.MixedDirectionsClass,
+            _ => null
+        };
+        if (listClass is not null)
+            b.AddAttribute(33, "class", listClass);
         r.AddContentDirection(b, 39, list);
 
         foreach (var item in list.Items)
@@ -194,7 +201,7 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
                 foreach (var child in item.Children)
                 {
                     if (child is BitMarkdownParagraphNode para)
-                        r.WriteNodes(b, para.Inlines);
+                        r.WriteText(b, 51, para.Inlines);
                     else
                         r.WriteNode(b, child);
                 }

@@ -1254,10 +1254,15 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private string? TextAreaAriaLabel => AriaLabel ??
         (Label is null && LabelTemplate is null ? ActiveStrings.EditorAriaLabel : null);
 
-    // The text reads in the direction it is written in rather than in the editor's. A browser takes a text with no
-    // letters in it (an empty one, the "# " a heading starts with) for left to right, so dir is left out until there is
-    // one, and the caret and the placeholder stay on the side the editor starts on.
-    private string? TextAreaDir => BitMarkdownTextDirection.Of(_value) is null ? null : "auto";
+    // The text reads in the direction it is written in rather than in the editor's. Under dir="auto" a browser reads each
+    // line of a textarea on its own, and takes one with no letters in it (an empty one, a "---", the "# " a heading starts
+    // with) for left to right. So auto is only for a text that has letters of both directions: one whose letters agree is
+    // given their direction, which keeps every line on one side, and one with no letters is left on the editor's side.
+    private string? TextAreaDir => BitTextDirection.Of(_value) ?? (BitMarkdownTextDirection.Of(_value) is null ? null : "auto");
+
+    // Under Dir="Auto" the direction of the editor is its text's. The browser cannot read it: its dir="auto" passes over a
+    // textarea and over every element with a dir of its own, which the preview is made of.
+    private string? RootDir => Dir is BitDir.Auto && BitMarkdownTextDirection.Of(_value) is { } direction ? direction : Dir.ToHtmlDir();
 
     private int ReadingMinutes
     {

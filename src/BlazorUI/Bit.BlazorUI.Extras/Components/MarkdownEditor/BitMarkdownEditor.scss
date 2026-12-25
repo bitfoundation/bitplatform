@@ -487,12 +487,6 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
     }
 }
 
-// Each line reads in the direction it is written in, rather than all of them in the direction of the first - unless the
-// page has given the textarea a direction of its own.
-:where(.bit-mde-txa:not([dir="ltr"], [dir="rtl"])) {
-    unicode-bidi: plaintext;
-}
-
 .bit-mde.bit-inv .bit-mde-txa:focus-visible {
     @include mde-inset-ring($mde-error);
 }
@@ -509,8 +503,9 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
 }
 
 // Every block of the preview has a direction of its own (Dir="Auto"), which leaves the browser no text to read one off
-// the document for: it follows the editor's, and so does a block with no letters in it.
-.bit-mde-ppn > .bit-mdv {
+// the document for: it follows the editor's, and so does a block with no letters in it. A viewer a PreviewTemplate gives
+// a direction of its own keeps it.
+.bit-mde-ppn > .bit-mdv[dir="auto"] {
     direction: inherit;
 }
 

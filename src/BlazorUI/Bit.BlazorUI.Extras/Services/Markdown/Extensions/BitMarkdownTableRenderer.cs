@@ -34,7 +34,7 @@ public sealed class BitMarkdownTableRenderer : BitMarkdownNodeRenderer
             b.AddAttribute(9, "scope", "col");
             AddAlignment(b, table, c);
             r.AddTextDirection(b, 14, table.Header[c]);
-            r.WriteNodes(b, table.Header[c]);
+            r.WriteText(b, 17, table.Header[c]);
             b.CloseElement();
         }
         b.CloseElement();
@@ -50,7 +50,7 @@ public sealed class BitMarkdownTableRenderer : BitMarkdownNodeRenderer
                 AddAlignment(b, table, c);
                 // Each cell takes the direction of its own text under automatic direction, as a paragraph does.
                 r.AddTextDirection(b, 15, row[c]);
-                r.WriteNodes(b, row[c]);
+                r.WriteText(b, 19, row[c]);
                 b.CloseElement();
             }
             b.CloseElement();

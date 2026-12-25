@@ -292,7 +292,24 @@ public class BitMarkdownViewerAccessibilityTests : BunitTestContext
         Assert.IsTrue(component.FindAll(".bit-mdv li").All(li => li.GetAttribute("dir") == "auto"));
         Assert.IsTrue(component.FindAll(".bit-mdv th, .bit-mdv td").All(cell => cell.GetAttribute("dir") == "auto"));
         Assert.AreEqual(4, component.FindAll(".bit-mdv th, .bit-mdv td").Count);
-        Assert.AreEqual("auto", component.Find(".bit-mdv .markdown-alert-title").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    [DataRow("> [!NOTE]\n> متن", ".markdown-alert-title")]
+    [DataRow("::: details\nمتن\n:::", "summary")]
+    public void BitMarkdownViewerShouldKeepAWordOfItsOwnOnTheSideOfTheBlockUnderAuto(string markdown, string selector)
+    {
+        // The English word would read left to right, on the far side from the bar of a right-to-left block.
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, markdown);
+            parameters.Add(p => p.Pipeline, BitMarkdownPipelines.Advanced);
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        var word = component.Find($".bit-mdv {selector}");
+        Assert.IsFalse(word.HasAttribute("dir"));
+        Assert.AreEqual("rtl", word.ParentElement!.GetAttribute("dir"));
     }
 
     [TestMethod]
@@ -349,6 +366,116 @@ public class BitMarkdownViewerAccessibilityTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll(".bit-mdv p[dir], .bit-mdv ul[dir], .bit-mdv li[dir], .bit-mdv td[dir]").Count);
         Assert.AreEqual("auto", component.Find(".bit-mdv th").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    [DataRow("-5", "p", "-5")]
+    [DataRow("1 + **2** = 3", "p", "1 + 2 = 3")]
+    [DataRow("# 1.2 - 3", "h1", "1.2 - 3")]
+    [DataRow("- (5)", "li", "(5)")]
+    [DataRow("- [x] -5", "li", "-5")]
+    [DataRow("| ستون |\n|---|\n| -5 |", "td", "-5")]
+    [DataRow("| -5 |\n|---|\n| یک |", "th", "-5")]
+    [DataRow("واژه\n: -5", "dd", "-5")]
+    [DataRow("$x$ $y$", "p", "$x$ $y$")]
+    public void BitMarkdownViewerShouldKeepTheOrderOfATextWithNoLettersUnderAuto(string markdown, string selector, string expected)
+    {
+        // The block stays on the side of what is around it, where "-5" would read "5-".
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, markdown);
+            parameters.Add(p => p.Pipeline, new BitMarkdownPipelineBuilder().UseAdvanced().UseMathematics().Build());
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        var block = component.Find($".bit-mdv {selector}");
+        Assert.IsFalse(block.HasAttribute("dir"));
+
+        var text = block.QuerySelector("bdi")!;
+        Assert.AreEqual("ltr", text.GetAttribute("dir"));
+        Assert.AreEqual(expected, text.TextContent.Trim());
+
+        // What the block lays out is left to it.
+        Assert.IsNull(text.QuerySelector("input"));
+    }
+
+    [TestMethod]
+    public void BitMarkdownViewerShouldKeepThePermalinkOfAHeadingWithNoLettersOutOfItsTextUnderAuto()
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, "# 1.2 - 3");
+            parameters.Add(p => p.Pipeline, new BitMarkdownPipelineBuilder().UseAutoIdentifiers(anchorLinks: true).Build());
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual("1.2 - 3", component.Find(".bit-mdv h1 > bdi").TextContent);
+        Assert.IsNotNull(component.Find(".bit-mdv h1 > .bit-mdv-anchor"));
+    }
+
+    [TestMethod]
+    [DataRow("123", BitDir.Auto)]
+    [DataRow("۱۲۳", BitDir.Auto)]
+    [DataRow("text -5", BitDir.Auto)]
+    [DataRow("![](a.png)", BitDir.Auto)]
+    [DataRow("-5", BitDir.Rtl)]
+    [DataRow("-5", null)]
+    public void BitMarkdownViewerShouldIsolateOnlyATextTheDirectionAroundItWouldReorder(string markdown, BitDir? dir)
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, markdown);
+            parameters.Add(p => p.Dir, dir);
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-mdv bdi").Count);
+    }
+
+    [TestMethod]
+    public void BitMarkdownViewerShouldKeepInlineMathLeftToRightUnderAuto()
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, "- مورد\n- $E=mc^2$\n\n> $x$ متن");
+            parameters.Add(p => p.Pipeline, new BitMarkdownPipelineBuilder().UseMathematics().Build());
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual(2, component.FindAll(".bit-mdv .math-inline").Count);
+        Assert.IsTrue(component.FindAll(".bit-mdv .math-inline").All(math => math.GetAttribute("dir") == "ltr"));
+        Assert.IsFalse(component.FindAll(".bit-mdv li")[1].HasAttribute("dir"));
+        Assert.AreEqual("rtl", component.Find(".bit-mdv blockquote").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    public void BitMarkdownViewerShouldLetTheBrowserReadWhatATemplateDrawsUnderAuto()
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, "![عنوان](a.png)");
+            parameters.Add(p => p.Dir, BitDir.Auto);
+            parameters.Add(p => p.ImageTemplate, image => builder => builder.AddContent(0, image.Alt));
+        });
+
+        Assert.AreEqual("auto", component.Find(".bit-mdv p").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    [DataRow("1. English\n2. مورد", "ol", "bit-mdv-mixed-directions")]
+    [DataRow("- [ ] English\n- [ ] مورد", "ul", "contains-task-list bit-mdv-mixed-directions")]
+    [DataRow("a[^1] b[^2]\n\n[^1]: note\n\n[^2]: پانویس", ".footnotes > ol", "bit-mdv-mixed-directions")]
+    [DataRow("- یک\n- دو\n- 3", "ul", null)]
+    [DataRow("- [ ] مورد", "ul", "contains-task-list")]
+    public void BitMarkdownViewerShouldMarkAListReadingBothWaysUnderAuto(string markdown, string selector, string? expected)
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, markdown);
+            parameters.Add(p => p.Pipeline, BitMarkdownPipelines.Advanced);
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual(expected, component.Find($".bit-mdv {selector}").GetAttribute("class"));
     }
 
     [TestMethod]
