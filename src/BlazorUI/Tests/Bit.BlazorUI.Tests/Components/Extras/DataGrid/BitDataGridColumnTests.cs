@@ -278,6 +278,13 @@ public class BitDataGridColumnTests : BunitTestContext
     [DataRow("خودروی BMW", null)]
     [DataRow("1,250.00", null)]
     [DataRow("", null)]
+    // The mark of direction in the negative sign of a culture (he-IL, fa-IR) is no letter: a negative amount reads as the
+    // positive one does.
+    [DataRow("1,250.00 ₪", null)]
+    [DataRow("\u200E-1,250.00 ₪", null)]
+    [DataRow("ریال۱٬۲۵۰", "bit-dtg-rtx")]
+    [DataRow("\u200E\u2212ریال۱٬۲۵۰", "bit-dtg-rtx")]
+    [DataRow("\u200FEQS 450", "bit-dtg-ltx")]
     public void BitDataGridColumnShouldReadAValueInItsOwnDirection(string value, string? expectedClass)
     {
         Func<object, string?> valueText = _ => value;

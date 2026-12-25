@@ -83,6 +83,10 @@
         <BitDataGrid TItem="Item" Id="grid-dir-inherited" Items="@_mixedItems" AriaLabel="Values, right to left by the page">@DirectionColumns</BitDataGrid>
     </div>
     <BitDataGrid TItem="Item" Id="grid-dir-ltr" Items="@_mixedItems" AriaLabel="Values, left to right">@DirectionColumns</BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-dir-named" Items="@_codeItems" Dir="BitDir.Rtl" AriaLabel="Values, in a direction the app names">
+        <BitDataGridColumn TItem="Item" ColumnId="Own" Field="Name" Title="Own" Width="160px" />
+        <BitDataGridColumn TItem="Item" ColumnId="Named" Field="Name" Title="Named" Width="160px" CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")" />
+    </BitDataGrid>
 </E2ESection>
 
 <E2EStatus />
@@ -108,6 +112,13 @@
         new() { Id = 2, Name = "EQS 450+" },
         new() { Id = 3, Name = "خودروی برقی با نام بسیار بلند" },
         new() { Id = 4, Name = "خودرو+" },
+    ];
+
+    // A code whose only letter is right to left, and one of no letters at all.
+    private readonly List<Item> _codeItems =
+    [
+        new() { Id = 1, Name = "12 ب 345" },
+        new() { Id = 2, Name = "12 / 345 +" },
     ];
 
     private bool _firstRead;

@@ -298,8 +298,9 @@
 
     // A value reads in its own direction, so one longer than its column loses its end rather than its beginning in a grid
     // of the other direction. Written as a class rather than as a dir attribute, since the text of an element with a dir
-    // of its own is passed over by the dir="auto" of the elements around it: the grid's or the page's.
-    private static string CellTextClass(string value) => BitTextDirection.Of(value) switch
+    // of its own is passed over by the dir="auto" of the elements around it: the grid's or the page's. Only its letters
+    // count, so a negative number, whose sign carries a mark of direction in some cultures, reads as a positive one does.
+    private static string CellTextClass(string value) => BitTextDirection.OfLetters(value) switch
     {
         "ltr" => "bit-dtg-cell-text bit-dtg-ltx",
         "rtl" => "bit-dtg-cell-text bit-dtg-rtx",

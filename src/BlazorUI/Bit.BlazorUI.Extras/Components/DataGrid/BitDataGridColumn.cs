@@ -69,7 +69,8 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// <summary>
     /// Per-row inline style for this column's cells, from the row's data. Applied last, so it wins over
     /// the grid's own cell styles; prefer <c>color</c>/<c>font-*</c> over <c>background</c>, which would
-    /// hide the selection and hover states the cell paints.
+    /// hide the selection and hover states the cell paints. A value reads in the direction of its own letters
+    /// whatever the <c>direction</c> of its cell: set <c>--bit-DataGrid-value-direction</c> to name another.
     /// </summary>
     [Parameter] public Func<TItem, string?>? CellStyleSelector { get; set; }
 

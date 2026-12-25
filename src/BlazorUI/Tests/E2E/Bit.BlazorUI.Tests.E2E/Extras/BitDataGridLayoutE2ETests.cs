@@ -266,6 +266,26 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         Assert.IsTrue(rtl[1] < rtl[0], "The right-to-left value reads with its sign first.");
     }
 
+    // The direction an app names for the cells of a column wins over the one the letters of a value agree on, and the value
+    // still lines up with its column.
+    [TestMethod]
+    public async Task Value_OfACellNamingADirection_ReadsInIt()
+    {
+        await OpenAsync(Url);
+
+        foreach (var row in new[] { 0, 1 })
+        {
+            var own = await Value("grid-dir-named", row, 1).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+            Assert.IsTrue(own[1] < own[0], $"The value of row {row} does not read right to left in a right-to-left grid.");
+
+            var named = await Value("grid-dir-named", row, 2).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+            Assert.IsTrue(named[1] > named[0], $"The value of row {row} does not read in the direction its cell names.");
+
+            var line = (await Value("grid-dir-named", row, 2).EvaluateAsync<double[][]>(LineOffsetsScript)).Single();
+            Assert.AreEqual(0, line[1], 1, $"The value of row {row} does not line up with its column.");
+        }
+    }
+
     // A point a few pixels into the corner of the grid's box is outside its rounding of 24px, so nothing of it is there.
     // WebKit draws the rows clipped to the corner as well, but still finds them there by the point.
     [TestMethod]
