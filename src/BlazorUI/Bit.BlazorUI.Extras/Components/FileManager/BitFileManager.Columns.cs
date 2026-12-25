@@ -17,6 +17,9 @@ public partial class BitFileManager
     private BitFileManagerColumn[]? _columnsGiven;
     private int _columnsVersion;
 
+    // The column a name is typed in (RenameColumn), once it was looked for.
+    private ColumnState? _renameColumn;
+
     // The tracks of the app's columns, wide and narrow (a narrow file manager leaves the date and the type out); null for
     // the built-in ones, which are the stylesheet's.
     private string? _gridColumns;
@@ -38,6 +41,7 @@ public partial class BitFileManager
 
         _columnsGiven = given;
         _columns = BuildColumnStates(given ?? BuiltInColumns);
+        _renameColumn = null;
 
         if (given is null)
         {
@@ -83,6 +87,14 @@ public partial class BitFileManager
 
         return width;
     }
+
+    // The column a name is typed in: the names' own, else the first of the app's own (which draws the name, where one does),
+    // else the first that a narrow file manager shows too.
+    private ColumnState RenameColumn => _renameColumn ??=
+        _columns.Find(c => c.Column.BuiltIn == BitFileManagerSortColumn.Name) ??
+        _columns.Find(c => c.Column.BuiltIn is null) ??
+        _columns.Find(c => c.Column.BuiltIn == BitFileManagerSortColumn.Size) ??
+        _columns[0];
 
     // The column a sort's key names, if one has it.
     private BitFileManagerColumn? FindColumn(string key)

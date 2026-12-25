@@ -147,7 +147,7 @@
 [bit-icons="fontawesome"] .bit-icon--Crop::before { font-family: 'bit FA Free'; content: "\F125"; }
 [bit-icons="fontawesome"] .bit-icon--Crown::before { font-family: 'bit FA Free'; content: "\F521"; }
 [bit-icons="fontawesome"] .bit-icon--CrownSolid::before { font-family: 'bit FA Free'; content: "\F521"; }
-[bit-icons="fontawesome"] .bit-icon--Cut::before { font-family: 'bit FA Free'; content: "\F0C4"; }
+[bit-icons="fontawesome"] .bit-icon--Cut::before, [bit-icons="fontawesome"] .bit-icon-ex--Cut::before { font-family: 'bit FA Free'; content: "\F0C4"; }
 [bit-icons="fontawesome"] .bit-icon--Cycling::before { font-family: 'bit FA Free'; content: "\F84A"; }
 [bit-icons="fontawesome"] .bit-icon--Database::before { font-family: 'bit FA Free'; content: "\F1C0"; }
 [bit-icons="fontawesome"] .bit-icon--DatabaseSync::before { font-family: 'bit FA Free'; content: "\F1C0"; }
@@ -186,6 +186,7 @@
 [bit-icons="fontawesome"] .bit-icon--Eyedropper::before { font-family: 'bit FA Free'; content: "\F1FB"; }
 [bit-icons="fontawesome"] .bit-icon--FabricFolder::before, [bit-icons="fontawesome"] .bit-icon-ex--FabricFolder::before { font-family: 'bit FA Free'; content: "\F07B"; }
 [bit-icons="fontawesome"] .bit-icon--FabricFolderFill::before { font-family: 'bit FA Free'; content: "\F07B"; }
+[bit-icons="fontawesome"] .bit-icon--FabricNewFolder::before, [bit-icons="fontawesome"] .bit-icon-ex--FabricNewFolder::before { font-family: 'bit FA Free'; content: "\F65E"; }
 [bit-icons="fontawesome"] .bit-icon--FastForward::before { font-family: 'bit FA Free'; content: "\F050"; }
 [bit-icons="fontawesome"] .bit-icon--FavoriteStar::before { font-family: 'bit FA Free'; content: "\10F005"; }
 [bit-icons="fontawesome"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FavoriteStar::before { content: "\F005"; }
@@ -288,6 +289,7 @@
 [bit-icons="fontawesome"] .bit-icon--MobileSelected::before { font-family: 'bit FA Free'; content: "\F3CD"; }
 [bit-icons="fontawesome"] .bit-icon--Money::before { font-family: 'bit FA Free'; content: "\F0D6"; }
 [bit-icons="fontawesome"] .bit-icon--More::before, [bit-icons="fontawesome"] .bit-icon-ex--More::before { font-family: 'bit FA Free'; content: "\F141"; }
+[bit-icons="fontawesome"] .bit-icon--MoveToFolder::before, [bit-icons="fontawesome"] .bit-icon-ex--MoveToFolder::before { font-family: 'bit FA Free'; content: "\F07C"; }
 [bit-icons="fontawesome"] .bit-icon--MusicInCollection::before, [bit-icons="fontawesome"] .bit-icon-ex--MusicInCollection::before { font-family: 'bit FA Free'; content: "\F001"; }
 [bit-icons="fontawesome"] .bit-icon--MusicInCollectionFill::before { font-family: 'bit FA Free'; content: "\F001"; }
 [bit-icons="fontawesome"] .bit-icon--NavigateForward::before { font-family: 'bit FA Free'; content: "\F0A9"; }
@@ -306,7 +308,7 @@
 [bit-icons="fontawesome"] .bit-icon--ParkingSolid::before { font-family: 'bit FA Free'; content: "\F540"; }
 [bit-icons="fontawesome"] .bit-icon--PartlyCloudyDay::before { font-family: 'bit FA Free'; content: "\F6C4"; }
 [bit-icons="fontawesome"] .bit-icon--PasswordField::before { font-family: 'bit FA Free'; content: "\F084"; }
-[bit-icons="fontawesome"] .bit-icon--Paste::before { font-family: 'bit FA Free'; content: "\F0EA"; }
+[bit-icons="fontawesome"] .bit-icon--Paste::before, [bit-icons="fontawesome"] .bit-icon-ex--Paste::before { font-family: 'bit FA Free'; content: "\F0EA"; }
 [bit-icons="fontawesome"] .bit-icon--Pause::before { font-family: 'bit FA Free'; content: "\F04C"; }
 [bit-icons="fontawesome"] .bit-icon--PaymentCard::before { font-family: 'bit FA Free'; content: "\F09D"; }
 [bit-icons="fontawesome"] .bit-icon--PDF::before, [bit-icons="fontawesome"] .bit-icon-ex--PDF::before { font-family: 'bit FA Free'; content: "\F1C1"; }
@@ -351,6 +353,7 @@
 [bit-icons="fontawesome"] .bit-icon--Refresh::before, [bit-icons="fontawesome"] .bit-icon-ai--Refresh::before { font-family: 'bit FA Free'; content: "\F021"; }
 [bit-icons="fontawesome"] .bit-icon--Remove::before { font-family: 'bit FA Free'; content: "\F068"; }
 [bit-icons="fontawesome"] .bit-icon--RemoveFrom::before { font-family: 'bit FA Free'; content: "\F056"; }
+[bit-icons="fontawesome"] .bit-icon--Rename::before, [bit-icons="fontawesome"] .bit-icon-ex--Rename::before { font-family: 'bit FA Free'; content: "\F044"; }
 [bit-icons="fontawesome"] .bit-icon--Repair::before, [bit-icons="fontawesome"] .bit-icon-ai--Repair::before { font-family: 'bit FA Free'; content: "\F0AD"; }
 [bit-icons="fontawesome"] .bit-icon--Reply::before { font-family: 'bit FA Free'; content: "\F3E5"; }
 [bit-icons="fontawesome"] .bit-icon--ReplyAll::before { font-family: 'bit FA Free'; content: "\F122"; }

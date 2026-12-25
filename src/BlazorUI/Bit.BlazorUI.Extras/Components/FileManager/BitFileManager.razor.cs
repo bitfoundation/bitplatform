@@ -17,8 +17,16 @@ namespace Bit.BlazorUI;
 /// in the page (a <see cref="BitVirtualize{TItem}"/>), so a folder of thousands of items stays quick. Navigating away
 /// cancels the listing of the folder left, and what it still returns is dropped.
 /// <br />
-/// It does not listen to the provider's <see cref="BitFileManagerProvider.Changed"/> yet: a change made to the storage
-/// elsewhere shows once the folder is read again (<see cref="RefreshAsync"/>, the toolbar's Refresh, or going to it).
+/// What an operation returns, and what a provider that declares <see cref="BitFileManagerCapabilities.Changes"/> raises
+/// (<see cref="BitFileManagerProvider.Changed"/>), is applied to what it shows by id, without listing the folder again; a
+/// change made elsewhere to the storage of another provider shows once the folder is read again
+/// (<see cref="RefreshAsync"/>, the toolbar's Refresh, or going to it).
+/// <br />
+/// It renames (F2), deletes (Delete), cuts, copies and pastes (Ctrl+X, Ctrl+C, Ctrl+V), moves and copies into a folder
+/// picked in a dialog, and creates folders, from the toolbar, the keys and a context menu (a right-click, Shift+F10 or the
+/// Menu key, or a row's More button), each offered as the provider's capabilities, the item's permissions and
+/// <see cref="Actions"/> agree. An operation over many items runs one item at a time, with its progress and Cancel in the
+/// status bar, asks what to do with an item whose name is taken where it goes, and says what it did once it is over.
 /// <br />
 /// The list is one tab stop: the arrow keys, Home, End, Page Up and Page Down move the focus and the selection together,
 /// Shift extends the selection and Ctrl moves the focus alone, Space selects, Ctrl+A selects everything, Escape clears the
@@ -181,6 +189,14 @@ public partial class BitFileManager : BitComponentBase
 
 
     /// <summary>
+    /// What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying.
+    /// An action is offered only where the provider declares the capability and the item allows it too.
+    /// <br />
+    /// The default value is <see cref="BitFileManagerActions.All"/>.
+    /// </summary>
+    [Parameter] public BitFileManagerActions Actions { get; set; } = BitFileManagerActions.All;
+
+    /// <summary>
     /// Custom CSS classes for different parts of the file manager.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitFileManagerClassStyles? Classes { get; set; }
@@ -194,6 +210,29 @@ public partial class BitFileManager : BitComponentBase
     /// The default value is <strong>null</strong>, which shows the four built-in columns.
     /// </summary>
     [Parameter, ResetStyleBuilder] public IEnumerable<BitFileManagerColumn>? Columns { get; set; }
+
+    /// <summary>
+    /// The app's own actions (zipping, sharing, opening in an editor), in the context menu, the toolbar, or both, for the
+    /// items they are about. Keep the list in a field: commands made anew on every render are taken for new ones.
+    /// </summary>
+    [Parameter] public IEnumerable<BitFileManagerCommand>? Commands { get; set; }
+
+    /// <summary>
+    /// Whether the file manager asks before it deletes items. A provider whose deletes go to a trash
+    /// (<see cref="BitFileManagerCapabilities.Trash"/>) is never asked about, since a delete can be undone there.
+    /// <br />
+    /// The default value is <strong>true</strong>.
+    /// </summary>
+    [Parameter] public bool ConfirmDelete { get; set; } = true;
+
+    /// <summary>
+    /// What to do, without asking, with an item moved or copied into a folder that already has an item of its name: put it
+    /// in that one's place, keep both (the provider names the new one), skip it, or fail for it. Null asks the user each
+    /// time, with "Do this for the next conflicts".
+    /// <br />
+    /// The default value is <strong>null</strong>.
+    /// </summary>
+    [Parameter] public BitFileManagerConflict? ConflictBehavior { get; set; }
 
     /// <summary>
     /// What the details pane shows of the current item in place of its name and its properties (type, size, dates and
@@ -242,6 +281,13 @@ public partial class BitFileManager : BitComponentBase
     [Parameter] public Func<BitFileManagerItem, BitIconInfo?>? IconSelector { get; set; }
 
     /// <summary>
+    /// The callback raised before the file manager asks its provider to create a folder, rename, delete, move or copy: set
+    /// the argument's Cancel to call it off for a reason of the app's own. It is not where access is checked - the provider
+    /// decides what the user may do.
+    /// </summary>
+    [Parameter] public EventCallback<BitFileManagerOperationEventArgs> OnBeforeOperation { get; set; }
+
+    /// <summary>
     /// The callback raised when a call to the provider fails: the operation, the item, the exception, and the words the
     /// user was shown, which are the provider's <see cref="BitFileManagerException.UserMessage"/> or the file manager's
     /// own for its kind - never the message of an exception, which goes to the app here alone.
@@ -253,6 +299,12 @@ public partial class BitFileManager : BitComponentBase
     /// instead.
     /// </summary>
     [Parameter] public EventCallback<BitFileManagerItem> OnOpen { get; set; }
+
+    /// <summary>
+    /// The callback raised once an operation is over: a folder created, an item renamed, items deleted, moved or copied -
+    /// what was done, what failed and why, what was skipped over a conflict, and what was left when it was canceled.
+    /// </summary>
+    [Parameter] public EventCallback<BitFileManagerOperationResult> OnOperationCompleted { get; set; }
 
     /// <summary>
     /// What the details pane shows of the current item in place of its preview. Without it, an image is shown in a
@@ -517,6 +569,12 @@ public partial class BitFileManager : BitComponentBase
             _iconsVersion++;
         }
 
+        if (ReferenceEquals(Commands, _commandsGiven) is false)
+        {
+            _commandsGiven = Commands;
+            _commands = Commands?.Where(c => c is not null).ToList() ?? [];
+        }
+
         // The values an app's column sorts by are read off its columns.
         if (UpdateColumns() && _sort.Key is not null && _items.Count > 0) rebuild = true;
 
@@ -655,6 +713,24 @@ public partial class BitFileManager : BitComponentBase
                 await _list.ActivateIndexAsync(index, focus);
             }
         }
+
+        // The field a name is typed in, once it is drawn.
+        if (_renaming is { FocusPending: true } rename && IsDisposed is false)
+        {
+            rename.FocusPending = false;
+            await EditNameAsync(rename);
+        }
+
+        // The folder the picker's arrow keys are on, scrolled into view.
+        if (_pickerReveal && IsDisposed is false)
+        {
+            _pickerReveal = false;
+            try
+            {
+                await _js.BitFileManagerRevealOption(PickerListId);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException) { }
+        }
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)
@@ -666,6 +742,8 @@ public partial class BitFileManager : BitComponentBase
         _navigation?.Dispose();
         _navigation = null;
         ResetTree();
+        ResetOperations();
+        Unsubscribe();
         await ReleasePreviewAsync();
 
         if (_setup is { } setup)
@@ -700,6 +778,10 @@ public partial class BitFileManager : BitComponentBase
     private void SwitchProvider()
     {
         _provider = Provider;
+
+        // What the operations held is the old provider's: its jobs, its clipboard's items, a name being typed.
+        ResetOperations();
+        Subscribe();
 
         _navigation?.Cancel();
         _navigation?.Dispose();
@@ -810,6 +892,7 @@ public partial class BitFileManager : BitComponentBase
         var committed = false;
         // Whether the app's own callbacks are what runs, whose exceptions are the app's even once this one is superseded.
         var inCallbacks = false;
+        ChangeLog? log = null;
 
         try
         {
@@ -862,6 +945,9 @@ public partial class BitFileManager : BitComponentBase
             var batch = new List<BitFileManagerItem>();
             var drawn = Stopwatch.GetTimestamp();
 
+            // What changes from here on can be missing from what the listing returns, a page of it read before the change.
+            log = StartLogging();
+
             await foreach (var item in provider.ListAsync(folder.Id, token))
             {
                 if (IsCurrent(cts) is false) return false;
@@ -873,6 +959,7 @@ public partial class BitFileManager : BitComponentBase
                 {
                     TakeOverStaleRows();
                     AddItems(batch);
+                    TakeLoggedChanges(log, folder);
                     batch.Clear();
                     BuildRows();
                     StateHasChanged();
@@ -891,7 +978,12 @@ public partial class BitFileManager : BitComponentBase
             TakeOverStaleRows();
 
             AddItems(batch);
+            TakeLoggedChanges(log, folder);
             BuildRows();
+
+            // A reset of the folder, or of one it is in, has it listed again below: from here on, one does so by itself.
+            var reset = log.Resets.Exists(id => id is null || PathIndex(id) >= 0);
+            StopLogging(log);
 
             _loading = false;
             _listed = true;
@@ -903,7 +995,8 @@ public partial class BitFileManager : BitComponentBase
             TakeFoldersFromListing(folder);
 
             // What is gone drops out of the selection; an anchor or a focus on a gone item is let go.
-            var pruned = NormalizeSelection();
+            var pruned = NormalizeSelection() || _selectionDirty;
+            _selectionDirty = false;
             if (_anchorId is not null && _rowsById.ContainsKey(_anchorId) is false) _anchorId = null;
 
             // The focus goes to the item asked for, else to the folder the user came from (Up, Back), else stays where it
@@ -929,6 +1022,11 @@ public partial class BitFileManager : BitComponentBase
 
             if (pruned) await NotifySelectionAsync();
 
+            if (reset && IsDisposed is false && _navigation is null && _folder?.Id == folder.Id)
+            {
+                Start(NavigateCoreAsync(folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: _pendingFocus));
+            }
+
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -949,6 +1047,10 @@ public partial class BitFileManager : BitComponentBase
         {
             await FailAsync(cts, operation, asked, ex, committed && _folder is not null ? (_folder.Id, _BitFileManagerMove.Refresh) : (folderId, move));
             return false;
+        }
+        finally
+        {
+            StopLogging(log);
         }
     }
 
@@ -1345,6 +1447,12 @@ public partial class BitFileManager : BitComponentBase
             attributes["aria-rowindex"] = (row.Index + 2).ToString(CultureInfo.InvariantCulture);
         }
 
+        // A cut item is dimmed until it is pasted, and the row a name is typed over is drawn above the rows after it, which
+        // its warning reaches over.
+        var cut = _cutIds.Count > 0 && _cutIds.Contains(row.Item.Id);
+        var renaming = IsRenaming(row.Item.Id, inTree: false);
+        string? selectedClasses = null;
+
         if (SelectionMode != BitSelectionMode.None)
         {
             var selected = _selected.Contains(row.Item.Id);
@@ -1355,9 +1463,14 @@ public partial class BitFileManager : BitComponentBase
                 var (selectedClass, selectedStyle, own) = tiles
                     ? (Classes?.SelectedTile, Styles?.SelectedTile, "bit-flm-tsl")
                     : (Classes?.SelectedRow, Styles?.SelectedRow, "bit-flm-sel");
-                attributes["class"] = selectedClass is { Length: > 0 } ? $"{own} {selectedClass}" : own;
+                selectedClasses = selectedClass is { Length: > 0 } ? $"{own} {selectedClass}" : own;
                 if (selectedStyle is { Length: > 0 }) attributes["style"] = selectedStyle;
             }
+        }
+
+        if (selectedClasses is not null || cut || renaming)
+        {
+            attributes["class"] = BitStringJoin.Join(' ', selectedClasses, cut ? "bit-flm-cut" : null, renaming ? "bit-flm-ren" : null) ?? string.Empty;
         }
 
         if (EscapeClaim is { } claim) attributes["data-bit-esc"] = claim;
@@ -1446,6 +1559,12 @@ public partial class BitFileManager : BitComponentBase
 
     private async Task OnRowKeyDownAsync(_BitFileManagerRow row, KeyboardEventArgs e)
     {
+        // A key pressed inside a cell of the app's template is its field's or its button's: Delete takes a letter, never the
+        // items. Escape alone is the row's there too, which claims it (EscapeClaim).
+        var inCell = row.KeyInCell;
+        row.KeyInCell = false;
+        if (inCell && e.Key != "Escape") return;
+
         if (IsDisposing || Disabled || e.IsComposing) return;
 
         var ctrl = e.CtrlKey || e.MetaKey;
@@ -1500,6 +1619,21 @@ public partial class BitFileManager : BitComponentBase
                 return;
             case "Escape" when ctrl is false && e.ShiftKey is false:
                 if (EscapeClaim is not null) await ClearSelectionAsync();
+                return;
+            case "F2" when ctrl is false && e.ShiftKey is false:
+                StartRename(row.Item, inTree: false);
+                return;
+            case "Delete" when ctrl is false && e.ShiftKey is false:
+                await RequestDeleteAsync(Targets(), focusList: true);
+                return;
+            case "c" or "C" when ctrl && e.ShiftKey is false:
+                SetClipboard(Targets(), cut: false);
+                return;
+            case "x" or "X" when ctrl && e.ShiftKey is false:
+                SetClipboard(Targets(), cut: true);
+                return;
+            case "v" or "V" when ctrl && e.ShiftKey is false:
+                await PasteAsync(_folder, focusList: true);
                 return;
         }
 
@@ -1857,53 +1991,83 @@ public partial class BitFileManager : BitComponentBase
         foreach (var state in _columns)
         {
             var column = state.Column;
+            var renaming = ReferenceEquals(state, RenameColumn) && IsRenaming(item.Id, inTree: false);
 
             builder.OpenRegion(10);
             builder.OpenElement(0, "div");
             builder.AddAttribute(1, "role", "gridcell");
+
+            // No column of the names is shown: the name is typed in this one, laid out as that one is.
+            if (renaming && column.BuiltIn != BitFileManagerSortColumn.Name)
+            {
+                builder.AddAttribute(2, "class", $"{state.CellClass} bit-flm-cnm");
+                BuildRenameInput(builder, _renaming!);
+                builder.CloseElement();
+                builder.CloseRegion();
+                continue;
+            }
+
             builder.AddAttribute(2, "class", state.CellClass);
+
+            if (column.Template is not null && column.BuiltIn is null && Disabled is false)
+            {
+                if (row.OnCellKeyDown.HasDelegate is false)
+                {
+                    row.OnCellKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, () => row.KeyInCell = true);
+                }
+
+                builder.AddAttribute(3, "onkeydown", row.OnCellKeyDown);
+            }
 
             switch (column.BuiltIn)
             {
                 case BitFileManagerSortColumn.Name:
                     WriteIcon(row);
-                    builder.OpenElement(3, "i");
-                    builder.AddAttribute(4, "class", row.IconClass);
-                    builder.AddAttribute(5, "aria-hidden", "true");
-                    builder.AddContent(6, row.IconContent);
+                    builder.OpenElement(4, "i");
+                    builder.AddAttribute(5, "class", row.IconClass);
+                    builder.AddAttribute(6, "aria-hidden", "true");
+                    builder.AddContent(7, row.IconContent);
                     builder.CloseElement();
-                    builder.OpenElement(7, "span");
-                    builder.AddAttribute(8, "class", "bit-flm-nam");
-                    builder.AddAttribute(9, "title", item.Name);
-                    builder.AddContent(10, item.Name);
-                    builder.CloseElement();
+                    if (renaming)
+                    {
+                        BuildRenameInput(builder, _renaming!);
+                    }
+                    else
+                    {
+                        builder.OpenElement(8, "span");
+                        builder.AddAttribute(9, "class", "bit-flm-nam");
+                        builder.AddAttribute(10, "title", item.Name);
+                        builder.AddContent(11, item.Name);
+                        builder.CloseElement();
+                        BuildMore(builder, row);
+                    }
                     break;
                 case BitFileManagerSortColumn.Modified:
-                    builder.AddContent(11, row.ModifiedText);
+                    builder.AddContent(12, row.ModifiedText);
                     break;
                 case BitFileManagerSortColumn.Type:
-                    builder.AddContent(12, row.TypeText);
+                    builder.AddContent(13, row.TypeText);
                     break;
                 case BitFileManagerSortColumn.Size:
-                    builder.AddContent(13, row.SizeText);
+                    builder.AddContent(14, row.SizeText);
                     break;
                 default:
                     if (column.Template is { } template)
                     {
                         if (state.Gates(item))
                         {
-                            builder.OpenRegion(14);
+                            builder.OpenRegion(15);
                             BitItemGate.Open(builder, null, new BitItemState<BitFileManagerItem>(item, _columnsVersion), state.Gated);
                             builder.CloseRegion();
                         }
                         else
                         {
-                            builder.AddContent(15, template(item));
+                            builder.AddContent(16, template(item));
                         }
                     }
                     else
                     {
-                        builder.AddContent(16, column.Value?.Invoke(item));
+                        builder.AddContent(17, column.Value?.Invoke(item));
                     }
                     break;
             }
@@ -1947,11 +2111,19 @@ public partial class BitFileManager : BitComponentBase
             builder.CloseElement();
         }
 
-        builder.OpenElement(13, "span");
-        builder.AddAttribute(14, "class", "bit-flm-tnm");
-        builder.AddAttribute(15, "title", item.Name);
-        builder.AddContent(16, item.Name);
-        builder.CloseElement();
+        if (IsRenaming(item.Id, inTree: false))
+        {
+            BuildRenameInput(builder, _renaming!);
+        }
+        else
+        {
+            builder.OpenElement(13, "span");
+            builder.AddAttribute(14, "class", "bit-flm-tnm");
+            builder.AddAttribute(15, "title", item.Name);
+            builder.AddContent(16, item.Name);
+            builder.CloseElement();
+            BuildMore(builder, row);
+        }
         builder.CloseElement();
 
         builder.OpenElement(17, "span");
@@ -1985,6 +2157,32 @@ public partial class BitFileManager : BitComponentBase
         builder.OpenElement(8, "i");
         builder.AddAttribute(9, "class", "bit-flm-chi bit-icon bit-icon--CheckMark");
         builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseElement();
+        builder.CloseRegion();
+    }
+
+    // A row's or a tile's More button, drawn for the pointer (a keyboard opens the same menu with Shift+F10 or the Menu key,
+    // and a touch screen, which has no right-click, shows it always): it opens the item's context menu.
+    private void BuildMore(RenderTreeBuilder builder, _BitFileManagerRow row)
+    {
+        if (Disabled || _interactive is false || Provider is null) return;
+
+        if (row.OnMoreClick.HasDelegate is false)
+        {
+            row.OnMoreClick = EventCallback.Factory.Create<MouseEventArgs>(this, e => OnMoreClickAsync(row, e));
+        }
+
+        builder.OpenRegion(400);
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "bit-flm-mor");
+        builder.AddAttribute(2, "title", Words.MoreOptions);
+        builder.AddAttribute(3, "aria-hidden", "true");
+        builder.AddAttribute(4, "onclick", row.OnMoreClick);
+        builder.AddEventStopPropagationAttribute(5, "onclick", true);
+        builder.AddEventStopPropagationAttribute(6, "ondblclick", true);
+        builder.OpenElement(7, "i");
+        builder.AddAttribute(8, "class", "bit-icon bit-icon--More");
         builder.CloseElement();
         builder.CloseElement();
         builder.CloseRegion();

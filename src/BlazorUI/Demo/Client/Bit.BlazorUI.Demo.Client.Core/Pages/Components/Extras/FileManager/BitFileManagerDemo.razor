@@ -3,11 +3,11 @@
 
 <PageOutlet Url="components/filemanager"
             Title="FileManager"
-            Description="BitFileManager browses the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection." />
+            Description="BitFileManager browses and manages the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection, and renames, deletes, moves, copies and creates folders." />
 
 <DemoPage Name="FileManager"
           SecondaryNames="@(["FileExplorer", "FileBrowser", "Explorer"])"
-          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
+          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It renames, deletes, cuts, copies and pastes, moves and copies into a folder picked in a dialog, and creates folders, from its toolbar, the keys and a context menu, as the provider allows. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -36,8 +36,9 @@
         </BitText>
         <br />
         <BitText>
-            It browses for now: navigation, sorting and selection, the folder tree, tiles, and the details pane with its previews.
-            Creating, renaming, deleting, moving and copying, uploading and downloading, and search come with the next stages.
+            It browses and manages for now: navigation, sorting and selection, the folder tree, tiles, the details pane with its
+            previews, and creating, renaming, deleting, moving and copying. Uploading and downloading, dragging, and search come
+            with the next stages.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -259,7 +260,47 @@
                 <BitFileManager Provider="files" IconSelector="IconOf" TypeSelector="TypeOf" />
             </div>
         </DemoExample>
-        <DemoExample Title="Style & Class" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+
+        <DemoExample Title="Operations" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                The file manager offers what the provider's <b>Capabilities</b> declare and each item's <b>Permissions</b> allow:
+                the toolbar's New folder, Cut, Copy, Paste, Rename and Delete, the keys (F2 renames in place, Delete deletes after
+                asking, Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste), and a context menu - a right-click or a long press, Shift+F10
+                or the Menu key, or a row's More button - which adds Move to and Copy to, a folder picked in a dialog. An operation
+                over many items runs in the status bar, with its progress and Cancel; an item whose name is taken where it goes
+                asks to replace, keep both or skip; and <b>OnOperationCompleted</b> hears what was done. This provider waits
+                0.3 seconds before each answer, so the progress shows.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="operationFiles" OnOperationCompleted="r => lastOperation = Describe(r)" />
+                <br />
+                <div>Last operation: @(lastOperation ?? "none")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Actions and commands" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                <b>Actions</b> narrows what the file manager offers, whatever the provider can do. <b>Commands</b> adds the app's
+                own actions to the context menu, the toolbar or both, for the items they are about. <b>ConfirmDelete</b> turns
+                asking before a delete off, <b>ConflictBehavior</b> answers a conflict without asking, and
+                <b>OnBeforeOperation</b> calls an operation off for a reason of the app's own - here, a delete of README.md.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files"
+                                Commands="commands"
+                                ConfirmDelete="false"
+                                ConflictBehavior="BitFileManagerConflict.KeepBoth"
+                                OnBeforeOperation="KeepReadme" />
+                <br />
+                <div>@commandMessage</div>
+                <br />
+                <BitFileManager Provider="files" Actions="BitFileManagerActions.Copy" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
                 <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
@@ -277,7 +318,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Use BitFileManager in right-to-left (RTL): Back points to the right, the columns run from the right, the tree is on
                 the right, and Right and Left swap in the tree and the tiles.

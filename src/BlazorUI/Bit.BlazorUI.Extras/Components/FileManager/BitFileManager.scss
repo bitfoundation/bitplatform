@@ -49,6 +49,9 @@ $flm-tcd-private-properties: tbg;
 // The color of a handle's line, which its hover, its focus and a drag move.
 $flm-spl-private-properties: slc;
 
+// The background a folder of the Move to picker is painted from, which its hover moves.
+$flm-pko-private-properties: pbg;
+
 .bit-flm {
     @each $name in $flm-private-properties {
         --bit-flm-#{$name}: initial;
@@ -161,6 +164,21 @@ $flm-spl-private-properties: slc;
 @container bit-flm-hed (max-width: 36rem) {
     .bit-flm-dpb {
         display: none;
+    }
+}
+
+// The actions on the items, in a More menu where the toolbar has no room for them beside the path.
+.bit-flm-tbr > .bit-flm-ovf {
+    display: none;
+}
+
+@container bit-flm-hed (max-width: 48rem) {
+    .bit-flm-tbr > .bit-flm-top {
+        display: none;
+    }
+
+    .bit-flm-tbr > .bit-flm-ovf {
+        display: flex;
     }
 }
 
@@ -289,6 +307,112 @@ $flm-spl-private-properties: slc;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+// A cut item, until it is pasted: its icon is dimmed, never its name, which keeps its contrast.
+.bit-flm-cut .bit-flm-ico,
+.bit-flm-cut .bit-flm-thm,
+.bit-flm-cut .bit-flm-tic {
+    opacity: $opa-dis;
+}
+
+// The field a name is typed in, over the name, and what is wrong with the name under it, above the rows after it (the row
+// it is in is drawn over them, and its name cell lets the warning out).
+.bit-flm-ren {
+    z-index: 2;
+}
+
+.bit-flm-ren > .bit-flm-cnm,
+.bit-flm-ren > .bit-flm-tcd,
+.bit-flm-tni.bit-flm-ren {
+    overflow: visible;
+    position: relative;
+}
+
+.bit-flm-rni {
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+    font: inherit;
+    height: 1.75rem;
+    box-sizing: border-box;
+    padding: 0 spacing(0.5);
+    border-radius: $shp-radius-sm;
+    color: var(--bit-FileManager-color, #{$clr-fg-pri});
+    background-color: var(--bit-FileManager-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style $clr-pri;
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 $shp-border-width $clr-pri;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: $clr-err;
+    }
+}
+
+.bit-flm-tcd > .bit-flm-rni {
+    width: 100%;
+    flex: 0 0 auto;
+    text-align: center;
+}
+
+.bit-flm-rnw {
+    z-index: 1;
+    width: max-content;
+    position: absolute;
+    max-width: 20rem;
+    font-size: $tg-fs-xs;
+    white-space: normal;
+    color: $clr-err-text;
+    inset-block-start: 100%;
+    box-sizing: border-box;
+    inset-inline-start: spacing(1);
+    padding: spacing(0.5) spacing(1);
+    border-radius: $shp-radius-popup;
+    background-color: $clr-err;
+    box-shadow: $box-shadow-popup;
+}
+
+// A row's More button: drawn for the pointer, under it, on a focused row and on a touch screen; at the end of the name, or in
+// a tile's corner.
+.bit-flm-mor {
+    opacity: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-start: auto;
+    border-radius: $shp-radius-sm;
+    color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
+}
+
+.bit-flm-tcd > .bit-flm-mor {
+    position: absolute;
+    inset-block-start: spacing(0.25);
+    inset-inline-end: spacing(0.25);
+}
+
+.bit-flm-row:focus-visible .bit-flm-mor,
+.bit-flm-til:focus-visible .bit-flm-mor {
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .bit-flm-row:hover .bit-flm-mor,
+    .bit-flm-til:hover .bit-flm-mor {
+        opacity: 1;
+    }
+}
+
+@media (pointer: coarse) {
+    .bit-flm-mor {
+        opacity: 1;
+    }
 }
 
 // A column header's button sorts by its column, and draws the direction beside its name while the list is sorted by it.
@@ -468,13 +592,65 @@ $flm-spl-private-properties: slc;
 }
 
 .bit-flm-sts {
+    display: flex;
     flex-shrink: 0;
+    flex-wrap: wrap;
     min-height: 1.75rem;
+    align-items: center;
     font-size: $tg-fs-xs;
     box-sizing: border-box;
+    gap: spacing(0.5) spacing(1);
     padding: spacing(0.5) spacing(1);
     color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
     border-block-start: $shp-border-width $shp-border-style var(--bit-FileManager-border-color, #{$clr-brd-sec});
+}
+
+.bit-flm-stt {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+// An operation in the status bar: how far it is, a bar of its progress and its Cancel; then what it did, Retry and Dismiss,
+// and the items it failed for, with why.
+.bit-flm-job {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    max-width: 100%;
+    align-items: center;
+    gap: spacing(0.25) spacing(1);
+}
+
+.bit-flm-jpb {
+    width: 8rem;
+    height: 4px;
+    overflow: hidden;
+    border-radius: $shp-radius-progress;
+    background-color: var(--bit-FileManager-border-color, #{$clr-brd-sec});
+}
+
+.bit-flm-jpf {
+    height: 100%;
+    transition: inline-size $mot-duration-short $mot-easing;
+    background-color: var(--bit-FileManager-progress-color, #{$clr-pri});
+}
+
+.bit-flm-jfl {
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    max-height: 5rem;
+    flex-basis: 100%;
+    list-style: none;
+}
+
+.bit-flm-jfn {
+    font-weight: $tg-fw-semibold;
+    color: var(--bit-FileManager-color, #{$clr-fg-pri});
+}
+
+.bit-flm-jfm {
+    color: $clr-err-fg;
 }
 
 .bit-flm-liv {
@@ -774,7 +950,94 @@ $flm-spl-private-properties: slc;
     }
 }
 
+// The conflict dialog's answers, under the checkbox that gives them for the conflicts still to come.
+.bit-flm-cfa {
+    display: flex;
+    flex-wrap: wrap;
+    gap: spacing(1);
+    margin-block-start: spacing(2);
+}
+
+// The Move to and Copy to picker: the folder it shows and its Up, over a list of its subfolders.
+.bit-flm-pkh {
+    display: flex;
+    gap: spacing(0.5);
+    align-items: center;
+    margin-block-end: spacing(1);
+}
+
+.bit-flm-pkp {
+    min-width: 0;
+    font-size: $tg-fs-sm;
+    overflow-wrap: anywhere;
+    color: $clr-fg-sec;
+}
+
+.bit-flm-pkl {
+    overflow: auto;
+    min-height: 12rem;
+    max-height: 18rem;
+    font-size: $tg-fs-sm;
+    box-sizing: border-box;
+    padding-block: spacing(0.5);
+    border-radius: $shp-radius-sm;
+    border: $shp-border-width $shp-border-style $clr-brd-sec;
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+}
+
+.bit-flm-pko {
+    @each $name in $flm-pko-private-properties {
+        --bit-flm-#{$name}: initial;
+    }
+
+    display: flex;
+    cursor: pointer;
+    min-height: 2rem;
+    gap: spacing(1);
+    user-select: none;
+    align-items: center;
+    box-sizing: border-box;
+    -webkit-user-select: none;
+    padding-inline: spacing(1);
+    background-color: var(--bit-flm-pbg, transparent);
+}
+
+.bit-flm-pka {
+    background-color: var(--bit-flm-pbg, #{translucent($clr-pri, 14%)});
+}
+
+@media (hover: hover) {
+    .bit-flm-pko:hover {
+        --bit-flm-pbg: #{$clr-bg-pri-hover};
+    }
+
+    .bit-flm-pka:hover {
+        --bit-flm-pbg: #{translucent($clr-pri, 22%)};
+    }
+}
+
+.bit-flm-pkl:focus-visible > .bit-flm-pka {
+    @include focus-ring-inset($clr-pri-focus);
+}
+
+.bit-flm-pkn {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.bit-flm-pke {
+    font-size: $tg-fs-sm;
+    padding-block: spacing(1);
+    color: $clr-fg-sec;
+}
+
 @media (forced-colors: active) {
+    .bit-flm-pka,
     .bit-flm-sel,
     .bit-flm-tcu,
     .bit-flm-tsl > .bit-flm-tcd {
@@ -786,6 +1049,21 @@ $flm-spl-private-properties: slc;
     .bit-flm-spl {
         forced-color-adjust: none;
         background-image: linear-gradient(CanvasText, CanvasText);
+    }
+
+    .bit-flm-jpb {
+        forced-color-adjust: none;
+        background-color: GrayText;
+    }
+
+    .bit-flm-jpf {
+        background-color: Highlight;
+    }
+
+    .bit-flm-rnw {
+        color: CanvasText;
+        background-color: Canvas;
+        border: $shp-border-width $shp-border-style CanvasText;
     }
 
     // The focused row's outline, on the Highlight fill. Both classes, to outweigh the list's own ring (BitVirtualize).

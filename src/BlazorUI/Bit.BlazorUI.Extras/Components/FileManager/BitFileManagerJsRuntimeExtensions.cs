@@ -33,4 +33,23 @@ internal static class BitFileManagerJsRuntimeExtensions
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.revokeUrl", url);
     }
+
+    // Puts the focus in the field a name is typed in, once it is drawn, with the name selected up to the given end (all of
+    // it for a negative one).
+    public static ValueTask BitFileManagerEditName(this IJSRuntime jsRuntime, ElementReference root, int end)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.editName", root, end);
+    }
+
+    // Where the narrow toolbar's More button opens the menu: under the button, at its start.
+    public static ValueTask<double[]?> BitFileManagerMenuPoint(this IJSRuntime jsRuntime, ElementReference root)
+    {
+        return jsRuntime.InvokeArray("BitBlazorUI.FileManager.menuPoint", value => value.GetDouble(), root);
+    }
+
+    // Scrolls the folder the picker's arrow keys are on into view.
+    public static ValueTask BitFileManagerRevealOption(this IJSRuntime jsRuntime, string listId)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.revealOption", listId);
+    }
 }

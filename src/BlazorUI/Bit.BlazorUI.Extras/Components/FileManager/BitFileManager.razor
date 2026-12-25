@@ -7,6 +7,22 @@
     var canGoBack = _historyIndex > 0;
     var canGoForward = _historyIndex >= 0 && _historyIndex < _history.Count - 1;
     var canGoUp = _path.Count > 1;
+    // What the toolbar's actions act on, and which of them the provider and the app offer at all.
+    var targets = Targets();
+    var one = targets.Count == 1 ? targets[0] : null;
+    var offersCreate = Offers(BitFileManagerCapabilities.CreateFolder, BitFileManagerActions.CreateFolder);
+    var offersMove = Offers(BitFileManagerCapabilities.Move, BitFileManagerActions.Move);
+    var offersCopy = Offers(BitFileManagerCapabilities.Copy, BitFileManagerActions.Copy);
+    var offersRename = Offers(BitFileManagerCapabilities.Rename, BitFileManagerActions.Rename);
+    var offersDelete = Offers(BitFileManagerCapabilities.Delete, BitFileManagerActions.Delete);
+    var toolbarCommands = ToolbarCommands(targets);
+    var offersEdits = offersCreate || offersMove || offersCopy || offersRename || offersDelete || toolbarCommands.Count > 0;
+    var cannotCreate = CanCreateIn(_folder) is false;
+    var cannotCut = CanMove(targets) is false;
+    var cannotCopy = CanCopy(targets) is false;
+    var cannotPaste = CanPasteInto(_folder) is false;
+    var cannotRename = CanRename(one) is false;
+    var cannotDelete = CanDelete(targets) is false;
 }
 
 @* A storage browsed through its provider (BL-56 §5): the toolbar and the path of the folder above, the bar that runs while
@@ -70,6 +86,129 @@
                        TabIndex="-1"
                        OnClick="RefreshAsync"
                        Class="bit-flm-rfb" />
+            @if (offersEdits)
+            {
+                @* The actions on the items: those the provider and the app offer at all are shown, disabled while they do not
+                   apply to what they would act on. A narrow toolbar shows them in its More menu instead (bit-flm-top). *@
+                <div role="separator" aria-orientation="vertical" class="bit-flm-tsp bit-flm-top"></div>
+                @if (offersCreate)
+                {
+                    <BitButton IconOnly
+                               IconName="FabricNewFolder"
+                               Variant="BitVariant.Text"
+                               Title="@Words.NewFolder"
+                               AriaLabel="@Words.NewFolder"
+                               Disabled="@cannotCreate"
+                               TabIndex="-1"
+                               OnClick="CreateFolderAsync"
+                               Class="bit-flm-top bit-flm-nfb"
+                               Classes="_newFolderIcon" />
+                }
+                @if (offersMove)
+                {
+                    <BitButton IconOnly
+                               IconName="Cut"
+                               Variant="BitVariant.Text"
+                               Title="@($"{Words.Cut} (Ctrl+X)")"
+                               AriaLabel="@Words.Cut"
+                               Disabled="@cannotCut"
+                               TabIndex="-1"
+                               OnClick="() => SetClipboard(Targets(), cut: true)"
+                               aria-keyshortcuts="Control+X"
+                               Class="bit-flm-top bit-flm-cub"
+                               Classes="_cutIcon" />
+                }
+                @if (offersCopy)
+                {
+                    <BitButton IconOnly
+                               IconName="Copy"
+                               Variant="BitVariant.Text"
+                               Title="@($"{Words.Copy} (Ctrl+C)")"
+                               AriaLabel="@Words.Copy"
+                               Disabled="@cannotCopy"
+                               TabIndex="-1"
+                               OnClick="() => SetClipboard(Targets(), cut: false)"
+                               aria-keyshortcuts="Control+C"
+                               Class="bit-flm-top bit-flm-cpb"
+                               Classes="_copyIcon" />
+                }
+                @if (offersMove || offersCopy)
+                {
+                    <BitButton IconOnly
+                               IconName="Paste"
+                               Variant="BitVariant.Text"
+                               Title="@($"{Words.Paste} (Ctrl+V)")"
+                               AriaLabel="@Words.Paste"
+                               Disabled="@cannotPaste"
+                               TabIndex="-1"
+                               OnClick="() => PasteAsync(_folder, focusList: false)"
+                               aria-keyshortcuts="Control+V"
+                               Class="bit-flm-top bit-flm-psb"
+                               Classes="_pasteIcon" />
+                }
+                @if (offersRename)
+                {
+                    <BitButton IconOnly
+                               IconName="Rename"
+                               Variant="BitVariant.Text"
+                               Title="@($"{Words.Rename} (F2)")"
+                               AriaLabel="@Words.Rename"
+                               Disabled="@cannotRename"
+                               TabIndex="-1"
+                               OnClick="() => { if (one is not null) StartRename(one, inTree: false); }"
+                               aria-keyshortcuts="F2"
+                               Class="bit-flm-top bit-flm-rnb"
+                               Classes="_renameIcon" />
+                }
+                @if (offersDelete)
+                {
+                    <BitButton IconOnly
+                               IconName="Delete"
+                               Variant="BitVariant.Text"
+                               Title="@($"{DeleteWord} (Delete)")"
+                               AriaLabel="@DeleteWord"
+                               Disabled="@cannotDelete"
+                               TabIndex="-1"
+                               OnClick="() => RequestDeleteAsync(Targets(), focusList: false)"
+                               aria-keyshortcuts="Delete"
+                               Class="bit-flm-top bit-flm-dlb" />
+                }
+                @foreach (var command in toolbarCommands)
+                {
+                    var shown = command;
+                    if (shown.Icon is { IsEmpty: false } icon)
+                    {
+                        <BitButton IconOnly
+                                   Icon="icon"
+                                   Variant="BitVariant.Text"
+                                   Title="@shown.Text"
+                                   AriaLabel="@shown.Text"
+                                   Disabled="Disabled"
+                                   TabIndex="-1"
+                                   OnClick="() => RunCommandAsync(shown, Targets())"
+                                   Class="bit-flm-top bit-flm-cmb" />
+                    }
+                    else
+                    {
+                        <BitButton Variant="BitVariant.Text"
+                                   Disabled="Disabled"
+                                   TabIndex="-1"
+                                   OnClick="() => RunCommandAsync(shown, Targets())"
+                                   Class="bit-flm-top bit-flm-cmb">@shown.Text</BitButton>
+                    }
+                }
+                @* The same actions in a menu, shown in their place on a narrow toolbar: the context menu, opened at the button. *@
+                <BitButton IconOnly
+                           IconName="More"
+                           Variant="BitVariant.Text"
+                           Title="@Words.MoreOptions"
+                           AriaLabel="@Words.MoreOptions"
+                           Disabled="Disabled"
+                           TabIndex="-1"
+                           OnClick="OpenOverflowAsync"
+                           aria-haspopup="menu"
+                           aria-expanded="@(_menuOpen && _menuFromToolbar ? "true" : "false")"
+                           Class="bit-flm-ovf" />            }
             <div role="separator" aria-orientation="vertical" class="bit-flm-tsp"></div>
             <BitButton IconOnly
                        IconName="BulletedList"
@@ -272,11 +411,84 @@
         }
     </div>
 
-    <div style="@Styles?.StatusBar" class="bit-flm-sts @Classes?.StatusBar">@StatusText</div>
+    @* How many items there are and how many are selected, and the operation that runs - its progress and its Cancel - or
+       what the last one did, with the items it failed for, Retry and Dismiss. *@
+    <div style="@Styles?.StatusBar" class="bit-flm-sts @Classes?.StatusBar">
+        <span class="bit-flm-stt">@StatusText</span>
+        @if (_job is { } job)
+        {
+            BuildJob(__builder, job);
+        }
+    </div>
 
-    @* What the list does not show: where a navigation landed, what a range or Ctrl+A selected. It is there from the first
-       render on, empty, so a screen reader is already listening when it first speaks. *@
+    @* What the list does not show: where a navigation landed, what a range or Ctrl+A selected, what an operation did. It is
+       there from the first render on, empty, so a screen reader is already listening when it first speaks. *@
     <div class="bit-flm-liv" role="status">@_announcement</div>
+
+    @* The context menu: a menu button's, opened at a point, whose button is never shown (as BitContextMenu's). *@
+    @if (_interactive && Provider is not null)
+    {
+        <BitMenuButton @ref="_menu"
+                       TItem="BitMenuButtonItem"
+                       Id="@($"{_Id}-ctm")"
+                       Visibility="BitVisibility.Collapsed"
+                       NoOverlay
+                       AriaLabel="@Words.MoreOptions"
+                       Dir="Dir"
+                       Items="_menuItems"
+                       IsOpen="_menuOpen"
+                       IsOpenChanged="OnMenuOpenChanged"
+                       OnClick="(BitMenuButtonItem? item) => OnMenuItemAsync(item)"
+                       Class="bit-flm-ctm" />
+    }
+
+    @if (_deleting is { } deleting)
+    {
+        @* Asks before items are deleted for good; the focus starts on Cancel. *@
+        <BitDialog IsOpen="true"
+                   IsOpenChanged="OnDeleteDialogChanged"
+                   Title="@Format(Words.DeleteTitle, ItemsText(deleting))"
+                   Message="@Words.DeleteMessage"
+                   OkText="@Words.Delete"
+                   CancelText="@Words.Cancel"
+                   AutoFocusButton="BitDialogButton.Cancel"
+                   OnOk="ConfirmDeleteAsync"
+                   Dir="Dir"
+                   Class="bit-flm-dld" />
+    }
+
+    @if (_conflict is { } conflict)
+    {
+        @* What to do with an item whose name is taken where it goes; closing the dialog cancels the operation. *@
+        <BitDialog IsOpen="true"
+                   IsOpenChanged="OnConflictDialogChanged"
+                   Title="@Words.ConflictTitle"
+                   Message="@Format(Words.ConflictMessage, conflict.Item.Name, conflict.Target.Name)"
+                   ShowOkButton="false"
+                   ShowCancelButton="false"
+                   Dir="Dir"
+                   Class="bit-flm-cfd">
+            <Body>
+                @if (conflict.Remaining > 0)
+                {
+                    <BitCheckbox Label="@(conflict.Remaining == 1 ? Words.ConflictApplyToNextOne : Format(Words.ConflictApplyToNext, conflict.Remaining))"
+                                 Value="conflict.ApplyToNext"
+                                 ValueChanged="OnConflictApplyToNextChanged"
+                                 Class="bit-flm-cfn" />
+                }
+                <div class="bit-flm-cfa">
+                    <BitButton Variant="BitVariant.Fill" OnClick="() => AnswerConflict(BitFileManagerConflict.Replace)" Class="bit-flm-cfr">@Words.Replace</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => AnswerConflict(BitFileManagerConflict.KeepBoth)" Class="bit-flm-cfk">@Words.KeepBoth</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => AnswerConflict(BitFileManagerConflict.Skip)" Class="bit-flm-cfs">@Words.Skip</BitButton>
+                </div>
+            </Body>
+        </BitDialog>
+    }
+
+    @if (_picker is { } picker)
+    {
+        BuildPicker(__builder, picker);
+    }
 </div>
 
 @code {
@@ -287,6 +499,125 @@
     private static readonly BitButtonClassStyles _detailsViewIcon = new() { Icon = "bit-icon-ex bit-icon-ex--BulletedList" };
     private static readonly BitButtonClassStyles _tilesViewIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Tiles" };
     private static readonly BitButtonClassStyles _detailsPaneIcon = new() { Icon = "bit-icon-ex bit-icon-ex--ColumnRightTwoThirds" };
+    private static readonly BitButtonClassStyles _newFolderIcon = new() { Icon = "bit-icon-ex bit-icon-ex--FabricNewFolder" };
+    private static readonly BitButtonClassStyles _cutIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Cut" };
+    private static readonly BitButtonClassStyles _copyIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Copy" };
+    private static readonly BitButtonClassStyles _pasteIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Paste" };
+    private static readonly BitButtonClassStyles _renameIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Rename" };
+
+    // An operation in the status bar: while it runs, how far it is (a progress bar too) and its Cancel; once it is over, what
+    // it did, Retry for the items it failed for (listed with why), and Dismiss.
+    private void BuildJob(RenderTreeBuilder __builder, _BitFileManagerJob job)
+    {
+        <div style="@Styles?.Job" class="bit-flm-job @Classes?.Job">
+            @if (job.Running)
+            {
+                var text = JobText(job);
+                <span class="bit-flm-jbt">@text</span>
+                <div role="progressbar"
+                     aria-label="@text"
+                     aria-valuemin="0"
+                     aria-valuemax="@job.Items.Count"
+                     aria-valuenow="@job.Processed"
+                     class="bit-flm-jpb">
+                    <div class="bit-flm-jpf" style="@JobProgressStyle(job)"></div>
+                </div>
+                <BitButton Variant="BitVariant.Text" Size="BitSize.Small" Disabled="Disabled" OnClick="CancelJob" Class="bit-flm-jbc">@Words.Cancel</BitButton>
+            }
+            else
+            {
+                <span class="bit-flm-jbt">@job.Summary</span>
+                @if (job.Failed.Count > 0)
+                {
+                    <BitButton Variant="BitVariant.Text" Size="BitSize.Small" Disabled="@(Disabled || Ready is false)" OnClick="RetryJobAsync" Class="bit-flm-jry">@Words.Retry</BitButton>
+                }
+                <BitButton Variant="BitVariant.Text" Size="BitSize.Small" Disabled="Disabled" OnClick="DismissJob" Class="bit-flm-jbd">@Words.Dismiss</BitButton>
+                @if (job.Failed.Count > 0)
+                {
+                    <ul class="bit-flm-jfl">
+                        @foreach (var failure in job.Failed)
+                        {
+                            <li><span class="bit-flm-jfn">@failure.Item.Name</span> <span class="bit-flm-jfm">@failure.Message</span></li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    }
+
+    private static string JobProgressStyle(_BitFileManagerJob job) =>
+        FormattableString.Invariant($"inline-size:{(job.Items.Count == 0 ? 0 : 100.0 * job.Processed / job.Items.Count):0.##}%");
+
+    // Move to and Copy to: the folder the picker shows, its path and its Up, and its subfolders - a listbox whose arrow keys
+    // move along them (aria-activedescendant) and whose Enter, like a click, goes into one. The primary button moves or
+    // copies the items into the folder shown, where they can go.
+    private void BuildPicker(RenderTreeBuilder __builder, _BitFileManagerPicker picker)
+    {
+        var move = picker.Kind == BitFileManagerOperationKind.Move;
+        var folders = picker.Folders;
+        var status = folders is null ? Words.Loading
+                   : picker.Error is not null ? picker.Error
+                   : folders.Count == 0 ? BitStrings.Current.NoItemsFound
+                   : null;
+
+        <BitDialog IsOpen="true"
+                   IsOpenChanged="OnPickerDialogChanged"
+                   Title="@(move ? Words.MoveTo : Words.CopyTo)"
+                   Subtitle="@ItemsText(picker.Items)"
+                   OkText="@(move ? Words.MoveHere : Words.CopyHere)"
+                   CancelText="@Words.Cancel"
+                   OkButtonDisabled="@(PickerAccepts(picker) is false)"
+                   OnOk="ConfirmPickerAsync"
+                   AutoFocusSelector=".bit-flm-pkl"
+                   Dir="Dir"
+                   Class="bit-flm-pkd">
+            <Body>
+                <div class="bit-flm-pkh">
+                    <BitButton IconOnly
+                               IconName="Up"
+                               Variant="BitVariant.Text"
+                               Title="@($"{Words.Up} (Backspace)")"
+                               AriaLabel="@Words.Up"
+                               Disabled="@(picker.Path.Count < 2)"
+                               OnClick="PickerUpAsync"
+                               Class="bit-flm-pku" />
+                    <span class="bit-flm-pkp">@string.Join(" / ", picker.Path.Select(p => p.Name))</span>
+                </div>
+                <div role="listbox"
+                     id="@PickerListId"
+                     tabindex="0"
+                     aria-label="@picker.Folder.Name"
+                     aria-activedescendant="@(picker.Active >= 0 ? PickerOptionId(picker.Active) : null)"
+                     aria-busy="@(folders is null ? "true" : null)"
+                     aria-describedby="@(status is null ? null : PickerStatusId)"
+                     class="bit-flm-pkl"
+                     @onkeydown="OnPickerKeyDownAsync">
+                    @if (folders is not null && picker.Error is null)
+                    {
+                        for (var i = 0; i < folders.Count; i++)
+                        {
+                            var index = i;
+                            var folder = folders[i];
+                            var active = i == picker.Active;
+                            var (iconClass, iconContent) = IconOf(folder, _BitFileManagerKind.Folder);
+                            <div role="option"
+                                 id="@PickerOptionId(i)"
+                                 aria-selected="@(active ? "true" : "false")"
+                                 class="bit-flm-pko@(active ? " bit-flm-pka" : null)"
+                                 @onclick="() => OpenPickerFolderAsync(index)">
+                                <i class="@iconClass" aria-hidden="true">@iconContent</i>
+                                <span class="bit-flm-pkn">@folder.Name</span>
+                            </div>
+                        }
+                    }
+                </div>
+                @if (status is not null)
+                {
+                    <div id="@PickerStatusId" class="bit-flm-pke@(picker.Error is not null ? " bit-flm-erm" : null)">@status</div>
+                }
+            </Body>
+        </BitDialog>
+    }
 
     // The column headers: the header's checkbox (with Multiple) and a cell per column, whose button sorts by it, one tab stop
     // with the arrow keys between them, as the toolbar. A header names its sort (aria-sort) while the list is sorted by it;
@@ -347,11 +678,15 @@
     }
 
     // A folder of the tree: its expander (drawn for the pointer: aria-expanded speaks for it), its icon and its name, indented
-    // by its depth.
+    // by its depth - or the field its new name is typed in. It says its row to the script, which opens its context menu by it
+    // (data-bit-flm-tix), and is dimmed while it is cut.
     private void BuildTreeNode(RenderTreeBuilder __builder, _BitFileManagerNode node)
     {
         var id = node.Item.Id;
         var current = id == _folder?.Id;
+        var cut = _cutIds.Count > 0 && _cutIds.Contains(id);
+        var renaming = IsRenaming(id, inTree: true);
+        var nodeClass = BitStringJoin.Join(' ', "bit-flm-tni", current ? "bit-flm-tcu" : null, cut ? "bit-flm-cut" : null, renaming ? "bit-flm-ren" : null, Classes?.TreeNode);
         var (iconClass, iconContent) = IconOf(node.Item, _BitFileManagerKind.Folder);
 
         <div @key="id"
@@ -364,8 +699,9 @@
              aria-selected="@(current ? "true" : "false")"
              aria-busy="@(node.Loading ? "true" : null)"
              tabindex="@(id == TreeTabStop ? "0" : "-1")"
+             data-bit-flm-tix="@node.Row"
              style="@NodeStyle(node, Styles?.TreeNode)"
-             class="bit-flm-tni@(current ? " bit-flm-tcu" : null) @Classes?.TreeNode"
+             class="@nodeClass"
              @onclick="node.OnClick"
              @onkeydown="node.OnKeyDown">
             <span class="bit-flm-tex" aria-hidden="true" @onclick="node.OnToggle" @onclick:stopPropagation>
@@ -375,7 +711,14 @@
                 }
             </span>
             <i class="@iconClass" aria-hidden="true">@iconContent</i>
-            <span class="bit-flm-tnn">@node.Item.Name</span>
+            @if (renaming)
+            {
+                BuildRenameInput(__builder, _renaming!);
+            }
+            else
+            {
+                <span class="bit-flm-tnn">@node.Item.Name</span>
+            }
         </div>
     }
 

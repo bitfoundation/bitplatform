@@ -1,4 +1,4 @@
-﻿// Writes this package's fluent icon set from a release of Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons): the
+// Writes this package's fluent icon set from a release of Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons): the
 // rules that re-draw BitIconName's icons with its glyphs (Styles/fluent.system.icons.scss), the font cut down to those
 // glyphs and the set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
@@ -75,6 +75,7 @@ const named = {
     Diagnostic: 'stethoscope', DiagnosticDataViewerApp: 'text_bullet_list_square_search',
     DocumentApproval: 'document_checkmark', EditNote: 'note_edit', Encryption: 'lock_closed_key',
     EntityExtraction: 'scan_text', Equalizer: 'options', EventDate: 'calendar_date', FabricFolder: 'folder',
+    FabricNewFolder: 'folder_add', MoveToFolder: 'folder_arrow_right',
     Feedback: 'person_feedback', FileCode: 'document_code', FileHTML: 'document_code', FileSass: 'document_sass',
     FlameSolid: 'fire:filled', FullHistory: 'history', FunnelChart: 'data_funnel',
     GripperDotsVertical: 're_order_dots_vertical', Group: 'people_community', Header: 'document_header',

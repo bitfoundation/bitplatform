@@ -1,4 +1,4 @@
-﻿// Writes this package's phosphor icon set from a release of Phosphor Icons' web font (https://github.com/phosphor-icons/web): the rules that
+// Writes this package's phosphor icon set from a release of Phosphor Icons' web font (https://github.com/phosphor-icons/web): the rules that
 // re-draw BitIconName's icons with its glyphs (Styles/phosphor.icons.scss), the font cut down to those glyphs and the
 // set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
@@ -84,6 +84,7 @@ const named = {
     Diagnostic: 'stethoscope', DiagnosticDataViewerApp: 'chart-line', DocumentApproval: 'seal-check',
     EditNote: 'note-pencil', Encryption: 'lock-key', EntityExtraction: 'scan', EventDate: 'calendar-check',
     FabricFolder: 'folder', Feedback: 'chat-circle-dots', FileSass: 'file-css', FlameSolid: 'fire:filled',
+    Cut: 'scissors', FabricNewFolder: 'folder-plus', MoveToFolder: 'folder-notch-open', Rename: 'pencil-simple-line',
     Flow: 'flow-arrow', FullHistory: 'clock-counter-clockwise', FunnelChart: 'funnel',
     GripperDotsVertical: 'dots-six-vertical', Group: 'users-three', Header: 'browser', Health: 'heartbeat',
     Inbox: 'tray', JavaScriptLanguage: 'file-js', KeyboardClassic: 'keyboard', LaptopSelected: 'laptop',
