@@ -13,6 +13,6 @@
   <ItemGroup>
     <PackageReference Include="Bsync" Version="[0.2.0]" />
     <PackageReference Include="Bsync.Storage.Sqlite" Version="[0.2.0]" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>
 </Project>

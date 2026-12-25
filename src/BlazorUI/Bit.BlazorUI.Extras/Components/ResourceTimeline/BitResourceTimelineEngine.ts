@@ -105,6 +105,32 @@
     // Space kept between a date-row label and the edges of its period.
     const DATE_LABEL_PADDING = 6;
 
+    // Space kept between an hour label moved in from an edge of the time axis
+    // and that edge, and between it and the label next to it.
+    const HOUR_LABEL_PADDING = 2;
+    const HOUR_LABEL_GAP = 4;
+
+    // Least distance between two hour ticks, and the narrowest day the hour row
+    // still shows ticks on.
+    const HOUR_LABEL_SPACING = 44;
+    const HOUR_LABEL_MIN_DAY = 48;
+
+    // How far past an edge of the time axis a tick is still taken to be on it: the
+    // scroll offset is rounded, and so is the position of a time.
+    const HOUR_TICK_TOLERANCE = 1;
+
+    // Space kept between a shortened resource name and the end of the resource
+    // column. A whole name may take the column up to its border.
+    const RESOURCE_NAME_PADDING = 4;
+    const RESOURCE_AXIS_BORDER = 1;
+
+    // The fitted names kept at once (see _fitLabel): resizing the column fits every
+    // name in view again at each of its widths.
+    const MAX_FITTED_LABELS = 2000;
+
+    // The fonts whose loading is watched for on every frame (see _fontsChanged).
+    const MAX_FONT_PROBES = 16;
+
     // The zoned time's formatter of each date-row format: the one map both the
     // labels drawn (_buildTimeAxisScene) and the widths a tier is chosen from
     // (_dateRowLabelWidth) go through, so the two can never disagree.
@@ -127,6 +153,27 @@
     function fontPxSize(font: string): number | null {
         const match = /(?:^|\s)(\d*\.?\d+)px(?=\s|\/|$)/.exec(font);
         return match ? parseFloat(match[1]) : null;
+    }
+
+    // A CSS font shorthand with its size in px multiplied by `scale`, or null when
+    // the size is not in px (see fontPxSize).
+    function scaledFont(font: string, scale: number): string | null {
+        const size = fontPxSize(font);
+        if (size === null) return null;
+        return font.replace(/(^|\s)\d*\.?\d+px(?=\s|\/|$)/, (_, lead: string) => lead + size * scale + 'px');
+    }
+
+    // The characters of a text as they are read (an emoji with its variation
+    // selector, a letter with its vowel sign), or its code points where there is no
+    // Intl.Segmenter.
+    let graphemes: any;
+    function splitGraphemes(text: string): string[] {
+        if (graphemes === undefined) {
+            const segmenter = (Intl as any).Segmenter;
+            graphemes = typeof segmenter === 'function' ? new segmenter(undefined, { granularity: 'grapheme' }) : null;
+        }
+        if (graphemes === null) return Array.from(text);
+        return Array.from(graphemes.segment(text), (s: any) => s.segment as string);
     }
 
     // The built-in colors: the lowest layer of config.colors, under the colors of
@@ -304,6 +351,14 @@
     // any other letter or digit, and all that follows it up to the first
     // left-to-right letter.
     const RTL_OPENING = /^[^\p{L}\p{N}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]|[^\p{L}])*/u;
+
+    // A text whose first, or whose last, letter is of a right-to-left script (the ones
+    // above, or one outside the Basic Multilingual Plane, like Adlam), and the mark
+    // that has what stands before it read as part of such a text. The Arabic digits
+    // are no letters: after a Latin word they are read on from it.
+    const RTL_START = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+    const RTL_ENDING = /(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]\P{L}*$/u;
+    const RTL_MARK = '\u200F';
 
     // The part a text opens with that reads right to left: drawn as one block,
     // which begins at its right end. Empty for a text that opens left to right.
@@ -754,7 +809,13 @@
         // have set explicitly, which a theme never overrides.
         private _theme: ResourceTimelineTheme | null;
         private _explicitColors: { [key: string]: string };
-        private _explicitFonts: Set<string>;
+        // The fonts as the options wrote them; config holds them as resolved.
+        private _explicitFonts: Map<string, string>;
+        /**
+         * Resolves a font an option set to one a detached canvas measures as the page draws it, or null to take it as it
+         * is (see _resolveFont). Set by the host, ahead of the first theme.
+         */
+        public fontResolver: ((font: string) => string | null) | null | undefined;
 
         // Data
         public resources: ResourceTimelineResource[];
@@ -837,6 +898,13 @@
         private _labelMetricsCache: ResourceTimelineLabelMetrics | null;
         private _labelWidths: Map<string, number> | null;
         private _labelWidthsGen: number;
+        private _fittedLabels: Map<string, string | null> | null;
+        // A text of each font measured, and its width then (see _fontsChanged).
+        private _fontProbes: Map<string, { font: string; text: string; width: number }> | null;
+        private _labelScale: number;
+        private _hourLabelWidth: { key: string; width: number } | null;
+        private _fontsLoading: boolean;
+        private _onFontsLoading: () => void;
         private _validFonts: Map<string, number | null | false> | null;
         private _validFontsGen: number;
         private _lineTextBoxes: number[];
@@ -1197,7 +1265,7 @@
             // overrides it. No theme until the host sets one.
             this._theme = null;
             this._explicitColors = {};
-            this._explicitFonts = new Set();
+            this._explicitFonts = new Map();
 
             // Apply caller overrides before anything derived from config is read,
             // then build the (zone-aware) date/time formatters used by the axis.
@@ -1340,6 +1408,11 @@
             this._labelMetricsCache = null;
             this._labelWidths = null;
             this._labelWidthsGen = 0;
+            this._fittedLabels = null;
+            this._fontProbes = null;
+            this._labelScale = this._currentLabelScale();
+            this._hourLabelWidth = null;
+            this._fontsLoading = false;
             this._validFonts = null;
             this._validFontsGen = 0;
             // Reused per line of bar texts, so leaving out the ones that would
@@ -1441,9 +1514,9 @@
             // view again once the bars have settled the row heights.
             this._streamScroll = null;
 
-            // Hidden 2D context used only for text measurement (date-label
-            // pinning). Rendering-agnostic: available regardless of the active
-            // renderer, and never attached to the document.
+            // Hidden 2D context used only for text measurement (the bar labels, the
+            // axis labels and the resource names). Rendering-agnostic: available
+            // regardless of the active renderer, and never attached to the document.
             this._measureCtx = document.createElement('canvas').getContext('2d')!;
 
             // Seed the viewport size so data arriving before the first
@@ -1465,7 +1538,8 @@
             // Capture phase so scrolling in *any* ancestor is seen (scroll events
             // do not bubble). Only drops the cached rect; no layout is read here.
             this._onAnyScroll = () => { this._surfaceRect = null; };
-            this._onFontsLoaded = () => this._handleFontsLoaded();
+            this._onFontsLoaded = () => { this._fontsLoading = false; this._handleFontsLoaded(); };
+            this._onFontsLoading = () => this._watchFontsLoading();
             this._onPointerDown = (e) => this.handlePointerDown(e);
             this._onPointerMove = (e) => this.handlePointerMove(e);
             this._onPointerUp = (e) => this.handlePointerUp(e);
@@ -1622,9 +1696,11 @@
                     console.warn(`BitResourceTimeline: ignoring unknown option '${key}'`);
                     continue;
                 }
-                c[key] = value;
                 if (Object.prototype.hasOwnProperty.call(DEFAULT_FONTS, key)) {
-                    (this._explicitFonts || (this._explicitFonts = new Set())).add(key);
+                    this._explicitFonts.set(key, value);
+                    c[key] = this._resolveFont(value);
+                } else {
+                    c[key] = value;
                 }
             }
             if (options.colors) {
@@ -1658,7 +1734,8 @@
         // The theme's layer of the config (see setTheme): the colors become the
         // built-in ones, overlaid by the theme's and then by every color the
         // options have set; each default font no option has set is the built-in
-        // one, in the theme's font family when it has one.
+        // one, in the theme's font family when it has one. A font an option set is
+        // resolved again, since its variables may read differently now.
         private _applyTheme(): void {
             // Bumped like _applyOptions does: the colors and fonts may change.
             this._configGen++;
@@ -1683,14 +1760,34 @@
             }
             this._resolveHourLabelColors();
             const family = theme && theme.fontFamily ? theme.fontFamily : null;
-            const explicitFonts = this._explicitFonts;
             for (const key of Object.keys(DEFAULT_FONTS)) {
-                if (explicitFonts && explicitFonts.has(key)) continue;
+                const explicit = this._explicitFonts.get(key);
+                if (explicit !== undefined) {
+                    c[key] = this._resolveFont(explicit);
+                    continue;
+                }
                 const font = DEFAULT_FONTS[key];
                 // Every built-in font ends in its family; the weight and size before
                 // it stay.
                 c[key] = family ? font.slice(0, font.length - DEFAULT_FONT_FAMILY.length) + family : font;
             }
+        }
+
+        // A font an option set, as it is measured and drawn. The canvas that measures
+        // is not in the page, so it ignores a var() and counts an em, a % or a keyword
+        // from a size of its own: such a font is resolved by the host, in the place
+        // the timeline has in the page. One plainly in px is taken as it is.
+        private _resolveFont(font: string): string {
+            if (!this.fontResolver || typeof font !== 'string') return font;
+            if (fontPxSize(font) !== null && font.indexOf('(') < 0) return font;
+            return this.fontResolver(font) || font;
+        }
+
+        /** The fonts the options set, as resolved now: what a host compares to tell whether they read differently. */
+        public resolvedFonts(): string {
+            const fonts: string[] = [];
+            this._explicitFonts.forEach((font, key) => fonts.push(key + ':' + this._resolveFont(font)));
+            return fonts.join('|');
         }
 
         // The colors of the two hour rows (localHourLabel, utcHourLabel) follow the
@@ -1742,7 +1839,11 @@
             window.addEventListener('resize', this._onResize);
             window.addEventListener('scroll', this._onAnyScroll, { passive: true, capture: true });
             const fonts = (document as any).fonts;
-            if (fonts && fonts.addEventListener) fonts.addEventListener('loadingdone', this._onFontsLoaded);
+            if (fonts && fonts.addEventListener) {
+                fonts.addEventListener('loadingdone', this._onFontsLoaded);
+                fonts.addEventListener('loading', this._onFontsLoading);
+            }
+            if (fonts && fonts.status === 'loading') this._watchFontsLoading();
             this.wrapper.addEventListener('scroll', this._onScroll, { passive: true });
             this._bindSurfaceEvents();
             // Keyboard interaction is bound to the focusable wrapper (role
@@ -2469,6 +2570,11 @@
                 if (!this.visibleTimeRange) {
                     return;
                 }
+                if (this._fontsChanged()) {
+                    // Lays out and paints the frame itself.
+                    this._handleFontsLoaded();
+                    return;
+                }
                 this.renderer!.render(this.buildScene());
                 this._renderErrors = 0;
             } catch (error) {
@@ -2621,8 +2727,10 @@
         public buildScene(): any {
             const c = this.config;
             // Contents:
-            //   days       [{ sepX|null, sepColor|null, label, labelX, labelY }]
-            //   hourTicks  [{ x, ts, label, labelY }]  the axis-zone hour row
+            //   days       [{ sepX|null, sepColor|null, label|null, labelX, labelY }]
+            //   hourTicks  [{ x, ts, label|null, labelX, labelY }]  the axis-zone hour
+            //                 row; labelX is the center of the label, which is moved
+            //                 off its tick at an edge of the axis
             //   utcTicks   the same, for the optional UTC row (empty when off)
             //   gridH      [{ y, color|null }]  horizontal lines; null color is Colors.Grid
             //   gridV      [{ x, ts, color|null }]  vertical lines
@@ -2631,7 +2739,10 @@
             //                 of the separators between resource groups, painted
             //                 across the content pane over the grid, and across
             //                 the resource column under its labels where axis is set
-            //   resourceRows  null when the HTML template overlay is active
+            //   resourceRows  [{ midY, leftPad, name, drawnName, shortened, nameWidth,
+            //                 rightToLeft, hasChildren, collapsed }]  name is the whole
+            //                 of it, drawnName what fits the column; null when the
+            //                 HTML template overlay is active
             const scene = this._resetScene();
             // Renderers read colors/fonts/dimensions from here. This is a snapshot,
             // not the live config object: a scene describes one frame, and a
@@ -2702,15 +2813,13 @@
             const visibleEndX = this._viewportW;
             const dateRowHeight = c.dateRowHeight;
 
-            // Picked (and its label widths measured) before the font is set for
-            // the labels below, since measuring sets the same font.
             const tier = this._dateRowTier();
 
-            // Labels are pinned within the period's visible span; measure with the
-            // same font the renderer will draw with (config.dateLabelFont), or the
-            // pinned position would not match the rendered text width.
-            const ctx = this._measureCtx;
-            ctx.font = c.dateLabelFont;
+            // The period with the widest part in view, titled when none has room.
+            let widestTs = 0;
+            let widestX = 0;
+            let widestWidth = 0;
+            let titled = false;
 
             let dayStart = this._dateRowPeriodStart(this.visibleTimeRange!.start, tier);
             // A stuck period walk (a zone that cannot advance) must not hang the frame.
@@ -2736,29 +2845,57 @@
                 }
 
                 // Sticky-header pinning: sit at the left of the period's visible
-                // span. When the next period's title approaches from the right,
-                // this one is pushed left so the two never overlap, and slides out
-                // of the content area (renderers clip at the resource-axis edge)
-                // rather than stacking on the incoming title. The tier keeps every
-                // period at least as wide as its label and both paddings, so a
-                // pushed title never reaches back past its own period's start.
+                // span. The tier keeps every period at least as wide as its label
+                // and both paddings, so only a period cut by an edge of the view
+                // (or of the time range) can have less room than its title takes -
+                // or one of a calendar whose titles outgrow the year sampled. A day
+                // then goes by its short date, a title may take up its paddings, and
+                // one that still does not fit is left out, rather than cut at the
+                // edge or stacked on the title next to it.
                 const segLeft = Math.max(dayStartX, startX);
                 const segRight = Math.min(dayEndX, visibleEndX);
                 if (segRight > segLeft) {
-                    const label = DATE_ROW_FORMATS[tier.format](this._time, dayStart);
-                    const padding = DATE_LABEL_PADDING;
-                    const textWidth = ctx.measureText(label).width;
-                    const preferredX = segLeft + padding;
-                    const pushedX = dayEndX - padding - textWidth;
-                    const labelX = Math.min(preferredX, pushedX);
-                    if (labelX + textWidth > startX && labelX < visibleEndX) {
+                    const width = segRight - segLeft;
+                    let label = DATE_ROW_FORMATS[tier.format](this._time, dayStart);
+                    if (tier.format === 'date' && this._labelWidth(label, c.dateLabelFont) > width - 2 * DATE_LABEL_PADDING) {
+                        label = DATE_ROW_FORMATS.short(this._time, dayStart);
+                    }
+                    const slack = width - this._labelWidth(label, c.dateLabelFont);
+                    if (slack >= 0) {
                         day.label = label;
-                        day.labelX = labelX;
+                        day.labelX = segLeft + Math.min(DATE_LABEL_PADDING, slack / 2);
+                        titled = true;
+                    } else if (width > widestWidth) {
+                        widestTs = dayStart;
+                        widestX = segLeft;
+                        widestWidth = width;
                     }
                 }
 
                 if (day.sepX != null || day.label != null) scene.days.push(day);
                 dayStart = dayEnd;
+            }
+
+            // A view so narrow that no period in it has room for its title still says
+            // which one it shows: the title of the widest, held inside the view. In a
+            // node of its own, since a period without a separator or a title has none.
+            if (!titled && widestWidth > 0) {
+                const label = this._fitLabel(
+                    DATE_ROW_FORMATS[tier.format === 'date' ? 'short' : tier.format](this._time, widestTs),
+                    c.dateLabelFont, visibleEndX - startX);
+                if (label) {
+                    const slack = visibleEndX - startX - this._labelWidth(label, c.dateLabelFont);
+                    const edge = Math.min(DATE_LABEL_PADDING, slack / 2);
+                    let day = this._dayNodes[scene.days.length];
+                    if (day === undefined) day = this._dayNodes[scene.days.length] = {};
+                    day.sepX = null;
+                    day.sepTs = null;
+                    day.sepColor = null;
+                    day.label = label;
+                    day.labelX = Math.min(Math.max(widestX, startX + edge), startX + slack - edge);
+                    day.labelY = dateRowHeight / 2;
+                    scene.days.push(day);
+                }
             }
 
             // Hour ticks/labels, from the pre-computed boundaries. The zone row
@@ -2783,32 +2920,78 @@
             const visibleEndX = this._viewportW;
 
             for (let i = 0; i < hours.length; i++) {
-                const x = this.getTimeToX(hours[i].ts);
-                if (x < startX || x > visibleEndX) continue;
+                const at = this.getTimeToX(hours[i].ts);
+                if (at < startX - HOUR_TICK_TOLERANCE || at > visibleEndX + HOUR_TICK_TOLERANCE) continue;
+                const x = Math.min(Math.max(at, startX), visibleEndX);
                 const n = out.length;
                 let tick = pool[n];
                 if (tick === undefined) tick = pool[n] = {};
                 tick.x = x;
                 tick.ts = hours[i].ts;
                 tick.label = this._time.formatHour(hours[i].hour, this.config.hour12);
+                tick.labelX = x;
                 tick.labelY = labelY;
                 out.push(tick);
             }
+
+            if (out.length === 0) return;
+            this._holdHourLabel(out[0], out[1], startX, visibleEndX);
+            if (out.length > 1) this._holdHourLabel(out[out.length - 1], out[out.length - 2], startX, visibleEndX);
+        }
+
+        // Moves the label of the first or the last tick, which is centered on it,
+        // inside the time axis when an edge of it would cut the label. The step leaves
+        // room for that (see _hourStep), but not on an axis narrower than the label,
+        // or where a DST change brings two ticks closer: a label with no room there -
+        // it would run into the one of `next`, the tick beside it - is left out, and
+        // the tick stays.
+        private _holdHourLabel(tick: any, next: any, startX: number, endX: number): void {
+            const font = this.config.hourLabelFont;
+            const half = this._labelWidth(tick.label, font) / 2;
+            const lo = startX + HOUR_LABEL_PADDING + half;
+            const hi = endX - HOUR_LABEL_PADDING - half;
+            if (tick.x >= lo && tick.x <= hi) return;
+
+            tick.labelX = Math.min(Math.max(tick.x, lo), hi);
+            const overlaps = next !== undefined && next.label !== null
+                && Math.abs(next.labelX - tick.labelX) < half + this._labelWidth(next.label, font) / 2 + HOUR_LABEL_GAP;
+            if (lo > hi || overlaps) tick.label = null;
         }
 
         // Chooses how many hours to skip between hour ticks/labels so they stay
         // legible at the current zoom. Returns 0 when even one label per day won't
         // fit (the date row then carries the context). Steps snap to tidy divisors
-        // of a day so ticks land on 0,2,3,4,6,8,12 or 24-hour marks.
+        // of a day so ticks land on 0,2,3,4,6,8,12 or 24-hour marks. The labels are
+        // kept far enough apart for the first and the last to be moved in from the
+        // edges of the axis - by half their width and the padding - and still stand
+        // clear of the ones beside them (see _holdHourLabel).
         private _hourStep(): number {
             const pph = this._pixelsPerHour;
             if (pph <= 0) return 1;
-            if (pph * 24 < 48) return 0;
-            const needed = 44 / pph; // desired minimum spacing between labels
+            if (pph * 24 < HOUR_LABEL_MIN_DAY) return 0;
+            const spacing = Math.max(HOUR_LABEL_SPACING,
+                1.5 * this._widestHourLabel() + HOUR_LABEL_PADDING + HOUR_LABEL_GAP);
+            if (pph * 24 < spacing) return 0;
+            const needed = spacing / pph; // desired minimum spacing between labels
             for (const n of [1, 2, 3, 4, 6, 8, 12, 24]) {
                 if (n >= needed) return n;
             }
             return 24;
+        }
+
+        // The widest label of the hour rows, measured once per locale, clock and font.
+        private _widestHourLabel(): number {
+            const c = this.config;
+            const key = [c.locale || '', c.hour12, c.hourLabelFont, this._decorGen].join('|');
+            let widest = this._hourLabelWidth;
+            if (!widest || widest.key !== key) {
+                let width = 0;
+                for (let hour = 0; hour < 24; hour++) {
+                    width = Math.max(width, this._labelWidth(this._time.formatHour(hour, c.hour12), c.hourLabelFont));
+                }
+                widest = this._hourLabelWidth = { key, width };
+            }
+            return widest.width;
         }
 
         // The date row's step at the current zoom: the finest tier whose shortest
@@ -2825,15 +3008,45 @@
             return DATE_ROW_TIERS[DATE_ROW_TIERS.length - 1];
         }
 
-        // A web font that finishes loading (document.fonts' loadingdone) changes
-        // how wide the date-row labels are, and the widths a tier was chosen from
-        // may have been measured in its fallback: measure them again next frame.
-        // The bar labels were measured the same way, and the lanes - which bars
-        // stack, which edge labels collapseMatchingEdgeLabels merges - may have
-        // been decided off those widths, so they are measured and decided again.
+        // Not every browser fires loadingdone (WebKit does not), so the fonts are
+        // also waited for from the start of a load. Once loadingdone came for it,
+        // there is nothing left to do.
+        private _watchFontsLoading(): void {
+            const fonts = (document as any).fonts;
+            if (this._fontsLoading || !fonts || !fonts.ready) return;
+            this._fontsLoading = true;
+            fonts.ready.then(() => setTimeout(() => {
+                if (!this._fontsLoading) return;
+                this._fontsLoading = false;
+                this._handleFontsLoaded();
+            }));
+        }
+
+        // Whether the labels measured so far would measure differently now: a font
+        // face a script loaded and then added to the page is reported by no event,
+        // and neither is a change of the scale they are measured at (see
+        // _measureText). Asked on every frame, so it measures one text per font - and
+        // one more of its first text beyond Latin, whose glyphs may be in another
+        // face.
+        private _fontsChanged(): boolean {
+            if (this._labelScale !== this._currentLabelScale()) return true;
+            const probes = this._fontProbes;
+            if (probes === null || this._labelWidthsGen !== this._decorGen) return false;
+            for (const probe of Array.from(probes.values())) {
+                if (this._measureText(probe.text, probe.font) !== probe.width) return true;
+            }
+            return false;
+        }
+
+        // A web font that finishes loading changes how wide the labels are, and the
+        // ones measured so far may have been measured in its fallback: measure them
+        // again. The lanes - which bars stack, which edge labels
+        // collapseMatchingEdgeLabels merges - may have been decided off those widths,
+        // so they are decided again.
         private _handleFontsLoaded(): void {
             this._dateRowWidths = null;
             if (this._disposed) return;
+            this._labelScale = this._currentLabelScale();
             this._decorGen++;
             const c = this.config;
             if (this.allocationsByResource.size && (c.stackOnLabelCollision || c.collapseMatchingEdgeLabels)) {
@@ -2878,11 +3091,9 @@
 
             const time = this._time;
             const write = DATE_ROW_FORMATS[format];
-            const ctx = this._measureCtx;
-            ctx.font = font;
             let max = 0;
             for (let i = 0; i < samples.length; i++) {
-                max = Math.max(max, ctx.measureText(write(time, samples[i])).width);
+                max = Math.max(max, this._measureText(write(time, samples[i]), font));
             }
             cache.widths[format] = max;
             return max;
@@ -3668,8 +3879,19 @@
                 node.midY = Math.min(Math.max(Math.min((y + bottom) / 2, visibleEndY - half), y + half, startY + half), bottom - half);
                 // Depth reserves room on the left; group rows get a chevron there.
                 node.leftPad = 8 + row.depth * indent;
-                node.name = row.resource.name;
                 node.hasChildren = row.hasChildren;
+                node.name = row.resource.name || '';
+                // Whole up to the border of the column, or else shortened to end a
+                // little before it - down to the ellipsis alone where a deep indent
+                // leaves no room for a letter.
+                const nameX = node.leftPad + (row.hasChildren ? c.resourceChevronGap : 0);
+                const font = row.hasChildren ? c.resourceGroupFont : c.resourceLabelFont;
+                const room = c.resourceAxisWidth - RESOURCE_AXIS_BORDER - nameX;
+                const cutRoom = c.resourceAxisWidth - RESOURCE_NAME_PADDING - nameX;
+                node.drawnName = this._fitLabel(node.name, font, room, cutRoom) ?? '…';
+                node.shortened = node.drawnName !== node.name && node.drawnName.indexOf('…') >= 0;
+                node.nameWidth = Math.max(0, node.shortened ? cutRoom : room);
+                node.rightToLeft = node.shortened && RTL_START.test(node.name);
                 node.collapsed = row.hasChildren && this._collapsed.has(row.resource.id);
                 count++;
             }
@@ -7143,6 +7365,7 @@
             // .NET maps the reported rows to the new list's instances, so they are
             // reported again even where they look the same (see _reportResourceRows).
             this._reportedRowsKey = null;
+            this._dropLabelWidths();
             const childrenById = new Map<string, ResourceTimelineResource[]>();
             const roots: ResourceTimelineResource[] = [];
             const byId = new Map<string, ResourceTimelineResource>();
@@ -7293,6 +7516,7 @@
             // so the measurements taken from them do not survive a re-index.
             this._decorBoxes = new WeakMap();
             this._edgeLabels = new WeakMap();
+            this._dropLabelWidths();
             const index = new Map();
             for (const alloc of this.allocations) {
                 let row = index.get(alloc.resourceId);
@@ -7605,25 +7829,105 @@
         }
 
         // Drawn width of one bar label, in `font` or else the configured bar-label
-        // font. Widths are cached by text (and font): a row of bars is measured
-        // once per data load, not once per frame, and labels repeat across bars.
+        // font. Widths are cached by text (and font) until the next data load: a row of
+        // bars is measured once per load, not once per frame, and labels repeat across
+        // bars.
         private _labelWidth(text: string, font?: string | null): number {
             let widths = this._labelWidths;
-            if (widths === null || this._labelWidthsGen !== this._decorGen) {
-                widths = this._labelWidths = new Map();
+            if (this._labelWidthsGen !== this._decorGen) {
                 this._labelWidthsGen = this._decorGen;
+                this._dropLabelWidths();
+                this._fontProbes = null;
+                widths = null;
             }
+            if (widths === null) widths = this._labelWidths = new Map();
             const key = font ? font + '\u0000' + text : text;
             let width = widths.get(key);
             if (width === undefined) {
-                const ctx = this._measureCtx;
-                // The context is shared with the axis, which measures in its own
-                // font, so the font is set per measurement rather than per pass.
-                ctx.font = font || this.config.barLabelFont;
-                width = ctx.measureText(text).width;
+                const drawn = font || this.config.barLabelFont;
+                width = this._measureText(text, drawn);
                 widths.set(key, width);
+                if (width > 0) this._probeFont(drawn, text, width);
             }
             return width;
+        }
+
+        // Keeps the first text measured in each font, and the first beyond Latin, to
+        // tell a font that has loaded since by (see _fontsChanged).
+        private _probeFont(font: string, text: string, width: number): void {
+            const probes = this._fontProbes || (this._fontProbes = new Map());
+            const key = (/[^\u0000-\u024F]/.test(text) ? '1' : '0') + font;
+            if (probes.size < MAX_FONT_PROBES && !probes.has(key)) probes.set(key, { font, text, width });
+        }
+
+        // The scale the labels are measured at: 1 for the canvas renderer, whose text
+        // is laid out as the measuring context lays it out, and the one of the screen
+        // for the HTML and the SVG renderer, since a browser that rounds the width of
+        // each letter to whole pixels rounds it to those of the screen.
+        private _currentLabelScale(): number {
+            if (String(this.config.renderer || 'canvas').toLowerCase() === 'canvas') return 1;
+            return window.devicePixelRatio || 1;
+        }
+
+        // Width of a text as the renderer draws it in `font`. The context is shared by
+        // every label, so the font is set per measurement.
+        private _measureText(text: string, font: string): number {
+            const ctx = this._measureCtx;
+            const scale = this._labelScale;
+            const scaled = scale === 1 ? null : scaledFont(font, scale);
+            ctx.font = scaled || font;
+            const width = ctx.measureText(text).width;
+            return scaled ? width / scale : width;
+        }
+
+        // Forgets the measured widths as new data comes in, which would otherwise pile
+        // up under names and labels that change with every load.
+        private _dropLabelWidths(): void {
+            this._labelWidths = null;
+            this._fittedLabels = null;
+        }
+
+        // `text` as it is drawn in `font`: whole where that takes no more than `room`
+        // pixels, or else its start and an ellipsis within `cutRoom` pixels, or null
+        // when not even one letter fits before the ellipsis. The answers are kept, so
+        // names are fitted again when the column is resized rather than on every
+        // frame.
+        private _fitLabel(text: string, font: string, room: number, cutRoom: number = room): string | null {
+            if (!text || this._labelWidth(text, font) <= room) return text;
+
+            const fitted = this._fittedLabels || (this._fittedLabels = new Map());
+            const key = room + '|' + cutRoom + '|' + font + '\u0000' + text;
+            const known = fitted.get(key);
+            if (known !== undefined) return known;
+
+            // White space the page collapses, or that nothing follows, is no text to
+            // shorten.
+            const shown = text.replace(/[ \t\r\n\f]+/g, ' ').trim();
+            let best: string | null = null;
+            if (!shown || this._measureText(shown, font) <= room) {
+                best = shown;
+            } else {
+                // Between characters as they are read, so none is cut in half.
+                const letters = splitGraphemes(shown);
+                let lo = 1;
+                let hi = letters.length - 1;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    const start = letters.slice(0, mid).join('').trimEnd();
+                    // The engine draws left to right, which would put the ellipsis at
+                    // the start of a right-to-left part it follows.
+                    const candidate = start + (RTL_ENDING.test(start) ? '…' + RTL_MARK : '…');
+                    if (this._measureText(candidate, font) <= cutRoom) {
+                        best = candidate;
+                        lo = mid + 1;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+            }
+            if (fitted.size >= MAX_FITTED_LABELS) fitted.clear();
+            fitted.set(key, best);
+            return best;
         }
 
         // The font a bar text is drawn and measured in: its own, or null for the
@@ -9167,7 +9471,10 @@
             window.removeEventListener('resize', this._onResize);
             window.removeEventListener('scroll', this._onAnyScroll, { capture: true });
             const fonts = (document as any).fonts;
-            if (fonts && fonts.removeEventListener) fonts.removeEventListener('loadingdone', this._onFontsLoaded);
+            if (fonts && fonts.removeEventListener) {
+                fonts.removeEventListener('loadingdone', this._onFontsLoaded);
+                fonts.removeEventListener('loading', this._onFontsLoading);
+            }
             this.wrapper.removeEventListener('scroll', this._onScroll);
             this.wrapper.removeEventListener('keydown', this._onKeyDown);
             this.wrapper.removeEventListener('focus', this._onFocusIn);

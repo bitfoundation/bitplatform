@@ -15,6 +15,10 @@ public partial class BitButton : BitComponentBase
     private bool _showLoading;
     private bool _draggableEnabled;
     private bool _resetDragPosition;
+    // The box the button was last positioned in: its container, the viewport, or none while it does not float.
+    private bool? _floatsInContainer;
+    // The element the drag script was last handed.
+    private string? _draggableElementId;
     private BitButtonType _buttonType;
     private CancellationTokenSource? _loadingDelayCts;
     private DotNetObjectReference<BitButton>? _dotnetObj;
@@ -117,7 +121,9 @@ public partial class BitButton : BitComponentBase
     /// (WCAG 2.2 SC 2.5.7). The click that ends a drag is swallowed, so <see cref="OnClick"/> is raised by a
     /// press and not by a move. A move is kept inside the box the button is positioned in - the viewport for
     /// <see cref="Float"/>, the container for <see cref="FloatAbsolute"/> - and holds until the anchor
-    /// changes: setting <see cref="FloatPosition"/> or <see cref="FloatOffset"/> again drops it.
+    /// changes, while the button is not draggable any more too: setting <see cref="FloatPosition"/> or
+    /// <see cref="FloatOffset"/> again drops it, and so does turning the floating off or switching between
+    /// <see cref="Float"/> and <see cref="FloatAbsolute"/>.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool Draggable { get; set; }
@@ -805,38 +811,51 @@ public partial class BitButton : BitComponentBase
 
         // Dragging only means anything for a button that is positioned, so the two parameters are read
         // together. The result is compared against what the script was last told, rather than re-sent on
-        // every render: enable() returns early on a second call, but disable() does not - a floating button
-        // that is not draggable used to tear the listeners down once per render, and one that stopped
-        // floating kept them for good.
+        // every render: a button that is not draggable has nothing to tell the script.
+        // The element is compared too: a button given an Href renders a link instead, which the script has never
+        // seen, and it hands the move over to it - the one a button that is not draggable any more still keeps included.
         // A drag pins the button by an inline left/top of its own, which outranks every rule the anchor
         // classes bring. Setting the anchor again is the app asking for that position back, so what the
         // drag wrote is dropped - otherwise both parameters would silently do nothing after the first move.
-        if (_resetDragPosition)
-        {
-            _resetDragPosition = false;
+        // So is a move made in another box: its left/top mean nothing in the container of a FloatAbsolute button once
+        // it is pinned to the viewport, nor in the flow once it floats no more.
+        // A button that is not draggable any more keeps its move, and so has one to drop; one that never was has not.
+        bool? floatsInContainer = FloatAbsolute ? true : Float ? false : null;
+        var resetsMove = _dotnetObj is not null && (_resetDragPosition || floatsInContainer != _floatsInContainer);
 
-            if (_draggableEnabled)
-            {
-                await _js.BitDraggablesReset(_Id);
-            }
-        }
+        _resetDragPosition = false;
+        _floatsInContainer = floatsInContainer;
 
-        var draggable = Draggable && (Float || FloatAbsolute);
-
-        if (draggable == _draggableEnabled) return;
+        var draggable = Draggable && floatsInContainer.HasValue;
+        var toggled = draggable != _draggableEnabled;
+        var replaced = _draggableElementId is not null && _draggableElementId != RootElement.Id;
 
         _draggableEnabled = draggable;
 
-        if (draggable)
-        {
-            _dotnetObj ??= DotNetObjectReference.Create(this);
+        // The calls go out in this order without waiting for one another, so that a button that stopped floating is not
+        // left displaced for one more round trip. The script knows the button by its UniqueId and is handed the element,
+        // since the Id is a parameter that may change while the button is being dragged.
+        var toggle = Task.CompletedTask;
 
-            await _js.BitDraggablesEnable(_Id, _dotnetObj);
-        }
-        else
+        if (toggled || replaced)
         {
-            await _js.BitDraggablesDisable(_Id);
+            _draggableElementId = RootElement.Id;
+
+            if (draggable)
+            {
+                _dotnetObj ??= DotNetObjectReference.Create(this);
+
+                toggle = _js.BitDraggablesEnable(UniqueId, _dotnetObj, RootElement).AsTask();
+            }
+            else
+            {
+                toggle = _js.BitDraggablesDisable(UniqueId, keepsMove: true, RootElement).AsTask();
+            }
         }
+
+        var reset = resetsMove ? _js.BitDraggablesReset(UniqueId).AsTask() : Task.CompletedTask;
+
+        await Task.WhenAll(toggle, reset);
     }
 
 
@@ -1027,12 +1046,13 @@ public partial class BitButton : BitComponentBase
         if (_dotnetObj is not null)
         {
             // A drag still calls back through the reference until the script lets go of the button.
-            await _dotnetObj.DisposeAfterAsync(() => _js.BitDraggablesDisable(_Id));
+            await _dotnetObj.DisposeAfterAsync(() => _js.BitDraggablesDisable(UniqueId));
         }
     }
 
 
 
-    // Draggables.ts finds the button by its id, while it is draggable and on the render that turns that off.
+    // Draggables.ts is handed the element itself. The id stays rendered while the button is draggable, and on the render
+    // that turns that off, for the pages that find such a button by it.
     internal override bool _NeedsRootId => Draggable || _draggableEnabled;
 }

@@ -2,8 +2,9 @@
 
 namespace Bit.BlazorUI;
 
-// Sorts the rows of a BitFileManager (BL-56 §9): folders first, then by the column in its direction, then by name and,
-// for names the culture takes as equal, by their characters and their ids, so two sorts of the same rows always agree.
+// Sorts the rows of a BitFileManager (BL-56 §9): folders first, then by the column in its direction (a built-in one, or one of
+// the app's own by the values read once per row into its SortKey), then by name and, for names the culture takes as equal,
+// by their characters and their ids, so two sorts of the same rows always agree.
 internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
 {
     private readonly BitFileManagerSort _sort;
@@ -26,7 +27,7 @@ internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
 
         if (a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
 
-        var order = _sort.Column switch
+        var order = _sort.Key is not null ? CompareKeys(x.SortKey, y.SortKey) : _sort.Column switch
         {
             BitFileManagerSortColumn.Modified => Nullable.Compare(a.Modified, b.Modified),
             BitFileManagerSortColumn.Size => Nullable.Compare(a.Size, b.Size),
@@ -39,9 +40,22 @@ internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
         if (order != 0) return _sort.Descending ? -order : order;
 
         order = CompareNames(a.Name, b.Name, _compare);
-        if (_sort.Descending && _sort.Column == BitFileManagerSortColumn.Name) order = -order;
+        if (_sort.Descending && _sort.Key is null && _sort.Column == BitFileManagerSortColumn.Name) order = -order;
 
         return order != 0 ? order : string.CompareOrdinal(a.Id, b.Id);
+    }
+
+    // The values of a column of the app's own: none first, then as they compare (text in natural order); values of two types
+    // (a column whose SortValue returns either) keep their types apart rather than compare what cannot be.
+    private int CompareKeys(object? a, object? b)
+    {
+        if (a is null || b is null) return a is null ? (b is null ? 0 : -1) : 1;
+
+        if (a is string textA && b is string textB) return CompareNames(textA, textB, _compare);
+
+        if (a.GetType() != b.GetType()) return string.CompareOrdinal(a.GetType().FullName, b.GetType().FullName);
+
+        return a is IComparable comparable ? Math.Sign(comparable.CompareTo(b)) : 0;
     }
 
     // Natural order: a run of digits is compared by the number it writes ("file2" before "file10"), the rest the way the

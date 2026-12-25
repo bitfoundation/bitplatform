@@ -299,6 +299,105 @@ public class BitPivotE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("Link")]
+    [DataRow("Tab")]
+    [DataRow("Outline")]
+    public async Task OverflowMenu_FoldedSelection_MarksTheMoreButtonTheWayTheTypeMarksItsSelectedTab(string type)
+    {
+        await OpenAsync(Url);
+        await Page.Mouse.MoveAsync(0, 0);
+
+        foreach (var suffix in new[] { "", "-disabled" })
+        {
+            // The same type with its selected tab in the header is what the button is compared to, enabled; the colors of a
+            // disabled selection are named.
+            var more = More($"pv-menu-{type}{suffix}");
+            await Expect(more).ToBeVisibleAsync();
+            await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+
+            var accent = await ResolveColorAsync(suffix is "" ? "var(--bit-clr-pri)" : "var(--bit-clr-pri-dis)");
+
+            switch (type)
+            {
+                case "Link":
+                    await ExpectPseudoAsync(more, "transform", "matrix(1, 0, 0, 1, 0, 0)");
+                    await ExpectPseudoAsync(more, "background-color", accent);
+                    await Expect(more).ToHaveCSSAsync("background-color", Transparent);
+                    break;
+                case "Tab":
+                    await Expect(more).ToHaveCSSAsync("background-color", accent);
+                    await Expect(more).ToHaveCSSAsync("color", await ResolveColorAsync(suffix is "" ? "var(--bit-clr-pri-text)" : "var(--bit-clr-pri-dis-text)"));
+                    break;
+                default:
+                    await Expect(more).ToHaveCSSAsync("border-top-color", accent);
+                    Assert.AreEqual("none", await PseudoAsync(more, "display"), "The line indicator gives way to the edge.");
+                    break;
+            }
+        }
+
+        var selected = Tab($"pv-type-{type}", "File");
+        var button = More($"pv-menu-{type}");
+        foreach (var property in new[] { "color", "background-color", "border-top-color", "border-bottom-color", "border-top-left-radius", "height" })
+        {
+            await Expect(button).ToHaveCSSAsync(property, await selected.EvaluateAsync<string>("(el, p) => getComputedStyle(el).getPropertyValue(p)", property));
+        }
+
+        foreach (var property in new[] { "display", "transform", "background-color", "height", "bottom" })
+        {
+            await ExpectPseudoAsync(button, property, await PseudoAsync(selected, property));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Link")]
+    [DataRow("Tab")]
+    [DataRow("Outline")]
+    public async Task OverflowMenu_FoldedSelection_LeavesTheColorsOfTheOverflowButtonClassInPlace(string type)
+    {
+        await OpenAsync(Url);
+
+        var more = More($"pv-menu-{type}-classed");
+        await Expect(more).ToBeVisibleAsync();
+        await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await Expect(more).ToHaveCSSAsync("color", "rgb(1, 2, 3)");
+        await Expect(more).ToHaveCSSAsync("background-color", "rgb(255, 215, 0)");
+    }
+
+    [TestMethod]
+    public async Task OverflowMenu_Hover_PaintsTheMoreButtonHoldingTheSelectionLikeAHoveredTab()
+    {
+        await OpenAsync(Url);
+
+        var more = More("pv-menu-Tab");
+        await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await more.HoverAsync();
+        await Expect(more).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri-hover)"));
+    }
+
+    [TestMethod]
+    public async Task OverflowMenu_Vertical_RunsTheIndicatorOfTheMoreButtonDownItsSide()
+    {
+        await OpenAsync(Url);
+
+        var more = More("pv-menu-vertical");
+        await Expect(more).ToBeVisibleAsync();
+        await ExpectPseudoAsync(more, "transform", "matrix(1, 0, 0, 0, 0, 0)");
+
+        await more.ClickAsync();
+        await Menu("pv-menu-vertical").Locator("[role='menuitemradio']").Filter(new() { HasText = "Hotel" }).ClickAsync();
+        await Page.Mouse.MoveAsync(0, 0);
+
+        await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await ExpectPseudoAsync(more, "transform", "matrix(1, 0, 0, 1, 0, 0)");
+        await ExpectPseudoAsync(more, "background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
+
+        // Picking a tab that is in the header takes the mark off the button again.
+        await Tab("pv-menu-vertical", "Alpha").ClickAsync();
+        await Expect(more).Not.ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await ExpectPseudoAsync(more, "transform", "matrix(1, 0, 0, 0, 0, 0)");
+    }
+
+    [TestMethod]
     public async Task OverflowMenu_Keyboard_ArrowsHomeEndTypeaheadEnterEscapeAndTab()
     {
         await OpenAsync(Url);

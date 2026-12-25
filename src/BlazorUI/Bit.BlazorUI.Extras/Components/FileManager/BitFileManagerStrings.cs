@@ -13,6 +13,98 @@ public class BitFileManagerStrings
     /// <summary>The toolbar's button that goes back to the folder shown before (Alt+Left).</summary>
     public string Back { get; set; } = "Back";
 
+    /// <summary>
+    /// The button that cancels an operation that runs, and the one that closes a dialog without doing anything.
+    /// </summary>
+    public string Cancel { get; set; } = "Cancel";
+
+    /// <summary>
+    /// What the file manager says once items are copied for pasting ({0}, the <see cref="ItemCount"/>, <see
+    /// cref="OneItem"/> or the name of the one item).
+    /// </summary>
+    public string ClipboardCopy { get; set; } = "{0} copied";
+
+    /// <summary>
+    /// What the file manager says once items are cut for pasting ({0}, as for <see cref="ClipboardCopy"/>).
+    /// </summary>
+    public string ClipboardCut { get; set; } = "{0} cut";
+
+    /// <summary>
+    /// The checkbox of the conflict dialog that answers the same for the conflicts still to come ({0}, how many items
+    /// are left), when it is not one.
+    /// </summary>
+    public string ConflictApplyToNext { get; set; } = "Do this for the next {0} conflicts";
+
+    /// <summary>The checkbox of the conflict dialog that answers the same for the one item still to come.</summary>
+    public string ConflictApplyToNextOne { get; set; } = "Do this for the next conflict";
+
+    /// <summary>
+    /// What the conflict dialog says: the name of the item in the way ({0}) and of the folder it is in ({1}).
+    /// </summary>
+    public string ConflictMessage { get; set; } = "{1} already has an item named {0}.";
+
+    /// <summary>
+    /// The title of the dialog that asks what to do with an item whose name is already taken where it goes.
+    /// </summary>
+    public string ConflictTitle { get; set; } = "Replace or skip?";
+
+    /// <summary>The action that copies the selected items for pasting (Ctrl+C).</summary>
+    public string Copy { get; set; } = "Copy";
+
+    /// <summary>
+    /// What the file manager says once items are copied: how many ({0}, the <see cref="ItemCount"/> or <see
+    /// cref="OneItem"/>) and where to ({1}).
+    /// </summary>
+    public string CopyDone { get; set; } = "{0} copied to {1}";
+
+    /// <summary>The button of the Copy to dialog that copies the items into the folder it shows.</summary>
+    public string CopyHere { get; set; } = "Copy here";
+
+    /// <summary>What the status bar says while items are copied: how many are done ({0}) of how many ({1}).</summary>
+    public string Copying { get; set; } = "Copying {0} of {1}";
+
+    /// <summary>
+    /// The action that copies the selected items into a folder picked in a dialog, and the title of that dialog.
+    /// </summary>
+    public string CopyTo { get; set; } = "Copy to";
+
+    /// <summary>The label of when an item was made, in the details pane.</summary>
+    public string Created { get; set; } = "Date created";
+
+    /// <summary>The action that cuts the selected items for pasting elsewhere (Ctrl+X).</summary>
+    public string Cut { get; set; } = "Cut";
+
+    /// <summary>
+    /// The action that deletes the selected items (Delete), and the button of the dialog that asks first.
+    /// </summary>
+    public string Delete { get; set; } = "Delete";
+
+    /// <summary>
+    /// What the file manager says once items are deleted ({0}, the <see cref="ItemCount"/> or <see cref="OneItem"/>).
+    /// </summary>
+    public string DeleteDone { get; set; } = "{0} deleted";
+
+    /// <summary>What the dialog that asks before items are deleted says under its title.</summary>
+    public string DeleteMessage { get; set; } = "This can't be undone.";
+
+    /// <summary>
+    /// The title of the dialog that asks before items are deleted: what is deleted ({0}, the name of the one item, or
+    /// the <see cref="ItemCount"/>).
+    /// </summary>
+    public string DeleteTitle { get; set; } = "Delete {0}?";
+
+    /// <summary>What the status bar says while items are deleted: how many are done ({0}) of how many ({1}).</summary>
+    public string Deleting { get; set; } = "Deleting {0} of {1}";
+
+    /// <summary>The name of the details pane, and of the toolbar's button that shows or hides it.</summary>
+    public string DetailsPane { get; set; } = "Details pane";
+
+    /// <summary>The toolbar's button that shows the items in rows, under column headers.</summary>
+    public string DetailsView { get; set; } = "Details";
+
+    /// <summary>The button that takes what an operation said out of the status bar.</summary>
+    public string Dismiss { get; set; } = "Dismiss";
+
     /// <summary>What the user is shown when an item with the same name is already there.</summary>
     public string ErrorConflict { get; set; } = "An item with that name is already there.";
 
@@ -55,11 +147,34 @@ public class BitFileManagerStrings
     /// </summary>
     public string FolderGone { get; set; } = "{0} is no longer there. Showing {1}.";
 
+    /// <summary>The name of the tree of the folders, beside the list.</summary>
+    public string FolderTree { get; set; } = "Folder tree";
+
     /// <summary>The toolbar's button that goes forward to the folder Back left (Alt+Right).</summary>
     public string Forward { get; set; } = "Forward";
 
     /// <summary>How many items a folder shows ({0}), when it is not one.</summary>
     public string ItemCount { get; set; } = "{0} items";
+
+    /// <summary>What the file manager adds to what an operation did when it was canceled.</summary>
+    public string JobCanceled { get; set; } = "canceled";
+
+    /// <summary>
+    /// What the file manager adds to what an operation did for the items it failed for ({0}, the <see
+    /// cref="ItemCount"/> or <see cref="OneItem"/>).
+    /// </summary>
+    public string JobFailed { get; set; } = "{0} failed";
+
+    /// <summary>
+    /// What the file manager adds to what an operation did for the items it skipped over a conflict ({0}, as for <see
+    /// cref="JobFailed"/>).
+    /// </summary>
+    public string JobSkipped { get; set; } = "{0} skipped";
+
+    /// <summary>
+    /// The button of the conflict dialog that keeps the item in the way and gives the new one another name.
+    /// </summary>
+    public string KeepBoth { get; set; } = "Keep both";
 
     /// <summary>The type of a compressed archive (zip, 7z, tar).</summary>
     public string KindArchive { get; set; } = "Archive";
@@ -103,11 +218,60 @@ public class BitFileManagerStrings
     /// <summary>What the file manager says while it reads a folder it has nothing of yet.</summary>
     public string Loading { get; set; } = "Loading...";
 
+    /// <summary>The label of the folder an item is in, in the details pane.</summary>
+    public string Location { get; set; } = "Location";
+
     /// <summary>The header of the column of when each item was last changed.</summary>
     public string Modified { get; set; } = "Date modified";
 
+    /// <summary>The button of a row, and of a narrow toolbar, that opens a menu of what can be done.</summary>
+    public string MoreOptions { get; set; } = "More options";
+
+    /// <summary>
+    /// What the file manager says once items are moved: how many ({0}, the <see cref="ItemCount"/> or <see
+    /// cref="OneItem"/>) and where to ({1}).
+    /// </summary>
+    public string MoveDone { get; set; } = "{0} moved to {1}";
+
+    /// <summary>The button of the Move to dialog that moves the items into the folder it shows.</summary>
+    public string MoveHere { get; set; } = "Move here";
+
+    /// <summary>
+    /// The action that moves the selected items into a folder picked in a dialog, and the title of that dialog.
+    /// </summary>
+    public string MoveTo { get; set; } = "Move to";
+
+    /// <summary>
+    /// The action that deletes the selected items, for a provider whose deletes go to a trash (Delete).
+    /// </summary>
+    public string MoveToTrash { get; set; } = "Move to trash";
+
+    /// <summary>What the status bar says while items are moved: how many are done ({0}) of how many ({1}).</summary>
+    public string Moving { get; set; } = "Moving {0} of {1}";
+
     /// <summary>The header of the column of the names.</summary>
     public string Name { get; set; } = "Name";
+
+    /// <summary>What the file manager says of a name typed with a control character in it.</summary>
+    public string NameControl { get; set; } = "A name can't hold control characters.";
+
+    /// <summary>What the file manager says of a name typed that is . or ..</summary>
+    public string NameDots { get; set; } = "A name can't be . or ..";
+
+    /// <summary>What the file manager says of a name typed that is empty.</summary>
+    public string NameEmpty { get; set; } = "Type a name.";
+
+    /// <summary>What the file manager says of a name typed with a / or a \ in it.</summary>
+    public string NameSeparator { get; set; } = "A name can't hold / or \\.";
+
+    /// <summary>What the file manager says of a name typed that starts or ends with a space.</summary>
+    public string NameSpaces { get; set; } = "A name can't start or end with a space.";
+
+    /// <summary>What the file manager says of a name typed that another item of the folder has ({0}).</summary>
+    public string NameTaken { get; set; } = "There's already an item named {0} here.";
+
+    /// <summary>What the file manager says of a name typed that is longer than 255 characters.</summary>
+    public string NameTooLong { get; set; } = "That name is too long.";
 
     /// <summary>
     /// What the file manager announces once a folder it went to is listed: the folder's name ({0}) and how many items it
@@ -115,14 +279,40 @@ public class BitFileManagerStrings
     /// </summary>
     public string Navigated { get; set; } = "{0}, {1}";
 
+    /// <summary>
+    /// The action that creates a folder, and the name it is created with ("New folder (2)" when that is taken).
+    /// </summary>
+    public string NewFolder { get; set; } = "New folder";
+
     /// <summary>How many items a folder shows, when it is one.</summary>
     public string OneItem { get; set; } = "1 item";
+
+    /// <summary>The context menu's item that opens an item: a folder is gone into, a file raises OnOpen.</summary>
+    public string Open { get; set; } = "Open";
+
+    /// <summary>The action that pastes the items cut or copied into a folder (Ctrl+V).</summary>
+    public string Paste { get; set; } = "Paste";
 
     /// <summary>The name of the path of the folder, above the list.</summary>
     public string Path { get; set; } = "Path";
 
+    /// <summary>The context menu's item that shows an item in the details pane.</summary>
+    public string Properties { get; set; } = "Properties";
+
     /// <summary>The toolbar's button that reads the folder again.</summary>
     public string Refresh { get; set; } = "Refresh";
+
+    /// <summary>The action that renames an item (F2), and the name of the field the name is typed in.</summary>
+    public string Rename { get; set; } = "Rename";
+
+    /// <summary>The button of the conflict dialog that puts the new item in the place of the one in the way.</summary>
+    public string Replace { get; set; } = "Replace";
+
+    /// <summary>The handle between the list and the details pane, which resizes the pane.</summary>
+    public string ResizeDetails { get; set; } = "Resize the details pane";
+
+    /// <summary>The handle between the folder tree and the list, which resizes the tree.</summary>
+    public string ResizeTree { get; set; } = "Resize the folder tree";
 
     /// <summary>The button that asks the provider again after a folder could not be read.</summary>
     public string Retry { get; set; } = "Retry";
@@ -157,12 +347,36 @@ public class BitFileManagerStrings
     /// <summary>A size in terabytes ({0}).</summary>
     public string SizeTerabytes { get; set; } = "{0} TB";
 
+    /// <summary>The button of the conflict dialog that leaves the item where it is.</summary>
+    public string Skip { get; set; } = "Skip";
+
+    /// <summary>The Sort by menu's item that sorts from A to Z, oldest first, smallest first.</summary>
+    public string SortAscending { get; set; } = "Ascending";
+
+    /// <summary>The context menu's submenu that sorts the items by a column.</summary>
+    public string SortBy { get; set; } = "Sort by";
+
+    /// <summary>The Sort by menu's item that sorts from Z to A, newest first, largest first.</summary>
+    public string SortDescending { get; set; } = "Descending";
+
+    /// <summary>The toolbar's button that shows the items as tiles.</summary>
+    public string TilesView { get; set; } = "Tiles";
+
     /// <summary>The name of the toolbar.</summary>
     public string Toolbar { get; set; } = "Folders";
+
+    /// <summary>
+    /// What the file manager says once items are moved to the trash ({0}, the <see cref="ItemCount"/> or <see
+    /// cref="OneItem"/>).
+    /// </summary>
+    public string TrashDone { get; set; } = "{0} moved to trash";
 
     /// <summary>The header of the column of the kinds of the items.</summary>
     public string Type { get; set; } = "Type";
 
     /// <summary>The toolbar's button that goes to the folder the shown one is in (Alt+Up or Backspace).</summary>
     public string Up { get; set; } = "Up";
+
+    /// <summary>The context menu's submenu that shows the items in rows or as tiles.</summary>
+    public string View { get; set; } = "View";
 }

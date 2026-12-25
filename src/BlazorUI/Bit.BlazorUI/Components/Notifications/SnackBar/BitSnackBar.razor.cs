@@ -267,8 +267,9 @@ public partial class BitSnackBar : BitComponentBase
     /// edge - a bottom app bar, a cookie banner. The safe area of a phone (its notch, its home indicator) is added
     /// on top of it, so the offset is always measured from the part of the screen that can be drawn on.
     /// <br />
-    /// The <c>--bit-SnackBar-offset</c> CSS variable sets the same distance for every snack bar under it; this
-    /// parameter wins where both are set.
+    /// The <c>--bit-SnackBar-offset</c> CSS variable sets the same distance for every snack bar under it, and
+    /// <c>--bit-SnackBar-offset-block</c> and <c>--bit-SnackBar-offset-inline</c> set it for one axis alone; this
+    /// parameter wins over all three.
     /// </remarks>
     [Parameter, ResetStyleBuilder]
     public string? Offset { get; set; }

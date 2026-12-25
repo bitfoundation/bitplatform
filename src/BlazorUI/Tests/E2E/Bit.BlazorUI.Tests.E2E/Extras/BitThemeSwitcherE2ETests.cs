@@ -691,7 +691,7 @@ public class BitThemeSwitcherE2ETests : E2ETestBase
         var start = html.IndexOf($"id=\"{switcherId}\"", StringComparison.Ordinal);
         if (start < 0) return null;
 
-        var match = System.Text.RegularExpressions.Regex.Match(html[start..], "class=\"bit-drp-tdp\">([^<]*)<");
+        var match = System.Text.RegularExpressions.Regex.Match(html[start..], "class=\"bit-drp-txi\">([^<]*)<");
 
         return match.Success ? match.Groups[1].Value : null;
     }

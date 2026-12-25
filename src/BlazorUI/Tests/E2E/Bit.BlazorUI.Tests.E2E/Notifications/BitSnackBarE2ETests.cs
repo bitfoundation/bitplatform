@@ -240,6 +240,31 @@ public class BitSnackBarE2ETests : E2ETestBase
         }
     }
 
+    [TestMethod,
+        DataRow("--bit-SnackBar-offset-block: 64px", "", 64, 8),
+        DataRow("--bit-SnackBar-offset-inline: 50px", "", 8, 50),
+        DataRow("--bit-SnackBar-offset: 30px; --bit-SnackBar-offset-block: 64px", "", 64, 30),
+        DataRow("--bit-SnackBar-offset: 30px; --bit-SnackBar-offset-inline: 50px", "", 30, 50),
+        DataRow("--bit-SnackBar-offset-block: 64px; --bit-SnackBar-offset-inline: 50px", "&off=20px", 20, 20),
+        // A plain 0 is a length everywhere else in CSS, so it has to put the stack flush against the edge here too.
+        DataRow("--bit-SnackBar-offset-block: 0", "", 0, 8),
+        DataRow("--bit-SnackBar-offset-inline: 0", "", 8, 0),
+        DataRow("--bit-SnackBar-offset: 0", "", 0, 0),
+        DataRow("--bit-SnackBar-offset: 30px", "&off=0", 0, 0)
+    ]
+    public async Task CssVariables_OffsetPerAxis_MovesThatAxisAlone_AndTheParameterWinsOverIt(string style, string query, int block, int inline)
+    {
+        await OpenSnackBarAsync($"pos=TopRight&style={Uri.EscapeDataString(style)}{query}");
+
+        await Page.ClickAsync("#btn-info");
+        await SettleAsync(Item("Info 1"));
+
+        var (width, _) = await ScreenAsync();
+        var box = await Item("Info 1").BoxAsync();
+        Assert.AreEqual(block, box.Top, 1);
+        Assert.AreEqual(width - inline, box.Right, 1);
+    }
+
     [TestMethod]
     public async Task Offset_MovesTheStackAwayFromTheScreenEdges()
     {

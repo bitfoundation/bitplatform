@@ -2271,6 +2271,36 @@ public class BitChartTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AChartWithNothingToMeasureShouldDrawNoAxes(bool loading)
+    {
+        var component = RenderComponent<BitChart>(p =>
+        {
+            p.Add(c => c.Data, new BitChartData());
+            p.Add(c => c.Loading, loading);
+        });
+
+        Assert.AreEqual(0, component.Find(".bit-cht-bg").ChildElementCount, "an axis from 0 to 1 measures nothing");
+
+        component.Render(p => p.Add(c => c.Data, TwoSeries()));
+
+        Assert.AreNotEqual(0, component.FindAll(".bit-cht-bg text").Count);
+    }
+
+    [TestMethod]
+    public void ALoadingChartShouldKeepTheAxesOfTheDataItHas()
+    {
+        var component = RenderComponent<BitChart>(p =>
+        {
+            p.Add(c => c.Data, TwoSeries());
+            p.Add(c => c.Loading, true);
+        });
+
+        Assert.AreNotEqual(0, component.FindAll(".bit-cht-bg text").Count, "a refresh must not flash the plot away");
+    }
+
+    [TestMethod]
     public void ALoadingChartShouldTakeNoInput()
     {
         var component = RenderComponent<BitChart>(p =>

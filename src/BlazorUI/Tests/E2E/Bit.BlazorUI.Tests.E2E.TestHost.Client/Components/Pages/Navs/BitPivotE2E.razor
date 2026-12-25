@@ -119,6 +119,34 @@
             }
         </BitPivot>
     </div>
+    @* The selected tab starts folded away, so the More button holds the selection. *@
+    @foreach (var type in Enum.GetValues<BitPivotHeaderType>())
+    {
+        foreach (var disabled in new[] { false, true })
+        {
+            <div style="width:330px">
+                <BitPivot Id="@($"pv-menu-{type}{(disabled ? "-disabled" : null)}")" HeaderType="type" Disabled="disabled"
+                          DefaultSelectedKey="Hotel" OverflowBehavior="BitPivotOverflowBehavior.Menu">
+                    @foreach (var tab in _tabs)
+                    {
+                        <BitPivotItem Key="@tab" HeaderText="@tab"><div>Content of @tab</div></BitPivotItem>
+                    }
+                </BitPivot>
+            </div>
+        }
+        <div style="width:330px">
+            <BitPivot Id="@($"pv-menu-{type}-classed")" HeaderType="type" DefaultSelectedKey="Hotel"
+                      OverflowBehavior="BitPivotOverflowBehavior.Menu" Classes="@(new() { OverflowButton = "e2e-pivot-more" })">
+                @foreach (var tab in _tabs)
+                {
+                    <BitPivotItem Key="@tab" HeaderText="@tab"><div>Content of @tab</div></BitPivotItem>
+                }
+            </BitPivot>
+        </div>
+    }
+    <style>
+        .e2e-pivot-more { color: rgb(1, 2, 3); background-color: rgb(255, 215, 0); }
+    </style>
 </E2ESection>
 
 <E2ESection Id="overflow-slide" Title="OverflowBehavior Slide, AutoHideSlideButtons">

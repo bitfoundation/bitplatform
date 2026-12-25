@@ -362,7 +362,7 @@ public class BitTimeZonePickerTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "Tehran" }, ItemNames(component));
 
         // A space on the field stays its native click, and a modified key a shortcut.
-        component.Find("button.bit-tzp-fld").KeyDown(new KeyboardEventArgs { Key = "a", CtrlKey = true });
+        component.Find("button.bit-tzp-fld").KeyDown(Key.Get('a') + Key.Control);
 
         CollectionAssert.AreEqual(new[] { "3", ":", "3", "0" }, TypedIntoTheSearchBox());
         Assert.AreEqual("+3:30", component.Find(".bit-tzp-srch").GetAttribute("value"));
@@ -820,6 +820,28 @@ public class BitTimeZonePickerTests : BunitTestContext
 
         Assert.IsTrue(component.Find(".bit-tzp").ClassList.Contains("bit-tzp-suc"));
         Assert.IsTrue(component.Find(".bit-tzp-cal").ClassList.Contains("bit-tzp-suc"));
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(BitDir.Rtl)]
+    [DataRow(BitDir.Auto)]
+    public void BitTimeZonePickerShouldReadItsTextsInTheirOwnDirection(BitDir? dir)
+    {
+        void AssertDirection(string selector, string expected, Action<ComponentParameterCollectionBuilder<BitTimeZonePicker<string>>> configure)
+        {
+            var component = RenderPicker<string>(parameters => { parameters.Add(p => p.Dir, dir); configure(parameters); });
+            var element = component.Find(selector);
+
+            Assert.IsTrue(element.ClassList.Contains(expected), element.OuterHtml);
+            // A dir of its own would take the text away from what the dir="auto" around it reads.
+            Assert.AreEqual(0, component.FindAll(".bit-tzp-fld [dir], .bit-tzp-itm [dir]").Count);
+        }
+
+        AssertDirection(".bit-tzp-txt", "bit-tzp-ltx", p => p.Add(x => x.DefaultValue, "Asia/Tokyo"));
+        AssertDirection(".bit-tzp-txt", "bit-tzp-ltx", p => p.Add(x => x.DefaultValue, "Mars/Olympus_Mons"));
+        AssertDirection(".bit-tzp-pls", "bit-tzp-ltx", p => p.Add(x => x.Placeholder, "Pick"));
+        AssertDirection(".bit-tzp-pls", "bit-tzp-rtx", p => p.Add(x => x.Placeholder, "منطقه زمانی"));
     }
 
     [TestMethod]

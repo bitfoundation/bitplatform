@@ -306,4 +306,223 @@ public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
         var itemText = await BoxAsync(Option(callout, "Banana").Locator(".bit-drp-itx"));
         Assert.IsTrue(box.X > itemText.X, "The check box sits on the right of the text.");
     }
+
+    [TestMethod]
+    [DataRow("Ltr", "en", "ltr")]
+    [DataRow("Ltr", "en-long", "ltr")]
+    [DataRow("Ltr", "fa", "rtl")]
+    [DataRow("Ltr", "fa-long", "rtl")]
+    [DataRow("Rtl", "en", "ltr")]
+    [DataRow("Rtl", "en-long", "ltr")]
+    [DataRow("Rtl", "fa", "rtl")]
+    [DataRow("Rtl", "fa-long", "rtl")]
+    public async Task Text_ReadsInItsOwnDirection_AndLinesUpWithTheStartOfTheField(string dir, string text, string direction)
+    {
+        await OpenAsync(Url);
+
+        var id = $"dd-dir-{dir}-{text}";
+        await Expect(Text(id)).ToHaveCSSAsync("direction", direction);
+
+        // The part an app styles keeps the direction of the field, and with it its logical sides.
+        await Expect(TextContainer(id)).ToHaveCSSAsync("direction", dir.ToLowerInvariant());
+
+        var (left, right) = await InsetsAsync(id);
+        var (start, end) = dir == "Ltr" ? (left, right) : (right, left);
+
+        if (text.EndsWith("-long"))
+        {
+            // Which side of the field the text starts on is the text's own.
+            var (first, last) = direction == "ltr" ? (left, right) : (right, left);
+            Assert.AreEqual(direction == dir.ToLowerInvariant() ? 8 : 0, first, 1, "The beginning of the text shows.");
+            Assert.IsTrue(last < -1, "The end of the text is what is cut.");
+        }
+        else
+        {
+            Assert.AreEqual(8, start, 1, "The text lines up with the start of the field.");
+            Assert.IsTrue(end > 1, "The text fits.");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Ltr")]
+    [DataRow("Rtl")]
+    public async Task FitWidth_ClipsClearOfTheText_AndKeepsTheGapOfTheCaret(string dir)
+    {
+        await OpenAsync(Url);
+
+        foreach (var id in new[] { $"dd-dir-{dir}-fit", $"dd-dir-{dir}-fit-clear" })
+        {
+            await Expect(TextContainer(id)).ToHaveCSSAsync("overflow-x", "visible");
+
+            var insets = await Text(id).EvaluateAsync<double[]>(@"el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+                return [text.left - box.left, box.right - text.right];
+            }");
+            Assert.AreEqual(4, insets[0], 1, "The left end of the text is clear of the edge that clips it.");
+            Assert.AreEqual(4, insets[1], 1, "The right end of the text is clear of the edge that clips it.");
+
+            var (left, right) = await InsetsAsync(id);
+            Assert.AreEqual(8, dir == "Ltr" ? left : right, 1, "The text starts at the padding of the field.");
+            Assert.AreEqual(0, dir == "Ltr" ? right : left, 1, "The field is no wider than its text needs.");
+
+            await Expect(Page.Locator($"#{id} .bit-drp-wrp > .bit-drp-icn").Last).ToHaveCSSAsync(dir == "Ltr" ? "padding-left" : "padding-right", "8px");
+        }
+
+        // The room past the text is not taken from the button beside it.
+        var hit = await Page.Locator($"#dd-dir-{dir}-fit-clear .bit-drp-clr").EvaluateAsync<bool>(@"el => {
+            el.scrollIntoView({ block: 'center' });
+            const now = el.getBoundingClientRect(), middle = now.top + now.height / 2;
+            return [now.left + 1, now.right - 1].every(x => el.contains(document.elementFromPoint(x, middle)));
+        }");
+        Assert.IsTrue(hit, "The whole of the clear button answers the pointer.");
+    }
+
+    [TestMethod]
+    [DataRow("Ltr")]
+    [DataRow("Rtl")]
+    public async Task MultiSelect_ItemsOfBothDirections_AreListedInTheDirectionOfTheField(string dir)
+    {
+        await OpenAsync(Url);
+
+        var items = TextContainer($"dd-dir-{dir}-multi").Locator(".bit-drp-txi .bit-drp-txo");
+        await Expect(items).ToHaveTextAsync(["فارسی", "C++"]);
+        await Expect(items.Nth(0)).ToHaveCSSAsync("direction", "rtl");
+        await Expect(items.Nth(1)).ToHaveCSSAsync("direction", "ltr");
+
+        var first = await BoxAsync(items.Nth(0));
+        var second = await BoxAsync(items.Nth(1));
+        Assert.AreEqual(dir == "Ltr", first.X < second.X, "The first of the items comes first.");
+    }
+
+    [TestMethod]
+    public async Task ATextOfBothDirectionsOrOfNone_ReadsInTheDirectionOfTheField()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Text("dd-dir-mixed")).ToHaveCSSAsync("direction", "rtl");
+        var (_, right) = await InsetsAsync("dd-dir-mixed");
+        Assert.AreEqual(8, right, 1, "The beginning of the text shows.");
+
+        // A range reads the same in the field as in its row.
+        await Expect(Text("dd-dir-rows")).ToHaveCSSAsync("direction", "rtl");
+        var callout = await OpenDropdownAsync("dd-dir-rows");
+        await Expect(Option(callout, "08:00 - 12:00").Locator(".bit-drp-txi")).ToHaveCSSAsync("direction", "rtl");
+    }
+
+    [TestMethod]
+    [DataRow("dd-dir-rows")]
+    [DataRow("dd-dir-rows-multi")]
+    public async Task ARowTooNarrowForItsText_KeepsItsBeginning(string id)
+    {
+        await OpenAsync(Url);
+
+        var row = Option(await OpenDropdownAsync(id), "App certificate of the server");
+        var text = row.Locator(".bit-drp-txi");
+        await Expect(text).ToHaveCSSAsync("direction", "ltr");
+        await Expect(text).ToHaveCSSAsync("text-overflow", "ellipsis");
+
+        var box = await BoxAsync(text);
+        var rowBox = await BoxAsync(row);
+        Assert.IsTrue(box.X >= rowBox.X, "The beginning of the text is inside the row.");
+        Assert.IsTrue(await text.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth && el.scrollLeft === 0"), "The end of the text is what is cut.");
+        Assert.IsTrue(box.Height < 24, "The text stays on one line.");
+    }
+
+    [TestMethod]
+    public async Task APlaceholderLongerThanAChipsOrComboField_KeepsItsBeginning()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Text("dd-dir-chips")).ToHaveCSSAsync("direction", "ltr");
+        var box = await BoxAsync(Text("dd-dir-chips"));
+        var field = await BoxAsync(Trigger("dd-dir-chips"));
+        Assert.IsTrue(box.X >= field.X && box.X + box.Width <= field.X + field.Width, "The text is cut inside the field.");
+
+        var input = ComboInput("dd-dir-combo");
+        await Expect(input).ToHaveCSSAsync("direction", "ltr");
+        // Resolved from the direction of the field, also in a justified page.
+        await Expect(input).ToHaveCSSAsync("text-align", new Regex("right$"));
+
+        // The input goes back to the direction of the field with the first letter.
+        await input.PressSequentiallyAsync("a");
+        await Expect(input).ToHaveCSSAsync("direction", "rtl");
+    }
+
+    [TestMethod]
+    public async Task TheTextOfTheField_IsStillReadByAnAutoDirAroundIt()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Trigger("dd-dir-auto")).ToHaveCSSAsync("direction", "rtl");
+    }
+
+    [TestMethod]
+    public async Task TheTextOfTheField_FollowsTheAlignmentOfThePageAndOfTheApp()
+    {
+        await OpenAsync(Url);
+
+        var (_, right) = await InsetsAsync("dd-dir-justify");
+        Assert.AreEqual(8, right, 1, "A justified page keeps the text at the start of the field.");
+
+        var (left, end) = await InsetsAsync("dd-dir-centered");
+        Assert.AreEqual(8, left - end, 1, "A class in a cascade layer centers the text.");
+    }
+
+    [TestMethod]
+    public async Task ATextTemplateLongerThanTheField_IsCutClearOfTheCaret()
+    {
+        await OpenAsync(Url);
+
+        await Expect(TextContainer("dd-dir-template")).ToHaveCSSAsync("overflow-x", "hidden");
+
+        var container = await BoxAsync(TextContainer("dd-dir-template"));
+        var caret = await BoxAsync(Page.Locator("#dd-dir-template .bit-drp-wrp > .bit-drp-icn > i"));
+        // Firefox measures the glyph wider than the others do.
+        Assert.IsTrue(caret.X - (container.X + container.Width) >= 6, "The caret keeps its gap from the cut edge.");
+    }
+
+    [TestMethod]
+    [DataRow("dd-narrow-combo", "ban")]
+    [DataRow("dd-narrow-combo-long", "banana")]
+    public async Task ANarrowComboWithASelection_ShowsWhatIsTyped_AndKeepsItsListOpen(string id, string typed)
+    {
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync(id);
+        var input = ComboInput(id);
+        await input.PressSequentiallyAsync(typed);
+
+        await Expect(input).ToHaveValueAsync(typed);
+        await Expect(Option(callout, "Banana")).ToBeVisibleAsync();
+
+        var container = await BoxAsync(TextContainer(id));
+        var box = await BoxAsync(input);
+        Assert.IsTrue(box.X >= container.X && box.X + box.Width <= container.X + container.Width + 1, "The input is inside the field.");
+        Assert.IsTrue(box.Width >= 60, $"The input has room for what is typed, not {box.Width}px.");
+        Assert.IsTrue(await TextContainer(id).EvaluateAsync<bool>("el => el.scrollLeft === 0 && el.scrollWidth <= el.clientWidth"), "Nothing of the field scrolls.");
+
+        // Nor would a scroll inside the field close the list, which it moves nothing of: only one of the page does.
+        await TextContainer(id).EvaluateAsync("el => { el.dispatchEvent(new Event('scroll')); return new Promise(r => setTimeout(r, 300)); }");
+        await Expect(callout).ToBeVisibleAsync();
+        await Expect(input).ToHaveValueAsync(typed);
+    }
+
+    private ILocator Text(string id) => TextContainer(id).Locator(".bit-drp-txi").First;
+
+    /// <summary>
+    /// The room between the text of a field and the box of its text container, at its left and at its right.
+    /// </summary>
+    private async Task<(double Left, double Right)> InsetsAsync(string id)
+    {
+        var insets = await TextContainer(id).EvaluateAsync<double[]>(@"el => {
+            const range = document.createRange();
+            range.selectNodeContents(el.querySelector('.bit-drp-txi'));
+            const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+            return [text.left - box.left, box.right - text.right];
+        }");
+
+        return (insets[0], insets[1]);
+    }
 }

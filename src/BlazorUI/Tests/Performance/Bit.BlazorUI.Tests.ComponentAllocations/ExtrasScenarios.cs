@@ -155,6 +155,7 @@ internal static class ExtrasScenarios
         Many<BitDashboard>("BitDashboard[20]", ("Widgets", Widgets), ("Kinds", WidgetKinds)),
         Many<BitVirtualize<Card>>("BitVirtualize[200]", ("Items", Cards), ("ItemTemplate", CardTemplate)),
         Many<BitFileManager>("BitFileManager[1000 items]", ("Provider", Files)),
+        Many<BitFileManager>("BitFileManager[1000 items, tiles]", ("Provider", Files), ("View", BitFileManagerView.Tiles)),
         Many<BitInfiniteScrolling<Card>>("BitInfiniteScrolling[200]", ("ItemsProvider", CardsProvider), ("Preload", true), ("ItemTemplate", CardTemplate)),
         Many<BitAccordionList<BitAccordionListItem>>("BitAccordionList[20]", ("Items", AccordionItems)),
         Many<BitNavPanel<BitNavItem>>("BitNavPanel[200]", ("Items", NavItems)),

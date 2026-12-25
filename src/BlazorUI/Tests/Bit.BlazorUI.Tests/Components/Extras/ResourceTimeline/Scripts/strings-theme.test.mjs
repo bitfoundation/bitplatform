@@ -310,3 +310,32 @@ test('setTheme on a disposed engine does nothing', () => {
     assert.equal(engine.config.colors.bar, '#74c0fc');
     assert.equal(engine.config.dateLabelFont, '12px sans-serif');
 });
+
+test('a font of the options that only the page can resolve is measured and drawn as resolved', () => {
+    const engine = makeBareEngine();
+    let family = 'Georgia';
+    const asked = [];
+    engine.fontResolver = (font) => {
+        asked.push(font);
+        return font === 'nonsense(' ? null : font.replace('var(--app-font)', family).replace('1.25em', '20px');
+    };
+    engine._applyOptions({
+        resourceLabelFont: '13px var(--app-font)', hourLabelFont: '1.25em Arial',
+        dateLabelFont: '15px Courier', resourceGroupFont: 'nonsense('
+    });
+    const c = engine.config;
+    assert.equal(c.resourceLabelFont, '13px Georgia');
+    assert.equal(c.hourLabelFont, '20px Arial');
+    assert.equal(c.resourceGroupFont, 'nonsense(', 'one the page does not take is left as it is');
+    assert.equal(c.dateLabelFont, '15px Courier');
+    assert.ok(!asked.includes('15px Courier'), 'a font plainly in px needs no resolving');
+
+    // A theme that changes the variable changes the font.
+    const before = engine.resolvedFonts();
+    family = 'Verdana';
+    assert.notEqual(engine.resolvedFonts(), before);
+    engine._theme = { colors: {}, fontFamily: 'Roboto' };
+    engine._applyTheme();
+    assert.equal(c.resourceLabelFont, '13px Verdana');
+    assert.equal(c.barLabelFont, '11px Roboto');
+});

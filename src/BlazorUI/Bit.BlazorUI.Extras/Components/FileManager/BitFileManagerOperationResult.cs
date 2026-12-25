@@ -1,0 +1,60 @@
+﻿namespace Bit.BlazorUI;
+
+/// <summary>
+/// What an operation of a <see cref="BitFileManager"/> did, once it is over (its
+/// <see cref="BitFileManager.OnOperationCompleted"/>): the items it was done to, the ones that failed and why, the ones
+/// skipped over a conflict, and the ones left when it was canceled.
+/// </summary>
+public class BitFileManagerOperationResult
+{
+    internal BitFileManagerOperationResult(BitFileManagerOperationKind operation,
+                                           string? folderId,
+                                           IReadOnlyList<BitFileManagerItem> done,
+                                           IReadOnlyList<BitFileManagerOperationFailure> failed,
+                                           IReadOnlyList<BitFileManagerItem> skipped,
+                                           IReadOnlyList<BitFileManagerItem> canceled)
+    {
+        Operation = operation;
+        FolderId = folderId;
+        Done = done;
+        Failed = failed;
+        Skipped = skipped;
+        Canceled = canceled;
+    }
+
+
+
+    /// <summary>
+    /// The items the operation did not get to, because it was canceled.
+    /// </summary>
+    public IReadOnlyList<BitFileManagerItem> Canceled { get; }
+
+    /// <summary>
+    /// What the operation made, as the provider returned it: the folder created, the item renamed, the items as they are
+    /// after a move, the copies; for a delete, the items deleted, as they were.
+    /// </summary>
+    public IReadOnlyList<BitFileManagerItem> Done { get; }
+
+    /// <summary>
+    /// The items the operation failed for, each with why.
+    /// </summary>
+    public IReadOnlyList<BitFileManagerOperationFailure> Failed { get; }
+
+    /// <summary>
+    /// The folder the operation was in: the one a folder was created in, or the items were moved or copied into; for a
+    /// rename or a delete, the folder the items were in.
+    /// </summary>
+    public string? FolderId { get; }
+
+    /// <summary>
+    /// What was done: <see cref="BitFileManagerOperationKind.CreateFolder"/>, <see cref="BitFileManagerOperationKind.Rename"/>,
+    /// <see cref="BitFileManagerOperationKind.Delete"/>, <see cref="BitFileManagerOperationKind.Move"/> or
+    /// <see cref="BitFileManagerOperationKind.Copy"/>.
+    /// </summary>
+    public BitFileManagerOperationKind Operation { get; }
+
+    /// <summary>
+    /// The items left where they were over a conflict: the user, or the file manager's ConflictBehavior, skipped them.
+    /// </summary>
+    public IReadOnlyList<BitFileManagerItem> Skipped { get; }
+}

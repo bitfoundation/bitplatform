@@ -21,7 +21,7 @@
     <ProjectReference Include="..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
     <!-- The store leaves the native SQLite build to the application. -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <ProjectReference Include="..\..\Bit.Bsync.Server.SqlServer\Bit.Bsync.Server.SqlServer.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Server.PostgreSql\Bit.Bsync.Server.PostgreSql.csproj" />
     <ProjectReference Include="..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" />

@@ -118,7 +118,7 @@ test('boundaries are bounded by the viewport, not the window length', () => {
 
     // The step comes from the engine (it is a zoom concern), the boundaries
     // from ZonedTime.
-    const engine = makeBareEngine();
+    const engine = makeZonedEngine('UTC');
     engine._pixelsPerHour = 2;                 // step will be 24
     const step = engine._hourStep();
     assert.equal(step, 24);
@@ -130,7 +130,7 @@ test('boundaries are bounded by the viewport, not the window length', () => {
 });
 
 test('_hourStep picks tidy divisors of a day and bails out when unreadable', () => {
-    const engine = makeBareEngine();
+    const engine = makeZonedEngine('UTC');
     const stepAt = (pph) => { engine._pixelsPerHour = pph; return engine._hourStep(); };
 
     assert.equal(stepAt(0.5), 0, 'a day narrower than 48px shows no hour ticks');

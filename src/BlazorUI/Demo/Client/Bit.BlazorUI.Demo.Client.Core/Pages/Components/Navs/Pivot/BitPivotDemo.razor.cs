@@ -421,7 +421,7 @@ public partial class BitPivotDemo
         {
             Name = "--bit-Pivot-color",
             DefaultValue = "--bit-clr-pri",
-            Description = "Accent: the Link indicator, the fill of the selected Tab, the outer edge of the selected Outline tab, the drop marker and the More button that holds the selection. The Color parameter wins over it.",
+            Description = "Accent: the Link indicator, the fill of the selected Tab, the outer edge of the selected Outline tab (the More button that holds the selection is drawn the same way) and the drop marker. The Color parameter wins over it.",
         },
         new()
         {

@@ -6,8 +6,8 @@
     <RestoreConfigFile Condition="'$(BsyncPackageVersion)' != ''">$(MSBuildThisFileDirectory)../../PackageConsumers/nuget.config</RestoreConfigFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AWSSDK.S3" Version="4.0.104.1" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
     <PackageReference Include="Bit.Bsync.Server.AspNetCore" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
@@ -16,6 +16,6 @@
     <Compile Include="..\..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\S3MultipartProtocol.cs" Link="S3MultipartProtocol.cs" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
     <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>
 </Project>

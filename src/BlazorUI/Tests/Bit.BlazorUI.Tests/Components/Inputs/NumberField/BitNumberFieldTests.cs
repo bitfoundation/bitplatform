@@ -1434,6 +1434,23 @@ public class BitNumberFieldTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNumberFieldShouldStyleTheLabelOfATemplateAsItsOwn()
+    {
+        var component = RenderComponent<BitNumberField<int>>(parameters =>
+        {
+            parameters.Add(p => p.LabelTemplate, "<span>Custom</span>");
+            parameters.Add(p => p.Styles, new() { Label = "--s: label;" });
+            parameters.Add(p => p.Classes, new() { Label = "c-label" });
+        });
+
+        var label = component.Find("label");
+
+        Assert.IsTrue(label.ClassList.Contains("bit-nfl-lbl"));
+        Assert.IsTrue(label.ClassList.Contains("c-label"));
+        Assert.AreEqual("--s: label;", label.GetAttribute("style"));
+    }
+
+    [TestMethod]
     public async Task BitNumberFieldShouldStepOnceForAClickReleasedWhileItsStepIsRendering()
     {
         using var slowRender = new SpinButtonSlowRender();

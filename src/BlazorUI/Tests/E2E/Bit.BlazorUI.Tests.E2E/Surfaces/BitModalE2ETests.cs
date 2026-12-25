@@ -782,6 +782,33 @@ public class BitModalE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Draggable_AWidthAndAClassRenderedAfterAMove_KeepTheMove()
+    {
+        await OpenAsync(PagePath);
+        await OpenModalAsync("btn-drag-open", "drag-modal");
+
+        var content = Content("drag-modal");
+        await DragAsync(Page.Locator("#drag-body"), 110, -70);
+        var moved = await BoxAsync(content);
+
+        await Page.Locator("#drag-widen").ClickAsync();
+        await Expect(content).ToHaveClassAsync(HasClass("e2e-wide"));
+        await Expect(content).ToHaveCSSAsync("width", "384px");
+
+        var after = await BoxAsync(content);
+        Assert.AreEqual(moved.X, after.X, 1);
+        Assert.AreEqual(moved.Y, after.Y, 1);
+
+        // The touches are still the drag's, and so is the next one.
+        await Expect(content).ToHaveCSSAsync("touch-action", "none");
+        await Expect(content).ToHaveCSSAsync("cursor", "move");
+        await DragAsync(Page.Locator("#drag-body"), -50, 30);
+        var again = await BoxAsync(content);
+        Assert.AreEqual(moved.X - 50, again.X, 3);
+        Assert.AreEqual(384, again.Width, 1, "the width of the render outlives the drag");
+    }
+
+    [TestMethod]
     public async Task DragElementSelector_OnlyTheNamedHandleDrags()
     {
         await OpenAsync(PagePath);

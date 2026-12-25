@@ -1,0 +1,47 @@
+﻿namespace Bit.BlazorUI;
+
+/// <summary>
+/// An operation a <see cref="BitFileManager"/> is about to ask its provider for (its
+/// <see cref="BitFileManager.OnBeforeOperation"/>), which the app may call off for reasons of its own. It is not where
+/// access is checked: the provider decides what the user may do.
+/// </summary>
+public class BitFileManagerOperationEventArgs
+{
+    internal BitFileManagerOperationEventArgs(BitFileManagerOperationKind operation, IReadOnlyList<BitFileManagerItem> items, string? folderId, string? name)
+    {
+        Operation = operation;
+        Items = items;
+        FolderId = folderId;
+        Name = name;
+    }
+
+
+
+    /// <summary>
+    /// Set it to true to call the operation off: nothing is asked of the provider, and nothing is said to the user.
+    /// </summary>
+    public bool Cancel { get; set; }
+
+    /// <summary>
+    /// The folder the operation is in: the one a folder is created in, or the items are moved or copied into; for a rename
+    /// or a delete, the folder the items are in.
+    /// </summary>
+    public string? FolderId { get; }
+
+    /// <summary>
+    /// The items the operation is about: the ones renamed, deleted, moved or copied; none for a folder created.
+    /// </summary>
+    public IReadOnlyList<BitFileManagerItem> Items { get; }
+
+    /// <summary>
+    /// The name of a folder created, or the new name of an item renamed; null for the other operations.
+    /// </summary>
+    public string? Name { get; }
+
+    /// <summary>
+    /// What is about to be done: <see cref="BitFileManagerOperationKind.CreateFolder"/>,
+    /// <see cref="BitFileManagerOperationKind.Rename"/>, <see cref="BitFileManagerOperationKind.Delete"/>,
+    /// <see cref="BitFileManagerOperationKind.Move"/> or <see cref="BitFileManagerOperationKind.Copy"/>.
+    /// </summary>
+    public BitFileManagerOperationKind Operation { get; }
+}
