@@ -94,7 +94,12 @@
                 <span class="bit-tzp-pls @GetTextDirectionClass(Placeholder)">@Placeholder</span>
             }
         </span>
-        <span aria-hidden="true" style="@Styles?.Caret" class="bit-tzp-car @Classes?.Caret"></span>
+        @* A ligature set (Material Icons, Material Symbols) names its glyph with the element's text, which a page
+           translator must leave alone. *@
+        <i aria-hidden="true"
+           style="@Styles?.Caret"
+           class="bit-tzp-car @BitIconInfo.GetCss(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90") @Classes?.Caret"
+           translate="@(CaretDownIcon?.Content.HasValue() is true ? "no" : null)">@CaretDownIcon?.Content</i>
     </button>
 
     @if (HasErrorLine)
@@ -217,9 +222,11 @@
             @{
                 var responsiveCloseIcon = BitIconInfo.From(ResponsiveCloseIcon, ResponsiveCloseIconName ?? "Cancel");
             }
+            @* The text of a ligature set's glyph, as in the caret of the field. *@
             <i aria-hidden="true"
                style="@Styles?.ResponsiveCloseIcon"
-               class="@responsiveCloseIcon?.GetCssClasses() @Classes?.ResponsiveCloseIcon" />
+               class="@responsiveCloseIcon?.GetCssClasses() @Classes?.ResponsiveCloseIcon"
+               translate="@(responsiveCloseIcon?.Content.HasValue() is true ? "no" : null)">@responsiveCloseIcon?.Content</i>
         </button>
     }
 
@@ -279,14 +286,16 @@
             }
             else
             {
-                @if (NoOffset is false)
-                {
-                    <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
-                }
-                <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName"><span class="bit-tzp-txo @GetTextDirectionClass(zone.Name)"><span class="bit-tzp-txi">@zone.Name</span></span></span>@if (NoCountry is false && zone.CountryName.HasValue())
-                {
-                    <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry"><span class="bit-tzp-txo @GetTextDirectionClass(zone.CountryName)"><span class="bit-tzp-txi">@zone.CountryName</span></span></span>
-                }
+                <span class="bit-tzp-itc">
+                    @if (NoOffset is false)
+                    {
+                        <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
+                    }
+                    <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName"><span class="bit-tzp-txo @GetTextDirectionClass(zone.Name)"><span class="bit-tzp-txi">@zone.Name</span></span></span>@if (NoCountry is false && zone.CountryName.HasValue())
+                    {
+                        <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry"><span class="bit-tzp-txo @GetTextDirectionClass(zone.CountryName)"><span class="bit-tzp-txi">@zone.CountryName</span></span></span>
+                    }
+                </span>
             }
         </button>
     };

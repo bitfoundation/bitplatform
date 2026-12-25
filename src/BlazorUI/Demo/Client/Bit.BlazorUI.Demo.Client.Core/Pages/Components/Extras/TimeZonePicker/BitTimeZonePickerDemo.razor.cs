@@ -27,6 +27,20 @@ public partial class BitTimeZonePickerDemo
         },
         new()
         {
+            Name = "CaretDownIcon",
+            Type = "BitIconInfo?",
+            DefaultValue = "null",
+            Description = "The icon of the caret down element of the field. Takes precedence over CaretDownIconName when both are set, and renders icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.",
+        },
+        new()
+        {
+            Name = "CaretDownIconName",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The icon name of the caret down element of the field from the Fluent UI icon set.",
+        },
+        new()
+        {
             Name = "Classes",
             Type = "BitTimeZonePickerClassStyles?",
             DefaultValue = "null",
@@ -250,7 +264,7 @@ public partial class BitTimeZonePickerDemo
             Name = "ResponsiveCloseIcon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
-            Description = "The icon of the close button of the responsive panel. Takes precedence over ResponsiveCloseIconName when both are set, and renders icons from external libraries like FontAwesome or Bootstrap Icons.",
+            Description = "The icon of the close button of the responsive panel. Takes precedence over ResponsiveCloseIconName when both are set, and renders icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.",
         },
         new()
         {
@@ -292,7 +306,7 @@ public partial class BitTimeZonePickerDemo
             Name = "Size",
             Type = "BitSize?",
             DefaultValue = "null",
-            Description = "The size of the time zone picker. An explicit value wins over the --bit-TimeZonePicker-* size variables (minimum height, font sizes, padding, row height); left unset, the field is medium unless those variables say otherwise.",
+            Description = "The size of the time zone picker. An explicit value wins over the --bit-TimeZonePicker-* size variables (minimum height, font sizes, row height); left unset, the field is medium unless those variables say otherwise.",
             LinkType = LinkType.Link,
             Href = "#size-enum",
         },
@@ -439,7 +453,7 @@ public partial class BitTimeZonePickerDemo
         new() { Name = "--bit-TimeZonePicker-radius", DefaultValue = "--bit-shp-radius-control", Description = "Corner radius of the frame." },
         new() { Name = "--bit-TimeZonePicker-min-height", DefaultValue = "--bit-siz-ctrl-md", Description = "Smallest height of the frame. The Size parameter wins over it." },
         new() { Name = "--bit-TimeZonePicker-font-size", DefaultValue = "--bit-tpg-fs-sm", Description = "Text size of the field and of the time zone list. The Size parameter wins over it." },
-        new() { Name = "--bit-TimeZonePicker-padding", DefaultValue = "0 --bit-siz-ctrl-pad-x-md", Description = "Padding of the field. The Size parameter wins over it." },
+        new() { Name = "--bit-TimeZonePicker-padding", DefaultValue = "0 spacing(1)", Description = "Padding of the field." },
         new() { Name = "--bit-TimeZonePicker-focus-color", DefaultValue = "--bit-clr-pri-focus", Description = "Focused frame and focus ring, and the keyboard cues of the active row and the close button of the list. The Color parameter wins over it. While it is unset, the focus ring is the library's own --bit-shd-focus-ring, so replacing that token re-shapes it too." },
         new() { Name = "--bit-TimeZonePicker-invalid-color", DefaultValue = "--bit-clr-err / --bit-clr-err-focus", Description = "Frame, focus ring and error message of a rejected value." },
         new() { Name = "--bit-TimeZonePicker-disabled-color", DefaultValue = "--bit-clr-fg-dis", Description = "Text and glyphs when disabled." },

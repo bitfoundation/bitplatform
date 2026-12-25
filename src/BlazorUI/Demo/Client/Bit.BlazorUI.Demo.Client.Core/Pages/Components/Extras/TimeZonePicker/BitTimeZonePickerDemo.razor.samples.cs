@@ -275,6 +275,7 @@ private readonly BitTimeZonePickerParams[] timeZonePickerParams =
 <BitTimeZonePicker TValue=""string""
                    Responsive
                    Label=""Time zone""
+                   CaretDownIcon=""@BitIconInfo.Css(""fa-solid fa-chevron-down"")""
                    ResponsiveCloseIcon=""@BitIconInfo.Css(""fa-solid fa-xmark"")""
                    Placeholder=""Select a time zone"" />";
 

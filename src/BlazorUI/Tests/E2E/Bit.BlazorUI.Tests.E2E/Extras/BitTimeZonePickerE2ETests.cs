@@ -639,6 +639,89 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         Assert.AreEqual("rgb(138, 43, 226)", await callout.Locator(".bit-tzp-inm").First.EvaluateAsync<string>("n => getComputedStyle(n).color"));
     }
 
+    // The picker stands under the text field and the dropdown of a form, so its text and its caret start and end where
+    // theirs do.
+    [TestMethod]
+    public async Task Alignment_TheTextAndTheCaretLineUpWithTheOtherFields()
+    {
+        await OpenAsync(Route);
+
+        const string contentLeft = "e => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft)";
+        var input = await Page.Locator("#tzp-beside-text input").EvaluateAsync<double>(contentLeft);
+        var dropdown = await Page.Locator("#tzp-beside-dropdown .bit-drp-tcn").EvaluateAsync<double>(contentLeft);
+        var picker = await Field("tzp-beside").Locator(".bit-tzp-txt").EvaluateAsync<double>(contentLeft);
+        Assert.AreEqual(input, picker, 0.5, "The text starts where the one of the text field does.");
+        Assert.AreEqual(dropdown, picker, 0.5, "The text starts where the one of the dropdown does.");
+
+        var chevron = (await Page.Locator("#tzp-beside-dropdown .bit-drp-icn i").BoundingBoxAsync())!;
+        var caret = (await Field("tzp-beside").Locator(".bit-tzp-car").BoundingBoxAsync())!;
+        Assert.AreEqual(chevron.X, caret.X, 0.5);
+        Assert.AreEqual(chevron.Width, caret.Width, 0.5);
+        Assert.AreEqual(chevron.Height, caret.Height, 0.5);
+        Assert.AreEqual(await ComputedStyleAsync("#tzp-beside-dropdown .bit-drp-icn i", "color"), await ComputedStyleAsync("#tzp-beside .bit-tzp-car", "color"));
+    }
+
+    [TestMethod]
+    public async Task Alignment_TheOffsetSharesTheBaselineOfTheName()
+    {
+        await OpenAsync(Route);
+
+        var field = Field("tzp-baseline");
+        Assert.AreEqual(await BaselineAsync(field.Locator(".bit-tzp-txt")), await BaselineAsync(field.Locator(".bit-tzp-ofs")), 0.5);
+
+        var callout = await OpenCalloutAsync("tzp-baseline");
+        await Expect(callout).ToHaveCSSAsync("transform", new Regex(@"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"));
+        var option = callout.Locator("[role=option]", new() { HasTextString = "Tokyo" });
+        await option.ScrollIntoViewIfNeededAsync();
+        var name = await BaselineAsync(option.Locator(".bit-tzp-inm"));
+        Assert.AreEqual(name, await BaselineAsync(option.Locator(".bit-tzp-ofs")), 0.5);
+        Assert.AreEqual(name, await BaselineAsync(option.Locator(".bit-tzp-icn")), 0.5);
+
+        // Sharing a baseline leaves the text in the middle of a row taller than it is.
+        var row = (await option.BoundingBoxAsync())!;
+        var text = (await option.Locator(".bit-tzp-inm").BoundingBoxAsync())!;
+        Assert.AreEqual(60, row.Height, 0.5);
+        Assert.AreEqual(row.Y + row.Height / 2, text.Y + text.Height / 2, 2);
+    }
+
+    [TestMethod]
+    public async Task Styles_TheLayoutOfTheItemReachesThePartsOfTheRow()
+    {
+        await OpenAsync(Route);
+
+        var callout = await OpenCalloutAsync("tzp-row-layout");
+        await Expect(callout).ToHaveCSSAsync("transform", new Regex(@"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"));
+        var option = callout.Locator("[role=option]", new() { HasTextString = "Tokyo" });
+        await option.ScrollIntoViewIfNeededAsync();
+        Assert.AreEqual("24px", await option.Locator(".bit-tzp-itc").EvaluateAsync<string>("e => getComputedStyle(e).columnGap"));
+
+        // The country stands at the end of the row, right inside its padding.
+        var end = await option.EvaluateAsync<double>("e => e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight)");
+        var country = (await option.Locator(".bit-tzp-icn").BoundingBoxAsync())!;
+        Assert.AreEqual(end, country.X + country.Width, 0.5);
+    }
+
+    // An empty inline-block stands on the baseline of the line it is in, so its bottom is where that baseline is.
+    private static Task<double> BaselineAsync(ILocator locator) => locator.EvaluateAsync<double>("""
+        e => {
+            const mark = document.createElement('span');
+            mark.style.cssText = 'display: inline-block; width: 0; height: 0;';
+            e.append(mark);
+            const baseline = mark.getBoundingClientRect().bottom;
+            mark.remove();
+            return baseline;
+        }
+        """);
+
+    [TestMethod]
+    public async Task ExternalIcons_CaretDownIconAndIconName()
+    {
+        await OpenAsync(Route);
+
+        await Expect(Field("tzp-caret-icon").Locator(".bit-tzp-car")).ToHaveClassAsync(HasClass("my-caret-icon"));
+        await Expect(Field("tzp-caret-iconname").Locator(".bit-tzp-car")).ToHaveClassAsync(HasClass("bit-icon--ChevronDown"));
+    }
+
     [TestMethod]
     public async Task Rtl_MirrorsTheFieldAndTheCallout()
     {
