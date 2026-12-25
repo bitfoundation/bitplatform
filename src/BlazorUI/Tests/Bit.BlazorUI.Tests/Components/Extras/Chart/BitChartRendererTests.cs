@@ -2005,11 +2005,20 @@ public class BitChartRendererTests
     [DataRow(-45.0, "normal")]
     [DataRow(90.0, "bold")]
     [DataRow(-90.0, "normal")]
-    public void SlantedCategoryLabelsShouldHangBelowTheAxis(double rotation, string weight)
+    [DataRow(135.0, "normal")]
+    [DataRow(-135.0, "normal")]
+    [DataRow(225.0, "normal")]
+    [DataRow(270.0, "normal")]
+    [DataRow(315.0, "normal")]
+    [DataRow(-315.0, "normal")]
+    [DataRow(45.0, "normal", 6.0, true)]
+    [DataRow(45.0, "normal", 6.0, false)]
+    [DataRow(0.0, "normal", 6.0, false)]
+    public void SlantedCategoryLabelsShouldHangBelowTheAxis(double rotation, string weight, double tickLength = 0, bool drawTicks = true)
     {
         // A slanted label ends at its tick, so its text has to rise towards the tick: turned the other way it starts
-        // above the axis and lies over the plot (#15973). Whichever sign an explicit rotation has, the label stays off
-        // the plot and inside the height reserved under it.
+        // above the axis and lies over the plot (#15973). Whichever sign an explicit rotation has, and however far it turns,
+        // the label stays off the plot and inside the height reserved under it, with the tick marks drawn or not.
         const double width = 320, height = 240;
         var labels = new List<string> { "September", "October", "November", "December", "January", "February" };
         foreach (var type in new[] { BitChartType.Line, BitChartType.Bar })
@@ -2019,7 +2028,8 @@ public class BitChartRendererTests
                 x.Ticks.Rotation = rotation;
                 x.Ticks.Font.Weight = weight;
                 x.Ticks.Padding = 0;
-                x.Grid.TickLength = 0;
+                x.Grid.TickLength = tickLength;
+                x.Grid.DrawTicks = drawTicks;
             });
             var scene = Render(new BitChartConfig(type, Values(labels), options), w: width, h: height);
             double axis = scene.PlotArea!.Value.Bottom;
@@ -2036,6 +2046,25 @@ public class BitChartRendererTests
                 Assert.IsTrue(left >= 0 && right <= width, $"{type}: '{t.Text}' is drawn from {left:0.#} to {right:0.#}");
             }
         }
+    }
+
+    [TestMethod]
+    [DataRow(180.0)]
+    [DataRow(-180.0)]
+    [DataRow(360.0)]
+    public void ARotationByHalfTurnsShouldLayTheCategoryLabelsFlat(double rotation)
+    {
+        // A half turn has no slant, so the labels are laid out as the flat ones are, never upside down.
+        var labels = new List<string> { "A", "B", "C" };
+        BitChartScene Scene(Action<BitChartScaleOptions> configure)
+            => Render(new BitChartConfig(BitChartType.Bar, Values(labels), WithX(configure)));
+        var turned = Scene(x => x.Ticks.Rotation = rotation);
+        var flat = Scene(x => x.Ticks.MaxRotation = 0);
+
+        Assert.AreEqual(flat.PlotArea!.Value, turned.PlotArea!.Value);
+        var drawn = turned.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).ToList();
+        Assert.AreEqual(3, drawn.Count);
+        Assert.IsTrue(drawn.All(t => t.Rotation == 0 && t.Anchor == "middle"));
     }
 
     [TestMethod]

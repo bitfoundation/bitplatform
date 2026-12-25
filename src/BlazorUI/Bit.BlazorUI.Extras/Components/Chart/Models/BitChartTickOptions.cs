@@ -13,7 +13,8 @@ public sealed class BitChartTickOptions
     public int? Precision { get; set; }
     /// <summary>
     /// Fixed rotation (degrees) of the labels of a horizontal category axis, in place of the automatic one. The labels
-    /// hang below the axis, rising towards their ticks, whichever sign it has.
+    /// hang below the axis, rising towards their ticks, whichever sign it has. An angle past
+    /// 90 gives the slant its line has: 135 is drawn as 45, and 180 lies flat.
     /// </summary>
     public double Rotation { get; set; }
     /// <summary>Maximum auto-rotation (degrees) for category tick labels that don't fit. Chart.js default 50.</summary>
