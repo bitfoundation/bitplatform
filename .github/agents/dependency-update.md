@@ -145,6 +145,10 @@ Work 2.10.3, whose Lifecycle is 2.9.2.1: Work 2.10.4 needs Lifecycle 2.9.3 and 2
 app's restore with NU1608 (an error with warnings as errors). The `net11.0-android` reference takes the newest Work
 whose Lifecycle the MAUI 11 in use brings (2.12.0 with MAUI 11.0.20, Lifecycle 2.11.0.1).
 
+**`Bit.BevTools.Cli`'s `net10.0` reference to `ModelContextProtocol` stays on 2.4.1.** From 2.5.0 on, it needs
+`Microsoft.Extensions.*` 11.0.1 on every framework, while `Bit.BevTools` keeps them in `[10.0.0,11.0.0)` there, so
+`Bit.BevTools.Tests` fails to restore with NU1107. The `net11.0` reference takes the newest version.
+
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
 provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider, Bsync's

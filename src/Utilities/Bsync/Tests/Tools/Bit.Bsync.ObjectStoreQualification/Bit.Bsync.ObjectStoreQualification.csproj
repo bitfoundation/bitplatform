@@ -6,8 +6,8 @@
     <RestoreConfigFile Condition="'$(BsyncPackageVersion)' != ''">$(MSBuildThisFileDirectory)../../PackageConsumers/nuget.config</RestoreConfigFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AWSSDK.S3" Version="4.1.100" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Server.AspNetCore\Bit.Bsync.Server.AspNetCore.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
     <PackageReference Include="Bit.Bsync.Server.AspNetCore" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" Condition="'$(BsyncPackageVersion)' == ''" />

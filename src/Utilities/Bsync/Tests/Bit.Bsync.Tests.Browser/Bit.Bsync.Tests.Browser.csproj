@@ -18,7 +18,7 @@
     <None Update="Fixtures\*.js" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="MSTest" Version="4.5.3" />
   </ItemGroup>
