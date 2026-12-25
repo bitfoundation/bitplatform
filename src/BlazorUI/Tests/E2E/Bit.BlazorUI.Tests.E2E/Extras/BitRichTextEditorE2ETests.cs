@@ -290,6 +290,34 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         Assert.AreEqual(string.Empty, result);
     }
 
+    // The root clips what leaves it and the toolbar does not scroll, so a control past the edge could not be reached.
+    [TestMethod]
+    [DataRow("rte-ext", false)]
+    [DataRow("rte-groups", true)]
+    public async Task Toolbar_AGroupWiderThanTheToolbar_WrapsInsideIt(string id, bool rtl)
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#toolbar-select").SelectOptionAsync("AllExtended");
+        await Expect(Page.Locator("#rte-groups .bit-rte-grp")).ToHaveCountAsync(22);
+
+        var result = await Page.Locator($"#{id}").EvaluateAsync<string>(@"(root, rtl) => {
+            if (rtl) root.dir = 'rtl';
+            root.style.width = '320px';
+            const toolbar = root.querySelector('.bit-rte-tlb').getBoundingClientRect();
+            const controls = [...root.querySelectorAll('.bit-rte-tlb :is(button, select, input)')];
+            const errors = controls.filter(c => {
+                const r = c.getBoundingClientRect();
+                return r.left < toolbar.left - 0.1 || r.right > toolbar.right + 0.1 || r.bottom > toolbar.bottom + 0.1;
+            }).map(c => c.getAttribute('aria-label') + ' is outside the toolbar');
+            const table = root.querySelector('[aria-label=""Insert table""]').closest('.bit-rte-grp');
+            if (new Set([...table.children].map(c => c.getBoundingClientRect().top)).size < 2) errors.push('the table group does not wrap');
+            return errors.join('; ');
+        }", rtl);
+
+        Assert.AreEqual(string.Empty, result);
+    }
+
     [TestMethod]
     public async Task Toolbar_AllAndAllExtended_RenderTheirGroups()
     {

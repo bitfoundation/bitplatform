@@ -170,6 +170,8 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
 
 .bit-rte-grp {
     display: flex;
+    // A group wider than the toolbar (the table one on a phone) wraps too, or the root would clip its last buttons.
+    flex-wrap: wrap;
     position: relative;
     align-items: center;
     gap: spacing(0.25);

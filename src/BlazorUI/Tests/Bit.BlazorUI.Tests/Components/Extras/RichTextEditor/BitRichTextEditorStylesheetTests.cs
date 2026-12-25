@@ -94,6 +94,16 @@ public partial class BitRichTextEditorStylesheetTests
     }
 
     [TestMethod]
+    public void BitRichTextEditorToolbarShouldWrapInsideAGroupAsWellAsBetweenGroups()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The root clips and the toolbar does not scroll, so the end of a group wider than it would be out of reach.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-tlb {"), "flex-wrap: wrap;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-grp {"), "flex-wrap: wrap;");
+    }
+
+    [TestMethod]
     public void BitRichTextEditorStickyToolbarShouldPinBelowTheOffset()
     {
         var sticky = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-rte-stk > .bit-rte-tlb {");
