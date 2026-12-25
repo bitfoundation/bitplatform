@@ -1,9 +1,10 @@
 ﻿@page "/e2e/filemanager"
 
-@* BitFileManager (BL-56 stages 2 and 3): a tree in memory browsed in a details list beside its folder tree, with the folder,
+@* BitFileManager (BL-56 stages 2 to 4): a tree in memory browsed in a details list beside its folder tree, with the folder,
    the selection and the file opened shown beside it; a folder of 10,000 files; an empty folder; a storage that fails a
    listing on demand; tiles with thumbnails beside the details pane, which previews an image sent as a stream, text and an
-   image at an address; the app's own columns; one read right to left; and one too narrow for the date and the type. *@
+   image at an address; the app's own columns; one read right to left; one too narrow for the date and the type; and one
+   whose items are renamed, deleted, cut, copied and pasted, with what was done shown beside it. *@
 
 <PageTitle>BitFileManager E2E</PageTitle>
 
@@ -63,6 +64,14 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="operations" Title="Renamed, deleted, cut, copied and pasted">
+    <BitFileManager Id="flm-ops"
+                    Provider="_work"
+                    Style="--bit-FileManager-height: 16rem"
+                    OnOperationCompleted="OnDone" />
+    <div>Done: <span id="flm-done">@_done</span></div>
+</E2ESection>
+
 @code {
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
@@ -71,6 +80,7 @@
     private readonly BitFileManagerMemoryProvider _empty = new("Empty");
     private readonly BitFileManagerMemoryProvider _failing = new("Remote");
     private readonly BitFileManagerMemoryProvider _media = new("Media");
+    private readonly BitFileManagerMemoryProvider _work = new("Work");
 
     private readonly BitFileManagerColumn[] _columns =
     [
@@ -86,6 +96,9 @@
     private IReadOnlyCollection<string>? _selectedIds;
     private string? _opened;
     private bool _fail;
+    private string? _done;
+
+    private void OnDone(BitFileManagerOperationResult result) => _done = $"{result.Operation} {result.Done.Count}";
 
     protected override void OnInitialized()
     {
@@ -114,6 +127,12 @@
         {
             _media.AddFile($"file-{i:00}.txt", i, Day.AddMinutes(-i));
         }
+
+        _work.AddFolder("Archive");
+        _work.AddFile("Inbox/draft.txt", 5, Day);
+        _work.AddFile("notes.txt", 40, Day.AddDays(-1));
+        _work.AddFile("plan.docx", 9_000, Day.AddDays(-2));
+        _work.AddFile("todo.md", 30, Day.AddDays(-3));
 
         _failing.AddFile("remote.txt", 10, Day);
         _failing.FailWith = (operation, _) => _fail && operation == BitFileManagerOperationKind.List

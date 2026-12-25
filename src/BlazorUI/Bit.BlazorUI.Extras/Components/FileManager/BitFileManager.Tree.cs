@@ -362,6 +362,8 @@ public partial class BitFileManager
 
         _treeFocusId = node.Item.Id;
         _treeFocusSent = null;
+        // The folder clicked takes the focus, so the tree's keys go on from it: WebKit leaves it where it was.
+        _pendingTreeFocus = node.Item.Id;
         StateHasChanged();
 
         if (node.Item.Id != _folder?.Id) await NavigateCoreAsync(node.Item.Id, _BitFileManagerMove.Push, null, focusList: false);
@@ -387,7 +389,7 @@ public partial class BitFileManager
 
     private async Task OnTreeKeyDownAsync(_BitFileManagerNode node, KeyboardEventArgs e)
     {
-        if (IsDisposing || Disabled || e.IsComposing || e.AltKey || e.CtrlKey || e.MetaKey) return;
+        if (IsDisposing || Disabled || e.IsComposing || e.AltKey) return;
 
         // A key pressed before the focus the last one sent got there goes on from there.
         if (_treeFocusSent is { } sent)
@@ -407,6 +409,37 @@ public partial class BitFileManager
         if (IsDrawn(node) is false || rows.Count == 0) return;
         var at = node.Row;
         var key = e.Key;
+
+        // The operations of the folder the focus is on: cut, copy and paste into it, rename and delete.
+        if (e.CtrlKey || e.MetaKey)
+        {
+            if (e.ShiftKey) return;
+
+            switch (key)
+            {
+                case "c" or "C":
+                    SetClipboard([node.Item], cut: false);
+                    break;
+                case "x" or "X":
+                    SetClipboard([node.Item], cut: true);
+                    break;
+                case "v" or "V":
+                    await PasteAsync(node.Item, focusList: false);
+                    break;
+            }
+
+            return;
+        }
+
+        switch (key)
+        {
+            case "F2" when e.ShiftKey is false:
+                StartRename(node.Item, inTree: true);
+                return;
+            case "Delete" when e.ShiftKey is false:
+                await RequestDeleteAsync([node.Item], focusList: false);
+                return;
+        }
 
         switch (key)
         {

@@ -3,7 +3,7 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitFileManager (BL-56 stages 2 and 3) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
+/// BitFileManager (BL-56 stages 2 to 4) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
 /// and with the folder glyph drawn; opening a folder by a double click and by Enter, the path, Up by Backspace, and Back and
 /// Forward by Alt+Left and Alt+Right, which leave the browser's history alone; the selection by the pointer, the checkboxes
 /// and the keys, which take nothing from the page (Space scrolls nothing, Ctrl+A selects no text); the toolbar and the
@@ -11,7 +11,10 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// error states; the folder tree following the list and walked by its keys, and resized by its handle (dragged, and by the
 /// keys); tiles flowing into rows, the arrows moving along and across them, with a thumbnail drawn; the details pane
 /// previewing text, an image sent as a stream and one at an address; the app's columns; a file manager read right to left
-/// and one too narrow for every column, which leaves its tree out; and axe over each.
+/// and one too narrow for every column, which leaves its tree out, with its actions in a More menu; renaming in place with the
+/// name selected up to its extension, the context menu opened by a right-click in place of the browser's and by Shift+F10 at
+/// the focused row, deleting after a dialog whose focus starts on Cancel, and cutting and pasting, the cut item dimmed; and
+/// axe over each, a name being typed and the delete dialog included.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -249,8 +252,8 @@ public class BitFileManagerE2ETests : E2ETestBase
         await Expect(Page.Locator("#flm-basic .bit-flm-hdr .bit-flm-chk")).ToHaveAttributeAsync("aria-checked", "mixed");
         await Expect(Page.Locator("#flm-basic .bit-flm-sts")).ToHaveTextAsync("4 items, 2 selected (20 KB)");
 
-        // WCAG 2.5.8: every target is at least 24 by 24.
-        var targets = Page.Locator("#flm-basic .bit-flm-tbr button, #flm-basic .bit-flm-chk, #flm-basic .bit-flm-srt");
+        // WCAG 2.5.8: every target is at least 24 by 24 (the toolbar's shown buttons; its More is for a narrow one).
+        var targets = Page.Locator("#flm-basic .bit-flm-tbr button:visible, #flm-basic .bit-flm-chk, #flm-basic .bit-flm-srt, #flm-basic .bit-flm-mor");
         for (var i = 0; i < await targets.CountAsync(); i++)
         {
             var box = await BoxAsync(targets.Nth(i));
@@ -374,6 +377,19 @@ public class BitFileManagerE2ETests : E2ETestBase
         await Page.Locator("#flm-failing .bit-flm-rfb").ClickAsync();
         await Expect(Page.Locator("#flm-failing .bit-flm-erm")).ToBeVisibleAsync();
         await AssertNoAxeViolationsAsync("#failing");
+
+        // A name being typed, with what is wrong with it, and the dialog that asks before a delete.
+        await Row("flm-ops", "notes.txt").ClickAsync();
+        await Page.Keyboard.PressAsync("F2");
+        await Expect(Page.Locator("#flm-ops .bit-flm-rni")).ToBeFocusedAsync();
+        await Page.Keyboard.TypeAsync("a/b");
+        await Expect(Page.Locator("#flm-ops .bit-flm-rnw")).ToBeVisibleAsync();
+        await AssertNoAxeViolationsAsync("#operations");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Row("flm-ops", "notes.txt")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Delete");
+        await Expect(Page.Locator(".bit-flm-dld")).ToBeVisibleAsync();
+        await AssertNoAxeViolationsAsync("#operations");
     }
 
     [TestMethod]
@@ -582,5 +598,143 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         await Page.Locator("#flm-columns .bit-flm-hdr .bit-flm-ccu button").ClickAsync();
         await Expect(Page.Locator("#flm-columns .bit-flm-hdr .bit-flm-ccu")).ToHaveAttributeAsync("aria-sort", "ascending");
+    }
+
+    [TestMethod]
+    public async Task F2RenamesInPlace_WithTheNameSelectedUpToItsExtension_AndEnterKeepsIt()
+    {
+        await OpenAsync(Url);
+
+        await Row("flm-ops", "notes.txt").ClickAsync();
+        await Page.Keyboard.PressAsync("F2");
+
+        var input = Page.Locator("#flm-ops .bit-flm-rni");
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(input).ToHaveValueAsync("notes.txt");
+        Assert.AreEqual("0,5", await input.EvaluateAsync<string>("e => e.selectionStart + ',' + e.selectionEnd"));
+
+        // Typing replaces the name, the extension kept.
+        await Page.Keyboard.TypeAsync("ideas");
+        await Expect(input).ToHaveValueAsync("ideas.txt");
+        await Page.Keyboard.PressAsync("Enter");
+
+        var renamed = Row("flm-ops", "ideas.txt");
+        await Expect(renamed).ToBeFocusedAsync();
+        await Expect(Page.Locator("#flm-done")).ToHaveTextAsync("Rename 1");
+
+        // Escape gives up a name, and the focus goes back to the row.
+        await Page.Keyboard.PressAsync("F2");
+        await Expect(input).ToBeFocusedAsync();
+        await Page.Keyboard.TypeAsync("other");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(input).ToHaveCountAsync(0);
+        await Expect(renamed).ToBeFocusedAsync();
+        await Expect(renamed).ToHaveAttributeAsync("aria-selected", "true");
+    }
+
+    [TestMethod]
+    public async Task ARightClickOpensTheFileManagersMenu_AndShiftF10OpensItAtTheFocusedRow()
+    {
+        await OpenAsync(Url);
+
+        var row = Row("flm-ops", "plan.docx");
+        await row.ClickAsync(new() { Button = MouseButton.Right });
+
+        var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "Move to" });
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(menu.Locator("[role=menuitem]")).ToHaveTextAsync(["Open", "Cut", "Copy", "Rename", "Delete", "Move to", "Copy to", "Properties"]);
+        await Expect(row).ToHaveAttributeAsync("aria-selected", "true");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+
+        await row.FocusAsync();
+        await Page.Keyboard.PressAsync("Shift+F10");
+        await Expect(menu).ToBeVisibleAsync();
+
+        // At the row: the menu starts within it, across.
+        var rowBox = await BoxAsync(row);
+        var menuBox = await BoxAsync(menu);
+        Assert.IsTrue(menuBox.X >= rowBox.X - 1 && menuBox.X <= rowBox.X + rowBox.Width, $"The menu is at {menuBox.X}, the row from {rowBox.X} to {rowBox.X + rowBox.Width}.");
+
+        await menu.Locator("[role=menuitem]", new() { HasText = "Rename" }).ClickAsync();
+        await Expect(Page.Locator("#flm-ops .bit-flm-rni")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task DeleteAsksWithTheFocusOnCancel_AndDeletesOnlyOnceTheUserSaysSo()
+    {
+        await OpenAsync(Url);
+
+        var row = Row("flm-ops", "todo.md");
+        await row.ClickAsync();
+        await Page.Keyboard.PressAsync("Delete");
+
+        var dialog = Page.Locator(".bit-flm-dld");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(dialog).ToContainTextAsync("Delete todo.md?");
+        await Expect(dialog.Locator(".bit-dlg-cnb")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(row).ToBeVisibleAsync();
+
+        await row.ClickAsync();
+        await Page.Keyboard.PressAsync("Delete");
+        await dialog.Locator(".bit-dlg-okb").ClickAsync();
+
+        await Expect(row).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#flm-ops .bit-flm-sts")).ToContainTextAsync("1 item deleted");
+        await Expect(Page.Locator("#flm-done")).ToHaveTextAsync("Delete 1");
+        await Expect(Row("flm-ops", "plan.docx")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task CutAndPasteMoveAnItem_TheCutOneDimmedUntilItIsPasted()
+    {
+        await OpenAsync(Url);
+
+        var row = Row("flm-ops", "notes.txt");
+        await row.ClickAsync();
+        await Page.Keyboard.PressAsync("Control+x");
+
+        await Expect(row).ToHaveClassAsync(new Regex("bit-flm-cut"));
+        Assert.IsLessThan(1.0, await row.Locator(".bit-flm-ico").EvaluateAsync<double>("e => Number(getComputedStyle(e).opacity)"), "Its icon is dimmed.");
+        Assert.AreEqual(1.0, await row.Locator(".bit-flm-nam").EvaluateAsync<double>("e => Number(getComputedStyle(e).opacity)"), "Its name is not.");
+
+        await Row("flm-ops", "Archive").ClickAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#flm-ops .bit-flm-emp")).ToBeVisibleAsync();
+        await Page.Locator("#flm-ops .bit-flm-psb").ClickAsync();
+
+        await Expect(Names("flm-ops")).ToHaveTextAsync(["notes.txt"]);
+        await Expect(Page.Locator("#flm-done")).ToHaveTextAsync("Move 1");
+        await Expect(Page.Locator("#flm-ops .bit-flm-psb")).ToHaveAttributeAsync("aria-disabled", "true");
+    }
+
+    [TestMethod]
+    public async Task ANarrowToolbarShowsItsActionsInAMoreMenu_UnderItsButton()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Page.Locator("#flm-narrow .bit-flm-nfb")).ToBeHiddenAsync();
+        await Expect(Page.Locator("#flm-basic .bit-flm-nfb")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#flm-basic .bit-flm-ovf")).ToBeHiddenAsync();
+
+        var more = Page.Locator("#flm-narrow .bit-flm-ovf");
+        await Expect(more).ToBeVisibleAsync();
+        await more.ClickAsync();
+
+        var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "New folder" });
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(more).ToHaveAttributeAsync("aria-expanded", "true");
+
+        var moreBox = await BoxAsync(more);
+        var menuBox = await BoxAsync(menu);
+        Assert.AreEqual(moreBox.Y + moreBox.Height, menuBox.Y, 12, "It opens under the button.");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(more).ToHaveAttributeAsync("aria-expanded", "false");
     }
 }

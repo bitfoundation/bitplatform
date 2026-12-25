@@ -59,4 +59,6 @@ internal sealed class _BitFileManagerRow
     public object? OnPointerDown { get; set; }
 
     public EventCallback<MouseEventArgs> OnCheckClick { get; set; }
+
+    public EventCallback<MouseEventArgs> OnMoreClick { get; set; }
 }

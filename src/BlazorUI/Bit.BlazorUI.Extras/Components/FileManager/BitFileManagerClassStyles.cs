@@ -8,7 +8,8 @@ public class BitFileManagerClassStyles
     public string? Root { get; set; }
 
     /// <summary>
-    /// Custom CSS classes/styles for the toolbar of the BitFileManager: the Back, Forward, Up and Refresh buttons.
+    /// Custom CSS classes/styles for the toolbar of the BitFileManager: its buttons that go between the folders, act on the
+    /// items and switch the view.
     /// </summary>
     public string? Toolbar { get; set; }
 
@@ -68,6 +69,11 @@ public class BitFileManagerClassStyles
     public string? SelectedTile { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the field a name is typed in, over the name of an item renamed or a folder created.
+    /// </summary>
+    public string? RenameInput { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for what the BitFileManager shows in place of the list while it reads a folder it has no
     /// item of yet.
     /// </summary>
@@ -105,4 +111,10 @@ public class BitFileManagerClassStyles
     /// of them are selected.
     /// </summary>
     public string? StatusBar { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for an operation in the status bar of the BitFileManager: its progress and its Cancel button
+    /// while it runs, then what it did, with the items it failed for.
+    /// </summary>
+    public string? Job { get; set; }
 }

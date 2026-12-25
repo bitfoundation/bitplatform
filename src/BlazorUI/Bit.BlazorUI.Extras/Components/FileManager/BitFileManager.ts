@@ -5,10 +5,14 @@
     // (BitVirtualize moves its focus with the arrows, Home, End and the page keys), so this takes the keys they act on away
     // from both, before either sees them. Nothing here decides what a key does.
     //
-    // Alt+Left, Alt+Right and Alt+Up go back, forward and up from anywhere in the file manager but a field, and the toolbar
-    // and the row of the column headers are one tab stop each, the arrow keys moving between their buttons. The handles
-    // beside the folder tree and the details pane resize them as they are dragged, and say the width to .NET once they are
-    // let go of; how wide the room they share is goes to .NET as well, which bounds them by it.
+    // Alt+Left, Alt+Right and Alt+Up go back, forward and up from anywhere in the file manager but a field or a dialog, and
+    // the toolbar and the row of the column headers are one tab stop each, the arrow keys moving between their buttons. The
+    // handles beside the folder tree and the details pane resize them as they are dragged, and say the width to .NET once
+    // they are let go of; how wide the room they share is goes to .NET as well, which bounds them by it.
+    //
+    // The context menu opens where it is asked for: a right-click (or a long press) on an item, on the list's empty space or
+    // on a folder of the tree goes to .NET with the point, in place of the browser's menu, and so do Shift+F10 and the Menu
+    // key on an item or a folder, at its middle; the contextmenu event some browsers send for those keys as well is dropped.
     export class FileManager {
         private static _managers = new Map<string, () => void>();
 
@@ -20,6 +24,12 @@
 
         // The keys of a handle, which would scroll the page.
         private static readonly SPLIT_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
+        // The keys of the folder picker's list, which would scroll it.
+        private static readonly PICKER_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Backspace'];
+
+        // How long after Shift+F10 or the Menu key a contextmenu event is taken for the one the browser sends for that key.
+        private static readonly MENU_KEY_MS = 1000;
 
         public static setup(id: string, root: HTMLElement, dotnetObj: DotNetObject) {
             FileManager.dispose(id);
@@ -35,6 +45,32 @@
                 return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
             };
 
+            // Inside one of this file manager's dialogs (delete, conflict, Move to), which keep their keys and menus.
+            const inDialog = (el: Element) => !!el.closest('.bit-dlg');
+
+            // What a context menu is opened on: an item of the list (by its index), a folder of the tree (by its row), or the
+            // list's empty space; null elsewhere, where the browser's menu stays.
+            const menuTarget = (el: Element | null): [string, number] | null => {
+                if (!el || inDialog(el) || isField(el)) return null;
+
+                const item = el.closest('.bit-flm-row, .bit-flm-til');
+                if (item && item.closest('.bit-flm') === root) {
+                    const index = Number(item.getAttribute('data-bit-vir-index'));
+                    return Number.isInteger(index) && index >= 0 ? ['item', index] : null;
+                }
+
+                const node = el.closest('.bit-flm-tni');
+                if (node && node.closest('.bit-flm') === root) {
+                    const row = Number(node.getAttribute('data-bit-flm-tix'));
+                    return Number.isInteger(row) && row >= 0 ? ['tree', row] : null;
+                }
+
+                const list = el.closest('.bit-flm-man');
+                return list && list.closest('.bit-flm') === root ? ['list', -1] : null;
+            };
+
+            let menuKeyAt = -Infinity;
+
             // Heard in the capture phase on the root, ahead of the list's own listener (on its root, inside this one), which
             // leaves a key whose default was prevented alone.
             const onKeyDown = (e: KeyboardEvent) => {
@@ -44,8 +80,22 @@
 
                 const key = e.key;
 
+                // Shift+F10 and the Menu key open the context menu of the item or the folder the focus is on, at its middle.
+                if ((key === 'ContextMenu' || (key === 'F10' && e.shiftKey)) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                    const where = (isItem(target) || own(target, 'bit-flm-tni')) ? menuTarget(target) : null;
+                    if (!where || root.classList.contains('bit-dis')) return;
+
+                    e.preventDefault();
+                    menuKeyAt = performance.now();
+                    const rect = target.getBoundingClientRect();
+                    const x = Math.round(Math.max(rect.left, 0) + Math.min(rect.width, window.innerWidth) / 2);
+                    const y = Math.round(Math.max(rect.top, 0) + Math.min(rect.height, window.innerHeight) / 2);
+                    Utils.notifyDotNet(dotnetObj, 'ContextMenu', where[0], where[1], x, y);
+                    return;
+                }
+
                 if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp')) {
-                    if (isField(target) || target.closest('.bit-flm') !== root) return;
+                    if (isField(target) || inDialog(target) || target.closest('.bit-flm') !== root) return;
                     e.preventDefault();
                     Utils.notifyDotNet(dotnetObj, 'Shortcut', key, isItem(target));
                     return;
@@ -70,6 +120,11 @@
 
                 if (own(target, 'bit-flm-spl')) {
                     if (!e.altKey && !e.ctrlKey && !e.metaKey && FileManager.SPLIT_KEYS.indexOf(key) >= 0) e.preventDefault();
+                    return;
+                }
+
+                if (target.classList.contains('bit-flm-pkl')) {
+                    if (!e.ctrlKey && !e.metaKey && (FileManager.PICKER_KEYS.indexOf(key) >= 0 || (e.altKey && key === 'ArrowUp'))) e.preventDefault();
                     return;
                 }
 
@@ -118,8 +173,27 @@
                 handle.addEventListener('pointercancel', onUp);
             };
 
+            // A right-click or a long press: the file manager's menu in place of the browser's, where it has one.
+            const onContextMenu = (e: MouseEvent) => {
+                const target = e.target as Element | null;
+                if (!target || !root.contains(target)) return;
+
+                const where = menuTarget(target);
+                if (!where) return;
+
+                e.preventDefault();
+
+                // The event a browser sends for the key that has just opened the menu.
+                if (e.button !== 2 && performance.now() - menuKeyAt < FileManager.MENU_KEY_MS) return;
+                menuKeyAt = -Infinity;
+
+                if (root.classList.contains('bit-dis')) return;
+                Utils.notifyDotNet(dotnetObj, 'ContextMenu', where[0], where[1], e.clientX, e.clientY);
+            };
+
             root.addEventListener('keydown', onKeyDown, true);
             root.addEventListener('pointerdown', onPointerDown);
+            root.addEventListener('contextmenu', onContextMenu);
 
             // The width of the room of the panes: at once, and then once a resize settles.
             const body = Array.from(root.children).find(c => c.classList.contains('bit-flm-bdy'));
@@ -143,6 +217,7 @@
                 window.clearTimeout(timer);
                 root.removeEventListener('keydown', onKeyDown, true);
                 root.removeEventListener('pointerdown', onPointerDown);
+                root.removeEventListener('contextmenu', onContextMenu);
             });
         }
 
@@ -185,6 +260,48 @@
         // Lets go of an address objectUrl made.
         public static revokeUrl(url: string) {
             if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+        }
+
+        // The field a name is typed in (an item renamed, a folder created) takes the focus, with the name selected up to the
+        // given end (all of it for a negative one). A row brought into view is drawn a moment later, so the field is waited
+        // for, up to a second.
+        public static editName(root: HTMLElement, end: number) {
+            if (!root) return;
+
+            const find = () => Array.from(root.querySelectorAll('input.bit-flm-rni')).find(i => i.closest('.bit-flm') === root) as HTMLInputElement | undefined;
+            const edit = (input: HTMLInputElement) => {
+                input.focus();
+                const length = input.value.length;
+                input.setSelectionRange(0, end > 0 && end < length ? end : length);
+            };
+
+            const input = find();
+            if (input) return edit(input);
+
+            const until = performance.now() + 1000;
+            const wait = () => {
+                const found = find();
+                if (found) return edit(found);
+                if (performance.now() < until && root.isConnected) requestAnimationFrame(wait);
+            };
+            requestAnimationFrame(wait);
+        }
+
+        // The point under the narrow toolbar's More button, at its start (its right edge in a layout read right to left),
+        // where the menu of the toolbar's actions opens.
+        public static menuPoint(root: HTMLElement): number[] | null {
+            const button = root ? Array.from(root.querySelectorAll('.bit-flm-ovf')).find(b => b.closest('.bit-flm') === root) : null;
+            if (!button) return null;
+
+            const rect = button.getBoundingClientRect();
+            return [Math.round(Utils.isRtl(button as HTMLElement) ? rect.right : rect.left), Math.round(rect.bottom)];
+        }
+
+        // The folder the picker's arrow keys are on, scrolled into view in its list.
+        public static revealOption(listId: string) {
+            const list = document.getElementById(listId);
+            const active = list?.querySelector('[aria-selected="true"]') as HTMLElement | null;
+            active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
 
         // The arrow keys, Home and End between the buttons of the toolbar or of the header row: the one the focus goes to

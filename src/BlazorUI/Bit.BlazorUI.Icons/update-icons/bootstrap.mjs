@@ -1,4 +1,4 @@
-﻿// Writes this package's bootstrap icon set from a release of Bootstrap Icons (https://github.com/twbs/icons): the rules that re-draw
+// Writes this package's bootstrap icon set from a release of Bootstrap Icons (https://github.com/twbs/icons): the rules that re-draw
 // BitIconName's icons with its glyphs (Styles/bootstrap.icons.scss), the font cut down to those glyphs and the set's
 // license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
@@ -125,6 +125,7 @@ const named = {
     Diagnostic: 'activity', DiagnosticDataViewerApp: 'graph-up', DocumentApproval: 'file-earmark-check',
     Drop: 'droplet', EditNote: 'pencil-square', Encryption: 'shield-lock', EntityExtraction: 'bounding-box',
     EventDate: 'calendar-check', FabricFolder: 'folder', Feedback: 'chat-dots', FileHTML: 'filetype-html',
+    FabricNewFolder: 'folder-plus', MoveToFolder: 'folder-symlink',
     FileSass: 'filetype-sass', FlameSolid: 'fire', Flow: 'diagram-3', FolderOpen: 'folder2-open',
     FullHistory: 'clock-history', FunnelChart: 'funnel', GripperDotsVertical: 'grip-vertical', Group: 'people',
     HardDrive: 'hdd', Header: 'card-heading', Health: 'heart-pulse', Invoice: 'receipt',

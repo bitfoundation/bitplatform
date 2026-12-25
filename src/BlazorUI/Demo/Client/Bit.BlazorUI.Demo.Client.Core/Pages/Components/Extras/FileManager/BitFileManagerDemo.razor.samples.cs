@@ -229,6 +229,82 @@ private static string? TypeOf(BitFileManagerItem item) =>
     item.Name.EndsWith("".md"", StringComparison.OrdinalIgnoreCase) ? ""Markdown document"" :
     item.Name.EndsWith("".csproj"", StringComparison.OrdinalIgnoreCase) ? ""C# project"" : null;";
     private readonly string example15RazorCode = @"
+<BitFileManager Provider=""operationFiles"" OnOperationCompleted=""r => lastOperation = Describe(r)"" />
+
+<div>Last operation: @(lastOperation ?? ""none"")</div>";
+    private readonly string example15CsharpCode = CreateFilesCode + @"
+
+private BitFileManagerMemoryProvider operationFiles = default!;
+private string? lastOperation;
+
+protected override void OnInitialized()
+{
+    operationFiles = CreateFiles();
+    operationFiles.Latency = TimeSpan.FromMilliseconds(300);
+}
+
+private static string Describe(BitFileManagerOperationResult result)
+{
+    var text = $""{result.Operation}: {result.Done.Count} done"";
+    if (result.Failed.Count > 0) text += $"", {result.Failed.Count} failed ({result.Failed[0].Message})"";
+    if (result.Skipped.Count > 0) text += $"", {result.Skipped.Count} skipped"";
+    if (result.Canceled.Count > 0) text += $"", {result.Canceled.Count} canceled"";
+    return text;
+}";
+
+    private readonly string example16RazorCode = @"
+<BitFileManager Provider=""files""
+                Commands=""commands""
+                ConfirmDelete=""false""
+                ConflictBehavior=""BitFileManagerConflict.KeepBoth""
+                OnBeforeOperation=""KeepReadme"" />
+
+<div>@commandMessage</div>
+
+<BitFileManager Provider=""files"" Actions=""BitFileManagerActions.Copy"" />";
+    private readonly string example16CsharpCode = CreateFilesCode + @"
+
+private string? commandMessage;
+
+private readonly BitFileManagerCommand[] commands;
+
+public MyPage()
+{
+    commands =
+    [
+        new()
+        {
+            Text = ""Share"",
+            Icon = BitIconInfo.Bit(BitIconName.Share),
+            ShowInToolbar = true,
+            IsVisible = items => items.Count > 0,
+            OnClick = items =>
+            {
+                commandMessage = $""Shared {string.Join("", "", items.Select(i => i.Name))}."";
+                return Task.CompletedTask;
+            }
+        },
+        new()
+        {
+            Text = ""Open in editor"",
+            IsVisible = items => items is [{ IsFolder: false }],
+            OnClick = items =>
+            {
+                commandMessage = $""Opened {items[0].Name} in the editor."";
+                return Task.CompletedTask;
+            }
+        }
+    ];
+}
+
+private void KeepReadme(BitFileManagerOperationEventArgs args)
+{
+    if (args.Operation != BitFileManagerOperationKind.Delete || args.Items.Any(i => i.Name == ""README.md"") is false) return;
+
+    args.Cancel = true;
+    commandMessage = ""README.md is kept: OnBeforeOperation called the delete off."";
+}";
+    private readonly string example17RazorCode = @"
 <style>
     .custom-selected {
         color: white;
@@ -244,7 +320,7 @@ private static string? TypeOf(BitFileManagerItem item) =>
 <BitFileManager Provider=""files""
                 Strings=""frenchStrings""
                 FileSizeFormatter=""@(size => $""{size:N0} o"")"" />";
-    private readonly string example15CsharpCode = CreateFilesCode + @"
+    private readonly string example17CsharpCode = CreateFilesCode + @"
 
 private readonly BitFileManagerStrings frenchStrings = new()
 {
@@ -263,9 +339,9 @@ private readonly BitFileManagerStrings frenchStrings = new()
     Refresh = ""Actualiser"",
 };";
 
-    private readonly string example16RazorCode = @"
+    private readonly string example18RazorCode = @"
 <div dir=""rtl"">
     <BitFileManager Provider=""files"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example16CsharpCode = CreateFilesCode;
+    private readonly string example18CsharpCode = CreateFilesCode;
 }

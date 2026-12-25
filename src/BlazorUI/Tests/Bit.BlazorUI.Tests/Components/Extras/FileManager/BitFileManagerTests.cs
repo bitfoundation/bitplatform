@@ -22,9 +22,9 @@ public class BitFileManagerTests : BunitTestContext
     private static readonly DateTimeOffset When = new(2026, 12, 1, 9, 30, 0, TimeSpan.Zero);
 
     // Files/{Documents/{Reports/, notes.txt, report10.pdf, report2.pdf}, Pictures/{cat.png}, readme.md}
-    private static BitFileManagerMemoryProvider Seed()
+    private static BitFileManagerMemoryProvider Seed(bool changes = true)
     {
-        var provider = new BitFileManagerMemoryProvider();
+        var provider = changes ? new BitFileManagerMemoryProvider() : new QuietProvider();
         provider.AddFolder("Documents/Reports");
         provider.AddFile("Documents/report10.pdf", 2048, When.AddDays(-1));
         provider.AddFile("Documents/report2.pdf", 1024, When.AddDays(-3));
@@ -595,7 +595,8 @@ public class BitFileManagerTests : BunitTestContext
     [TestMethod]
     public void AFolderThatIsGoneSendsTheFileManagerToItsNearestAncestor_AndSaysSo()
     {
-        var provider = Seed();
+        // A provider that does not say what changed: the file manager finds the folder gone when it lists it again.
+        var provider = Seed(changes: false);
         var manager = RenderManager(provider, p => p.Add(c => c.FolderId, provider.Find("Documents/Reports")!.Id));
 
         manager.InvokeAsync(() => provider.DeleteAsync(Id(provider, "Documents")).AsTask()).Wait();
@@ -604,6 +605,19 @@ public class BitFileManagerTests : BunitTestContext
         Assert.AreEqual("Files", manager.Instance.Folder!.Name);
         Assert.AreEqual("Reports is no longer there. Showing Files.", manager.Instance.Announcement);
         CollectionAssert.AreEqual(new[] { "Pictures", "readme.md" }, Names(manager));
+    }
+
+    [TestMethod]
+    public void AFolderTheProviderSaysIsGoneSendsTheFileManagerToTheFolderItWasIn_AndSaysSo()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.FolderId, provider.Find("Documents/Reports")!.Id));
+
+        manager.InvokeAsync(() => provider.DeleteAsync(Id(provider, "Documents")).AsTask()).Wait();
+
+        manager.WaitForAssertion(() => Assert.AreEqual("Files", manager.Instance.Folder!.Name), TimeSpan.FromSeconds(5));
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Pictures", "readme.md" }, Names(manager)), TimeSpan.FromSeconds(5));
+        Assert.AreEqual("Reports is no longer there. Showing Files.", manager.Instance.Announcement);
     }
 
     [TestMethod]
@@ -1001,7 +1015,11 @@ public class BitFileManagerTests : BunitTestContext
     {
         var manager = RenderManager(Seed());
 
-        CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1", "-1", "-1", "-1" }, manager.FindAll(".bit-flm-tbr button").Select(b => b.GetAttribute("tabindex")).ToList());
+        // Back, Forward, Up, Refresh, New folder, Cut, Copy, Paste, Rename, Delete, More, the two views and the details pane.
+        var stops = manager.FindAll(".bit-flm-tbr button").Select(b => b.GetAttribute("tabindex")).ToList();
+        Assert.HasCount(14, stops);
+        Assert.AreEqual("0", stops[0]);
+        Assert.IsTrue(stops.Skip(1).All(s => s == "-1"), string.Join(", ", stops));
         Assert.AreEqual("toolbar", manager.Find(".bit-flm-tbr").GetAttribute("role"));
         Assert.IsTrue(manager.Find(".bit-flm-tbr").HasAttribute("data-bit-flm-rove"));
 
@@ -1023,6 +1041,12 @@ public class BitFileManagerTests : BunitTestContext
     private static string Id(BitFileManagerMemoryProvider provider, string path) => provider.Find(path)!.Id;
 
     private static string Name(BitFileManagerMemoryProvider provider, string id) => provider.GetItemAsync(id).AsTask().Result!.Name;
+
+    // The in-memory provider, but one that does not say what changed in it.
+    private sealed class QuietProvider : BitFileManagerMemoryProvider
+    {
+        public override BitFileManagerCapabilities Capabilities => base.Capabilities & ~BitFileManagerCapabilities.Changes;
+    }
 
     // A provider whose root reads, and whose listing throws what it is given.
     private sealed class ThrowingProvider(Exception exception) : BitFileManagerProvider

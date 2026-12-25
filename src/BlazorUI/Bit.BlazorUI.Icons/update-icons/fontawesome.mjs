@@ -1,4 +1,4 @@
-﻿// Writes this package's fontawesome icon set from a release of Font Awesome Free (https://github.com/FortAwesome/Font-Awesome): the rules that
+// Writes this package's fontawesome icon set from a release of Font Awesome Free (https://github.com/FortAwesome/Font-Awesome): the rules that
 // re-draw BitIconName's icons with its glyphs (Styles/fontawesome.free.scss), the font cut down to those glyphs and the
 // set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
@@ -84,6 +84,7 @@ const named = {
     Devices2: 'computer', Devices3: 'computer', Diagnostic: 'stethoscope', DiagnosticDataViewerApp: 'chart-line',
     DocumentApproval: 'file-circle-check', Drop: 'droplet', EditNote: 'file-pen', Encryption: 'lock',
     EntityExtraction: 'file-contract', EventDate: 'calendar-check', FabricFolder: 'folder', Feedback: 'comment-dots',
+    FabricNewFolder: 'folder-plus', MoveToFolder: 'folder-open', Rename: 'pen-to-square',
     FileHTML: 'file-code', FileSass: 'file-code', FlameSolid: 'fire', Flow: 'diagram-project',
     FullHistory: 'clock-rotate-left', FunnelChart: 'filter', GripperDotsVertical: 'grip-vertical', Group: 'users',
     Health: 'heart-pulse', Invoice: 'file-invoice', JavaScriptLanguage: 'js:brands', KeyboardClassic: 'keyboard',

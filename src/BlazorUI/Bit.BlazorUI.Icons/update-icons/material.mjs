@@ -1,4 +1,4 @@
-﻿// Writes this package's material icon set from a commit of Material Symbols (https://github.com/google/material-design-icons): the rules that
+// Writes this package's material icon set from a commit of Material Symbols (https://github.com/google/material-design-icons): the rules that
 // re-draw BitIconName's icons with its glyphs (Styles/material.symbols.scss), the font cut down to those glyphs and the
 // set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
@@ -89,6 +89,7 @@ const named = {
     Devices2: 'devices', Devices3: 'devices', Diagnostic: 'stethoscope', DiagnosticDataViewerApp: 'monitoring',
     DocumentApproval: 'task', Drop: 'water_drop', Encryption: 'encrypted', EntityExtraction: 'document_scanner',
     EventDate: 'event', FabricFolder: 'folder', FileCode: 'code_blocks', FileHTML: 'html', FileSass: 'css',
+    FabricNewFolder: 'create_new_folder', MoveToFolder: 'drive_file_move', Rename: 'drive_file_rename_outline',
     FlameSolid: 'local_fire_department:filled', Flow: 'schema', FullHistory: 'history', FunnelChart: 'filter_alt',
     GripperDotsVertical: 'drag_indicator', Header: 'page_header', Health: 'monitor_heart', Invoice: 'receipt_long',
     JavaScriptLanguage: 'javascript', KeyboardClassic: 'keyboard', LaptopSelected: 'laptop', Leave: 'logout',
