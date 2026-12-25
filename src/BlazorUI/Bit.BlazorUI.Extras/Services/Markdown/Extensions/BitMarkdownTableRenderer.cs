@@ -22,6 +22,7 @@ public sealed class BitMarkdownTableRenderer : BitMarkdownNodeRenderer
         b.AddAttribute(2, "role", "region");
         b.AddAttribute(3, "aria-label", r.Strings.Table);
         b.AddAttribute(4, "tabindex", "0");
+        r.AddContentDirection(b, 16, table);
 
         b.OpenElement(5, "table");
 
@@ -32,8 +33,7 @@ public sealed class BitMarkdownTableRenderer : BitMarkdownNodeRenderer
             b.OpenElement(8, "th");
             b.AddAttribute(9, "scope", "col");
             AddAlignment(b, table, c);
-            if (r.AutoDirection)
-                b.AddAttribute(14, "dir", "auto");
+            r.AddTextDirection(b, 14, table.Header[c]);
             r.WriteNodes(b, table.Header[c]);
             b.CloseElement();
         }
@@ -49,8 +49,7 @@ public sealed class BitMarkdownTableRenderer : BitMarkdownNodeRenderer
                 b.OpenElement(13, "td");
                 AddAlignment(b, table, c);
                 // Each cell takes the direction of its own text under automatic direction, as a paragraph does.
-                if (r.AutoDirection)
-                    b.AddAttribute(15, "dir", "auto");
+                r.AddTextDirection(b, 15, row[c]);
                 r.WriteNodes(b, row[c]);
                 b.CloseElement();
             }

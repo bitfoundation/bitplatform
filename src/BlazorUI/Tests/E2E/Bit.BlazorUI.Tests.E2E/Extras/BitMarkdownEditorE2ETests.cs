@@ -1671,6 +1671,38 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Rtl_TheTextReadsInItsOwnDirection()
+    {
+        await OpenAsync(Route);
+
+        // The text starts in English, so the textarea is left to right inside a right-to-left editor.
+        var textArea = Page.Locator("#mde-rtl-mixed .bit-mde-txa");
+        await Expect(textArea).ToHaveCSSAsync("direction", "ltr");
+        await Expect(textArea).ToHaveCSSAsync("unicode-bidi", "plaintext");
+
+        var preview = Page.Locator("#mde-rtl-mixed .bit-mde-ppn");
+        await Expect(preview.Locator("p").Nth(0)).ToHaveCSSAsync("direction", "ltr");
+        await Expect(preview.Locator("p").Nth(1)).ToHaveCSSAsync("direction", "rtl");
+
+        // The blocks of blocks follow their content: the browser reads no direction off one whose blocks have their own.
+        await Expect(preview.Locator("ul")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("blockquote")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("table")).ToHaveCSSAsync("direction", "rtl");
+
+        // A block with no letters in it stays on the side of the editor, or of the table around it.
+        await Expect(preview.GetByText("123", new() { Exact = true })).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("td").Nth(1)).ToHaveCSSAsync("direction", "rtl");
+
+        // So does an empty textarea, until there is a text to read a direction from.
+        var empty = Page.Locator("#mde-rtl-empty .bit-mde-txa");
+        await Expect(empty).ToHaveCSSAsync("direction", "rtl");
+        await empty.PressSequentiallyAsync("# ");
+        await Expect(empty).ToHaveCSSAsync("direction", "rtl");
+        await empty.PressSequentiallyAsync("Hello.");
+        await Expect(empty).ToHaveCSSAsync("direction", "ltr");
+    }
+
+    [TestMethod]
     public async Task Help_ShortcutsDialogOpensTrapsTheFocusAndClosesOnEscape()
     {
         await OpenAsync(Route);

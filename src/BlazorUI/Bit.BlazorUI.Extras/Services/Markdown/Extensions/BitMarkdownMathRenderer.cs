@@ -28,6 +28,7 @@ public sealed class BitMarkdownMathRenderer : BitMarkdownNodeRenderer
         {
             b.OpenElement(0, "div");
             b.AddAttribute(1, "class", "math math-display");
+            r.AddCodeDirection(b, 6);
             b.AddContent(2, "$$" + math.Content + "$$");
             b.CloseElement();
             return;

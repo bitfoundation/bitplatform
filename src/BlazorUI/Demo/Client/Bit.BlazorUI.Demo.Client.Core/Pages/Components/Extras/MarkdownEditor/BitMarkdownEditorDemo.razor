@@ -431,7 +431,10 @@
                 </DemoExample>
 
                 <DemoExample Title="RTL" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
-                    <div>With <b>Dir</b> set to <b>Rtl</b> the toolbar, panes, menus and status bar flip.</div>
+                    <div>
+                        With <b>Dir</b> set to <b>Rtl</b> the toolbar, panes, menus and status bar flip. The text does not depend
+                        on it: each line, and each block of the preview, reads in the direction of the language it is written in.
+                    </div>
                     <br />
                     <BitMarkdownEditor Dir="BitDir.Rtl" DefaultValue="@rtlDefaultValue" />
                 </DemoExample>

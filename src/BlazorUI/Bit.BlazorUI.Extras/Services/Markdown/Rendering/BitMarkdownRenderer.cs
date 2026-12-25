@@ -44,13 +44,40 @@ public sealed class BitMarkdownRenderer
     public string? DocumentUrl { get; init; }
 
     /// <summary>
-    /// When <c>true</c>, every block of text - paragraph, heading, list and list item, table cell,
+    /// When <c>true</c>, every block of text - paragraph, heading, list item, table cell,
     /// definition term and description, alert and container title, caption - is written with
     /// <c>dir="auto"</c>, so each takes the direction of its own text - what a document mixing
     /// right-to-left and left-to-right languages needs, since one direction for the whole document
-    /// lays out every block written in the other backwards. Defaults to <c>false</c>.
+    /// lays out every block written in the other backwards. A block of blocks (a list, a quote, a table,
+    /// an alert) is written with the direction its content starts in, a block with no letters in it (a
+    /// number) takes the direction around it, and code is left to right. Defaults to <c>false</c>.
     /// </summary>
     public bool AutoDirection { get; init; }
+
+    // The direction of a block holding text of its own, which the browser reads off it. One with nothing to read a
+    // direction from says nothing: the browser would take it for left to right, and a number in a right-to-left table
+    // would leave the edge the cells around it are on.
+    internal void AddTextDirection(RenderTreeBuilder builder, int sequence, IEnumerable<BitMarkdownNode> inlines)
+    {
+        if (AutoDirection && BitMarkdownTextDirection.Of(inlines) is not null)
+            builder.AddAttribute(sequence, "dir", "auto");
+    }
+
+    // The direction of a block holding other blocks. The browser's dir="auto" passes over every element with a dir of
+    // its own, so it would find nothing to read in one and take it for left to right: a right-to-left list would keep its
+    // indent on the left, away from its markers.
+    internal void AddContentDirection(RenderTreeBuilder builder, int sequence, BitMarkdownNode block)
+    {
+        if (AutoDirection && BitMarkdownTextDirection.Of(block) is { } direction)
+            builder.AddAttribute(sequence, "dir", direction);
+    }
+
+    // Code is left to right whatever the text around it, so it does not take the direction of a quote or a list item it is in.
+    internal void AddCodeDirection(RenderTreeBuilder builder, int sequence)
+    {
+        if (AutoDirection)
+            builder.AddAttribute(sequence, "dir", "ltr");
+    }
 
     /// <summary>
     /// When <c>true</c>, the text the renderers write for assistive technology alone (the

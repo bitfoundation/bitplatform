@@ -34,6 +34,7 @@ public sealed class BitMarkdownContainerRenderer : BitMarkdownNodeRenderer
         b.AddAttribute(1, "class", container.Name.Length == 0
             ? "markdown-container"
             : $"markdown-container markdown-container-{container.Name}");
+        r.AddContentDirection(b, 11, container);
 
         if (string.IsNullOrEmpty(container.Title) is false)
         {
@@ -53,6 +54,7 @@ public sealed class BitMarkdownContainerRenderer : BitMarkdownNodeRenderer
     {
         b.OpenElement(5, "details");
         b.AddAttribute(6, "class", "markdown-container markdown-container-details");
+        r.AddContentDirection(b, 12, container);
         // A <details> with no <summary> is labelled "Details" by the browser in whatever language
         // it likes; writing the title ourselves keeps the label the author's.
         b.OpenElement(7, "summary");

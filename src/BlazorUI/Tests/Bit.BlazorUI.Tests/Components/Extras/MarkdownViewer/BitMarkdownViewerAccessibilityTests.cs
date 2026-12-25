@@ -273,7 +273,7 @@ public class BitMarkdownViewerAccessibilityTests : BunitTestContext
 
         Assert.AreEqual("auto", component.Find(".bit-mdv").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-mdv h1").GetAttribute("dir"));
-        Assert.AreEqual("auto", component.Find(".bit-mdv ul").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-mdv li").GetAttribute("dir"));
         Assert.IsTrue(component.FindAll(".bit-mdv p").All(p => p.GetAttribute("dir") == "auto"));
     }
 
@@ -307,6 +307,61 @@ public class BitMarkdownViewerAccessibilityTests : BunitTestContext
 
         Assert.AreEqual("auto", component.Find(".bit-mdv dt").GetAttribute("dir"));
         Assert.AreEqual("auto", component.Find(".bit-mdv dd").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    [DataRow("- مورد\n- English", "ul", "rtl")]
+    [DataRow("- Item\n- مورد", "ul", "ltr")]
+    [DataRow("1. مورد\n\n2. English", "ol", "rtl")]
+    [DataRow("- مورد\n\n- English", "li", "rtl")]
+    [DataRow("- > نقل", "li", "rtl")]
+    [DataRow("> **نقل** قول", "blockquote", "rtl")]
+    [DataRow("> `12` - 3\n>\n> - نقل", "blockquote", "rtl")]
+    [DataRow("| ۱ | ستون |\n|---|---|\n| 1 | one |", ".bit-mdv-table-wrapper", "rtl")]
+    [DataRow("> [!NOTE]\n> متن", ".markdown-alert", "rtl")]
+    [DataRow("::: tip\nمتن\n:::", ".markdown-container", "rtl")]
+    [DataRow("::: details Title\nمتن\n:::", "details", "rtl")]
+    [DataRow("واژه\n: تعریف\n\n    دوم", "dd", "rtl")]
+    [DataRow("a[^1]\n\n[^1]: پانویس", ".footnotes > ol", "rtl")]
+    [DataRow("a[^1]\n\n[^1]: پانویس", ".footnote-item", "rtl")]
+    public void BitMarkdownViewerShouldGiveABlockOfBlocksTheDirectionOfItsContentUnderAuto(string markdown, string selector, string expected)
+    {
+        // The browser's dir="auto" passes over the blocks inside, each with a dir of its own, and falls back to ltr.
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, markdown);
+            parameters.Add(p => p.Pipeline, BitMarkdownPipelines.Advanced);
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual(expected, component.Find($".bit-mdv {selector}").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    public void BitMarkdownViewerShouldLeaveABlockWithNoLettersTheDirectionAroundItUnderAuto()
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, "123\n\n- 1\n\n| ستون |\n|---|\n| ۱ |");
+            parameters.Add(p => p.Pipeline, BitMarkdownPipelines.GitHub);
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual(0, component.FindAll(".bit-mdv p[dir], .bit-mdv ul[dir], .bit-mdv li[dir], .bit-mdv td[dir]").Count);
+        Assert.AreEqual("auto", component.Find(".bit-mdv th").GetAttribute("dir"));
+    }
+
+    [TestMethod]
+    public void BitMarkdownViewerShouldKeepCodeLeftToRightUnderAuto()
+    {
+        var component = RenderComponent<BitMarkdownViewer>(parameters =>
+        {
+            parameters.Add(p => p.Markdown, "> متن\n>\n> ```\n> foo();\n> ```");
+            parameters.Add(p => p.Dir, BitDir.Auto);
+        });
+
+        Assert.AreEqual("rtl", component.Find(".bit-mdv blockquote").GetAttribute("dir"));
+        Assert.AreEqual("ltr", component.Find(".bit-mdv pre").GetAttribute("dir"));
     }
 
     [TestMethod]

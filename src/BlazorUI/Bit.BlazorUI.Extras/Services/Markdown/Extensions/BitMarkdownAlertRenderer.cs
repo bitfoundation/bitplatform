@@ -18,6 +18,7 @@ public sealed class BitMarkdownAlertRenderer : BitMarkdownNodeRenderer
 
         b.OpenElement(0, "div");
         b.AddAttribute(1, "class", $"markdown-alert markdown-alert-{kind}");
+        r.AddContentDirection(b, 7, alert);
         // The kind is announced rather than left to colour alone, which a screen reader
         // and a monochrome print both miss.
         b.OpenElement(2, "p");

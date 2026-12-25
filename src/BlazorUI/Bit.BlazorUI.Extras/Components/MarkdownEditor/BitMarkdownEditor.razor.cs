@@ -12,6 +12,10 @@ namespace Bit.BlazorUI;
 /// JS-interop script handles textarea selection control, key interception and the undo/redo
 /// history (coalescing rapid typing into single steps).
 /// </summary>
+/// <remarks>
+/// <see cref="BitComponentBase.Dir"/> lays out the editor itself - its toolbar, panes and status bar. The text is read
+/// by its own direction: each line of the textarea and each block of the preview follows the language it is written in.
+/// </remarks>
 public partial class BitMarkdownEditor : BitInputBase<string?>
 {
     private string _value = string.Empty;
@@ -1249,6 +1253,11 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     // top of it would win over the label and hide it from the accessibility tree.
     private string? TextAreaAriaLabel => AriaLabel ??
         (Label is null && LabelTemplate is null ? ActiveStrings.EditorAriaLabel : null);
+
+    // The text reads in the direction it is written in rather than in the editor's. A browser takes a text with no
+    // letters in it (an empty one, the "# " a heading starts with) for left to right, so dir is left out until there is
+    // one, and the caret and the placeholder stay on the side the editor starts on.
+    private string? TextAreaDir => BitMarkdownTextDirection.Of(_value) is null ? null : "auto";
 
     private int ReadingMinutes
     {
