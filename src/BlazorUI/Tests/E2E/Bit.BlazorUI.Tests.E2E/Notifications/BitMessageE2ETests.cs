@@ -724,6 +724,33 @@ public class BitMessageE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Icons_OfEverySize_AreCenteredOnTheFirstLineOfTheText()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var (id, icon) in new[]
+        {
+            ("ic-custom", ".bit-msg-ico"), ("ic-20", ".bit-msg-ico"), ("ic-28", ".bit-msg-ico"), ("ic-line-height", ".bit-msg-ico"),
+            ("ic-multiline", ".bit-msg-ico"), ("ic-multiline-title", ".bit-msg-ico"), ("ic-stretch", ".bit-msg-ico"),
+            ("ic-template-24", "#ic-template-24-mark"),
+            ("size-Small", ".bit-msg-ico"), ("size-Medium", ".bit-msg-ico"), ("size-Large", ".bit-msg-ico"),
+        })
+        {
+            // How far the middle of the icon is below the middle of the first line of the text, and above the top of the message.
+            var offsets = await Root(id).EvaluateAsync<double[]>(@"(el, icon) => {
+                const text = el.querySelector('.bit-msg-ttl') ?? el.querySelector('.bit-msg-cnt');
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                const line = [...range.getClientRects()].find(r => r.width > 0 && r.height > 0);
+                const box = el.querySelector(icon).getBoundingClientRect();
+                return [(box.top + box.bottom) / 2 - (line.top + line.bottom) / 2, el.getBoundingClientRect().top - box.top];
+            }", icon);
+            Assert.AreEqual(0, offsets[0], 1, $"The icon of {id} is off the middle of the first line.");
+            Assert.IsTrue(offsets[1] <= 0, $"The icon of {id} sticks out of the message.");
+        }
+    }
+
+    [TestMethod]
     public async Task Color_EachColor_HasItsDefaultIconAndItsUrgency()
     {
         await OpenAsync("/e2e/message");

@@ -7,7 +7,9 @@
     // the page wrote by hand (see BitComponentBase.GetSplattedAttribute) rather than overwritten with the null of the
     // parameter or of an idle list.
     var ariaLabel = ResolveAriaLabel();
-    var ariaBusy = _fetching ? "true" : GetSplattedAttribute("aria-busy");
+    // A list of nothing but placeholders has no items for assistive technologies, which its busy state accounts for, before
+    // the provider is first asked too.
+    var ariaBusy = _fetching || AwaitsFirstWindow() ? "true" : GetSplattedAttribute("aria-busy");
 }
 <div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
@@ -48,24 +50,28 @@
                 {
                     var hasItem = TryGetItem(index, out var item);
 
-                    // Skip unloaded indices with no placeholder so assistive tech never lands on an empty listitem.
+                    // An unloaded index with no placeholder has nothing to draw.
                     if (hasItem is false && PlaceholderTemplate is null) continue;
 
                     var attributes = hasItem ? ItemAttributes?.Invoke(item) : null;
-                    var inSet = TakesSetPosition(attributes);
+                    var inSet = hasItem && TakesSetPosition(attributes);
 
+                    @* A placeholder is no item yet: it has no name to be read by, so it is hidden from assistive technologies
+                       (the aria-busy of the list says it is loading) and, as what is hidden may not take the focus, it is
+                       left out of the roving tabindex until its item arrives. *@
                     @* The ItemAttributes come after the role and the aria attributes, which they may override, and before the
                        class, the style, the tabindex and the index, which the component owns (a class or a style of theirs is
                        appended to its own). *@
                     <div @key="GetItemKeyAt(index, hasItem, item)"
-                         role="@ItemRole"
-                         aria-setsize="@(inSet ? GetSetSize().ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
+                         role="@(hasItem ? ItemRole : null)"
+                         aria-hidden="@(hasItem ? null : "true")"
+                         aria-setsize="@(inSet ? _itemCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
                          aria-posinset="@(inSet ? index + 1 : null)"
                          aria-busy="@(hasItem ? null : "true")"
                          @attributes="attributes"
                          class="bit-vir-itm@(Dynamic ? null : " bit-vir-fix") @Classes?.Item @GetAttributeText(attributes, "class")"
                          style="@JoinStyles(JoinStyles(GetItemStyle(index), Styles?.Item), GetAttributeText(attributes, "style"))"
-                         tabindex="@(index == _activeIndex ? "0" : "-1")"
+                         tabindex="@(hasItem is false ? null : index == _activeIndex ? "0" : "-1")"
                          data-bit-vir-index="@index">
                         @if (hasItem)
                         {

@@ -178,6 +178,8 @@ $brc-private-properties:
     li {
         align-items: center;
         display: inline-flex;
+        // The baseline of an item starting with an icon is the icon's, which would set it off the line of the others.
+        vertical-align: middle;
     }
 
     a {

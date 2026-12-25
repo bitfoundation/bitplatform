@@ -2339,6 +2339,33 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizePlaceholderShouldBeHiddenFromAssistiveTechnologies()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var component = RenderProvider(provider, p => p.Add(x => x.Role, "listbox").Add(x => x.ItemRole, "option"));
+        await component.InvokeAsync(() => provider.Complete(0));
+        _ = component.InvokeAsync(() => component.Instance.ScrollToIndexAsync(500));
+
+        // It has no name to be read by, so it is no option, takes no place in the set and no focus.
+        var placeholder = component.Find("[data-bit-vir-index='500']");
+        Assert.AreEqual("true", placeholder.GetAttribute("aria-hidden"));
+        foreach (var attribute in new[] { "role", "tabindex", "aria-setsize", "aria-posinset" })
+        {
+            Assert.IsFalse(placeholder.HasAttribute(attribute), attribute);
+        }
+
+        await component.InvokeAsync(() => provider.Complete(provider.Requests.Count - 1));
+
+        var item = component.Find("[data-bit-vir-index='500']");
+        Assert.IsFalse(item.HasAttribute("aria-hidden"));
+        Assert.AreEqual("option", item.GetAttribute("role"));
+        Assert.AreEqual("-1", item.GetAttribute("tabindex"));
+        Assert.AreEqual("501", item.GetAttribute("aria-posinset"));
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeProviderShouldSkipUnloadedItemsWithoutAPlaceholder()
     {
         SetupViewport(300);
@@ -2589,13 +2616,17 @@ public class BitVirtualizeTests : BunitTestContext
 
         // Far from the loaded rows: the window moves onto placeholders, and the focus waits for the item.
         var activation = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500));
-        Assert.AreEqual("0", component.Find("[data-bit-vir-index='500']").GetAttribute("tabindex"));
+        // The placeholder is hidden from assistive technologies, so the list keeps the tab stop meanwhile.
+        Assert.IsFalse(component.Find("[data-bit-vir-index='500']").HasAttribute("tabindex"));
+        Assert.AreEqual("0", component.Find(".bit-vir").GetAttribute("tabindex"));
         Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
 
         await component.InvokeAsync(() => provider.Complete(provider.Requests.Count - 1));
         await activation;
 
         Assert.AreEqual("Item 500", component.Find("[data-bit-vir-index='500']").TextContent);
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='500']").GetAttribute("tabindex"));
+        Assert.AreEqual("-1", component.Find(".bit-vir").GetAttribute("tabindex"));
         Assert.AreEqual(500, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
     }
 

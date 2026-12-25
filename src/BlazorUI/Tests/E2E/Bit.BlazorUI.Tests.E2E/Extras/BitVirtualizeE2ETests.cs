@@ -165,6 +165,74 @@ public class BitVirtualizeE2ETests : E2ETestBase
         await Expect(slot).Not.ToHaveAttributeAsync("aria-busy", new Regex(".*"));
     }
 
+    [TestMethod]
+    public async Task PlaceholderTemplate_IsHiddenFromAssistiveTechnologies_AndLeavesTheFocusToTheListUntilItsItemArrives()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await Expect(ItemAt("vir-provider-ph", 0)).ToHaveTextAsync("Gated 0");
+
+        var list = List("vir-provider-ph");
+        await list.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(ItemAt("vir-provider-ph", 0)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("End");
+
+        // The item the key went to is still loading: nothing of it is there to land on, so the list holds the focus.
+        var last = ItemAt("vir-provider-ph", 4999);
+        await Expect(last.Locator(".ph-only")).ToBeVisibleAsync();
+        await Expect(last).ToHaveAttributeAsync("aria-hidden", "true");
+        foreach (var attribute in new[] { "role", "tabindex", "aria-setsize", "aria-posinset" })
+        {
+            await Expect(last).Not.ToHaveAttributeAsync(attribute, new Regex(".*"));
+        }
+        await Expect(list).ToBeFocusedAsync();
+        await Expect(list).ToHaveAttributeAsync("tabindex", "0");
+        await AssertNoAxeViolationsAsync("#vir-provider-ph");
+
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(last).ToHaveTextAsync("Gated 4999");
+        await Expect(last).ToBeFocusedAsync();
+        await Expect(last).ToHaveAttributeAsync("role", "listitem");
+        await Expect(last).ToHaveAttributeAsync("aria-posinset", "5000");
+        await Expect(last).Not.ToHaveAttributeAsync("aria-hidden", new Regex(".*"));
+        await Expect(list).ToHaveAttributeAsync("tabindex", "-1");
+    }
+
+    [TestMethod]
+    public async Task PlaceholderTemplate_InPlaceOfTheFocusedItem_HandsTheFocusToTheListAndBack()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await Expect(ItemAt("vir-provider-ph", 0)).ToHaveTextAsync("Gated 0");
+
+        // Two windows loaded one after the other, so the first of them is shown from the cache a refresh drops.
+        foreach (var index in new[] { 2000, 1000 })
+        {
+            await SetScrollAsync("vir-provider-ph", 40 * index);
+            await Expect(ItemAt("vir-provider-ph", index).Locator(".ph-only")).ToBeVisibleAsync();
+            await Page.Locator("#btn-release-gated").ClickAsync();
+            await Expect(ItemAt("vir-provider-ph", index)).ToHaveTextAsync($"Gated {index}");
+        }
+        await SetScrollAsync("vir-provider-ph", 40 * 2000);
+
+        var list = List("vir-provider-ph");
+        var item = ItemAt("vir-provider-ph", 2000);
+        await Expect(item).ToHaveTextAsync("Gated 2000");
+        await list.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(item).ToBeFocusedAsync();
+
+        await Page.Locator("#btn-refresh-gated").EvaluateAsync("el => el.click()");
+        await Expect(item.Locator(".ph-only")).ToBeVisibleAsync();
+        await Expect(item).ToHaveAttributeAsync("aria-hidden", "true");
+        await Expect(list).ToBeFocusedAsync();
+
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(item).ToHaveTextAsync("Gated 2000");
+        await Expect(item).ToBeFocusedAsync();
+    }
+
     // ---------- dynamic ----------
 
     [TestMethod]

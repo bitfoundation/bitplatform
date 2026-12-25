@@ -147,6 +147,9 @@
         // The element inside the list that last took the focus, until the focus moves to an element outside the list:
         // a render that removes it (its item got deleted, or the list emptied) would otherwise drop the focus to the page.
         private _focusTarget: Element | null = null;
+        // Whether the list itself holds the focus in place of an item that is not there to take it (its placeholder is, or
+        // nothing is), which the active item takes over once it is.
+        private _holdsFocus = false;
 
         constructor(element: HTMLElement, scroller: HTMLElement | null, horizontal: boolean, dynamic: boolean, threshold: number, dotnetObj: DotNetObject) {
             this._element = element;
@@ -197,7 +200,7 @@
                 this._restoreFocus();
                 this._applyRenderedScroll();
             });
-            this._renderObserver.observe(this._element, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-bit-vir-scroll'] });
+            this._renderObserver.observe(this._element, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-bit-vir-scroll', 'aria-hidden'] });
 
             this._syncStructure();
         }
@@ -372,6 +375,7 @@
 
         private _onFocusIn = (e: FocusEvent) => {
             this._focusTarget = e.target as Element;
+            this._holdsFocus = false;
         }
 
         // Only a focus that moves to another element forgets the target: one that goes nowhere may be the removal of the
@@ -381,20 +385,35 @@
             if (next && !this._element.contains(next)) {
                 this._focusTarget = null;
             }
+            this._holdsFocus = false;
         }
 
         // When the element that had the focus is gone and the focus with it, the focus goes to the item that took the place
-        // of the removed one (the active item of the roving tabindex), or to the list itself when there is none.
+        // of the removed one (the active item of the roving tabindex), or to the list itself while there is none. A focused
+        // item turned back into its placeholder (a refresh asks for it anew) is gone too, although its element is kept.
         private _restoreFocus() {
             const target = this._focusTarget;
-            if (!target || target.isConnected || this._disposed) return;
+            if (!target || this._disposed) return;
+
+            // An item always carries a tabindex, a placeholder never does.
+            const unloaded = target.parentElement?.parentElement?.parentElement === this._element &&
+                target.hasAttribute('data-bit-vir-index') && !target.hasAttribute('tabindex');
+            if (target.isConnected && !unloaded && !this._holdsFocus) return;
+
+            const active = document.activeElement;
+            const next = this._element.querySelector(`${VirtualizeInstance.ITEM_SELECTOR}[tabindex='0']`) as HTMLElement | null;
+            if (this._holdsFocus) {
+                if (next && active === this._element) {
+                    next.focus({ preventScroll: true });
+                }
+                return;
+            }
 
             this._focusTarget = null;
-            const active = document.activeElement;
-            if (active && active !== document.body && active !== document.documentElement) return;
+            if (active && active !== target && active !== document.body && active !== document.documentElement) return;
 
-            const next = this._element.querySelector(`${VirtualizeInstance.ITEM_SELECTOR}[tabindex='0']`) as HTMLElement | null;
             (next ?? this._element).focus({ preventScroll: true });
+            this._holdsFocus = !next;
         }
 
         // "o:{offset}:{seq}" scrolls to an offset, "d:{delta}:{seq}" by a delta; each is performed once, and not at all

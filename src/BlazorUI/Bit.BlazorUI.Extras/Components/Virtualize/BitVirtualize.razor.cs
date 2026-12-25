@@ -331,7 +331,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     /// <summary>
     /// The custom template to render an item whose data has not been loaded yet in provider mode, the first window too:
     /// before the provider tells the count of the items (and so in a prerendered or statically rendered page) the window it
-    /// is first asked for is rendered as placeholders, unless a LoadingTemplate is provided.
+    /// is first asked for is rendered as placeholders, unless a LoadingTemplate is provided. A placeholder is hidden from
+    /// assistive technologies, which the aria-busy of the list tells about the load.
     /// </summary>
     [Parameter] public RenderFragment<BitVirtualizePlaceholderContext>? PlaceholderTemplate { get; set; }
 
@@ -1020,9 +1021,6 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // items are going to take, and they land in the very slots (and the keys) the placeholders held.
     private bool AwaitsFirstWindow() => _itemCount == 0 && ItemsProvider is not null && PlaceholderTemplate is not null
                                         && _loadedItems is null && (_initialized is false || _loading);
-
-    // An unknown size of the set is -1 for assistive technologies.
-    private int GetSetSize() => AwaitsFirstWindow() ? -1 : _itemCount;
 
     // Whether an item says where it is in the set (aria-setsize, aria-posinset): only the roles ARIA takes them on do, and a
     // row only in a treegrid. A grid's or a table's row says it with aria-rowindex instead, which its ItemAttributes write,
@@ -2243,19 +2241,12 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     private string GetStickyStyle() =>
         Dynamic ? string.Empty : Horizontal ? $"width:{FormatCssValue(FixedSize)}px" : $"height:{FormatCssValue(FixedSize)}px";
 
-    // The root leaves the tab order only while the roving (tabindex=0) item is actually rendered (in the window, or
-    // kept outside it while it is loaded), so the list always stays reachable with the Tab key.
+    // The root leaves the tab order only while the roving (tabindex=0) item is actually rendered (a loaded one always is, in
+    // the window or kept outside it; a placeholder takes no focus), so the list always stays reachable with the Tab key.
     private string GetRootTabIndex() => IsActiveRendered() ? "-1" : (TabIndex ?? "0");
 
-    private bool IsActiveRendered()
-    {
-        if (_activeIndex < 0 || _activeIndex >= _itemCount || ShowsSpacer() is false) return false;
-
-        if (TryGetItem(_activeIndex, out _)) return true;
-
-        // An item still loading is rendered only in the window, and there only as a placeholder.
-        return PlaceholderTemplate is not null && _activeIndex >= _renderStart && _activeIndex < _renderEnd;
-    }
+    private bool IsActiveRendered() =>
+        _activeIndex >= 0 && _activeIndex < _itemCount && ShowsSpacer() && TryGetItem(_activeIndex, out _);
 
     private static string FormatCssValue(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

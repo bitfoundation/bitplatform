@@ -29,11 +29,12 @@
     </BitVirtualize>
     <button id="btn-release-provider" @onclick="ReleaseProvider">Release the provider</button>
     <span id="prov-requests">@string.Join("|", _requests)</span>
-    <BitVirtualize Id="vir-provider-ph" TItem="string" ItemsProvider="LoadGated" ItemSize="40" Class="vir-box">
+    <BitVirtualize @ref="_gatedList" Id="vir-provider-ph" AriaLabel="Gated" TItem="string" ItemsProvider="LoadGated" ItemSize="40" Class="vir-box">
         <ItemTemplate Context="item"><div class="vir-row">@item</div></ItemTemplate>
         <PlaceholderTemplate Context="ph"><div class="vir-row ph-only">Placeholder @ph.Index (@ph.Size)</div></PlaceholderTemplate>
     </BitVirtualize>
     <button id="btn-release-gated" @onclick="ReleaseGated">Release the gated provider</button>
+    <button id="btn-refresh-gated" @onclick="() => _gatedList.RefreshDataAsync()">Refresh the gated provider</button>
 </E2ESection>
 
 <E2ESection Id="dynamic" Title="Dynamic size">
@@ -237,6 +238,7 @@
     private BitVirtualize<string>? _feedRef;
     private BitVirtualize<int>? _chatRef;
     private TaskCompletionSource _providerGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private BitVirtualize<string> _gatedList = default!;
     private TaskCompletionSource _gatedGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _providerReleased;
 
