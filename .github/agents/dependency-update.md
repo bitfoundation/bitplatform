@@ -149,6 +149,9 @@ whose Lifecycle the MAUI 11 in use brings (2.12.0 with MAUI 11.0.20, Lifecycle 2
 `Microsoft.Extensions.*` 11.0.1 on every framework, while `Bit.BevTools` keeps them in `[10.0.0,11.0.0)` there, so
 `Bit.BevTools.Tests` fails to restore with NU1107. The `net11.0` reference takes the newest version.
 
+**`Microsoft.Playwright` skips 1.66.1 and stays on 1.66.0.** 1.66.1 brings Chromium 161, where `BitCodeEditor`'s page with
+a very long file doesn't load, so BlazorUI's Chromium E2E jobs fail (#16080). The next version is tried as usual.
+
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
 provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider, Bsync's
