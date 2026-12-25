@@ -1,4 +1,4 @@
-using System.Buffers.Text;
+﻿using System.Buffers.Text;
 using Bit.Butil.Tests.E2E.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -77,7 +77,12 @@ public class PushTests : ButilPageTest
 
             const pushManager = {
                 getSubscription: async () => current,
-                subscribe: async options => current = create({ applicationServerKey: options.applicationServerKey.slice().buffer })
+                // Refuses what a browser refuses, so a rotation only passes when the old subscription is really gone.
+                subscribe: async options => {
+                    if (!options.userVisibleOnly) throw new DOMException('userVisibleOnly is required', 'NotAllowedError');
+                    if (current) throw new DOMException('already subscribed', 'InvalidStateError');
+                    return current = create({ applicationServerKey: options.applicationServerKey.slice().buffer });
+                }
             };
 
             Object.defineProperty(navigator.serviceWorker, 'getRegistration', { configurable: true, value: async () => ({ pushManager }) });

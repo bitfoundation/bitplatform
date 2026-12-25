@@ -26,7 +26,7 @@ Static SSR and the prerender pass have no interactivity to drive, so they are co
 dotnet build .\Bit.Butil.Tests.E2E.csproj
 
 # Install the Playwright-managed Chromium (skip if you'll use a system browser, see below).
-pwsh .\bin\Debug\net10.0\playwright.ps1 install chromium
+pwsh .\bin\Debug\net11.0\playwright.ps1 install chromium
 ```
 
 ## Running

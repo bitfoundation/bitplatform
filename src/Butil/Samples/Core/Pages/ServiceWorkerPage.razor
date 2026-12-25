@@ -2,13 +2,14 @@
 @inject Bit.Butil.ServiceWorker serviceWorker
 @inject Bit.Butil.BackgroundFetch backgroundFetch
 @inject Bit.Butil.ContentIndex contentIndex
+@inject Bit.Butil.Push push
 @inject Bit.Butil.WebTransport webTransport
 
 <PageTitle>Butil - Service Worker Samples</PageTitle>
 
 <PageHeader Category="Utilities"
             Title="Service Worker"
-            Lead="The APIs that hang off a service worker registration - navigation preload, the Clients API, background fetches and the content index - plus WebTransport, the HTTP/3 connection that is not a WebSocket."
+            Lead="The APIs that hang off a service worker registration - navigation preload, the Clients API, background fetches, the content index and push subscriptions - plus WebTransport, the HTTP/3 connection that is not a WebSocket."
             MdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" />
 
 <pre>
@@ -65,6 +66,19 @@ var clients = await serviceWorker.MatchAllClients(includeUncontrolled: true);
         </div>
     </DemoCard>
 
+    <DemoCard Title="Push" Api="Subscribe / GetSubscription / Unsubscribe"
+              Description="Subscribes the worker to web push and shows which VAPID key the subscription belongs to. The browser asks for the notification permission first.">
+        <div class="field">
+            <span class="field-label">VAPID public key (npx web-push generate-vapid-keys)</span>
+            <input @bind="_vapidKey" placeholder="BPk3...your public key..." />
+        </div>
+        <div class="controls">
+            <button @onclick="SubscribePush">Subscribe</button>
+            <button class="secondary" @onclick="ReadPush">GetSubscription</button>
+            <button class="danger" @onclick="UnsubscribePush">Unsubscribe</button>
+        </div>
+    </DemoCard>
+
     <DemoCard Title="WebTransport" Api="IsSupported / Connect"
               Description="Needs an HTTP/3 server that speaks WebTransport - there is none here, so a connect attempt reports why it failed.">
         <div class="field">
@@ -87,6 +101,7 @@ var clients = await serviceWorker.MatchAllClients(includeUncontrolled: true);
     private const string EntryId = "butil-samples-entry";
 
     private string _transportUrl = "https://localhost:4433/echo";
+    private string _vapidKey = "";
 
     private async Task RegisterWorker()
     {
@@ -182,6 +197,31 @@ var clients = await serviceWorker.MatchAllClients(includeUncontrolled: true);
     private async Task DeleteEntry()
     {
         await output.Info($"Delete(\"{EntryId}\") →", await contentIndex.Delete(EntryId));
+    }
+
+    private async Task SubscribePush()
+    {
+        if (string.IsNullOrWhiteSpace(_vapidKey))
+        {
+            await output.Warn("Enter a VAPID public key first.");
+            return;
+        }
+
+        var sub = await push.Subscribe(_vapidKey.Trim());
+        if (sub.IsActive) await output.Success($"Subscribe() → {sub.Endpoint}, key: {sub.ApplicationServerKey ?? "(not reported)"}");
+        else await output.Warn("Subscribe() → inactive (permission denied, no active worker, an invalid key, or still subscribed with another key)");
+    }
+
+    private async Task ReadPush()
+    {
+        var sub = await push.GetSubscription();
+        if (sub.IsActive) await output.Success($"GetSubscription() → {sub.Endpoint}, key: {sub.ApplicationServerKey ?? "(not reported)"}");
+        else await output.Warn("GetSubscription() → not subscribed");
+    }
+
+    private async Task UnsubscribePush()
+    {
+        await output.Info("Unsubscribe() →", await push.Unsubscribe());
     }
 
     private async Task CheckTransport()
