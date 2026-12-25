@@ -502,6 +502,13 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
     }
 }
 
+// Every block of the preview has a direction of its own (Dir="Auto"), which leaves the browser no text to read one off
+// the document for: it follows the editor's, and so does a block with no letters in it. A viewer a PreviewTemplate gives
+// a direction of its own keeps it.
+.bit-mde-ppn > .bit-mdv[dir="auto"] {
+    direction: inherit;
+}
+
 .bit-mde-emp {
     font-style: italic;
     color: $clr-fg-sec;

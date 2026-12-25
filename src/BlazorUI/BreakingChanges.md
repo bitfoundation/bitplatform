@@ -478,6 +478,33 @@ line where the content leaves it more; only where both are too long do they spli
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 
+### `BitPivot`'s More button is marked the way the selected tab is ([#15983](https://github.com/bitfoundation/bitplatform/issues/15983))
+
+With `OverflowBehavior="BitPivotOverflowBehavior.Menu"`, the button of the overflow menu only turned the pivot's color
+while the selected tab was folded away. It is drawn as the selected tab would be now: the indicator in `Link`, the fill in
+`Tab`, the open frame in `Outline`. **Its icon takes the color of the selected tab's text** instead of the accent. For the
+accent of before, style `.bit-pvt-mor-sel`; its class is unchanged.
+
+### `BitTimeZonePicker` lines up with the other fields ([#15986](https://github.com/bitfoundation/bitplatform/issues/15986))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **The padding of the field** is 8px on both sides at every `Size`, as in `BitTextField` and `BitDropdown`, instead of the
+  padding of a button. `Size` no longer sets it, so `--bit-TimeZonePicker-padding` applies to a picker with an explicit
+  `Size` as well. For the padding of a medium field as it was, set `--bit-TimeZonePicker-padding: 0 16px` (`0 12px` under
+  the Fluent 2 preset).
+- **The caret** (`bit-tzp-car`, the `Caret` class-style part) is the chevron icon of `BitDropdown`, an `<i>`, instead of a
+  `<span>` drawn as a triangle with its borders. CSS that recolored it through `border-top-color` sets
+  `--bit-TimeZonePicker-caret-color` or `color`, and one that resized it through `border-width` sets `font-size`. The new
+  `CaretDownIcon` and `CaretDownIconName` replace the icon. The default icon is a right-pointing chevron turned down by a
+  `transform`, which a `transform` of the app's own replaces: CSS that turned the caret over while the list is open with
+  `transform: rotate(180deg)` sets `rotate: 180deg` instead, which adds to it.
+- **The offset, the place and the country of a row** share a baseline and are in a `.bit-tzp-itc` element inside
+  `.bit-tzp-itm`, which a selector with a child combinator (`.bit-tzp-itm > .bit-tzp-inm`) has to name. That element
+  inherits the `gap`, `flex-flow` and `justify-content` of the row, so the ones set through the `Item` class-style part
+  work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
+  `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

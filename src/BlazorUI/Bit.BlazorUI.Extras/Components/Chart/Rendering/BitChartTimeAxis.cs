@@ -115,6 +115,44 @@ public static class BitChartTimeAxis
         return DefaultFormat(d, unit, culture);
     }
 
+    /// <summary>
+    /// Labels as wide as any an axis over this range can draw while it is zoomed, down to <paramref name="deepest"/> days
+    /// in view: in every unit such a range is ticked in, the months of a year late in the month, where the day has two
+    /// digits. Only dates inside the range are formatted, since the caller's formatter may know no others.
+    /// </summary>
+    internal static IEnumerable<string> SampleLabels(double minOa, double maxOa, double deepest, BitChartTimeUnit unit,
+        Func<DateTime, string>? format, CultureInfo? culture = null)
+    {
+        var min = ToDate(minOa);
+        var max = ToDate(maxOa);
+        if (max < min) (min, max) = (max, min);
+
+        var dates = new List<DateTime> { min, max };
+        for (int m = 0; m <= 12; m++)
+        {
+            if (!TryNext(Floor(min, BitChartTimeUnit.Month), BitChartTimeUnit.Month, m, out var month) && m > 0) break;
+            if (month > max) break;
+            // A formatter of the caller's may write the day of the week as well, or the time where there is one.
+            for (int day = 22; day <= (format is not null && m == 0 ? 28 : 22); day++)
+                Add(new DateTime(month.Year, month.Month, day));
+            Add(new DateTime(month.Year, month.Month, 28, 20, 58, 58, 888));
+        }
+
+        if (format is not null) return dates.Select(format);
+
+        // An automatic unit runs from the one of the full range to the one of the smallest; a quarter is never chosen.
+        var coarsest = unit == BitChartTimeUnit.Auto ? ChooseUnit(min, max) : unit;
+        var finest = unit == BitChartTimeUnit.Auto ? ChooseUnit(min, ToDate(min.ToOADate() + deepest)) : unit;
+        return Enum.GetValues<BitChartTimeUnit>()
+            .Where(u => u >= finest && u <= coarsest && (u != BitChartTimeUnit.Quarter || unit == u))
+            .SelectMany(u => dates.Select(d => DefaultFormat(d, u, culture)));
+
+        void Add(DateTime date)
+        {
+            if (date >= min && date <= max) dates.Add(date);
+        }
+    }
+
     /// <summary>Generates (oaDateValue, label) ticks between min and max.</summary>
     public static List<(double Value, string Label)> Ticks(double minOa, double maxOa, BitChartTimeUnit unit,
         Func<DateTime, string>? format, int maxTicks = 11, CultureInfo? culture = null)

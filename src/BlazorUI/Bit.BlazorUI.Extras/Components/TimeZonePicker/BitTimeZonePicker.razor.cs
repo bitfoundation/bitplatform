@@ -117,6 +117,19 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     public BitColorKind? Border { get; set; }
 
     /// <summary>
+    /// The icon of the caret down element of the field.
+    /// Takes precedence over <see cref="CaretDownIconName"/> when both are set.
+    /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
+    /// </summary>
+    [Parameter] public BitIconInfo? CaretDownIcon { get; set; }
+
+    /// <summary>
+    /// The icon name of the caret down element of the field from the Fluent UI icon set.
+    /// For external icon libraries, use <see cref="CaretDownIcon"/> instead.
+    /// </summary>
+    [Parameter] public string? CaretDownIconName { get; set; }
+
+    /// <summary>
     /// Custom CSS classes for different parts of the BitTimeZonePicker.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitTimeZonePickerClassStyles? Classes { get; set; }
@@ -357,7 +370,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     /// </summary>
     /// <remarks>
     /// An explicit value wins over the <c>--bit-TimeZonePicker-*</c> size variables (minimum height, font sizes,
-    /// padding, row height); left unset, the field is medium unless those variables say otherwise.
+    /// row height); left unset, the field is medium unless those variables say otherwise.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitSize? Size { get; set; }

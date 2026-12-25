@@ -1338,9 +1338,75 @@ public partial class BitCarouselTests : BunitTestContext
         Assert.IsFalse(move.IsFaulted);
     }
 
-    // Leaves the measurements asked for from now on unanswered until the returned action is called. The rect the script
-    // answers with is internal, so its handler is made through reflection.
-    private Action HoldBoundingClientRect()
+    [TestMethod]
+    public async Task BitCarouselShouldMoveWhenItsReadOfTheLayoutIsCancelled()
+    {
+        var component = RenderComponent<BitCarouselTest>();
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+        var carousel = component.Instance.Carousel;
+
+        // The read is cancelled when the circuit goes away, or drops for a while, before it is answered.
+        HoldBoundingClientRect(cancel: true)();
+
+        await component.InvokeAsync(carousel.GoNext);
+
+        Assert.AreEqual(1, carousel.CurrentPage);
+    }
+
+    [TestMethod]
+    public async Task BitCarouselShouldNotMoveWhenItsReadOfTheLayoutIsCancelledWhileItIsDisposed()
+    {
+        var changes = 0;
+        var component = RenderComponent<BitCarouselTest>(parameters => parameters.Add(p => p.OnChange, (int _) => changes++));
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+        var carousel = component.Instance.Carousel;
+        var cancel = HoldBoundingClientRect(cancel: true);
+        var unregister = Context.JSInterop.SetupVoid("BitBlazorUI.Observers.unregisterResize", _ => true);
+
+        Task move = Task.CompletedTask;
+        await component.InvokeAsync(() => { move = carousel.GoNext(); });
+        Assert.IsFalse(move.IsCompleted);
+
+        // The disposal still waits for its own call when the read of the move is cancelled.
+        Task disposal = Task.CompletedTask;
+        await component.InvokeAsync(() => { disposal = carousel.DisposeAsync().AsTask(); });
+        Assert.IsFalse(disposal.IsCompleted);
+
+        cancel();
+        await move;
+
+        Assert.AreEqual(0, changes);
+        Assert.AreEqual(0, carousel.CurrentPage);
+
+        unregister.SetVoidResult();
+        await disposal;
+    }
+
+    [TestMethod]
+    public async Task BitCarouselShouldFinishItsDisposalWhenTheUnregisteringIsCancelled()
+    {
+        var component = RenderComponent<BitCarouselTest>();
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+        var carousel = component.Instance.Carousel;
+        var register = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Observers.registerResize");
+        var reference = (DotNetObjectReference<BitCarousel>)register.Arguments[2]!;
+        var unregister = Context.JSInterop.SetupVoid("BitBlazorUI.Observers.unregisterResize", _ => true);
+        unregister.SetCanceled();
+
+        await component.InvokeAsync(async () => await carousel.DisposeAsync());
+
+        Assert.HasCount(1, unregister.Invocations);
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = reference.Value);
+
+        // Only a disposal that reached its end leaves nothing for another one to do.
+        await component.InvokeAsync(async () => await carousel.DisposeAsync());
+
+        Assert.HasCount(1, unregister.Invocations);
+    }
+
+    // Leaves the measurements asked for from now on unanswered until the returned action is called, which answers or
+    // cancels them. The rect the script answers with is internal, so its handler is made through reflection.
+    private Action HoldBoundingClientRect(bool cancel = false)
     {
         var rect = typeof(BitCarousel).Assembly.GetType("Bit.BlazorUI.BoundingClientRect")!;
         InvocationMatcher matcher = invocation => invocation.Identifier == "BitBlazorUI.Utils.getBoundingClientRect";
@@ -1349,7 +1415,9 @@ public partial class BitCarouselTests : BunitTestContext
                                                                    && m.GetParameters() is [_, { ParameterType: var second }, _] && second == typeof(InvocationMatcher));
         var handler = setup.MakeGenericMethod(rect).Invoke(null, [Context.JSInterop, matcher, false])!;
 
-        return () => handler.GetType().GetMethod("SetResult")!.Invoke(handler, [Activator.CreateInstance(rect)]);
+        return cancel
+            ? () => handler.GetType().GetMethod("SetCanceled")!.Invoke(handler, null)
+            : () => handler.GetType().GetMethod("SetResult")!.Invoke(handler, [Activator.CreateInstance(rect)]);
     }
 
     [TestMethod]

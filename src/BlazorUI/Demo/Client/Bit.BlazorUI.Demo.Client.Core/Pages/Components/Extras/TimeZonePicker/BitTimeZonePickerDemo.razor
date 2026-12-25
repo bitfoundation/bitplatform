@@ -488,10 +488,11 @@
 
             <DemoExample Title="External Icons" RazorCode="@example21RazorCode" Id="example21">
                 <div>
-                    <b>ResponsiveCloseIcon</b> takes the icon of the close button of the responsive panel from any CSS-class
-                    based library (FontAwesome, Bootstrap Icons) as raw classes or through the <b>BitIconInfo</b> helpers, and
-                    wins over <b>ResponsiveCloseIconName</b>. Reference the library's stylesheet in your app, and narrow the
-                    window to see it.
+                    <b>CaretDownIcon</b> takes the icon of the field's caret, and <b>ResponsiveCloseIcon</b> the one of the
+                    close button of the responsive panel, from any icon library (FontAwesome, Material Icons, Bootstrap
+                    Icons) as raw classes or through the <b>BitIconInfo</b> helpers. They win over
+                    <b>CaretDownIconName</b> and <b>ResponsiveCloseIconName</b>. Reference the library's stylesheet in your
+                    app, and narrow the window to see the close button.
                 </div>
                 <br />
                 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
@@ -499,6 +500,7 @@
                     <BitTimeZonePicker TValue="string"
                                        Responsive
                                        Label="Time zone"
+                                       CaretDownIcon="@BitIconInfo.Css("fa-solid fa-chevron-down")"
                                        ResponsiveCloseIcon="@BitIconInfo.Css("fa-solid fa-xmark")"
                                        Placeholder="Select a time zone" />
                 </div>
@@ -506,7 +508,7 @@
 
             <DemoExample Title="Size" RazorCode="@example22RazorCode" Id="example22">
                 <div>
-                    <b>Size</b> scales the height, padding, text and list rows together.
+                    <b>Size</b> scales the height, text, caret and list rows together.
                 </div>
                 <br />
                 <div class="example-box">

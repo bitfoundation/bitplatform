@@ -12,9 +12,19 @@
         // Observe an element's pixel size and report changes to .NET so the chart can render at real
         // device pixels (keeping font sizes constant, like Chart.js) instead of scaling a fixed viewBox.
         public static observe(element: HTMLElement, dotnet: DotNetObject, responsive: boolean) {
-            let lastW = 0, lastH = 0;
+            let lastW = 0, lastH = 0, lastRtl = false;
+
+            // The labels follow the direction the page lays the chart out in (SVG's own start and end do), and .NET
+            // leaves them room by it: it is told of it before the first size, and again whenever it changes.
+            function reportDirection() {
+                const rtl = Utils.isRtl(element);
+                if (rtl === lastRtl) return;
+                lastRtl = rtl;
+                dotnet.invokeMethodAsync('OnDirectionChange', rtl);
+            }
 
             function report() {
+                reportDirection();
                 const r = element.getBoundingClientRect();
                 const w = Math.round(r.width), h = Math.round(r.height);
                 if (w > 0 && h > 0 && (Math.abs(w - lastW) > 1 || Math.abs(h - lastH) > 1)) {
@@ -54,6 +64,15 @@
             }
             document.addEventListener('keydown', onDocumentKeyDown, true);
 
+            // A direction switched on the chart or on anything around it, which resizes nothing: by its dir, or by a class
+            // or a style setting the CSS direction. Only the chart's own ancestors are watched, since a class or a style
+            // changes all the time elsewhere on a page.
+            reportDirection();
+            const directions = new MutationObserver(reportDirection);
+            for (let el: Element | null = element; el; el = el.parentElement) {
+                directions.observe(el, { attributes: true, attributeFilter: ['dir', 'class', 'style'] });
+            }
+
             let ro: ResizeObserver | null = null;
             let listening = false;
             if (responsive) {
@@ -71,6 +90,7 @@
                 dispose() {
                     element.removeEventListener('keydown', onKeyDown, true);
                     document.removeEventListener('keydown', onDocumentKeyDown, true);
+                    directions.disconnect();
                     if (ro) ro.disconnect();
                     if (listening) window.removeEventListener('resize', report);
                 }

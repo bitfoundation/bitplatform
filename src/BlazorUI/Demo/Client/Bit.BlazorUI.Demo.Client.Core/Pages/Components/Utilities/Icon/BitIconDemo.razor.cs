@@ -244,7 +244,7 @@ public partial class BitIconDemo
                    Name = "Content",
                    Type = "string?",
                    DefaultValue = "null",
-                   Description = "The text rendered inside the icon element - the ligature of a ligature-based icon set such as Material Icons or Material Symbols. Class-based sets leave it null. Only a component that renders the icon's content puts it on the page, which BitIcon does; the glyphs the library draws inside its other controls are class-based, so a ligature set has to be given to a BitIcon."
+                   Description = "The text rendered inside the icon element - the ligature of a ligature-based icon set such as Material Icons or Material Symbols. Class-based sets leave it null. Only a component that renders the icon's content puts it on the page. BitIcon does, and so do some of the components that draw an icon of their own, such as BitEmptyState and BitScrollToTop; the others render the classes alone, which leaves the glyph of a ligature-based set blank."
                },
                new()
                {

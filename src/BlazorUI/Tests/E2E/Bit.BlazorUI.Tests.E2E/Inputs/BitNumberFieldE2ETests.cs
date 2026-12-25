@@ -839,6 +839,21 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("top")]
+    [DataRow("bottom")]
+    public async Task LabelPlacement_LeavesNoGapBetweenAStackedLabelAndTheField(string placement)
+    {
+        await OpenAsync(Url);
+
+        var id = $"nf-lp-{placement}";
+        var label = await BoxOfAsync(Page.Locator($"#{id} .bit-nfl-lbl"));
+        var box = await BoxOfAsync(Box(id));
+
+        var gap = placement is "top" ? box.Y - (label.Y + label.Height) : label.Y - (box.Y + box.Height);
+        Assert.AreEqual(0, gap, 0.5, "the row of the label is taller than the label");
+    }
+
+    [TestMethod]
     public async Task LabelTemplate_ReplacesTheLabelAndStillNamesTheInput()
     {
         await OpenAsync(Url);
@@ -847,6 +862,17 @@ public class BitNumberFieldE2ETests : E2ETestBase
         await Expect(label.Locator(".tpl-label")).ToHaveTextAsync("This is custom Label");
         await Expect(label).ToHaveAttributeAsync("for", (await Input("nf-label-template").GetAttributeAsync("id"))!);
         await Expect(Input("nf-label-template")).ToHaveAttributeAsync("aria-labelledby", (await label.GetAttributeAsync("id"))!);
+    }
+
+    [TestMethod]
+    public async Task LabelTemplate_KeepsTheRoomOfAPlainLabel()
+    {
+        await OpenAsync(Url);
+
+        var plain = await BoxOfAsync(Page.Locator("#nf-lp-top label"));
+        var template = await BoxOfAsync(Page.Locator("#nf-label-template label"));
+
+        Assert.AreEqual(plain.Height, template.Height, 0.5, "the content of the template is pressed against the field");
     }
 
 

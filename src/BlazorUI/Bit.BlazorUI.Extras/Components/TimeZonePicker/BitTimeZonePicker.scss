@@ -19,7 +19,7 @@
 //   --bit-TimeZonePicker-radius                  corner radius of the frame               (default: $shp-radius-control)
 //   --bit-TimeZonePicker-min-height              smallest height of the frame             (default: $siz-ctrl-md)
 //   --bit-TimeZonePicker-font-size               text size of the field and of the list   (default: $tg-fs-sm)
-//   --bit-TimeZonePicker-padding                 padding of the field                     (default: 0 $siz-ctrl-pad-x-md)
+//   --bit-TimeZonePicker-padding                 padding of the field                     (default: 0 spacing(1))
 //   --bit-TimeZonePicker-focus-color             focused frame, focus ring and the
 //                                                keyboard cues inside the list            (default: $clr-pri-focus)
 //   --bit-TimeZonePicker-invalid-color           frame, ring and message of a rejected
@@ -61,8 +61,8 @@
 //
 // A parameter written on the field wins over the variable that restyles what it sets: an explicit Background over
 // the fill, an explicit Border - and, below it, an explicit Color - over the rest and hover frame colors, an explicit
-// Color over the focus color, and an explicit Size over the minimum height, the font sizes (the label's included),
-// the padding of the field and the row height. The variables restyle the default, not a choice -
+// Color over the focus color, and an explicit Size over the minimum height, the font sizes (the label's included)
+// and the row height. The variables restyle the default, not a choice -
 // which is why Size, Color, Background and Border publish nothing while they are left unset, on the root and on the
 // callout alike: a class that always carried the default would be indistinguishable from one that was asked for. A
 // state the field is in - disabled, rejected - is still read first.
@@ -74,16 +74,16 @@
 // The size of the control and of its callout is driven by these variables, so a single size class applied to the
 // root and repeated on the callout resizes every part consistently. Published only by an explicit Size; an unset
 // one is the medium field, which tzp-vars spells out after the public variables.
-@mixin tzp-size($fs, $h, $pad-x, $itm-h) {
+@mixin tzp-size($fs, $h, $ico, $itm-h) {
     --bit-tzp-sz-fs: #{$fs};
     --bit-tzp-sz-h: #{$h};
-    --bit-tzp-sz-pad: 0 #{$pad-x};
+    --bit-tzp-sz-ico: #{$ico};
     --bit-tzp-sz-itm-h: #{$itm-h};
 }
 
 // Every private variable the mixin below starts out unset, so an instance never inherits one from an instance it is
 // nested in. A private variable added to the component goes in this list.
-$tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, kind-bg, kind-brd, kind-brd-hover;
+$tzp-private-properties: sz-fs, sz-h, sz-ico, sz-itm-h, role-main, role-focus, kind-bg, kind-brd, kind-brd-hover;
 
 // The values the Size, Color, Background and Border classes publish start out unset on the root and on the callout,
 // so a picker rendered inside another one's template never inherits the outer picker's choice; the classes -
@@ -106,7 +106,7 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     --bit-tzp-fs: var(--bit-tzp-sz-fs, var(--bit-TimeZonePicker-font-size, #{$tg-fs-sm}));
     --bit-tzp-lbl-fs: var(--bit-tzp-sz-fs, var(--bit-TimeZonePicker-label-font-size, var(--bit-TimeZonePicker-font-size, #{$tg-fs-sm})));
     --bit-tzp-h: var(--bit-tzp-sz-h, var(--bit-TimeZonePicker-min-height, #{$siz-ctrl-md}));
-    --bit-tzp-pad: var(--bit-tzp-sz-pad, var(--bit-TimeZonePicker-padding, 0 #{$siz-ctrl-pad-x-md}));
+    --bit-tzp-ico: var(--bit-tzp-sz-ico, #{$siz-icon-md});
     --bit-tzp-itm-h: var(--bit-tzp-sz-itm-h, var(--bit-TimeZonePicker-item-height, #{$siz-item-md}));
     --bit-tzp-radius: var(--bit-TimeZonePicker-radius, #{$shp-radius-control});
     --bit-tzp-brd-w: var(--bit-TimeZonePicker-border-width, #{$shp-border-width});
@@ -175,7 +175,8 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     flex-flow: row nowrap;
     box-sizing: border-box;
     min-height: var(--bit-tzp-h);
-    padding: var(--bit-tzp-pad);
+    // The inset BitTextField and BitDropdown have at every size, so the fields of a form start their text in one line.
+    padding: var(--bit-TimeZonePicker-padding, 0 #{spacing(1)});
     font-size: var(--bit-tzp-fs);
     font-family: $tg-font-family;
     letter-spacing: $tg-ctrl-letter-spacing;
@@ -246,6 +247,12 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     color: var(--bit-tzp-plc);
 }
 
+// The offset and the name can be drawn with fonts of different heights (Latin letters beside Persian ones), so they
+// share a baseline rather than a middle. Asked for by the two of them, which leaves a ValueTemplate centered.
+.bit-tzp-txt {
+    align-self: baseline;
+}
+
 // A name or a country of a row, inside the part an app styles, whose sides stay those of the row.
 .bit-tzp-txo {
     @include own-direction-text;
@@ -266,6 +273,7 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
 // The offset leads every row and the field, in figures of one width so the offsets of the list line up in a column.
 .bit-tzp-ofs {
     flex-shrink: 0;
+    align-self: baseline;
     white-space: nowrap;
     color: var(--bit-tzp-ofs-clr);
     font-variant-numeric: tabular-nums;
@@ -278,12 +286,9 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
 }
 
 .bit-tzp-car {
-    width: 0;
-    height: 0;
     flex-shrink: 0;
-    border-style: solid;
-    border-width: spacing(0.5) spacing(0.375) 0 spacing(0.375);
-    border-color: var(--bit-TimeZonePicker-caret-color, #{$clr-fg-sec}) transparent transparent transparent;
+    font-size: var(--bit-tzp-ico);
+    color: var(--bit-TimeZonePicker-caret-color, #{$clr-fg-sec});
 }
 
 .bit-tzp.bit-dis {
@@ -303,7 +308,7 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     }
 
     .bit-tzp-car {
-        border-top-color: var(--bit-TimeZonePicker-disabled-color, #{$clr-fg-dis});
+        color: var(--bit-TimeZonePicker-disabled-color, #{$clr-fg-dis});
     }
 
     .bit-tzp-ofs {
@@ -459,6 +464,19 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
     background-color: var(--bit-tzp-itm-hover-bg);
 
     @include tzp-focus-inset;
+}
+
+// The offset, the place and the country of a row, on one baseline as in the field. A box of their own, since a row that
+// aligned them itself would hold them at its top wherever it is taller than its text. It takes the gap, the direction
+// and the distribution of the row, so the ones an app sets on the row (the Item class-style part) still lay them out.
+.bit-tzp-itc {
+    gap: inherit;
+    min-width: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-flow: inherit;
+    align-items: baseline;
+    justify-content: inherit;
 }
 
 // The place keeps the room it needs before the country does, which is what a narrow list cuts short first.
@@ -649,15 +667,15 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
 
 
 .bit-tzp-sm {
-    @include tzp-size($tg-fs-xs, $siz-ctrl-sm, $siz-ctrl-pad-x-sm, $siz-item-sm);
+    @include tzp-size($tg-fs-xs, $siz-ctrl-sm, $siz-icon-sm, $siz-item-sm);
 }
 
 .bit-tzp-md {
-    @include tzp-size($tg-fs-sm, $siz-ctrl-md, $siz-ctrl-pad-x-md, $siz-item-md);
+    @include tzp-size($tg-fs-sm, $siz-ctrl-md, $siz-icon-md, $siz-item-md);
 }
 
 .bit-tzp-lg {
-    @include tzp-size($tg-fs-md, $siz-ctrl-lg, $siz-ctrl-pad-x-lg, $siz-item-lg);
+    @include tzp-size($tg-fs-md, $siz-ctrl-lg, $siz-icon-lg, $siz-item-lg);
 }
 
 
@@ -760,10 +778,7 @@ $tzp-private-properties: sz-fs, sz-h, sz-pad, sz-itm-h, role-main, role-focus, k
             border-color: GrayText;
         }
 
-        .bit-tzp-car {
-            border-top-color: GrayText;
-        }
-
+        .bit-tzp-car,
         .bit-tzp-ofs {
             color: GrayText;
         }

@@ -228,6 +228,94 @@ public class BitChartRenderTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheRoomOfAnAlignedLabelShouldFollowTheDirection()
+    {
+        // A label aligned to the Start runs rightwards from its tick, or leftwards in a right-to-left chart, so the room
+        // for the outer one is on the other side once the direction changes (#15980).
+        var data = TwoSeries();
+        var options = new BitChartOptions
+        {
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { Align = BitPlacement.Start } }, ["y"] = new BitChartScaleOptions { Id = "y", Display = false } }
+        };
+        var component = Render(data, options, BitChartType.Line);
+        double X(string label) => double.Parse(component.FindAll("text").First(t => t.TextContent == label).GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(4, X("Jan"), 0.01);
+        Assert.AreEqual(596 - BitChartTextMeasure.Width("Mar", new BitChartFont().Size), X("Mar"), 0.01);
+
+        component.Render(p => p.Add(c => c.Dir, BitDir.Rtl));
+
+        Assert.AreEqual(4 + BitChartTextMeasure.Width("Jan", new BitChartFont().Size), X("Jan"), 0.01);
+        Assert.AreEqual(596, X("Mar"), 0.01);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(BitDir.Auto)]
+    [DataRow(BitDir.Ltr)]
+    [DataRow(BitDir.Rtl)]
+    public async Task TheRoomOfAnAlignedLabelShouldFollowTheDirectionOfThePageDirDoesNotName(BitDir? dir)
+    {
+        // The labels follow the direction the page lays the chart out in, which the script reports (#15980).
+        var options = new BitChartOptions
+        {
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { Align = BitPlacement.Start } }, ["y"] = new BitChartScaleOptions { Id = "y", Display = false } }
+        };
+        var component = RenderComponent<BitChart>(p =>
+        {
+            p.Add(c => c.Type, BitChartType.Line);
+            p.Add(c => c.Data, TwoSeries());
+            p.Add(c => c.Options, options);
+            p.Add(c => c.Dir, dir);
+        });
+        double First() => double.Parse(component.FindAll("text").First(t => t.TextContent == "Jan").GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture);
+        double ltr = 4, rtl = 4 + BitChartTextMeasure.Width("Jan", new BitChartFont().Size);
+
+        Assert.AreEqual(dir == BitDir.Rtl ? rtl : ltr, First(), 0.01);
+
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(true));
+        Assert.AreEqual(dir == BitDir.Ltr ? ltr : rtl, First(), 0.01);
+
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(false));
+        Assert.AreEqual(dir == BitDir.Rtl ? rtl : ltr, First(), 0.01);
+    }
+
+    [TestMethod]
+    public async Task RefreshShouldMeasureTheTextsACallbackWritesAgain()
+    {
+        // The room for the widest label of a zoomable axis is kept while it pans, but not past a Refresh, which draws what
+        // the callback writes now (#15980).
+        string last = "A considerably longer month";
+        int calls = 0;
+        var options = new BitChartOptions
+        {
+            Zoom = { Enabled = true },
+            Scales =
+            {
+                ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { MaxRotation = 0, Callback = (v, _) => { calls++; return v == 2 ? last : "A"; } } },
+                ["y"] = new BitChartScaleOptions { Id = "y", Display = false }
+            }
+        };
+        var component = Render(TwoSeries(), options, BitChartType.Line);
+        double LastX() => component.FindAll("text").Where(t => t.TextContent is "A" || t.TextContent == last)
+            .Max(t => double.Parse(t.GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture));
+        double Room() => 596 - BitChartTextMeasure.Width(last, new BitChartFont().Size) / 2;
+
+        Assert.AreEqual(Room(), LastX(), 0.01);
+
+        // A rebuild for the same inputs calls it for the labels it draws alone.
+        calls = 0;
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(true));
+        int rebuilt = calls;
+
+        last = "Mar";
+        calls = 0;
+        await component.InvokeAsync(component.Instance.Refresh);
+        Assert.IsTrue(calls > rebuilt, "every category is measured again");
+        Assert.AreEqual(Room(), LastX(), 0.01);
+    }
+
+    [TestMethod]
     public async Task TheWheelsNotchesSummedShouldZoomAsFarAsTheNotchesOneByOne()
     {
         BitChartOptions Zoom() => new()

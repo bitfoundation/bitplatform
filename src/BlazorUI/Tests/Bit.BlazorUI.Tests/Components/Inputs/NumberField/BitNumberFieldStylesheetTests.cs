@@ -62,6 +62,18 @@ public partial class BitNumberFieldStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    &.bit-dis {"), "--bit-nfl-spn-clr: currentcolor;");
     }
 
+    [TestMethod]
+    public void BitNumberFieldShouldGiveTheLabelTheHeightOfTheFieldOnlyBesideIt()
+    {
+        var stylesheet = SourceFiles.StripScssComments(ReadStylesheet());
+
+        // Above or below the field, the label's row is as tall as the label itself, the way a text field's is. The
+        // :where() keeps the rule at the weight of one class, which a class of the app's own can still outrank.
+        Assert.IsFalse(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-nfl-lct {").Contains("height:"));
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-nfl-lst, .bit-nfl-led) > .bit-nfl-lct {"),
+                              "min-height: var(--bit-nfl-height, var(--bit-NumberField-height, #{$siz-ctrl-md}));");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "NumberField", "BitNumberField.scss");
 
     [GeneratedRegex(@"var\(--bit-NumberField-[a-z-]+, (var\(|calc\(var\()--bit-nfl-")]

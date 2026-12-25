@@ -12,6 +12,10 @@ namespace Bit.BlazorUI;
 /// JS-interop script handles textarea selection control, key interception and the undo/redo
 /// history (coalescing rapid typing into single steps).
 /// </summary>
+/// <remarks>
+/// <see cref="BitComponentBase.Dir"/> lays out the editor itself - its toolbar, panes and status bar. The text is read
+/// by its own direction: each line of the textarea and each block of the preview follows the language it is written in.
+/// </remarks>
 public partial class BitMarkdownEditor : BitInputBase<string?>
 {
     private string _value = string.Empty;
@@ -1249,6 +1253,16 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     // top of it would win over the label and hide it from the accessibility tree.
     private string? TextAreaAriaLabel => AriaLabel ??
         (Label is null && LabelTemplate is null ? ActiveStrings.EditorAriaLabel : null);
+
+    // The text reads in the direction it is written in rather than in the editor's. Under dir="auto" a browser reads each
+    // line of a textarea on its own, and takes one with no letters in it (an empty one, a "---", the "# " a heading starts
+    // with) for left to right. So auto is only for a text that has letters of both directions: one whose letters agree is
+    // given their direction, which keeps every line on one side, and one with no letters is left on the editor's side.
+    private string? TextAreaDir => BitTextDirection.Of(_value) ?? (BitMarkdownTextDirection.Of(_value) is null ? null : "auto");
+
+    // Under Dir="Auto" the direction of the editor is its text's. The browser cannot read it: its dir="auto" passes over a
+    // textarea and over every element with a dir of its own, which the preview is made of.
+    private string? RootDir => Dir is BitDir.Auto && BitMarkdownTextDirection.Of(_value) is { } direction ? direction : Dir.ToHtmlDir();
 
     private int ReadingMinutes
     {

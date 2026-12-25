@@ -47,6 +47,9 @@ public sealed class BitMarkdownFootnoteRenderer : BitMarkdownNodeRenderer
                 b.OpenElement(11, "hr");
                 b.CloseElement();
                 b.OpenElement(12, "ol");
+                if (r.HasMixedDirections(footnotes, footnotes.Children))
+                    b.AddAttribute(31, "class", BitMarkdownRenderer.MixedDirectionsClass);
+                r.AddContentDirection(b, 29, footnotes);
                 r.WriteNodes(b, footnotes.Children);
                 b.CloseElement();
                 b.CloseElement();
@@ -56,6 +59,7 @@ public sealed class BitMarkdownFootnoteRenderer : BitMarkdownNodeRenderer
                 b.OpenElement(13, "li");
                 b.AddAttribute(14, "id", $"{Scope(definition.IdScope)}fn-{definition.Number}");
                 b.AddAttribute(15, "class", "footnote-item");
+                r.AddContentDirection(b, 30, definition);
 
                 // The back-links close the note's last paragraph, where GitHub writes them, so they
                 // end its final line instead of taking a line of their own. A note that ends in any
@@ -68,9 +72,8 @@ public sealed class BitMarkdownFootnoteRenderer : BitMarkdownNodeRenderer
                         r.WriteNode(b, definition.Children[c]);
                     }
                     b.OpenElement(22, "p");
-                    if (r.AutoDirection)
-                        b.AddAttribute(28, "dir", "auto");
-                    r.WriteNodes(b, paragraph.Inlines);
+                    r.AddTextDirection(b, 28, paragraph.Inlines);
+                    r.WriteText(b, 32, paragraph.Inlines);
                     WriteBackReferences(r, b, definition);
                     b.CloseElement();
                 }
