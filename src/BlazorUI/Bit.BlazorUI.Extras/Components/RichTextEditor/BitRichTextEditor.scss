@@ -172,7 +172,12 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
     display: flex;
     // A group wider than the toolbar (the table one on a phone) wraps too, or the root would clip its last buttons.
     flex-wrap: wrap;
+    // Only then, though: a wrapping group can shrink to its widest control, so in a toolbar an app restyles into one
+    // scrolling row the groups would collapse into columns rather than overflow it.
+    flex-shrink: 0;
+    max-width: 100%;
     position: relative;
+    box-sizing: border-box;
     align-items: center;
     gap: spacing(0.25);
 

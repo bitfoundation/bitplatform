@@ -318,6 +318,28 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         Assert.AreEqual(string.Empty, result);
     }
 
+    // An app can restyle the toolbar into one row that scrolls, which has to overflow rather than squeeze its groups.
+    [TestMethod]
+    public async Task Toolbar_RestyledIntoOneScrollingRow_KeepsItsGroupsOnOneLine()
+    {
+        await OpenAsync(Route);
+
+        var result = await Page.Locator("#rte-ext").EvaluateAsync<string>(@"root => {
+            root.style.width = '800px';
+            const toolbar = root.querySelector('.bit-rte-tlb');
+            toolbar.style.flexWrap = 'nowrap';
+            toolbar.style.overflowX = 'auto';
+            const errors = [...root.querySelectorAll('.bit-rte-grp')].filter(g => {
+                const rects = [...g.children].map(c => c.getBoundingClientRect());
+                return rects.some(r => r.top >= rects[0].bottom);
+            }).map(g => g.firstElementChild.getAttribute('aria-label') + ' starts a group that wraps');
+            if (toolbar.scrollWidth <= toolbar.clientWidth) errors.push('the toolbar does not scroll');
+            return errors.join('; ');
+        }");
+
+        Assert.AreEqual(string.Empty, result);
+    }
+
     [TestMethod]
     public async Task Toolbar_AllAndAllExtended_RenderTheirGroups()
     {

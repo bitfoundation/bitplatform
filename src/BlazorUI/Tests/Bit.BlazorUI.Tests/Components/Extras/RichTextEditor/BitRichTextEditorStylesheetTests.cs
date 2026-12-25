@@ -100,7 +100,12 @@ public partial class BitRichTextEditorStylesheetTests
 
         // The root clips and the toolbar does not scroll, so the end of a group wider than it would be out of reach.
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-tlb {"), "flex-wrap: wrap;");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-grp {"), "flex-wrap: wrap;");
+        var group = SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-grp {");
+        StringAssert.Contains(group, "flex-wrap: wrap;");
+
+        // It wraps at the width of the toolbar and is not squeezed below it by a toolbar restyled into one scrolling row.
+        StringAssert.Contains(group, "flex-shrink: 0;");
+        StringAssert.Contains(group, "max-width: 100%;");
     }
 
     [TestMethod]
