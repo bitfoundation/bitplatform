@@ -1909,6 +1909,7 @@ public partial class BitCarousel : BitComponentBase
                     await _js.BitUtilsGetBoundingClientRect(_carouselContainer);
                 }
                 catch (JSDisconnectedException) { } // the circuit is gone, nobody is left to watch the slides move
+                catch (OperationCanceledException) { } // the read was cancelled as the circuit went away, or was not answered in time
                 catch (JSException) { } // without the read the slides may only land on their places without moving
 
                 if (IsDisposed) return;

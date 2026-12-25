@@ -1338,9 +1338,39 @@ public partial class BitCarouselTests : BunitTestContext
         Assert.IsFalse(move.IsFaulted);
     }
 
-    // Leaves the measurements asked for from now on unanswered until the returned action is called. The rect the script
-    // answers with is internal, so its handler is made through reflection.
+    [TestMethod]
+    public async Task BitCarouselShouldMoveWhenItsReadOfTheLayoutIsCancelled()
+    {
+        var component = RenderComponent<BitCarouselTest>();
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+        var carousel = component.Instance.Carousel;
+
+        // The read is cancelled when the circuit goes away, or drops for a while, before it is answered.
+        CancelBoundingClientRect();
+
+        await component.InvokeAsync(carousel.GoNext);
+
+        Assert.AreEqual(1, carousel.CurrentPage);
+    }
+
+    // Leaves the measurements asked for from now on unanswered until the returned action is called.
     private Action HoldBoundingClientRect()
+    {
+        var (handler, rect) = SetupBoundingClientRect();
+
+        return () => handler.GetType().GetMethod("SetResult")!.Invoke(handler, [Activator.CreateInstance(rect)]);
+    }
+
+    // Cancels the measurements asked for from now on.
+    private void CancelBoundingClientRect()
+    {
+        var (handler, _) = SetupBoundingClientRect();
+
+        handler.GetType().GetMethod("SetCanceled")!.Invoke(handler, null);
+    }
+
+    // The rect the script answers with is internal, so its handler is made through reflection.
+    private (object Handler, Type Rect) SetupBoundingClientRect()
     {
         var rect = typeof(BitCarousel).Assembly.GetType("Bit.BlazorUI.BoundingClientRect")!;
         InvocationMatcher matcher = invocation => invocation.Identifier == "BitBlazorUI.Utils.getBoundingClientRect";
@@ -1349,7 +1379,7 @@ public partial class BitCarouselTests : BunitTestContext
                                                                    && m.GetParameters() is [_, { ParameterType: var second }, _] && second == typeof(InvocationMatcher));
         var handler = setup.MakeGenericMethod(rect).Invoke(null, [Context.JSInterop, matcher, false])!;
 
-        return () => handler.GetType().GetMethod("SetResult")!.Invoke(handler, [Activator.CreateInstance(rect)]);
+        return (handler, rect);
     }
 
     [TestMethod]
