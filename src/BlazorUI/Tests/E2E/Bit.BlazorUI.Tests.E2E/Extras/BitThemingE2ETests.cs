@@ -673,7 +673,9 @@ public class BitThemingE2ETests : E2ETestBase
         await Page.RouteAsync("**/_blazor/negotiate**", Hold);
         await Page.RouteAsync(new Regex(@"/_framework/dotnet\."), Hold);
 
-        await OpenAsync(path, "Loading");
+        // Firefox holds the load event up for the runtime held above, so the page is ready once its scripts have run.
+        await OpenAsync(path, "Loading", waitForLoad: false);
+        await Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
 
         static Task Hold(IRoute route) => Task.CompletedTask;
     }
