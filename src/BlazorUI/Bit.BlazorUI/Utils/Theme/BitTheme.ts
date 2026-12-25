@@ -208,7 +208,7 @@ namespace BitBlazorUI {
         // through getAppliedTheme().
         private static _pendingSwap: ThemeSwap | null = null;
 
-        // Puts the bit-theme attribute back when it is taken away (see observeThemeAttribute).
+        // Puts the bit-theme attribute back when it is taken away (see settleThemeAttribute).
         private static _themeObserver: MutationObserver | null = null;
 
         private static _dotnetNotifier: DotNetObject | null = null;
@@ -364,20 +364,39 @@ namespace BitBlazorUI {
 
         // Blazor's DOM sync (an enhanced navigation, a streaming update, an enhanced form post) drops the attributes
         // the server did not render, and it renders no bit-theme for a page that follows the OS or whose preference it
-        // cannot read. The value that was taken away is put back as it was, before the next paint: the theme never
-        // changed, so nothing is announced, and a swap still waiting on its View Transition finds the attribute it
-        // started from and lands. A value written in its place is a write from outside, and stays.
+        // cannot read. bit-theme-system is watched along with it, since a marker the same sync added is how the server
+        // says the page now follows the OS (see settleThemeAttribute).
         private static observeThemeAttribute() {
             if (Theme._themeObserver || typeof MutationObserver !== 'function') return;
 
-            Theme._themeObserver = new MutationObserver(records => {
-                const root = document.documentElement;
-                const removed = records[records.length - 1].oldValue;
-                if (!removed || root.hasAttribute(Theme.THEME_ATTRIBUTE)) return;
+            Theme._themeObserver = new MutationObserver(records => Theme.settleThemeAttribute(records));
+            Theme._themeObserver.observe(document.documentElement, { attributeFilter: [Theme.THEME_ATTRIBUTE, ATTR_THEME_SYSTEM], attributeOldValue: true });
+        }
 
-                root.setAttribute(Theme.THEME_ATTRIBUTE, removed);
-            });
-            Theme._themeObserver.observe(document.documentElement, { attributeFilter: [Theme.THEME_ATTRIBUTE], attributeOldValue: true });
+        // Puts a bit-theme that was taken away back as it was, before the next paint: the theme never changed, so
+        // nothing is announced, and a swap still waiting on its View Transition finds the attribute it started from and
+        // lands. A value written in its place is a write from outside, and stays. Runs ahead of every read and swap of
+        // the applied theme too, for the ones made before the observer is called (Blazor raises enhancedload in the very
+        // task of its sync).
+        private static settleThemeAttribute(records: MutationRecord[]) {
+            const root = document.documentElement;
+            const removed = records.filter(record => record.attributeName === Theme.THEME_ATTRIBUTE).pop()?.oldValue;
+            if (!removed || root.hasAttribute(Theme.THEME_ATTRIBUTE)) return;
+
+            root.setAttribute(Theme.THEME_ATTRIBUTE, removed);
+
+            // The server switched the page to the OS (a form post storing "system", or clearing the preference): what is
+            // stored says so or, with nothing stored that can be read here, the marker it has just added. A preference
+            // pinned in this browser outranks the marker, as it does at init. The switch is a change like any other,
+            // from the value put back above.
+            const persisted = Theme.getPersisted();
+            const followSystem = persisted
+                ? persisted === Theme.SYSTEM_THEME
+                : root.hasAttribute(ATTR_THEME_SYSTEM) && records.some(record => record.attributeName === ATTR_THEME_SYSTEM && record.oldValue === null);
+            if (followSystem) {
+                // Without writing back what the server stored, as another tab's choice is mirrored.
+                Theme.set(Theme.SYSTEM_THEME, { fromOtherTab: true });
+            }
         }
 
         private static attachStorageSyncListener() {
@@ -419,6 +438,9 @@ namespace BitBlazorUI {
             if (!fromInit && !internalOs && options?.fromOtherTab !== true && !Theme.isAvailable(themeName)) {
                 return Theme._currentTheme;
             }
+
+            // Before anything of this call is recorded, as what the server asked for came ahead of it.
+            Theme.settleThemeAttribute(Theme._themeObserver?.takeRecords() || []);
 
             if (!fromInit && !internalOs) {
                 if (themeName === Theme.SYSTEM_THEME) {
@@ -1016,9 +1038,12 @@ namespace BitBlazorUI {
          * bit-theme attribute, else the attribute itself. Every read of the applied theme goes
          * through here, so one made between a swap and its transition's callback sees the theme on
          * its way in rather than the outgoing one - unless a write from outside the library has
-         * landed on the attribute since, which is then the theme the page is on.
+         * landed on the attribute since, which is then the theme the page is on. An attribute taken away
+         * that the observer has not been told of yet is put back first (settleThemeAttribute).
          */
         private static getAppliedTheme() {
+            Theme.settleThemeAttribute(Theme._themeObserver?.takeRecords() || []);
+
             const painted = document.documentElement.getAttribute(Theme.THEME_ATTRIBUTE) || '';
             const pending = Theme._pendingSwap;
 
