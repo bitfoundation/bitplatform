@@ -513,9 +513,11 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
                     }
                     return canvas;
                 };
+                // A zero-width space draws nothing: it is the empty line of text that gives a part a baseline (a checkbox's
+                // box), and \s does not cover it.
                 const glyph = element => ['::before', '::after'].some(p => {
                     const content = getComputedStyle(element, p).content;
-                    return content !== 'none' && content !== 'normal' && /[^\s"']/.test(content);
+                    return content !== 'none' && content !== 'normal' && /[^\s\u200b"']/.test(content);
                 });
                 const hidden = (element, style) => {
                     const rect = element.getBoundingClientRect();
