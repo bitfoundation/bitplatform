@@ -18,6 +18,7 @@
 //   --bit-FileManager-progress-color            the bar that runs while a folder is read          (default: $clr-pri)
 //   --bit-FileManager-splitter-color            the line of a handle that resizes the tree or the details pane (default: the border color)
 //   --bit-FileManager-splitter-active-color     the line of a handle under the pointer, dragged or focused (default: $clr-pri)
+//   --bit-FileManager-drop-color                the ring of where a drag would land                (default: $clr-pri)
 
 // The height of a row: the C#'s BitFileManager.RowHeight, which the list lays its rows out by.
 $flm-row-height: 36px;
@@ -314,6 +315,14 @@ $flm-pko-private-properties: pbg;
 .bit-flm-cut .bit-flm-thm,
 .bit-flm-cut .bit-flm-tic {
     opacity: $opa-dis;
+}
+
+// Where a drag would land - a folder's row, tile or tree node, or the list (the folder shown) - ringed inside its box.
+.bit-flm-row.bit-flm-dov,
+.bit-flm-tni.bit-flm-dov,
+.bit-flm-man.bit-flm-dov,
+.bit-flm-dov > .bit-flm-tcd {
+    box-shadow: inset 0 0 0 $shp-border-width-thick var(--bit-FileManager-drop-color, #{$clr-pri});
 }
 
 // The field a name is typed in, over the name, and what is wrong with the name under it, above the rows after it (the row
@@ -1064,6 +1073,15 @@ $flm-pko-private-properties: pbg;
         color: CanvasText;
         background-color: Canvas;
         border: $shp-border-width $shp-border-style CanvasText;
+    }
+
+    // Forced colors draw no shadow: where a drag would land is outlined instead.
+    .bit-flm-row.bit-flm-dov,
+    .bit-flm-tni.bit-flm-dov,
+    .bit-flm-man.bit-flm-dov,
+    .bit-flm-dov > .bit-flm-tcd {
+        outline: $shp-border-width-thick solid Highlight;
+        outline-offset: calc(-1 * #{$shp-border-width-thick});
     }
 
     // The focused row's outline, on the Highlight fill. Both classes, to outweigh the list's own ring (BitVirtualize).

@@ -15,14 +15,24 @@
     var offersCopy = Offers(BitFileManagerCapabilities.Copy, BitFileManagerActions.Copy);
     var offersRename = Offers(BitFileManagerCapabilities.Rename, BitFileManagerActions.Rename);
     var offersDelete = Offers(BitFileManagerCapabilities.Delete, BitFileManagerActions.Delete);
+    var offersUpload = OffersUpload;
+    var offersDownload = OffersDownload;
     var toolbarCommands = ToolbarCommands(targets);
-    var offersEdits = offersCreate || offersMove || offersCopy || offersRename || offersDelete || toolbarCommands.Count > 0;
+    var offersEdits = offersCreate || offersUpload || offersMove || offersCopy || offersRename || offersDelete || offersDownload || toolbarCommands.Count > 0;
     var cannotCreate = CanCreateIn(_folder) is false;
     var cannotCut = CanMove(targets) is false;
     var cannotCopy = CanCopy(targets) is false;
     var cannotPaste = CanPasteInto(_folder) is false;
     var cannotRename = CanRename(one) is false;
     var cannotDelete = CanDelete(targets) is false;
+    var cannotUpload = CanUploadInto(_folder) is false;
+    var cannotDownload = CanDownload(targets) is false;
+    // Whether files dropped from the desktop, or pasted, are uploaded (a hidden input takes them), and what the script
+    // reads of the drags: what a drag of items does, whether files dropped are taken, and whether the folder shown takes
+    // what is dropped onto the list's empty space.
+    var takesFiles = offersUpload && _interactive && Disabled is false;
+    var dragEffects = DragEffects;
+    var folderTakesDrops = _folder is { } shownFolder && Allows(shownFolder, BitFileManagerPermissions.Write) && (dragEffects is not null || takesFiles) ? "true" : null;
 }
 
 @* A storage browsed through its provider (BL-56 §5): the toolbar and the path of the folder above, the bar that runs while
@@ -33,6 +43,9 @@
      id="@_RootId"
      role="region"
      aria-label="@(AriaLabel ?? Words.FileManager)"
+     data-bit-flm-dnd="@dragEffects"
+     data-bit-flm-up="@(takesFiles ? "true" : null)"
+     data-bit-flm-acc="@folderTakesDrops"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -104,6 +117,22 @@
                                Class="bit-flm-top bit-flm-nfb"
                                Classes="_newFolderIcon" />
                 }
+                @if (offersUpload)
+                {
+                    @* Files or a folder, in the menu under the button. *@
+                    <BitButton IconOnly
+                               IconName="Upload"
+                               Variant="BitVariant.Text"
+                               Title="@Words.Upload"
+                               AriaLabel="@Words.Upload"
+                               Disabled="@cannotUpload"
+                               TabIndex="-1"
+                               OnClick="OpenUploadMenuAsync"
+                               aria-haspopup="menu"
+                               aria-expanded="@(_menuOpen && _menuFromUpload ? "true" : "false")"
+                               Class="bit-flm-top bit-flm-ulb"
+                               Classes="_uploadIcon" />
+                }
                 @if (offersMove)
                 {
                     <BitButton IconOnly
@@ -173,6 +202,19 @@
                                aria-keyshortcuts="Delete"
                                Class="bit-flm-top bit-flm-dlb" />
                 }
+                @if (offersDownload)
+                {
+                    <BitButton IconOnly
+                               IconName="Download"
+                               Variant="BitVariant.Text"
+                               Title="@Words.Download"
+                               AriaLabel="@Words.Download"
+                               Disabled="@cannotDownload"
+                               TabIndex="-1"
+                               OnClick="() => DownloadSelectionAsync()"
+                               Class="bit-flm-top bit-flm-dnb"
+                               Classes="_downloadIcon" />
+                }
                 @foreach (var command in toolbarCommands)
                 {
                     var shown = command;
@@ -208,7 +250,8 @@
                            OnClick="OpenOverflowAsync"
                            aria-haspopup="menu"
                            aria-expanded="@(_menuOpen && _menuFromToolbar ? "true" : "false")"
-                           Class="bit-flm-ovf" />            }
+                           Class="bit-flm-ovf" />
+            }
             <div role="separator" aria-orientation="vertical" class="bit-flm-tsp"></div>
             <BitButton IconOnly
                        IconName="BulletedList"
@@ -264,7 +307,9 @@
     @* Shown while a folder is read, for the eye; the list says it is busy (aria-busy) to a screen reader. *@
     <div style="@Styles?.Progress" class="bit-flm-prg@(Busy ? " bit-flm-prb" : null) @Classes?.Progress" aria-hidden="true"></div>
 
-    <div class="bit-flm-bdy@(_selected.Count > 0 ? " bit-flm-sma" : null)">
+    @* The body takes the files dropped from the desktop (the hidden input's drop zone), where they are uploaded. *@
+    <div class="bit-flm-bdy@(_selected.Count > 0 ? " bit-flm-sma" : null)"
+         data-bit-flm-zone="@(takesFiles ? UniqueId : null)">
         @if (ShowTree)
         {
             @* The folders, as far as they are expanded: one tab stop, the arrow keys between them (Right expands, Left
@@ -425,6 +470,12 @@
        there from the first render on, empty, so a screen reader is already listening when it first speaks. *@
     <div class="bit-flm-liv" role="status">@_announcement</div>
 
+    @if (offersUpload && _interactive)
+    {
+        @* The hidden inputs that pick the files to upload, and take the ones dropped or pasted. *@
+        BuildUploadInputs(__builder, takesFiles);
+    }
+
     @* The context menu: a menu button's, opened at a point, whose button is never shown (as BitContextMenu's). *@
     @if (_interactive && Provider is not null)
     {
@@ -504,6 +555,8 @@
     private static readonly BitButtonClassStyles _copyIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Copy" };
     private static readonly BitButtonClassStyles _pasteIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Paste" };
     private static readonly BitButtonClassStyles _renameIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Rename" };
+    private static readonly BitButtonClassStyles _uploadIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Upload" };
+    private static readonly BitButtonClassStyles _downloadIcon = new() { Icon = "bit-icon-ex bit-icon-ex--Download" };
 
     // An operation in the status bar: while it runs, how far it is (a progress bar too) and its Cancel; once it is over, what
     // it did, Retry for the items it failed for (listed with why), and Dismiss.
@@ -514,11 +567,12 @@
             {
                 var text = JobText(job);
                 <span class="bit-flm-jbt">@text</span>
+                var (progress, progressMax) = JobProgress(job);
                 <div role="progressbar"
                      aria-label="@text"
                      aria-valuemin="0"
-                     aria-valuemax="@job.Items.Count"
-                     aria-valuenow="@job.Processed"
+                     aria-valuemax="@progressMax"
+                     aria-valuenow="@progress"
                      class="bit-flm-jpb">
                     <div class="bit-flm-jpf" style="@JobProgressStyle(job)"></div>
                 </div>
@@ -544,9 +598,6 @@
             }
         </div>
     }
-
-    private static string JobProgressStyle(_BitFileManagerJob job) =>
-        FormattableString.Invariant($"inline-size:{(job.Items.Count == 0 ? 0 : 100.0 * job.Processed / job.Items.Count):0.##}%");
 
     // Move to and Copy to: the folder the picker shows, its path and its Up, and its subfolders - a listbox whose arrow keys
     // move along them (aria-activedescendant) and whose Enter, like a click, goes into one. The primary button moves or
@@ -688,6 +739,9 @@
         var renaming = IsRenaming(id, inTree: true);
         var nodeClass = BitStringJoin.Join(' ', "bit-flm-tni", current ? "bit-flm-tcu" : null, cut ? "bit-flm-cut" : null, renaming ? "bit-flm-ren" : null, Classes?.TreeNode);
         var (iconClass, iconContent) = IconOf(node.Item, _BitFileManagerKind.Folder);
+        var effects = DragEffects;
+        var draggable = IsDraggable(node.Item, effects, renaming) ? "true" : null;
+        var takesDrops = Allows(node.Item, BitFileManagerPermissions.Write) && (effects is not null || OffersUpload) ? "true" : null;
 
         <div @key="id"
              @ref="_treeRefs[id]"
@@ -700,6 +754,8 @@
              aria-busy="@(node.Loading ? "true" : null)"
              tabindex="@(id == TreeTabStop ? "0" : "-1")"
              data-bit-flm-tix="@node.Row"
+             data-bit-flm-fld="@takesDrops"
+             draggable="@draggable"
              style="@NodeStyle(node, Styles?.TreeNode)"
              class="@nodeClass"
              @onclick="node.OnClick"

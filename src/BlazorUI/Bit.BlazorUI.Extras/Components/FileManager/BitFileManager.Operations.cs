@@ -2,8 +2,8 @@
 
 namespace Bit.BlazorUI;
 
-// The operations over many items (BL-56 §7): delete, cut, copy and paste, Move to and Copy to, each a job of one provider
-// call per item with its progress and Cancel in the status bar, asking the user about each conflict (or following
+// The operations over many items (BL-56 §7, §8): delete, cut, copy and paste, Move to and Copy to, dragging, uploading and
+// downloading, each a job of one provider call per item with its progress and Cancel in the status bar, asking the user about each conflict (or following
 // ConflictBehavior), and applying what the provider returns to what the file manager shows without listing it again.
 public partial class BitFileManager
 {
@@ -233,28 +233,31 @@ public partial class BitFileManager
         StateHasChanged();
     }
 
-    // Starts a job, once the app's OnBeforeOperation lets it, and runs it to its end.
-    private async Task StartJobAsync(BitFileManagerOperationKind kind,
-                                     List<BitFileManagerItem> items,
-                                     BitFileManagerItem? target,
-                                     HashSet<string>? targetChain,
-                                     bool focusList,
-                                     bool fromCut)
+    // Starts a job, once the app's OnBeforeOperation lets it, and runs it to its end; returns whether it ran.
+    private async Task<bool> StartJobAsync(BitFileManagerOperationKind kind,
+                                           List<BitFileManagerItem> items,
+                                           BitFileManagerItem? target,
+                                           HashSet<string>? targetChain,
+                                           bool focusList,
+                                           bool fromCut,
+                                           List<_BitFileManagerUpload>? uploads = null)
     {
-        if (Provider is not { } provider || items.Count == 0 || Ready is false) return;
+        if (Provider is not { } provider || items.Count == 0 || Ready is false) return false;
 
-        var folderId = kind == BitFileManagerOperationKind.Delete ? items[0].ParentId : target?.Id;
+        // A delete and a download are of the folder the items are in.
+        var folderId = kind is BitFileManagerOperationKind.Delete or BitFileManagerOperationKind.Open ? items[0].ParentId : target?.Id;
         var args = new BitFileManagerOperationEventArgs(kind, items.AsReadOnly(), folderId, null);
         await OnBeforeOperation.InvokeAsync(args);
 
         // Another job may have started while the app was asked.
-        if (args.Cancel || Ready is false || ReferenceEquals(provider, Provider) is false) return;
+        if (args.Cancel || Ready is false || ReferenceEquals(provider, Provider) is false) return false;
 
         var job = new _BitFileManagerJob(kind, items, target, targetChain ?? new(StringComparer.Ordinal))
         {
             FolderId = folderId,
             FromCut = fromCut,
-            Trash = kind == BitFileManagerOperationKind.Delete && (Capabilities & BitFileManagerCapabilities.Trash) != 0
+            Trash = kind == BitFileManagerOperationKind.Delete && (Capabilities & BitFileManagerCapabilities.Trash) != 0,
+            Uploads = uploads
         };
         _job = job;
 
@@ -271,7 +274,7 @@ public partial class BitFileManager
             job.Running = false;
         }
 
-        if (IsDisposed) return;
+        if (IsDisposed) return true;
 
         await FlushChangesAsync();
 
@@ -297,12 +300,20 @@ public partial class BitFileManager
         await OnOperationCompleted.InvokeAsync(new BitFileManagerOperationResult(job.Kind, job.FolderId, [.. job.Done], [.. job.Failed], [.. job.Skipped], [.. job.Canceled]));
 
         if (job.Failed.Count == 0) _ = ClearJobLaterAsync(job);
+
+        return true;
     }
 
     // One provider call per item, the list drawn a tenth of a second apart; a cancel stops between items (and inside one, for
     // a provider that honors the token).
     private async Task RunJobAsync(BitFileManagerProvider provider, _BitFileManagerJob job)
     {
+        if (job.Kind == BitFileManagerOperationKind.Upload)
+        {
+            await RunUploadsAsync(provider, job);
+            return;
+        }
+
         var token = job.Cts.Token;
         var drawn = Stopwatch.GetTimestamp();
 
@@ -325,6 +336,13 @@ public partial class BitFileManager
 
                     job.Done.Add(item);
                     ApplyRemoved(item.Id, item.ParentId);
+                }
+                else if (job.Kind == BitFileManagerOperationKind.Open)
+                {
+                    await DownloadOneAsync(provider, item, token);
+                    if (IsDisposed) return;
+
+                    job.Done.Add(item);
                 }
                 else
                 {
@@ -474,6 +492,8 @@ public partial class BitFileManager
             {
                 BitFileManagerOperationKind.Delete => Format(job.Trash ? Words.TrashDone : Words.DeleteDone, done),
                 BitFileManagerOperationKind.Move => Format(Words.MoveDone, done, job.Target?.Name ?? string.Empty),
+                BitFileManagerOperationKind.Upload => Format(Words.UploadDone, done, job.Target?.Name ?? string.Empty),
+                BitFileManagerOperationKind.Open => Format(Words.DownloadDone, done),
                 _ => Format(Words.CopyDone, done, job.Target?.Name ?? string.Empty)
             }
         };
@@ -492,6 +512,8 @@ public partial class BitFileManager
         {
             BitFileManagerOperationKind.Delete => Words.Deleting,
             BitFileManagerOperationKind.Move => Words.Moving,
+            BitFileManagerOperationKind.Upload => Words.Uploading,
+            BitFileManagerOperationKind.Open => Words.Downloading,
             _ => Words.Copying
         };
 
@@ -506,7 +528,11 @@ public partial class BitFileManager
         if (_job is not { Running: false, Failed.Count: > 0 } job) return Task.CompletedTask;
 
         var failed = job.Failed.Select(f => f.Item).ToList();
-        return StartJobAsync(job.Kind, failed, job.Target, job.Target is null ? null : job.TargetChain, focusList: false, fromCut: job.FromCut);
+
+        // The files of an upload it failed for, still in the inputs that hold them.
+        var uploads = job.Uploads?.FindAll(u => failed.Exists(f => ReferenceEquals(f, u.Item)));
+
+        return StartJobAsync(job.Kind, failed, job.Target, job.Target is null ? null : job.TargetChain, focusList: false, fromCut: job.FromCut, uploads);
     }
 
     private void DismissJob()
@@ -716,6 +742,9 @@ public partial class BitFileManager
         _picker = null;
         _deleting = null;
         _renaming = null;
+        _uploadTarget = null;
+        foreach (var (_, send) in _sends) send.Done.TrySetResult(-1);
+        _dragItems = [];
         _clipboard = [];
         _clipboardCut = false;
         _cutIds.Clear();

@@ -129,6 +129,13 @@ public partial class BitFileInputDemo
         },
         new()
         {
+            Name = "DropZoneSelector",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A CSS selector of one or more elements outside the component that accept a drop as well, which is how a whole form, a card or the page itself becomes the drop target while the browse button stays where it is. The root is always a drop zone; while files are dragged over any zone, all of them carry Classes.Dragging and Styles.Dragging, and a paste made while the focus is inside one of them lands in the file input. A drag of something other than files that an element inside a zone answered first is left to that element."
+        },
+        new()
+        {
             Name = "DuplicateErrorMessage",
             Type = "string?",
             DefaultValue = "null",

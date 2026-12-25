@@ -14,7 +14,7 @@ export const componentIcons = [
     'StatusCircleInner', 'TextDocument', 'Up', 'Video', 'View', 'Warning', 'WarningSolid', 'WordDocument', 'ZipFolder',
     // Bit.BlazorUI.Extras.
     'BulletedList', 'ChromeClose', 'ClearFilter', 'ClearNight', 'ColumnOptions', 'ColumnRightTwoThirds', 'Copy', 'Cut',
-    'FabricFolder', 'FabricNewFolder', 'MoveToFolder', 'Paste', 'Rename', 'Ringer', 'Sunny', 'Tiles',
+    'FabricFolder', 'FabricNewFolder', 'MoveToFolder', 'Paste', 'Rename', 'Ringer', 'Sunny', 'Tiles', 'Upload',
     // Bit.BlazorUI.AI.
     'Attach', 'AutoEnhanceOn', 'BackToWindow', 'Code', 'Dislike', 'DislikeSolid', 'Down', 'Download', 'FullScreen', 'Glimmer',
     'Lightbulb', 'Like', 'LikeSolid', 'MapLayers', 'Microphone', 'ReadOutLoud', 'Repair', 'Send', 'StopSolid',

@@ -38,6 +38,23 @@
     }
 }
 
+// every element a DropZoneSelector names carries Classes.Dragging while files are dragged over any of the
+// zones; the card is a plain element written right in this page, so it needs no ::deep.
+.drop-card {
+    gap: 1rem;
+    display: flex;
+    padding: 1.5rem;
+    border-radius: 0.5rem;
+    flex-flow: column nowrap;
+    align-items: flex-start;
+    border: 2px dashed var(--bit-clr-brd-pri);
+
+    &.drop-card-dragging {
+        border-color: var(--bit-clr-pri);
+        background-color: var(--bit-clr-bg-sec);
+    }
+}
+
 .event-log {
     margin-top: 0.5rem;
     padding: 0.5rem;

@@ -1015,9 +1015,10 @@ public class BitFileManagerTests : BunitTestContext
     {
         var manager = RenderManager(Seed());
 
-        // Back, Forward, Up, Refresh, New folder, Cut, Copy, Paste, Rename, Delete, More, the two views and the details pane.
+        // Back, Forward, Up, Refresh, New folder, Upload, Cut, Copy, Paste, Rename, Delete, Download, More, the two views and
+        // the details pane.
         var stops = manager.FindAll(".bit-flm-tbr button").Select(b => b.GetAttribute("tabindex")).ToList();
-        Assert.HasCount(14, stops);
+        Assert.HasCount(16, stops);
         Assert.AreEqual("0", stops[0]);
         Assert.IsTrue(stops.Skip(1).All(s => s == "-1"), string.Join(", ", stops));
         Assert.AreEqual("toolbar", manager.Find(".bit-flm-tbr").GetAttribute("role"));

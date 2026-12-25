@@ -307,6 +307,33 @@ private void KeepReadme(BitFileManagerOperationEventArgs args)
     commandMessage = ""README.md is kept: OnBeforeOperation called the delete off."";
 }";
     private readonly string example17RazorCode = @"
+<BitFileManager Provider=""transferFiles""
+                Accept=""image/*, .pdf, .txt, .md""
+                MaxUploadSize=""5 * 1024 * 1024""
+                OnOperationCompleted=""r => lastTransfer = Describe(r)"" />
+
+<div>Last operation: @(lastTransfer ?? ""none"")</div>";
+    private readonly string example17CsharpCode = CreateFilesCode + @"
+
+private BitFileManagerMemoryProvider transferFiles = default!;
+private string? lastTransfer;
+
+protected override void OnInitialized()
+{
+    transferFiles = CreateFiles();
+    transferFiles.MaxFileSize = 50 * 1024 * 1024;
+}
+
+private static string Describe(BitFileManagerOperationResult result)
+{
+    var text = $""{result.Operation}: {result.Done.Count} done"";
+    if (result.Failed.Count > 0) text += $"", {result.Failed.Count} failed ({result.Failed[0].Message})"";
+    if (result.Skipped.Count > 0) text += $"", {result.Skipped.Count} skipped"";
+    if (result.Canceled.Count > 0) text += $"", {result.Canceled.Count} canceled"";
+    return text;
+}";
+
+    private readonly string example18RazorCode = @"
 <style>
     .custom-selected {
         color: white;
@@ -322,7 +349,7 @@ private void KeepReadme(BitFileManagerOperationEventArgs args)
 <BitFileManager Provider=""files""
                 Strings=""frenchStrings""
                 FileSizeFormatter=""@(size => $""{size:N0} o"")"" />";
-    private readonly string example17CsharpCode = CreateFilesCode + @"
+    private readonly string example18CsharpCode = CreateFilesCode + @"
 
 private readonly BitFileManagerStrings frenchStrings = new()
 {
@@ -341,9 +368,9 @@ private readonly BitFileManagerStrings frenchStrings = new()
     Refresh = ""Actualiser"",
 };";
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <div dir=""rtl"">
     <BitFileManager Provider=""files"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example18CsharpCode = CreateFilesCode;
+    private readonly string example19CsharpCode = CreateFilesCode;
 }

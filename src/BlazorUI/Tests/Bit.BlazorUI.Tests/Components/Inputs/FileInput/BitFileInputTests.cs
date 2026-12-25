@@ -2547,6 +2547,39 @@ public class BitFileInputTests : BunitTestContext
         Assert.AreEqual(false, args[4]);
         Assert.AreEqual(false, args[5]);
         Assert.AreEqual(true, args[6]);
+        Assert.IsNull(args[7]);
+    }
+
+    [TestMethod]
+    public void BitFileInputShouldHandTheDropZoneSelectorToTheScript()
+    {
+        RenderComponent<BitFileInput>(parameters =>
+        {
+            parameters.Add(p => p.DropZoneSelector, "#zone");
+        });
+
+        var args = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.FileInput.setupDragDrop").Arguments;
+
+        // the selector is what makes an element the app owns a drop zone of this component.
+        Assert.AreEqual("#zone", args[7]);
+    }
+
+    [TestMethod]
+    public void BitFileInputShouldTakeTheDropZoneSelectorFromTheCascade()
+    {
+        var paramsList = new List<IBitComponentParams> { new BitFileInputParams { DropZoneSelector = "#zone" } };
+
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, paramsList);
+            parameters.AddChildContent(builder =>
+            {
+                builder.OpenComponent<BitFileInput>(0);
+                builder.CloseComponent();
+            });
+        });
+
+        Assert.AreEqual("#zone", component.FindComponent<BitFileInput>().Instance.DropZoneSelector);
     }
 
     [TestMethod,

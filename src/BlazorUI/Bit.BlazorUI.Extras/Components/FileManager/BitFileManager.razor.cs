@@ -28,6 +28,13 @@ namespace Bit.BlazorUI;
 /// <see cref="Actions"/> agree. An operation over many items runs one item at a time, with its progress and Cancel in the
 /// status bar, asks what to do with an item whose name is taken where it goes, and says what it did once it is over.
 /// <br />
+/// It uploads files and folders picked in the browser's dialog, dropped from the desktop onto the list or a folder, or
+/// pasted, three files at a time - through the provider's <see cref="BitFileManagerProvider.UploadAsync"/>, or straight
+/// from the browser to an address its <see cref="BitFileManagerProvider.GetUploadTargetAsync"/> gives - and downloads
+/// files from the address or the stream its <see cref="BitFileManagerProvider.OpenAsync"/> returns. Items dragged onto a
+/// folder move there, or are copied with Ctrl (Option on macOS) held; cut and paste, and Move to, do the same from the
+/// keyboard.
+/// <br />
 /// The list is one tab stop: the arrow keys, Home, End, Page Up and Page Down move the focus and the selection together,
 /// Shift extends the selection and Ctrl moves the focus alone, Space selects, Ctrl+A selects everything, Escape clears the
 /// selection, typing jumps to a name, Enter opens, and Backspace or Alt+Up goes up, Alt+Left back and Alt+Right forward.
@@ -189,8 +196,18 @@ public partial class BitFileManager : BitComponentBase
 
 
     /// <summary>
-    /// What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying.
-    /// An action is offered only where the provider declares the capability and the item allows it too.
+    /// The types of file the file manager uploads, written as an input's accept attribute: extensions and media types,
+    /// with a wildcard subtype (<c>.pdf, image/*</c>). The browser's picker offers them, and a file of another type
+    /// dropped or pasted is turned away before it is sent. The provider still decides what it stores.
+    /// <br />
+    /// The default value is <strong>null</strong>, which takes every type.
+    /// </summary>
+    [Parameter] public string? Accept { get; set; }
+
+    /// <summary>
+    /// What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying
+    /// (by the keys, the menus and dragging), uploading and downloading. An action is offered only where the provider
+    /// declares the capability and the item allows it too.
     /// <br />
     /// The default value is <see cref="BitFileManagerActions.All"/>.
     /// </summary>
@@ -281,9 +298,17 @@ public partial class BitFileManager : BitComponentBase
     [Parameter] public Func<BitFileManagerItem, BitIconInfo?>? IconSelector { get; set; }
 
     /// <summary>
-    /// The callback raised before the file manager asks its provider to create a folder, rename, delete, move or copy: set
-    /// the argument's Cancel to call it off for a reason of the app's own. It is not where access is checked - the provider
-    /// decides what the user may do.
+    /// The largest file, in bytes, the file manager uploads: a larger one is turned away before it is sent. The provider
+    /// still decides what it stores (<see cref="BitFileManagerErrorKind.TooLarge"/>).
+    /// <br />
+    /// The default value is <strong>0</strong>, which sets no limit.
+    /// </summary>
+    [Parameter] public long MaxUploadSize { get; set; }
+
+    /// <summary>
+    /// The callback raised before the file manager asks its provider to create a folder, rename, delete, move, copy, upload
+    /// or download: set the argument's Cancel to call it off for a reason of the app's own. It is not where access is
+    /// checked - the provider decides what the user may do.
     /// </summary>
     [Parameter] public EventCallback<BitFileManagerOperationEventArgs> OnBeforeOperation { get; set; }
 
@@ -301,8 +326,9 @@ public partial class BitFileManager : BitComponentBase
     [Parameter] public EventCallback<BitFileManagerItem> OnOpen { get; set; }
 
     /// <summary>
-    /// The callback raised once an operation is over: a folder created, an item renamed, items deleted, moved or copied -
-    /// what was done, what failed and why, what was skipped over a conflict, and what was left when it was canceled.
+    /// The callback raised once an operation is over: a folder created, an item renamed, items deleted, moved or copied,
+    /// files uploaded or downloaded - what was done, what failed and why, what was skipped over a conflict, and what was
+    /// left when it was canceled.
     /// </summary>
     [Parameter] public EventCallback<BitFileManagerOperationResult> OnOperationCompleted { get; set; }
 
@@ -1474,6 +1500,14 @@ public partial class BitFileManager : BitComponentBase
         }
 
         if (EscapeClaim is { } claim) attributes["data-bit-esc"] = claim;
+
+        // What a drag does with the item: it can be dragged, and, a folder the user may write into, it takes a drop (BL-56 §7).
+        var effects = DragEffects;
+        if (IsDraggable(row.Item, effects, renaming)) attributes["draggable"] = "true";
+        if (row.Item.IsFolder && Allows(row.Item, BitFileManagerPermissions.Write) && (effects is not null || OffersUpload))
+        {
+            attributes["data-bit-flm-fld"] = "true";
+        }
 
         if (Disabled is false)
         {

@@ -19,9 +19,11 @@ public partial class BitFileManager
     private bool _menuInTree;
     private readonly Dictionary<string, BitFileManagerCommand> _menuCommands = new(StringComparer.Ordinal);
 
-    // Whether the menu is open, and whether the narrow toolbar's More button opened it (which says so, aria-expanded).
+    // Whether the menu is open, and whether the narrow toolbar's More button, or the Upload button, opened it (which says so,
+    // aria-expanded).
     private bool _menuOpen;
     private bool _menuFromToolbar;
+    private bool _menuFromUpload;
 
     // The commands the app last gave, and the list they were given in.
     private IReadOnlyList<BitFileManagerCommand> _commands = [];
@@ -91,14 +93,16 @@ public partial class BitFileManager
         _menuPasteFolder = null;
         _menuOpen = false;
         _menuFromToolbar = false;
+        _menuFromUpload = false;
     }
 
-    private async Task OpenMenuAsync(List<BitMenuButtonItem>? items, double x, double y, bool fromToolbar = false)
+    private async Task OpenMenuAsync(List<BitMenuButtonItem>? items, double x, double y, bool fromToolbar = false, bool fromUpload = false)
     {
         if (items is not { Count: > 0 } || _menu is null || ReferenceEquals(_menuProvider, Provider) is false) return;
 
         _menuItems = items;
         _menuFromToolbar = fromToolbar;
+        _menuFromUpload = fromUpload;
         StateHasChanged();
         await _menu.OpenAt(x, y);
     }
@@ -106,7 +110,11 @@ public partial class BitFileManager
     private void OnMenuOpenChanged(bool open)
     {
         _menuOpen = open;
-        if (open is false) _menuFromToolbar = false;
+        if (open is false)
+        {
+            _menuFromToolbar = false;
+            _menuFromUpload = false;
+        }
         StateHasChanged();
     }
 
@@ -119,16 +127,49 @@ public partial class BitFileManager
         SetMenuContext(targets, _folder, _folder, inTree: false);
         var items = OverflowItems(targets);
 
+        if (await ToolbarMenuPointAsync("bit-flm-ovf") is not { } point) return;
+
+        await OpenMenuAsync(items, point[0], point[1], fromToolbar: true);
+    }
+
+    // The toolbar's Upload button: files or a folder, in the menu under the button.
+    private async Task OpenUploadMenuAsync()
+    {
+        if (IsDisposing || Disabled || _interactive is false) return;
+
+        SetMenuContext([], _folder, _folder, inTree: false);
+        _menuCommands.Clear();
+        var items = UploadItems(_folder);
+
+        if (await ToolbarMenuPointAsync("bit-flm-ulb") is not { } point) return;
+
+        await OpenMenuAsync(items, point[0], point[1], fromUpload: true);
+    }
+
+    // Where a menu of a toolbar's button opens: under it, at its start.
+    private async Task<double[]?> ToolbarMenuPointAsync(string buttonClass)
+    {
         double[]? point = null;
         try
         {
-            point = await _js.BitFileManagerMenuPoint(RootElement);
+            point = await _js.BitFileManagerMenuPoint(RootElement, buttonClass);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException) { }
 
-        if (point is not { Length: 2 } || IsDisposed) return;
+        return point is { Length: 2 } && IsDisposed is false ? point : null;
+    }
 
-        await OpenMenuAsync(items, point[0], point[1], fromToolbar: true);
+    // Upload files and Upload folder, into a folder, where uploading is offered.
+    private List<BitMenuButtonItem> UploadItems(BitFileManagerItem? folder)
+    {
+        if (OffersUpload is false) return [];
+
+        var cannot = CanUploadInto(folder) is false;
+        return
+        [
+            MenuItem("upload:files", Words.UploadFiles, "bit-icon bit-icon--Upload bit-icon-ex bit-icon-ex--Upload", cannot),
+            MenuItem("upload:folder", Words.UploadFolder, "bit-icon bit-icon--FabricFolder bit-icon-ex bit-icon-ex--FabricFolder", cannot)
+        ];
     }
 
     // A row's More button: the menu of the item, at the pointer.
@@ -187,6 +228,7 @@ public partial class BitFileManager
         {
             make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
+        make.AddRange(UploadItems(_folder));
         groups.Add(make);
 
         groups.Add(
@@ -217,8 +259,9 @@ public partial class BitFileManager
         return ItemMenu(_menuTargets, inTree: true);
     }
 
-    // The menu of items: Open, New folder and Paste (into a folder), Cut, Copy, Rename and Delete, Move to and Copy to, the
-    // app's commands, and Properties (of an item of the list).
+    // The menu of items: Open, Download (files), New folder, Paste, Upload files and Upload folder (into a folder of the
+    // tree; Paste into a folder of the list too), Cut, Copy, Rename and Delete, Move to and Copy to, the app's commands, and
+    // Properties (of an item of the list).
     private List<BitMenuButtonItem> ItemMenu(List<BitFileManagerItem> targets, bool inTree)
     {
         var one = targets.Count == 1 ? targets[0] : null;
@@ -228,6 +271,10 @@ public partial class BitFileManager
 
         var open = new List<BitMenuButtonItem>();
         if (one is not null) open.Add(MenuItem("open", Words.Open, null, false));
+        if (OffersDownload && targets.TrueForAll(t => t.IsFolder is false))
+        {
+            open.Add(MenuItem("download", Words.Download, "bit-icon bit-icon--Download bit-icon-ex bit-icon-ex--Download", CanDownload(targets) is false));
+        }
         if (inTree && Offers(BitFileManagerCapabilities.CreateFolder, BitFileManagerActions.CreateFolder))
         {
             open.Add(MenuItem("newfolder", Words.NewFolder, "bit-icon bit-icon--FabricNewFolder bit-icon-ex bit-icon-ex--FabricNewFolder", CanCreateIn(folder) is false));
@@ -236,6 +283,7 @@ public partial class BitFileManager
         {
             open.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
+        if (inTree) open.AddRange(UploadItems(folder));
         groups.Add(open);
 
         groups.Add(EditItems(targets, one));
@@ -413,6 +461,12 @@ public partial class BitFileManager
             case "delete":
                 await RequestDeleteAsync(targets, focusList: inTree is false);
                 break;
+            case "download":
+                if (CanDownload(targets)) await StartJobAsync(BitFileManagerOperationKind.Open, targets, null, null, focusList: inTree is false, fromCut: false);
+                break;
+            case "upload:files" or "upload:folder":
+                await BrowseAsync(folder, directory: key == "upload:folder");
+                break;
             case "moveto":
                 OpenPicker(BitFileManagerOperationKind.Move, targets);
                 break;
@@ -500,8 +554,8 @@ public partial class BitFileManager
         return commands;
     }
 
-    // The narrow toolbar's More menu: New folder, Paste, Cut, Copy, Rename, Delete and the app's toolbar commands, as the
-    // toolbar shows them where there is room.
+    // The narrow toolbar's More menu: New folder, Paste, Upload files and Upload folder, Cut, Copy, Rename, Delete, Download
+    // and the app's toolbar commands, as the toolbar shows them where there is room.
     private List<BitMenuButtonItem> OverflowItems(List<BitFileManagerItem> targets)
     {
         _menuCommands.Clear();
@@ -516,6 +570,13 @@ public partial class BitFileManager
         {
             make.Add(MenuItem("paste", Words.Paste, "bit-icon bit-icon--Paste bit-icon-ex bit-icon-ex--Paste", CanPasteInto(_menuPasteFolder) is false));
         }
+        make.AddRange(UploadItems(_folder));
+
+        var edits = EditItems(targets, one);
+        if (OffersDownload)
+        {
+            edits.Add(MenuItem("download", Words.Download, "bit-icon bit-icon--Download bit-icon-ex bit-icon-ex--Download", CanDownload(targets) is false));
+        }
 
         var commands = new List<BitMenuButtonItem>();
         for (var i = 0; i < _commands.Count; i++)
@@ -528,6 +589,6 @@ public partial class BitFileManager
             commands.Add(new BitMenuButtonItem { Key = key, Text = command.Text, Icon = command.Icon, IsDisabled = Disabled });
         }
 
-        return Join([make, EditItems(targets, one), commands]);
+        return Join([make, edits, commands]);
     }
 }

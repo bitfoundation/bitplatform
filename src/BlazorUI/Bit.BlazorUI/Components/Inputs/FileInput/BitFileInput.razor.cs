@@ -25,6 +25,7 @@ public partial class BitFileInput : BitInputBase<string?>
     private bool _expandDirectories;
     private string? _dragClass;
     private string? _dragStyle;
+    private string? _dropZoneSelector;
     private string? _announcement;
     private bool _announcementMarker;
     private ElementReference _inputRef;
@@ -170,6 +171,22 @@ public partial class BitFileInput : BitInputBase<string?>
     /// Defaults to "CloudUpload", and an empty string leaves the panel without a glyph at all.
     /// </summary>
     [Parameter] public string? DropZoneIconName { get; set; }
+
+    /// <summary>
+    /// A CSS selector of one or more elements outside the component that accept a drop as well, which is how
+    /// a whole form, a card or the page itself becomes the drop target while the browse button stays where it
+    /// is. The root element of the component is always a drop zone and needs no selector of its own; the
+    /// elements this one names are matched whenever a drag reaches them, so one rendered after the component
+    /// - or replaced later on - is a drop zone from the moment it matches. While files are dragged over any
+    /// of them, all of them (the root included) carry the <see cref="Classes"/>.Dragging class and the
+    /// <see cref="Styles"/>.Dragging inline style, and a paste made while the focus is inside one of them
+    /// lands in this component as well.
+    /// </summary>
+    /// <remarks>
+    /// A drag of something other than files that an element inside a zone answered first (a list whose items are
+    /// dragged to be moved) is left to that element.
+    /// </remarks>
+    [Parameter] public string? DropZoneSelector { get; set; }
 
     /// <summary>
     /// Custom error message displayed when a file is selected again while <see cref="AllowDuplicates"/> is disabled.
@@ -898,9 +915,10 @@ public partial class BitFileInput : BitInputBase<string?>
         _expandDirectories = Directory;
         _dragClass = GetDragClass();
         _dragStyle = Styles?.Dragging;
+        _dropZoneSelector = DropZoneSelector;
 
         _dropZoneRef = await _js.BitFileInputSetupDragDrop(RootElement, _inputRef, _dragClass, _dragStyle,
-                                                           _allowDrop, _allowPaste, _expandDirectories);
+                                                           _allowDrop, _allowPaste, _expandDirectories, _dropZoneSelector);
 
         if (IsDisposed) return;
         if (_dropZoneRef is null) return;
@@ -984,17 +1002,19 @@ public partial class BitFileInput : BitInputBase<string?>
         var dragStyle = Styles?.Dragging;
 
         if (_allowDrop == _AllowsDrop && _allowPaste == _AllowsPaste && _expandDirectories == Directory &&
-            _dragClass == dragClass && _dragStyle == dragStyle) return;
+            _dragClass == dragClass && _dragStyle == dragStyle && _dropZoneSelector == DropZoneSelector) return;
 
         _allowDrop = _AllowsDrop;
         _allowPaste = _AllowsPaste;
         _expandDirectories = Directory;
         _dragClass = dragClass;
         _dragStyle = dragStyle;
+        _dropZoneSelector = DropZoneSelector;
 
         try
         {
-            await _dropZoneRef.InvokeVoidAsync("update", _allowDrop, _allowPaste, _expandDirectories, _dragClass, _dragStyle);
+            await _dropZoneRef.InvokeVoidAsync("update", _allowDrop, _allowPaste, _expandDirectories, _dragClass, _dragStyle,
+                                               _dropZoneSelector);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }

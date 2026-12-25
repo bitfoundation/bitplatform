@@ -41,15 +41,50 @@ internal static class BitFileManagerJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.editName", root, end);
     }
 
-    // Where the narrow toolbar's More button opens the menu: under the button, at its start.
-    public static ValueTask<double[]?> BitFileManagerMenuPoint(this IJSRuntime jsRuntime, ElementReference root)
+    // Where a toolbar's button opens a menu (the narrow toolbar's More, or Upload): under the button, at its start.
+    public static ValueTask<double[]?> BitFileManagerMenuPoint(this IJSRuntime jsRuntime, ElementReference root, string buttonClass)
     {
-        return jsRuntime.InvokeArray("BitBlazorUI.FileManager.menuPoint", value => value.GetDouble(), root);
+        return jsRuntime.InvokeArray("BitBlazorUI.FileManager.menuPoint", value => value.GetDouble(), root, buttonClass);
     }
 
     // Scrolls the folder the picker's arrow keys are on into view.
     public static ValueTask BitFileManagerRevealOption(this IJSRuntime jsRuntime, string listId)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.revealOption", listId);
+    }
+
+    // Sends a file a hidden file input holds straight to an upload target, reporting its progress and its end to the file
+    // manager (UploadProgress, UploadDone) under the given key. False when the file is no longer there to send.
+    public static ValueTask<bool> BitFileManagerSend(this IJSRuntime jsRuntime,
+                                                     string id,
+                                                     DotNetObjectReference<BitFileManager> dotnetObj,
+                                                     int key,
+                                                     string inputId,
+                                                     string fileId,
+                                                     string url,
+                                                     string method,
+                                                     string[] headers,
+                                                     string? formField)
+    {
+        return jsRuntime.Invoke<bool>("BitBlazorUI.FileManager.send", id, dotnetObj, key, inputId, fileId, url, method, headers, formField);
+    }
+
+    // Aborts a file Send sends, which then ends as aborted.
+    public static ValueTask BitFileManagerAbortSend(this IJSRuntime jsRuntime, string id, int key)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.abortSend", id, key);
+    }
+
+    // Has the browser download the file at an address, under a name.
+    public static ValueTask BitFileManagerDownload(this IJSRuntime jsRuntime, string url, string fileName, CancellationToken cancellationToken)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.download", cancellationToken, url, fileName);
+    }
+
+    // Has the browser save the content of a stream as a file, under a name; however long the stream takes is waited for,
+    // until the token is canceled.
+    public static ValueTask BitFileManagerSave(this IJSRuntime jsRuntime, DotNetStreamReference stream, string fileName, string contentType, CancellationToken cancellationToken)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.save", cancellationToken, stream, fileName, contentType);
     }
 }

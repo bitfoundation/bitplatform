@@ -503,7 +503,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
 
         OpenMenu(manager, "item", IndexOf(manager, "readme.md")).Wait();
 
-        CollectionAssert.AreEqual(new[] { "open", "cut", "copy", "rename", "delete", "moveto", "copyto", "properties" }, Keys(manager));
+        CollectionAssert.AreEqual(new[] { "open", "download", "cut", "copy", "rename", "delete", "moveto", "copyto", "properties" }, Keys(manager));
         Assert.AreEqual("true", Row(manager, "readme.md").GetAttribute("aria-selected"));
         Assert.IsTrue(manager.Instance.MenuEntries.All(e => e.Disabled is false));
 
@@ -536,7 +536,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
         manager.Find(".bit-flm-til").Click();
         OpenMenu(manager, "list", -1).Wait();
 
-        CollectionAssert.AreEqual(new[] { "newfolder", "refresh", "view", "sort" }, Keys(manager));
+        CollectionAssert.AreEqual(new[] { "newfolder", "upload:files", "upload:folder", "refresh", "view", "sort" }, Keys(manager));
         Assert.IsEmpty(manager.Instance.Selection);
 
         // Tiles have no column headers: the Sort by menu sorts them.
@@ -559,7 +559,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
         var row = int.Parse(Node(manager, "Pictures").GetAttribute("data-bit-flm-tix")!, System.Globalization.CultureInfo.InvariantCulture);
         OpenMenu(manager, "tree", row).Wait();
 
-        CollectionAssert.AreEqual(new[] { "open", "newfolder", "cut", "copy", "rename", "delete", "moveto", "copyto" }, Keys(manager));
+        CollectionAssert.AreEqual(new[] { "open", "newfolder", "upload:files", "upload:folder", "cut", "copy", "rename", "delete", "moveto", "copyto" }, Keys(manager));
 
         Choose(manager, "newfolder").Wait();
 
@@ -761,7 +761,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
         Assert.AreEqual("menu", more.GetAttribute("aria-haspopup"));
         Assert.AreEqual("false", more.GetAttribute("aria-expanded"));
         Assert.AreEqual("-1", more.GetAttribute("tabindex"), "The toolbar stays one tab stop.");
-        Assert.HasCount(6, manager.FindAll(".bit-flm-tbr button.bit-flm-top"), "New folder, Cut, Copy, Paste, Rename and Delete, which a narrow toolbar hides.");
+        Assert.HasCount(8, manager.FindAll(".bit-flm-tbr button.bit-flm-top"), "New folder, Upload, Cut, Copy, Paste, Rename, Delete and Download, which a narrow toolbar hides.");
     }
 
 

@@ -31,25 +31,29 @@ public class BitFileManagerOperationResult
 
     /// <summary>
     /// What the operation made, as the provider returned it: the folder created, the item renamed, the items as they are
-    /// after a move, the copies; for a delete, the items deleted, as they were.
+    /// after a move, the copies, the files uploaded; for a delete or a download, the items deleted or downloaded, as they
+    /// were.
     /// </summary>
     public IReadOnlyList<BitFileManagerItem> Done { get; }
 
     /// <summary>
-    /// The items the operation failed for, each with why.
+    /// The items the operation failed for, each with why. For an upload, the files as the browser describes them (as
+    /// <see cref="BitFileManagerOperationEventArgs.Items"/> names them), and so for <see cref="Skipped"/> and
+    /// <see cref="Canceled"/> too.
     /// </summary>
     public IReadOnlyList<BitFileManagerOperationFailure> Failed { get; }
 
     /// <summary>
-    /// The folder the operation was in: the one a folder was created in, or the items were moved or copied into; for a
-    /// rename or a delete, the folder the items were in.
+    /// The folder the operation was in: the one a folder was created in, the items were moved or copied into, or files were
+    /// uploaded into; for a rename, a delete or a download, the folder the items were in.
     /// </summary>
     public string? FolderId { get; }
 
     /// <summary>
     /// What was done: <see cref="BitFileManagerOperationKind.CreateFolder"/>, <see cref="BitFileManagerOperationKind.Rename"/>,
-    /// <see cref="BitFileManagerOperationKind.Delete"/>, <see cref="BitFileManagerOperationKind.Move"/> or
-    /// <see cref="BitFileManagerOperationKind.Copy"/>.
+    /// <see cref="BitFileManagerOperationKind.Delete"/>, <see cref="BitFileManagerOperationKind.Move"/>,
+    /// <see cref="BitFileManagerOperationKind.Copy"/>, <see cref="BitFileManagerOperationKind.Upload"/> or
+    /// <see cref="BitFileManagerOperationKind.Open"/> (a download).
     /// </summary>
     public BitFileManagerOperationKind Operation { get; }
 

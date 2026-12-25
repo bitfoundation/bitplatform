@@ -13,8 +13,30 @@
     // The context menu opens where it is asked for: a right-click (or a long press) on an item, on the list's empty space or
     // on a folder of the tree goes to .NET with the point, in place of the browser's menu, and so do Shift+F10 and the Menu
     // key on an item or a folder, at its middle; the contextmenu event some browsers send for those keys as well is dropped.
+    //
+    // Items of the list and folders of the tree are dragged onto a folder (a row, a tile, a folder of the tree) or the list's
+    // empty space (the folder shown): this decides where a drag would land, marks it, scrolls the list and the tree near their
+    // edges, expands a folder of the tree the drag rests on, and tells .NET which items a drag carries and where they were let
+    // go of, moved or (with Ctrl, or Option on macOS) copied. Files dragged from the desktop land the same way: a hidden file
+    // input takes them (its DropZoneSelector), and this tells .NET where, just before, as it does for files pasted.
     export class FileManager {
         private static _managers = new Map<string, () => void>();
+
+        // The files on their way straight from the browser to an upload target, by the file manager and their key.
+        private static _sends = new Map<string, XMLHttpRequest>();
+
+        // The type of the data of a drag of a file manager's items, which holds the id of the file manager they are of.
+        private static readonly ITEMS_TYPE = 'application/x-bit-flm';
+
+        // How long a drag rests on a collapsed folder of the tree before it expands.
+        private static readonly EXPAND_MS = 800;
+
+        // How far from the edge of the list or the tree a drag scrolls it, and by how much at a time.
+        private static readonly SCROLL_EDGE = 40;
+        private static readonly SCROLL_STEP = 12;
+
+        // How often the progress of a file sent to an upload target is told.
+        private static readonly PROGRESS_MS = 200;
 
         // The keys that move through the list, which the selection follows; Left and Right move along a row of tiles.
         private static readonly MOVE_KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp'];
@@ -201,9 +223,204 @@
                 Utils.notifyDotNet(dotnetObj, 'ContextMenu', where[0], where[1], e.clientX, e.clientY);
             };
 
+            // The kind of the pointer last pressed: a long press of a touch screen opens the context menu, never a drag.
+            let pointerType = '';
+            const onPointerType = (e: PointerEvent) => { pointerType = e.pointerType; };
+
+            const hasType = (e: DragEvent, type: string) => !!e.dataTransfer && Array.prototype.includes.call(e.dataTransfer.types, type);
+
+            // A drag of this file manager's items: where it started, and whether that item was selected (the selection goes
+            // along with it).
+            let dragFrom: { el: Element, area: string, index: number, selected: boolean } | null = null;
+
+            // Where a drag lands: a folder of the list or of the tree that takes a drop, or else the list's empty space (an
+            // item that is no folder included) for the folder shown, where it takes one; null where it does not land.
+            const dropTarget = (el: EventTarget | null): { el: Element, area: string, index: number } | null => {
+                if (!(el instanceof Element) || !root.contains(el) || inDialog(el)) return null;
+
+                const folder = el.closest('[data-bit-flm-fld]');
+                if (folder && folder.closest('.bit-flm') === root) {
+                    const tree = folder.classList.contains('bit-flm-tni');
+                    const index = Number(folder.getAttribute(tree ? 'data-bit-flm-tix' : 'data-bit-vir-index'));
+                    if (Number.isInteger(index) && index >= 0) return { el: folder, area: tree ? 'tree' : 'item', index };
+                }
+
+                const list = el.closest('.bit-flm-man');
+                return list && list.closest('.bit-flm') === root && root.hasAttribute('data-bit-flm-acc') ? { el: list, area: 'list', index: -1 } : null;
+            };
+
+            // Moved rather than copied, unless the file manager only copies, or Ctrl (Option on macOS) is held where it does both.
+            const effectOf = (e: DragEvent) => {
+                const effects = root.getAttribute('data-bit-flm-dnd') || '';
+                return effects === 'c' || (effects.indexOf('c') >= 0 && (e.ctrlKey || e.altKey)) ? 'copy' : 'move';
+            };
+
+            // A drag never lands on an item it carries, nor moves the items of the list into the folder they are in.
+            const refuses = (target: { el: Element, area: string }, effect: string) => {
+                if (!dragFrom) return true;
+                if (target.el === dragFrom.el) return true;
+                if (target.area === 'list') return dragFrom.area === 'item' && effect === 'move';
+                return target.area === 'item' && dragFrom.area === 'item' && dragFrom.selected && target.el.getAttribute('aria-selected') === 'true';
+            };
+
+            // The one place a drag would land, marked.
+            let marked: Element | null = null;
+            const mark = (el: Element | null) => {
+                if (el === marked) return;
+                marked?.classList.remove('bit-flm-dov');
+                marked = el;
+                marked?.classList.add('bit-flm-dov');
+            };
+
+            // A collapsed folder of the tree the drag rests on expands.
+            let resting: Element | null = null;
+            let restTimer: number | undefined;
+            const rest = (el: EventTarget | null) => {
+                const node = el instanceof Element ? el.closest('.bit-flm-tni') : null;
+                const at = node && node.closest('.bit-flm') === root && node.getAttribute('aria-expanded') === 'false' ? node : null;
+                if (at === resting) return;
+
+                window.clearTimeout(restTimer);
+                resting = at;
+                if (!at) return;
+
+                restTimer = window.setTimeout(() => {
+                    resting = null;
+                    const row = Number(at.getAttribute('data-bit-flm-tix'));
+                    if (at.isConnected && Number.isInteger(row)) Utils.notifyDotNet(dotnetObj, 'DragExpand', row);
+                }, FileManager.EXPAND_MS);
+            };
+
+            // The list and the tree scroll while a drag is near their top or bottom.
+            const scrollNearEdge = (e: DragEvent) => {
+                const box = e.target instanceof Element ? e.target.closest('.bit-flm-lst, .bit-flm-tre') as HTMLElement | null : null;
+                if (!box || box.closest('.bit-flm') !== root) return;
+
+                const rect = box.getBoundingClientRect();
+                const edge = Math.min(FileManager.SCROLL_EDGE, rect.height / 4);
+                if (e.clientY < rect.top + edge) box.scrollTop -= FileManager.SCROLL_STEP;
+                else if (e.clientY > rect.bottom - edge) box.scrollTop += FileManager.SCROLL_STEP;
+            };
+
+            const endDrag = () => {
+                dragFrom = null;
+                mark(null);
+                window.clearTimeout(restTimer);
+                resting = null;
+            };
+
+            const onDragStart = (e: DragEvent) => {
+                dragFrom = null;
+                const source = e.target instanceof Element ? e.target.closest('[draggable="true"]') : null;
+                if (!source || !e.dataTransfer || source.closest('.bit-flm') !== root || root.classList.contains('bit-dis')) return;
+
+                const effects = root.getAttribute('data-bit-flm-dnd');
+                const tree = own(source, 'bit-flm-tni');
+                const index = Number(source.getAttribute(tree ? 'data-bit-flm-tix' : 'data-bit-vir-index'));
+                if (!effects || pointerType === 'touch' || (!tree && !isItem(source)) || !Number.isInteger(index) || index < 0) {
+                    e.preventDefault();
+                    return;
+                }
+
+                dragFrom = { el: source, area: tree ? 'tree' : 'item', index, selected: source.getAttribute('aria-selected') === 'true' };
+                e.dataTransfer.setData(FileManager.ITEMS_TYPE, id);
+                e.dataTransfer.effectAllowed = effects === 'mc' ? 'copyMove' : effects === 'm' ? 'move' : 'copy';
+                Utils.notifyDotNet(dotnetObj, 'DragStart', dragFrom.area, index);
+            };
+
+            // Files of the desktop over a place they do not land in: the file input, which hears the drag after this, would
+            // take them anywhere in its zone, so the window, after it, says they do not land.
+            let filesRefused = false;
+
+            const onDragOver = (e: DragEvent) => {
+                filesRefused = false;
+                if (!e.dataTransfer) return;
+
+                if (hasType(e, FileManager.ITEMS_TYPE)) {
+                    scrollNearEdge(e);
+                    rest(e.target);
+
+                    // Another file manager's items are none of this one's.
+                    const target = dragFrom ? dropTarget(e.target) : null;
+                    const effect = effectOf(e);
+                    if (!target || refuses(target, effect)) return mark(null);
+
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = effect;
+                    return mark(target.el);
+                }
+
+                if (!hasType(e, 'Files') || !root.hasAttribute('data-bit-flm-up')) return;
+
+                scrollNearEdge(e);
+                rest(e.target);
+                const target = dropTarget(e.target);
+                filesRefused = !target;
+                mark(target ? target.el : null);
+            };
+
+            const onWindowDragOver = (e: DragEvent) => {
+                if (filesRefused && e.dataTransfer && root.contains(e.target as Node)) e.dataTransfer.dropEffect = 'none';
+                filesRefused = false;
+            };
+
+            const onDragLeave = (e: DragEvent) => {
+                if (!root.contains(e.relatedTarget as Node | null)) {
+                    mark(null);
+                    window.clearTimeout(restTimer);
+                    resting = null;
+                }
+            };
+
+            // Files of the desktop let go of: .NET hears where, before the file input hands them over.
+            const onDropCapture = (e: DragEvent) => {
+                if (hasType(e, FileManager.ITEMS_TYPE) || !hasType(e, 'Files') || !root.hasAttribute('data-bit-flm-up')) return;
+
+                mark(null);
+                const target = dropTarget(e.target);
+                if (target) Utils.notifyDotNet(dotnetObj, 'FileDrop', target.area, target.index);
+            };
+
+            // Items let go of onto a folder.
+            const onDrop = (e: DragEvent) => {
+                if (!hasType(e, FileManager.ITEMS_TYPE)) return;
+
+                const target = dragFrom ? dropTarget(e.target) : null;
+                const effect = effectOf(e);
+                const refused = !target || refuses(target, effect);
+                endDrag();
+                if (refused) return;
+
+                e.preventDefault();
+                Utils.notifyDotNet(dotnetObj, 'DropItems', target!.area, target!.index, effect === 'copy');
+            };
+
+            // Files pasted: into the folder of the tree the focus is on, or the folder shown.
+            const onPaste = (e: ClipboardEvent) => {
+                const target = e.target as Element | null;
+                if (!e.clipboardData || e.clipboardData.files.length === 0 || !root.hasAttribute('data-bit-flm-up')) return;
+                if (!target || !root.contains(target) || isField(target) || inDialog(target)) return;
+
+                // Where the file input takes a paste: the body (its drop zone), not the toolbar.
+                const zone = target.closest('[data-bit-flm-zone]');
+                if (!zone || zone.closest('.bit-flm') !== root) return;
+
+                const node = own(target, 'bit-flm-tni') && target.hasAttribute('data-bit-flm-fld') ? Number(target.getAttribute('data-bit-flm-tix')) : NaN;
+                Utils.notifyDotNet(dotnetObj, 'FileDrop', Number.isInteger(node) ? 'tree' : 'list', Number.isInteger(node) ? node : -1);
+            };
+
             root.addEventListener('keydown', onKeyDown, true);
             root.addEventListener('pointerdown', onPointerDown);
+            root.addEventListener('pointerdown', onPointerType, true);
             root.addEventListener('contextmenu', onContextMenu);
+            root.addEventListener('dragstart', onDragStart);
+            root.addEventListener('dragover', onDragOver);
+            root.addEventListener('dragleave', onDragLeave);
+            root.addEventListener('drop', onDropCapture, true);
+            root.addEventListener('drop', onDrop);
+            root.addEventListener('dragend', endDrag);
+            root.addEventListener('paste', onPaste, true);
+            window.addEventListener('dragover', onWindowDragOver);
 
             // The width of the room of the panes: at once, and then once a resize settles.
             const body = Array.from(root.children).find(c => c.classList.contains('bit-flm-bdy'));
@@ -225,17 +442,111 @@
             FileManager._managers.set(id, () => {
                 observer.disconnect();
                 window.clearTimeout(timer);
+                endDrag();
                 root.removeEventListener('keydown', onKeyDown, true);
                 root.removeEventListener('pointerdown', onPointerDown);
+                root.removeEventListener('pointerdown', onPointerType, true);
                 root.removeEventListener('contextmenu', onContextMenu);
+                root.removeEventListener('dragstart', onDragStart);
+                root.removeEventListener('dragover', onDragOver);
+                root.removeEventListener('dragleave', onDragLeave);
+                root.removeEventListener('drop', onDropCapture, true);
+                root.removeEventListener('drop', onDrop);
+                root.removeEventListener('dragend', endDrag);
+                root.removeEventListener('paste', onPaste, true);
+                window.removeEventListener('dragover', onWindowDragOver);
             });
         }
 
         public static dispose(id: string) {
+            // The files it was still sending go no further.
+            FileManager._sends.forEach((xhr, key) => {
+                if (key.startsWith(`${id}:`)) xhr.abort();
+            });
+
             const stop = FileManager._managers.get(id);
             if (!stop) return;
             FileManager._managers.delete(id);
             stop();
+        }
+
+        // Sends a file a hidden file input holds straight to an upload target (a presigned address, an endpoint of the app's),
+        // as the request's body or a field of a form, telling .NET how far it got now and then, and the status it ended with
+        // (0 without an answer, -1 when aborted). False when the file is not there to send.
+        public static send(id: string, dotnetObj: DotNetObject, key: number, inputId: string, fileId: string, url: string,
+                           method: string, headers: string[], formField: string | null): boolean {
+            let file: File | null = null;
+            try {
+                file = FileInput.openReadStream(inputId, fileId);
+            } catch { /* not in the input any more */ }
+            if (!file) return false;
+
+            const name = `${id}:${key}`;
+            const xhr = new XMLHttpRequest();
+            let told = 0;
+
+            const done = (status: number) => {
+                if (FileManager._sends.get(name) !== xhr) return;
+                FileManager._sends.delete(name);
+                Utils.notifyDotNet(dotnetObj, 'UploadDone', key, status);
+            };
+
+            xhr.upload.onprogress = e => {
+                const now = performance.now();
+                if (now - told < FileManager.PROGRESS_MS) return;
+                told = now;
+                Utils.notifyDotNet(dotnetObj, 'UploadProgress', key, e.loaded);
+            };
+            xhr.onload = () => done(xhr.status);
+            xhr.onerror = () => done(0);
+            xhr.ontimeout = () => done(0);
+            xhr.onabort = () => done(-1);
+
+            try {
+                xhr.open(method || 'PUT', url);
+                for (let i = 0; i + 1 < headers.length; i += 2) xhr.setRequestHeader(headers[i], headers[i + 1]);
+
+                FileManager._sends.set(name, xhr);
+                if (formField) {
+                    const form = new FormData();
+                    form.append(formField, file, file.name);
+                    xhr.send(form);
+                } else {
+                    xhr.send(file);
+                }
+            } catch {
+                FileManager._sends.delete(name);
+                return false;
+            }
+
+            return true;
+        }
+
+        // Aborts a file send is sending.
+        public static abortSend(id: string, key: number) {
+            FileManager._sends.get(`${id}:${key}`)?.abort();
+        }
+
+        // Has the browser download the file at an address, under a name (an address of another origin names it itself, with
+        // a Content-Disposition of its own).
+        public static download(url: string, name: string) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = name || '';
+            link.rel = 'noopener';
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+
+        // Has the browser save the bytes of a stream as a file; the address made of them is let go of once the download has
+        // had the time to take them.
+        public static async save(stream: any, name: string, contentType: string) {
+            const buffer: ArrayBuffer = await stream.arrayBuffer();
+            const url = URL.createObjectURL(new Blob([buffer], contentType ? { type: contentType } : undefined));
+            FileManager.download(url, name);
+            window.setTimeout(() => URL.revokeObjectURL(url), 10000);
         }
 
         // An address of the bytes of a file the details pane previews (an image, a sound or a video sent as a stream).
@@ -297,10 +608,10 @@
             requestAnimationFrame(wait);
         }
 
-        // The point under the narrow toolbar's More button, at its start (its right edge in a layout read right to left),
-        // where the menu of the toolbar's actions opens.
-        public static menuPoint(root: HTMLElement): number[] | null {
-            const button = root ? Array.from(root.querySelectorAll('.bit-flm-ovf')).find(b => b.closest('.bit-flm') === root) : null;
+        // The point under a button of the toolbar (the narrow toolbar's More, or Upload), at its start (its right edge in a
+        // layout read right to left), where its menu opens.
+        public static menuPoint(root: HTMLElement, buttonClass: string): number[] | null {
+            const button = root && buttonClass ? Array.from(root.getElementsByClassName(buttonClass)).find(b => b.closest('.bit-flm') === root) : null;
             if (!button) return null;
 
             const rect = button.getBoundingClientRect();
@@ -342,4 +653,4 @@
     }
 }
 
-// bit-lazy: teardown FileManager.dispose FileManager.revokeUrl
+// bit-lazy: teardown FileManager.dispose FileManager.revokeUrl FileManager.abortSend

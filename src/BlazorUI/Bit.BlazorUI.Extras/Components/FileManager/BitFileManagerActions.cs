@@ -30,17 +30,28 @@ public enum BitFileManagerActions
     Delete = 1 << 2,
 
     /// <summary>
-    /// Moving items: cutting and pasting them (Ctrl+X, Ctrl+V), and Move to.
+    /// Moving items: cutting and pasting them (Ctrl+X, Ctrl+V), Move to, and dragging them onto a folder.
     /// </summary>
     Move = 1 << 3,
 
     /// <summary>
-    /// Copying items: copying and pasting them (Ctrl+C, Ctrl+V), and Copy to.
+    /// Copying items: copying and pasting them (Ctrl+C, Ctrl+V), Copy to, and dragging them onto a folder with Ctrl (Option
+    /// on macOS) held.
     /// </summary>
     Copy = 1 << 4,
 
     /// <summary>
+    /// Uploading files and folders: the toolbar, the context menu, and files dropped or pasted from the desktop.
+    /// </summary>
+    Upload = 1 << 5,
+
+    /// <summary>
+    /// Downloading files: the toolbar and the context menu.
+    /// </summary>
+    Download = 1 << 6,
+
+    /// <summary>
     /// Every action.
     /// </summary>
-    All = CreateFolder | Rename | Delete | Move | Copy,
+    All = CreateFolder | Rename | Delete | Move | Copy | Upload | Download,
 }

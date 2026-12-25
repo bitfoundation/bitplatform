@@ -235,7 +235,7 @@
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DocumentSearch::before { content: "\10F385"; }
 [bit-icons="material"] .bit-icon--DoubleChevronUp::before { font-family: 'bit Material Symbols'; content: "\EACF"; }
 [bit-icons="material"] .bit-icon--Down::before, [bit-icons="material"] .bit-icon-ai--Down::before { font-family: 'bit Material Symbols'; content: "\E5DB"; }
-[bit-icons="material"] .bit-icon--Download::before, [bit-icons="material"] .bit-icon-ai--Download::before { font-family: 'bit Material Symbols'; content: "\F090"; }
+[bit-icons="material"] .bit-icon--Download::before, [bit-icons="material"] .bit-icon-ex--Download::before, [bit-icons="material"] .bit-icon-ai--Download::before { font-family: 'bit Material Symbols'; content: "\F090"; }
 [bit-icons="material"] .bit-icon--Drop::before { font-family: 'bit Material Symbols'; content: "\E798"; }
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Drop::before { content: "\10E798"; }
 [bit-icons="material"] .bit-icon--Dropdown::before { font-family: 'bit Material Symbols'; content: "\E9A4"; }
@@ -732,7 +732,7 @@
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Unsubscribe::before { content: "\10E0EB"; }
 [bit-icons="material"] .bit-icon--Up::before { font-family: 'bit Material Symbols'; content: "\E5D8"; }
 [bit-icons="material"] .bit-icon--UpdateRestore::before { font-family: 'bit Material Symbols'; content: "\E042"; }
-[bit-icons="material"] .bit-icon--Upload::before { font-family: 'bit Material Symbols'; content: "\F09B"; }
+[bit-icons="material"] .bit-icon--Upload::before, [bit-icons="material"] .bit-icon-ex--Upload::before { font-family: 'bit Material Symbols'; content: "\F09B"; }
 [bit-icons="material"] .bit-icon--UpperCase::before { font-family: 'bit Material Symbols'; content: "\F488"; }
 [bit-icons="material"] .bit-icon--USB::before { font-family: 'bit Material Symbols'; content: "\E1E0"; }
 [bit-icons="material"] .bit-icon--UserWarning::before { font-family: 'bit Material Symbols'; content: "\F567"; }

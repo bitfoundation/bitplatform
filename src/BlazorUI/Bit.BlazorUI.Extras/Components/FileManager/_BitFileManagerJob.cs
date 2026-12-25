@@ -1,7 +1,8 @@
 ﻿namespace Bit.BlazorUI;
 
-// An operation of a BitFileManager over many items (BL-56 §7): a delete, a move or a copy, one provider call per item, with
-// its progress, its Cancel, and what it did once it is over. One runs at a time.
+// An operation of a BitFileManager over many items (BL-56 §7, §8): a delete, a move, a copy, an upload or a download, one
+// provider call per item (an upload three files at a time), with its progress, its Cancel, and what it did once it is over.
+// One runs at a time.
 internal sealed class _BitFileManagerJob
 {
     public _BitFileManagerJob(BitFileManagerOperationKind kind, List<BitFileManagerItem> items, BitFileManagerItem? target, HashSet<string> targetChain)
@@ -32,6 +33,14 @@ internal sealed class _BitFileManagerJob
     // Whether the delete goes to the provider's trash, which its words say.
     public bool Trash { get; init; }
 
+    // The files of an upload, one per item, in their order: the job's progress is the share of their bytes sent.
+    public List<_BitFileManagerUpload>? Uploads { get; init; }
+
+    // How many bytes of the files of an upload there are, and how many have gone.
+    public long TotalBytes => Uploads?.Sum(u => u.Info.Size) ?? 0;
+
+    public long SentBytes => Uploads?.Sum(u => Math.Min(u.Sent, u.Info.Size)) ?? 0;
+
     public CancellationTokenSource Cts { get; } = new();
 
     public bool Running { get; set; } = true;
@@ -49,6 +58,9 @@ internal sealed class _BitFileManagerJob
 
     // The answer to a conflict the user gave for every conflict still to come.
     public BitFileManagerConflict? Remembered { get; set; }
+
+    // The files of an upload going at once ask about their conflicts one at a time.
+    public SemaphoreSlim Asking { get; } = new(1, 1);
 
     // What it says once it is over, in the status bar and the live region.
     public string? Summary { get; set; }
