@@ -199,11 +199,13 @@ public sealed partial class BitChartRenderer
                     });
                 if (tk.Display)
                 {
-                    double rot = axis.LabelRotation;
+                    double rot = SlantOf(axis.LabelRotation);
                     bool rotated = Math.Abs(rot) > 1e-3;
+                    // The capitals reach up from the baseline by 0.7 of the font size, the less of it upright the steeper the slant.
+                    double ascent = tk.Font.Size * 0.7 * Math.Cos(rot * Math.PI / 180);
                     scene.Background.Add(new BitChartSvgText
                     {
-                        X = px + TickLabelOffset(tk), Y = baseline + g.TickLength + tk.Padding + (rotated ? tk.Font.Size * 0.35 : tk.Font.Size * 0.7),
+                        X = px + TickLabelOffset(tk), Y = baseline + g.TickLength + tk.Padding + ascent,
                         Text = tick.Label, Fill = tk.Color,
                         FontFamily = tk.Font.Family, FontSize = tk.Font.Size, FontWeight = tk.Font.Weight,
                         // A turned label ends at its tick on the screen; one lying flat follows Align in the reading direction.

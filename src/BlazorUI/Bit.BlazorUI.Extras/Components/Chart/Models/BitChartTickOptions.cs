@@ -11,6 +11,10 @@ public sealed class BitChartTickOptions
     public int? Count { get; set; }
     public int? MaxTicksLimit { get; set; } = 11;
     public int? Precision { get; set; }
+    /// <summary>
+    /// Fixed rotation (degrees) of the labels of a horizontal category axis, in place of the automatic one. The labels
+    /// hang below the axis, rising towards their ticks, whichever sign it has.
+    /// </summary>
     public double Rotation { get; set; }
     /// <summary>Maximum auto-rotation (degrees) for category tick labels that don't fit. Chart.js default 50.</summary>
     public double MaxRotation { get; set; } = 50;

@@ -1199,6 +1199,18 @@ public class BitChartRendererTests
         return (xs.Min(), xs.Max());
     }
 
+    /// <summary>The top and bottom ends of a text that ends at its anchor, as it is drawn: turned around that anchor.</summary>
+    private static (double Top, double Bottom) VerticalExtent(BitChartSvgText t)
+    {
+        Assert.AreEqual("end", t.Anchor);
+        double width = BitChartTextMeasure.Width(t.Text, t.FontSize, t.FontWeight);
+        double rad = t.Rotation * Math.PI / 180;
+        var ys = new[] { -width, 0 }
+            .SelectMany(x => new[] { 0, -t.FontSize * 0.72 }.Select(y => t.Y + x * Math.Sin(rad) + y * Math.Cos(rad)))
+            .ToList();
+        return (ys.Min(), ys.Max());
+    }
+
     private static List<string> Months(int count)
         => Enumerable.Range(0, count).Select(i => new DateTime(2026, 11, 1).AddMonths(i - count + 1).ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList();
 
@@ -1981,8 +1993,49 @@ public class BitChartRendererTests
         var scene = Render(new BitChartConfig(BitChartType.Bar, Bars(1, 2, 3), options));
 
         // Short labels over a wide axis fit horizontally, but MinRotation is an instruction, not a fallback.
-        Assert.IsTrue(scene.Background.OfType<BitChartSvgText>().Any(t => Math.Abs(t.Rotation - 30) < 1e-6),
+        Assert.IsTrue(scene.Background.OfType<BitChartSvgText>().Any(t => Math.Abs(t.Rotation + 30) < 1e-6),
             "MinRotation must be applied even when the labels would have fitted unrotated");
+    }
+
+    [TestMethod]
+    [DataRow(0.0, "normal")]
+    [DataRow(0.0, "bold")]
+    [DataRow(20.0, "normal")]
+    [DataRow(45.0, "normal")]
+    [DataRow(-45.0, "normal")]
+    [DataRow(90.0, "bold")]
+    [DataRow(-90.0, "normal")]
+    public void SlantedCategoryLabelsShouldHangBelowTheAxis(double rotation, string weight)
+    {
+        // A slanted label ends at its tick, so its text has to rise towards the tick: turned the other way it starts
+        // above the axis and lies over the plot (#15973). Whichever sign an explicit rotation has, the label stays off
+        // the plot and inside the height reserved under it.
+        const double width = 320, height = 240;
+        var labels = new List<string> { "September", "October", "November", "December", "January", "February" };
+        foreach (var type in new[] { BitChartType.Line, BitChartType.Bar })
+        {
+            var options = WithX(x =>
+            {
+                x.Ticks.Rotation = rotation;
+                x.Ticks.Font.Weight = weight;
+                x.Ticks.Padding = 0;
+                x.Grid.TickLength = 0;
+            });
+            var scene = Render(new BitChartConfig(type, Values(labels), options), w: width, h: height);
+            double axis = scene.PlotArea!.Value.Bottom;
+
+            var drawn = scene.Background.OfType<BitChartSvgText>().Where(t => labels.Contains(t.Text)).ToList();
+            Assert.IsTrue(drawn.Count >= 2);
+            foreach (var t in drawn)
+            {
+                Assert.IsTrue(Math.Abs(t.Rotation) > 1, $"{type}: '{t.Text}' lies flat");
+                var (top, bottom) = VerticalExtent(t);
+                Assert.IsTrue(top >= axis - 0.5 && bottom <= height - options.Layout.Padding.Bottom + 0.5,
+                    $"{type}: '{t.Text}' at {t.Rotation:0.#} degrees is drawn from {top:0.#} to {bottom:0.#}, with the axis at {axis:0.#}");
+                var (left, right) = Extent(t);
+                Assert.IsTrue(left >= 0 && right <= width, $"{type}: '{t.Text}' is drawn from {left:0.#} to {right:0.#}");
+            }
+        }
     }
 
     [TestMethod]

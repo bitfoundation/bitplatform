@@ -427,7 +427,7 @@ public sealed partial class BitChartRenderer
             {
                 double maxLabel = 0;
                 foreach (var t in scale.Ticks)
-                    maxLabel = Math.Max(maxLabel, BitChartTextMeasure.Width(t.Label, o.Ticks.Font.Size));
+                    maxLabel = Math.Max(maxLabel, BitChartTextMeasure.Width(t.Label, o.Ticks.Font.Size, o.Ticks.Font.Weight));
                 double rad = rot * Math.PI / 180;
                 h += maxLabel * Math.Sin(rad) + o.Ticks.Font.Size * Math.Cos(rad) + o.Ticks.Padding;
             }
@@ -438,6 +438,13 @@ public sealed partial class BitChartRenderer
     }
 
     private readonly Dictionary<BitChartAxisScale, double> _heightReserve = new();
+
+    /// <summary>
+    /// The SVG angle a label rotation is drawn at. A turned label ends at its tick, so it has to rise towards the tick to
+    /// hang below the axis: turned clockwise it would start above the axis, over the plot. The sign of an explicit
+    /// rotation does not change that.
+    /// </summary>
+    private static double SlantOf(double rotation) => -Math.Abs(rotation);
 
     /// <summary>Computes an auto label rotation (degrees) so category labels fit their band width.</summary>
     private static double ComputeIndexLabelRotation(BitChartAxisScale scale, double availWidth)
@@ -623,7 +630,7 @@ public sealed partial class BitChartRenderer
         if (Math.Abs(rotation) > 1e-3)
         {
             // A turned label ends at its tick, and its line leans over to the side it is turned to.
-            double rad = rotation * Math.PI / 180;
+            double rad = SlantOf(rotation) * Math.PI / 180;
             double run = w * Math.Cos(rad), lean = tk.Font.Size * Math.Sin(rad);
             before = Math.Max(run, 0) + Math.Max(-lean, 0);
             after = Math.Max(-run, 0) + Math.Max(lean, 0);
