@@ -115,7 +115,7 @@ public static class DocsNav
             new("BackgroundFetch", "background-fetch", "Downloads the browser owns - they survive the tab closing, with their own progress UI.", typeof(BackgroundFetchPage), ApiSupport.Chromium, ApiNeeds.SecureContext | ApiNeeds.Permission),
             new("ContentIndex", "content-index", "Register offline-available content so the browser can offer it to the user itself.", typeof(ContentIndexPage), ApiSupport.Chromium, ApiNeeds.SecureContext),
             new("WebTransport", "web-transport", "HTTP/3 streams and unreliable datagrams, without a WebSocket's head-of-line blocking.", typeof(WebTransportPage), ApiSupport.Partial, ApiNeeds.SecureContext),
-            new("Push", "push", "Subscribe to web push notifications.", typeof(PushPage), ApiSupport.Partial, ApiNeeds.SecureContext | ApiNeeds.Permission),
+            new("Push", "push", "Subscribe to web push notifications.", typeof(PushPage), ApiSupport.Partial, ApiNeeds.SecureContext | ApiNeeds.Permission | ApiNeeds.UserGesture),
             new("NetworkInformation", "network-information", "Connection type, speed, save-data and change events.", typeof(NetworkInformationPage), ApiSupport.Chromium),
             new("BroadcastChannel", "broadcast-channel", "Message other tabs and windows of the same origin.", typeof(BroadcastChannelPage)),
             new("WebLocks", "web-locks", "Cross-tab cooperative resource locking.", typeof(WebLocksPage), ApiSupport.Broad, ApiNeeds.SecureContext),

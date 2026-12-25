@@ -26,7 +26,7 @@ Static SSR and the prerender pass have no interactivity to drive, so they are co
 dotnet build .\Bit.Butil.Tests.E2E.csproj
 
 # Install the Playwright-managed Chromium (skip if you'll use a system browser, see below).
-pwsh .\bin\Debug\net10.0\playwright.ps1 install chromium
+pwsh .\bin\Debug\net11.0\playwright.ps1 install chromium
 ```
 
 ## Running
@@ -148,7 +148,9 @@ Two deterministic pages live in `Samples/Core/Pages`:
   `DragEvent` carrying a real `DataTransfer`, since a headless browser has no mouse to drag with, and
   everything after the event is the path a user's drop takes. WebRtc, where both peers live in the page
   and hand each other their ICE candidates directly: a real loopback connection, a data channel round
-  trip, and `getStats`, with no network and nothing to prompt for.
+  trip, and `getStats`, with no network and nothing to prompt for. Push (the VAPID key a subscription reports,
+  across a rotation and when the browser has none) - against a stand-in `pushManager` the tests install, since
+  a real one prompts and needs a push service.
 * `/e2e-observers` - PerformanceObserver, performance mark/measure/getEntries/clearMarks, StorageManager, NetworkInformation, IntersectionObserver, ResizeObserver, MutationObserver, BroadcastChannel, IndexedDB, CacheStorage, Web Locks, Object URLs, CookieStore, navigator/userAgent/screen platform getters.
 
 Both expose stable element ids and funnel results through a single `#status` element so test selectors stay simple.

@@ -28,7 +28,7 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
     };
 
     function inactive() {
-        return { isActive: false, endpoint: '', expirationTime: null, p256dh: '', auth: '' };
+        return { isActive: false, endpoint: '', expirationTime: null, p256dh: '', auth: '', applicationServerKey: null };
     }
 
     async function readSubscription() {
@@ -44,7 +44,9 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             endpoint: json.endpoint,
             expirationTime: typeof json.expirationTime === 'number' ? json.expirationTime : null,
             p256dh: json.keys?.p256dh ?? '',
-            auth: json.keys?.auth ?? ''
+            auth: json.keys?.auth ?? '',
+            // toJSON leaves the options out, so the key has to come off the subscription itself.
+            applicationServerKey: toUrlBase64(sub.options?.applicationServerKey)
         };
     }
 
@@ -56,5 +58,14 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
         const bytes = new Uint8Array(raw.length);
         for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
         return bytes;
+    }
+
+    /** The way back, unpadded as VAPID keys are written; null when the browser reports no key. */
+    function toUrlBase64(value: ArrayBuffer | null | undefined) {
+        if (!value?.byteLength) return null;
+        const bytes = new Uint8Array(value);
+        let raw = '';
+        for (let i = 0; i < bytes.length; i++) raw += String.fromCharCode(bytes[i]);
+        return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 }(BitButil));

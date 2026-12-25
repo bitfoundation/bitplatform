@@ -38,8 +38,8 @@ var periodic = await backgroundSync.IsPeriodicSupported();
     </DemoSection>
 
     <DemoSection Title="Prerequisite: register the demo worker"
-                 Api="ServiceWorker.Register"
-                 Description="Background sync tags are stored on a service worker registration, so one must exist before Register or GetTags can succeed. This button registers the same minimal /sw.js used across this category."
+                 Api="ServiceWorker.Register / Ready"
+                 Description="Background sync tags are stored on a service worker registration, so one with an active worker must exist before Register can succeed. This button registers the same minimal /sw.js used across this category and waits until it is active."
                  Files=@([
 new("BackgroundSync.razor", """
 @inject Bit.Butil.ServiceWorker serviceWorker
@@ -47,7 +47,14 @@ new("BackgroundSync.razor", """
 <button @onclick="RegisterWorker">Register /sw.js</button>
 
 @code {
-    private async Task RegisterWorker() => await serviceWorker.Register("/sw.js");
+    private async Task RegisterWorker()
+    {
+        await serviceWorker.Register("/sw.js");
+
+        // Register returns while the worker is still installing, and a sync registered before it has
+        // activated is refused.
+        await serviceWorker.Ready();
+    }
 }
 """),
 new("wwwroot/sw.js", """
@@ -219,6 +226,20 @@ new("wwwroot/manifest.json", """
         try
         {
             var info = await serviceWorker.Register("/sw.js");
+            if (info.IsRegistered is false)
+            {
+                await workerOutput.Error("The service worker could not be registered.");
+                return;
+            }
+
+            // A sync is refused until the worker is active.
+            info = await serviceWorker.Ready();
+            if (info.IsRegistered is false)
+            {
+                await workerOutput.Warn("Registered, but the worker did not become active in time.");
+                return;
+            }
+
             await workerOutput.Success($"Service worker registered. Scope: {info.Scope} | Active: {info.ActiveState ?? "-"}");
         }
         catch (Exception ex)

@@ -19,4 +19,13 @@ public class PushSubscriptionInfo
 
     /// <summary>Base64URL-encoded auth secret used by the Web Push protocol.</summary>
     public string Auth { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The VAPID public key this subscription was created with, base64url-encoded without padding, or null when
+    /// the browser reports none. It is read from the subscription itself, so after a key rotation it still names
+    /// the key an older subscription belongs to - the one whose private half has to sign what is pushed to it.
+    /// <br/>
+    /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/PushSubscriptionOptions/applicationServerKey">https://developer.mozilla.org/en-US/docs/Web/API/PushSubscriptionOptions/applicationServerKey</see>
+    /// </summary>
+    public string? ApplicationServerKey { get; set; }
 }
