@@ -94,6 +94,17 @@ public partial class BitTimeZonePickerStylesheetTests
     }
 
     [TestMethod]
+    public void BitTimeZonePickerShouldLayThePartsOfARowOutAsTheRowDoes()
+    {
+        var content = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-tzp-itc {");
+
+        // The parts are not the flex items of the row itself, so what an app sets on the row has to reach their box.
+        StringAssert.Contains(content, "gap: inherit;");
+        StringAssert.Contains(content, "flex-flow: inherit;");
+        StringAssert.Contains(content, "justify-content: inherit;");
+    }
+
+    [TestMethod]
     public void BitTimeZonePickerShouldLineTheOffsetsUpInAColumn()
     {
         // The offsets lead every row, so their figures are of one width and never wrap.

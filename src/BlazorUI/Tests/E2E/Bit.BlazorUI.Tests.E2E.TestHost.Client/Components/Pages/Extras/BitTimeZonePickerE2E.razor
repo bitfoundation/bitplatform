@@ -217,6 +217,8 @@
     @* The offset in letters of another height, as the ones of a second font are, and rows taller than their text. *@
     <BitTimeZonePicker Id="tzp-baseline" DefaultValue="@("Asia/Tokyo")" Style="--bit-TimeZonePicker-item-height: 60px;"
                        Styles="@(new() { Offset = "font-size: 9px;", ItemCountry = "font-size: 10px;" })" />
+    <BitTimeZonePicker Id="tzp-row-layout" DefaultValue="@("Asia/Tokyo")"
+                       Styles="@(new() { Item = "justify-content: space-between; gap: 24px;" })" />
     <BitTimeZonePicker Id="tzp-caret-icon" TValue="string" CaretDownIcon="@BitIconInfo.Css("my-caret-icon")" />
     <BitTimeZonePicker Id="tzp-caret-iconname" TValue="string" CaretDownIconName="@BitIconName.ChevronDown" />
 </E2ESection>

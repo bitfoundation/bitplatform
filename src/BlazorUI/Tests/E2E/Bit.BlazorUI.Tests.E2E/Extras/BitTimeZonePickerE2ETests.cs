@@ -684,6 +684,23 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         Assert.AreEqual(row.Y + row.Height / 2, text.Y + text.Height / 2, 2);
     }
 
+    [TestMethod]
+    public async Task Styles_TheLayoutOfTheItemReachesThePartsOfTheRow()
+    {
+        await OpenAsync(Route);
+
+        var callout = await OpenCalloutAsync("tzp-row-layout");
+        await Expect(callout).ToHaveCSSAsync("transform", new Regex(@"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"));
+        var option = callout.Locator("[role=option]", new() { HasTextString = "Tokyo" });
+        await option.ScrollIntoViewIfNeededAsync();
+        Assert.AreEqual("24px", await option.Locator(".bit-tzp-itc").EvaluateAsync<string>("e => getComputedStyle(e).columnGap"));
+
+        // The country stands at the end of the row, right inside its padding.
+        var end = await option.EvaluateAsync<double>("e => e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight)");
+        var country = (await option.Locator(".bit-tzp-icn").BoundingBoxAsync())!;
+        Assert.AreEqual(end, country.X + country.Width, 0.5);
+    }
+
     // An empty inline-block stands on the baseline of the line it is in, so its bottom is where that baseline is.
     private static Task<double> BaselineAsync(ILocator locator) => locator.EvaluateAsync<double>("""
         e => {

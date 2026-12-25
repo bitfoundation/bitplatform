@@ -94,9 +94,12 @@
                 <span class="bit-tzp-pls">@Placeholder</span>
             }
         </span>
+        @* A ligature set (Material Icons, Material Symbols) names its glyph with the element's text, which a page
+           translator must leave alone. *@
         <i aria-hidden="true"
            style="@Styles?.Caret"
-           class="bit-tzp-car @BitIconInfo.GetCss(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90") @Classes?.Caret" />
+           class="bit-tzp-car @BitIconInfo.GetCss(CaretDownIcon, CaretDownIconName ?? "ChevronRight bit-ico-r90") @Classes?.Caret"
+           translate="@(CaretDownIcon?.Content.HasValue() is true ? "no" : null)">@CaretDownIcon?.Content</i>
     </button>
 
     @if (HasErrorLine)
@@ -219,9 +222,11 @@
             @{
                 var responsiveCloseIcon = BitIconInfo.From(ResponsiveCloseIcon, ResponsiveCloseIconName ?? "Cancel");
             }
+            @* The text of a ligature set's glyph, as in the caret of the field. *@
             <i aria-hidden="true"
                style="@Styles?.ResponsiveCloseIcon"
-               class="@responsiveCloseIcon?.GetCssClasses() @Classes?.ResponsiveCloseIcon" />
+               class="@responsiveCloseIcon?.GetCssClasses() @Classes?.ResponsiveCloseIcon"
+               translate="@(responsiveCloseIcon?.Content.HasValue() is true ? "no" : null)">@responsiveCloseIcon?.Content</i>
         </button>
     }
 

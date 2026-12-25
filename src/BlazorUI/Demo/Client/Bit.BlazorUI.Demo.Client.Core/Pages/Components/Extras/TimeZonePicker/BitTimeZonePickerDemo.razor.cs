@@ -30,7 +30,7 @@ public partial class BitTimeZonePickerDemo
             Name = "CaretDownIcon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
-            Description = "The icon of the caret down element of the field. Takes precedence over CaretDownIconName when both are set, and renders icons from external libraries like FontAwesome or Bootstrap Icons.",
+            Description = "The icon of the caret down element of the field. Takes precedence over CaretDownIconName when both are set, and renders icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.",
         },
         new()
         {
@@ -264,7 +264,7 @@ public partial class BitTimeZonePickerDemo
             Name = "ResponsiveCloseIcon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
-            Description = "The icon of the close button of the responsive panel. Takes precedence over ResponsiveCloseIconName when both are set, and renders icons from external libraries like FontAwesome or Bootstrap Icons.",
+            Description = "The icon of the close button of the responsive panel. Takes precedence over ResponsiveCloseIconName when both are set, and renders icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.",
         },
         new()
         {

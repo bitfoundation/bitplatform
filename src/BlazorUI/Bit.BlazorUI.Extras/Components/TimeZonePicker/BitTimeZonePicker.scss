@@ -444,14 +444,16 @@ $tzp-private-properties: sz-fs, sz-h, sz-ico, sz-itm-h, role-main, role-focus, k
 }
 
 // The offset, the place and the country of a row, on one baseline as in the field. A box of their own, since a row that
-// aligned them itself would hold them at its top wherever it is taller than its text.
+// aligned them itself would hold them at its top wherever it is taller than its text. It takes the gap, the direction
+// and the distribution of the row, so the ones an app sets on the row (the Item class-style part) still lay them out.
 .bit-tzp-itc {
+    gap: inherit;
     min-width: 0;
     display: flex;
-    gap: spacing(1);
     flex: 1 1 auto;
+    flex-flow: inherit;
     align-items: baseline;
-    flex-flow: row nowrap;
+    justify-content: inherit;
 }
 
 // The place keeps the room it needs before the country does, which is what a narrow list cuts short first.

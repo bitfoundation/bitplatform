@@ -427,10 +427,14 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
 - **The caret** (`bit-tzp-car`, the `Caret` class-style part) is the chevron icon of `BitDropdown`, an `<i>`, instead of a
   `<span>` drawn as a triangle with its borders. CSS that recolored it through `border-top-color` sets
   `--bit-TimeZonePicker-caret-color` or `color`, and one that resized it through `border-width` sets `font-size`. The new
-  `CaretDownIcon` and `CaretDownIconName` replace the icon.
+  `CaretDownIcon` and `CaretDownIconName` replace the icon. The default icon is a right-pointing chevron turned down by a
+  `transform`, which a `transform` of the app's own replaces: CSS that turned the caret over while the list is open with
+  `transform: rotate(180deg)` sets `rotate: 180deg` instead, which adds to it.
 - **The offset, the place and the country of a row** share a baseline and are in a `.bit-tzp-itc` element inside
-  `.bit-tzp-itm`, which a selector with a child combinator (`.bit-tzp-itm > .bit-tzp-inm`) has to name. A row with an
-  `ItemTemplate` renders as before.
+  `.bit-tzp-itm`, which a selector with a child combinator (`.bit-tzp-itm > .bit-tzp-inm`) has to name. That element
+  inherits the `gap`, `flex-flow` and `justify-content` of the row, so the ones set through the `Item` class-style part
+  work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
+  `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
 
 ## 11.2.0
 
