@@ -62,7 +62,10 @@
                associate a label with. The two buttons are named by the group that references this label. *@
             @if (LabelTemplate is not null)
             {
-                <label id="@_LabelId" for="@(HideInput ? null : _InputId)">
+                <label id="@_LabelId"
+                       for="@(HideInput ? null : _InputId)"
+                       style="@Styles?.Label"
+                       class="bit-nfl-lbl @Classes?.Label">
                     @LabelTemplate
                 </label>
             }
