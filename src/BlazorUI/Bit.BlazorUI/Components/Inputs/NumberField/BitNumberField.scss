@@ -230,6 +230,11 @@ $nfl-private-properties: height, fontsize, label-fontsize, icon-size, btn-width,
     display: inline-flex;
     flex-flow: row nowrap;
     justify-content: flex-start;
+}
+
+// As tall as the field only where the two share a row: above or below it, the extra height would push the label's
+// text further from the field than a text field's.
+:where(.bit-nfl-lst, .bit-nfl-led) > .bit-nfl-lct {
     min-height: var(--bit-nfl-height, var(--bit-NumberField-height, #{$siz-ctrl-md}));
 }
 
