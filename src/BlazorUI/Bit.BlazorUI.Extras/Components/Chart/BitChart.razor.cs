@@ -150,6 +150,8 @@ public partial class BitChart : BitComponentBase
     // Measured container size (real device pixels) reported by the ResizeObserver.
     private double? _measuredWidth;
     private double? _measuredHeight;
+    // The direction the plot is laid out in, reported along with its size: what an unset or Auto Dir leaves to the page.
+    private bool _measuredRtl;
     private bool _sizeRegistered;
     private IJSObjectReference? _sizeHandle;
     private bool _suppressTransition;
@@ -258,7 +260,7 @@ public partial class BitChart : BitComponentBase
         inputs.Add((Config is null ? Data : Config.Data, 0));
         inputs.Add((Config is null ? Options : Config.Options, 0));
         inputs.Add((Strings, 0));
-        inputs.Add((null, Dir == BitDir.Rtl ? 1 : 0));
+        inputs.Add((null, ExplicitRtl switch { true => 1, false => 0, _ => -1 }));
         if ((Config?.Data ?? Data) is { } data)
         {
             inputs.Add((data.Labels, data.Labels?.Count ?? 0));
@@ -363,6 +365,24 @@ public partial class BitChart : BitComponentBase
         _measuredWidth = width;
         _measuredHeight = height;
         _suppressTransition = true;   // resizing must not animate/transition element geometry
+        Recompute();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Invoked by the script when the direction the plot is laid out in changes, a left-to-right one being assumed until
+    /// then. Only the room of an aligned tick label is computed from it, and only where <see cref="BitComponentBase.Dir"/>
+    /// names no direction itself.
+    /// </summary>
+    [JSInvokable]
+    public void OnDirectionChange(bool rtl)
+    {
+        if (_measuredRtl == rtl) return;
+
+        _measuredRtl = rtl;
+        if (ExplicitRtl is not null) return;
+
+        _suppressTransition = true;
         Recompute();
         StateHasChanged();
     }
@@ -677,7 +697,7 @@ public partial class BitChart : BitComponentBase
         else
             _vh = responsive && _measuredHeight is { } mh && mh > 0 ? mh : basis / aspect;
 
-        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings) { Rtl = Dir == BitDir.Rtl }.Render();
+        _scene = new BitChartRenderer(_config, _state, _vw, _vh, _instanceId, ActiveStrings) { Rtl = ExplicitRtl ?? _measuredRtl }.Render();
         _notes = _scene.PluginContext is { } pctx
             ? _config.Options.Plugins.Custom.SelectMany(p => p.Describe(pctx)).Where(n => n.HasValue()).ToList()
             : [];

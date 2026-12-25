@@ -416,10 +416,50 @@ public sealed class BitChartAxisScale
             ? BitChartTimeAxis.Format(value, Min, Max, Options.TimeUnit, Options.TimeFormat, Culture)
             : value.ToString(Culture);
 
-    public string FormatValue(double value, int decimals)
+    /// <summary>
+    /// The widest label a numeric or time axis can come to draw while it is zoomed, from its full range - which this
+    /// scale has to hold - down to the smallest one, <paramref name="minRangeFraction"/> of it: a zoomed axis writes
+    /// more decimals, or a finer unit of time, than the full one.
+    /// </summary>
+    internal double WidestZoomedLabel(double minRangeFraction)
+    {
+        var tk = Options.Ticks;
+        double widest = 0;
+        foreach (var t in Ticks)
+            if (!t.Minor) Measure(t.Label);
+
+        // Without a limit there is no deepest zoom to measure, so it is taken to be the default one.
+        double deepest = (Max - Min) * (minRangeFraction > 0 ? Math.Min(minRangeFraction, 1) : new BitChartZoomOptions().MinRangeFraction);
+
+        if (Type == BitChartScaleType.Time)
+        {
+            foreach (var label in BitChartTimeAxis.SampleLabels(Min, Max, deepest, Options.TimeUnit, Options.TimeFormat, Culture))
+                Measure(label);
+            return widest;
+        }
+
+        int decimals = 0;
+        if (Type != BitChartScaleType.Logarithmic)
+        {
+            int maxTicks = Math.Max(2, tk.Count ?? tk.MaxTicksLimit ?? 11);
+            double step = tk.StepSize ?? NiceNumber(deepest / (maxTicks - 1), round: true);
+            decimals = DecimalsFor(step > 0 ? step : 1);
+        }
+        // The ends hold the most digits. The values a third of a range away from them are no round ones, as the ticks of
+        // a zoomed axis, which start where the range does, are not either.
+        foreach (double value in new[] { Min, Max, Min + deepest / 3, Max - deepest / 3 })
+            Measure(FormatValue(Math.Round(value, 8), decimals, 0));
+        return widest;
+
+        void Measure(string label) => widest = Math.Max(widest, BitChartTextMeasure.Width(label, tk.Font.Size, tk.Font.Weight));
+    }
+
+    public string FormatValue(double value, int decimals) => FormatValue(value, decimals, LabelIndex());
+
+    private string FormatValue(double value, int decimals, int index)
     {
         if (Options.Ticks.Callback is { } cb)
-            return cb(value, LabelIndex());
+            return cb(value, index);
         if (Options.Ticks.Precision is { } p) decimals = p;
         string format = Options.Ticks.Format ?? "N" + Math.Max(0, decimals);
         string s = value.ToString(format, Culture);

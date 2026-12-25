@@ -949,6 +949,28 @@ public class BitChartE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Rtl_AlignedCategoriesStayInsideTheChartInTheDirectionOfThePage()
+    {
+        // The chart names no direction, so the room of its outer labels follows the one the page lays it out in, from the
+        // start and when it is switched, which resizes nothing (#15980).
+        await OpenAsync(Route);
+        foreach (var dir in new[] { "rtl", "ltr", "rtl" })
+        {
+            await Page.Locator("#edge-align-scope").EvaluateAsync("(e, dir) => e.dir = dir", dir);
+            // Polled, since the chart is drawn again once it is told of the direction.
+            await Page.WaitForFunctionAsync(@"dir => {
+                const svg = document.querySelector('#cht-edge-align svg.bit-cht-svg');
+                const width = svg.viewBox.baseVal.width;
+                const labels = [...svg.querySelectorAll('text[text-anchor=start]')].map(t => t.getBBox()).filter(b => b.width > 0);
+                if (labels.length < 2 || !labels.every(b => b.x >= -1 && b.x + b.width <= width + 1)) return false;
+                // And the room is on the side the labels run to: none is wasted on the other.
+                const ticks = [...svg.querySelectorAll('text[text-anchor=start]')].map(t => t.x.baseVal[0].value);
+                return dir === 'rtl' ? Math.max(...ticks) > width - 10 : Math.min(...ticks) < 10;
+            }", dir, new() { Timeout = 10_000 });
+        }
+    }
+
+    [TestMethod]
     public async Task Rtl_ThePictureOfAChartKeepsItsLabelsWhereALeftToRightOneHasThem()
     {
         await OpenAsync(Route);

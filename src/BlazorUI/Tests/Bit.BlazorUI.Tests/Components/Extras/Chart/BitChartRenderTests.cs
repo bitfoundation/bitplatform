@@ -250,6 +250,37 @@ public class BitChartRenderTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(null)]
+    [DataRow(BitDir.Auto)]
+    [DataRow(BitDir.Ltr)]
+    [DataRow(BitDir.Rtl)]
+    public async Task TheRoomOfAnAlignedLabelShouldFollowTheDirectionOfThePageDirDoesNotName(BitDir? dir)
+    {
+        // The labels follow the direction the page lays the chart out in, which the script reports (#15980).
+        var options = new BitChartOptions
+        {
+            Scales = { ["x"] = new BitChartScaleOptions { Id = "x", Type = BitChartScaleType.Category, Ticks = { Align = BitPlacement.Start } }, ["y"] = new BitChartScaleOptions { Id = "y", Display = false } }
+        };
+        var component = RenderComponent<BitChart>(p =>
+        {
+            p.Add(c => c.Type, BitChartType.Line);
+            p.Add(c => c.Data, TwoSeries());
+            p.Add(c => c.Options, options);
+            p.Add(c => c.Dir, dir);
+        });
+        double First() => double.Parse(component.FindAll("text").First(t => t.TextContent == "Jan").GetAttribute("x")!, System.Globalization.CultureInfo.InvariantCulture);
+        double ltr = 4, rtl = 4 + BitChartTextMeasure.Width("Jan", new BitChartFont().Size);
+
+        Assert.AreEqual(dir == BitDir.Rtl ? rtl : ltr, First(), 0.01);
+
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(true));
+        Assert.AreEqual(dir == BitDir.Ltr ? ltr : rtl, First(), 0.01);
+
+        await component.InvokeAsync(() => component.Instance.OnDirectionChange(false));
+        Assert.AreEqual(dir == BitDir.Rtl ? rtl : ltr, First(), 0.01);
+    }
+
+    [TestMethod]
     public async Task TheWheelsNotchesSummedShouldZoomAsFarAsTheNotchesOneByOne()
     {
         BitChartOptions Zoom() => new()
