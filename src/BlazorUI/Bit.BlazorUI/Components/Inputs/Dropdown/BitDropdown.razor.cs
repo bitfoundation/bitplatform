@@ -3352,6 +3352,33 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Whether the label element carrying _labelId is rendered, so nothing references a missing element.
     private bool HasLabel => LabelTemplate is not null || Label.HasValue();
 
+    // The text container holds the text the component writes and nothing else, which clips itself, or it clips what
+    // it holds: a template, or the text beside the ComboBox input, which it also lays out in a row. The chips have a
+    // layout of their own.
+    private string? TextContainerClass =>
+        Chips ? null
+              : Combo ? "bit-drp-tcc"
+                      : (_selectedItems.Count > 0 ? TextTemplate : PlaceholderTemplate) is null ? "bit-drp-tco" : null;
+
+    // A text reads in its own direction, so one longer than its room loses its end rather than its beginning in a page
+    // of the other direction. Written as a class rather than as a dir attribute, since the text of an element with a dir
+    // of its own is passed over by the dir="auto" of the elements around it, the root's or the page's.
+    internal static string GetTextClass(string? text) => BitTextDirection.Of(text) switch
+    {
+        "ltr" => "bit-drp-txo bit-drp-ltx",
+        "rtl" => "bit-drp-txo bit-drp-rtx",
+        _ => "bit-drp-txo"
+    };
+
+    // The same for the placeholder of a ComboBox input, which is no element to put a direction on: the input reads in it
+    // for as long as the placeholder is what it shows.
+    private string? ComboPlaceholderClass => BitTextDirection.Of(Placeholder) switch
+    {
+        "ltr" => "bit-drp-ltp",
+        "rtl" => "bit-drp-rtp",
+        _ => null
+    };
+
     // The same, for the description element carrying _descriptionId.
     private bool HasDescription => DescriptionTemplate is not null || Description.HasValue();
 

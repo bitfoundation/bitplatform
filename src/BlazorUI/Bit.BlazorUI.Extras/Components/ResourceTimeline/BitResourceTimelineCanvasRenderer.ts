@@ -60,11 +60,15 @@
         labelY: number;
     }
 
-    /** An hour tick of the hour row (or of the UTC row) and its label. */
+    /**
+     * An hour tick of the hour row (or of the UTC row) and its label, centered at labelX: on the tick, or moved in from
+     * the edge of the time axis that would cut it. Null when it has no room there.
+     */
     export interface ResourceTimelineSceneTick {
         x: number;
         ts: number;
-        label: string;
+        label: string | null;
+        labelX: number;
         labelY: number;
     }
 
@@ -120,7 +124,16 @@
     export interface ResourceTimelineSceneResourceRow {
         midY: number;
         leftPad: number;
+        /** The whole name, which a renderer that makes elements keeps in the page whatever of it is drawn. */
         name: string;
+        /** The name as drawn: ending in an ellipsis when the column is too narrow for the whole of it. */
+        drawnName: string;
+        /** Whether drawnName leaves out a part of the name. */
+        shortened: boolean;
+        /** The room the name has in the column, in pixels. */
+        nameWidth: number;
+        /** Whether a shortened name starts in a right-to-left script, and so is cut off at its left. */
+        rightToLeft: boolean;
         hasChildren: boolean;
         collapsed: boolean;
     }
@@ -752,8 +765,8 @@
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             ctx.fillStyle = colors.dateLabel;
-            // A pushed-out day title can sit left of the content area; clip so it
-            // slides behind the resource column instead of painting over it.
+            // The engine keeps the titles inside the time axis; clipped to it as
+            // well, so none can paint over the resource column.
             ctx.save();
             ctx.beginPath();
             ctx.rect(startX, 0, visibleEndX - startX, dateRowHeight);
@@ -785,19 +798,19 @@
 
             ctx.textAlign = 'center';
             ctx.font = scene.config.hourLabelFont;
-            // A label centered on a tick at the edge of the resource column would
-            // reach into the corner; clipped to the time axis, as the day titles are.
+            // The engine moves a label in from the edges of the time axis; clipped
+            // to it as well, as the day titles are.
             ctx.save();
             ctx.beginPath();
             ctx.rect(startX, 0, visibleEndX - startX, axisHeight);
             ctx.clip();
             ctx.fillStyle = colors.localHourLabel;
             for (const tick of scene.hourTicks) {
-                ctx.fillText(tick.label, tick.x, tick.labelY);
+                if (tick.label != null) ctx.fillText(tick.label, tick.labelX, tick.labelY);
             }
             ctx.fillStyle = colors.utcHourLabel;
             for (const tick of scene.utcTicks) {
-                ctx.fillText(tick.label, tick.x, tick.labelY);
+                if (tick.label != null) ctx.fillText(tick.label, tick.labelX, tick.labelY);
             }
             ctx.restore();
         }
@@ -833,8 +846,8 @@
 
             ctx.textBaseline = 'middle';
 
-            // Clip labels to the axis so long (left-aligned, indented) names don't
-            // bleed across the divider into the content area.
+            // The engine shortens a name to the column; clipped to it as well, so a
+            // deep indent cannot push one across the divider into the content area.
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, startY, axisWidth - 1, visibleEndY - startY);
@@ -852,11 +865,11 @@
 
                     ctx.fillStyle = colors.dateLabel;
                     ctx.font = c.resourceGroupFont;
-                    ctx.fillText(row.name, row.leftPad + c.resourceChevronGap, row.midY);
+                    ctx.fillText(row.drawnName, row.leftPad + c.resourceChevronGap, row.midY);
                 } else {
                     ctx.fillStyle = colors.label;
                     ctx.font = c.resourceLabelFont;
-                    ctx.fillText(row.name, row.leftPad, row.midY);
+                    ctx.fillText(row.drawnName, row.leftPad, row.midY);
                 }
             }
 

@@ -3,11 +3,11 @@
 
 <PageOutlet Url="components/filemanager"
             Title="FileManager"
-            Description="BitFileManager browses the folders and files of a storage the app supplies, in a sortable details list with a path, history and selection." />
+            Description="BitFileManager browses the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection." />
 
 <DemoPage Name="FileManager"
           SecondaryNames="@(["FileExplorer", "FileBrowser", "Explorer"])"
-          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size) under sortable headers, the path of its ancestors above it, Back, Forward and Up, and a selection of one item or many by the pointer and the keyboard. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
+          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -36,8 +36,8 @@
         </BitText>
         <br />
         <BitText>
-            This first stage browses: navigation, sorting and selection. Creating, renaming, deleting, moving and copying,
-            uploading and downloading, the folder tree, tiles, previews and search come with the next stages.
+            It browses for now: navigation, sorting and selection, the folder tree, tiles, and the details pane with its previews.
+            Creating, renaming, deleting, moving and copying, uploading and downloading, and search come with the next stages.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -179,7 +179,87 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Folder tree" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                The folder tree beside the list lists a folder's subfolders the first time it is expanded, and follows the list:
+                the folder shown is its current one, with its ancestors expanded. It is one tab stop: Up and Down move between
+                the folders, Right expands one (or goes to its first subfolder), Left collapses it (or goes to the folder it is
+                in), typing jumps to a name, and Enter or a click shows the folder in the list. Drag the handle beside it, or use
+                the arrow keys on the handle, to resize it. <b>ShowTree</b> hides it; a narrow file manager leaves it out.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitToggle @bind-Value="showTree" Label="ShowTree" />
+                <br />
+                <BitFileManager Provider="files" ShowTree="showTree" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Tiles" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                <b>View</b> shows the items in rows under column headers (Details) or as tiles (Tiles), as many to a row as fit:
+                a tile shows the thumbnail of its file (<b>ThumbnailUrl</b>, an address the provider hands, never a picture the
+                file manager makes) or the large icon of its kind. The toolbar switches between the two; bind it to keep the
+                choice. In tiles, Left and Right move along a row, and Up and Down between rows.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" @bind-View="view" />
+                <br />
+                <div>View: @view</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Details pane" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                <b>ShowDetails</b> shows the details pane: a preview of the current item and its properties (type, size, dates,
+                location), or a summary of a selection of many. An image is previewed in a BitImageViewer, a PDF in a
+                BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player,
+                all read through the provider's OpenAsync; the toolbar's Details pane button shows and hides it.
+                <b>PreviewTemplate</b> and <b>DetailsTemplate</b> replace either part.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" @bind-ShowDetails="showDetails" />
+                <br />
+                <BitFileManager Provider="files" ShowDetails>
+                    <DetailsTemplate Context="item">
+                        <BitStack Gap="0.25rem">
+                            <BitText Typography="BitTypography.Subtitle1">@item.Name</BitText>
+                            <BitText Typography="BitTypography.Caption1">Id: @item.Id</BitText>
+                        </BitStack>
+                    </DetailsTemplate>
+                </BitFileManager>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Columns" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+            <div>
+                <b>Columns</b> are the columns of the details view, in their order: the built-in ones
+                (<b>BitFileManagerColumn.Name</b>, <b>Modified</b>, <b>Type</b> and <b>Size</b>) and the app's own, each with a
+                <b>Value</b> (text, which it also sorts by) or a <b>Template</b>, a <b>SortValue</b>, a <b>Key</b> the sort goes
+                by, and a <b>Width</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" Columns="columns" @bind-Sort="columnSort" />
+                <br />
+                <div>Sort: @(columnSort is { } s ? $"{s.Key ?? s.Column.ToString()}{(s.Descending ? ", descending" : "")}" : "null (by name)")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Icons and types" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <div>
+                <b>IconSelector</b> gives an item an icon of the app's in place of the one of its kind, in the list, the tiles,
+                the tree and the details pane, and <b>TypeSelector</b> a type of the app's, which the Type column shows and sorts
+                by. Null keeps the item's own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" IconSelector="IconOf" TypeSelector="TypeOf" />
+            </div>
+        </DemoExample>
+        <DemoExample Title="Style & Class" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
                 <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
@@ -197,9 +277,10 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
-                Use BitFileManager in right-to-left (RTL): Back points to the right, and the columns run from the right.
+                Use BitFileManager in right-to-left (RTL): Back points to the right, the columns run from the right, the tree is on
+                the right, and Right and Left swap in the tree and the tiles.
             </div>
             <br />
             <div class="example-content" dir="rtl">
@@ -208,3 +289,26 @@
         </DemoExample>
     </Examples>
 </DemoPage>
+
+@code {
+    // The columns of the Columns example: the name, an extension written as text (which the column sorts by), a tag drawn by a
+    // template, and the size.
+    private readonly BitFileManagerColumn[] columns =
+    [
+        BitFileManagerColumn.Name,
+        new()
+        {
+            Key = "extension",
+            Title = "Extension",
+            Width = "7rem",
+            Value = item => item.IsFolder ? null : Path.GetExtension(item.Name).TrimStart('.').ToUpperInvariant(),
+        },
+        new()
+        {
+            Title = "Sharing",
+            Width = "7rem",
+            Template = item => @<text>@if (sharedNames.Contains(item.Name)) { <BitTag Text="Shared" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.Info" /> }</text>,
+        },
+        BitFileManagerColumn.Size,
+    ];
+}

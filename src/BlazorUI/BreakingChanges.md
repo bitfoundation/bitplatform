@@ -93,6 +93,23 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
+
+A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the
+selection, the placeholder, the rows of the list) and the names of a `BitTimeZonePicker` now read in the direction all
+their letters agree on, and are cut at their own end; a text with letters of both directions, or of none (a price, a
+time), reads in the direction of the component, as before. Nothing changes in the API. The markup and the layout do:
+
+- The text sits in two elements of its own (`bit-drp-txo` > `bit-drp-txi`, `bit-tzp-txo` > `bit-tzp-txi`) inside the part
+  it was written straight into: `TextContainer` and `ItemText` of the dropdown, `ItemName` and `ItemCountry` of the time
+  zone picker. The parts keep their classes, their styles and the direction of the component. A test that reads the
+  inner HTML of one of them should read its text instead.
+- A row of a `MultiSelect` dropdown keeps its text on one line and ends it with an ellipsis, as a row of a single select
+  one does, instead of wrapping over the row below. For rows that wrap, set `white-space: normal` and a height of your own
+  through `Styles.ItemButton` and `Styles.ItemWrapper`.
+- The text container of a `Combo` dropdown without `Chips` is a flex row: the selected text gives way with an ellipsis,
+  and the input takes the rest of the field, never less than half of it.
+
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
 Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its
@@ -285,6 +302,22 @@ happen at another moment than they did:
   press - hands the focus back once the press is over, so the keypress of the same Enter does not activate the trigger
   and open the callout again.
 
+### `BitResourceTimeline` shortens long names and spaces its hour labels by their width ([#15989](https://github.com/bitfoundation/bitplatform/issues/15989))
+
+A resource name wider than its column ends in an ellipsis instead of being cut in the middle of a letter, and the labels
+of the time axis are moved in from its edges, shortened or left out rather than cut there.
+
+- The HTML renderer keeps the whole name as the text of its element. With the SVG renderer the `<text>` of a shortened
+  name holds the shortened one, and its `<title>` the whole of it: a test that reads the name off the `<text>` should
+  look for the `<title>`.
+- The hour ticks, and the grid lines under them, are as far apart as the widest hour label needs. With `Hour12` they
+  thin out a little earlier as the timeline is zoomed out; the 24-hour labels are spaced as before.
+- A `ResourceLabelFont`, `ResourceGroupFont`, `DateLabelFont`, `HourLabelFont`, `BarLabelFont` or `ResourceChevronFont`
+  written with a `var()`, or sized in `em` or `%`, is resolved on the root of the component for every renderer. The
+  canvas renderer used to ignore the first and to count the others from 10px.
+- The labels no longer take the `letter-spacing`, `word-spacing`, `text-transform` and `text-indent` of the page around
+  the timeline.
+
 ### `BitResourceTimeline`'s `AlwaysShowBarTexts` stacks the bars for their texts ([#15949](https://github.com/bitfoundation/bitplatform/issues/15949))
 
 With `AlwaysShowBarTexts` on, the texts of bars narrower than `MinBarWidthForLabels` were drawn but not counted when the
@@ -422,6 +455,28 @@ The search box, the filter fields, the cell editors and the page size list took 
 `--bit-DataGrid-border-color`, the color of the lines between the rows, which is hardly visible as the edge of a field.
 They now read the new `--bit-DataGrid-input-border-color`, which defaults to `--bit-clr-brd-pri`, the border of
 `BitTextField`. An app that sets `--bit-DataGrid-border-color` and wants the fields to follow it sets both variables.
+
+### `BitMessage` keeps its actions beside a text that leaves them the room ([#15987](https://github.com/bitfoundation/bitplatform/issues/15987))
+
+The `Actions` of a `Multiline` message, and of an `AutoMultiline` one that wrapped, always took a row of their own. They
+now sit at the end of the row the text is on, and move below it only where the two do not fit side by side: a text too
+long for one line still has the actions below it. On a single-line message, a `Title` is no longer held to 60% of the
+line where the content leaves it more; only where both are too long do they split it 60 to 40.
+
+- To keep the actions of a multiline message on a row of their own, set `flex-basis: 100%` on them, through
+  `Styles="@(new() { Actions = "flex-basis: 100%;" })"` or a class in `Classes.Actions`.
+- The actions (`bit-msg-act`) and the content (`bit-msg-con`) are now the children of a new `bit-msg-bdy` element inside
+  `bit-msg-rct`, in either layout. A selector or a test locator that reached them as direct children
+  (`.bit-msg > .bit-msg-act`, `.bit-msg-rct > .bit-msg-con`) goes through it, or uses a descendant.
+- The focus reaches the actions of a multiline message before its expander and dismiss buttons, as on a single line,
+  rather than after them, and a row of actions below the text ends where the text does, ahead of those buttons.
+- The content container of a multiline message (`Classes.Container` / `Styles.Container`) grows to the room beside the
+  actions, so a `width` set on it is only where it starts from. Set `flex-grow: 0` with it to hold it to that width.
+- The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
+  `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
+  them, needs a `display: flex` on the wrapper to go with it.
+- The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
+  a large one, instead of 8px on every one.
 
 ### `BitPivot`'s More button is marked the way the selected tab is ([#15983](https://github.com/bitfoundation/bitplatform/issues/15983))
 

@@ -85,6 +85,16 @@ export async function loadDomRenderers() {
     };
 }
 
+// The canvas renderer, loaded on demand like the two above. It paints through the
+// 2D context of the element the test's document creates.
+export async function loadCanvasRenderer() {
+    await import(new URL('BitResourceTimelineCanvasRenderer.js', MODULE_DIR).href);
+    if (typeof BitBlazorUI.ResourceTimelineCanvasRenderer !== 'function') {
+        throw new Error(`BitBlazorUI.ResourceTimelineCanvasRenderer was not defined by the modules in ${MODULE_DIR}`);
+    }
+    return BitBlazorUI.ResourceTimelineCanvasRenderer;
+}
+
 // Mirrors the defaults in the engine's constructor for the fields the
 // DOM-independent methods touch. Kept explicit rather than reaching into a real
 // instance so a test failure points at the behaviour, not at fixture drift.
@@ -160,7 +170,7 @@ export function makeBareEngine(overrides = {}) {
     // Theme layering (setTheme): no theme, and nothing set explicitly yet.
     engine._theme = null;
     engine._explicitColors = {};
-    engine._explicitFonts = new Set();
+    engine._explicitFonts = new Map();
 
     engine.allocations = [];
     engine.allocationsByResource = new Map();
@@ -186,6 +196,11 @@ export function makeBareEngine(overrides = {}) {
     engine._labelMetricsCache = null;
     engine._labelWidths = null;
     engine._labelWidthsGen = 0;
+    engine._fittedLabels = null;
+    engine._fontProbes = null;
+    engine._labelScale = 1;
+    engine._hourLabelWidth = null;
+    engine._fontsLoading = false;
     engine._validFonts = null;
     engine._validFontsGen = 0;
     engine._lineTextBoxes = [];

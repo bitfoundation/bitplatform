@@ -13,6 +13,15 @@ public class BitFileManagerStrings
     /// <summary>The toolbar's button that goes back to the folder shown before (Alt+Left).</summary>
     public string Back { get; set; } = "Back";
 
+    /// <summary>The label of when an item was made, in the details pane.</summary>
+    public string Created { get; set; } = "Date created";
+
+    /// <summary>The name of the details pane, and of the toolbar's button that shows or hides it.</summary>
+    public string DetailsPane { get; set; } = "Details pane";
+
+    /// <summary>The toolbar's button that shows the items in rows, under column headers.</summary>
+    public string DetailsView { get; set; } = "Details";
+
     /// <summary>What the user is shown when an item with the same name is already there.</summary>
     public string ErrorConflict { get; set; } = "An item with that name is already there.";
 
@@ -54,6 +63,9 @@ public class BitFileManagerStrings
     /// when its name is not known ({0}), and the name of the folder it went to instead ({1}).
     /// </summary>
     public string FolderGone { get; set; } = "{0} is no longer there. Showing {1}.";
+
+    /// <summary>The name of the tree of the folders, beside the list.</summary>
+    public string FolderTree { get; set; } = "Folder tree";
 
     /// <summary>The toolbar's button that goes forward to the folder Back left (Alt+Right).</summary>
     public string Forward { get; set; } = "Forward";
@@ -100,6 +112,9 @@ public class BitFileManagerStrings
     /// <summary>The type of a video.</summary>
     public string KindVideo { get; set; } = "Video";
 
+    /// <summary>The label of the folder an item is in, in the details pane.</summary>
+    public string Location { get; set; } = "Location";
+
     /// <summary>What the file manager says while it reads a folder it has nothing of yet.</summary>
     public string Loading { get; set; } = "Loading...";
 
@@ -123,6 +138,12 @@ public class BitFileManagerStrings
 
     /// <summary>The toolbar's button that reads the folder again.</summary>
     public string Refresh { get; set; } = "Refresh";
+
+    /// <summary>The handle between the list and the details pane, which resizes the pane.</summary>
+    public string ResizeDetails { get; set; } = "Resize the details pane";
+
+    /// <summary>The handle between the folder tree and the list, which resizes the tree.</summary>
+    public string ResizeTree { get; set; } = "Resize the folder tree";
 
     /// <summary>The button that asks the provider again after a folder could not be read.</summary>
     public string Retry { get; set; } = "Retry";
@@ -156,6 +177,9 @@ public class BitFileManagerStrings
 
     /// <summary>A size in terabytes ({0}).</summary>
     public string SizeTerabytes { get; set; } = "{0} TB";
+
+    /// <summary>The toolbar's button that shows the items as tiles.</summary>
+    public string TilesView { get; set; } = "Tiles";
 
     /// <summary>The name of the toolbar.</summary>
     public string Toolbar { get; set; } = "Folders";

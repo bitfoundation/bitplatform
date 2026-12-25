@@ -2133,6 +2133,9 @@ namespace BitBlazorUI {
         // a scrollable the consumer put in it - is covered here.
         if (BitBlazorUI.Callouts.calloutContains(target)) return;
 
+        // Nor does one inside the component a callout was opened from, which stays where it is.
+        if (BitBlazorUI.Callouts.isInnerPartOfComponent(target)) return;
+
         // A scroll of a container the components sit in that did not move them - a trigger in a sticky header of a
         // scrolled container, which a focus() on it scrolls back to where the header sits in the flow - leaves the
         // callouts pointing at what they were opened from, so there is nothing to dismiss them for.

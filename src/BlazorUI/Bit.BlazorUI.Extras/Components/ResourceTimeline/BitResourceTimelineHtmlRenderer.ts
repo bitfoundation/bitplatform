@@ -76,6 +76,10 @@
         }
     }
 
+    // How far, in pixels, the letters of a resource name may reach past its line box
+    // before they are cut off with what does not fit the column.
+    const NAME_BLEED = 4;
+
     // Maps the scene's canvas-style align/baseline onto CSS transforms so the
     // (x, y) anchor matches canvas text positioning.
     const ALIGN_TX: { [align: string]: string } = { left: '0', center: '-50%', right: '-100%' };
@@ -524,13 +528,41 @@
                 this._rect(p.axisTicks, tick.x, v.utcRowY! - 8, 1, 8, colors.tick);
             }
             for (const tick of scene.hourTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.localHourLabel, 'center', 'middle');
             }
             for (const tick of scene.utcTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.utcHourLabel, 'center', 'middle');
             }
+        }
+
+        // The name of a resource, whole in the page - for a screen reader, a search or a
+        // copy - and cut off with an ellipsis by the browser where the engine found the
+        // column too narrow for it. The padding keeps the parts of the letters that
+        // reach past the line box from being cut off with it.
+        private _name(row: ResourceTimelineSceneResourceRow, x: number, font: string, color: string): void {
+            const node = this._pools.resLabels.acquire('div');
+            ResourceTimelineNodePool.applyStyle(node, {
+                position: 'absolute',
+                left: px(x - NAME_BLEED),
+                top: px(row.midY),
+                width: px(row.nameWidth),
+                padding: `${NAME_BLEED}px 0 ${NAME_BLEED}px ${NAME_BLEED}px`,
+                boxSizing: 'content-box',
+                transform: 'translate(0, -50%)',
+                font: font,
+                color: color,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                textAlign: 'left',
+                direction: row.rightToLeft ? 'rtl' : 'ltr',
+                lineHeight: '1'
+            });
+            ResourceTimelineNodePool.setText(node, row.name);
         }
 
         private _buildResourceAxis(scene: ResourceTimelineScene): void {
@@ -571,11 +603,9 @@
                 if (row.hasChildren) {
                     this._text(p.resChevrons, row.collapsed ? '▶' : '▼', row.leftPad, row.midY,
                         c.resourceChevronFont, colors.label, 'left', 'middle');
-                    this._text(p.resLabels, row.name, row.leftPad + c.resourceChevronGap, row.midY,
-                        c.resourceGroupFont, colors.dateLabel, 'left', 'middle');
+                    this._name(row, row.leftPad + c.resourceChevronGap, c.resourceGroupFont, colors.dateLabel);
                 } else {
-                    this._text(p.resLabels, row.name, row.leftPad, row.midY,
-                        c.resourceLabelFont, colors.label, 'left', 'middle');
+                    this._name(row, row.leftPad, c.resourceLabelFont, colors.label);
                 }
             }
         }

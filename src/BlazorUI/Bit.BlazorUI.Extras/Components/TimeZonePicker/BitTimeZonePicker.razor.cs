@@ -805,6 +805,16 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     private bool HasLabel => Label.HasValue() || LabelTemplate is not null;
 
+    // A name reads in its own direction, so one longer than its room loses its end rather than its beginning in a page
+    // of the other direction. Written as a class rather than as a dir attribute, since the text of an element with a dir
+    // of its own is passed over by the dir="auto" of the elements around it: the root's, the callout's or the page's.
+    private static string? GetTextDirectionClass(string? text) => BitTextDirection.Of(text) switch
+    {
+        "ltr" => "bit-tzp-ltx",
+        "rtl" => "bit-tzp-rtx",
+        _ => null
+    };
+
     // The field is named by the visible label; aria-labelledby takes precedence over aria-label, so it is only pointed at
     // while no name of its own was given. A field with neither is still named, since a combobox has no name to take
     // from its content.

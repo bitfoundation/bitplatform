@@ -546,12 +546,13 @@ public class BitMessageTests : BunitTestContext
         var actions = component.Find(".bit-msg-act");
 
         Assert.IsFalse(actions.ClassList.Contains("bit-msg-mac"));
-        // Inline actions live inside the root container, next to the content.
-        Assert.AreEqual("bit-msg-rct", actions.ParentElement!.ClassList.First());
+        // The actions live in the body of the message, next to the content, which draws no box of its own on one line.
+        Assert.IsTrue(actions.ParentElement!.ClassList.Contains("bit-msg-bdy"));
+        Assert.IsFalse(actions.ParentElement!.ClassList.Contains("bit-msg-mbd"));
     }
 
     [TestMethod]
-    public void BitMessageShouldMoveTheActionsToTheirOwnRowInMultilineMode()
+    public void BitMessageShouldLetTheActionsWrapBelowTheContentInMultilineMode()
     {
         var component = RenderComponent<BitMessage>(parameters =>
         {
@@ -562,8 +563,9 @@ public class BitMessageTests : BunitTestContext
         var actions = component.Find(".bit-msg-act");
 
         Assert.IsTrue(actions.ClassList.Contains("bit-msg-mac"));
-        // The multiline row is a sibling of the root container, under the message root.
-        Assert.IsTrue(actions.ParentElement!.ClassList.Contains("bit-msg"));
+        // They stay next to the content, in a body that wraps them below it only where the two do not fit side by side.
+        Assert.IsTrue(actions.ParentElement!.ClassList.Contains("bit-msg-mbd"));
+        Assert.IsTrue(actions.PreviousElementSibling!.ClassList.Contains("bit-msg-con"));
     }
 
     [TestMethod,

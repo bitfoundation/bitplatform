@@ -7,6 +7,7 @@
 <style>
     .msg-box { width: 420px; display: flex; flex-direction: column; gap: 8px; }
     .msg-narrow { width: 260px; }
+    .msg-half { box-sizing: border-box; width: 50%; flex: 0 1 auto; }
 </style>
 
 <E2ESection Id="basic" Title="Basic">
@@ -69,6 +70,10 @@
             <Content>Everyone with access can see this version now.</Content>
         </BitMessage>
         <BitMessage Id="ttl-h3" Multiline TitleElement="h3" Title="A heading title">Rendered as an h3.</BitMessage>
+        <BitMessage Id="ttl-long" Title="Background jobs are not working properly">Since 12:06.</BitMessage>
+        <BitMessage Id="ttl-short" Title="Heads up">@LongText</BitMessage>
+        <BitMessage Id="ttl-both" Title="@LongText">@LongText</BitMessage>
+        <BitMessage Id="ttl-end" Title="Sync" Styles="@(new() { ContentContainer = "flex: 1;", Content = "text-align: end;" })"><span id="ttl-end-text">3 of 10</span></BitMessage>
     </div>
 </E2ESection>
 
@@ -165,6 +170,26 @@
             <Actions><button id="act-retry" @onclick="() => _actionClicks++">Retry now</button><button>Work offline</button></Actions>
         </BitMessage>
         <span id="action-clicks">@_actionClicks</span>
+    </div>
+    <div class="msg-box" style="width: @(_actionsWidth)px;" id="act-fit-box">
+        <BitMessage Id="act-fit" Multiline Title="Background jobs not working properly" OnDismiss="() => { }">
+            <Content>Ongoing since 12:06.</Content>
+            <Actions><button id="act-open">Open</button></Actions>
+        </BitMessage>
+        <BitMessage Id="act-fit-rtl" Dir="BitDir.Rtl" Multiline Title="Background jobs not working properly" OnDismiss="() => { }">
+            <Content>Ongoing since 12:06.</Content>
+            <Actions><button id="act-open-rtl">Open</button></Actions>
+        </BitMessage>
+    </div>
+    <button id="btn-act-narrow" @onclick="() => _actionsWidth = 260">Narrow</button>
+    <div class="msg-box msg-narrow">
+        <BitMessage Id="act-wide" Multiline OnDismiss="() => { }">
+            <Content>The import failed.</Content>
+            <Actions><pre id="act-wide-pre" style="overflow: auto; margin: 0;">System.InvalidOperationException: the sequence contains no matching element</pre></Actions>
+        </BitMessage>
+    </div>
+    <div class="msg-box">
+        <BitMessage Id="act-container" Multiline Classes="@(new() { Container = "msg-half" })">Held to half of the row by a class of the page.</BitMessage>
     </div>
 </E2ESection>
 
@@ -358,6 +383,7 @@
     private bool _adTimeDismissed;
 
     private int _actionClicks;
+    private int _actionsWidth = 1000;
     private bool _delayedDismissed = true;
     private bool _autoFocusDismissed = true;
     private BitMessage? _focusableMessage;
