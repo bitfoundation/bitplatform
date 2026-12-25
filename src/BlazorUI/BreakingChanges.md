@@ -478,6 +478,13 @@ line where the content leaves it more; only where both are too long do they spli
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 
+### `BitPivot`'s More button is marked the way the selected tab is ([#15983](https://github.com/bitfoundation/bitplatform/issues/15983))
+
+With `OverflowBehavior="BitPivotOverflowBehavior.Menu"`, the button of the overflow menu only turned the pivot's color
+while the selected tab was folded away. It is drawn as the selected tab would be now: the indicator in `Link`, the fill in
+`Tab`, the open frame in `Outline`. **Its icon takes the color of the selected tab's text** instead of the accent. For the
+accent of before, style `.bit-pvt-mor-sel`; its class is unchanged.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
