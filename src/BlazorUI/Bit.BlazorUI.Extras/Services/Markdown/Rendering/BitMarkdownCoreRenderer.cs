@@ -24,17 +24,15 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
                 b.OpenElement(0, "h" + h.Level);
                 if (!string.IsNullOrEmpty(h.Id))
                     b.AddAttribute(1, "id", h.Id);
-                if (r.AutoDirection)
-                    b.AddAttribute(37, "dir", "auto");
-                r.WriteNodes(b, h.Inlines);
+                r.AddTextDirection(b, 37, h.Inlines);
+                r.WriteText(b, 47, h.Inlines);
                 b.CloseElement();
                 break;
 
             case BitMarkdownParagraphNode p:
                 b.OpenElement(2, "p");
-                if (r.AutoDirection)
-                    b.AddAttribute(38, "dir", "auto");
-                r.WriteNodes(b, p.Inlines);
+                r.AddTextDirection(b, 38, p.Inlines);
+                r.WriteText(b, 49, p.Inlines);
                 b.CloseElement();
                 break;
 
@@ -54,6 +52,7 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
                 b.AddAttribute(36, "tabindex", "0");
                 b.AddAttribute(41, "role", "region");
                 b.AddAttribute(42, "aria-label", r.Strings.CodeBlock);
+                r.AddCodeDirection(b, 44);
                 b.OpenElement(4, "code");
                 if (language is not null)
                     b.AddAttribute(5, "class", language);
@@ -64,6 +63,7 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
 
             case BitMarkdownBlockquoteNode bq:
                 b.OpenElement(7, "blockquote");
+                r.AddContentDirection(b, 45, bq);
                 r.WriteNodes(b, bq.Children);
                 b.CloseElement();
                 break;
@@ -169,12 +169,18 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
         b.OpenElement(25, list.Ordered ? "ol" : "ul");
         if (list.Ordered && list.Start != 1)
             b.AddAttribute(26, "start", list.Start);
-        // The class GitHub puts on a list holding checkboxes, so a stylesheet can drop the
+        // The first is the class GitHub puts on a list holding checkboxes, so a stylesheet can drop the
         // bullets without depending on ":has()".
-        if (list.Items.Exists(i => i.IsTask))
-            b.AddAttribute(33, "class", "contains-task-list");
-        if (r.AutoDirection)
-            b.AddAttribute(39, "dir", "auto");
+        string? listClass = (list.Items.Exists(i => i.IsTask), r.HasMixedDirections(list, list.Items)) switch
+        {
+            (true, true) => $"contains-task-list {BitMarkdownRenderer.MixedDirectionsClass}",
+            (true, false) => "contains-task-list",
+            (false, true) => BitMarkdownRenderer.MixedDirectionsClass,
+            _ => null
+        };
+        if (listClass is not null)
+            b.AddAttribute(33, "class", listClass);
+        r.AddContentDirection(b, 39, list);
 
         foreach (var item in list.Items)
         {
@@ -184,16 +190,18 @@ public sealed class BitMarkdownCoreRenderer : BitMarkdownNodeRenderer
             if (item.IsTask)
                 b.AddAttribute(34, "class", "task-list-item");
             // Each item takes its own direction too: a tight item's text sits straight in the <li>, which
-            // would otherwise take the direction the list guessed from its first item.
-            if (r.AutoDirection)
-                b.AddAttribute(40, "dir", "auto");
+            // would otherwise take the direction the list took from its first item.
+            if (list.Tight && item.Children is [BitMarkdownParagraphNode text, ..])
+                r.AddTextDirection(b, 40, text.Inlines);
+            else
+                r.AddContentDirection(b, 40, item);
             // Tight lists render a lone paragraph's inlines directly inside <li>.
             if (list.Tight)
             {
                 foreach (var child in item.Children)
                 {
                     if (child is BitMarkdownParagraphNode para)
-                        r.WriteNodes(b, para.Inlines);
+                        r.WriteText(b, 51, para.Inlines);
                     else
                         r.WriteNode(b, child);
                 }

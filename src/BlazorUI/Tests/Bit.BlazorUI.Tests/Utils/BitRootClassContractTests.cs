@@ -60,6 +60,7 @@ public class BitRootClassContractTests
         ["BitAvatarGroup"] = ["BitPersona"],
         ["BitCarousel"] = ["BitCarouselItem"],
         ["BitDialog"] = ["BitModal"],
+        ["BitMarkdownEditor"] = ["BitMarkdownViewer"],
         ["BitMessage"] = ["BitLink"],
         ["BitMessageBox"] = ["BitButton", "BitModal"],
         ["BitNavPanel"] = ["BitNav", "BitSearchBox"],

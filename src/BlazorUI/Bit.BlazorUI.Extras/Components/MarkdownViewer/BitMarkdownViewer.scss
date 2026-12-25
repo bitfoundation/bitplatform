@@ -236,6 +236,16 @@ $_block-spacing: var(--bit-MarkdownViewer-block-spacing, 1em);
         padding-inline-start: 2em;
     }
 
+    // Items reading both ways put their markers on both sides, so there is room for them on both. The text goes with its
+    // marker, where a browser aligns every item to the side of the list (match-parent).
+    @include own('.bit-mdv-mixed-directions') {
+        padding-inline-end: 2em;
+    }
+
+    @include own('.bit-mdv-mixed-directions > li') {
+        text-align: start;
+    }
+
     @include own('li + li') {
         margin-top: 0.25em;
     }
@@ -533,6 +543,18 @@ $_block-spacing: var(--bit-MarkdownViewer-block-spacing, 1em);
 
     .bit-mdv-align-right {
         text-align: end;
+    }
+
+    // Under Dir="Auto" each cell has a direction of its own, which start and end would follow: a column holding two
+    // languages would be aligned to both sides. It is aligned by the direction of the table, which the wrapper carries.
+    :where(.bit-mdv-table-wrapper[dir="ltr"]) .bit-mdv-align-left,
+    :where(.bit-mdv-table-wrapper:is([dir="rtl"], :dir(rtl))) .bit-mdv-align-right {
+        text-align: left;
+    }
+
+    :where(.bit-mdv-table-wrapper[dir="ltr"]) .bit-mdv-align-right,
+    :where(.bit-mdv-table-wrapper:is([dir="rtl"], :dir(rtl))) .bit-mdv-align-left {
+        text-align: right;
     }
 
     // Footnotes: the section is set apart and typographically quieter than the body it
