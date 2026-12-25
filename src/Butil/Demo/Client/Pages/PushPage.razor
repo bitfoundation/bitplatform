@@ -104,6 +104,8 @@ new("Push.razor", """
 
         // sub.Endpoint, sub.P256dh and sub.Auth are the three values your server needs to push to
         // this browser; sub.ExpirationTime is usually null. Nothing on this side can send a push.
+        // sub.ApplicationServerKey is the public key the subscription belongs to: store it as well, and
+        // the server still knows which private key to sign with after you rotate the pair.
         await http.PostAsJsonAsync("/api/push/subscriptions", sub);
     }
 }
@@ -121,13 +123,19 @@ new("Push.razor", """
 
     <DemoSection Title="Inspect the existing subscription"
                  Api="GetSubscription"
-                 Description="Returns the current subscription for the active service worker, or a payload with IsActive set to false when none exists. Send the Endpoint, P256dh and Auth values to your application server - that is everything it needs to push to this browser."
+                 Description="Returns the current subscription for the active service worker, or a payload with IsActive set to false when none exists. Send the Endpoint, P256dh and Auth values to your application server - that is everything it needs to push to this browser. ApplicationServerKey is the VAPID public key the subscription was created with, which after a key rotation is not necessarily the one your app is configured with."
                  Code=@("""
 var sub = await push.GetSubscription();
 
 if (sub.IsActive)
 {
     // persist sub.Endpoint, sub.P256dh and sub.Auth on your server
+
+    if (sub.ApplicationServerKey is { } key && key != currentPublicKey)
+    {
+        // created with an older VAPID key: sign with that key's private half, or
+        // Unsubscribe() and Subscribe(currentPublicKey) to move it to the new one
+    }
 }
 """)>
         <div class="controls">
@@ -160,6 +168,7 @@ var removed = await push.Unsubscribe();
     <ApiMember Name="PushSubscriptionInfo.ExpirationTime" Signature="long? ExpirationTime { get; set; }" Description="Unix-epoch milliseconds expiration time, or null when the subscription doesn't expire." />
     <ApiMember Name="PushSubscriptionInfo.P256dh" Signature="string P256dh { get; set; }" Description="Base64URL-encoded P-256 ECDH public key for payload encryption." />
     <ApiMember Name="PushSubscriptionInfo.Auth" Signature="string Auth { get; set; }" Description="Base64URL-encoded auth secret used by the Web Push protocol." />
+    <ApiMember Name="PushSubscriptionInfo.ApplicationServerKey" Signature="string? ApplicationServerKey { get; set; }" Description="The VAPID public key the subscription was created with, base64url-encoded without padding, or null when the browser reports none." />
 </ApiTable>
 
 @code {
@@ -270,6 +279,7 @@ var removed = await push.Unsubscribe();
         await output.Log($"Endpoint: {sub.Endpoint}");
         await output.Log($"P256dh: {sub.P256dh}");
         await output.Log($"Auth: {sub.Auth}");
+        await output.Log($"ApplicationServerKey: {sub.ApplicationServerKey ?? "(not reported)"}");
         await output.Log($"ExpirationTime: {(sub.ExpirationTime.HasValue ? sub.ExpirationTime.Value.ToString() : "never")}");
     }
 }
