@@ -128,8 +128,9 @@ grid for all of its values: a column of codes such as "12 ب 345" keeps its orde
 The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
 `BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
 "//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
-none ("+98"). One with letters of both directions ("GB باقی") still reads in the direction of the field. They stay at the
-same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a `SuffixTemplate` is left as it is.
+neither letters nor directional marks ("+98"). One with letters of both directions ("GB باقی") still reads in the
+direction of the field. They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
+`SuffixTemplate` is left as it is.
 
 - The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
   `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
