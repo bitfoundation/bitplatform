@@ -105,6 +105,51 @@ public sealed class SessionStatusTests
         Assert.AreEqual(1, session.Status.Pending);
     }
 
+    [TestMethod(DisplayName = "A write notification that fails to count does not discard the count the loop is about to publish")]
+    public async Task FailedNotificationKeepsTheLoopsCount()
+    {
+        var replica = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        await using (var earlier = Suspended(replica))
+        {
+            await Notes(earlier).SaveAsync(new Note { Id = "n1", Title = "one" });
+        }
+
+        var counted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new InterceptingStore<Note>(replica)
+        {
+            // The loop's count, which saw the write, is held while the notification's own count fails.
+            AfterCountDirty = call =>
+            {
+                if (call != 1) throw new IOException("The store failed.");
+                counted.SetResult();
+                return publish.Task;
+            },
+        };
+        var transport = new HeldTransport();
+        await using var session = new BsyncSession<Note>(new BsyncSessionOptions<Note>
+        {
+            OpenReplica = (account, _) => Task.FromResult(new BsyncLocalReplica<Note>(store, $"node-{account}")),
+            CreateTransport = _ => transport,
+            Cloner = NoteJson.Clone,
+            Interval = TimeSpan.FromMinutes(10),
+        });
+        try
+        {
+            await session.GetEngineAsync("alice");
+            await counted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await Assert.ThrowsExactlyAsync<IOException>(() => session.NotifyLocalWriteAsync());
+
+            publish.SetResult();
+            await transport.Pulling.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.AreEqual(1, session.Status.Pending);
+        }
+        finally
+        {
+            publish.TrySetResult();
+        }
+    }
+
     [TestMethod(DisplayName = "A replica opened with replication off reports the changes an earlier run left in it")]
     public async Task SuspendedReplicaIsCounted()
     {
