@@ -256,6 +256,8 @@
         // The width of what is in view of the columns goes with them as --bit-dtg-view-w, which the empty, loading and
         // error messages are laid out in. It is written a frame after it is reported: a message wrapping to its new width
         // changes the height of the viewport, which the observer reporting it would raise as a ResizeObserver loop error.
+        // Blazor renders the style attribute of the viewport too (its height, the frozen widths, Styles.Viewport), and
+        // drops all of these whenever it writes a new one, with no resize to follow: they are put back as that happens.
         public static observeStickyBands(viewport: HTMLElement) {
             if (!viewport || typeof ResizeObserver === 'undefined') return { dispose: () => { } };
 
@@ -285,9 +287,18 @@
             if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
             update();
 
+            // Its own writes are reported here as well, and find the header's height in place.
+            const styleObserver = new MutationObserver(() => {
+                if (viewport.style.getPropertyValue('--bit-dtg-head-h')) return;
+                update();
+                publishWidth();
+            });
+            styleObserver.observe(viewport, { attributes: true, attributeFilter: ['style'] });
+
             return {
                 dispose: () => {
                     observer.disconnect();
+                    styleObserver.disconnect();
                     cancelAnimationFrame(frame);
                 }
             };

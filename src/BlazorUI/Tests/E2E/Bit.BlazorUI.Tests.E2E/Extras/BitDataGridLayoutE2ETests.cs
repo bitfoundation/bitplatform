@@ -391,7 +391,35 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         await ExpectMessageInTheMiddleAsync(id, "The message did not follow the width of the grid.");
     }
 
-    // What a template lays out wider than the room is scrolled to, like the columns, rather than cut off.
+    // Blazor rewrites the style attribute the measures are published in, with nothing changing size.
+    [TestMethod]
+    public async Task Message_AfterTheViewportIsRestyled_StaysInTheMiddleOfWhatIsInView()
+    {
+        const string id = "grid-msg-restyled";
+        const string headerHeight = "el => el.style.getPropertyValue('--bit-dtg-head-h')";
+        await OpenAsync(Url);
+        await ExpectMessageInTheMiddleAsync(id, "The message is not in the middle of the visible part of the grid.");
+        var height = await Viewport(id).EvaluateAsync<string>(headerHeight);
+        Assert.AreNotEqual("", height);
+
+        await Page.Locator("#btn-restyle").ClickAsync();
+        await Expect(Viewport(id)).ToHaveCSSAsync("background-color", "rgb(1, 2, 3)");
+
+        await ExpectMessageInTheMiddleAsync(id, "The message left the middle once the viewport was restyled.");
+        Assert.AreEqual(height, await Viewport(id).EvaluateAsync<string>(headerHeight), "The measured height of the header is lost.");
+    }
+
+    [TestMethod]
+    public async Task Message_AnEllipsizedTemplate_ShrinksToTheRoom()
+    {
+        await OpenAsync(Url);
+
+        Assert.IsTrue(await Page.Locator("#ellipsis-template").EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"), "The text is not ellipsized.");
+        Assert.IsTrue(await Viewport("grid-msg-ellipsis").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), "The template makes the grid scroll sideways.");
+        Assert.IsTrue(await MessageRow("grid-msg-ellipsis").Locator("> .bit-dtg-empty").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), "The template makes the message scroll sideways.");
+    }
+
+    // What a template cannot lay out in the room is scrolled to in the message, rather than cut off.
     [TestMethod]
     public async Task Message_ATemplateWiderThanTheRoom_IsScrolledToItsEnd()
     {
@@ -402,14 +430,11 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         var template = Page.Locator("#wide-template");
         await UntilAsync(async () => (await BoxAsync(template)).X >= viewport.X, "The start of the template is out of reach.");
 
-        await Viewport(id).EvaluateAsync("el => el.scrollLeft = el.scrollWidth");
+        await MessageRow(id).Locator("> .bit-dtg-empty").EvaluateAsync("el => el.scrollLeft = el.scrollWidth");
         await UntilAsync(async () =>
         {
             var box = await BoxAsync(template);
             return box.X + box.Width <= viewport.X + viewport.Width;
         }, "The end of the template is out of reach.");
-
-        var (cell, content) = (await BoxAsync(MessageRow(id).Locator("> .bit-dtg-empty")), await BoxAsync(template));
-        Assert.IsTrue(content.X >= cell.X && content.X + content.Width <= cell.X + cell.Width, "The template is cut off by its cell.");
     }
 }

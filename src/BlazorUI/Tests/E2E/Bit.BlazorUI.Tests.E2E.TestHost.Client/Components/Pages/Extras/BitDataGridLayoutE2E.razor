@@ -109,8 +109,22 @@
         <BitDataGrid TItem="Item" Id="grid-msg-rtl" Items="@_noItems" Dir="BitDir.Rtl" AriaLabel="Empty, right to left">@WideColumns</BitDataGrid>
         <BitDataGrid TItem="Item" Id="grid-msg-template" Items="@_noItems" AriaLabel="Empty, with a wide template">
             <ChildContent>@WideColumns</ChildContent>
-            <EmptyTemplate><div id="wide-template" style="width: 500px;">Nothing here</div></EmptyTemplate>
+            <EmptyTemplate><div id="wide-template" style="min-width: 500px;">Nothing here</div></EmptyTemplate>
         </BitDataGrid>
+        <BitDataGrid TItem="Item" Id="grid-msg-ellipsis" Items="@_noItems" AriaLabel="Empty, with an ellipsized template">
+            <ChildContent>
+                <BitDataGridColumn TItem="Item" ColumnId="Id" Field="Id" />
+                <BitDataGridColumn TItem="Item" ColumnId="Name" Field="Name" />
+            </ChildContent>
+            <EmptyTemplate>
+                <div id="ellipsis-template" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    There is nothing here to show, and the sentence saying so is far longer than the room the grid has for it on one line
+                </div>
+            </EmptyTemplate>
+        </BitDataGrid>
+        <button id="btn-restyle" type="button" @onclick="() => _restyled = true">Restyle the viewport</button>
+        <BitDataGrid TItem="Item" Id="grid-msg-restyled" Items="@_noItems" AriaLabel="Empty, restyled"
+                     Styles="@(new() { Viewport = _restyled ? "background-color:rgb(1, 2, 3);" : null })">@WideColumns</BitDataGrid>
         @* Shown once the page is interactive, so no prerender reads and fails. *@
         <button id="btn-failed-read" type="button" @onclick="() => _failedRead = true">Show the grid whose read fails</button>
         @if (_failedRead)
@@ -159,6 +173,7 @@
     private void Answer() => _answer.TrySetResult();
 
     private bool _failedRead;
+    private bool _restyled;
 
     private Task<BitDataGridReadResult<Item>> FailAsync(BitDataGridReadRequest request)
         => Task.FromException<BitDataGridReadResult<Item>>(new InvalidOperationException("The read failed."));
