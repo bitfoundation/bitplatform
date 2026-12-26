@@ -344,6 +344,15 @@ public class BitAiChatMessageE2ETests : E2ETestBase
     // ---------- style ----------
 
     [TestMethod]
+    public async Task AppButtonColors_TheFollowUps_StayQuietAndTakeTheirOwnVariables()
+    {
+        await OpenAsync(Route);
+
+        await Message("cms-app").Locator(".bit-aicms-fup > .bit-btn").First.AssertQuietButtonAsync("sec");
+        await Message("cms-app-own").Locator(".bit-aicms-fup > .bit-btn").First.AssertOwnButtonColorsAsync();
+    }
+
+    [TestMethod]
     public async Task CssVariables_SetOnAnAncestor_RestyleEveryRole()
     {
         await OpenAsync(Route);

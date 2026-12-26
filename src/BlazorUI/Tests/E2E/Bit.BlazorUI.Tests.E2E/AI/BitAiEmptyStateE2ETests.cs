@@ -216,6 +216,76 @@ public class BitAiEmptyStateE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AppButtonColors_TheSuggestions_StayQuietAndTakeTheirOwnVariables()
+    {
+        await OpenAsync(Route);
+
+        // The colors of the app reach its own buttons.
+        await Expect(Page.Locator("#ems-app-button")).ToHaveCSSAsync("background-color", "rgb(200, 0, 0)");
+
+        await Suggestions("ems-app").First.AssertQuietButtonAsync("sec");
+        await Suggestions("ems-app-disabled").First.AssertButtonColorsAsync("var(--bit-clr-bg-sec-dis-text)", "var(--bit-clr-bg-sec-dis)", "var(--bit-clr-bg-sec-dis)");
+
+        await Suggestions("ems-app-own").First.AssertOwnButtonColorsAsync();
+        await Suggestions("ems-app-own-disabled").First.AssertButtonColorsAsync("rgb(19, 20, 21)", "rgb(22, 23, 24)", "rgb(22, 23, 24)");
+
+        // A color set on the suggestions themselves wins, in either tier of the variables of the button.
+        await Suggestions("ems-app-styles").First.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", "rgb(31, 32, 33)", "rgb(31, 32, 33)");
+        await Suggestions("ems-app-styles-fill").First.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", "rgb(34, 35, 36)", "rgb(34, 35, 36)");
+    }
+
+    [TestMethod]
+    public async Task AppButtonColors_OnlyTheRestingPairOfTheSuggestions_HoldsInEveryState()
+    {
+        await OpenAsync(Route);
+
+        var suggestion = Suggestions("ems-app-pair").First;
+        await suggestion.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(4, 5, 6)");
+
+        // The colors are the resting ones, so the transition to any other gets the time to show.
+        await suggestion.HoverAsync();
+        await Page.WaitForTimeoutAsync(500);
+        await suggestion.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(4, 5, 6)");
+
+        await Page.Mouse.DownAsync();
+        await Page.WaitForTimeoutAsync(500);
+        await suggestion.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(4, 5, 6)");
+        await Page.Mouse.UpAsync();
+    }
+
+    [TestMethod]
+    public async Task AppButtonColors_AClassOnTheSuggestions_WinsFromAnEarlierStylesheet()
+    {
+        await OpenAsync(Route);
+
+        await Page.EvaluateAsync("""
+            () => {
+                const style = document.createElement('style');
+                style.textContent = '.e2e-ems-chip { --bit-Button-fill-background: rgb(37, 38, 39) }';
+                document.head.prepend(style);
+            }
+            """);
+
+        await Suggestions("ems-app-classes").First.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", "rgb(37, 38, 39)", "rgb(37, 38, 39)");
+    }
+
+    [TestMethod]
+    public async Task AppButtonColors_ACascadedVariant_LeavesTheSuggestionsTheirOwnVariables()
+    {
+        await OpenAsync(Route);
+
+        await Expect(Page.Locator("#ems-app-outline-button")).ToHaveCSSAsync("background-color", "rgb(200, 0, 0)");
+
+        var suggestion = Suggestions("ems-app-outline").First;
+        await Expect(suggestion).ToHaveClassAsync(HasClass("bit-btn-otl"));
+        await suggestion.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)");
+
+        await suggestion.HoverAsync();
+        await Page.WaitForTimeoutAsync(500);
+        await suggestion.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)");
+    }
+
+    [TestMethod]
     public async Task StylesAndClasses_ReachEveryPart()
     {
         await OpenAsync(Route);

@@ -52,6 +52,14 @@ public partial class BitAiScrollToLatestDemo
         new() { Name = "--bit-AiScrollToLatest-offset", DefaultValue = "spacing(1)", Description = "Room between the button and the top edge of the positioned box it floats above." },
         new() { Name = "--bit-AiScrollToLatest-shadow", DefaultValue = "var(--bit-shd-popup)", Description = "Elevation of the button over the transcript." },
         new() { Name = "--bit-AiScrollToLatest-z-index", DefaultValue = "3", Description = "Stacking of the button over the transcript." },
+        new() { Name = "--bit-AiScrollToLatest-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Text of the button." },
+        new() { Name = "--bit-AiScrollToLatest-background", DefaultValue = "var(--bit-clr-bg-pri)", Description = "Background of the button." },
+        new() { Name = "--bit-AiScrollToLatest-border-color", DefaultValue = "the background of each state", Description = "Border of the button." },
+        new() { Name = "--bit-AiScrollToLatest-hover-color", DefaultValue = "--bit-AiScrollToLatest-color", Description = "Text of the button on hover and while pressed." },
+        new() { Name = "--bit-AiScrollToLatest-hover-background", DefaultValue = "--bit-AiScrollToLatest-background, or var(--bit-clr-bg-pri-hover) with neither set", Description = "Background of the button on hover." },
+        new() { Name = "--bit-AiScrollToLatest-active-background", DefaultValue = "--bit-AiScrollToLatest-hover-background, then --bit-AiScrollToLatest-background, or var(--bit-clr-bg-pri-active) with none set", Description = "Background of the button while pressed." },
+        new() { Name = "--bit-AiScrollToLatest-disabled-color", DefaultValue = "var(--bit-clr-bg-pri-dis-text)", Description = "Text of the button when disabled." },
+        new() { Name = "--bit-AiScrollToLatest-disabled-background", DefaultValue = "var(--bit-clr-bg-pri-dis)", Description = "Background of the button when disabled." },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =

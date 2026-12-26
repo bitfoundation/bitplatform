@@ -45,6 +45,18 @@
     </div>
 </E2ESection>
 
+@* An app that colors every one of its buttons: this one stays quiet, and takes the colors of its own variables. *@
+<E2ESection Id="app" Title="App-wide button colors">
+    <div style="--bit-Button-fill-color:rgb(200, 0, 0);--bit-Button-fill-background:rgb(200, 0, 0);--bit-Button-fill-border-color:rgb(200, 0, 0);--bit-Button-color:rgb(200, 0, 0);--bit-Button-background:rgb(200, 0, 0);--bit-Button-border-color:rgb(200, 0, 0);--bit-Button-fill-hover-color:rgb(200, 0, 0);--bit-Button-fill-hover-background:rgb(200, 0, 0);--bit-Button-fill-hover-border-color:rgb(200, 0, 0);--bit-Button-hover-color:rgb(200, 0, 0);--bit-Button-hover-background:rgb(200, 0, 0);--bit-Button-hover-border-color:rgb(200, 0, 0);--bit-Button-fill-active-color:rgb(200, 0, 0);--bit-Button-fill-active-background:rgb(200, 0, 0);--bit-Button-fill-active-border-color:rgb(200, 0, 0);--bit-Button-active-color:rgb(200, 0, 0);--bit-Button-active-background:rgb(200, 0, 0);--bit-Button-active-border-color:rgb(200, 0, 0);--bit-Button-fill-disabled-color:rgb(200, 0, 0);--bit-Button-fill-disabled-background:rgb(200, 0, 0);--bit-Button-fill-disabled-border-color:rgb(200, 0, 0);--bit-Button-disabled-color:rgb(200, 0, 0);--bit-Button-disabled-background:rgb(200, 0, 0);--bit-Button-disabled-border-color:rgb(200, 0, 0)">
+        <div style="position:relative;height:60px;margin-top:80px;width:400px">
+            <BitAiScrollToLatest Id="stl-app" Visible />
+        </div>
+        <div style="position:relative;height:60px;margin-top:80px;width:400px;--bit-AiScrollToLatest-color:rgb(1, 2, 3);--bit-AiScrollToLatest-background:rgb(4, 5, 6);--bit-AiScrollToLatest-border-color:rgb(7, 8, 9);--bit-AiScrollToLatest-hover-color:rgb(10, 11, 12);--bit-AiScrollToLatest-hover-background:rgb(13, 14, 15);--bit-AiScrollToLatest-active-background:rgb(16, 17, 18);--bit-AiScrollToLatest-disabled-color:rgb(19, 20, 21);--bit-AiScrollToLatest-disabled-background:rgb(22, 23, 24)">
+            <BitAiScrollToLatest Id="stl-app-own" Visible />
+        </div>
+    </div>
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div id="stl-rtl-box" dir="rtl" style="position:relative;height:60px;margin-top:80px;width:400px">
         <BitAiScrollToLatest Id="stl-rtl" Visible Dir="BitDir.Rtl" />

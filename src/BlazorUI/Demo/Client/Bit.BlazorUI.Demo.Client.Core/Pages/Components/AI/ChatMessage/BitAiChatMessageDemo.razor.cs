@@ -129,6 +129,14 @@ public partial class BitAiChatMessageDemo
         new() { Name = "--bit-AiChatMessage-system-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Text of the pill of a system message." },
         new() { Name = "--bit-AiChatMessage-system-border-color", DefaultValue = "var(--bit-clr-brd-ter)", Description = "Border of the pill of a system message." },
         new() { Name = "--bit-AiChatMessage-follow-ups-gap", DefaultValue = "spacing(1)", Description = "Room between the follow-up prompts offered under the newest reply." },
+        new() { Name = "--bit-AiChatMessage-follow-up-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Text of a follow-up prompt." },
+        new() { Name = "--bit-AiChatMessage-follow-up-background", DefaultValue = "var(--bit-clr-bg-sec)", Description = "Background of a follow-up prompt." },
+        new() { Name = "--bit-AiChatMessage-follow-up-border-color", DefaultValue = "the background of each state", Description = "Border of a follow-up prompt." },
+        new() { Name = "--bit-AiChatMessage-follow-up-hover-color", DefaultValue = "--bit-AiChatMessage-follow-up-color", Description = "Text of a follow-up prompt on hover and while pressed." },
+        new() { Name = "--bit-AiChatMessage-follow-up-hover-background", DefaultValue = "--bit-AiChatMessage-follow-up-background, or var(--bit-clr-bg-sec-hover) with neither set", Description = "Background of a follow-up prompt on hover." },
+        new() { Name = "--bit-AiChatMessage-follow-up-active-background", DefaultValue = "--bit-AiChatMessage-follow-up-hover-background, then --bit-AiChatMessage-follow-up-background, or var(--bit-clr-bg-sec-active) with none set", Description = "Background of a follow-up prompt while pressed." },
+        new() { Name = "--bit-AiChatMessage-follow-up-disabled-color", DefaultValue = "var(--bit-clr-bg-sec-dis-text)", Description = "Text of a follow-up prompt when disabled." },
+        new() { Name = "--bit-AiChatMessage-follow-up-disabled-background", DefaultValue = "var(--bit-clr-bg-sec-dis)", Description = "Background of a follow-up prompt when disabled." },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
