@@ -119,7 +119,7 @@ internal static class BitDataGridQueryableProcessor
         return source.Where(Expression.Lambda<Func<TItem, bool>>(body, param));
     }
 
-    private static Expression ReplaceParameter(Expression body, ParameterExpression from, ParameterExpression to)
+    internal static Expression ReplaceParameter(Expression body, ParameterExpression from, ParameterExpression to)
         => ReferenceEquals(from, to) ? body : new ParameterRebinder(from, to).Visit(body);
 
     private sealed class ParameterRebinder : ExpressionVisitor
@@ -195,6 +195,12 @@ internal static class BitDataGridQueryableProcessor
                 => BuildStringMatch(member, filter),
             BitDataGridFilterOperator.In => BuildSetMatch(accessor, member, filter, negate: false),
             BitDataGridFilterOperator.NotIn => BuildSetMatch(accessor, member, filter, negate: true),
+            // A range is written the way a filter tree writes it: both bounds coerced to the member's type, a midnight
+            // date bound comparing whole days, a null value never matching either operator.
+            BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween
+                => BitDataGridFilterCondition.TryRead(filter, accessor.PropertyType, out var range) is null && range is not null
+                    ? BitDataGridFilterExpressions.Condition(range, member)
+                    : null,
             _ => BuildComparison(accessor, member, filter),
         };
 

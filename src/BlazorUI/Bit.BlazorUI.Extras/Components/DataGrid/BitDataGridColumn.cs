@@ -404,21 +404,8 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         get
         {
             if (DataType != BitDataGridColumnDataType.Auto) return DataType;
-            if (Accessor is null) return BitDataGridColumnDataType.Text;
-            var t = Accessor.UnderlyingType;
-            if (t == typeof(bool)) return BitDataGridColumnDataType.Boolean;
-            if (t.IsEnum) return BitDataGridColumnDataType.Enum;
-            if (t == typeof(DateOnly)) return BitDataGridColumnDataType.Date;
-            // DateTime carries a time component, so use a time-aware editor rather than the date-only
-            // control DateOnly uses. DateTimeOffset additionally carries a UTC offset that a plain
-            // datetime-local control cannot represent, so it gets its own offset-preserving path.
-            if (t == typeof(DateTime)) return BitDataGridColumnDataType.DateTime;
-            if (t == typeof(DateTimeOffset)) return BitDataGridColumnDataType.DateTimeOffset;
-            if (t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte)
-                || t == typeof(sbyte) || t == typeof(ushort) || t == typeof(uint) || t == typeof(ulong)
-                || t == typeof(double) || t == typeof(float) || t == typeof(decimal))
-                return BitDataGridColumnDataType.Number;
-            return BitDataGridColumnDataType.Text;
+            // A filter tree's field works its data type out the same way, so a column and its field agree.
+            return BitDataGridFilterField.InferDataType(Accessor?.UnderlyingType);
         }
     }
 

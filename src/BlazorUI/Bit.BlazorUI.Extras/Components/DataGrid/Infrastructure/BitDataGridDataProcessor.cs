@@ -387,6 +387,17 @@ internal static class BitDataGridDataProcessor
                 }
                 return filter.Operator is BitDataGridFilterOperator.In ? any : !any;
             }
+            case BitDataGridFilterOperator.Between:
+            case BitDataGridFilterOperator.NotBetween:
+            {
+                // Two open bounds carry no criterion; otherwise a null value matches neither operator, and a bound that
+                // cannot be the row's type fails closed, as a single comparison does.
+                if (criterion.Lower is null && criterion.Upper is null) return true;
+                if (value is null) return false;
+                if (TryCompareBound(value, criterion.Lower, out var low) is false || TryCompareBound(value, criterion.Upper, out var high) is false) return false;
+                var inRange = (criterion.Lower is null || low >= 0) && (criterion.Upper is null || high <= 0);
+                return filter.Operator is BitDataGridFilterOperator.Between ? inRange : !inRange;
+            }
         }
 
         // An empty or whitespace-only string filter value carries no criteria, so treat it like an
@@ -490,6 +501,24 @@ internal static class BitDataGridDataProcessor
             if (item is string s && string.IsNullOrWhiteSpace(s)) continue;
             members.Add(item);
         }
+        return true;
+    }
+
+    // Compares a row value with one bound of a range: a date bound at midnight by calendar day, so the upper bound of
+    // [1 Jan, 31 Jan] takes in all of 31 January. False when the bound cannot be the row's type. An open (null) bound
+    // compares as equal, which every caller reads as passing.
+    private static bool TryCompareBound(object value, BitDataGridFilterOperand? bound, out int comparison)
+    {
+        comparison = 0;
+        if (bound is null) return true;
+        if (bound.TryCoerceTo(value, out var operand) is false || operand is null) return false;
+
+        comparison = value switch
+        {
+            DateTime dt when operand is DateTime b && b.TimeOfDay == TimeSpan.Zero => dt.Date.CompareTo(b.Date),
+            DateTimeOffset dto when operand is DateTimeOffset b && b.TimeOfDay == TimeSpan.Zero => dto.Date.CompareTo(b.Date),
+            _ => BitDataGridValueComparer.Instance.Compare(value, operand),
+        };
         return true;
     }
 

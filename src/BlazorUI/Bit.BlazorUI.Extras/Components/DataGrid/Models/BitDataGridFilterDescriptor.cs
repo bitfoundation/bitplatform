@@ -1,9 +1,13 @@
 ﻿namespace Bit.BlazorUI;
 
-/// <summary>Describes a filter applied to a single column.</summary>
-public sealed class BitDataGridFilterDescriptor
+/// <summary>
+/// Describes a filter applied to a single column, and a condition of a filter tree (a <see cref="BitDataGridFilterGroup"/>),
+/// where <see cref="ColumnId"/> names a field (<see cref="BitDataGridFilterField.Id"/>).
+/// </summary>
+public sealed class BitDataGridFilterDescriptor : BitDataGridFilterNode
 {
-    /// <summary>The identifier of the column being filtered. Immutable once the descriptor is created.</summary>
+    /// <summary>The identifier of the column being filtered, or of the field in a filter tree. Immutable once the
+    /// descriptor is created; a condition whose field is still to be picked holds an empty one.</summary>
     public required string ColumnId { get; init; }
 
     /// <summary>

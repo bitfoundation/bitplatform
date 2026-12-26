@@ -25,7 +25,20 @@ internal sealed class BitDataGridFilterOperand
                 Value = member
             }));
         }
+        else if (filter.Operator is BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween &&
+                 BitDataGridFilterCondition.TryGetRange(filter.Value, out var from, out var to))
+        {
+            // Each bound is a comparison of its own, so it is coerced to the row's type like any single value.
+            Lower = from is null ? null : new(new BitDataGridFilterDescriptor { ColumnId = filter.ColumnId, Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = from });
+            Upper = to is null ? null : new(new BitDataGridFilterDescriptor { ColumnId = filter.ColumnId, Operator = BitDataGridFilterOperator.LessThanOrEqual, Value = to });
+        }
     }
+
+    /// <summary>The lower bound of a range filter; null for an open one and for any other operator.</summary>
+    public BitDataGridFilterOperand? Lower { get; }
+
+    /// <summary>The upper bound of a range filter; null for an open one and for any other operator.</summary>
+    public BitDataGridFilterOperand? Upper { get; }
 
     public BitDataGridFilterDescriptor Filter { get; }
 

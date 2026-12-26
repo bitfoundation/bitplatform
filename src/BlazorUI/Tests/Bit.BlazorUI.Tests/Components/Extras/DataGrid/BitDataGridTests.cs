@@ -5282,6 +5282,48 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RangeOperatorsIncludeBothBoundsAndWholeDays(bool queryable)
+    {
+        var rows = CreateRows();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, queryable ? rows.AsQueryable() : rows);
+            parameters.Add(p => p.ChildContent, ReleasedColumns());
+        });
+
+        // Both bounds are included, and each is coerced to the column's type like a single value.
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", BitDataGridFilterOperator.Between, new object?[] { 1, "7" }));
+        CollectionAssert.AreEquivalent(new[] { "Banana", "Date", "Elderberry" }, FirstCellTexts(component).ToArray());
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", BitDataGridFilterOperator.NotBetween, new object?[] { 1, 7 }));
+        CollectionAssert.AreEquivalent(new[] { "Apple", "Cherry" }, FirstCellTexts(component).ToArray());
+
+        // An open bound leaves its side open.
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", BitDataGridFilterOperator.Between, new object?[] { null, 2.5 }));
+        CollectionAssert.AreEquivalent(new[] { "Apple", "Banana", "Elderberry" }, FirstCellTexts(component).ToArray());
+
+        // A midnight upper bound takes in its whole day: Apple was released at noon on 2 January.
+        await component.InvokeAsync(() => component.Instance.ClearFiltersAsync());
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Released", BitDataGridFilterOperator.Between, new object?[] { new DateTime(2024, 1, 1), new DateTime(2024, 1, 2) }));
+        CollectionAssert.AreEquivalent(new[] { "Apple", "Banana" }, FirstCellTexts(component).ToArray());
+    }
+
+    private static RenderFragment ReleasedColumns() => builder =>
+    {
+        builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
+        builder.AddComponentParameter(1, "Field", "Name");
+        builder.CloseComponent();
+        builder.OpenComponent<BitDataGridColumn<TestRow>>(2);
+        builder.AddComponentParameter(3, "Field", "Price");
+        builder.CloseComponent();
+        builder.OpenComponent<BitDataGridColumn<TestRow>>(4);
+        builder.AddComponentParameter(5, "Field", "Released");
+        builder.CloseComponent();
+    };
+
+    [TestMethod]
     public async Task QueryableSetOperatorsTranslateToContains()
     {
         var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
