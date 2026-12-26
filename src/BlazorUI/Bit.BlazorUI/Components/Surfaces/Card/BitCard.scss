@@ -407,6 +407,16 @@ i.bit-crd-hic {
     font-size: var(--bit-crd-sub-fontsize, var(--bit-Card-subtitle-font-size, #{$tg-fs-sm}));
 }
 
+// The card is as wide as its content (fit-content), never narrower than the narrowest that content can be, so the longest
+// word of a title beside its actions would push the card past a narrow container. There the title gives way instead: a
+// word breaks where nothing else fits, and counts for nothing in how narrow the card can get. Never a max-width on the
+// card, which would also hold back a Width asked for, and cut the surface short of a body that cannot shrink. The
+// qualifiers are wrapped in :where, so a class passed through Classes.Title or Classes.Subtitle still wins.
+:where(.bit-crd-hdr:has(> .bit-crd-act) > .bit-crd-htx) > .bit-crd-ttl,
+:where(.bit-crd-hdr:has(> .bit-crd-act) > .bit-crd-htx) > .bit-crd-sub {
+    overflow-wrap: anywhere;
+}
+
 // The two slots that hold controls inside the column of parts. Both are raised over the stretched link of a linked
 // card, so a button in either of them still answers the pointer instead of being covered by the anchor.
 .bit-crd-act,

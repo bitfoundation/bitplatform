@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI.Tests.E2E.Lists;
+﻿using System.Text.RegularExpressions;
+
+namespace Bit.BlazorUI.Tests.E2E.Lists;
 
 /// <summary>
 /// BitTimeline in a real browser, every feature run over its three APIs - a BitTimelineItem list, a model of its own
@@ -84,6 +86,93 @@ public class BitTimelineE2ETests : E2ETestBase
         Assert.IsTrue(hDots[1].X > hDots[0].Right, "side by side");
         Assert.IsTrue((await BoxAsync($"#{h} > li >> nth=1", ".bit-tln-pcn .bit-tln-ttx")).Bottom <= hDots[1].Y, "primary above the line");
         Assert.IsTrue((await BoxAsync($"#{h} > li >> nth=1", ".bit-tln-scn .bit-tln-ttx")).Y >= hDots[1].Bottom, "secondary below the line");
+    }
+
+    [TestMethod]
+    [DataRow("items")]
+    [DataRow("custom")]
+    [DataRow("options")]
+    public async Task Horizontal_ANarrowContainer_ShrinksTheItemsAndWrapsTheirTexts(string api)
+    {
+        await OpenAsync("/e2e/timeline");
+
+        foreach (var feature in new[] { "narrow-h", "narrow-h-reversed", "narrow-h-alternate", "narrow-h-line-start", "narrow-h-rtl" })
+        {
+            var id = $"{api}-{feature}";
+            var root = await BoxAsync($"#{id}");
+            Assert.AreEqual(304, root.W, Tolerance, $"{id} is as wide as its container");
+            Assert.IsTrue(await Page.Locator($"#{id}").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), $"{id} runs past its container");
+
+            var dots = await DotsAsync(id);
+            Assert.IsTrue(dots.All(d => Math.Abs(d.Y - dots[0].Y) <= Tolerance), $"{id}: the dots on one horizontal line");
+
+            // Every text in the room of its own item, clear of the dot and inside the timeline.
+            for (var i = 0; i < dots.Count; i++)
+            {
+                var item = await BoxAsync($"#{id} > li >> nth={i}");
+                var texts = Item(id, i).Locator(".bit-tln-ttx");
+                for (var t = 0; t < await texts.CountAsync(); t++)
+                {
+                    var text = await BoxAsync($"#{id} > li >> nth={i}", $".bit-tln-ttx >> nth={t}");
+                    Assert.IsTrue(text.X >= item.X - Tolerance && text.Right <= item.Right + Tolerance, $"{id}: text {t} of item {i} runs into the next item");
+                    Assert.IsTrue(text.Y >= root.Y - Tolerance && text.Bottom <= root.Bottom + Tolerance, $"{id}: text {t} of item {i} runs out of the timeline");
+                    Assert.IsTrue(text.Bottom <= dots[i].Y + Tolerance || text.Y >= dots[i].Bottom - Tolerance, $"{id}: text {t} of item {i} runs over the dot");
+                }
+            }
+        }
+
+        // A wrapped text stays centered on its dot.
+        await Expect(Item($"{api}-narrow-h", 1).Locator(".bit-tln-pcn .bit-tln-ttx")).ToHaveCSSAsync("text-align", "center");
+    }
+
+    [TestMethod]
+    [DataRow("items")]
+    [DataRow("custom")]
+    [DataRow("options")]
+    public async Task Horizontal_MoreItemsThanFit_KeepTheirWordsWhole(string api)
+    {
+        await OpenAsync("/e2e/timeline");
+
+        var id = $"{api}-crowded-h";
+        for (var i = 0; i < 6; i++)
+        {
+            // One line per word at most, each inside its own item, whether the item or its button holds the parts.
+            var text = Item(id, i).Locator(".bit-tln-ttx");
+            var lines = await text.EvaluateAsync<int>("el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(c => Math.round(c.top))).size; }");
+            Assert.IsTrue(lines <= 2, $"{id}: the text of item {i} breaks inside a word");
+
+            var item = await BoxAsync($"#{id} > li >> nth={i}");
+            var box = await BoxAsync($"#{id} > li >> nth={i}", ".bit-tln-ttx");
+            Assert.IsTrue(box.X >= item.X - Tolerance && box.Right <= item.Right + Tolerance, $"{id}: the text of item {i} runs into the next item");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("items")]
+    [DataRow("custom")]
+    [DataRow("options")]
+    public async Task Horizontal_TheItemsFollowTheirDotTemplateAndTheirClass(string api)
+    {
+        await OpenAsync("/e2e/timeline");
+
+        // Twelve default dots need 720px; what the template draws in their place is what the items are measured by.
+        Assert.IsTrue(await Page.Locator($"#{api}-small-dots-h").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), "Small dots run past the container");
+
+        // A single class of the page is enough to hide an item.
+        await Expect(Item($"{api}-hidden-item-h", 1)).ToHaveCSSAsync("display", "none");
+    }
+
+    [TestMethod]
+    [DataRow("items")]
+    [DataRow("custom")]
+    [DataRow("options")]
+    public async Task Vertical_TheTextsInheritTheAlignmentOfThePage(string api)
+    {
+        await OpenAsync("/e2e/timeline");
+
+        var text = Item($"{api}-aligned", 1).Locator(".bit-tln-pcn .bit-tln-ttx");
+        // Firefox and WebKit resolve the end a list item inherits into the side it stands for.
+        await Expect(text).ToHaveCSSAsync("text-align", new Regex("^(end|right)$"));
     }
 
     [TestMethod]
