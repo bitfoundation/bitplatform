@@ -96,10 +96,9 @@
 // A preset that raises the control height (Material 40px, Cupertino 36px) then resizes the trigger,
 // the callout and the rows inside it together. Published only by an explicit Size: an unset one leaves
 // them unset (see drp-reset), and drp-vars spells out the medium size after the public variables.
-@mixin drp-size($fs, $h, $lbl-lh, $itm-h, $itm-fs, $ico, $sel) {
+@mixin drp-size($fs, $h, $itm-h, $itm-fs, $ico, $sel) {
     --bit-drp-sz-fs: #{$fs};
     --bit-drp-sz-h: #{$h};
-    --bit-drp-sz-lbl-lh: #{$lbl-lh};
     --bit-drp-sz-itm-h: #{$itm-h};
     --bit-drp-sz-itm-fs: #{$itm-fs};
     --bit-drp-sz-ico: #{$ico};
@@ -107,12 +106,12 @@
 }
 
 @mixin drp-size-medium {
-    @include drp-size($tg-fs-sm, $siz-ctrl-md, spacing(2.75), $siz-item-md, $tg-fs-sm, $siz-icon-md, $siz-sel-md);
+    @include drp-size($tg-fs-sm, $siz-ctrl-md, $siz-item-md, $tg-fs-sm, $siz-icon-md, $siz-sel-md);
 }
 
 // Every private variable the mixin below starts out unset, so an instance never inherits one from an instance
 // it is nested in. A private variable added to the component goes in this list.
-$drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz-sel, role-main, role-fg, role-on,
+$drp-private-properties: sz-fs, sz-h, sz-itm-h, sz-itm-fs, sz-ico, sz-sel, role-main, role-fg, role-on,
                          role-hover, role-focus, bg;
 
 // A dropdown can sit in the template of another one (and its callout in the callout of another one before
@@ -135,7 +134,6 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
 @mixin drp-vars {
     --bit-drp-fs: var(--bit-drp-sz-fs, var(--bit-Dropdown-font-size, #{$tg-fs-sm}));
     --bit-drp-h: var(--bit-drp-sz-h, var(--bit-Dropdown-min-height, #{$siz-ctrl-md}));
-    --bit-drp-lbl-lh: var(--bit-drp-sz-lbl-lh, #{spacing(2.75)});
     --bit-drp-itm-h: var(--bit-drp-sz-itm-h, var(--bit-Dropdown-item-height, #{$siz-item-md}));
     --bit-drp-itm-fs: var(--bit-drp-sz-itm-fs, var(--bit-Dropdown-item-font-size, #{$tg-fs-sm}));
     --bit-drp-ico: var(--bit-drp-sz-ico, var(--bit-Dropdown-icon-size, #{$siz-icon-md}));
@@ -373,7 +371,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     margin: 0;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: var(--bit-drp-lbl-lh);
+    line-height: spacing(2.5);
     color: var(--bit-Dropdown-label-color, #{$clr-fg-pri});
     // An explicit Size first, then the public label size, then the field's own (its public variable or the
     // medium size).
@@ -1576,7 +1574,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
 
 
 .bit-drp-sm {
-    @include drp-size($tg-fs-xs, $siz-ctrl-sm, spacing(2.5), $siz-item-sm, $tg-fs-xs, $siz-icon-sm, $siz-sel-sm);
+    @include drp-size($tg-fs-xs, $siz-ctrl-sm, $siz-item-sm, $tg-fs-xs, $siz-icon-sm, $siz-sel-sm);
 }
 
 .bit-drp-md {
@@ -1584,7 +1582,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
 }
 
 .bit-drp-lg {
-    @include drp-size($tg-fs-md, $siz-ctrl-lg, spacing(3), $siz-item-lg, $tg-fs-md, $siz-icon-lg, $siz-sel-lg);
+    @include drp-size($tg-fs-md, $siz-ctrl-lg, $siz-item-lg, $tg-fs-md, $siz-icon-lg, $siz-sel-lg);
 }
 
 

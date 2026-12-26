@@ -180,7 +180,8 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
     display: block;
     box-shadow: none;
     box-sizing: border-box;
-    padding: spacing(0.5) 0;
+    padding: spacing(0.625) 0;
+    line-height: spacing(2.5);
     font-size: var(--bit-tpc-lbl-fs, var(--bit-TimePicker-label-font-size, #{$tg-fs-sm}));
     font-weight: var(--bit-TimePicker-label-font-weight, #{$tg-field-label-font-weight});
     overflow-wrap: break-word;

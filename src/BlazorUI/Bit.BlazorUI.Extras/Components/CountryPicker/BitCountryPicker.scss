@@ -154,6 +154,7 @@ $cnp-private-properties: sz-fs, sz-h, sz-pad, sz-icon, sz-itm-h, role-main, role
     display: block;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
+    line-height: spacing(2.5);
     letter-spacing: $tg-ctrl-letter-spacing;
     color: var(--bit-CountryPicker-label-color, #{$clr-fg-pri});
     font-size: var(--bit-cnp-lbl-fs);

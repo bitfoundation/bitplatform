@@ -1,0 +1,57 @@
+﻿@page "/e2e/field-labels"
+
+<PageTitle>Field labels E2E</PageTitle>
+
+<h1>Field labels</h1>
+
+@* The same label over every input a form puts side by side, so the boxes under them start at one height. *@
+
+<E2ESection Id="latin" Title="A Latin label">
+    @Fields("Full name", null)
+</E2ESection>
+
+@* Drawn by another font than the Latin one, taller in most of them. *@
+<E2ESection Id="persian" Title="A Persian label">
+    @Fields("نام و نام خانوادگی", null)
+</E2ESection>
+
+<E2ESection Id="small" Title="Small">
+    @Fields("Full name", BitSize.Small)
+</E2ESection>
+
+<E2ESection Id="medium" Title="Medium">
+    @Fields("Full name", BitSize.Medium)
+</E2ESection>
+
+<E2ESection Id="large" Title="Large">
+    @Fields("Full name", BitSize.Large)
+</E2ESection>
+
+@* A code is often drawn larger than the text of the form around it. *@
+<E2ESection Id="large-code" Title="A code in a larger font">
+    <BitOtpInput Id="otp-large-code" Label="Code" Style="--bit-OtpInput-font-size: 32px;" />
+    <BitOtpInput Id="otp-label-size" Label="Code" Style="--bit-OtpInput-font-size: 32px; --bit-OtpInput-label-font-size: 18px;" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private readonly List<BitDropdownItem<string>> _items = [new() { Text = "One", Value = "1" }];
+
+    private RenderFragment Fields(string label, BitSize? size) =>
+        @<div>
+            <div data-field="TextField"><BitTextField Label="@label" Size="size" /></div>
+            <div data-field="NumberField"><BitNumberField TValue="int" Label="@label" Size="size" /></div>
+            <div data-field="SearchBox"><BitSearchBox Label="@label" Size="size" /></div>
+            <div data-field="TagsInput"><BitTagsInput Label="@label" Size="size" /></div>
+            <div data-field="Dropdown"><BitDropdown Items="_items" TItem="BitDropdownItem<string>" TValue="string" Label="@label" Size="size" /></div>
+            <div data-field="DatePicker"><BitDatePicker Label="@label" Size="size" /></div>
+            <div data-field="DateRangePicker"><BitDateRangePicker Label="@label" Size="size" /></div>
+            <div data-field="TimePicker"><BitTimePicker Label="@label" Size="size" /></div>
+            <div data-field="CircularTimePicker"><BitCircularTimePicker Label="@label" Size="size" /></div>
+            <div data-field="OtpInput"><BitOtpInput Label="@label" Size="size" /></div>
+            <div data-field="PhoneInput"><BitPhoneInput Label="@label" Size="size" /></div>
+            <div data-field="CountryPicker"><BitCountryPicker Label="@label" Size="size" /></div>
+            <div data-field="TimeZonePicker"><BitTimeZonePicker TValue="string" Label="@label" Size="size" /></div>
+        </div>;
+}
