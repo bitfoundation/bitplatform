@@ -367,6 +367,30 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
         Assert.AreEqual("0", await StyleAsync(selectAll.Locator(".bit-drp-chm"), "opacity"), "The mixed state shows no check mark.");
     }
 
+    // The options of a read-only dropdown are not disabled, but a click on one is ignored all the same.
+    [TestMethod]
+    public async Task ReadOnlySelectedItem_UnderThePointer_KeepsTheLookOfItsSelection()
+    {
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync("dd-dis-mixed");
+        var selected = callout.Locator(".bit-drp-iwr.bit-drp-chd:not(.bit-drp-ids)");
+
+        await Expect(selected).ToHaveCountAsync(1);
+        await WaitForAnimationsAsync(callout);
+
+        var box = await CheckBoxPaintAsync(selected);
+        var fill = await StyleAsync(selected, "background-color");
+
+        await selected.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.IsTrue(await selected.EvaluateAsync<bool>("el => el.matches(':hover')"));
+        Assert.AreEqual(box, await CheckBoxPaintAsync(selected), "The check box takes no hover shade.");
+        Assert.AreEqual(fill, await StyleAsync(selected, "background-color"), "The fill stays under the pointer.");
+        Assert.AreEqual("1", await StyleAsync(selected.Locator(".bit-drp-chm"), "opacity"), "The check mark stays under the pointer.");
+    }
+
     [TestMethod]
     public async Task SelectAll_SelectsEveryEnabledItem_ShowsAMixedState_AndClearsOnTheNextClick()
     {
