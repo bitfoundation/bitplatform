@@ -44,6 +44,8 @@ interface BevStorageEntry {
 }
 
 interface BevAttachOptions {
+    /** The panel's own name for this attach: it detaches by it, whether or not the attach's answer ever reached it. */
+    key?: string;
     shortcut?: string;
     trackJsToDotNet?: boolean;
     trackTraffic?: boolean;
@@ -68,6 +70,7 @@ export interface BevTargetInfo {
 }
 
 interface BevTarget extends BevTargetInfo {
+    key: string | null;
     ref: any;
     moduleObjectId: number | null;
     jsToDotNetBatch: BevJsCallEntry[];
@@ -80,6 +83,8 @@ interface BevTarget extends BevTargetInfo {
     pendingReconnectStates: any[][];
     /** Whether this runtime wants the page's long frames and interactions: the observers run while any attached one does. */
     trackResponsiveness: boolean;
+    /** Whether this runtime wants the page's WebSocket traffic: it is counted while any attached one does. */
+    trackTraffic: boolean;
 }
 
 interface BevMessageStat {
@@ -134,6 +139,26 @@ function on(target: EventTarget, type: string, handler: (e: any) => void, option
     listeners.push(() => target.removeEventListener(type, handler, options));
 }
 
+// The page's circuit sockets, open or not. Kept apart from what the traffic reports count: whether a Server runtime can
+// be reached has to be known for as long as one is attached, also after the last runtime that wanted the traffic left.
+const circuits = new Map<any, { open: boolean; unlisten: () => void }>();
+
+function watchCircuit(socket: any) {
+    if (circuits.has(socket) || classify(String(socket.url || "")) !== "blazor-circuit") return;
+    // The closed ones say nothing any more once there is a newer one.
+    circuits.forEach((c, s) => { if (!c.open) unwatchCircuit(s); });
+    const onClose = () => { circuit.open = false; };
+    const circuit = { open: true, unlisten: () => socket.removeEventListener("close", onClose) };
+    socket.addEventListener("close", onClose);
+    circuits.set(socket, circuit);
+}
+
+function unwatchCircuit(socket: any) {
+    const circuit = circuits.get(socket);
+    circuits.delete(socket);
+    try { circuit?.unlisten(); } catch { /* never break the app's socket */ }
+}
+
 /**
  * Whether the page's Blazor circuit has no open connection: a circuit socket was seen, and every one seen is closed
  * (a circuit that ended, or one between a dropped connection and its reconnect). A call into a Server runtime then
@@ -141,13 +166,7 @@ function on(target: EventTarget, type: string, handler: (e: any) => void, option
  * the call's own promise never settles. Pages on another transport have no socket to judge by and are never "down".
  */
 function circuitDown(): boolean {
-    let seen = false;
-    for (const s of sockets.values()) {
-        if (s.kind !== "blazor-circuit") continue;
-        if (s.closedAt === null) return false;
-        seen = true;
-    }
-    return seen;
+    return circuits.size > 0 && !Array.from(circuits.values()).some(c => c.open);
 }
 
 const unreachable = (target: BevTarget) => target.platform === "Server" && circuitDown();
@@ -546,18 +565,20 @@ function trackSync(target: BevTarget | null, identifier: string, argCount: numbe
 function wrapDotNet() {
     const DotNet = (window as any).DotNet;
     if (!DotNet || originalInvokeAsync) return;
-    originalInvokeAsync = DotNet.invokeMethodAsync;
-    originalInvoke = DotNet.invokeMethod;
+    // Each wrapper holds the function it wraps itself: the page can keep a wrapper (a bound invokeMethodAsync in an event
+    // listener) that outlives the last detach, which clears the variables unwrapping restores from.
+    const invokeAsync = originalInvokeAsync = DotNet.invokeMethodAsync;
+    const invokeSync = originalInvoke = DotNet.invokeMethod;
     DotNet.invokeMethodAsync = function (this: any, assemblyName: any, methodIdentifier: string, ...args: any[]) {
-        const call = () => originalInvokeAsync.apply(this, [assemblyName, methodIdentifier, ...args]);
+        const call = () => invokeAsync.apply(this, [assemblyName, methodIdentifier, ...args]);
         if (isBevToolsCall(assemblyName, methodIdentifier)) return call();
         const isObjectRef = typeof assemblyName !== "string";
         const id = isObjectRef ? "object#" + (assemblyName && assemblyName.__dotNetObject !== undefined ? assemblyName.__dotNetObject : "?") : assemblyName;
         return trackAsync(targetForDispatcher(isObjectRef && assemblyName ? assemblyName._callDispatcher : null), id + "." + methodIdentifier, args.length, call);
     };
-    if (originalInvoke) {
+    if (invokeSync) {
         DotNet.invokeMethod = function (this: any, assemblyName: any, methodIdentifier: string, ...args: any[]) {
-            const call = () => originalInvoke.apply(this, [assemblyName, methodIdentifier, ...args]);
+            const call = () => invokeSync.apply(this, [assemblyName, methodIdentifier, ...args]);
             if (isBevToolsCall(assemblyName, methodIdentifier)) return call();
             return trackSync(targetForDispatcher(null), assemblyName + "." + methodIdentifier, args.length, call);
         };
@@ -568,17 +589,17 @@ function wrapDotNet() {
     // references are DotNetObjects too; their reports are BevTools traffic, not application calls.
     const proto = DotNet.DotNetObject && DotNet.DotNetObject.prototype;
     if (proto && typeof proto.invokeMethodAsync === "function") {
-        originalObjectInvokeAsync = proto.invokeMethodAsync;
+        const objectInvokeAsync = originalObjectInvokeAsync = proto.invokeMethodAsync;
         proto.invokeMethodAsync = function (this: any, methodIdentifier: string, ...args: any[]) {
-            const call = () => originalObjectInvokeAsync.apply(this, [methodIdentifier, ...args]);
+            const call = () => objectInvokeAsync.apply(this, [methodIdentifier, ...args]);
             if (isOwnRef(this) || frameworkInstanceMethods.has(methodIdentifier)) return call();
             return trackAsync(targetForDispatcher(this._callDispatcher), "object#" + (this._id ?? "?") + "." + methodIdentifier, args.length, call);
         };
     }
     if (proto && typeof proto.invokeMethod === "function") {
-        originalObjectInvoke = proto.invokeMethod;
+        const objectInvoke = originalObjectInvoke = proto.invokeMethod;
         proto.invokeMethod = function (this: any, methodIdentifier: string, ...args: any[]) {
-            const call = () => originalObjectInvoke.apply(this, [methodIdentifier, ...args]);
+            const call = () => objectInvoke.apply(this, [methodIdentifier, ...args]);
             if (isOwnRef(this) || frameworkInstanceMethods.has(methodIdentifier)) return call();
             return trackSync(targetForDispatcher(this._callDispatcher), "object#" + (this._id ?? "?") + "." + methodIdentifier, args.length, call);
         };
@@ -721,6 +742,8 @@ function noteMutations(records: MutationRecord[]) {
         // Outlines appear and fade while batches arrive. Counting them as BevTools' DOM would make an app batch that
         // changed nothing - the wasted render flashing exists to show - look like the panel's.
         if (inOverlay(record.target)) continue;
+        // The error bar's height on the panel's root (raiseAbove) is the hub's own write, made by no batch at all.
+        if (record.type === "attributes" && record.attributeName === "style" && (record.target as Element).classList.contains("bev-root")) continue;
         if (record.type === "childList") {
             const changed = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
             if (changed.length > 0 && changed.every(n => n.nodeType === 1 && (n as Element).classList && (n as Element).classList.contains("bev-overlay"))) continue;
@@ -763,6 +786,79 @@ function stopObservingDom() {
     bevToolsDomChanged = false;
 }
 
+// Blazor's own error bar (#blazor-error-ui) runs along the bottom, where the badge and the panel are, so .bev-root carries
+// the bar's height while it shows and the stylesheet keeps both above it. (The stylesheet has a one-line bar's height of
+// its own for a page this module never attached to.) Of the bar its style and its size are watched, of the window its
+// size; of the page only added and removed nodes and ids, since a layout can render the bar - and Blazor the panel -
+// after the hub attached.
+const ERROR_BAR_HEIGHT = "--bev-error-bar";
+let errorBarObserver: MutationObserver | null = null;
+let errorBarSizeObserver: ResizeObserver | null = null;
+let errorBar: HTMLElement | null = null;
+/** The roots raised now. One that left the document comes down at once, and is raised again if it comes back. */
+const raisedRoots = new Set<HTMLElement>();
+
+function watchPageForErrorBar() {
+    errorBarObserver!.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["id"] });
+}
+
+function noteErrorBar() {
+    if (!errorBarObserver) return;
+    const bar = document.getElementById("blazor-error-ui");
+    if (bar !== errorBar) {
+        // An observer cannot let go of one node: disconnecting is what drops the bar that was replaced.
+        errorBarObserver.disconnect();
+        errorBarSizeObserver?.disconnect();
+        watchPageForErrorBar();
+        if (bar) {
+            errorBarObserver.observe(bar, { attributes: true, attributeFilter: ["style"] });
+            // The border box, as offsetHeight measures: padding that changes alone leaves the content box as it was.
+            errorBarSizeObserver?.observe(bar, { box: "border-box" });
+        }
+        errorBar = bar;
+    }
+    // Blazor shows the bar with an inline display: block and its dismiss button hides it with display: none. Half the
+    // window at most: an application's bar that fills the page must not push the panel out of it.
+    raiseAbove(bar && bar.style.display === "block" ? Math.min(bar.offsetHeight, Math.floor(window.innerHeight / 2)) : 0);
+}
+
+function raiseAbove(height: number) {
+    raisedRoots.forEach(root => {
+        if (height > 0 && root.isConnected) return;
+        root.style.removeProperty(ERROR_BAR_HEIGHT);
+        raisedRoots.delete(root);
+    });
+    if (height > 0) {
+        const value = height + "px";
+        document.querySelectorAll<HTMLElement>(".bev-root:not(.bev-overlay)").forEach(root => {
+            if (root.style.getPropertyValue(ERROR_BAR_HEIGHT) !== value) root.style.setProperty(ERROR_BAR_HEIGHT, value);
+            raisedRoots.add(root);
+        });
+    }
+}
+
+function observeErrorBar() {
+    if (errorBarObserver || typeof MutationObserver === "undefined" || !document.documentElement) return;
+    errorBarObserver = new MutationObserver(noteErrorBar);
+    // A bar whose text wraps when the window narrows grows without a change of its style.
+    if (typeof ResizeObserver === "function") errorBarSizeObserver = new ResizeObserver(noteErrorBar);
+    // Half the window is the most the panel is raised by, and a window can get lower without the bar changing.
+    window.addEventListener("resize", noteErrorBar);
+    watchPageForErrorBar();
+    noteErrorBar();
+}
+
+function stopObservingErrorBar() {
+    if (!errorBarObserver) return;
+    errorBarObserver.disconnect();
+    errorBarObserver = null;
+    errorBarSizeObserver?.disconnect();
+    errorBarSizeObserver = null;
+    window.removeEventListener("resize", noteErrorBar);
+    errorBar = null;
+    raiseAbove(0);
+}
+
 function stat(): BevMessageStat {
     return { count: 0, bytes: 0, maxBytes: 0 };
 }
@@ -803,6 +899,7 @@ function socketStats(socket: any, observedFromOpen: boolean): BevSocketStats {
             largest: [],
         };
         sockets.set(socket, s);
+        watchCircuit(socket);
         const stats = s;
         const onMessage = (e: MessageEvent) => {
             // When the frame arrived: an existing socket's own handler (SignalR's) runs before this listener and has
@@ -830,6 +927,7 @@ function socketStats(socket: any, observedFromOpen: boolean): BevSocketStats {
         if (sockets.size > 50) {
             const oldest = sockets.keys().next().value;
             forgetSocket(oldest);
+            unwatchCircuit(oldest);
         }
         trafficVersion++;
     }
@@ -1188,26 +1286,36 @@ function decodePacked(s: BevSocketStats, direction: string, bytes: Uint8Array, s
     noteMessage(s, direction, kind, size);
 }
 
+/**
+ * Whether the page's sockets are counted now. A wrapper can outlive that - the page keeps the constructor or send it once
+ * read, and the hub the constructor for a circuit (unwrapWebSockets) - and counts nothing meanwhile.
+ */
+const countsTraffic = () => originalSend !== null;
+
 function wrapWebSockets(): boolean {
-    const WS = (window as any).WebSocket;
+    const WS = originalWebSocket || (window as any).WebSocket;
     if (!WS) return false;
-    if (originalSend) return true;
+    if (countsTraffic()) return true;
     // The sockets that exist already (a circuit, an app's hub connection) are found on their first send: SignalR
     // pings every 15 s, so even a quiet connection shows up within that time.
-    originalSend = WS.prototype.send;
+    // The wrappers hold what they wrap themselves, as the ones of DotNet do: SignalR's client keeps the constructor.
+    const send = originalSend = WS.prototype.send;
     WS.prototype.send = function (this: any, data: any) {
-        if (targets.size > 0) {
+        if (countsTraffic()) {
             try { onFrame(socketStats(this, false), "→", data); } catch { /* never break the app's socket */ }
         }
-        return originalSend.call(this, data);
+        return send.call(this, data);
     };
+    if (originalWebSocket) return true;
     // Sockets created from now on are seen from their first frame.
     originalWebSocket = WS;
     const Wrapped = function (this: any, url: string, protocols?: any) {
-        const socket = protocols === undefined ? new originalWebSocket(url) : new originalWebSocket(url, protocols);
-        if (targets.size > 0) {
-            try { socketStats(socket, true); } catch { /* ignore */ }
-        }
+        // new.target: a class of the application's that extends WebSocket gets an instance of itself.
+        const socket = Reflect.construct(WS, protocols === undefined ? [url] : [url, protocols], new.target || WS);
+        try {
+            if (countsTraffic()) socketStats(socket, true);
+            else if (circuits.size > 0) watchCircuit(socket);
+        } catch { /* ignore */ }
         return socket;
     } as any;
     Wrapped.prototype = WS.prototype;
@@ -1216,12 +1324,19 @@ function wrapWebSockets(): boolean {
     return true;
 }
 
+/**
+ * Gives the page its WebSocket back. While a Server runtime is left whose circuit's socket was seen, the constructor stays
+ * wrapped, for one thing only: Blazor reconnects with a new socket, and without seeing it the hub would take the circuit
+ * for disconnected ever after.
+ */
 function unwrapWebSockets() {
     const WS = originalWebSocket || (window as any).WebSocket;
     if (originalSend && WS) WS.prototype.send = originalSend;
-    if (originalWebSocket) (window as any).WebSocket = originalWebSocket;
     originalSend = null;
+    if (circuits.size > 0 && Array.from(targets.values()).some(t => t.platform === "Server")) return;
+    if (originalWebSocket) (window as any).WebSocket = originalWebSocket;
     originalWebSocket = null;
+    circuits.forEach((_, socket) => unwatchCircuit(socket));
 }
 
 /** The traffic the page's WebSockets carried since BevTools attached; sizes and message kinds only. */
@@ -1245,7 +1360,9 @@ function reportTraffic() {
     if (reportedTrafficVersion === trafficVersion || targets.size === 0) return;
     reportedTrafficVersion = trafficVersion;
     const parts = trafficParts(traffic());
-    parts.forEach((part, index) => broadcast("ReportTraffic", part, index, parts.length));
+    targets.forEach(t => {
+        if (t.trackTraffic) parts.forEach((part, index) => invoke(t, "ReportTraffic", part, index, parts.length));
+    });
     notify({ type: "traffic" });
 }
 
@@ -2111,6 +2228,28 @@ function isPickToggle(node: Node | null) {
     return !!(element && typeof element.closest === "function" && element.closest("[data-bev-pick-toggle]"));
 }
 
+let crosshair: CSSStyleSheet | null = null;
+
+/**
+ * The crosshair cursor over the whole page while picking: a stylesheet of its own, there only meanwhile. As a rule in
+ * bit-bevtools.css keyed on the page's state with :has(), its `*` let any DOM change restyle the whole page for as long
+ * as BevTools was loaded. The repeated :root outranks the application's own !important cursors.
+ */
+function showCrosshair(shown: boolean) {
+    const sheets = document.adoptedStyleSheets;
+    if (!sheets) return;
+    const others = Array.from(sheets).filter(s => s !== crosshair);
+    if (shown && !crosshair) {
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(":root:root:root, :root:root:root * { cursor: crosshair !important; }");
+            crosshair = sheet;
+        } catch { return; /* a browser without constructed stylesheets: picking works, the cursor stays */ }
+    }
+    if (shown) document.adoptedStyleSheets = [...others, crosshair!];
+    else if (others.length !== sheets.length) document.adoptedStyleSheets = others;
+}
+
 function showNote(text: string, x: number, y: number) {
     const note = document.createElement("div");
     note.className = "bev-hl-note";
@@ -2134,7 +2273,7 @@ export function startPick(targetId?: string | null, options?: { includeHidden?: 
         return false;
     }
     picking = { targetId: targetId || null, includeHidden: !!(options && options.includeHidden), tellPanel: !options || options.tellPanel !== false, hovered: null, seq: 0 };
-    overlayRoot().setAttribute("data-picking", "");
+    showCrosshair(true);
     const swallow = (e: Event) => {
         if (inBevTools(e.target as Node)) return;
         if (e.cancelable) e.preventDefault();
@@ -2267,7 +2406,7 @@ export function stopPick(reason?: string) {
     if (!state) return;
     picking = null;
     while (pickListeners.length) pickListeners.pop()!();
-    if (overlay) overlay.removeAttribute("data-picking");
+    showCrosshair(false);
     clearHighlight();
     if (reason === "cancelled") {
         notify({ type: "pick", state: "cancelled" });
@@ -2328,34 +2467,58 @@ export function attach(ref: any, options: BevAttachOptions | null) {
         renderMode: options && options.renderMode || null,
         label: options && options.label || (options && options.platform) || "Blazor",
         attachedAt: Date.now(),
+        key: options && options.key || null,
         jsToDotNetBatch: [],
         jsToDotNetFolded: new Map(),
         jsToDotNetUnlisted: 0,
         flushTimer: null,
         pendingReconnectStates: [],
         trackResponsiveness: !options || options.trackResponsiveness !== false,
+        trackTraffic: !options || options.trackTraffic !== false,
     };
+    // A circuit Blazor resumed on this page is a new one behind the same call dispatcher. The one it replaced ended
+    // without its panel detaching, so its target goes now; after this one is in, so nothing the page holds is torn down.
+    const dispatcher = ref && ref._callDispatcher;
+    const replaced = Array.from(targets.values()).filter(t => dispatcher && t.platform === "Server" && t.ref && t.ref._callDispatcher === dispatcher
+        && (t.sessionId !== target.sessionId || t.ref._id === ref._id));
     targets.set(id, target);
 
     if (options && options.trackJsToDotNet) wrapDotNet();
-    if ((!options || options.trackTraffic !== false) && wrapWebSockets()) {
+    if (target.trackTraffic && wrapWebSockets()) {
         observeDom();
         trafficTimer ??= setInterval(reportTraffic, 2000);
     }
 
     if (target.trackResponsiveness) observeResponsiveness();
+    observeErrorBar();
 
     exposeHook();
-    targetsChanged();
+    if (replaced.length > 0) replaced.forEach(t => detach(t.id));
+    else targetsChanged();
     return { ...snapshot(), targetId: id };
 }
 
-/** Detaches one runtime, or every runtime when no id is given; the page is left as it was once none is left. */
-export function detach(targetId?: string) {
-    const ids = targetId ? [targetId] : Array.from(targets.keys());
-    for (const id of ids) {
-        const t = targets.get(id);
-        if (!t) continue;
+/** Ends what only the traffic reports need: the page's sockets are left alone, and nothing counted is kept. */
+function stopTrackingTraffic() {
+    unwrapWebSockets();
+    stopObservingDom();
+    if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
+    for (const socket of Array.from(sockets.keys())) forgetSocket(socket);
+    ownInvocations.clear();
+    ownJsCalls.clear();
+    pendingRenderBatches.clear();
+    acknowledgedEarly.clear();
+}
+
+/**
+ * Detaches one runtime, by its target id or by the key it attached with, or every runtime when called without an
+ * argument; the page is left as it was once none is left. A panel that never attached names a key no target has, and
+ * detaches nothing.
+ */
+export function detach(targetIdOrKey?: string | null) {
+    const leaving = Array.from(targets.values());
+    for (const t of arguments.length === 0 ? leaving : leaving.filter(t => t.id === targetIdOrKey || (t.key !== null && t.key === targetIdOrKey))) {
+        const id = t.id;
         if (t.flushTimer) clearTimeout(t.flushTimer);
         // Never retain calls across panel/circuit lifetimes: a later attach belongs to a different BevTools session.
         t.jsToDotNetBatch = [];
@@ -2365,21 +2528,17 @@ export function detach(targetId?: string) {
         const tabRow = tabRows.get(id);
         if (tabRow && tabRowObserver) tabRowObserver.unobserve(tabRow);
         tabRows.delete(id);
+        // Nobody is left to pick for: the page would stay in picking mode and swallow the application's next click.
+        if (picking && picking.targetId === id) stopPick("cancelled");
     }
 
     if (targets.size === 0) {
         hubGeneration++;
         removePageListeners();
         unwrapDotNet();
-        unwrapWebSockets();
-        stopObservingDom();
+        stopTrackingTraffic();
+        stopObservingErrorBar();
         stopObservingResponsiveness();
-        if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
-        for (const socket of Array.from(sockets.keys())) forgetSocket(socket);
-        ownInvocations.clear();
-        ownJsCalls.clear();
-        pendingRenderBatches.clear();
-        acknowledgedEarly.clear();
         shortcut = null;
         stopPick();
         clearHighlight();
@@ -2395,9 +2554,11 @@ export function detach(targetId?: string) {
         resolvingPick = false;
         ownEventPending = false;
         if (ownEventTimer) { clearTimeout(ownEventTimer); ownEventTimer = null; }
-    } else if (!Array.from(targets.values()).some(t => t.trackResponsiveness)) {
-        // The runtimes left all opted out: their reports would be thrown away, so nothing is observed for them.
-        stopObservingResponsiveness();
+    } else {
+        // Where the runtimes left all opted out, nothing is observed for them.
+        const left = Array.from(targets.values());
+        if (!left.some(t => t.trackResponsiveness)) stopObservingResponsiveness();
+        if (!left.some(t => t.trackTraffic)) stopTrackingTraffic();
     }
 
     targetsChanged();

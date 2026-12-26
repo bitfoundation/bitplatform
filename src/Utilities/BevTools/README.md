@@ -489,8 +489,9 @@ all data stays in the session's memory, bounded by ring buffers (`MaxEvents`, `M
 traces and protocol answers contain exactly what the panels show, with the same redaction; exports omit browser
 storage previews.
 
-**External frontends.** The page hub (`window.__BIT_BEVTOOLS__`) exists only while an enabled runtime has attached to
-the page, and gives page script nothing it could not already reach (the panel's own JS interop reference). The
+**External frontends.** The page hub (`window.__BIT_BEVTOOLS__`) appears when an enabled runtime first attaches to the
+page and stays until the page is left; with no runtime attached it lists none and reaches none. It gives page script
+nothing it could not already reach (the panel's own JS interop reference). The
 companion window reads it from the page that opened it, same origin only. The browser extension asks for no
 permission, has no content script, and reaches the page only through DevTools' `inspectedWindow.eval` while DevTools is
 open on that tab; request data it sends is always a string literal, never code.
