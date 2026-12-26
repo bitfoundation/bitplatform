@@ -365,6 +365,13 @@ public partial class BitDialogDemo
         },
         new()
         {
+            Name = "Reversed",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Renders the Ok and Cancel buttons in the reverse order, Cancel first and Ok last, which also reverses the order the keyboard reaches them in."
+        },
+        new()
+        {
             Name = "ScrollerElement",
             Type = "ElementReference?",
             DefaultValue = "null",
@@ -933,6 +940,7 @@ public partial class BitDialogDemo
     private bool isOpenLabels;
     private bool isOpenAcknowledge;
     private bool isOpenGated;
+    private bool isOpenReversed;
     private bool agreed;
 
     private bool isOpenSubtitle;

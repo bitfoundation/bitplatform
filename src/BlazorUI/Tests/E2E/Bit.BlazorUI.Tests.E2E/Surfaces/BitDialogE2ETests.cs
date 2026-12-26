@@ -288,6 +288,27 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Buttons_Reversed_AreRenderedAndTabbedWithTheOkLast()
+    {
+        await OpenAsync(PagePath);
+        await OpenDialogAsync("btn-reversed-open", "reversed-dialog");
+
+        var cancel = Part("reversed-dialog", ".bit-dlg-cnb");
+        var ok = Part("reversed-dialog", ".bit-dlg-okb");
+        await Expect(Part("reversed-dialog", ".bit-dlg-bct button")).ToHaveTextAsync(["Cancel", "Delete"]);
+
+        var cancelBox = await BoxAsync(cancel);
+        var okBox = await BoxAsync(ok);
+        Assert.IsTrue(cancelBox.X < okBox.X, $"Cancel is at {cancelBox.X} and Ok at {okBox.X}.");
+
+        await Part("reversed-dialog", ".bit-dlg-cls").FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(cancel).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(ok).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
     public async Task Buttons_ShowCancelAndCloseButtonFalse_LeaveOnlyTheOkAction()
     {
         await OpenAsync(PagePath);
