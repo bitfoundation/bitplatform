@@ -1,0 +1,34 @@
+﻿@using Microsoft.AspNetCore.Components.Forms
+@namespace Bit.BlazorUI.Tests.Components.Inputs.ChoiceGroup
+
+@* A choice group of options in an EditForm, whose field is turned down and accepted from outside of any parameter pass. *@
+<EditForm EditContext="_context">
+    <BitChoiceGroup TItem="BitChoiceGroupOption<string>" TValue="string" @bind-Value="_model.Choice">
+        <BitChoiceGroupOption TValue="string" Text="Item A" Value="@("A")" />
+        <BitChoiceGroupOption TValue="string" Text="Item B" Value="@("B")" />
+    </BitChoiceGroup>
+</EditForm>
+
+@code {
+    private readonly BitChoiceGroupTestModel _model = new();
+    private EditContext _context = default!;
+    private ValidationMessageStore _messages = default!;
+
+    protected override void OnInitialized()
+    {
+        _context = new(_model);
+        _messages = new(_context);
+    }
+
+    public void Reject()
+    {
+        _messages.Add(_context.Field(nameof(BitChoiceGroupTestModel.Choice)), "Taken");
+        _context.NotifyValidationStateChanged();
+    }
+
+    public void Clear()
+    {
+        _messages.Clear();
+        _context.NotifyValidationStateChanged();
+    }
+}

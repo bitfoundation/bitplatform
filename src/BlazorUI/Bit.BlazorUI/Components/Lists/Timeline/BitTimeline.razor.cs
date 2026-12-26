@@ -980,7 +980,6 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
 }
 
 // The class or style parts an item renders with, by value.
-// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
 internal readonly record struct BitTimelineItemParts(string? Item, string? PrimaryContent, string? PrimaryText,
                                                      string? SecondaryContent, string? SecondaryText, string? Divider,
                                                      string? Dot, string? Icon)

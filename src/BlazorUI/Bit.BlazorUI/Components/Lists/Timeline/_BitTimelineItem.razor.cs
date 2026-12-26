@@ -59,7 +59,10 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
             return true;
         }
 
-        var drawn = new Drawn(Timeline.ItemsRenderVersion, Timeline.Disabled || Timeline.GetIsDisabled(Item), Timeline.IsItemInteractive(Item),
+        // Drawn apart from the disabled state it has a part in: the item has a class of its own for it.
+        var isItemDisabled = Timeline.GetIsDisabled(Item);
+
+        var drawn = new Drawn(Timeline.ItemsRenderVersion, Timeline.Disabled || isItemDisabled, isItemDisabled, Timeline.IsItemInteractive(Item),
                               Timeline.GetHideDot(Item), Timeline.GetReversed(Item), BitIconInfo.GetCss(Timeline.GetIcon(Item), Timeline.GetIconName(Item)),
                               Timeline.GetPrimaryText(Item), Timeline.GetSecondaryText(Item), Pack((int?)Timeline.GetColor(Item)),
                               Pack((int?)Timeline.GetSize(Item)), Pack((int?)Timeline.GetVariant(Item)), Pack((int?)Timeline.GetLineStyle(Item)));
@@ -76,7 +79,7 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
     // Everything of an item that it draws, held by every item of the timeline and so kept small: the parts few items have
     // are apart, the enums take a byte each, and an icon is its classes, which the items of one icon share. The item itself is
     // not a part: another one of the same looks is drawn the same, and a click is answered for the one there is by then.
-    private readonly record struct Drawn(int Version, bool IsDisabled, bool IsInteractive, bool HideDot, bool Reversed, string? IconCss,
+    private readonly record struct Drawn(int Version, bool IsDisabled, bool IsItemDisabled, bool IsInteractive, bool HideDot, bool Reversed, string? IconCss,
                                          string? PrimaryText, string? SecondaryText, sbyte Color, sbyte Size, sbyte Variant, sbyte LineStyle);
 
     private readonly record struct DrawnExtras(string? AriaLabel, string? Title, string? Class, string? Style);

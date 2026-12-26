@@ -234,7 +234,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
 
     // What draws the tiles. Tiles the app's templates put components in are each drawn behind a gate: again only when it is
     // another tile, its spans changed or what it shows may have (the page gave the layout its parameters again, a tile was
-    // dropped), not with each render of the layout or step of a drag. The gate is a component per tile, which costs more
+    // dropped or resized), not with each render of the layout or step of a drag. The gate is a component per tile, which costs more
     // than it saves on a tile of elements and text, or of parts that are gates themselves (a dashboard's widget), so such a
     // tile is drawn in the list. Decided once, by the first tile there is: a gate added or taken away later would make the
     // components of every tile anew.
@@ -394,6 +394,8 @@ public partial class BitTileLayout<TItem> : BitComponentBase
             if (newColumns != oldColumns || newRows != oldRows)
             {
                 SetSpans?.Invoke(item, newColumns, newRows);
+                // What the other tiles show, and the spans they may be resized to, may hang on this one's (TileTemplate).
+                _tilesVersion++;
                 await OnResize.InvokeAsync(new()
                 {
                     Item = item,

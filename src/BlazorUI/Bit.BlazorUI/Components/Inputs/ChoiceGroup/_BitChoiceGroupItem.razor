@@ -3,6 +3,8 @@
 @typeparam TValue
 
 @{
+    NoteRendered();
+
     // The item its group renders, never a component of its own: written without its group or its item there is
     // nothing to draw, so it renders nothing rather than throw.
     if (ChoiceGroup is null || Item is null) return;

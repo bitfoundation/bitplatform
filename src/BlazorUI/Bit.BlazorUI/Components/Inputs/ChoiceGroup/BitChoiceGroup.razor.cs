@@ -907,7 +907,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // Takes a new version when something the items draw of the group itself has changed: its parameters and states, and the
     // class and style parts by value, since they can be changed in place - as the splatted attributes of the inputs can,
     // which are not compared at all. What an item draws of its own it compares itself (_BitChoiceGroupItem.ShouldRender).
-    private void UpdateItemsRenderVersion()
+    private bool UpdateItemsRenderVersion()
     {
         var hasInputAttributes = InputHtmlAttributes is { Count: > 0 };
 
@@ -916,10 +916,12 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
         var partsChanged = _itemsRenderParts.Change((BitChoiceGroupItemParts.From(Classes), BitChoiceGroupItemParts.From(Styles)));
 
-        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return;
+        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return false;
 
         _itemsRenderInputs = inputs;
         _itemsRenderVersion++;
+
+        return true;
     }
 
     // Everything the items draw of the group itself, but the parts and the templates (HasItemTemplates). Of the splatted attributes of the
@@ -1534,7 +1536,6 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 }
 
 // The class or style parts an item renders with, by value.
-// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
 internal readonly record struct BitChoiceGroupItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,
                                                         string? ItemLabel, string? ItemImageContainer, string? ItemImageWrapper,
                                                         string? ItemRadioButton, string? ItemImage, string? ItemIconWrapper,

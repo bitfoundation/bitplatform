@@ -48,7 +48,7 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
             return false;
         }
 
-        if (NoteDrawn()) return true;
+        if (HasChanged()) return true;
 
         // A skipped render hands nothing to the children, and one of them may have changed all the same: the item that
         // was or is selected, one toggled, one edited in place. Each answers for itself.
@@ -63,7 +63,6 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         return false;
     }
 
-    // The first render takes place without ShouldRender being asked, so what it draws is noted here.
     protected override void OnInitialized()
     {
         if (Nav is not null && Item is not BitNavOption)
@@ -71,58 +70,59 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
             Parent?.AddChildComponent(this);
         }
 
-        NoteDrawn();
-
         base.OnInitialized();
     }
 
     private void AddChildComponent(_BitNavChild<TItem> child) => (_childComponents ??= []).Add(child);
 
-    // Notes what the item is drawn from now, and tells whether that is anything but what it was drawn from last. The nav
-    // and the item are references, so every render of the nav hands each item a parameter pass, which would render the
-    // whole tree for a selection that moved between two of its items. The item is read rather than only compared by
-    // reference, so one edited in place shows with the nav's next render, as it always has.
-    private bool NoteDrawn()
+    // Whether the item is drawn from anything but what it was drawn from last. The nav and the item are
+    // references, so every render of the nav hands each item a parameter pass, which would render the whole tree for a
+    // selection that moved between two of its items. The item is read rather than only compared by reference, so one edited
+    // in place shows with the nav's next render, as it always has.
+    private bool HasChanged()
+        => IsAlwaysDrawn || CurrentDrawn() != _drawn || CurrentChildItems().SequenceEqual(_drawnChildItems, ReferenceEqualityComparer.Instance) is false;
+
+    // Noted as the markup is drawn rather than when ShouldRender is asked, which is when a render is queued: a selection the
+    // page holds back is taken back between the two, and a note of the selection that was never drawn would leave the item
+    // as it is once the page accepts it.
+    private void NoteRendered()
     {
-        // Without either nothing is drawn, which is noted too: the same item handed back after it draws again.
-        if (Nav is null || Item is null)
+        // What was drawn before is forgotten, so the item draws again once it is handed back or its template is taken away.
+        if (IsAlwaysDrawn)
         {
             _drawn = default;
             _drawnChildItems = null;
 
-            return true;
+            return;
         }
 
-        // A template may read anything of the page, and so may the options nested in this one. What was drawn before it is
-        // forgotten, so the item draws again once the template is taken away.
-        if (ChildrenFragment is not null || Nav.HasItemTemplates || Nav.GetTemplate(Item) is not null || Nav.GetSuffixTemplate(Item) is not null)
-        {
-            _drawn = default;
-            _drawnChildItems = null;
+        var childItems = CurrentChildItems();
 
-            return true;
-        }
+        _drawn = CurrentDrawn();
+        _drawnChildItems = childItems.IsEmpty ? null : childItems.ToArray();
+    }
 
-        var childItems = Nav.GetChildItems(Item);
+    // Without a nav or an item there is nothing to compare, and a template may read anything of the page, as may the options
+    // nested in this one.
+    private bool IsAlwaysDrawn => Nav is null || Item is null || ChildrenFragment is not null || Nav.HasItemTemplates ||
+                                  Nav.GetTemplate(Item) is not null || Nav.GetSuffixTemplate(Item) is not null;
+
+    private Drawn CurrentDrawn()
+    {
+        var childCount = Nav.GetChildItems(Item).Count;
         var isExpanded = Nav.IsItemOpen(Item);
         var isSelected = Nav.IsSelected(Item);
 
-        var drawn = new Drawn(Nav.ItemsRenderVersion, Item, Depth, childItems.Count, isExpanded, isSelected,
-                              isSelected is false && isExpanded is false && childItems.Count > 0 && Nav.HasSelectedDescendant(Item),
-                              Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
-                              Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
-                              Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
-                              Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
-
-        var drawnChildItems = isExpanded ? CollectionsMarshal.AsSpan(childItems) : default;
-
-        if (drawn == _drawn && drawnChildItems.SequenceEqual(_drawnChildItems, ReferenceEqualityComparer.Instance)) return false;
-
-        _drawn = drawn;
-        _drawnChildItems = drawnChildItems.IsEmpty ? null : drawnChildItems.ToArray();
-
-        return true;
+        return new(Nav.ItemsRenderVersion, Item, Depth, childCount, isExpanded, isSelected,
+                   isSelected is false && isExpanded is false && childCount > 0 && Nav.HasSelectedDescendant(Item),
+                   Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
+                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
+                   Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
+                   Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
     }
+
+    // The children drawn below the item, which are those of an open one.
+    private Span<TItem> CurrentChildItems() => Nav.IsItemOpen(Item) ? CollectionsMarshal.AsSpan(Nav.GetChildItems(Item)) : default;
 
     // Everything of an item (and of its place in the nav) that it draws. Its icon is its classes, since an icon can be
     // changed in place.

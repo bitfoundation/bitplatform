@@ -39,10 +39,6 @@ public sealed class BitJsInvokableDisposalContractTests
                                                                            .GetType("Bit.BlazorUI.DotNetObjectReferenceExtensions", throwOnError: true)!
                                                                            .GetMethod("DisposeAfterAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
 
-    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
-                                                                                     .Select(f => (OpCode)f.GetValue(null)!)
-                                                                                     .ToDictionary(o => o.Value);
-
     [TestMethod]
     public void EveryJsInvokableOfAComponentThatKeepsItsReferenceThroughItsTeardownShouldIgnoreACallWhileItIsDisposed()
     {
@@ -123,19 +119,19 @@ public sealed class BitJsInvokableDisposalContractTests
                                                 .Any(f => f.Name.EndsWith("__this", StringComparison.Ordinal));
         }
 
-        return Instructions(method).Any(i => i.OpCode == OpCodes.Ldarg_0 || i.OpCode == OpCodes.Ldarga_S || i.OpCode == OpCodes.Ldarg_S);
+        return IlReader.Instructions(method).Any(i => i.OpCode == OpCodes.Ldarg_0 || i.OpCode == OpCodes.Ldarga_S || i.OpCode == OpCodes.Ldarg_S);
     }
 
     private static bool IsGuarded(MethodBase method, Type component, int depth = 2)
     {
         var body = Body(method);
 
-        foreach (var (opCode, token) in Instructions(body))
+        foreach (var (opCode, token) in IlReader.Instructions(body))
         {
-            if (opCode == OpCodes.Ldfld && Resolve(body, token) is FieldInfo field && IsDisposalFlag(field, component)) return true;
+            if (opCode == OpCodes.Ldfld && IlReader.Resolve(body, token) is FieldInfo field && IsDisposalFlag(field, component)) return true;
 
             if (depth > 0 && (opCode == OpCodes.Call || opCode == OpCodes.Callvirt) &&
-                Resolve(body, token) is MethodInfo { IsSpecialName: true } getter &&
+                IlReader.Resolve(body, token) is MethodInfo { IsSpecialName: true } getter &&
                 getter.Name.StartsWith("get_", StringComparison.Ordinal) &&
                 IsDeclaredOn(getter, component) &&
                 IsGuarded(getter, component, depth - 1)) return true;
@@ -171,8 +167,8 @@ public sealed class BitJsInvokableDisposalContractTests
     {
         var body = Body(method);
 
-        return Instructions(body).Any(i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) &&
-                                           Resolve(body, i.Token) is MethodInfo callee &&
+        return IlReader.Instructions(body).Any(i => (i.OpCode == OpCodes.Call || i.OpCode == OpCodes.Callvirt) &&
+                                           IlReader.Resolve(body, i.Token) is MethodInfo callee &&
                                            SameMember(callee.IsGenericMethod ? callee.GetGenericMethodDefinition() : callee, target));
     }
 
@@ -182,60 +178,6 @@ public sealed class BitJsInvokableDisposalContractTests
         return method.GetCustomAttribute<AsyncStateMachineAttribute>() is { } stateMachine
             ? stateMachine.StateMachineType.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
             : method;
-    }
-
-    private static MemberInfo? Resolve(MethodBase method, int token)
-    {
-        try
-        {
-            var typeArguments = method.DeclaringType is { IsGenericType: true } declaringType ? declaringType.GetGenericArguments() : null;
-            var methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : null;
-
-            return method.Module.ResolveMember(token, typeArguments, methodArguments);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
-
-    private static IEnumerable<(OpCode OpCode, int Token)> Instructions(MethodBase method)
-    {
-        var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
-        var offset = 0;
-
-        while (offset < il.Length)
-        {
-            short value = il[offset++];
-            if (value == 0xFE) value = unchecked((short)(0xFE00 | il[offset++]));
-
-            var opCode = OpCodesByValue[value];
-            var token = 0;
-
-            switch (opCode.OperandType)
-            {
-                case OperandType.InlineNone:
-                    break;
-                case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
-                    offset += 1;
-                    break;
-                case OperandType.InlineVar:
-                    offset += 2;
-                    break;
-                case OperandType.InlineI8 or OperandType.InlineR:
-                    offset += 8;
-                    break;
-                case OperandType.InlineSwitch:
-                    offset += 4 + BitConverter.ToInt32(il, offset) * 4;
-                    break;
-                default:
-                    token = BitConverter.ToInt32(il, offset);
-                    offset += 4;
-                    break;
-            }
-
-            yield return (opCode, token);
-        }
     }
 
     private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;

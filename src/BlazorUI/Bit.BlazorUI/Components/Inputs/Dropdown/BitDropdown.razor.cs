@@ -83,6 +83,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private List<TItem> _lastShownItems = [];
     private ICollection<TItem>? _lastItemsReference;
     private int _lastItemsCount = -1;
+    // The number of values the selected items were last worked out from.
+    private int _selectedValuesCount = -1;
     private IEqualityComparer<TValue>? _lastValueComparer;
     private Virtualize<TItem>? _virtualizeElement;
     private string _scrollContainerId = string.Empty;
@@ -1238,7 +1240,10 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // results keyed on the search text and _optionsVersion (which the options bump when their own
         // parameters change) and drops this set whenever it recomputes them, so an option whose data
         // changed without the dropdown itself re-rendering cannot be matched against a stale result.
-        _searchedItemsCache ??= [.. GetSearchedItems()];
+        // They are asked for first, which is what drops the set of another search: the options render ahead of
+        // everything else that would.
+        var searchedItems = GetSearchedItems();
+        _searchedItemsCache ??= [.. searchedItems];
 
         return _searchedItemsCache.Contains(item);
     }
@@ -1276,6 +1281,17 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         _searchedItemsCache = null;
         _commitTargetCacheKey = null;
         _selectAllState = null;
+    }
+
+    // The one place the search text is written. The results of the previous text go with it: they are kept by the text, so
+    // the same term searched for again later on would otherwise be answered with what a SearchFunction that reads state of
+    // the page found the first time.
+    private void SetSearchText(string? text)
+    {
+        if (string.Equals(_searchText, text, StringComparison.Ordinal)) return;
+
+        _searchText = text;
+        ResetItemCaches();
     }
 
     private void RefreshOptions()
@@ -1990,16 +2006,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // selector parameter. An item edited in place in a collection that keeps its count is not noticed here - a
         // pass would otherwise redo all of it for every parent render - and RefreshItemsAsync is what re-reads it.
         var itemsInputs = new BitDropdownItemsInputs(Items, Items?.Count ?? -1, ItemsProvider, SearchFunction, NameSelectors, HideSelectedItems,
-                                                     ValueComparer, SearchIgnoreDiacritics, SearchMode, MinSearchLength, Combo, Dynamic);
+                                                     ValueComparer, SearchIgnoreDiacritics, SearchMode, MinSearchLength, Combo, Dynamic, MultiSelect);
         if (itemsInputs != _itemsInputs)
         {
             _itemsInputs = itemsInputs;
             ResetItemCaches();
         }
 
+        // The item a commit would take also hangs on AutoSelectFirstMatch and FindItemFunction, a function that may read
+        // anything of the page, so it is looked up again after every pass: the cue has to name what Enter would take.
+        _commitTargetCacheKey = null;
+
         // The set the selection is looked up in follows Values by its reference and its count (EnsureValuesLookup); a
         // Values that cannot be counted without enumerating it is looked up afresh after every pass, as it always was.
-        if (Values is not null && CountOf(Values) < 0)
+        // So it is with another ValueComparer, which the set is built with.
+        var valuesCount = CountOf(Values);
+        var valueComparerChanged = ReferenceEquals(_lastValueComparer, ValueComparer) is false;
+        if ((Values is not null && valuesCount < 0) || valueComparerChanged)
         {
             _valuesLookup = null;
         }
@@ -2015,10 +2038,13 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // a value that was selected before its item existed would never reach the trigger.
         // A new ValueComparer is the same story from the other side: the values did not change, but
         // which item each of them names did.
+        // So is a Values the consumer adds to (or removes from) in place, whose hook does not fire either, and one
+        // that cannot be counted, which may hold other values at every pass.
         var itemsCount = Items?.Count ?? -1;
         if (ReferenceEquals(_lastItemsReference, Items) is false ||
             _lastItemsCount != itemsCount ||
-            ReferenceEquals(_lastValueComparer, ValueComparer) is false)
+            valueComparerChanged ||
+            (MultiSelect && Values is not null && (valuesCount < 0 || valuesCount != _selectedValuesCount)))
         {
             _lastItemsReference = Items;
             _lastItemsCount = itemsCount;
@@ -2931,7 +2957,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task SearchItems(ChangeEventArgs e)
     {
-        _searchText = e.Value?.ToString();
+        SetSearchText(e.Value?.ToString());
 
         RefreshOptions();
 
@@ -2954,7 +2980,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var hadSearchText = _searchText.HasValue();
 
-        _searchText = null;
+        SetSearchText(null);
         _searchInputText = null;
 
         // The term was never applied, so there is no search to re-run and nothing to report: only the
@@ -3056,7 +3082,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         _rateLimiter?.Reset();
 
-        _searchText = null;
+        SetSearchText(null);
         _comboInputText = null;
 
         // The rendered value attribute alone cannot always empty the input: when the text was set and
@@ -3935,7 +3961,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             // may not have reached the input handler yet, and a debounced search is meant to lag behind
             // it anyway, while Enter has to act on exactly what the user is looking at.
             _comboInputText = await _js.BitUtilsGetProperty(_isResponsiveMode ? _comboBoxInputResponsiveRef : _comboBoxInputRef, "value");
-            _searchText = _comboInputText;
+            SetSearchText(_comboInputText);
 
             await AddDynamicItem();
 
@@ -4057,7 +4083,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         foreach (var token in text.Split(TokenSeparators!, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             _comboInputText = token;
-            _searchText = token;
+            SetSearchText(token);
 
             await AddDynamicItem();
         }
@@ -4095,7 +4121,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task SearchComboItems(ChangeEventArgs e, bool openCallout = true)
     {
-        _searchText = e.Value?.ToString();
+        SetSearchText(e.Value?.ToString());
 
         RefreshOptions();
 
@@ -4500,6 +4526,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Every selection change passes through here, so this is where the caches that depend on which
         // items are selected (the hidden-when-selected list) learn that they are out of date.
         _selectionVersion++;
+        _selectedValuesCount = CountOf(Values);
 
         var items = ItemsProvider is null ? Items : _lastShownItems;
         if (items is null) return;
@@ -4653,7 +4680,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 // Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
 internal readonly record struct BitDropdownItemsInputs(object? Items, int ItemsCount, object? ItemsProvider, object? SearchFunction, object? NameSelectors,
                                                        bool HideSelectedItems, object? ValueComparer, bool SearchIgnoreDiacritics,
-                                                       BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic);
+                                                       BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic,
+                                                       bool MultiSelect);
 
 // The class or style parts an item renders with, by value.
 internal readonly record struct BitDropdownItemParts(string? ItemWrapper, string? ItemButton, string? ItemCheckBox, string? ItemCheckIcon, string? ItemDivider,

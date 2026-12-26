@@ -619,7 +619,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         var inputs = new ItemsRenderInputs(Disabled, FitWidth, IconOnly, NoCollapse, ReversedChevron, AutoReorderOptions, NoNewTabHint, NewTabHint,
                                            ExpandAriaLabel, CollapseAriaLabel, ChevronCss, IndentValue, IndentPadding,
-                                           IndentReversedPadding, RenderType, BitNavItemParts.From(Classes), BitNavItemParts.From(Styles));
+                                           IndentReversedPadding, RenderType, HasItemTemplates, BitNavItemParts.From(Classes), BitNavItemParts.From(Styles));
 
         if (inputs == _itemsRenderInputs) return false;
 
@@ -629,13 +629,13 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         return true;
     }
 
-    // Everything the items draw of the nav itself, but the templates (HasItemTemplates). The chevron is its classes, since an
-    // icon can be changed in place.
+    // Everything the items draw of the nav itself. Of the templates it is whether there is one (HasItemTemplates), so that the
+    // last one taken away is not left drawn. The chevron is its classes, since an icon can be changed in place.
     private readonly record struct ItemsRenderInputs(bool Disabled, bool FitWidth, bool IconOnly, bool NoCollapse, bool ReversedChevron,
                                                      bool AutoReorderOptions, bool NoNewTabHint, string? NewTabHint, string? ExpandAriaLabel,
                                                      string? CollapseAriaLabel, string? ChevronCss,
                                                      int IndentValue, int IndentPadding, int IndentReversedPadding, BitNavRenderType RenderType,
-                                                     BitNavItemParts Classes, BitNavItemParts Styles);
+                                                     bool HasTemplates, BitNavItemParts Classes, BitNavItemParts Styles);
 
     // Flags that the Automatic-mode selection needs to be recomputed. Called by options as they register
     // instead of matching immediately, so a batch of registrations collapses into a single match pass
