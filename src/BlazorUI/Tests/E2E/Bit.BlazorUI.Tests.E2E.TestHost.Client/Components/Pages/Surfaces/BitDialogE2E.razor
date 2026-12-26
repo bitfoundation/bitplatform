@@ -394,7 +394,7 @@
 
     <BitDialog Id="color-dialog" @bind-IsOpen="_colorOpen"
                Color="@(string.IsNullOrEmpty(_colorName) ? null : Enum.Parse<BitColor>(_colorName))"
-               Title="Colored" Message="The buttons follow the color." OkText="Confirm" />
+               Title="Colored" Message="The Ok button follows the color." OkText="Confirm" />
 </E2ESection>
 
 <E2ESection Id="icons" Title="External icons">
@@ -455,7 +455,7 @@
     <div class="vars-scope" style="--bit-Dialog-background: rgb(10, 20, 30); --bit-Dialog-color: rgb(200, 210, 220); --bit-Dialog-radius: 3px; --bit-Dialog-overlay-background: rgba(255, 0, 0, 0.5); --bit-Dialog-border-width: 4px; --bit-Dialog-border-color: rgb(1, 2, 3); --bit-Dialog-padding: 30px; --bit-Dialog-title-color: rgb(250, 0, 0); --bit-Dialog-title-font-size: 31px; --bit-Dialog-title-font-weight: 300; --bit-Dialog-subtitle-color: rgb(0, 250, 0); --bit-Dialog-message-color: rgb(0, 0, 250); --bit-Dialog-text-align: center; --bit-Dialog-ok-button-background: rgb(11, 12, 13); --bit-Dialog-ok-button-color: rgb(240, 241, 242); --bit-Dialog-ok-button-radius: 9px; --bit-Dialog-cancel-button-background: rgb(21, 22, 23); --bit-Dialog-cancel-button-color: rgb(230, 231, 232); --bit-Dialog-cancel-button-radius: 7px; --bit-Dialog-z-index: 1234; --bit-Dialog-shadow: none; --bit-Dialog-overlay-backdrop-filter: blur(2px); --bit-Dialog-ok-button-border-color: rgb(31, 32, 33); --bit-Dialog-ok-button-hover-background: rgb(41, 42, 43); --bit-Dialog-ok-button-hover-color: rgb(51, 52, 53); --bit-Dialog-ok-button-active-background: rgb(61, 62, 63); --bit-Dialog-ok-button-active-color: rgb(71, 72, 73); --bit-Dialog-cancel-button-border-color: rgb(81, 82, 83); --bit-Dialog-cancel-button-hover-background: rgb(91, 92, 93); --bit-Dialog-cancel-button-hover-color: rgb(101, 102, 103); --bit-Dialog-cancel-button-active-background: rgb(111, 112, 113); --bit-Dialog-cancel-button-active-color: rgb(121, 122, 123);">
         <BitDialog Id="vars-dialog" @bind-IsOpen="_varsOpen" Title="Variables" Subtitle="Set on an ancestor" Message="Re-skinned." />
         <BitDialog Id="varscolor-dialog" @bind-IsOpen="_varsColorOpen" Color="BitColor.Error" Title="Variables and Color"
-                   Message="The Color wins." />
+                   Message="The Color wins on the Ok button." />
     </div>
 </E2ESection>
 

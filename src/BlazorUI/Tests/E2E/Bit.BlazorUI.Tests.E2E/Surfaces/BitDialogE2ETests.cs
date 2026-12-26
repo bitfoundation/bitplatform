@@ -1372,7 +1372,7 @@ public class BitDialogE2ETests : E2ETestBase
     [DataRow("PrimaryBorder", "bit-dlg-pbr", "--bit-clr-brd-pri")]
     [DataRow("SecondaryBorder", "bit-dlg-sbr", "--bit-clr-brd-sec")]
     [DataRow("TertiaryBorder", "bit-dlg-tbr", "--bit-clr-brd-ter")]
-    public async Task Color_EachValue_PaintsTheActionsInThatRole(string color, string cssClass, string roleVariable)
+    public async Task Color_EachValue_PaintsTheOkButtonInThatRole(string color, string cssClass, string roleVariable)
     {
         await OpenAsync(PagePath);
         await Page.Locator("#color-select").SelectOptionAsync(color);
@@ -1392,9 +1392,9 @@ public class BitDialogE2ETests : E2ETestBase
 
         var expected = await ResolveColorAsync(roleVariable);
         await Expect(Part("color-dialog", ".bit-dlg-okb")).ToHaveCSSAsync("background-color", expected);
-        await Expect(Part("color-dialog", ".bit-dlg-cnb")).ToHaveCSSAsync("border-top-color", expected);
 
-        // The surface itself is not the color's to paint.
+        // Neither the Cancel button nor the surface is the color's to paint.
+        await Expect(Part("color-dialog", ".bit-dlg-cnb")).ToHaveCSSAsync("border-top-color", await ResolveColorAsync("--bit-clr-pri"));
         await Expect(Container("color-dialog")).ToHaveCSSAsync("background-color", await ResolveColorAsync("--bit-clr-bg-pri"));
     }
 
@@ -1633,7 +1633,7 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task CssVariables_AnExplicitColor_WinsOverTheButtonVariablesItPaints()
+    public async Task CssVariables_AnExplicitColor_WinsOverTheVariablesOfTheOkButtonAlone()
     {
         await OpenAsync(PagePath);
         await OpenDialogAsync("btn-varscolor-open", "varscolor-dialog");
@@ -1644,14 +1644,19 @@ public class BitDialogE2ETests : E2ETestBase
         await Expect(ok).ToHaveCSSAsync("background-color", error);
         await Expect(ok).ToHaveCSSAsync("border-top-left-radius", "9px");
 
-        // The label of the outlined Cancel button is read on the dialog's surface, so it is the role's text color.
+        // The Color paints nothing of the Cancel button, so that one still follows its variables.
         var cancel = Part("varscolor-dialog", ".bit-dlg-cnb");
-        await Expect(cancel).ToHaveCSSAsync("color", await ResolveColorAsync($"--bit-clr-{E2EColors.TextToken("err")}"));
+        await Expect(cancel).ToHaveCSSAsync("color", "rgb(230, 231, 232)");
+        await Expect(cancel).ToHaveCSSAsync("border-top-color", "rgb(81, 82, 83)");
         await Expect(cancel).ToHaveCSSAsync("background-color", "rgb(21, 22, 23)");
 
         // Under the pointer the role's hover fill wins over the hover variable as well.
         await ok.HoverAsync();
         await Expect(ok).ToHaveCSSAsync("background-color", await ResolveColorAsync("--bit-clr-err-hover"));
+
+        await cancel.HoverAsync();
+        await Expect(cancel).ToHaveCSSAsync("background-color", "rgb(91, 92, 93)");
+        await Expect(cancel).ToHaveCSSAsync("color", "rgb(101, 102, 103)");
     }
 
     [TestMethod]
