@@ -119,7 +119,7 @@ public partial class BitTextFieldStylesheetTests
     {
         // The lines of a label --bit-TextField-label-font-size enlarges would be drawn over each other at a fixed height.
         // An explicit LabelPlacement hands the label of an underlined field, which wraps there too, the same line height.
-        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), selector), "line-height: max(#{spacing(2.5)}, 1.25em);");
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), selector), "line-height: field-label-line-height();");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "TextField", "BitTextField.scss");

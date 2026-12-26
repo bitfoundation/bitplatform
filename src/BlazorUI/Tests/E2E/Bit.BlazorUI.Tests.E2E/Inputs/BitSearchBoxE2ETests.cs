@@ -692,6 +692,14 @@ public class BitSearchBoxE2ETests : E2ETestBase
     // ---------- Prefix and suffix ----------
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "sb", "srb");
+    }
+
+    [TestMethod]
     public async Task PrefixAndSuffix_SitAroundTheInputAndStayOutOfTheValue()
     {
         await OpenAsync(Url);

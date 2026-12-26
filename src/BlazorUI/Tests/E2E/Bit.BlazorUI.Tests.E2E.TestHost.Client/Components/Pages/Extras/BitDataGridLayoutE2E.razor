@@ -1,7 +1,8 @@
 ﻿@page "/e2e/data-grid/layout"
 
 @* Where BitDataGrid's parts line up: a title with the values under it, the last row with the pager, the pinned bands
-   with their neighbours, the pager in a narrow grid and before the first page is in, and the corners. *@
+   with their neighbours, the pager in a narrow grid and before the first page is in, the corners, and the messages of a
+   grid wider than the room it scrolls in. *@
 
 <PageTitle>BitDataGrid layout E2E</PageTitle>
 
@@ -101,6 +102,38 @@
     </BitDataGrid>
 </E2ESection>
 
+<E2ESection Id="messages" Title="The messages of a grid wider than its room">
+    <div id="messages-room" style="width: 370px;">
+        <BitDataGrid TItem="Item" Id="grid-msg-loading" Items="@_noItems" Loading="true" AriaLabel="Loading">@WideColumns</BitDataGrid>
+        <BitDataGrid TItem="Item" Id="grid-msg-empty" Items="@_noItems" AriaLabel="Empty">@WideColumns</BitDataGrid>
+        <BitDataGrid TItem="Item" Id="grid-msg-rtl" Items="@_noItems" Dir="BitDir.Rtl" AriaLabel="Empty, right to left">@WideColumns</BitDataGrid>
+        <BitDataGrid TItem="Item" Id="grid-msg-template" Items="@_noItems" AriaLabel="Empty, with a wide template">
+            <ChildContent>@WideColumns</ChildContent>
+            <EmptyTemplate><div id="wide-template" style="min-width: 500px;">Nothing here</div></EmptyTemplate>
+        </BitDataGrid>
+        <BitDataGrid TItem="Item" Id="grid-msg-ellipsis" Items="@_noItems" AriaLabel="Empty, with an ellipsized template">
+            <ChildContent>
+                <BitDataGridColumn TItem="Item" ColumnId="Id" Field="Id" />
+                <BitDataGridColumn TItem="Item" ColumnId="Name" Field="Name" />
+            </ChildContent>
+            <EmptyTemplate>
+                <div id="ellipsis-template" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    There is nothing here to show, and the sentence saying so is far longer than the room the grid has for it on one line
+                </div>
+            </EmptyTemplate>
+        </BitDataGrid>
+        <button id="btn-restyle" type="button" @onclick="() => _restyled = true">Restyle the viewport</button>
+        <BitDataGrid TItem="Item" Id="grid-msg-restyled" Items="@_noItems" AriaLabel="Empty, restyled"
+                     Styles="@(new() { Viewport = _restyled ? "background-color:rgb(1, 2, 3);" : null })">@WideColumns</BitDataGrid>
+        @* Shown once the page is interactive, so no prerender reads and fails. *@
+        <button id="btn-failed-read" type="button" @onclick="() => _failedRead = true">Show the grid whose read fails</button>
+        @if (_failedRead)
+        {
+            <BitDataGrid TItem="Item" Id="grid-msg-error" OnRead="FailAsync" OnReadError="_ => { }" AriaLabel="Failed">@WideColumns</BitDataGrid>
+        }
+    </div>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -116,6 +149,7 @@
 
     private readonly List<Item> _items5 = CreateItems(5);
     private readonly List<Item> _items95 = CreateItems(95);
+    private readonly List<Item> _noItems = [];
 
     // A long and a short value of each direction.
     private readonly List<Item> _mixedItems =
@@ -138,6 +172,12 @@
 
     private void Answer() => _answer.TrySetResult();
 
+    private bool _failedRead;
+    private bool _restyled;
+
+    private Task<BitDataGridReadResult<Item>> FailAsync(BitDataGridReadRequest request)
+        => Task.FromException<BitDataGridReadResult<Item>>(new InvalidOperationException("The read failed."));
+
     private async Task<BitDataGridReadResult<Item>> ReadAsync(BitDataGridReadRequest request)
     {
         await _answer.Task;
@@ -148,6 +188,13 @@
         <BitDataGridColumn Property="i => i.Id" Width="100px" />
         <BitDataGridColumn Property="i => i.Name" Width="100px" />
     </BitDataGrid>;
+
+    private static readonly RenderFragment WideColumns = @<text>
+        <BitDataGridColumn TItem="Item" ColumnId="Id" Field="Id" Width="235px" />
+        <BitDataGridColumn TItem="Item" ColumnId="Name" Field="Name" Width="235px" />
+        <BitDataGridColumn TItem="Item" ColumnId="Name2" Field="Name" Width="235px" />
+        <BitDataGridColumn TItem="Item" ColumnId="Price" Field="Price" Width="235px" />
+    </text>;
 
     private static readonly RenderFragment DirectionColumns = @<text>
         <BitDataGridColumn TItem="Item" ColumnId="Start" Field="Name" Title="Start" Width="120px" />

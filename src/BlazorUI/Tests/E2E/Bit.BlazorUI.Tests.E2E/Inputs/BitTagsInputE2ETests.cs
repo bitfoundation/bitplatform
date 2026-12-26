@@ -1199,6 +1199,14 @@ public class BitTagsInputE2ETests : E2ETestBase
     // ---------------------------------------------------------------- prefix & suffix
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Route);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "tgi", "tgi");
+    }
+
+    [TestMethod]
     public async Task PrefixAndSuffix_FrameTheFieldAndDescribeTheInput()
     {
         await OpenAsync(Route);

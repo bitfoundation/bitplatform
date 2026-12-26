@@ -704,7 +704,7 @@
     
                 @if (showTimePicker)
                 {
-                    @if (_showTimePickerAsOverlayInternal is false || _showMonthPickerAsOverlayInternal is false)
+                    @if (ShowDayPicker() || MonthPickerIsVisible())
                     {
                         <div style="@Styles?.Divider" class="bit-dtp-dvd @Classes?.Divider"></div>
                     }

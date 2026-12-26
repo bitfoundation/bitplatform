@@ -40,6 +40,10 @@
             Virtualize._instances.get(id)?.focusIndex(index);
         }
 
+        public static releaseFocus(id: string) {
+            Virtualize._instances.get(id)?.releaseFocus();
+        }
+
         public static hasFocus(id: string) {
             return Virtualize._instances.get(id)?.hasFocus() ?? false;
         }
@@ -147,6 +151,12 @@
         // The element inside the list that last took the focus, until the focus moves to an element outside the list:
         // a render that removes it (its item got deleted, or the list emptied) would otherwise drop the focus to the page.
         private _focusTarget: Element | null = null;
+        // Whether the focus was moved off that element while it could still hold it (a click on an empty part of the page),
+        // rather than lost by it to a render.
+        private _focusLeft = false;
+        // The item the list itself holds the focus for while it is not there to take it (its placeholder is, or nothing is):
+        // its index, -1 for whichever item is the active one, or null when the list holds the focus for none.
+        private _heldIndex: number | null = null;
 
         constructor(element: HTMLElement, scroller: HTMLElement | null, horizontal: boolean, dynamic: boolean, threshold: number, dotnetObj: DotNetObject) {
             this._element = element;
@@ -197,7 +207,7 @@
                 this._restoreFocus();
                 this._applyRenderedScroll();
             });
-            this._renderObserver.observe(this._element, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-bit-vir-scroll'] });
+            this._renderObserver.observe(this._element, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-bit-vir-scroll', 'aria-hidden'] });
 
             this._syncStructure();
         }
@@ -323,6 +333,11 @@
             el.focus({ preventScroll: true });
         }
 
+        // Leaves the focus the list holds for an item where it is, on the list, rather than handing it over once the item loads.
+        public releaseFocus() {
+            this._heldIndex = null;
+        }
+
         // Whether the focus is on the list or inside it.
         public hasFocus() {
             if (this._disposed) return false;
@@ -372,6 +387,8 @@
 
         private _onFocusIn = (e: FocusEvent) => {
             this._focusTarget = e.target as Element;
+            this._focusLeft = false;
+            this._heldIndex = null;
         }
 
         // Only a focus that moves to another element forgets the target: one that goes nowhere may be the removal of the
@@ -381,20 +398,59 @@
             if (next && !this._element.contains(next)) {
                 this._focusTarget = null;
             }
+            // Chromium takes the focus off an item in the very moment it turns into a placeholder, by when its tabindex is
+            // gone. A window that loses the focus leaves its element the active one.
+            const target = e.target as Element;
+            this._focusLeft = target.hasAttribute('tabindex') && document.activeElement !== target;
+            this._heldIndex = null;
         }
 
         // When the element that had the focus is gone and the focus with it, the focus goes to the item that took the place
-        // of the removed one (the active item of the roving tabindex), or to the list itself when there is none.
+        // of the removed one (the active item of the roving tabindex), or to the list itself while there is none. A focused
+        // item turned back into its placeholder (a refresh asks for it anew) leaves the focus to the list until it is loaded.
         private _restoreFocus() {
             const target = this._focusTarget;
-            if (!target || target.isConnected || this._disposed) return;
+            if (!target || this._disposed) return;
+
+            // An item always carries a tabindex, a placeholder never does.
+            const unloaded = target.parentElement?.parentElement?.parentElement === this._element &&
+                target.hasAttribute('data-bit-vir-index') && !target.hasAttribute('tabindex');
+            if (target.isConnected && !unloaded && this._heldIndex === null) return;
+
+            const active = document.activeElement;
+            if (this._heldIndex !== null) {
+                if (active === this._element) {
+                    this._loadedItem(this._heldIndex)?.focus({ preventScroll: true });
+                }
+                return;
+            }
 
             this._focusTarget = null;
-            const active = document.activeElement;
+            if (unloaded) {
+                // Not taken back from where the user moved it, the page itself included.
+                if (this._focusLeft || (active && active !== target && active !== document.body)) return;
+
+                // .NET only knows of the item the keyboard navigation is on, which is the active one or on its way there. Any
+                // other one (e.g. a clicked one) is remembered here.
+                const index = parseInt(target.getAttribute('data-bit-vir-index') || '-1', 10);
+                this._element.focus({ preventScroll: true });
+                this._heldIndex = index === this._navIndex ? -1 : index;
+                return;
+            }
+
             if (active && active !== document.body && active !== document.documentElement) return;
 
-            const next = this._element.querySelector(`${VirtualizeInstance.ITEM_SELECTOR}[tabindex='0']`) as HTMLElement | null;
+            const next = this._loadedItem(-1);
             (next ?? this._element).focus({ preventScroll: true });
+            this._heldIndex = next ? null : -1;
+        }
+
+        // The item at an index (-1 for the active one, the tab stop of the list), or null while it is not rendered or only
+        // its placeholder is.
+        private _loadedItem(index: number) {
+            const filter = index < 0 ? `[tabindex='0']` : `[data-bit-vir-index='${index}']`;
+            const item = this._element.querySelector(VirtualizeInstance.ITEM_SELECTOR + filter) as HTMLElement | null;
+            return item?.hasAttribute('tabindex') ? item : null;
         }
 
         // "o:{offset}:{seq}" scrolls to an offset, "d:{delta}:{seq}" by a delta; each is performed once, and not at all
@@ -695,6 +751,10 @@
                 const focused = parseInt(target.getAttribute('data-bit-vir-index') || '-1', 10);
                 index = focused === this._navIndex ? -1 : focused;
                 this._navIndex = focused;
+            } else if (this._heldIndex !== null && this._heldIndex >= 0) {
+                // The key continues from the item the list holds the focus for, and the focus goes where the key leads.
+                index = this._navIndex = this._heldIndex;
+                this._heldIndex = -1;
             }
 
             // In a right-to-left list the next item (or lane) is on the left.

@@ -230,7 +230,7 @@ public partial class BitInfiniteScrollingDemo
             Name = "ResetKey",
             Type = "object?",
             DefaultValue = "null",
-            Description = "An arbitrary value that resets the component whenever it changes: the loaded items are thrown away and the first page is fetched again from the items provider. It is what tells the component that a provider written as a lambda over a changed filter now answers differently.",
+            Description = "An arbitrary value that resets the component whenever it changes: the loaded items are thrown away and the first page is fetched again from the items provider. It is what tells the component that a provider written as a lambda over a changed filter now answers differently, so there is no need to call RefreshDataAsync as well. It is compared with Equals, and an array, a list or a tuple by its elements; any other object with no equality of its own must not be created anew on each render.",
          },
          new()
          {
@@ -339,7 +339,7 @@ public partial class BitInfiniteScrollingDemo
             [
                 new() { Name = "Skip", Type = "int", DefaultValue = "", Description = "The number of items already loaded, which is the index of the first item requested." },
                 new() { Name = "Count", Type = "int", DefaultValue = "", Description = "The maximum number of items requested, which is the PageSize parameter of the component. It is 0 when no page size is configured." },
-                new() { Name = "CancellationToken", Type = "CancellationToken", DefaultValue = "", Description = "A token that is cancelled when this request is no longer needed, for example when the data gets refreshed or the component gets disposed while the request is still in flight." },
+                new() { Name = "CancellationToken", Type = "CancellationToken", DefaultValue = "", Description = "A token that is cancelled when this request is no longer needed, for example when the data gets refreshed or the component gets disposed while the request is still in flight. Pass it on to whatever the provider awaits: a provider that ignores it can be called again while its previous call is still running." },
             ]
         },
     ];
@@ -395,7 +395,7 @@ public partial class BitInfiniteScrollingDemo
             Name = "LoadMoreAsync",
             Type = "Func<Task>",
             DefaultValue = "",
-            Description = "Loads the next page of the items, the same way reaching the end of the list does. It is the way to load the next page in the manual mode, and to retry a failed load.",
+            Description = "Loads the next page of the items, the same way reaching the end of the list does. It is the way to load the next page in the manual mode, and to retry a failed load. While a page is already being loaded it starts no other one, and completes once that page is there.",
          },
          new()
          {
@@ -437,7 +437,7 @@ public partial class BitInfiniteScrollingDemo
             Name = "RefreshDataAsync",
             Type = "Func<Task>",
             DefaultValue = "",
-            Description = "Refreshes the items and re-renders them from scratch.",
+            Description = "Refreshes the items and re-renders them from scratch. It completes once the first page is there, even when that is the page of a later refresh that took the place of this one.",
          },
          new()
          {

@@ -137,7 +137,7 @@ public partial class BitDateRangePickerDemo
             Name = "Color",
             Type = "BitColor?",
             DefaultValue = "null",
-            Description = "The general color of the DateRangePicker that applies to the today day button, the selected range, the highlighted current month and the selected AM/PM buttons. An explicit value wins over the --bit-DateRangePicker-* accent, text, hover, active, range and focus color variables; left unset, the DateRangePicker is primary unless they say otherwise.",
+            Description = "The general color of the DateRangePicker that applies to the today day button, the selected range, the highlighted current month and the selected AM/PM buttons. An explicit value wins over the --bit-DateRangePicker-* accent, text, hover, active, range, today and focus color variables; left unset, the DateRangePicker is primary unless they say otherwise.",
             LinkType = LinkType.Link,
             Href = "#color-enum",
         },
@@ -899,7 +899,7 @@ public partial class BitDateRangePickerDemo
             Name = "ShowMonthPickerAsOverlay",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Show month picker on top of date range picker when visible: instead of beside the day grid, it opens over it from the month title. The picker does this on its own on a narrow viewport and whenever the time picker is shown beside the calendar.",
+            Description = "Show month picker on top of date range picker when visible: instead of beside the day grid, it opens over it from the month title. The picker does this on its own on a narrow viewport (Standalone, in a container too narrow for the two) and whenever the time picker is shown beside the calendar.",
         },
         new()
         {
@@ -920,7 +920,7 @@ public partial class BitDateRangePickerDemo
             Name = "ShowTimePickerAsOverlay",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Show the time picker on top of the date range picker when visible: instead of beside the calendar, it is opened over it by a toggle button (ShowTimePickerIcon / HideTimePickerIcon). The picker does this on its own on a narrow viewport.",
+            Description = "Show the time picker on top of the date range picker when visible: instead of beside the calendar, it is opened over it by a toggle button (ShowTimePickerIcon / HideTimePickerIcon). The picker does this on its own on a narrow viewport, and Standalone in a container too narrow for the two.",
         },
         new()
         {
@@ -1230,6 +1230,12 @@ public partial class BitDateRangePickerDemo
         },
         new()
         {
+            Name = "--bit-DateRangePicker-error-font-size",
+            DefaultValue = "--bit-tpg-fs-2xs",
+            Description = "Text size of the error message.",
+        },
+        new()
+        {
             Name = "--bit-DateRangePicker-required-color",
             DefaultValue = "--bit-clr-req",
             Description = "Color of the asterisk after a required label.",
@@ -1365,6 +1371,30 @@ public partial class BitDateRangePickerDemo
             Name = "--bit-DateRangePicker-day-hover-background",
             DefaultValue = "--bit-clr-bg-pri-hover",
             Description = "Background of a hovered day and of a hovered navigation button.",
+        },
+        new()
+        {
+            Name = "--bit-DateRangePicker-today-background",
+            DefaultValue = "--bit-DateRangePicker-color, else --bit-clr-pri",
+            Description = "Background of today's cell while it is no part of the selected range, which tells it apart from the two ends of one. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-DateRangePicker-today-color",
+            DefaultValue = "--bit-DateRangePicker-text-color, else --bit-clr-pri-text",
+            Description = "Text color of today's cell while it is no part of the selected range. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-DateRangePicker-today-hover-background",
+            DefaultValue = "--bit-DateRangePicker-hover-color, else --bit-clr-pri-hover",
+            Description = "Background of that cell on hover. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-DateRangePicker-today-active-background",
+            DefaultValue = "--bit-DateRangePicker-active-color, else --bit-clr-pri-active",
+            Description = "Background of that cell while pressed. The Color parameter wins over it.",
         },
         new()
         {

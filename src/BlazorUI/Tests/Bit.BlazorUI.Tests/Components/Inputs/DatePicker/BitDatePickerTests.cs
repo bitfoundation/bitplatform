@@ -9,6 +9,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.DatePicker;
@@ -6084,5 +6085,223 @@ public class BitDatePickerTests : BunitTestContext
         AngleSharp.Dom.INode root = grid;
         while (root.Parent is not null) root = root.Parent;
         return ((AngleSharp.Dom.IParentNode)root).QuerySelector($"[id='{labelledBy}']")?.TextContent.Trim();
+    }
+
+    [TestMethod]
+    public async Task BitDatePickerStandaloneShouldFoldTheMonthPickerWhileItsContainerIsTooNarrow()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetResult(true);
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+
+        // The month picker opens over the days from their title, as in a callout on a narrow viewport.
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+        component.Find(".bit-dtp-dwp .bit-dtp-ptb").Click();
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-mwp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dwp").Count);
+
+        // A render of the parent, or a new value, does not lay it out beside the days again.
+        component.Render(parameters => parameters.Add(p => p.StartingValue, new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)));
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count);
+
+        // The container has grown.
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(false, false));
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-mwp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+    }
+
+    [TestMethod]
+    public async Task BitDatePickerStandaloneShouldFoldTheTimePickerWhileItsContainerIsTooNarrow()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+        });
+
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, false));
+
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-twp").Count);
+
+        component.Find(".bit-dtp-nbt[title='Show time picker']").Click();
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+    }
+
+    [TestMethod]
+    public void BitDatePickerStandaloneShouldShowTheMonthsWhenItsModeChangesWhileFolded()
+    {
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", i => (bool)i.Arguments[2]!).SetResult(true);
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", i => (bool)i.Arguments[2]! is false).SetResult(false);
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+
+        // The watch ends, as a picker of months has a single pane, and the end of it does not send that pane away.
+        component.Render(parameters => parameters.Add(p => p.Mode, BitDatePickerMode.MonthPicker));
+
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-mwp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dwp").Count);
+    }
+
+    [TestMethod]
+    public void BitDatePickerShouldWatchTheWidthOnlyWhereThereIsAPaneToFold()
+    {
+        int Watches() => Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Count;
+
+        // A callout is fitted to the viewport as it opens, and a picker whose month picker is an overlay already, or is not
+        // there, has one pane.
+        RenderComponent<BitDatePicker>();
+        RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true).Add(p => p.ShowMonthPickerAsOverlay, true));
+        RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true).Add(p => p.ShowMonthPicker, false));
+        Assert.AreEqual(0, Watches());
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        Assert.AreEqual(1, Watches());
+
+        // A render that lays the panes out as before asks for nothing; whatever makes them wider or narrower has them
+        // measured again.
+        component.Render();
+        Assert.AreEqual(1, Watches());
+
+        component.Render(parameters => parameters.Add(p => p.Size, BitSize.Large));
+        Assert.AreEqual(2, Watches());
+
+        component.Render(parameters => parameters.Add(p => p.ShowWeekNumbers, true));
+        Assert.AreEqual(3, Watches());
+
+        component.Render(parameters => parameters.Add(p => p.MonthCount, 2));
+        Assert.AreEqual(4, Watches());
+        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Last().Arguments[2]);
+
+        // The watch ends once there is nothing left to fold.
+        component.Render(parameters => parameters.Add(p => p.ShowMonthPickerAsOverlay, true));
+        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Last().Arguments[2]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BitDatePickerStandaloneShouldWatchTheWidthAgainAfterTheCallIsLost(bool isDisconnected)
+    {
+        int Watches() => Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Count;
+
+        // The connection is down, or the call is not answered in time.
+        Exception lost = isDisconnected ? new JSDisconnectedException("offline") : new TaskCanceledException();
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetException(lost);
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        Assert.AreEqual(1, Watches());
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-mwp").Count);
+
+        // The connection is back, and the layout is still the one the lost call was made for.
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetResult(true);
+        component.Render();
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+        Assert.AreEqual(2, Watches());
+
+        // The call that got through is not made again.
+        component.Render();
+        Assert.AreEqual(2, Watches());
+    }
+
+    [TestMethod]
+    public void BitDatePickerStandaloneShouldMeasureItsPanesSideBySideWhenTheirLayoutChangesWhileFolded()
+    {
+        // What was on screen as each watch began: the script can only measure panes that are there.
+        var isMonthPickerShown = new List<bool>();
+        IRenderedComponent<BitDatePicker>? component = null;
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ =>
+        {
+            if (component is not null) isMonthPickerShown.Add(component.FindAll(".bit-dtp-mwp").Count == 1);
+            return true;
+        }).SetResult(true);
+
+        component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+
+        component.Render(parameters => parameters.Add(p => p.Size, BitSize.Large));
+
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+        Assert.IsTrue(isMonthPickerShown.Count > 0 && isMonthPickerShown.All(shown => shown), "The panes of a folded picker were measured.");
+    }
+
+    [TestMethod]
+    public async Task BitDatePickerStandaloneShouldKeepItsFoldedTimePickerOpenWhileTheTimeIsSet()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.Value, new DateTimeOffset(2024, 3, 1, 9, 0, 0, TimeSpan.Zero));
+        });
+
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, false));
+        component.Find(".bit-dtp-nbt[title='Show time picker']").Click();
+
+        // A new value is what every step of the time makes.
+        component.Render(parameters => parameters.Add(p => p.Value, new DateTimeOffset(2024, 3, 1, 10, 0, 0, TimeSpan.Zero)));
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dwp").Count);
+
+        // It goes back beside the days with the room for it, and is folded away again without it.
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(false, false));
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, false));
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-twp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+    }
+
+    [TestMethod]
+    public async Task BitDatePickerStandaloneWithoutAMonthPickerShouldShowTheFoldedTimePickerInPlaceOfTheDays()
+    {
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.ShowMonthPicker, false);
+        });
+
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dvd").Count);
+
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, false));
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-twp").Count);
+
+        // Alone, it has nothing to be divided from.
+        component.Find(".bit-dtp-nbt[title='Show time picker']").Click();
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-twp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-dvd").Count);
+
+        component.Find(".bit-dtp-nbt[title='Hide time picker']").Click();
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-dwp").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-dtp-twp").Count);
+    }
+
+    [TestMethod]
+    public async Task BitDatePickerStandaloneShouldHandTheFocusOverOnlyWhenFoldingTakesItAway()
+    {
+        int Focuses() => Context.JSInterop.Invocations["BitBlazorUI.Calendars.focusCell"].Count;
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+
+        // The focus is elsewhere on the page, or in the days.
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, false));
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(false, true));
+        Assert.AreEqual(0, Focuses());
+
+        // It is in the month picker, which goes away.
+        await component.InvokeAsync(() => component.Instance._OnWidthChange(true, true));
+        component.WaitForAssertion(() => Assert.AreEqual(1, Focuses()));
+        StringAssert.Contains((string)Context.JSInterop.Invocations["BitBlazorUI.Calendars.focusCell"].Last().Arguments[0]!, "-day-");
     }
 }

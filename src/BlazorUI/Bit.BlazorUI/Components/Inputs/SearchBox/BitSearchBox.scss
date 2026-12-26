@@ -275,7 +275,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     display: block;
     box-shadow: none;
     box-sizing: border-box;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     padding: spacing(0.625) 0;
     font-size: var(--bit-srb-fontsize);
@@ -382,11 +382,14 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     color: var(--bit-SearchBox-affix-color, #{$clr-fg-pri});
     background: var(--bit-SearchBox-affix-background, #{$clr-bg-sec});
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-srb-afx)) {
         font-size: var(--bit-srb-fontsize);
         padding-bottom: spacing(0.125);
     }
 }
+
+@include own-direction-affix(srb);
 
 .bit-srb-cbt {
     height: auto;

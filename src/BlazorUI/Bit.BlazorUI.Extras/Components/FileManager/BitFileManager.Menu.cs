@@ -230,7 +230,7 @@ public partial class BitFileManager
         var make = new List<BitMenuButtonItem>();
         if (Offers(BitFileManagerCapabilities.CreateFolder, BitFileManagerActions.CreateFolder))
         {
-            make.Add(MenuItem("newfolder", Words.NewFolder, "bit-icon bit-icon--FabricNewFolder bit-icon-ex bit-icon-ex--FabricNewFolder", CanCreateIn(_folder) is false));
+            make.Add(MenuItem("newfolder", Words.NewFolder, "bit-icon bit-icon--FabricNewFolder bit-icon-ex bit-icon-ex--FabricNewFolder", _searchShown || CanCreateIn(_folder) is false));
         }
         if (_clipboard.Count > 0 && OffersPaste)
         {
@@ -268,7 +268,8 @@ public partial class BitFileManager
         return ItemMenu(_menuTargets, inTree: true);
     }
 
-    // The menu of items: Open, Download (files), New folder, Paste, Upload files and Upload folder (into a folder of the
+    // The menu of items: Open, Open file location (a result of a search), Download (files), New folder, Paste, Upload files
+    // and Upload folder (into a folder of the
     // tree; Paste into a folder of the list too), Cut, Copy, Rename and Delete, Move to and Copy to, the app's commands, and
     // Properties (of an item of the list).
     private List<BitMenuButtonItem> ItemMenu(List<BitFileManagerItem> targets, bool inTree)
@@ -280,6 +281,7 @@ public partial class BitFileManager
 
         var open = new List<BitMenuButtonItem>();
         if (one is not null) open.Add(MenuItem("open", Words.Open, null, false));
+        if (one is not null && inTree is false && _searchShown) open.Add(MenuItem("locate", Words.OpenFileLocation, null, Disabled));
         if (OffersDownload && targets.TrueForAll(t => t.IsFolder is false))
         {
             open.Add(MenuItem("download", Words.Download, "bit-icon bit-icon--Download bit-icon-ex bit-icon-ex--Download", CanDownload(targets) is false));
@@ -452,6 +454,10 @@ public partial class BitFileManager
                     await OnOpen.InvokeAsync(one);
                 }
                 break;
+            case "locate" when one is not null:
+                // The folder a result of a search is in, with it current there; the search ends with the navigation.
+                await NavigateCoreAsync(one.ParentId, _BitFileManagerMove.Push, one.Id, focusList: true);
+                break;
             case "newfolder":
                 await CreateFolderInAsync(folder, inTree);
                 break;
@@ -573,7 +579,7 @@ public partial class BitFileManager
         var make = new List<BitMenuButtonItem>();
         if (Offers(BitFileManagerCapabilities.CreateFolder, BitFileManagerActions.CreateFolder))
         {
-            make.Add(MenuItem("newfolder", Words.NewFolder, "bit-icon bit-icon--FabricNewFolder bit-icon-ex bit-icon-ex--FabricNewFolder", CanCreateIn(_folder) is false));
+            make.Add(MenuItem("newfolder", Words.NewFolder, "bit-icon bit-icon--FabricNewFolder bit-icon-ex bit-icon-ex--FabricNewFolder", _searchShown || CanCreateIn(_folder) is false));
         }
         if (Offers(BitFileManagerCapabilities.Move, BitFileManagerActions.Move) || Offers(BitFileManagerCapabilities.Copy, BitFileManagerActions.Copy))
         {

@@ -125,8 +125,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     // An explicit Size publishes 1em here rather than its own size: it outranks the variable and still follows the root,
     // whose text size the Style of an instance may have set.
     font-size: var(--bit-tgi-lblfontsize, var(--bit-TagsInput-label-font-size, inherit));
-    // Grows with a label the variable enlarges, whose lines would otherwise be drawn over each other once it wraps.
-    line-height: max(#{spacing(2.5)}, 1.25em);
+    line-height: field-label-line-height();
     padding: spacing(0.625) 0;
     overflow-wrap: break-word;
     //the label of an interactive control carries the tracking of the design system, the way every other
@@ -299,6 +298,8 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     color: var(--bit-TagsInput-affix-color, #{$clr-fg-sec});
     min-height: var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}));
 }
+
+@include own-direction-affix(tgi);
 
 .bit-tgi-ttx {
     overflow: hidden;

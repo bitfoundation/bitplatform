@@ -62,7 +62,13 @@ public static class IJSRuntimeFastExtensions
 
         static async ValueTask InvokeVoidAfter(ValueTask<bool> loading, IJSInProcessRuntime jsInProcessRuntime, string identifier, object?[]? args)
         {
-            if (await loading) InvokeVoidInProcess(jsInProcessRuntime, identifier, args);
+            if (await loading is false) return;
+
+            try
+            {
+                InvokeVoidInProcess(jsInProcessRuntime, identifier, args);
+            }
+            catch (ObjectDisposedException) { } // disposed while the script was loading (see IJSRuntimeExtensions)
         }
     }
 
@@ -138,7 +144,15 @@ public static class IJSRuntimeFastExtensions
         }
 
         static async ValueTask<TValue> InvokeAfter(ValueTask<bool> loading, IJSInProcessRuntime jsInProcessRuntime, string identifier, object?[]? args)
-            => await loading ? InvokeInProcess<TValue>(jsInProcessRuntime, identifier, args) : default!;
+        {
+            if (await loading is false) return default!;
+
+            try
+            {
+                return InvokeInProcess<TValue>(jsInProcessRuntime, identifier, args);
+            }
+            catch (ObjectDisposedException) { return default!; } // disposed while the script was loading (see IJSRuntimeExtensions)
+        }
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "TValue keeps the same DynamicallyAccessedMembers that IJSRuntime.InvokeAsync relies on, which the asynchronous path takes without this warning.")]

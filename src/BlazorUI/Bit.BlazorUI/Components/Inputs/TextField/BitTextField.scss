@@ -247,8 +247,7 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
     box-shadow: none;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    // Grows with a label the variable enlarges, whose lines would otherwise be drawn over each other once it wraps.
-    line-height: max(#{spacing(2.5)}, 1.25em);
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     color: var(--bit-TextField-label-color, #{$clr-fg-pri});
     letter-spacing: var(--bit-TextField-label-letter-spacing, #{$tg-ctrl-letter-spacing});
@@ -635,11 +634,14 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
     padding: var(--bit-TextField-affix-padding, 0 #{spacing(1.25)});
     min-height: var(--bit-tfl-inp-min-height);
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-tfl-afx)) {
         padding-bottom: spacing(0.125);
         font-size: var(--bit-tfl-font-size, var(--bit-TextField-font-size, #{$tg-fs-sm}));
     }
 }
+
+@include own-direction-affix(tfl);
 
 .bit-tfl-mln,
 .bit-tfl-mlf {
@@ -885,7 +887,7 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
         margin-inline-end: 0;
         white-space: normal;
         padding-inline-start: 0;
-        line-height: max(#{spacing(2.5)}, 1.25em);
+        line-height: field-label-line-height();
     }
 }
 

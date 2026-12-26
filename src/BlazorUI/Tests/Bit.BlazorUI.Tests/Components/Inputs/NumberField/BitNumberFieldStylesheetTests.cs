@@ -78,7 +78,7 @@ public partial class BitNumberFieldStylesheetTests
     public void BitNumberFieldShouldGrowTheLinesOfItsLabelWithItsText()
     {
         // The lines of a label --bit-NumberField-label-font-size enlarges would be drawn over each other at a fixed height.
-        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-nfl-lbl {"), "line-height: max(#{spacing(2.5)}, 1.25em);");
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-nfl-lbl {"), "line-height: field-label-line-height();");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "NumberField", "BitNumberField.scss");

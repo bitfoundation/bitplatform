@@ -1,0 +1,50 @@
+﻿@page "/e2e/date-picker/standalone-width"
+@using System.Globalization
+
+@* A Standalone BitDatePicker in containers the tests size themselves: the month and time pickers are folded away by the room
+   there is for the panes, measured in the browser. "Today" is June 12, 2024. *@
+
+<PageTitle>BitDatePicker standalone width E2E</PageTitle>
+
+<h1>BitDatePicker - standalone width</h1>
+
+<E2ESection Id="w-plain" Title="Days and months">
+    <div id="box-plain" style="width:900px"><BitDatePicker Id="dp-w-plain" Standalone Culture="_en" Today="_today" /></div>
+</E2ESection>
+
+<E2ESection Id="w-weeks" Title="With week numbers">
+    <div id="box-weeks" style="width:900px"><BitDatePicker Id="dp-w-weeks" Standalone ShowWeekNumbers Culture="_en" Today="_today" /></div>
+</E2ESection>
+
+<E2ESection Id="w-size" Title="With days of another size">
+    <div id="box-size" style="width:900px;--bit-DatePicker-day-size:3rem"><BitDatePicker Id="dp-w-size" Standalone Culture="_en" Today="_today" /></div>
+</E2ESection>
+
+<E2ESection Id="w-time" Title="With a time picker">
+    <div id="box-time" style="width:900px"><BitDatePicker Id="dp-w-time" Standalone ShowTimePicker Culture="_en" Today="_today" @bind-Value="_value" /></div>
+</E2ESection>
+
+<E2ESection Id="w-time-only" Title="With a time picker and no month picker">
+    <div id="box-time-only" style="width:900px"><BitDatePicker Id="dp-w-time-only" Standalone ShowTimePicker ShowMonthPicker="false" Culture="_en" Today="_today" /></div>
+</E2ESection>
+
+<E2ESection Id="w-two" Title="With two months">
+    <div id="box-two" style="width:900px"><BitDatePicker Id="dp-w-two" Standalone MonthCount="2" Culture="_en" Today="_today" /></div>
+</E2ESection>
+
+@* The wrapper is as wide as the picker, so only the area around it says how much room there is. *@
+<E2ESection Id="w-fit" Title="In a wrapper that shrinks to fit it">
+    <div id="box-fit" style="width:900px">
+        <div><div style="width:fit-content"><BitDatePicker Id="dp-w-fit" Standalone Culture="_en" Today="_today" /></div></div>
+    </div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly CultureInfo _en = CultureInfo.GetCultureInfo("en-US");
+
+    private static readonly DateTimeOffset _today = new(new DateTime(2024, 6, 12, 10, 30, 0), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2024, 6, 12, 10, 30, 0)));
+
+    private DateTimeOffset? _value = _today;
+}

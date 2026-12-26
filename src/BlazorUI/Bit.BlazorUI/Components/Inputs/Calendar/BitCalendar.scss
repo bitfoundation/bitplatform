@@ -55,7 +55,6 @@
 // and named apart from the ones they feed (see the indirection on .bit-cal below), so a size class and a CSS
 // variable never fight over the same property.
 @mixin cal-size-medium {
-    --bit-cal-mcell-w: #{spacing(6)};
     --bit-cal-mcell-h: #{spacing(5.17)};
     --bit-cal-tcell-size: #{spacing(3.75)};
     --bit-cal-pane-min-w: #{spacing(26)};
@@ -309,6 +308,12 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
 .bit-cal-dtd {
     font-weight: $tg-fw-semibold;
     border-radius: var(--bit-Calendar-today-radius, #{$shp-radius-full});
+}
+
+// A day that is both today and the selected one takes the colors of the selection, or picking today would change
+// next to nothing: today says so through its shape and its weight alone there. The qualifier sits in :where(), so the
+// colors weigh no more than the single class an app paints a day with.
+.bit-cal-dtd:where(:not(.bit-cal-dbs)) {
     color: var(--bit-cal-clr-txt, var(--bit-Calendar-today-color, #{$clr-pri-text}));
     background-color: var(--bit-cal-sbg, var(--bit-cal-clr, var(--bit-Calendar-today-background, #{$clr-pri})));
 
@@ -548,7 +553,10 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
     --bit-cal-sbg: initial;
     --bit-cal-sfg: initial;
     background-color: var(--bit-cal-sbg, transparent);
-    width: var(--bit-cal-mcell-w);
+    // The cells of a row share its width, and none is narrower than its own text: the names of the months are cut in no
+    // culture and in no font.
+    flex: 1 1 0;
+    min-width: max-content;
     line-height: var(--bit-cal-mcell-h);
     font-size: var(--bit-cal-cell-fs);
     color: var(--bit-cal-sfg, var(--bit-Calendar-color, #{$clr-fg-pri}));
@@ -740,8 +748,9 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
 
 // Today is painted with the calendar's main color, which is what a dot of no color of its own is painted
 // with too - so on today the dot falls back to the color that reads against it instead of disappearing into
-// it. An event that named a color keeps it, here as everywhere else.
-.bit-cal-dtd .bit-cal-evi {
+// it. An event that named a color keeps it, here as everywhere else, and today takes the dot of any other day while it
+// is the selected one, since it is painted with the selection then.
+.bit-cal-dtd:where(:not(.bit-cal-dbs)) .bit-cal-evi {
     background-color: var(--bit-cal-evt-clr, var(--bit-cal-clr-txt, var(--bit-Calendar-event-color, #{$clr-pri-text})));
 }
 
@@ -956,7 +965,6 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
 .bit-cal-sm {
     --bit-cal-cell-size-sz: #{spacing(3)};
     --bit-cal-cell-fs-sz: #{$tg-fs-xs};
-    --bit-cal-mcell-w: #{spacing(5.25)};
     --bit-cal-mcell-h: #{spacing(4.5)};
     --bit-cal-tcell-size: #{spacing(3.25)};
     --bit-cal-pane-min-w: #{spacing(23)};
@@ -971,7 +979,6 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
 .bit-cal-lg {
     --bit-cal-cell-size-sz: #{spacing(4.25)};
     --bit-cal-cell-fs-sz: #{$tg-fs-md};
-    --bit-cal-mcell-w: #{spacing(7)};
     --bit-cal-mcell-h: #{spacing(6)};
     --bit-cal-tcell-size: #{spacing(4.5)};
     --bit-cal-pane-min-w: #{spacing(31)};

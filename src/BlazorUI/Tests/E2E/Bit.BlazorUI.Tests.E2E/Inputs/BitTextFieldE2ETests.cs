@@ -914,6 +914,14 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "tf", "tfl");
+    }
+
+    [TestMethod]
     public async Task Affixes_AllOfThemAtOnce_KeepTheirOrder()
     {
         await OpenAsync(Url);

@@ -18,6 +18,46 @@ only in this file.
 
 ## 12.0.0
 
+### The labels of the fields are as tall as `BitTextField`'s ([#15959](https://github.com/bitfoundation/bitplatform/issues/15959))
+
+No name changes, and most apps have nothing to do. The label above a `BitDatePicker`, `BitDateRangePicker`, `BitTimePicker`,
+`BitCircularTimePicker`, `BitDropdown`, `BitOtpInput`, `BitPhoneInput`, `BitCountryPicker` or `BitTimeZonePicker` is 30px high
+on one line in the default theme, as `BitTextField`'s already was, so the boxes of a row of fields start at one height. It used
+to be as tall as its font made it, and 32px (`Medium`) or 34px (`Large`) on a `BitDropdown`. A page laid out around the old
+heights moves by a few pixels; `Styles.Label` or `Classes.Label` sets another `line-height` or `padding`.
+
+A label in a font larger than 16px gets lines of 1.25 times its size, on `BitTextField`, `BitNumberField`, `BitSearchBox` and
+`BitTagsInput` too, whose lines were 20px high whatever the font. The `LabelTemplate` of a `BitOtpInput`, `BitPhoneInput`,
+`BitCountryPicker` or `BitTimeZonePicker` now inherits the line height of the label, as `BitTextField`'s does: text the template
+itself draws larger than the label needs a `line-height` of its own where it wraps.
+
+The label of a `BitOtpInput` no longer takes the size of the code: it is as large as the labels of the other fields under a
+`--bit-OtpInput-font-size`, or a `font-size` written on `Style` or `Class`, that enlarges the code. To have it follow the
+code again, set `--bit-OtpInput-label-font-size` to the same value. As on the other fields, an explicit `Size` now wins over
+that variable.
+
+### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
+
+No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical
+`IconOnly` group as wide as an icon button: the group's border used to be added around that size, which made it 2px larger
+with the default 1px border. `--bit-ButtonGroup-min-height` is now the height of the row with that border. A detached and a
+wrapping group keep their size, and so do the buttons of a vertical one along the column.
+
+To get the size of before back, add twice the border width, a border thinner than 1px counting as 1px:
+
+- A row without a `Size`: add it to `--bit-ButtonGroup-min-height`. 50px becomes 52px with the default 1px border, and 56px
+  with a 3px one. Set it on those rows alone: a detached, wrapping or vertical group would get taller buttons from it.
+- A row with a `Size`, `Medium` included: the variable has no effect, since `Size` wins over it. Set the `min-height` of the
+  group itself, as in `Style="min-height: 28px"` for a `Small` one, 26px tall in the default theme.
+- A vertical `IconOnly` group, with or without a `Size`: set the `min-width` of the group itself the same way.
+
+A thicker border is best set through `--bit-ButtonGroup-border-width`: the buttons make room for that one, while a
+`border-width` written on `Style` or `Class` can still make the group taller, as before.
+
+The focus ring of the first and the last button follows the corners of the group, a `border-radius` of `Style` or `Class`
+included, wherever the button reaches them. The buttons of a wrapping group, and one wrapped in an element of its own, stay
+square.
+
 ### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
 `BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its
@@ -100,6 +140,21 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### Today takes the colors of the selection in `BitDatePicker` and `BitCalendar` while it is the selected day ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A day that was both today and the selected one kept today's fill, so picking today changed next to nothing. It now takes
+the selected colors (`--bit-DatePicker-selected-*` / `--bit-Calendar-selected-*`) and keeps today's corner radius and
+weight. A stylesheet that painted that day through `--bit-DatePicker-today-background` / `-today-color` (or the calendar's)
+sets the selected variables, or paints `.bit-dtp-dbs.bit-dtp-dtd` / `.bit-cal-dbs.bit-cal-dtd`.
+
+### A standalone `BitDatePicker` and `BitDateRangePicker` fold their month and time pickers in a narrow container ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A `Standalone` picker whose container is too narrow for its panes side by side shows its month and time pickers as
+overlays, as a callout does on a narrow viewport, and puts them back beside the days once there is room. It used to run
+out of its container instead. `ShowMonthPickerAsOverlay` and `ShowTimePickerAsOverlay` still fold them at every width.
+The months of a `MonthCount` strip wrap onto the next line there, and each keeps its own padding so they line up, which
+makes the gap between two of them wider by that padding at every width.
+
 ### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
 
 A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the
@@ -129,6 +184,20 @@ A `direction` set on a cell (`CellClass`, `CellClassSelector`, `CellStyleSelecto
 value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` to `ltr` or `rtl` there instead, or on the
 grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
 `CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
+
+### The prefix and the suffix of the inputs read in their own direction ([#15963](https://github.com/bitfoundation/bitplatform/issues/15963))
+
+The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
+`BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
+"//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
+neither letters nor directional marks ("+98"). One with letters of both directions ("GB باقی") still reads in the
+direction of the field. They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
+`SuffixTemplate` is left as it is.
+
+- The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
+  `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
+  read its text instead, and one that finds the affix with `.bit-nfl-pre span` should use `.bit-nfl-pre > span`.
+- For an affix that has to follow the field, set `direction: inherit` on that `span`.
 
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
@@ -524,6 +593,25 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
   inherits the `gap`, `flex-flow` and `justify-content` of the row, so the ones set through the `Item` class-style part
   work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
   `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
+
+### `BitMessage`'s icon is centered on the first line of its text ([#15971](https://github.com/bitfoundation/bitplatform/issues/15971))
+
+The icon had a margin of its own, so one of another size than the default (`--bit-Message-icon-size`, `Size`, an
+`IconTemplate`) sat above or below the text. It is centered on the first line of the text now, and one that fits beside
+that line no longer makes a one-line message taller than its text does: one with an icon is about 2px shorter, a `Small`
+one about 5px, and one with a larger icon more. An icon too tall for the line still makes the message taller, with half
+of the text's inset above and below it.
+
+- The icon container (`bit-msg-ict`, the `IconContainer` class-style part) is a grid with no margin above and below, and
+  a padding there of half the text's inset. A `margin` or a `padding` an app sets on it moves the icon off the text, so
+  one that only lined the icon up is removed.
+
+### `BitVirtualize` hides its placeholders from assistive technologies ([#15971](https://github.com/bitfoundation/bitplatform/issues/15971))
+
+A row still loading, drawn from the `PlaceholderTemplate`, was an item with no name. It is `aria-hidden` now, with no
+`role`, `aria-setsize`, `aria-posinset` or `tabindex` until its item arrives; the `aria-busy` of the list says it is
+loading. The focus of a list navigated to such a row stays on the list and moves to the item once it is there. CSS or a
+test locator that found a placeholder by its role uses `.bit-vir-itm[aria-busy]`, which is unchanged.
 
 ### AI components: an empty chat, JSON, the header of an artifact and the direction of a message ([#15967](https://github.com/bitfoundation/bitplatform/issues/15967))
 

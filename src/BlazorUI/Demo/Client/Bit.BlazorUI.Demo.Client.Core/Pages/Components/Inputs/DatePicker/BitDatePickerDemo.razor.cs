@@ -844,7 +844,7 @@ public partial class BitDatePickerDemo
             Name = "ShowMonthPickerAsOverlay",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Show month picker on top of date picker when visible: it is hidden until the month title of the day picker is clicked, and closes once a month is picked. The callout falls back to it on its own when the viewport is too narrow for the pane beside the day picker. It has no effect while ShowMonthPicker is false."
+            Description = "Show month picker on top of date picker when visible: it is hidden until the month title of the day picker is clicked, and closes once a month is picked. The callout falls back to it on its own when the viewport is too narrow for the pane beside the day picker, and so does a Standalone picker when its container is. It has no effect while ShowMonthPicker is false."
         },
         new()
         {
@@ -879,7 +879,7 @@ public partial class BitDatePickerDemo
             Name = "ShowTimePickerAsOverlay",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Show the time picker as an overlay on top of the date picker when visible, opened with the ShowTimePicker button and closed with the HideTimePicker one. The callout falls back to it on its own when the viewport is too narrow for the time picker beside the day picker."
+            Description = "Show the time picker as an overlay on top of the date picker when visible, opened with the ShowTimePicker button and closed with the HideTimePicker one. The callout falls back to it on its own when the viewport is too narrow for the time picker beside the day picker, and so does a Standalone picker when its container is."
         },
         new()
         {
