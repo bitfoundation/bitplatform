@@ -111,6 +111,39 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("Panel", false)]
+    [DataRow("Panel", true)]
+    [DataRow("Top", false)]
+    [DataRow("Bottom", false)]
+    public async Task AContentTallerThanTheScreen_ScrollsInThePanel(string mode, bool capped)
+    {
+        await OpenAsync($"{Url}?mode={mode}&capped={capped.ToString().ToLowerInvariant()}&long=true");
+
+        await OpenPanelAsync();
+        await NextFramesAsync();
+
+        var box = await BoxAsync(Callout);
+        if (mode == "Panel") Near(Height, box.Height, "full height");
+        Assert.IsTrue(box.Y >= -1 && box.Y + box.Height <= Height + 1, $"The panel runs from {box.Y} to {box.Y + box.Height}.");
+
+        await AssertTheLastRowIsReachedByTheWheelAsync(Height);
+    }
+
+    [TestMethod]
+    public async Task AContentTallerThanTheWindow_ScrollsInTheCalloutOfAWiderScreen()
+    {
+        await Page.SetViewportSizeAsync(1280, 600);
+        await OpenAsync($"{Url}?mode=Panel&long=true");
+
+        await OpenPanelAsync();
+
+        var box = await BoxAsync(Callout);
+        Assert.IsTrue(box.Y >= 0 && box.Y + box.Height <= 600, $"The callout runs from {box.Y} to {box.Y + box.Height} in a window 600px tall.");
+
+        await AssertTheLastRowIsReachedByTheWheelAsync(600);
+    }
+
+    [TestMethod]
     public async Task Swipe_TheEndPanelTowardsItsEdge_DismissesIt()
     {
         await OpenAsync($"{Url}?mode=Panel");
@@ -191,6 +224,19 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         await Expect(Callout).ToHaveCSSAsync("visibility", "hidden");
         await Expect(Callout).ToBeHiddenAsync();
         await Expect(active).ToBeHiddenAsync();
+    }
+
+    // Reached the way a user does, since a script can scroll a box the user cannot (overflow: hidden).
+    private async Task AssertTheLastRowIsReachedByTheWheelAsync(double screenHeight)
+    {
+        var box = await BoxAsync(Callout);
+        await Page.Mouse.MoveAsync((float)(box.X + box.Width / 2), (float)(box.Y + box.Height / 2));
+        await Page.Mouse.WheelAsync(0, 5000);
+
+        await PollAsync(() => Callout.EvaluateAsync<bool>("el => el.scrollTop > 0 && el.scrollTop >= el.scrollHeight - el.clientHeight - 1"), done => done, "the panel did not scroll to its end");
+
+        var row = await BoxAsync(Callout.GetByText("Row 60", new() { Exact = true }));
+        Assert.IsTrue(row.Y >= 0 && row.Y + row.Height <= screenHeight + 1, $"The last row is at {row.Y} to {row.Y + row.Height}.");
     }
 
     private async Task OpenPanelAsync()

@@ -20,6 +20,13 @@
                 <div>Filters</div>
                 <label><input id="res-active" type="checkbox" /> Active</label>
                 <div>Swipe to dismiss.</div>
+                @if (Long)
+                {
+                    @for (var i = 1; i <= 60; i++)
+                    {
+                        <div>Row @i</div>
+                    }
+                }
             </div>
         </Content>
     </BitCallout>
@@ -34,6 +41,7 @@
     [SupplyParameterFromQuery(Name = "panel")] public string? Panel { get; set; }
     [SupplyParameterFromQuery(Name = "rtl")] public bool Rtl { get; set; }
     [SupplyParameterFromQuery(Name = "capped")] public bool Capped { get; set; }
+    [SupplyParameterFromQuery(Name = "long")] public bool Long { get; set; }
 
     private int _dismissed;
     private int _opened;

@@ -303,9 +303,10 @@ $clo-arw-private-properties: arw-siz;
         // apply to it. That cap is declared with two classes (.bit-clo-cal.bit-clo-mxh), so the override
         // needs two of its own rather than the single class the panel styling carries. Scoping the cap
         // itself would have taken it away from the responsive callouts on the wider screens too, where the
-        // callout is an ordinary one and the cap is exactly what it asked for.
+        // callout is an ordinary one and the cap is exactly what it asked for. The scrolling the cap comes
+        // with is kept: the panel ends at the edge of the screen instead of at the cap, and a content taller
+        // than that is still only reached by scrolling it.
         &.bit-clo-mxh {
-            overflow: hidden;
             max-height: unset;
         }
 

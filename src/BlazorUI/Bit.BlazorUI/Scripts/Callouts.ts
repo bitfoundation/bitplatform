@@ -443,6 +443,13 @@
                     return keyboardUp ? 0 : (parseFloat(getComputedStyle(callout).getPropertyValue('--bit-callout-sa-bottom')) || 0);
                 };
 
+                // A side panel that scrolls its own content (a BitDropMenu or a BitCallout with no scroll container named)
+                // is sized as a whole below, like one with no list at all: the gap a list inside a panel ends short of
+                // the bottom of the screen by would end the panel itself short of it, with the page showing under it.
+                if (responsiveMode == BitResponsiveMode.Panel && scrollContainer === callout) {
+                    scrollContainerId = '';
+                }
+
                 callout.style.opacity = '1';
                 callout.style.transform = 'translate(0,0)';
                 // A panel with no list of its own for the cap below - one coming down from the top edge, whose container
@@ -464,6 +471,8 @@
                 }
 
                 setTimeout(() => {
+                    if (!scrollContainerId) return;
+
                     // The panel is still sliding in when this runs, and the slide carries the scroll container along
                     // with it - from below the screen for a bottom panel, where measured as it is it would be left no
                     // room at all and collapse the panel to nothing. Its top is read where the panel comes to rest
