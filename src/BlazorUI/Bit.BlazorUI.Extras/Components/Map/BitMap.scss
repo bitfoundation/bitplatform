@@ -263,7 +263,9 @@ $map-tooltip-color: var(--bit-Map-tooltip-color, #{$clr-tooltip-fg});
         }
     }
 
-    .leaflet-control-attribution {
+    // Named with the container: Leaflet's own `.leaflet-container .leaflet-control-attribution` loads later at the weight
+    // of the other rules here, and would keep its fixed white under the theme's text.
+    &.leaflet-container .leaflet-control-attribution {
         color: $clr-fg-sec;
         background-color: translucent($clr-bg-pri, 80%);
 
@@ -305,8 +307,14 @@ $map-tooltip-color: var(--bit-Map-tooltip-color, #{$clr-tooltip-fg});
     }
 
     .ol-attribution:not(.ol-collapsed) {
-        color: $clr-fg-sec;
         background-color: translucent($clr-bg-pri, 80%);
+
+        // OpenLayers colors the list and its links themselves, so a color on the control would never reach them.
+        ul,
+        a {
+            color: $clr-fg-sec;
+            text-shadow: 0 0 2px $clr-bg-pri;
+        }
     }
 }
 

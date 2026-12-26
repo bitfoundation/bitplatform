@@ -138,6 +138,18 @@ public class BitMapStylesheetTests
         Assert.IsFalse(Regex.IsMatch(stylesheet, @"rgba?\(", RegexOptions.IgnoreCase), "A literal color is used instead of a theme token.");
     }
 
+    // Leaflet's stylesheet loads after the map's own, so a rule of the same weight as its
+    // `.leaflet-container .leaflet-control-attribution` leaves the credit on a fixed white in a dark theme (#15957).
+    [TestMethod]
+    public void BitMapShouldOutrankLeafletsOwnAttributionBackground()
+    {
+        var rule = SourceFiles.GetScssRules(ReadStylesheet()).Single(r => r.Header.Contains(".leaflet-control-attribution"));
+
+        Assert.AreEqual("&.leaflet-container .leaflet-control-attribution", rule.Header);
+        CollectionAssert.AreEqual(new[] { ".bit-map-canvas" }, rule.Ancestors.ToArray());
+        Assert.IsTrue(rule.Declarations.Any(d => d.StartsWith("background-color:", StringComparison.Ordinal)));
+    }
+
     // The pins and the cluster bubbles are images and the shapes are drawn by the provider, so their colors are read off
     // a probe the script queries; the probe has to carry all five of them.
     [TestMethod]

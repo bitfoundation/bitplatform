@@ -1368,6 +1368,14 @@ public class BitTimePickerE2ETests : E2ETestBase
     // ------------------------------------------------------------------ appearance
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "tp", "tpc");
+    }
+
+    [TestMethod]
     public async Task PrefixAndSuffix_SitAtTheEndsOfTheFieldAndDescribeIt()
     {
         await OpenAsync(Url);

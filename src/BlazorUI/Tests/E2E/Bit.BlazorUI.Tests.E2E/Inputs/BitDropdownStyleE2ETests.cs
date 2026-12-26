@@ -191,6 +191,14 @@ public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
     }
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "dd", "drp");
+    }
+
+    [TestMethod]
     public async Task DirRtl_MirrorsTheField()
     {
         await OpenAsync(Url);
