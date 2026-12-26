@@ -51,7 +51,14 @@ public enum BitFileManagerActions
     Download = 1 << 6,
 
     /// <summary>
+    /// Searching: the search box in the header, which searches the folder shown and every folder in it through the
+    /// provider (<see cref="BitFileManagerCapabilities.Search"/>), or filters the items of the folder shown by name where the
+    /// provider cannot search.
+    /// </summary>
+    Search = 1 << 7,
+
+    /// <summary>
     /// Every action.
     /// </summary>
-    All = CreateFolder | Rename | Delete | Move | Copy | Upload | Download,
+    All = CreateFolder | Rename | Delete | Move | Copy | Upload | Download | Search,
 }

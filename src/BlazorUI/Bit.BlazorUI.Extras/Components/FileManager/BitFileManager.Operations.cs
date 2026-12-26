@@ -114,6 +114,19 @@ public partial class BitFileManager
             return chain;
         }
 
+        // A result of a search: the folders it is in, as far as the search knows them.
+        if (_searchShown)
+        {
+            var id = folder.ParentId;
+            for (var depth = 0; id is not null && depth < 256 && _knownFolders.TryGetValue(id, out var known); depth++)
+            {
+                chain.Add(id);
+                id = known.ParentId;
+            }
+
+            return chain;
+        }
+
         // A folder of the folder shown.
         if (folder.ParentId is not null && folder.ParentId == _folder?.Id)
         {
@@ -335,7 +348,9 @@ public partial class BitFileManager
     private bool Owns(_BitFileManagerJob job) => IsDisposed is false && ReferenceEquals(_job, job);
 
     // One provider call per item, the list drawn a tenth of a second apart; a cancel stops between items (and inside one, for
-    // a provider that honors the token).
+    // a provider that honors the token). A provider that answers at once would run the whole job without letting go of the
+    // thread: the job lets go of it every slice, so what it draws reaches the page, a Cancel is heard, and a page on
+    // WebAssembly stays responsive (BL-56 §10).
     private async Task RunJobAsync(BitFileManagerProvider provider, _BitFileManagerJob job)
     {
         if (job.Kind == BitFileManagerOperationKind.Upload)
@@ -346,6 +361,7 @@ public partial class BitFileManager
 
         var token = job.Cts.Token;
         var drawn = Stopwatch.GetTimestamp();
+        var yielded = drawn;
 
         for (var i = 0; i < job.Items.Count; i++)
         {
@@ -404,6 +420,12 @@ public partial class BitFileManager
                 await FlushChangesAsync();
                 StateHasChanged();
                 drawn = Stopwatch.GetTimestamp();
+            }
+
+            if (Stopwatch.GetTimestamp() - yielded >= SliceTicks)
+            {
+                await Task.Yield();
+                yielded = Stopwatch.GetTimestamp();
             }
         }
     }

@@ -3,7 +3,9 @@
 /// <summary>
 /// The words of a <see cref="BitFileManager"/>: assign a customized instance to the file manager's
 /// <see cref="BitFileManager.Strings"/> to translate or reword them. Every property defaults to the English text. What
-/// it shows for an empty folder is not here but its EmptyText, which falls back to <see cref="BitStrings.NoItemsFound"/>.
+/// it shows for an empty folder is not here but its EmptyText, which falls back to <see cref="BitStrings.NoItemsFound"/>,
+/// nor what it shows for a search that found nothing: its NoResultsText, which falls back to
+/// <see cref="BitStrings.NoResultsFound"/>.
 /// </summary>
 public class BitFileManagerStrings
 {
@@ -151,6 +153,12 @@ public class BitFileManagerStrings
 
     /// <summary>The name of the file manager's region, unless its AriaLabel names it.</summary>
     public string FileManager { get; set; } = "File manager";
+
+    /// <summary>
+    /// The placeholder and the name of the search box where the provider cannot search, and the box filters the items of the
+    /// folder shown by name, with that folder's name ({0}).
+    /// </summary>
+    public string FilterPlaceholder { get; set; } = "Filter {0}";
 
     /// <summary>
     /// What the file manager says when the folder it showed or was sent to is gone, with that folder's name, or its id
@@ -306,6 +314,11 @@ public class BitFileManagerStrings
     /// <summary>The context menu's item that opens an item: a folder is gone into, a file raises OnOpen.</summary>
     public string Open { get; set; } = "Open";
 
+    /// <summary>
+    /// The context menu's item that goes from a result of a search to the folder it is in, with the item current there.
+    /// </summary>
+    public string OpenFileLocation { get; set; } = "Open file location";
+
     /// <summary>The action that pastes the items cut or copied into a folder (Ctrl+V).</summary>
     public string Paste { get; set; } = "Paste";
 
@@ -332,6 +345,21 @@ public class BitFileManagerStrings
 
     /// <summary>The button that asks the provider again after a folder could not be read.</summary>
     public string Retry { get; set; } = "Retry";
+
+    /// <summary>
+    /// What the file manager says once a search is over, or a filter is applied: how many items it found ({0}: "3 items",
+    /// "1 item") in the folder searched or filtered ({1}).
+    /// </summary>
+    public string SearchDone { get; set; } = "{0} found in {1}";
+
+    /// <summary>What the file manager says in place of the list and in its status bar while a search is under way.</summary>
+    public string Searching { get; set; } = "Searching...";
+
+    /// <summary>
+    /// The placeholder and the name of the search box, which searches the folder shown and every folder in it, with that
+    /// folder's name ({0}).
+    /// </summary>
+    public string SearchPlaceholder { get; set; } = "Search {0}";
 
     /// <summary>The checkbox of the column header that selects every item shown, or none.</summary>
     public string SelectAll { get; set; } = "Select all";

@@ -3,7 +3,9 @@
 // What changes in the storage, applied by id to what the file manager shows (BL-56 §3, §7): the items an operation returned,
 // and the provider's Changed events (for one that declares BitFileManagerCapabilities.Changes). An item made is put in, one
 // changed takes the place of the one of its id, one gone is taken out - in the list, in the tree and in the path - and
-// applying a change twice changes nothing more, so the events of the file manager's own operations are harmless.
+// applying a change twice changes nothing more, so the events of the file manager's own operations are harmless. The results
+// of a search are what it found: one changed takes the place of the one of its id wherever it went, one gone is taken out,
+// and nothing made is put in, which a search again finds.
 public partial class BitFileManager
 {
     // How many times an item an operation returned is read again, for the changes that keep coming to it meanwhile.
@@ -103,13 +105,18 @@ public partial class BitFileManager
         foreach (var log in _changeLogs) log.Items[id] = item;
     }
 
-    // What changed while the folder was listed, over the items the listing returned, which can be from before it: the rows
-    // are built by the caller.
+    // What changed while the folder was listed, or searched, over the items the listing returned, which can be from before
+    // it: the rows are built by the caller.
     private void TakeLoggedChanges(ChangeLog log, BitFileManagerItem folder)
     {
         foreach (var (id, item) in log.Items)
         {
-            if (item is not null && item.ParentId == folder.Id)
+            if (_searchShown)
+            {
+                if (item is null) TakeItem(id);
+                else if (_itemIndex.ContainsKey(id)) PutItem(item);
+            }
+            else if (item is not null && item.ParentId == folder.Id)
             {
                 PutItem(item);
             }
@@ -172,7 +179,7 @@ public partial class BitFileManager
 
         if (item.IsFolder) TreeAdd(item);
 
-        if (_folder is not null && _stale is false && item.ParentId == _folder.Id) PutItem(item);
+        if (_folder is not null && _stale is false && _searchShown is false && item.ParentId == _folder.Id) PutItem(item);
     }
 
     // An item changed - renamed, or moved from another folder - in place of the one of its id.
@@ -206,6 +213,20 @@ public partial class BitFileManager
         // The clipboard holds the newer instance.
         var held = _clipboard.FindIndex(c => c.Id == item.Id);
         if (held >= 0) _clipboard[held] = item;
+
+        if (_searchShown)
+        {
+            // A folder the locations are written from, renamed or moved: they are written again (and sorted by again).
+            if (item.IsFolder && _knownFolders.ContainsKey(item.Id))
+            {
+                KnowFolder(item);
+                if (_sort.Key is null && _sort.Column == BitFileManagerSortColumn.Location) _rowsDirty = true;
+            }
+
+            // A result keeps its place among the results, wherever it went.
+            if (_stale is false && _itemIndex.ContainsKey(item.Id)) PutItem(item);
+            return;
+        }
 
         if (_folder is null || _stale) return;
 

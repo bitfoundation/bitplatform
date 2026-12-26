@@ -1,11 +1,12 @@
 ﻿@page "/e2e/filemanager"
 
-@* BitFileManager (BL-56 stages 2 to 4): a tree in memory browsed in a details list beside its folder tree, with the folder,
+@* BitFileManager (BL-56 stages 2 to 6): a tree in memory browsed in a details list beside its folder tree, with the folder,
    the selection and the file opened shown beside it; a folder of 10,000 files; an empty folder; a storage that fails a
    listing on demand; tiles with thumbnails beside the details pane, which previews an image sent as a stream, text and an
    image at an address; the app's own columns; one read right to left; one too narrow for the date and the type; one whose
-   items are renamed, deleted, cut, copied and pasted, with what was done shown beside it; and one in a form of a dialog of
-   the app's. *@
+   items are renamed, deleted, cut, copied and pasted, with what was done shown beside it; one searched through its provider,
+   with what is searched for shown beside it, and one whose provider cannot search, which filters; and one in a form of a
+   dialog of the app's. *@
 
 <PageTitle>BitFileManager E2E</PageTitle>
 
@@ -83,6 +84,13 @@
     <div>Transferred: <span id="flm-xfer-done">@_transferred</span></div>
 </E2ESection>
 
+<E2ESection Id="search" Title="Searched, and filtered">
+    <BitFileManager Id="flm-search" Provider="_searched" @bind-SearchText="_searchText" Style="--bit-FileManager-height: 16rem" />
+    <div>Searched for: <span id="flm-search-text">@_searchText</span></div>
+    <br />
+    <BitFileManager Id="flm-filter" Provider="_filtered" ShowTree="false" Style="--bit-FileManager-height: 14rem" />
+</E2ESection>
+
 <E2ESection Id="dialog" Title="In a form of the app's dialog">
     <button type="button" id="flm-dialog-open" @onclick="() => _dialogOpen = true">Pick a file</button>
     <div>Submitted: <span id="flm-submitted">@_submitted</span></div>
@@ -106,6 +114,8 @@
     private readonly BitFileManagerMemoryProvider _work = new("Work");
     private readonly BitFileManagerMemoryProvider _picked = new("Picked");
     private readonly BitFileManagerMemoryProvider _transfer = new("Shared");
+    private readonly BitFileManagerMemoryProvider _searched = new("Files");
+    private readonly FilterOnlyProvider _filtered = new("Files");
 
     private readonly BitFileManagerColumn[] _columns =
     [
@@ -123,6 +133,7 @@
     private bool _fail;
     private string? _done;
     private string? _transferred;
+    private string? _searchText;
     private bool _dialogOpen;
     private int _submitted;
 
@@ -133,15 +144,18 @@
 
     protected override void OnInitialized()
     {
-        _files.AddFolder("Documents/Reports");
-        _files.AddFile("Documents/report10.pdf", 2048, Day.AddDays(-1));
-        _files.AddFile("Documents/report2.pdf", 1024, Day.AddDays(-3));
-        _files.AddFile("Documents/notes.txt", 12, Day.AddDays(-2));
-        _files.AddFile("Documents/Reports/annual.pdf", 4096, Day.AddDays(-30));
-        _files.AddFile("Pictures/cat.png", 5 * 1024 * 1024, Day);
-        _files.AddFile("Pictures/dog.jpg", 3 * 1024 * 1024, Day);
-        _files.AddFile("readme.md", 100, Day);
-        _files.AddFile("budget.xlsx", 20_000, Day.AddDays(-4));
+        foreach (var files in new BitFileManagerMemoryProvider[] { _files, _searched, _filtered })
+        {
+            files.AddFolder("Documents/Reports");
+            files.AddFile("Documents/report10.pdf", 2048, Day.AddDays(-1));
+            files.AddFile("Documents/report2.pdf", 1024, Day.AddDays(-3));
+            files.AddFile("Documents/notes.txt", 12, Day.AddDays(-2));
+            files.AddFile("Documents/Reports/annual.pdf", 4096, Day.AddDays(-30));
+            files.AddFile("Pictures/cat.png", 5 * 1024 * 1024, Day);
+            files.AddFile("Pictures/dog.jpg", 3 * 1024 * 1024, Day);
+            files.AddFile("readme.md", 100, Day);
+            files.AddFile("budget.xlsx", 20_000, Day.AddDays(-4));
+        }
 
         for (var i = 1; i <= 10_000; i++)
         {
@@ -177,5 +191,11 @@
         _failing.FailWith = (operation, _) => _fail && operation == BitFileManagerOperationKind.List
             ? new BitFileManagerException(BitFileManagerErrorKind.Unavailable)
             : null;
+    }
+
+    // The in-memory provider, taken to have no search of its own: the file manager's box filters the folder instead.
+    private sealed class FilterOnlyProvider(string rootName) : BitFileManagerMemoryProvider(rootName)
+    {
+        public override BitFileManagerCapabilities Capabilities => base.Capabilities & ~BitFileManagerCapabilities.Search;
     }
 }

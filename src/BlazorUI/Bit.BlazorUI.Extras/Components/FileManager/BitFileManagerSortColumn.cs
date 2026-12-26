@@ -25,5 +25,11 @@ public enum BitFileManagerSortColumn
     /// <summary>
     /// The size in bytes; an item whose size is not known (most folders) comes first.
     /// </summary>
-    Size
+    Size,
+
+    /// <summary>
+    /// The folder the item is in, by the names of the folders from the root down to it: the column the results of a search
+    /// show (<see cref="BitFileManagerColumn.Location"/>). Outside a search, the items are sorted by name.
+    /// </summary>
+    Location
 }

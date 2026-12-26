@@ -61,6 +61,10 @@ public partial class BitFileManager : BitComponentBase
     // How long the items of a listing are gathered before they are drawn (BL-56 §10).
     private static readonly long FlushTicks = Stopwatch.Frequency / 10;
 
+    // The longest a job runs before it lets go of the thread, for a provider that answers at once: what it drew is sent, a
+    // Cancel is heard, and a page on WebAssembly paints and takes input (BL-56 §10).
+    private static readonly long SliceTicks = Stopwatch.Frequency / 32;
+
     // How long a typed name stays one search: a letter typed later starts a new one.
     private const long TypeaheadMilliseconds = 1000;
 
@@ -306,6 +310,20 @@ public partial class BitFileManager : BitComponentBase
     [Parameter] public long MaxUploadSize { get; set; }
 
     /// <summary>
+    /// What the file manager shows in place of the list when a search or a filter matched none of the items there are, in
+    /// place of <see cref="NoResultsText"/>. A folder with no items searched stays empty: <see cref="EmptyTemplate"/> shows.
+    /// </summary>
+    [Parameter] public RenderFragment? NoResultsTemplate { get; set; }
+
+    /// <summary>
+    /// What the file manager says in place of the list when a search or a filter matched none of the items there are.
+    /// <br />
+    /// The default value is <strong>null</strong>, which uses <see cref="BitStrings.NoResultsFound"/> of
+    /// <see cref="BitStrings.Current"/>.
+    /// </summary>
+    [Parameter] public string? NoResultsText { get; set; }
+
+    /// <summary>
     /// The callback raised before the file manager asks its provider to create a folder, rename, delete, move, copy, upload
     /// or download: set the argument's Cancel to call it off for a reason of the app's own. It is not where access is
     /// checked - the provider decides what the user may do.
@@ -346,6 +364,14 @@ public partial class BitFileManager : BitComponentBase
     /// state and says why in the app's log.
     /// </summary>
     [Parameter] public BitFileManagerProvider? Provider { get; set; }
+
+    /// <summary>
+    /// The text of the search box. Bind it (<c>@bind-SearchText</c>) to follow what the user searches for, and set it to
+    /// search: the folder shown and every folder in it, through the provider's <see cref="BitFileManagerProvider.SearchAsync"/>
+    /// (under <see cref="BitFileManagerCapabilities.Search"/>), or a filter of the folder's items by name where the provider
+    /// cannot search. Going to another folder clears it; null or white space searches nothing.
+    /// </summary>
+    [Parameter, TwoWayBound] public string? SearchText { get; set; }
 
     /// <summary>
     /// The ids of the selected items. Bind it (<c>@bind-SelectedIds</c>) to follow the selection, and set it to select
@@ -455,17 +481,22 @@ public partial class BitFileManager : BitComponentBase
 
     /// <summary>
     /// Reads the folder shown again, keeping its items on the screen until the new ones are in, and keeping the selection
-    /// of the items that are still there. After a folder could not be read, it tries it again. Returns whether it was
-    /// listed.
+    /// of the items that are still there; while it shows the results of a search, searches again. After a folder could not
+    /// be read, it tries it again. Returns whether it was listed.
     /// </summary>
     public Task<bool> RefreshAsync()
     {
         if (IsDisposed || Provider is null) return Task.FromResult(false);
 
-        // After a failure, what failed is asked for again: the folder gone to, or the one shown read again.
-        if (_error is not null && _retry is { } retry) return NavigateCoreAsync(retry.Id, retry.Move, null, focusList: false);
+        // After a failure, what failed is asked for again: the folder gone to, the one shown read again, or the search.
+        if (_error is not null && _retry is { } retry)
+        {
+            return NavigateCoreAsync(retry.Id, retry.Move, null, focusList: false, search: retry.Move == _BitFileManagerMove.Search ? _searchApplied : null);
+        }
 
         if (_folder is null) return NavigateCoreAsync(FolderId, _BitFileManagerMove.Push, null, focusList: false);
+
+        if (_searchShown && _searchApplied is { } term) return NavigateCoreAsync(_folder.Id, _BitFileManagerMove.Search, _focusId, focusList: false, search: term);
 
         return NavigateCoreAsync(_folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: false);
     }
@@ -676,6 +707,9 @@ public partial class BitFileManager : BitComponentBase
             }
         }
 
+        // The app's search text: searched for now, or once the folder the navigation goes to is listed.
+        TakeBoundSearchText();
+
         // The tree shows the folders another Filter keeps, and finds the folder shown among them.
         if (filterChanged && RefilterTree()) FollowInTree(_path);
 
@@ -834,6 +868,13 @@ public partial class BitFileManager : BitComponentBase
         ResetTree();
         _ = ReleasePreviewAsync();
 
+        // The search shown, or the filter applied, was of the old storage; the text in the box is applied to the new one once
+        // its folder is listed.
+        _searchApplied = null;
+        _quickFilter = null;
+        _keptCount = 0;
+        SetSearchShown(false);
+
         _boundFolderSeen = true;
         _boundFolderId = FolderId;
 
@@ -893,11 +934,17 @@ public partial class BitFileManager : BitComponentBase
         return NavigateCoreAsync(_path[^2].Id, _BitFileManagerMove.Push, _folder?.Id, focusList);
     }
 
-    // Goes to a folder: reads it, its path, and its items, as they arrive. A newer navigation cancels this one, and what this
-    // one reads after that is dropped. A refresh keeps the items shown until the new ones are all in.
-    private async Task<bool> NavigateCoreAsync(string? folderId, _BitFileManagerMove move, string? focusId, bool focusList)
+    // Goes to a folder: reads it, its path, and its items, as they arrive - or, given a text to search for, the items the
+    // provider finds for it in the folder and every folder in it, the folder and its path taken as they are when it is the
+    // one shown. A newer navigation, or search, cancels this one, and what this one reads after that is dropped. A refresh
+    // keeps the items shown until the new ones are all in.
+    private async Task<bool> NavigateCoreAsync(string? folderId, _BitFileManagerMove move, string? focusId, bool focusList, string? search = null)
     {
         if (IsDisposed || Provider is not { } provider) return false;
+
+        // A search of nothing is the folder read again.
+        if (move == _BitFileManagerMove.Search && search is null) move = _BitFileManagerMove.Refresh;
+        var searching = search is not null;
 
         _navigation?.Cancel();
         _navigation?.Dispose();
@@ -922,50 +969,66 @@ public partial class BitFileManager : BitComponentBase
 
         try
         {
-            if (_root is not { } root)
+            BitFileManagerItem folder;
+            IReadOnlyList<BitFileManagerItem> path;
+
+            if (move == _BitFileManagerMove.Search && _root is { } knownRoot && _folder is { } shown && _path.Count > 0 && (folderId ?? knownRoot.Id) == shown.Id)
             {
-                // Kept only while it is still asked for: a provider that ignores the token can return it after another
-                // provider took its place.
-                root = await provider.GetRootAsync(token);
-                if (IsCurrent(cts) is false) return false;
-                _root = root;
+                // A search of the folder shown: it and its path are as the file manager holds them, kept by the changes.
+                folder = shown;
+                path = _path;
+                asked = shown.Id;
+                _target = shown.Id;
             }
-
-            var id = folderId ?? root.Id;
-            asked = id;
-            _target = id;
-
-            var folder = id == root.Id ? root : await provider.GetItemAsync(id, token);
-            if (IsCurrent(cts) is false) return false;
-
-            // The id of a file: the folder it is in, with the file current.
-            if (folder is { IsFolder: false, ParentId: { } parentId })
+            else
             {
-                focusId = folder.Id;
-                id = parentId;
+                if (_root is not { } root)
+                {
+                    // Kept only while it is still asked for: a provider that ignores the token can return it after another
+                    // provider took its place.
+                    root = await provider.GetRootAsync(token);
+                    if (IsCurrent(cts) is false) return false;
+                    _root = root;
+                }
+
+                var id = folderId ?? root.Id;
                 asked = id;
                 _target = id;
-                folder = await provider.GetItemAsync(id, token);
+
+                var read = id == root.Id ? root : await provider.GetItemAsync(id, token);
+                if (IsCurrent(cts) is false) return false;
+
+                // The id of a file: the folder it is in, with the file current.
+                if (read is { IsFolder: false, ParentId: { } parentId })
+                {
+                    focusId = read.Id;
+                    id = parentId;
+                    asked = id;
+                    _target = id;
+                    read = await provider.GetItemAsync(id, token);
+                    if (IsCurrent(cts) is false) return false;
+                }
+
+                if (read is not { IsFolder: true })
+                {
+                    throw new BitFileManagerException(BitFileManagerErrorKind.NotFound);
+                }
+
+                folder = read;
+                path = folder.Id == root.Id ? [root] : [.. await provider.GetAncestorsAsync(folder.Id, token), folder];
                 if (IsCurrent(cts) is false) return false;
             }
 
-            if (folder is not { IsFolder: true })
-            {
-                throw new BitFileManagerException(BitFileManagerErrorKind.NotFound);
-            }
-
-            IReadOnlyList<BitFileManagerItem> path = folder.Id == root.Id ? [root] : [.. await provider.GetAncestorsAsync(folder.Id, token), folder];
-            if (IsCurrent(cts) is false) return false;
-
-            var refresh = move == _BitFileManagerMove.Refresh && _folder?.Id == folder.Id;
+            // A search, or the folder's items after one, streams in as a folder gone to does, in place of the rows shown.
+            var refresh = move == _BitFileManagerMove.Refresh && _folder?.Id == folder.Id && searching is false && _searchShown is false;
 
             inCallbacks = true;
-            await ShowFolderAsync(folder, path, move, refresh);
+            await ShowFolderAsync(folder, path, move, refresh, search);
             inCallbacks = false;
             committed = true;
             if (IsCurrent(cts) is false) return false;
 
-            operation = BitFileManagerOperationKind.List;
+            operation = searching ? BitFileManagerOperationKind.Search : BitFileManagerOperationKind.List;
 
             // The items as they arrive, drawn a tenth of a second apart; a refresh's all at once, in place of the old ones.
             var batch = new List<BitFileManagerItem>();
@@ -974,7 +1037,9 @@ public partial class BitFileManager : BitComponentBase
             // What changes from here on can be missing from what the listing returns, a page of it read before the change.
             log = StartLogging();
 
-            await foreach (var item in provider.ListAsync(folder.Id, token))
+            var source = searching ? provider.SearchAsync(folder.Id, new BitFileManagerSearch { Text = search! }, token) : provider.ListAsync(folder.Id, token);
+
+            await foreach (var item in source)
             {
                 if (IsCurrent(cts) is false) return false;
                 if (item is null) continue;
@@ -989,6 +1054,10 @@ public partial class BitFileManager : BitComponentBase
                     batch.Clear();
                     BuildRows();
                     StateHasChanged();
+
+                    // What a provider that answers at once streams is drawn as it comes, rather than all at its end.
+                    await Task.Yield();
+                    if (IsCurrent(cts) is false) return false;
                     drawn = Stopwatch.GetTimestamp();
                 }
             }
@@ -1004,6 +1073,18 @@ public partial class BitFileManager : BitComponentBase
             TakeOverStaleRows();
 
             AddItems(batch);
+
+            // The results drawn, then the paths of the folders they are in that the file manager does not know, read for their
+            // locations.
+            if (searching)
+            {
+                BuildRows();
+                StateHasChanged();
+
+                await ReadLocationsAsync(provider, cts);
+                if (IsCurrent(cts) is false) return false;
+            }
+
             TakeLoggedChanges(log, folder);
             BuildRows();
 
@@ -1020,8 +1101,9 @@ public partial class BitFileManager : BitComponentBase
             // The folder as it is now: a change that came while it was listed has renamed it, say.
             if (_folder?.Id == folder.Id) folder = _folder;
 
-            // The tree's folder takes its subfolders from the listing, which is newer than any listing of the tree's own.
-            TakeFoldersFromListing(folder);
+            // The tree's folder takes its subfolders from the listing, which is newer than any listing of the tree's own (and
+            // which a search's results are not).
+            if (searching is false) TakeFoldersFromListing(folder);
 
             // What is gone drops out of the selection; an anchor or a focus on a gone item is let go.
             var pruned = NormalizeSelection() || _selectionDirty;
@@ -1044,7 +1126,7 @@ public partial class BitFileManager : BitComponentBase
 
             if (refresh is false)
             {
-                Announce(Format(Words.Navigated, folder.Name, CountText(_rows.Count)));
+                Announce(searching ? FoundText(folder) : Format(Words.Navigated, folder.Name, CountText(_rows.Count)));
             }
 
             StateHasChanged();
@@ -1053,8 +1135,11 @@ public partial class BitFileManager : BitComponentBase
 
             if (reset && IsDisposed is false && _navigation is null && _folder?.Id == folder.Id)
             {
-                Start(NavigateCoreAsync(folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: _pendingFocus));
+                Start(NavigateCoreAsync(folder.Id, searching ? _BitFileManagerMove.Search : _BitFileManagerMove.Refresh, _focusId, focusList: _pendingFocus, search));
             }
+
+            // The text the app set meanwhile.
+            ApplyPendingSearch();
 
             return true;
         }
@@ -1074,7 +1159,7 @@ public partial class BitFileManager : BitComponentBase
         }
         catch (Exception ex) when (IsCurrent(cts))
         {
-            await FailAsync(cts, operation, asked, ex, committed && _folder is not null ? (_folder.Id, _BitFileManagerMove.Refresh) : (folderId, move));
+            await FailAsync(cts, operation, asked, ex, committed && _folder is not null ? (_folder.Id, searching ? _BitFileManagerMove.Search : _BitFileManagerMove.Refresh) : (folderId, move));
             return false;
         }
         finally
@@ -1084,11 +1169,20 @@ public partial class BitFileManager : BitComponentBase
     }
 
     // The folder gone to: it is the shown one from now on, with its path, and the history and the binding follow it. Its
-    // items are read next; a folder other than the one shown starts with none, and with nothing selected.
-    private async Task ShowFolderAsync(BitFileManagerItem folder, IReadOnlyList<BitFileManagerItem> path, _BitFileManagerMove move, bool refresh)
+    // items are read next - or a search's results, given its text; a folder other than the one shown starts with none, and
+    // with nothing selected, and ends what the search box did: a search ends with any navigation but its own, a filter with
+    // the folder it filtered.
+    private async Task ShowFolderAsync(BitFileManagerItem folder, IReadOnlyList<BitFileManagerItem> path, _BitFileManagerMove move, bool refresh, string? search = null)
     {
         // The first folder shown keeps what the app selected in it before it was listed; going from one to another clears it.
         var changed = _folder is not null && _folder.Id != folder.Id;
+
+        var searchEnds = search is null && _searchApplied is not null && (SearchesProvider || changed);
+        var textCleared = searchEnds && _searchText is not null;
+        if (searchEnds) ClearSearch();
+
+        // Whether the folder searched has items of its own is read off the rows before they go.
+        SetSearchShown(search is not null);
 
         _folder = folder;
         _path = path;
@@ -1106,7 +1200,7 @@ public partial class BitFileManager : BitComponentBase
             case _BitFileManagerMove.Replace when _historyIndex >= 0:
                 _history[_historyIndex] = folder.Id;
                 break;
-            case _BitFileManagerMove.Refresh:
+            case _BitFileManagerMove.Refresh or _BitFileManagerMove.Search:
                 break;
             default:
                 if (_historyIndex < 0 || _history[_historyIndex] != folder.Id)
@@ -1148,6 +1242,12 @@ public partial class BitFileManager : BitComponentBase
         }
 
         if (selectionCleared) await NotifySelectionAsync();
+
+        if (textCleared && _boundSearchText is not null)
+        {
+            _boundSearchText = null;
+            await AssignSearchText(null);
+        }
     }
 
     // The folder asked for is not there (any more): the file manager goes to its nearest ancestor that still is - one of
@@ -1267,11 +1367,14 @@ public partial class BitFileManager : BitComponentBase
         _itemIndex.Clear();
     }
 
-    // The items of a listing, the same id twice taking the later one's place.
+    // The items of a listing, the same id twice taking the later one's place. A folder a search found writes the locations
+    // of the results inside it.
     private void AddItems(List<BitFileManagerItem> batch)
     {
         foreach (var item in batch)
         {
+            if (_searchShown && item.IsFolder) KnowFolder(item);
+
             if (_itemIndex.TryGetValue(item.Id, out var at))
             {
                 _items[at] = item;
@@ -1284,21 +1387,29 @@ public partial class BitFileManager : BitComponentBase
         }
     }
 
-    // The rows shown: the items the Filter keeps, each in its row (the one it had while it is the same instance), sorted.
-    // A new list each time, which tells the list its rows changed.
+    // The rows shown: the items the Filter keeps, and the search box's filter after it, each in its row (the one it had while
+    // it is the same instance), sorted. A new list each time, which tells the list its rows changed.
     private void BuildRows()
     {
         var rows = new List<_BitFileManagerRow>(_items.Count);
         var generation = ++_rowsGeneration;
-        // The texts are written as a row is drawn, but a sort by type reads every row's; a sort by an app's column reads the
-        // value of each row once. A key no column has sorts by name.
+        // The texts are written as a row is drawn, but a sort by type or by location reads every row's; a sort by an app's
+        // column reads the value of each row once. A key no column has sorts by name, and so does the location where no
+        // column shows it (outside a search).
         var keyColumn = _sort.Key is { } key ? FindColumn(key) : null;
-        var sort = _sort.Key is not null && keyColumn is null ? new BitFileManagerSort(BitFileManagerSortColumn.Name, _sort.Descending) : _sort;
+        var sort = (_sort.Key is not null && keyColumn is null) || (_sort.Key is null && _sort.Column == BitFileManagerSortColumn.Location && HasLocationColumn is false)
+            ? new BitFileManagerSort(BitFileManagerSortColumn.Name, _sort.Descending)
+            : _sort;
         var byType = sort.Key is null && sort.Column == BitFileManagerSortColumn.Type;
+        var byLocation = sort.Key is null && sort.Column == BitFileManagerSortColumn.Location;
+        var kept = 0;
 
         foreach (var item in _items)
         {
             if (_filter is not null && _filter(item) is false) continue;
+
+            kept++;
+            if (PassesFilter(item) is false) continue;
 
             if (_rowsById.TryGetValue(item.Id, out var row) is false || ReferenceEquals(row.Item, item) is false)
             {
@@ -1307,6 +1418,7 @@ public partial class BitFileManager : BitComponentBase
             }
 
             if (byType) WriteTexts(row);
+            if (byLocation) WriteLocation(row);
             if (keyColumn is not null) row.SortKey = SortValueOf(keyColumn, item);
             row.Generation = generation;
             rows.Add(row);
@@ -1326,6 +1438,7 @@ public partial class BitFileManager : BitComponentBase
         for (var i = 0; i < rows.Count; i++) rows[i].Index = i;
 
         _rows = rows;
+        _keptCount = kept;
         _attributesVersion++;
     }
 
@@ -1947,7 +2060,7 @@ public partial class BitFileManager : BitComponentBase
             if (_rows.Count == 0 && _listed is false) return string.Empty;
 
             // The rows of the folder left, until the new ones arrive, are not what the count would be of.
-            if (_stale) return Words.Loading;
+            if (_stale) return _searchShown ? Words.Searching : Words.Loading;
 
             var text = CountText(_rows.Count);
             if (_selected.Count == 0) return text;
@@ -1985,6 +2098,9 @@ public partial class BitFileManager : BitComponentBase
             if (column.SortKey == key) return true;
             return column.BuiltIn == BitFileManagerSortColumn.Name && FindColumn(key) is null;
         }
+
+        // A sort by location where no column shows it (outside a search) sorts by name.
+        if (_sort.Column == BitFileManagerSortColumn.Location && HasLocationColumn is false) return column.BuiltIn == BitFileManagerSortColumn.Name;
 
         return column.BuiltIn == _sort.Column;
     }
@@ -2088,6 +2204,11 @@ public partial class BitFileManager : BitComponentBase
                 case BitFileManagerSortColumn.Size:
                     builder.AddContent(14, row.SizeText);
                     break;
+                case BitFileManagerSortColumn.Location:
+                    WriteLocation(row);
+                    builder.AddAttribute(18, "title", row.LocationText);
+                    builder.AddContent(19, row.LocationText);
+                    break;
                 default:
                     if (column.Template is { } template)
                     {
@@ -2166,7 +2287,15 @@ public partial class BitFileManager : BitComponentBase
         builder.OpenElement(17, "span");
         builder.AddAttribute(18, "id", TileDescriptionId(row));
         builder.AddAttribute(19, "class", "bit-flm-tds");
-        builder.AddContent(20, row.SizeText is null ? row.TypeText : $"{row.TypeText}, {row.SizeText}");
+        // A result of a search says where it is too.
+        var description = row.SizeText is null ? row.TypeText : $"{row.TypeText}, {row.SizeText}";
+        if (_searchShown)
+        {
+            WriteLocation(row);
+            if (row.LocationText is { Length: > 0 } location) description = $"{description}, {location}";
+        }
+
+        builder.AddContent(20, description);
         builder.CloseElement();
     }
 

@@ -32,6 +32,7 @@ internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
             BitFileManagerSortColumn.Modified => Nullable.Compare(a.Modified, b.Modified),
             BitFileManagerSortColumn.Size => Nullable.Compare(a.Size, b.Size),
             BitFileManagerSortColumn.Type => _compare.Compare(x.TypeText, y.TypeText, CompareOptions.IgnoreCase),
+            BitFileManagerSortColumn.Location => _compare.Compare(x.LocationText, y.LocationText, CompareOptions.IgnoreCase),
             _ => 0
         };
 

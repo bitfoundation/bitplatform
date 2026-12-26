@@ -3,11 +3,11 @@
 
 <PageOutlet Url="components/filemanager"
             Title="FileManager"
-            Description="BitFileManager browses and manages the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection, and renames, deletes, moves, copies, creates folders, uploads, downloads and drags." />
+            Description="BitFileManager browses and manages the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection, and renames, deletes, moves, copies, creates folders, uploads, downloads, drags and searches." />
 
 <DemoPage Name="FileManager"
           SecondaryNames="@(["FileExplorer", "FileBrowser", "Explorer"])"
-          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It renames, deletes, cuts, copies and pastes, moves and copies into a folder picked in a dialog, and creates folders, from its toolbar, the keys and a context menu, as the provider allows; it uploads files and folders picked, dropped from the desktop or pasted, downloads files, and moves or copies the items dragged onto a folder. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
+          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It renames, deletes, cuts, copies and pastes, moves and copies into a folder picked in a dialog, and creates folders, from its toolbar, the keys and a context menu, as the provider allows; it uploads files and folders picked, dropped from the desktop or pasted, downloads files, and moves or copies the items dragged onto a folder. Its search box searches the folder shown and every folder in it, or filters the folder where the provider cannot search. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -36,9 +36,10 @@
         </BitText>
         <br />
         <BitText>
-            It browses and manages for now: navigation, sorting and selection, the folder tree, tiles, the details pane with its
-            previews, creating, renaming, deleting, moving and copying, uploading and downloading, and dragging. Search comes with
-            the next stage.
+            Everything it does is offered from the keyboard as well as the pointer: the list, the tree, the toolbar and the
+            header are one tab stop each, walked with the arrow keys, and every drag has a keyboard way to the same end (cut and
+            paste, Move to). It tells a screen reader where it is, what is selected and what an operation did, and keeps its
+            contrast in every packaged design system, light and dark.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -328,7 +329,31 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="Search" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+            <div>
+                The search box at the end of the header searches the folder shown and every folder in it through the provider's
+                <b>SearchAsync</b>, once the typing rests (Enter searches at once, and each search cancels the one before it). The
+                results come with a <b>Location</b> column; every operation works on them, the context menu's <b>Open file
+                location</b> goes to the folder of one, and Escape in the box, or going to another folder, ends the search. Bind
+                <b>SearchText</b> to follow it, or set it to search.
+            </div>
+            <br />
+            <div>
+                Where the provider cannot search (it declares no <b>Search</b> capability), the box filters the folder's items by
+                name instead - the second file manager here. A search or a filter that matches nothing says so, through
+                <b>NoResultsText</b> or <b>NoResultsTemplate</b>; an empty folder searched stays empty.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" @bind-SearchText="searchText" NoResultsText="Nothing here matches that." />
+                <br />
+                <div>Searched for: @(searchText ?? "nothing")</div>
+                <br />
+                <BitFileManager Provider="filterFiles" ShowTree="false" Style="--bit-FileManager-height: 16rem" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
                 <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
@@ -346,7 +371,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+        <DemoExample Title="RTL" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
             <div>
                 Use BitFileManager in right-to-left (RTL): Back points to the right, the columns run from the right, the tree is on
                 the right, and Right and Left swap in the tree and the tiles.

@@ -19,7 +19,8 @@
     var offersDownload = OffersDownload;
     var toolbarCommands = ToolbarCommands(targets);
     var offersEdits = offersCreate || offersUpload || offersMove || offersCopy || offersRename || offersDelete || offersDownload || toolbarCommands.Count > 0;
-    var cannotCreate = CanCreateIn(_folder) is false;
+    // The results of a search show no folder made among them: the tree's menu makes one there.
+    var cannotCreate = _searchShown || CanCreateIn(_folder) is false;
     var cannotCut = CanMove(targets) is false;
     var cannotCopy = CanCopy(targets) is false;
     var cannotPaste = CanPasteInto(_folder) is false;
@@ -33,6 +34,7 @@
     var takesFiles = offersUpload && _interactive && Disabled is false;
     var dragEffects = DragEffects;
     var folderTakesDrops = _folder is { } shownFolder && Allows(shownFolder, BitFileManagerPermissions.Write) && (dragEffects is not null || takesFiles) ? "true" : null;
+    var offersSearch = OffersSearch;
 }
 
 @* A storage browsed through its provider (BL-56 §5): the toolbar and the path of the folder above, the bar that runs while
@@ -302,6 +304,27 @@
                                Disabled="Disabled" />
             }
         </div>
+
+        @if (offersSearch)
+        {
+            @* Searches the folder shown and every folder in it, or filters its items, once the typing rests (a search through
+               the provider cancels the one before it); Escape clears it (claimed while it holds text), Enter searches at once,
+               and Down goes to the list. Its placeholder says which of the two it does, and where. *@
+            var placeholder = SearchPlaceholder;
+            <div style="@Styles?.SearchBox" class="bit-flm-sch @Classes?.SearchBox">
+                <BitSearchBox Value="@_searchText"
+                              ValueChanged="OnSearchTextChangedAsync"
+                              OnSearch="OnSearchTextChangedAsync"
+                              OnKeyDown="OnSearchKeyDownAsync"
+                              Immediate
+                              DebounceTime="SearchDebounceMilliseconds"
+                              Placeholder="@placeholder"
+                              AriaLabel="@placeholder"
+                              Disabled="@(Disabled || _interactive is false)"
+                              Dir="Dir"
+                              Class="bit-flm-sbx" />
+            </div>
+        }
     </div>
 
     @* Shown while a folder is read, for the eye; the list says it is busy (aria-busy) to a screen reader. *@
@@ -408,7 +431,21 @@
             }
             else if (Busy)
             {
-                <div style="@Styles?.Loading" class="bit-flm-ldg @Classes?.Loading">@Words.Loading</div>
+                <div style="@Styles?.Loading" class="bit-flm-ldg @Classes?.Loading">@(SearchRunning ? Words.Searching : Words.Loading)</div>
+            }
+            else if (ShowsNoResults)
+            {
+                @* A search or a filter that matched none of the items there are; an empty folder searched stays empty. *@
+                <div style="@Styles?.NoResults" class="bit-flm-nor @Classes?.NoResults">
+                    @if (NoResultsTemplate is not null)
+                    {
+                        @NoResultsTemplate
+                    }
+                    else
+                    {
+                        @(NoResultsText ?? BitStrings.Current.NoResultsFound)
+                    }
+                </div>
             }
             else
             {

@@ -24,7 +24,7 @@ public partial class BitFileManager
     /// Creates a folder in the folder shown, as the toolbar's New folder does: named "New folder" (or "New folder (2)" where
     /// that name is taken), selected, and opened for renaming. Returns whether it was created: not without the provider's
     /// <see cref="BitFileManagerCapabilities.CreateFolder"/>, the <see cref="Actions"/> that offer it, or a folder the user
-    /// may write into; nor while an operation runs, or when the provider refused it.
+    /// may write into; nor while an operation runs, the results of a search are shown, or when the provider refused it.
     /// </summary>
     public Task<bool> CreateFolderAsync() => CreateFolderInAsync(_folder, inTree: false);
 
@@ -130,10 +130,19 @@ public partial class BitFileManager
         return null;
     }
 
-    // The items the file manager knows of a folder: the folder shown's, or the subfolders the tree listed of another one.
+    // The items the file manager knows of a folder: the folder shown's, or the subfolders the tree listed of another one. The
+    // results of a search hold some of a folder's items: those, with the subfolders the tree listed.
     private IReadOnlyList<BitFileManagerItem> Siblings(string? folderId)
     {
         if (folderId is null) return [];
+
+        if (_searchShown)
+        {
+            var found = _items.FindAll(i => i.ParentId == folderId);
+            if (_nodes.TryGetValue(folderId, out var listed) && listed.Folders is { } subfolders) found.AddRange(subfolders);
+            return found;
+        }
+
         if (folderId == _folder?.Id) return _items;
         if (_nodes.TryGetValue(folderId, out var node) && node.Folders is { } folders) return folders;
 
@@ -290,7 +299,8 @@ public partial class BitFileManager
     // selects it and opens it for renaming, in the list or, for one created from the tree, in the tree.
     private async Task<bool> CreateFolderInAsync(BitFileManagerItem? folder, bool inTree)
     {
-        if (IsDisposed || Provider is not { } provider || CanCreateIn(folder) is false) return false;
+        // The results of a search show no folder made among them, so it could not be renamed there: the tree makes one.
+        if (IsDisposed || Provider is not { } provider || CanCreateIn(folder) is false || (inTree is false && _searchShown)) return false;
 
         var parent = folder!;
         var comparer = provider.NameComparer;
