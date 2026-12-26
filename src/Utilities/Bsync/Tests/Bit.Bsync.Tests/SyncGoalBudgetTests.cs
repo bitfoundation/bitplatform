@@ -101,43 +101,51 @@ public sealed class SyncGoalBudgetTests
         var store = new Store(); var time = new FakeTimeProvider();
         await using var session = Session(store, time);
         var waiting = session.SyncAsync("account", BsyncGoal.Accepted("wanted", 1), Budget);
-        Assert.AreEqual(1, store.Counts); Assert.AreEqual(1, store.IssueReads);
+        // One read for the status of the opened replica, one for the goal.
+        Assert.AreEqual(2, store.Counts); Assert.AreEqual(2, store.IssueReads);
         time.Advance(TimeSpan.FromSeconds(2));
         var result = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.IsFalse(result.Reached); Assert.IsTrue(result.HasObservation); Assert.ContainsSingle(result.Unaccepted);
-        Assert.AreEqual(1, store.Counts); Assert.AreEqual(1, store.IssueReads);
+        Assert.AreEqual(2, store.Counts); Assert.AreEqual(2, store.IssueReads);
     }
 
     [TestMethod]
     public async Task LateGoalReadIsJoinedAndCannotStartTheNextReadOrClaimSuccess()
     {
         var store = new Store(); var time = new FakeTimeProvider(); var entered = Signal(); var release = Signal();
-        store.CountAsync = async _ => { entered.SetResult(); await release.Task; };
         await using var session = Session(store, time);
+        await session.GetEngineAsync("account"); // opening reads too: hold only the goal's read
+        var reads = store.IssueReads;
+        store.CountAsync = async _ => { entered.SetResult(); await release.Task; };
         var waiting = session.SyncAsync("account", new BsyncGoal(AllPendingAccepted: true), Budget);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         time.Advance(TimeSpan.FromSeconds(2));
         Assert.IsFalse(waiting.IsCompleted);
         release.SetResult();
         var result = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.IsFalse(result.Reached); Assert.IsFalse(result.HasObservation); Assert.AreEqual(0, store.IssueReads);
+        Assert.IsFalse(result.Reached); Assert.IsFalse(result.HasObservation); Assert.AreEqual(reads, store.IssueReads);
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task CooperativeReadStopDistinguishesCallerAndBudget(bool callerCanceled)
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task CooperativeReadStopDistinguishesCallerAndBudget(bool callerCanceled, bool opened)
     {
         var store = new Store(); var time = new FakeTimeProvider(); var entered = Signal();
         using var caller = new CancellationTokenSource(); using var metrics = new Stops();
-        store.CountAsync = async ct => { entered.SetResult(); await Task.Delay(Timeout.Infinite, ct); };
         await using var session = Session(store, time);
+        // Unless the replica is open, the read held is the one that opening makes for the status: the same budget ends it.
+        if (opened) await session.GetEngineAsync("account");
+        var reads = store.IssueReads;
+        store.CountAsync = async ct => { entered.SetResult(); await Task.Delay(Timeout.Infinite, ct); };
         var waiting = session.SyncAsync("account", BsyncGoal.Background, Budget, cancellationToken: caller.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         if (callerCanceled) caller.Cancel(); else time.Advance(TimeSpan.FromSeconds(2));
         if (callerCanceled) await Assert.ThrowsAsync<OperationCanceledException>(() => waiting);
         else Assert.IsFalse((await waiting.WaitAsync(TimeSpan.FromSeconds(5))).HasObservation);
-        Assert.AreEqual(0, store.IssueReads);
+        Assert.AreEqual(reads, store.IssueReads);
         Assert.AreEqual(callerCanceled ? "caller_canceled" : "budget_expired", Assert.ContainsSingle(metrics.Reasons));
     }
 
@@ -145,8 +153,10 @@ public sealed class SyncGoalBudgetTests
     public async Task StopJoinsGoalObservationBeforeClosingItsStore()
     {
         var store = new Store(); var entered = Signal(); var release = Signal(); var observation = CancellationToken.None;
-        store.CountAsync = async ct => { observation = ct; entered.SetResult(); await release.Task; Assert.IsFalse(store.Disposed); };
         await using var session = Session(store, new());
+        await session.GetEngineAsync("account"); // opening reads too: hold only the goal's read
+        var reads = store.IssueReads;
+        store.CountAsync = async ct => { observation = ct; entered.SetResult(); await release.Task; Assert.IsFalse(store.Disposed); };
         var waiting = session.SyncAsync("account", BsyncGoal.Background, TimeSpan.FromMinutes(1));
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var stopping = session.StopAsync();
@@ -159,7 +169,7 @@ public sealed class SyncGoalBudgetTests
         release.SetResult();
         Assert.IsFalse((await waiting.WaitAsync(TimeSpan.FromSeconds(5))).Reached);
         await stopping.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.IsTrue(store.Disposed); Assert.AreEqual(0, store.IssueReads);
+        Assert.IsTrue(store.Disposed); Assert.AreEqual(reads, store.IssueReads);
     }
 
     [TestMethod]

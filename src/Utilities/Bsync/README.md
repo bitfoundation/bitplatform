@@ -270,28 +270,27 @@ app plus one `IBsyncCollection<T>` over `UseHttp().UseBsqlite()` (Bsqlite). Each
 WebAssembly defaults (`PublishTrimmed`, `TrimMode` partial) and `InvariantGlobalization`, with the `wasm-tools` workload
 installed; the AOT columns add `RunAOTCompilation` and `WasmStripILAfterAOT`. The bytes are every file under
 `wwwroot/_framework` and `wwwroot/_content` except the `.br`/`.gz` siblings, source maps and symbols; Brotli counts each
-file's `.br` sibling as the publish wrote it. KB is 1,024 bytes. Measured on 2026-12-07 with SDK 11.0.100 on Windows.
+file's `.br` sibling as the publish wrote it. KB is 1,024 bytes. Measured on 2026-12-25 with SDK 11.0.101 on Windows.
 
 | | Trimmed, raw | Trimmed, Brotli | AOT, raw | AOT, Brotli |
 |---|---:|---:|---:|---:|
-| Baseline (absolute) | 5,537 KB | 1,719 KB | 17,802 KB | 3,927 KB |
-| IndexedDb - Baseline: Bsync on IndexedDB | 984 KB | 331 KB | 4,631 KB | 965 KB |
-| Bsqlite - Bsqlite baseline: Bsync in an app already on Bsqlite | 614 KB | 197 KB | 2,790 KB | 607 KB |
-| Bsqlite baseline - Baseline: Bit.Bsqlite and EF Core, no Bsync | 13,233 KB | 3,874 KB | 47,548 KB | 9,441 KB |
-| Bsqlite - Baseline: Bsync with Bit.Bsqlite and EF Core | 13,847 KB | 4,071 KB | 50,338 KB | 10,047 KB |
-| IndexedDb (absolute) | 6,520 KB | 2,049 KB | 22,433 KB | 4,892 KB |
-| Bsqlite (absolute) | 19,384 KB | 5,790 KB | 68,140 KB | 13,974 KB |
+| Baseline (absolute) | 5,539 KB | 1,719 KB | 17,805 KB | 3,925 KB |
+| IndexedDb - Baseline: Bsync on IndexedDB | 1,077 KB | 362 KB | 5,125 KB | 1,088 KB |
+| Bsqlite - Bsqlite baseline: Bsync in an app already on Bsqlite | 685 KB | 221 KB | 3,161 KB | 679 KB |
+| Bsqlite baseline - Baseline: Bit.Bsqlite and EF Core, no Bsync | 13,234 KB | 3,874 KB | 47,550 KB | 9,450 KB |
+| Bsqlite - Baseline: Bsync with Bit.Bsqlite and EF Core | 13,918 KB | 4,095 KB | 50,711 KB | 10,129 KB |
+| IndexedDb (absolute) | 6,616 KB | 2,081 KB | 22,930 KB | 5,013 KB |
+| Bsqlite (absolute) | 19,457 KB | 5,814 KB | 68,516 KB | 14,054 KB |
 
-Of the IndexedDB delta, 34 KB raw (10 KB Brotli) is the browser modules under `_content/Bit.Bsync.Blazor` and
-`_content/Bit.Bsync.Storage.IndexedDb` (measured before the two packages were split, and before the attachment modules
-moved to `Bit.Bsync.Attachments.Browser`); the rest is `Bit.Bsync`,
+Of the IndexedDB delta, 26 KB raw (8 KB Brotli) is the browser modules under `_content/Bit.Bsync.Blazor` and
+`_content/Bit.Bsync.Storage.IndexedDb`; the rest is `Bit.Bsync`,
 `Bit.Bsync.Blazor`, `Bit.Bsync.Storage.IndexedDb` and the framework assemblies they keep from trimming (`System.Net.Http` above all). In
 an app on Bsqlite, Bsync adds no static assets. `_content/Bit.Bsqlite` holds every wa-sqlite engine build and VFS
 (2,986 KB, 987 KB Brotli), of which a browser downloads only what its backend needs, so the published bytes overstate
 what Bsqlite costs at run time.
 
 Boilerplate's offline Todo app, which already ships Bit.Bsqlite and EF Core, has a 9.9 MB budget: Bsync over
-`UseBsqlite` adds 197 KB Brotli (614 KB raw) to its trimmed publish and 607 KB Brotli (2,790 KB raw) to its AOT one,
+`UseBsqlite` adds 221 KB Brotli (685 KB raw) to its trimmed publish and 679 KB Brotli (3,161 KB raw) to its AOT one,
 and the AOT probes publish with no trim or AOT warning.
 
 [`Tests/Bit.Bsync.Tests.SizeBudget`](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SizeBudget)

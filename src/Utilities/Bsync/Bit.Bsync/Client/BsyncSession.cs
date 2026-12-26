@@ -28,7 +28,13 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly SemaphoreSlim _trigger = new(0, 1);
     private Active? _active;
+    private readonly Lock _statusGate = new();
     private BsyncStatus _status = BsyncStatus.Starting;
+    // Counts of the replica overlap (the loop, local writes, goal waits). Each takes a number before it reads, and only
+    // applies if none that started later did, so an older count never replaces a newer one. The last two are guarded by _statusGate.
+    private long _countsStarted;
+    private long _pendingCount;
+    private long _issuesCount;
     private volatile bool _paused;
     private volatile bool _replicationEnabled;
     private int _disposed;
@@ -135,9 +141,15 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     peers.Received += message => OnPeerMessage(started, message);
                 }
 
-                _active = started;
-                SetStatus(BsyncStatus.Starting);
+                // Together, so no update for the new replica is lost to this reset and none for the previous one follows it.
+                SetStatus(_ =>
+                {
+                    _active = started;
+                    return BsyncStatus.Starting;
+                });
                 if (_replicationEnabled) StartReplication(started);
+                // No loop counts the replica: report the changes an earlier run left in it.
+                else await PublishSuspendedAsync(started, cancellationToken).ConfigureAwait(false);
 
                 if (_options.AttachLifecycle is { } attach)
                 {
@@ -173,11 +185,9 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     {
         if (_active is { } active)
         {
+            var count = StartCount();
             var pending = await active.Engine.CountDirtyAsync(cancellationToken).ConfigureAwait(false);
-            if (ReferenceEquals(_active, active))
-            {
-                SetStatus(_status with { Pending = pending });
-            }
+            SetStatus(status => ReferenceEquals(_active, active) ? WithCounts(status, count, pending, issues: null) : null);
 
             // A follower cannot push; ask the lease holder to, instead of leaving the write until its next interval (E1).
             if (IsFollower(active))
@@ -190,18 +200,15 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     }
 
     /// <summary>
-    /// <see cref="NotifyLocalWriteAsync"/> after a write that already committed: the write is durable, so a failure to
-    /// record it (a store error, a cancelled caller) is logged, never reported as a failed write; the loop recounts.
+    /// <see cref="NotifyLocalWriteAsync"/> after a write that already committed: the write is durable, so it is counted
+    /// even if its caller cancelled meanwhile, and a failure to record it (a store error) is logged, never reported as a
+    /// failed write; the loop recounts.
     /// </summary>
-    internal async Task NotifyCommittedWriteAsync(CancellationToken cancellationToken)
+    internal async Task NotifyCommittedWriteAsync()
     {
         try
         {
-            await NotifyLocalWriteAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            RequestSync();
+            await NotifyLocalWriteAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception error)
         {
@@ -247,6 +254,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 RaiseDocumentsChanged(message.Ids.Count == 0 ? BsyncChange.Unknown : new BsyncChange(BsyncChangeKind.Remote, message.Ids));
                 // Another session's commit (an upload acknowledged, a page applied) may reach a goal waited for here.
                 WakeWaiters(active, caughtUp: null);
+                RecountFollower(active);
                 break;
             case BsyncPeerSignal.SyncRequested when !IsFollower(active):
                 if (message.Ids.Count > 0)
@@ -265,6 +273,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 break;
             case BsyncPeerSignal.Synced:
                 WakeWaiters(active, caughtUp: message.Ids);
+                RecountFollower(active);
                 break;
             case BsyncPeerSignal.Visible when !IsFollower(active) && !_visible:
                 // E1: a hidden lease holder is throttled by the browser; let the visible session sync instead.
@@ -278,6 +287,51 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             case BsyncPeerSignal.Released when IsFollower(active) && _visible:
                 RequestSync();
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Counts a follower's replica again in the background after another session changed it, instead of showing the old
+    /// counts until the next <see cref="BsyncSessionOptions{TDocument}.FollowerRefresh"/>. One count at a time: the
+    /// messages that arrive while it reads share the next one.
+    /// </summary>
+    private void RecountFollower(Active active)
+    {
+        if (!IsFollower(active)) return;
+        lock (active.RecountGate)
+        {
+            active.RecountAsked = true;
+            active.Recount ??= Task.Run(() => RecountAsync(active), CancellationToken.None);
+        }
+    }
+
+    private async Task RecountAsync(Active active)
+    {
+        while (true)
+        {
+            lock (active.RecountGate)
+            {
+                if (!active.RecountAsked || !ReferenceEquals(_active, active))
+                {
+                    active.Recount = null;
+                    return;
+                }
+
+                active.RecountAsked = false;
+            }
+
+            try
+            {
+                var count = StartCount();
+                var pending = await active.Engine.CountDirtyAsync().ConfigureAwait(false);
+                var issues = await active.Engine.CountIssuesAsync().ConfigureAwait(false);
+                ApplyCounts(active, count, pending, issues);
+            }
+            catch (Exception error)
+            {
+                // The next refresh counts again.
+                BsyncSessionLog.StatusFailed(_logger, _options.Host, error);
+            }
         }
     }
 
@@ -316,7 +370,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             using var cause = BsyncCooperativeDeadline.TrackLinkedToken(stopping.Token, cancellationToken,
                 additionalCaller: active.NetworkStopping?.Token ?? active.Stopping.Token);
             await ExecuteSyncAsync(active, stopping.Token, active.Engine.SyncAsync).ConfigureAwait(false);
-            await PublishAsync(active, _status.State, _status.Detail).ConfigureAwait(false);
+            // Only the counts are news here: the state belongs to this session's own loop, which may have changed it meanwhile.
+            await PublishAsync(active, state: null, detail: null).ConfigureAwait(false);
         }
     }
 
@@ -485,12 +540,14 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             {
                 var errors = new List<Exception>();
                 await StopReplicationAsync(active, errors).ConfigureAwait(false);
-                await PublishSafelyAsync(active, BsyncState.Paused, "Network replication is suspended; local work is preserved.").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.Paused, ReplicationSuspended).ConfigureAwait(false);
                 ThrowIfFailed(errors);
             }
         }
         finally { _lifecycle.Release(); }
     }
+
+    private const string ReplicationSuspended = "Network replication is suspended; local work is preserved.";
 
     private void StartReplication(Active active)
     {
@@ -730,13 +787,18 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             await AttemptAsync(errors, () => peers.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
+        // The channel is closed, so no new recount starts: join the one that may still read the store.
+        Task? recount;
+        lock (active.RecountGate) recount = active.Recount;
+        if (recount is not null) await recount.ConfigureAwait(false);
+
         if (active.Replica.Store is IAsyncDisposable disposable)
         {
             await AttemptAsync(errors, () => disposable.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
         active.Stopping.Dispose();
-        SetStatus(_status with { State = BsyncState.Stopped, Pending = 0, Detail = null });
+        SetStatus(static status => status with { State = BsyncState.Stopped, Pending = 0, Detail = null, Conflicts = 0, Rejected = 0, Blocked = 0 });
         ThrowIfFailed(errors);
     }
 
@@ -799,14 +861,17 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         WakeWaiters(active, caughtUp: null);
     }
 
-    private static async Task<BsyncGoalResult> EvaluateAsync(Waiter waiter, bool caughtUp, BsyncResult work, CancellationToken token)
+    private async Task<BsyncGoalResult> EvaluateAsync(Waiter waiter, bool caughtUp, BsyncResult work, CancellationToken token)
     {
         var engine = waiter.Active.Engine;
         token.ThrowIfCancellationRequested();
+        var count = StartCount();
         var dirty = await engine.CountDirtyAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var issues = await engine.CountIssuesAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        // The wait's answer and the status must agree: a goal reached with nothing pending never leaves an older count shown.
+        ApplyCounts(waiter.Active, count, dirty, issues);
         var pending = Math.Max(0, dirty - issues.Rejected);
         var unaccepted = new List<BsyncDocumentRevision>();
         foreach (var wanted in waiter.Goal.Documents ?? [])
@@ -970,25 +1035,33 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                         ? coordination.Coordinator.RunAsync(coordination.Name, PullThenPushAsync, token)
                         : PullThenPushAsync(token)).ConfigureAwait(false);
                     var now = _options.TimeProvider.GetUtcNow();
-                    _status = _status with { LastPulled = now, LastPushed = now };
-                    var issues = await IssuesAsync(active).ConfigureAwait(false);
-                    SettleWaiters(active, run, result, caughtUp);
+                    lock (_statusGate) _status = _status with { LastPulled = now, LastPushed = now };
                     failures = 0;
                     renewed = false;
-                    if (result.Rejected > 0 || issues.Total > 0)
+                    try
                     {
-                        // Never "synced" while a person must decide something (C5): kept conflicts and parked rejections,
-                        // whether they happened in this run or earlier.
-                        await PublishAsync(active, BsyncState.AttentionRequired, Describe(issues)).ConfigureAwait(false);
+                        var issues = await active.Engine.CountIssuesAsync().ConfigureAwait(false);
+                        if (result.Rejected > 0 || issues.Total > 0)
+                        {
+                            // Never "synced" while a person must decide something (C5): kept conflicts and parked rejections,
+                            // whether they happened in this run or earlier.
+                            await PublishAsync(active, BsyncState.AttentionRequired, Describe(issues)).ConfigureAwait(false);
+                        }
+                        else if (result.IsComplete)
+                        {
+                            lock (_statusGate) _status = _status with { LastSynced = now };
+                            await PublishAsync(active, BsyncState.Synced, null).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await PublishAsync(active, BsyncState.Syncing, "More work is queued.").ConfigureAwait(false);
+                        }
                     }
-                    else if (result.IsComplete)
+                    finally
                     {
-                        _status = _status with { LastSynced = now };
-                        await PublishAsync(active, BsyncState.Synced, null).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await PublishAsync(active, BsyncState.Syncing, "More work is queued.").ConfigureAwait(false);
+                        // After the status, so a wait that ends finds the run it waited for there; and whatever the status
+                        // update threw, since the run did complete.
+                        SettleWaiters(active, run, result, caughtUp);
                     }
 
                     // Work the server deferred (retry-later, for example a missing dependency) stays pending and counts as
@@ -1197,34 +1270,87 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
     }
 
-    private async Task PublishAsync(Active active, BsyncState state, string? detail)
+    /// <summary>
+    /// The status of a replica opened with replication off. Part of opening it, so the caller's token (a goal's budget, say)
+    /// ends the count; if it fails, the status stays <see cref="BsyncState.Starting"/> rather than claim nothing is pending.
+    /// </summary>
+    private async Task PublishSuspendedAsync(Active active, CancellationToken cancellationToken)
     {
-        var pending = 0;
+        try
+        {
+            var count = StartCount();
+            var pending = await active.Engine.CountDirtyAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var issues = await active.Engine.CountIssuesAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            SetStatus(status => ReferenceEquals(_active, active)
+                ? WithCounts(status, count, pending, issues) with { State = BsyncState.Paused, Detail = ReplicationSuspended }
+                : null);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+        {
+            BsyncSessionLog.StatusFailed(_logger, _options.Host, error);
+        }
+    }
+
+    // A null state keeps the state and detail the status has when it is written, and updates the rest.
+    private async Task PublishAsync(Active active, BsyncState? state, string? detail)
+    {
+        var count = StartCount();
+        // Null when the store cannot be read: the changes are still in it, so the last known counts stay.
+        int? pending = null;
+        BsyncIssueCounts? issues = null;
         try
         {
             pending = await active.Engine.CountDirtyAsync().ConfigureAwait(false);
+            issues = await active.Engine.CountIssuesAsync().ConfigureAwait(false);
         }
         catch (BsyncLocalStoreUnavailableException)
         {
         }
 
-        var issues = await IssuesAsync(active).ConfigureAwait(false);
         await RefreshStorageAsync(active).ConfigureAwait(false);
-        if (ReferenceEquals(_active, active))
+        SetStatus(status => !ReferenceEquals(_active, active) ? null : WithCounts(status, count, pending, issues) with
         {
-            SetStatus(_status with
-            {
-                State = state,
-                Pending = pending,
-                Detail = detail,
-                Conflicts = issues.Conflicts,
-                Rejected = issues.Rejected,
-                Blocked = issues.Blocked,
-                Storage = active.Storage,
-                StorageNearlyFull = active.Storage?.UsedFraction >= _options.StorageWarningFraction,
-            });
-        }
+            State = state ?? status.State,
+            Detail = state is null ? status.Detail : detail,
+            Storage = active.Storage,
+            StorageNearlyFull = active.Storage?.UsedFraction >= _options.StorageWarningFraction,
+        });
     }
+
+    /// <summary>Numbers a count of the replica. Call it before reading: the count includes every write committed by then.</summary>
+    private long StartCount() => Interlocked.Increment(ref _countsStarted);
+
+    /// <summary>
+    /// <paramref name="status"/> with the counts that started as number <paramref name="count"/>, each unless one that
+    /// started later was applied already; <see langword="null"/> counts are unknown and keep the last known ones. Only
+    /// within an update of <see cref="SetStatus"/>.
+    /// </summary>
+    private BsyncStatus WithCounts(BsyncStatus status, long count, int? pending, BsyncIssueCounts? issues)
+    {
+        if (pending is { } dirty && count > _pendingCount)
+        {
+            _pendingCount = count;
+            status = status with { Pending = dirty };
+        }
+
+        if (issues is not null && count > _issuesCount)
+        {
+            _issuesCount = count;
+            status = status with { Conflicts = issues.Conflicts, Rejected = issues.Rejected, Blocked = issues.Blocked };
+        }
+
+        return status;
+    }
+
+    /// <summary>Applies counts read outside a publish; announced only if they change the status.</summary>
+    private void ApplyCounts(Active active, long count, int pending, BsyncIssueCounts issues) => SetStatus(status =>
+    {
+        if (!ReferenceEquals(_active, active)) return null;
+        var counted = WithCounts(status, count, pending, issues);
+        return counted == status ? null : counted;
+    });
 
     /// <summary>E3: refreshes the storage estimate, and asks again for persistent storage after a refusal, on their intervals.</summary>
     private async Task RefreshStorageAsync(Active active)
@@ -1263,18 +1389,6 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
     }
 
-    private static async Task<BsyncIssueCounts> IssuesAsync(Active active)
-    {
-        try
-        {
-            return await active.Engine.CountIssuesAsync().ConfigureAwait(false);
-        }
-        catch (BsyncLocalStoreUnavailableException)
-        {
-            return BsyncIssueCounts.None;
-        }
-    }
-
     private static string Describe(BsyncIssueCounts issues) => (issues.Conflicts, issues.Rejected) switch
     {
         (0, var rejected) => $"{rejected} change(s) were rejected by the server.",
@@ -1282,11 +1396,18 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         var (conflicts, rejected) => $"{conflicts} conflict(s) wait for a decision and {rejected} change(s) were rejected by the server.",
     };
 
-    private void SetStatus(BsyncStatus status)
+    // The loop and local writes update the status concurrently: each change applies to the latest one. The update runs under
+    // the gate, so one that is for a replica checks there that it is still the open one, and returns null to change nothing.
+    private void SetStatus(Func<BsyncStatus, BsyncStatus?> update)
     {
-        status = status with { PersistentStorage = _active?.PersistentStorage };
-        var previous = _status;
-        _status = status;
+        BsyncStatus previous, status;
+        lock (_statusGate)
+        {
+            previous = _status;
+            if (update(previous) is not { } updated) return;
+            status = updated with { PersistentStorage = _active?.PersistentStorage };
+            _status = status;
+        }
 
         // Timestamps alone are not a change worth announcing (F14). Without a peer channel a follower's tick is: another
         // tab may have changed the shared replica, so readers refresh. With one, the changing tab announces itself (E1).
@@ -1350,6 +1471,11 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         // (locked); answers are the loop's own: a run that started after them answers with Synced once its pull read everything.
         public HashSet<string> PeerRequests { get; } = new(StringComparer.Ordinal);
         public HashSet<string> PeerAnswers { get; } = new(StringComparer.Ordinal);
+
+        // E1: a follower's background recount, and whether another message asked for one since it last read. RecountGate guards both.
+        public Lock RecountGate { get; } = new();
+        public Task? Recount { get; set; }
+        public bool RecountAsked { get; set; }
 
         // E3: the replica's current persistence (asked again after a refusal) and storage estimate.
         public bool? PersistentStorage { get; set; } = replica.PersistentStorage;

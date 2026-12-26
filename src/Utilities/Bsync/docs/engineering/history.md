@@ -108,6 +108,19 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   restored cleanly and then failed at run time with `MissingMethodException` or `TypeLoadException`. Sibling
   dependencies now pin the exact version (`[0.6.0]`) and keep every asset (`PrivateAssets="none"`,
   `Directory.Build.targets`), so a mismatch fails at restore: update every Bsync package together.
+- **Fixed: the status could say "nothing pending" right after a save.** The replication loop counted the pending changes,
+  then set `BsyncSession.Status`; a write saved in between was reported as pending and then hidden by the older count until
+  the loop's next update. Every count of the replica (the loop's, a local write's, a goal wait's) is now numbered when it
+  starts, and one that started earlier never replaces a later one's result; a write whose caller cancels after the commit
+  is counted too.
+- **Fixed: `BsyncSession.Status` and `BsyncCoordinator.Status` could show counts or a state that were not true.** A replica
+  opened with replication off (`StartReplication = false`, `OpenAccountAsync`) said "Starting, 0 pending" whatever it held;
+  it is now counted while it opens and reported as `Paused`. A store that cannot be read (IndexedDB upgraded by another tab)
+  keeps the last known counts instead of 0. A stopped session no longer reports the closed replica's conflicts and
+  rejections, nor a late count of the previous account. `SyncAsync` returns after its run's status is published, and a
+  follower counts again when the lease holder announces a change, so a reached `BsyncGoal.Complete` agrees with
+  `Status.Pending`. A parent collection synced for its child keeps the state its own loop reported, and the coordinator
+  no longer replaces a session's status with one it read earlier.
 - **Fixed: browser attachments in WebKit.** A chunked file of 1 MiB or more read back short (`EndOfStreamException`)
   in Safari/WebKit: WebKit frees the data of a Blob read from IndexedDB, and of an object stored from the Blob of its
   partial pieces, once another Blob sharing that data is garbage-collected. The browser blob store now keeps one Blob

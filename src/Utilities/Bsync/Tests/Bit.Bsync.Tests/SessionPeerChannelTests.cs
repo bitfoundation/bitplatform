@@ -265,6 +265,33 @@ public sealed class SessionPeerChannelTests
         Assert.IsNotNull(_server.Server.GetVersion("f2"));
     }
 
+    [TestMethod(DisplayName = "E1: a follower's status stops showing a change as pending once the lease holder uploaded it, not at its next refresh")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task FollowerStatusFollowsTheUpload(bool wait)
+    {
+        await StartAsync(Session(TimeSpan.FromHours(1)), BsyncState.Synced);
+        var follower = Session(TimeSpan.FromHours(1));
+        await StartAsync(follower, BsyncState.Follower);
+        await new BsyncLocalSyncCollection<Note>(follower, _ => Task.FromResult("account")).SaveAsync(new Note { Id = "f5", Title = "uploaded by the holder" });
+
+        if (wait)
+        {
+            Assert.IsTrue((await follower.SyncAsync("account", BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        }
+        else
+        {
+            for (var attempt = 0; attempt < 250 && (_server.Server.GetVersion("f5") is null || follower.Status.Pending != 0); attempt++)
+            {
+                await Task.Delay(20);
+            }
+        }
+
+        Assert.IsNotNull(_server.Server.GetVersion("f5"));
+        Assert.AreEqual(0, follower.Status.Pending);
+        Assert.AreEqual(BsyncState.Follower, follower.Status.State);
+    }
+
     [TestMethod(DisplayName = "E1 C4: a follower's wait for the server's state completes once the lease holder caught up, although its uploads fail")]
     public async Task FollowerCaughtUpWhileUploadsFail()
     {
