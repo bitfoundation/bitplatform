@@ -24,8 +24,12 @@ No name changes, and most apps have nothing to do. A row of buttons is as tall a
 `IconOnly` group as wide as an icon button: the group's border used to be added around that size, which made it 2px larger.
 `--bit-ButtonGroup-min-height` is now the height of the row with that border. A detached and a wrapping group keep their
 size, and so do the buttons of a vertical one along the column. For the height of before, set the variable to 2px more.
+A thicker border is best set through `--bit-ButtonGroup-border-width`: the buttons make room for that one, while a
+`border-width` written on `Style` or `Class` can still make the group taller, as before.
 
-The focus ring of the first and the last button follows the corners of the group, unless the group wraps.
+The focus ring of the first and the last button follows the corners of the group, a `border-radius` of `Style` or `Class`
+included, wherever the button reaches them. The buttons of a wrapping group, and one wrapped in an element of its own, stay
+square.
 
 ### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 

@@ -122,6 +122,10 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     border-style: $shp-border-style;
     border-width: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
     border-radius: var(--bit-btg-rad, var(--bit-ButtonGroup-radius, #{$shp-radius-button}));
+    // The control height of the size class, on the box that owns the border: whatever the border really takes - one an
+    // app removes through Style, or a hairline the browser draws as a whole device pixel - the group is as tall as a
+    // BitButton of its size, and the buttons stretch over what the border leaves.
+    min-height: var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md}));
     // The outer border is painted by the variant (see .bit-btg-fil), where the variant's own variable is read
     // ahead of the shared one.
     // The line between two buttons: a separator of its own in the attached single-row layout, and the outer
@@ -133,17 +137,14 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     --bit-btg-itm-brd-wid: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
     --bit-btg-itm-brd-wid-ver: 0;
     // The room the group's own border takes on the axis across the buttons, which each of them leaves out of its floor
-    // size so that the group, border included, is as tall as a BitButton of its size. Along the axis they are laid out
-    // on, the buttons share one border between them and keep the whole floor. The detached and wrapping layouts give
-    // the group no border, and the vertical one swaps the axes (see below).
+    // size so that the two together never exceed the group's own floor (above). A border thinner than a pixel counts as
+    // a whole one, which is what it is drawn as on a 1x display; no border at all counts as none. Along the axis they
+    // are laid out on, the buttons share one border between them and keep the whole floor. The detached and wrapping
+    // layouts give the group no border, and the vertical one swaps the axes (see below).
     --bit-btg-brd-wid: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
-    --bit-btg-itm-off-hgt: calc(2 * var(--bit-btg-brd-wid));
+    --bit-btg-itm-off: calc(2 * max(var(--bit-btg-brd-wid), min(1px, 100 * var(--bit-btg-brd-wid))));
+    --bit-btg-itm-off-hgt: var(--bit-btg-itm-off);
     --bit-btg-itm-off-wid: 0px;
-    // The corners the focus ring of the first and the last button follows (see .bit-btg-fst): the inner edge of the
-    // group's border, on the corner both layouts share, and on the one that is the group's in a row or in a column.
-    --bit-btg-itm-rad: calc(var(--bit-btg-rad, var(--bit-ButtonGroup-radius, #{$shp-radius-button})) - var(--bit-btg-brd-wid));
-    --bit-btg-itm-rad-row: var(--bit-btg-itm-rad);
-    --bit-btg-itm-rad-col: 0;
     // Only the border is painted on the group itself: the filled and outline variants repaint it
     // while the group is hovered, so it animates in step with the buttons inside it.
     transition: border-color $mot-duration-short $mot-easing;
@@ -186,7 +187,6 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 
     &.bit-btg-vrt {
         border-radius: var(--bit-ButtonGroup-radius, #{$shp-radius-button});
-        --bit-btg-itm-rad: calc(var(--bit-ButtonGroup-radius, #{$shp-radius-button}) - var(--bit-btg-brd-wid));
     }
 }
 
@@ -242,10 +242,10 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     --bit-btg-itm-sbg: initial;
     --bit-btg-itm-sbr: initial;
     border-color: var(--bit-btg-sep);
-    // The control height of the size class, as a floor rather than a height: the button still grows
-    // with a wrapped label or a taller template. It is what lines a group up with the other controls
-    // of its size, so the group's own border counts towards it - a Small icon-only button is a 12px
-    // glyph in 4px of padding without it.
+    // The control height of the size class less the group's own border, as a floor rather than a height: the
+    // button still grows with a wrapped label or a taller template. The group has the whole of it as a floor of
+    // its own, which the buttons stretch to; this one is what they keep where they do not fill the group - beside
+    // a scrollbar, inside a padding or an element of the app's - and in the layouts whose group has no border.
     min-height: calc(var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md})) - var(--bit-btg-itm-off-hgt));
     border-inline-end-width: var(--bit-btg-itm-brd-wid);
     border-block-end-width: var(--bit-btg-itm-brd-wid-ver);
@@ -289,25 +289,37 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 }
 
 // The ring of the first and of the last button follows the corners of the group, which would otherwise cut the corners
-// of a square one off. Only while it is drawn: at rest the group's own clipping rounds the buttons. The state weighs
-// nothing (:where), so a radius an app hands a button through a class of its own is kept, and the detached buttons, which
-// have corners of their own, keep theirs. The buttons of a wrapping group are left square, since which of them ends up
-// in a corner depends on where the rows break.
-.bit-btg-fst:where(:focus-visible) {
-    border-start-start-radius: var(--bit-btg-itm-rad);
-    border-end-start-radius: var(--bit-btg-itm-rad-row);
-    border-start-end-radius: var(--bit-btg-itm-rad-col);
+// of a square one off. Only while it is drawn: at rest the group's own clipping rounds the buttons. The corner is
+// inherited, so it is the one the group really has, a border-radius an app gives it through Style or Class included -
+// which takes a button that is a child of the group; one an app wraps in an element of its own stays square.
+//
+// Each rule is one corner of the group, and leaves out the layouts whose button does not reach it: which button of a
+// wrapping group ends up in a corner depends on where the rows break, a visible scrollbar lies between the buttons and
+// the edge it is on, and the buttons of a scrolling full width row keep their own widths, so the last one can end
+// anywhere along it. The group and the state weigh nothing (:where), so a radius an app hands a button through a class
+// of its own is kept, and the detached buttons, which have corners of their own, keep theirs.
+:where(.bit-btg:not(.bit-btg-wrp)) > .bit-btg-fst:where(:focus-visible) {
+    border-start-start-radius: inherit;
 }
 
-.bit-btg-lst:where(:focus-visible) {
-    border-end-end-radius: var(--bit-btg-itm-rad);
-    border-start-end-radius: var(--bit-btg-itm-rad-row);
-    border-end-start-radius: var(--bit-btg-itm-rad-col);
+:where(.bit-btg:not(.bit-btg-wrp, .bit-btg-vrt, .bit-btg-scb)) > .bit-btg-fst:where(:focus-visible) {
+    border-end-start-radius: inherit;
 }
 
-// The only button of a group is in all of its corners.
-.bit-btg-fst:where(.bit-btg-lst:focus-visible) {
-    border-radius: var(--bit-btg-itm-rad);
+:where(.bit-btg-vrt:not(.bit-btg-wrp, .bit-btg-scb)) > .bit-btg-fst:where(:focus-visible) {
+    border-start-end-radius: inherit;
+}
+
+:where(.bit-btg:not(.bit-btg-wrp, .bit-btg-vrt, .bit-btg-flw.bit-btg-scr, .bit-btg-flw.bit-btg-scb)) > .bit-btg-lst:where(:focus-visible) {
+    border-start-end-radius: inherit;
+}
+
+:where(.bit-btg-vrt:not(.bit-btg-wrp)) > .bit-btg-lst:where(:focus-visible) {
+    border-end-start-radius: inherit;
+}
+
+:where(.bit-btg:not(.bit-btg-wrp, .bit-btg-scb, .bit-btg-flw.bit-btg-scr:not(.bit-btg-vrt))) > .bit-btg-lst:where(:focus-visible) {
+    border-end-end-radius: inherit;
 }
 
 // The buttons of a full width row share the whole of it equally, rather than what their texts leave of it. None gets
@@ -377,7 +389,6 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 .bit-btg-wrp:not(.bit-btg-dtc) {
     border-width: 0;
     --bit-btg-brd-wid: 0px;
-    --bit-btg-itm-rad: 0;
     padding-inline-start: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
     padding-block-start: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
 
@@ -935,6 +946,11 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
         min-width: calc(var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md})) - var(--bit-btg-itm-off-wid));
         padding: var(--bit-btg-itm-pad-y, var(--bit-ButtonGroup-padding, #{$siz-ctrl-pad-y-md}));
     }
+
+    // The width of a column of icons, border included, the way the height of a row is on .bit-btg.
+    &:where(.bit-btg-vrt) {
+        min-width: var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md}));
+    }
 }
 
 .bit-btg-vrt {
@@ -942,9 +958,7 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     --bit-btg-itm-brd-wid: 0;
     --bit-btg-itm-brd-wid-ver: var(--bit-ButtonGroup-border-width, #{$shp-border-width});
     --bit-btg-itm-off-hgt: 0px;
-    --bit-btg-itm-off-wid: calc(2 * var(--bit-btg-brd-wid));
-    --bit-btg-itm-rad-row: 0;
-    --bit-btg-itm-rad-col: var(--bit-btg-itm-rad);
+    --bit-btg-itm-off-wid: var(--bit-btg-itm-off);
 }
 
 

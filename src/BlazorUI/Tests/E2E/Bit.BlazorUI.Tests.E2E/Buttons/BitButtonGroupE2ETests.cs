@@ -1036,9 +1036,48 @@ public class BitButtonGroupE2ETests : E2ETestBase
         ButtonsE2EHelpers.AreClose(iconButton.Width, (await Group($"size-icon-vertical-{size}").BoxAsync()).Width, 0.5, "the width of a column of icons");
     }
 
+    // Cupertino's hairline is half a pixel, which a 1x display draws as a whole one.
     [TestMethod]
-    [DataRow("vars-radius", "11px 0px 0px 11px", "0px 11px 11px 0px")]
-    [DataRow("vars-radius-vertical", "11px 11px 0px 0px", "0px 0px 11px 11px")]
+    [DataRow("Small")]
+    [DataRow("Medium")]
+    [DataRow("Large")]
+    public async Task Size_WithAHairlineBorder_StandsAsTallAsAButtonOfThatSize(string size)
+    {
+        await OpenAsync(ItemsApi);
+        await Page.AddStyleTagAsync(new() { Url = "/_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" });
+        await Page.EvaluateAsync("() => document.documentElement.setAttribute('bit-theme', 'cupertino-light')");
+        Assert.AreEqual("0.5px", await Page.EvaluateAsync<string>("() => getComputedStyle(document.documentElement).getPropertyValue('--bit-shp-brd-width').trim()"), "the hairline of the preset");
+
+        var iconButton = await Page.Locator($"#size-icon-button-{size}").BoxAsync();
+        ButtonsE2EHelpers.AreClose(iconButton.Height, (await Group($"size-icon-{size}").BoxAsync()).Height, 0.5, "the height of a row of icons");
+        ButtonsE2EHelpers.AreClose(iconButton.Width, (await Group($"size-icon-vertical-{size}").BoxAsync()).Width, 0.5, "the width of a column of icons");
+    }
+
+    [TestMethod]
+    public async Task Size_WithTheBorderRemovedThroughStyle_StandsAsTallAsAButton()
+    {
+        await OpenAsync(ItemsApi);
+
+        var height = await Page.ResolvePxAsync(ButtonsE2EHelpers.ControlHeight("md"));
+        ButtonsE2EHelpers.AreClose(height, (await Group("size-borderless").BoxAsync()).Height, 0.1, "the height of a row of icons");
+        ButtonsE2EHelpers.AreClose(height, (await ItemAt("size-borderless", 0).BoxAsync()).Height, 0.1, "a button fills the row");
+        ButtonsE2EHelpers.AreClose(height, (await Group("size-borderless-vertical").BoxAsync()).Width, 0.1, "the width of a column of icons");
+        ButtonsE2EHelpers.AreClose(height, (await ItemAt("size-borderless-vertical", 0).BoxAsync()).Width, 0.1, "a button fills the column");
+    }
+
+    [TestMethod]
+    [DataRow("vars-radius", "12px 0px 0px 12px", "0px 12px 12px 0px")]
+    [DataRow("vars-radius-vertical", "12px 12px 0px 0px", "0px 0px 12px 12px")]
+    // The corner the group really has, over the one Rounded publishes.
+    [DataRow("sc-radius", "12px 0px 0px 12px", "0px 12px 12px 0px")]
+    // The corners a button does not reach stay square: past the end of a scrolling full width row, beside a scrollbar.
+    [DataRow("ring-scroll", "12px 0px 0px 12px", "0px 12px 12px 0px")]
+    [DataRow("ring-scroll-full", "12px 0px 0px 12px", "0px 0px 0px 0px")]
+    [DataRow("ring-scroll-full-vertical", "12px 12px 0px 0px", "0px 0px 12px 12px")]
+    [DataRow("ring-scrollbar", "12px 0px 0px 0px", "0px 12px 0px 0px")]
+    [DataRow("ring-scrollbar-full", "12px 0px 0px 0px", "0px 0px 0px 0px")]
+    [DataRow("ring-scrollbar-vertical", "12px 0px 0px 0px", "0px 0px 0px 12px")]
+    [DataRow("ring-wrap", "0px 0px 0px 0px", "0px 0px 0px 0px")]
     public async Task Focus_OnTheFirstAndLastButton_DrawsTheRingAlongTheCornersOfTheGroup(string id, string first, string last)
     {
         const string corners = "el => { const s = getComputedStyle(el); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' '); }";
@@ -1121,6 +1160,7 @@ public class BitButtonGroupE2ETests : E2ETestBase
         await Expect(group).ToHaveCSSAsync("border-top-left-radius", "0px");
         await Expect(group).ToHaveCSSAsync("border-top-width", "3px");
         // 50px with the 3px border of the group on either side, and all of it where a plain 0 takes the border away.
+        await Expect(group).ToHaveCSSAsync("min-height", "50px");
         await Expect(plain).ToHaveCSSAsync("min-height", "44px");
         await Expect(ItemAt("vars-no-border", 0)).ToHaveCSSAsync("min-height", "50px");
         await Expect(plain).ToHaveCSSAsync("padding-left", "21px");
