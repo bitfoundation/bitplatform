@@ -19,6 +19,12 @@ public class BitFileManagerClassStyles
     public string? Address { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the search box of the BitFileManager, at the end of its header: what searches the folder
+    /// shown and the folders in it, or filters its items by name.
+    /// </summary>
+    public string? SearchBox { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the thin bar under the toolbar that runs while the BitFileManager reads a folder.
     /// </summary>
     public string? Progress { get; set; }
@@ -83,6 +89,12 @@ public class BitFileManagerClassStyles
     /// Custom CSS classes/styles for what the BitFileManager shows in place of the list for a folder with no items.
     /// </summary>
     public string? Empty { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for what the BitFileManager shows in place of the list when a search or a filter matched none
+    /// of the items there are.
+    /// </summary>
+    public string? NoResults { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for what the BitFileManager shows in place of the list when a folder could not be read:

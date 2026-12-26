@@ -1,8 +1,8 @@
 ﻿namespace Bit.BlazorUI;
 
 /// <summary>
-/// A column of the details view of a <see cref="BitFileManager"/>: one of the four built-in ones (<see cref="Name"/>,
-/// <see cref="Modified"/>, <see cref="Type"/>, <see cref="Size"/>), or one of the app's own, which shows a
+/// A column of the details view of a <see cref="BitFileManager"/>: one of the built-in ones (<see cref="Name"/>,
+/// <see cref="Modified"/>, <see cref="Type"/>, <see cref="Size"/>, and <see cref="Location"/> in a search), or one of the app's own, which shows a
 /// <see cref="Value"/> or a <see cref="Template"/> of each item.
 /// </summary>
 /// <remarks>
@@ -31,6 +31,13 @@ public sealed class BitFileManagerColumn
     /// The built-in column of the size of each file.
     /// </summary>
     public static BitFileManagerColumn Size { get; } = new(BitFileManagerSortColumn.Size, "minmax(4.5rem, 6rem)");
+
+    /// <summary>
+    /// The built-in column of the folder each item is in, shown only while the file manager shows the results of a search,
+    /// which come from the folder shown and every folder in it. Without it among the columns, a search shows it after the
+    /// names; list it to put it elsewhere.
+    /// </summary>
+    public static BitFileManagerColumn Location { get; } = new(BitFileManagerSortColumn.Location, "minmax(6rem, 14rem)");
 
     /// <summary>
     /// A column of the app's own.

@@ -3,7 +3,7 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitFileManager (BL-56 stages 2 to 5) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
+/// BitFileManager (BL-56 stages 2 to 6) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
 /// and with the folder glyph drawn; opening a folder by a double click and by Enter, the path, Up by Backspace, and Back and
 /// Forward by Alt+Left and Alt+Right, which leave the browser's history alone; the selection by the pointer, the checkboxes
 /// and the keys, which take nothing from the page (Space scrolls nothing, Ctrl+A selects no text); the toolbar and the
@@ -15,8 +15,9 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// name selected up to its extension, the context menu opened by a right-click in place of the browser's and by Shift+F10 at
 /// the focused row, deleting after a dialog whose focus starts on Cancel, and cutting and pasting, the cut item dimmed; files
 /// uploaded through the browser's dialog, turned away over the limits, and dropped from the desktop onto a folder; an item
-/// dragged onto a folder; files downloaded from a stream and from an address; and axe over each, a name being typed, the
-/// delete dialog and an upload's failures included.
+/// dragged onto a folder; files downloaded from a stream and from an address; a search through the provider, its results
+/// saying where they are, with nothing found and Open file location, and the filter of a provider that cannot search; and axe
+/// over each, a name being typed, the delete dialog, an upload's failures and a search's results included.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -888,5 +889,88 @@ public class BitFileManagerE2ETests : E2ETestBase
         Assert.IsGreaterThan(100, new System.IO.FileInfo((await download.PathAsync())!).Length);
 
         await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Open 1, 0 failed");
+    }
+
+    [TestMethod]
+    public async Task TypingSearchesTheFolderAndBelow_TheResultsSayWhereTheyAre_AndEscapeEndsTheSearch()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-search")).ToHaveTextAsync(["Documents", "Pictures", "budget.xlsx", "readme.md"]);
+
+        var box = Page.Locator("#flm-search .bit-flm-sch input");
+        await Expect(box).ToHaveAttributeAsync("placeholder", "Search Files");
+        await box.PressSequentiallyAsync("report");
+
+        await Expect(Names("flm-search")).ToHaveTextAsync(["Reports", "report2.pdf", "report10.pdf"]);
+        await Expect(Page.Locator("#flm-search-text")).ToHaveTextAsync("report");
+        await Expect(Page.Locator("#flm-search .bit-flm-stt")).ToHaveTextAsync("3 items");
+
+        // The location follows the name, each cell under its header.
+        var cell = Row("flm-search", "report2.pdf").Locator(".bit-flm-clc");
+        await Expect(cell).ToHaveTextAsync("Files / Documents");
+        var header = await BoxAsync(Page.Locator("#flm-search .bit-flm-hdr .bit-flm-clc"));
+        Assert.AreEqual(header.X, (await BoxAsync(cell)).X, 1);
+        await AssertNoAxeViolationsAsync("#search");
+
+        // Down goes to the list, on the first result.
+        await box.PressAsync("ArrowDown");
+        await Expect(Row("flm-search", "Reports")).ToBeFocusedAsync();
+
+        // Escape in the box clears it: the folder's items again, without the location.
+        await box.FocusAsync();
+        await box.PressAsync("Escape");
+        await Expect(Names("flm-search")).ToHaveTextAsync(["Documents", "Pictures", "budget.xlsx", "readme.md"]);
+        await Expect(Page.Locator("#flm-search .bit-flm-clc")).ToHaveCountAsync(0);
+        await Expect(box).ToHaveValueAsync("");
+        await Expect(Page.Locator("#flm-search-text")).ToBeEmptyAsync();
+    }
+
+    [TestMethod]
+    public async Task ASearchThatFindsNothingSaysSo_AndOpenFileLocationGoesToTheFolderOfAResult()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-search")).ToHaveCountAsync(4);
+
+        var box = Page.Locator("#flm-search .bit-flm-sch input");
+        await box.FillAsync("zebra");
+        await Expect(Page.Locator("#flm-search .bit-flm-nor")).ToHaveTextAsync("No results found");
+        await Expect(Page.Locator("#flm-search [role=grid]")).ToHaveCountAsync(0);
+        await AssertNoAxeViolationsAsync("#search");
+
+        await box.FillAsync("annual");
+        var row = Row("flm-search", "annual.pdf");
+        await Expect(row.Locator(".bit-flm-clc")).ToHaveTextAsync("Files / Documents / Reports");
+
+        await row.ClickAsync(new() { Button = MouseButton.Right });
+        var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "Open file location" });
+        await Expect(menu).ToBeVisibleAsync();
+        await menu.Locator("[role=menuitem]", new() { HasText = "Open file location" }).ClickAsync();
+
+        // Its folder, with it current there; the search ended with the navigation.
+        await Expect(Page.Locator("#flm-search .bit-flm-adr")).ToContainTextAsync("Reports");
+        await Expect(Names("flm-search")).ToHaveTextAsync(["annual.pdf"]);
+        await Expect(row).ToBeFocusedAsync();
+        await Expect(box).ToHaveValueAsync("");
+        await Expect(box).ToHaveAttributeAsync("placeholder", "Search Reports");
+        await Expect(Page.Locator("#flm-search-text")).ToBeEmptyAsync();
+    }
+
+    [TestMethod]
+    public async Task WithoutTheProvidersSearch_TheBoxFiltersTheFolderByName()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-filter")).ToHaveTextAsync(["Documents", "Pictures", "budget.xlsx", "readme.md"]);
+
+        var box = Page.Locator("#flm-filter .bit-flm-sch input");
+        await Expect(box).ToHaveAttributeAsync("placeholder", "Filter Files");
+
+        await box.PressSequentiallyAsync("RE");
+        await Expect(Names("flm-filter")).ToHaveTextAsync(["Pictures", "readme.md"]);
+        await Expect(Page.Locator("#flm-filter .bit-flm-stt")).ToHaveTextAsync("2 items");
+        await Expect(Page.Locator("#flm-filter .bit-flm-clc")).ToHaveCountAsync(0);
+
+        await box.FillAsync("zebra");
+        await Expect(Page.Locator("#flm-filter .bit-flm-nor")).ToHaveTextAsync("No results found");
+        await AssertNoAxeViolationsAsync("#search");
     }
 }

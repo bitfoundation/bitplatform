@@ -1,0 +1,67 @@
+﻿@page "/e2e/filemanager-large"
+
+@* BitFileManager with large folders (BL-56 stage 6, §10): a folder of 10,000 files and one of 100,000, each gone to by a
+   button, so a test times what the file manager does from the click on; and a folder of 1,000 files to delete at once. The
+   two large storages are only read, so one of each serves every page; the one deleted from is the page's own. *@
+
+<PageTitle>BitFileManager large folders E2E</PageTitle>
+
+<h1>BitFileManager: large folders</h1>
+
+<E2EStatus />
+
+<E2ESection Id="ten-thousand" Title="A folder of 10,000 files">
+    <button type="button" id="flm-ten-open" @onclick="() => _tenFolder = Ten.Value.Find(TenFolder)!.Id">Open the folder of 10,000 files</button>
+    <BitFileManager Id="flm-ten" Provider="Ten.Value" @bind-FolderId="_tenFolder" />
+</E2ESection>
+
+<E2ESection Id="hundred-thousand" Title="A folder of 100,000 files">
+    <button type="button" id="flm-huge-open" @onclick="() => _hugeFolder = Huge.Value.Find(HugeFolder)!.Id">Open the folder of 100,000 files</button>
+    <BitFileManager Id="flm-huge" Provider="Huge.Value" @bind-FolderId="_hugeFolder" />
+</E2ESection>
+
+<E2ESection Id="delete" Title="1,000 files deleted at once">
+    <BitFileManager Id="flm-del" Provider="_delete" ConfirmDelete="false" OnOperationCompleted="OnDone" />
+    <div>Done: <span id="flm-del-done">@_done</span></div>
+</E2ESection>
+
+@code {
+    private const string TenFolder = "Logs";
+    private const string HugeFolder = "Archive";
+
+    private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    // Files/{Logs/{log-00001.txt ... log-10000.txt}, readme.md}, and Files/{Archive/{entry-000001.txt ... entry-100000.txt}}.
+    private static readonly Lazy<BitFileManagerMemoryProvider> Ten = new(() => Fill(TenFolder, "log", 10_000));
+    private static readonly Lazy<BitFileManagerMemoryProvider> Huge = new(() => Fill(HugeFolder, "entry", 100_000));
+
+    private readonly BitFileManagerMemoryProvider _delete = new("Work");
+
+    private string? _tenFolder;
+    private string? _hugeFolder;
+    private string? _done;
+
+    private static BitFileManagerMemoryProvider Fill(string folder, string prefix, int count)
+    {
+        var provider = new BitFileManagerMemoryProvider("Files");
+        var digits = count.ToString(System.Globalization.CultureInfo.InvariantCulture).Length;
+        for (var i = 1; i <= count; i++)
+        {
+            provider.AddFile(FormattableString.Invariant($"{folder}/{prefix}-{i.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}.txt"), i, Day.AddMinutes(-i));
+        }
+
+        provider.AddFile("readme.md", 100, Day);
+        return provider;
+    }
+
+    protected override void OnInitialized()
+    {
+        for (var i = 1; i <= 1_000; i++)
+        {
+            _delete.AddFile(FormattableString.Invariant($"file-{i:0000}.txt"), i, Day.AddMinutes(-i));
+        }
+    }
+
+    private void OnDone(BitFileManagerOperationResult result) =>
+        _done = $"{result.Operation} {result.Done.Count}, {result.Failed.Count} failed";
+}
