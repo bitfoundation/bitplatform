@@ -15,6 +15,7 @@
 //                                               icon and button slots                              (default: $siz-ctrl-md)
 //   --bit-SearchBox-padding                     inline padding of the text input                   (default: spacing(1))
 //   --bit-SearchBox-font-size                   text size of the label, the field and its affixes  (default: $tg-fs-sm)
+//   --bit-SearchBox-footer-font-size            text size of the description and the error message (default: $tg-fs-2xs)
 //   --bit-SearchBox-icon-size                   glyph size of the leading icon and of the buttons  (default: $siz-icon-md)
 //   --bit-SearchBox-icon-color                  color of the leading icon                          (default: $clr-pri)
 //   --bit-SearchBox-hover-border-color          border color while the field is hovered            (default: $clr-brd-pri-hover)
@@ -397,7 +398,10 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     text-align: center;
     outline: transparent;
     text-decoration: none;
-    display: inline-block;
+    // Centered as a flex item: on the baseline of a line of the button's own text, the glyph sits off its middle.
+    display: flex;
+    align-items: center;
+    justify-content: center;
     box-sizing: border-box;
     padding: 0 spacing(0.5);
     width: var(--bit-srb-height);
@@ -760,7 +764,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     box-sizing: border-box;
     overflow-wrap: break-word;
     color: var(--bit-srb-err-clr);
-    font-size: var(--bit-srb-fontsize);
+    font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});
 }
 
 // The hint under the field: what to type, or what the search covers. Referenced by the input through
@@ -769,7 +773,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     padding-top: spacing(0.5);
     box-sizing: border-box;
     overflow-wrap: break-word;
-    font-size: var(--bit-srb-fontsize);
+    font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});
     color: var(--bit-SearchBox-description-color, #{$clr-fg-sec});
 }
 

@@ -786,6 +786,12 @@ public partial class BitMenuButtonDemo
         },
         new()
         {
+            Name = "--bit-MenuButton-font-weight",
+            DefaultValue = "--bit-tpg-font-weight",
+            Description = "Text weight of the button. The items of the menu keep the weight the theme gives every control label.",
+        },
+        new()
+        {
             Name = "--bit-MenuButton-icon-size",
             DefaultValue = "--bit-siz-icon-md",
             Description = "Size of every glyph the component draws: the header icon, the chevron, the spinner, an item icon and a check mark. The Size parameter wins over it.",

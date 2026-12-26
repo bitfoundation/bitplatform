@@ -44,6 +44,12 @@ public class BitDatePickerStylesheetTests
     }
 
     [TestMethod]
+    public void BitDatePickerShouldSizeItsClearIconFromItsOwnVariable()
+    {
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-dtp-clr {"), "font-size: var(--bit-DatePicker-clear-button-icon-size, #{$tg-fs-xs});");
+    }
+
+    [TestMethod]
     public void BitDatePickerShouldPublishItsColorAndSizeOnlyWhereTheyAreSet()
     {
         var stylesheet = ReadStylesheet();

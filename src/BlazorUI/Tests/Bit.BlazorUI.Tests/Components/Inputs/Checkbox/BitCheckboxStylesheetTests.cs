@@ -204,6 +204,17 @@ public class BitCheckboxStylesheetTests
         StringAssert.Contains(stylesheet, "> .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-fln > .bit-chb-box {");
     }
 
+    [TestMethod]
+    public void BitCheckboxShouldColorItsErrorMessageApartFromItsBox()
+    {
+        // The error color of a theme fills a box, and as text it can fall under 4.5:1, so the message has a variable of
+        // its own, which leaves the box alone.
+        var stylesheet = SourceFiles.StripScssComments(ReadStylesheet());
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-erm {"), "color: var(--bit-Checkbox-error-color, #{$clr-err});");
+        Assert.AreEqual(1, Regex.Count(stylesheet, "--bit-Checkbox-error-color"));
+    }
+
     // The own rule of a variant, not the card rule the Outline and Fill variants share.
     private static string VariantDeclarations(string stylesheet, string selector)
     {

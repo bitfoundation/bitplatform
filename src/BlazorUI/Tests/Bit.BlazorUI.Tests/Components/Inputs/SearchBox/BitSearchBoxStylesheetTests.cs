@@ -67,6 +67,25 @@ public partial class BitSearchBoxStylesheetTests
         }
     }
 
+    [TestMethod,
+        DataRow("\n.bit-srb-erm {"),
+        DataRow("\n.bit-srb-des {")]
+    public void BitSearchBoxShouldSizeTheLinesUnderTheFieldApartFromIt(string selector)
+    {
+        // Like the footer of a text field: smaller than the field, whatever its size.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), selector), "font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});");
+    }
+
+    [TestMethod]
+    public void BitSearchBoxShouldCenterTheGlyphOfItsClearButton()
+    {
+        var button = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-srb-cbt {");
+
+        StringAssert.Contains(button, "display: flex;");
+        StringAssert.Contains(button, "align-items: center;");
+        StringAssert.Contains(button, "justify-content: center;");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "SearchBox", "BitSearchBox.scss");
 
     [GeneratedRegex(@"var\(--bit-SearchBox-[a-z-]+, (var\(|calc\(var\()--bit-srb-")]

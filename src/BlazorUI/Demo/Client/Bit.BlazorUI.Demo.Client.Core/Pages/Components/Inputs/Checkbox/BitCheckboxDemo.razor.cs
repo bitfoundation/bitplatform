@@ -512,6 +512,12 @@ public partial class BitCheckboxDemo
         },
         new()
         {
+            Name = "--bit-Checkbox-error-color",
+            DefaultValue = "--bit-clr-err",
+            Description = "Color of the error message under the checkbox. The box and the card of an invalid checkbox keep the error color of the theme.",
+        },
+        new()
+        {
             Name = "--bit-Checkbox-disabled-color",
             DefaultValue = "--bit-clr-pri-dis",
             Description = "Stroke and fill of the box when Disabled is true; also the focus ring color of a disabled checkbox kept focusable with AllowDisabledFocus. The Color parameter wins over it.",

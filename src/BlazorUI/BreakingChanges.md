@@ -32,6 +32,13 @@ of your own - a `BitLoadingBase` subclass that renders its drawing into `<BitLoa
 loaders did - writes `<_BitLoading This="this">` instead, with the same content. A `<BitLoading>` written on its own,
 without a loader, never worked; remove it, or use one of the loaders instead.
 
+### `BitSearchBox` writes its description and error message smaller ([#15962](https://github.com/bitfoundation/bitplatform/issues/15962))
+
+The description and the error message under a `BitSearchBox` are drawn at the smallest step of the type ramp
+(`--bit-tpg-fs-2xs`), like those of `BitTextField`, instead of at the text size of the field, and neither `Size` nor
+`--bit-SearchBox-font-size` changes them any more. Set `--bit-SearchBox-footer-font-size` to choose another size:
+`--bit-SearchBox-footer-font-size: var(--bit-tpg-fs-sm)` is the size a medium search box drew them at.
+
 ### Components report misuse through the logger instead of throwing ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
 No component of the packages throws an exception of its own any more: a missing parameter renders nothing (or the

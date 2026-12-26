@@ -19,6 +19,7 @@ public class BitTagsInputStylesheetTests
         // An explicit Size publishes these, so they are read before the variable, which only restyles the default an
         // unset one stands for.
         StringAssert.Contains(stylesheet, "font-size: var(--bit-tgi-fontsize, var(--bit-TagsInput-font-size, #{$tg-fs-sm}));");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tgi-lbl {"), "font-size: var(--bit-tgi-fontsize, var(--bit-TagsInput-label-font-size, inherit));");
         StringAssert.Contains(stylesheet, "gap: var(--bit-tgi-gap, var(--bit-TagsInput-gap, #{spacing(0.375)}));");
         StringAssert.Contains(stylesheet, "min-height: var(--bit-tgi-minheight, var(--bit-TagsInput-min-height, #{$siz-ctrl-md}));");
         StringAssert.Contains(stylesheet, "var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}))");

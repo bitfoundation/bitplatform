@@ -6,6 +6,7 @@
 //   --bit-TagsInput-color                   color of the typed text                           (default: $clr-fg-pri)
 //   --bit-TagsInput-placeholder-color       color of the placeholder                          (default: $clr-fg-sec)
 //   --bit-TagsInput-label-color             color of the label above the field                (default: $clr-fg-pri)
+//   --bit-TagsInput-label-font-size         text size of that label                           (default: --bit-TagsInput-font-size)
 //   --bit-TagsInput-required-color          color of the asterisk a Required label carries    (default: $clr-req)
 //   --bit-TagsInput-description-color       color of the helper text under the field          (default: $clr-fg-sec)
 //   --bit-TagsInput-description-font-size   text size of the helper text and of the counter   (default: $tg-fs-xs)
@@ -121,7 +122,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 .bit-tgi-lbl {
     display: block;
     font-weight: $tg-field-label-font-weight;
-    font-size: inherit;
+    font-size: var(--bit-tgi-fontsize, var(--bit-TagsInput-label-font-size, inherit));
     line-height: spacing(2.5);
     padding: spacing(0.625) 0;
     overflow-wrap: break-word;
