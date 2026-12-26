@@ -175,6 +175,21 @@
                  Items="@L("max")"
                  @bind-Values="_maxValues" />
     <p>Values: <span id="max-values">@string.Join(',', _maxValues ?? [])</span></p>
+    <BitDropdown Id="dd-dis-selected"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Label="A selected one is disabled"
+                 MultiSelect
+                 MaxSelectedItems="2"
+                 Items="@L("dis-selected")"
+                 DefaultValues="@(["f-app", "f-ora"])" />
+    <BitDropdown Id="dd-dis-mixed"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Label="The select all item is disabled"
+                 ReadOnly
+                 MultiSelect
+                 ShowSelectAll
+                 Items="@L("dis-mixed")"
+                 DefaultValues="@(["f-app"])" />
 </E2ESection>
 
 <E2ESection Id="select-all" Title="ShowSelectAll">

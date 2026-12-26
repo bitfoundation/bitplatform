@@ -662,12 +662,12 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     }
 }
 
+// The icon fades under the pointer but keeps its room: in a box sized by its content (an item of a flex row) giving
+// the room up would shrink the box and slide the clear and the search buttons out from under the pointer.
 .bit-srb-hvl {
     @media (hover: hover) {
         &:hover {
             .bit-srb-iwp {
-                width: 0;
-
                 i {
                     opacity: 0;
                 }
@@ -691,8 +691,6 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
         @media (hover: hover) {
             &:hover {
                 .bit-srb-iwp {
-                    width: var(--bit-srb-height);
-
                     i {
                         opacity: 1;
                         --bit-srb-ico-clr: var(--bit-srb-clr-hover, var(--bit-SearchBox-hover-icon-color, #{$clr-pri-hover}));

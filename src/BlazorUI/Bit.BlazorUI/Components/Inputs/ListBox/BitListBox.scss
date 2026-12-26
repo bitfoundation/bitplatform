@@ -192,4 +192,19 @@
     .bit-lbx-ids .bit-lbx-chk {
         border-color: GrayText;
     }
+
+    // GrayText is promised no contrast on the Highlight, so a selected item that is disabled gives the fill up: the bar,
+    // or the check in the box, still says it is selected.
+    .bit-lbx-sel.bit-lbx-ids {
+        background-color: Canvas;
+
+        &::before {
+            background-color: GrayText;
+        }
+
+        .bit-lbx-chk {
+            color: GrayText;
+            background-color: Canvas;
+        }
+    }
 }

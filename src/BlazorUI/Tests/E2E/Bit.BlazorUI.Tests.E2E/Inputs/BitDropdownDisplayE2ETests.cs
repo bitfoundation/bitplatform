@@ -298,6 +298,99 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
         await Expect(liveRegion).Not.ToHaveTextAsync("At most 2 picked");
     }
 
+    private static Task<string> CheckBoxPaintAsync(ILocator row) =>
+        row.Locator(".bit-drp-chb").EvaluateAsync<string>(@"el => {
+            const box = getComputedStyle(el), square = getComputedStyle(el, '::after');
+            return [box.borderTopColor, box.backgroundColor, square.backgroundColor].join(' / ');
+        }");
+
+    // The hover of a disabled row keeps the preview of its check mark away. It must not take the mark and the fill that say
+    // an item is selected with it, nor shade the check box the way one that can be clicked is.
+    [TestMethod]
+    public async Task DisabledItem_UnderThePointer_KeepsTheLookOfItsSelection()
+    {
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync("dd-dis-selected");
+        var selected = callout.Locator(".bit-drp-iwr.bit-drp-chd.bit-drp-ids");
+        var unselected = callout.Locator(".bit-drp-iwr.bit-drp-ids:not(.bit-drp-chd)").First;
+
+        await Expect(selected).ToHaveCountAsync(1);
+        await WaitForAnimationsAsync(callout);
+
+        var box = await CheckBoxPaintAsync(selected);
+        var fill = await StyleAsync(selected, "background-color");
+        Assert.AreNotEqual(await StyleAsync(unselected, "background-color"), fill, "A selected row is filled.");
+        Assert.AreEqual("1", await StyleAsync(selected.Locator(".bit-drp-chm"), "opacity"));
+
+        await selected.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.IsTrue(await selected.EvaluateAsync<bool>("el => el.matches(':hover')"));
+        Assert.AreEqual("1", await StyleAsync(selected.Locator(".bit-drp-chm"), "opacity"), "The check mark stays under the pointer.");
+        Assert.AreEqual(fill, await StyleAsync(selected, "background-color"), "The fill stays under the pointer.");
+        Assert.AreEqual(box, await CheckBoxPaintAsync(selected), "The check box takes no hover shade.");
+
+        await unselected.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.IsTrue(await unselected.EvaluateAsync<bool>("el => el.matches(':hover')"));
+        Assert.AreEqual("0", await StyleAsync(unselected.Locator(".bit-drp-chm"), "opacity"), "A row that cannot be picked previews no check mark.");
+
+        var enabled = callout.Locator(".bit-drp-iwr.bit-drp-chd:not(.bit-drp-ids)");
+        box = await CheckBoxPaintAsync(enabled);
+
+        await enabled.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.AreNotEqual(box, await CheckBoxPaintAsync(enabled), "The check box of an enabled row does take the hover shade.");
+    }
+
+    [TestMethod]
+    public async Task DisabledSelectAll_UnderThePointer_KeepsTheLookOfItsMixedState()
+    {
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync("dd-dis-mixed");
+        var selectAll = callout.Locator(".bit-drp-sac.bit-drp-sai.bit-drp-ids");
+
+        await Expect(selectAll).ToHaveCountAsync(1);
+        await WaitForAnimationsAsync(callout);
+
+        var box = await CheckBoxPaintAsync(selectAll);
+
+        await selectAll.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.IsTrue(await selectAll.EvaluateAsync<bool>("el => el.matches(':hover')"));
+        Assert.AreEqual(box, await CheckBoxPaintAsync(selectAll), "The check box takes no hover shade.");
+        Assert.AreEqual("0", await StyleAsync(selectAll.Locator(".bit-drp-chm"), "opacity"), "The mixed state shows no check mark.");
+    }
+
+    // The options of a read-only dropdown are not disabled, but a click on one is ignored all the same.
+    [TestMethod]
+    public async Task ReadOnlySelectedItem_UnderThePointer_KeepsTheLookOfItsSelection()
+    {
+        await OpenAsync(Url);
+
+        var callout = await OpenDropdownAsync("dd-dis-mixed");
+        var selected = callout.Locator(".bit-drp-iwr.bit-drp-chd:not(.bit-drp-ids)");
+
+        await Expect(selected).ToHaveCountAsync(1);
+        await WaitForAnimationsAsync(callout);
+
+        var box = await CheckBoxPaintAsync(selected);
+        var fill = await StyleAsync(selected, "background-color");
+
+        await selected.HoverAsync();
+        await WaitForAnimationsAsync(callout);
+
+        Assert.IsTrue(await selected.EvaluateAsync<bool>("el => el.matches(':hover')"));
+        Assert.AreEqual(box, await CheckBoxPaintAsync(selected), "The check box takes no hover shade.");
+        Assert.AreEqual(fill, await StyleAsync(selected, "background-color"), "The fill stays under the pointer.");
+        Assert.AreEqual("1", await StyleAsync(selected.Locator(".bit-drp-chm"), "opacity"), "The check mark stays under the pointer.");
+    }
+
     [TestMethod]
     public async Task SelectAll_SelectsEveryEnabledItem_ShowsAMixedState_AndClearsOnTheNextClick()
     {

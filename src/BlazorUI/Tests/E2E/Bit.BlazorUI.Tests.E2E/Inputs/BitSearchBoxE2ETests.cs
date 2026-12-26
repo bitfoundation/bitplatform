@@ -534,6 +534,26 @@ public class BitSearchBoxE2ETests : E2ETestBase
         await Expect(Root("sb-clear")).Not.ToHaveClassAsync(HasClass("bit-srb-hvl"));
     }
 
+    // An item of a flex row is as wide as its content, so an icon giving its room up under the pointer would shrink the box
+    // and leave the search button where the clear button was.
+    [TestMethod]
+    public async Task ClearButton_StaysUnderThePointer_InABoxSizedByItsContent()
+    {
+        await OpenAsync(Url);
+
+        var button = Page.Locator("#sb-clear-flex .bit-srb-cbt");
+        await button.ScrollIntoViewIfNeededAsync();
+        var rest = await BoxOfAsync(button);
+
+        await Page.Mouse.MoveAsync(rest.X + rest.Width / 2, rest.Y + rest.Height / 2);
+        await Expect(Page.Locator("#sb-clear-flex .bit-srb-iwp i")).ToHaveCSSAsync("opacity", "0");
+        Assert.AreEqual(rest.X, (await BoxOfAsync(button)).X, 0.5, "The clear button moved away from the pointer.");
+
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.UpAsync();
+        await Expect(Input("sb-clear-flex")).ToHaveValueAsync("");
+    }
+
     [TestMethod]
     public async Task ClearButton_AppearsOnTheFirstKeystroke_AndCanBeHiddenOrRestyled()
     {
