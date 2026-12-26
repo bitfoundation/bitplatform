@@ -1045,8 +1045,8 @@ public class BitNumberFieldE2ETests : E2ETestBase
         Assert.IsTrue((await BoxOfAsync(prefix)).X < input.X);
         Assert.IsTrue((await BoxOfAsync(suffix)).X > input.X + input.Width - 1);
 
-        var prefixId = await prefix.Locator("span").GetAttributeAsync("id");
-        var suffixId = await suffix.Locator("span").GetAttributeAsync("id");
+        var prefixId = await prefix.Locator("> span").GetAttributeAsync("id");
+        var suffixId = await suffix.Locator("> span").GetAttributeAsync("id");
         await Expect(Input("nf-affix")).ToHaveAttributeAsync("aria-describedby", $"{prefixId} {suffixId}");
 
         await prefix.ClickAsync();

@@ -714,3 +714,28 @@ $scheme-nesting-depth: 4;
         margin-inline: calc(-1 * #{$room});
     }
 }
+
+/*
+ * own-direction-affix
+ * --------------------------------------------------
+ * The text of the prefix and of the suffix of an input, which reads in its own direction rather than the field's, so the
+ * punctuation at its ends stays there: "https://" and "+98" in a right-to-left page (#15963). The classes are the ones
+ * BitTextDirection.GetAffixClass writes, on an inline element inside the affix: the affix itself keeps the direction of
+ * the field, and with it the end of a box wider than its text the text is lined up at.
+ *
+ * Usage:
+ *   @include own-direction-affix(xyz);
+ */
+@mixin own-direction-affix($prefix) {
+    .bit-#{$prefix}-afx {
+        unicode-bidi: isolate;
+    }
+
+    .bit-#{$prefix}-afl {
+        direction: ltr;
+    }
+
+    .bit-#{$prefix}-afr {
+        direction: rtl;
+    }
+}

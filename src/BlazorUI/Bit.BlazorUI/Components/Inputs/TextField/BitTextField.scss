@@ -634,14 +634,14 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
     padding: var(--bit-TextField-affix-padding, 0 #{spacing(1.25)});
     min-height: var(--bit-tfl-inp-min-height);
 
-    span {
-        // An affix reads in the direction of its own text rather than the field's, so the punctuation at its ends stays
-        // there: "https://" and "+98" in a right-to-left page (#15963).
-        unicode-bidi: plaintext;
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-tfl-afx)) {
         padding-bottom: spacing(0.125);
         font-size: var(--bit-tfl-font-size, var(--bit-TextField-font-size, #{$tg-fs-sm}));
     }
 }
+
+@include own-direction-affix(tfl);
 
 .bit-tfl-mln,
 .bit-tfl-mlf {

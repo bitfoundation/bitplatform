@@ -34,6 +34,37 @@ internal static class BitTextDirection
     /// </returns>
     internal static string? OfLetters(string? text) => Of(text, marks: false);
 
+    /// <summary>
+    /// The classes of the element holding the text of a prefix or a suffix (the <c>own-direction-affix</c> mixin).
+    /// </summary>
+    /// <remarks>
+    /// Text with letters of both directions stays in the direction of the field. Text with none is a dial code or a sign
+    /// ("+98"), which reads left to right everywhere.
+    /// </remarks>
+    internal static string GetAffixClass(string cssPrefix, string? text)
+    {
+        var direction = Of(text) ?? (HasDirection(text) ? null : "ltr");
+
+        return direction switch
+        {
+            "ltr" => $"bit-{cssPrefix}-afx bit-{cssPrefix}-afl",
+            "rtl" => $"bit-{cssPrefix}-afx bit-{cssPrefix}-afr",
+            _ => $"bit-{cssPrefix}-afx"
+        };
+    }
+
+    private static bool HasDirection(string? text)
+    {
+        if (text is null) return false;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Of(rune) is not null) return true;
+        }
+
+        return false;
+    }
+
     private static string? Of(string? text, bool marks)
     {
         if (text is null) return null;

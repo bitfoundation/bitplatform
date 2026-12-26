@@ -127,14 +127,14 @@ grid for all of its values: a column of codes such as "12 ب 345" keeps its orde
 
 The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
 `BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
-"//:https" in a right-to-left page. Each now reads in the direction of its first letter, and left to right when it has none
-("+98"). They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
-`SuffixTemplate` is left as it is.
+"//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
+none ("+98"). One with letters of both directions ("GB باقی") still reads in the direction of the field. They stay at the
+same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a `SuffixTemplate` is left as it is.
 
-- For an affix that has to follow the field, set `unicode-bidi: normal` through `Styles.Prefix` or `Styles.Suffix`
-  (on the `bit-tgi-afx` element for `BitTagsInput`).
-- The text of the affixes of `BitTagsInput` sits in an element of its own (`bit-tgi-afx`) inside the part. A test that
-  reads the inner HTML of the part should read its text instead.
+- The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
+  `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
+  read its text instead, and one that finds the affix with `.bit-nfl-pre span` should use `.bit-nfl-pre > span`.
+- For an affix that has to follow the field, set `direction: inherit` on that `span`.
 
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
