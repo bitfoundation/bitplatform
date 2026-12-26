@@ -121,24 +121,26 @@
 .bev-pre { font-family: var(--bev-mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; margin: 0; background: var(--bev-bg2); padding: 6px; border-radius: 4px; max-height: 260px; overflow: auto; overscroll-behavior: contain; }
 
 /* Badge (closed state) */
-.bev-root .bev-badge { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2147483000; background: var(--bev-bg2); color: var(--bev-fg); border: 1px solid var(--bev-border); border-radius: 999px; padding: 4px 10px; font-family: var(--bev-sans); font-size: 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer; }
+.bev-root .bev-badge { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(12px + var(--bev-error-bar, 0px) + var(--bev-badge-slot, 0) * var(--bev-badge-step, 34px) + env(safe-area-inset-bottom, 0px)); z-index: 2147483000; background: var(--bev-bg2); color: var(--bev-fg); border: 1px solid var(--bev-border); border-radius: 999px; padding: 4px 10px; font-family: var(--bev-sans); font-size: 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer; }
 .bev-root .bev-badge .bev-pill { padding: 0 6px; border-radius: 999px; font-weight: 600; }
 /* Blazor's own error bar (#blazor-error-ui in every project template, shown with display: block) runs along the bottom
-   with its dismiss button at the right, where the badge sits: the badge moves above it while it shows. The hub sets the
-   attribute: a body:has(... [style*=...]) here makes every change of a style attribute in the page, such as a field
-   growing as it is typed in, restyle the whole page. */
-.bev-root[data-bev-error-bar] .bev-badge { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+   with its dismiss button at the right, where the badge sits: the badge and the panel stay above it while it shows. The
+   hub sets the bar's height on .bev-root; this one, of a bar of one line, is for a page the hub never attached to (a
+   circuit that failed while starting, the browser bridge turned off). A :has() on the page's root elements may only ever
+   style BevTools' own elements: one rule like it that ends in `*` makes any change it watches for, in every such rule,
+   restyle the whole page. */
+body:has(#blazor-error-ui[style*="display: block"]) .bev-root { --bev-error-bar: 48px; }
 
 /* Panel shell. The panel is the container its compact layout is keyed on (below): its own size decides, so a panel
    docked right on a desktop gets the layout a phone gets, and a phone on its side the header a phone upright gets. */
 .bev-panel { position: fixed; z-index: 2147483000; background: var(--bev-bg); color: var(--bev-fg); border: 1px solid var(--bev-border); display: flex; flex-direction: column; box-shadow: 0 -2px 12px rgba(0,0,0,.2); overflow: hidden; container: bev-panel / size; }
 /* The home indicator and the notch: the panel's content stays clear of them on phones (env() is 0 everywhere else). */
-.bev-panel.bev-dock-bottom { left: 0; right: 0; bottom: 0; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.bev-panel.bev-dock-bottom { left: 0; right: 0; bottom: var(--bev-error-bar, 0px); max-height: calc(100vh - var(--bev-error-bar, 0px)); max-height: calc(100dvh - var(--bev-error-bar, 0px)); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 /* vh first for browsers without dvh; dvh follows a mobile browser's address bar instead of hiding under it. */
 .bev-panel.bev-dock-bottom.bev-size-small { height: 32vh; height: 32dvh; }
 .bev-panel.bev-dock-bottom.bev-size-medium { height: 48vh; height: 48dvh; }
 .bev-panel.bev-dock-bottom.bev-size-large { height: 72vh; height: 72dvh; }
-.bev-panel.bev-dock-right { top: 0; right: 0; bottom: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0; }
+.bev-panel.bev-dock-right { top: 0; right: 0; bottom: var(--bev-error-bar, 0px); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0; }
 .bev-panel.bev-dock-right.bev-size-small { width: 420px; }
 .bev-panel.bev-dock-right.bev-size-medium { width: 580px; }
 .bev-panel.bev-dock-right.bev-size-large { width: 760px; }
@@ -151,7 +153,7 @@
     .bev-panel.bev-dock-bottom.bev-size-large { top: 0; height: auto; border: 0; padding-top: env(safe-area-inset-top, 0px); }
 }
 /* While picking its size follows its content, which a size container cannot do: it would collapse to nothing. */
-.bev-panel.bev-picking { height: auto !important; bottom: 0; top: auto !important; width: auto !important; left: auto; right: 0; container-type: normal; }
+.bev-panel.bev-picking { height: auto !important; bottom: var(--bev-error-bar, 0px); top: auto !important; width: auto !important; left: auto; right: 0; container-type: normal; }
 /* On a phone the picking header spans the screen's width instead, which keeps it a container of its width (its height
    still follows its content), so it keeps the compact header below rather than wrapping its full labels over the page. */
 @media (max-width: 640px) { .bev-panel.bev-picking { left: 0; container-type: inline-size; } }
@@ -399,7 +401,7 @@ tr.bev-row.bev-sev-warning > td:first-child { box-shadow: inset 3px 0 0 var(--be
     .bev-root .bev-palette-item { padding: 10px; }
     /* Its keys are a keyboard's. */
     .bev-root .bev-palette-footer { display: none; }
-    .bev-root .bev-badge { padding: 8px 14px; font-size: 13px; }
+    .bev-root .bev-badge { padding: 8px 14px; font-size: 13px; --bev-badge-step: 44px; }
 }
 
 /* The page overlay: component outlines, picking, render flashes. Outside every element the app renders, above it but
@@ -407,7 +409,6 @@ tr.bev-row.bev-sev-warning > td:first-child { box-shadow: inset 3px 0 0 var(--be
    the way of the pointer. Fixed colours: it is drawn over the app, not inside the themed panel. */
 
 .bev-overlay { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 2147482999; pointer-events: none; }
-html:has(> body > .bev-overlay[data-picking]), html:has(> body > .bev-overlay[data-picking]) * { cursor: crosshair !important; }
 .bev-overlay .bev-hl { position: fixed; border: 2px solid #2f81f7; background: rgba(47, 129, 247, .16); border-radius: 2px; }
 .bev-overlay .bev-hl.bev-hl-empty { display: none; }
 .bev-overlay .bev-hl-label { position: absolute; left: -2px; bottom: 100%; margin-bottom: 2px; max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 3px; background: #0b3d91; color: #fff; font: 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

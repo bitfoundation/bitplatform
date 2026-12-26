@@ -169,6 +169,31 @@ describe('picking a component in the page', () => {
         return { instanceId: 7, name: 'List', depth: 1, renderedBy: null, element: '<li>', inMarkup: false, ambiguous: false };
     };
 
+    const crosshair = () => [...document.adoptedStyleSheets].filter(s => [...s.cssRules].some(r => r.cssText.includes('crosshair')));
+
+    it('ends when the panel that started it goes away while another runtime stays', async () => {
+        const hub = await loadHub();
+        hub.attach(runtime({ resolve: resolveAnswer }), { platform: 'Server' });
+        const other = runtime({ resolve: resolveAnswer });
+        hub.attach(other, { platform: 'WebAssembly' });
+        const appClick = vi.fn();
+        page.items[1].addEventListener('click', appClick);
+        expect(hub.startPick('t1', { tellPanel: true })).toBe(true);
+
+        hub.detach('t1');
+
+        expect(hub.isPicking()).toBe(false);
+        expect(crosshair()).toHaveLength(0);
+        page.items[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(appClick, 'the click is the application\'s again').toHaveBeenCalledTimes(1);
+        expect(other.calls.some(c => c[0] === 'OnComponentPicked')).toBe(false);
+
+        expect(hub.startPick('t2', { tellPanel: true })).toBe(true);
+        hub.detach('t1');
+        expect(hub.isPicking(), 'a runtime that did not start it leaves it alone').toBe(true);
+        hub.detach();
+    });
+
     it('selects what a click lands on, and the click never reaches the application', async () => {
         const hub = await loadHub();
         const ref = runtime({ resolve: resolveAnswer });
@@ -179,7 +204,7 @@ describe('picking a component in the page', () => {
         window.__BIT_BEVTOOLS__.subscribe(e => events.push(e));
 
         expect(hub.startPick('t1', { tellPanel: true })).toBe(true);
-        expect(document.querySelector('.bev-overlay').hasAttribute('data-picking')).toBe(true);
+        expect(crosshair(), 'the crosshair is there while picking').toHaveLength(1);
         page.items[1].dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
         await vi.waitFor(() => expect(document.querySelector('.bev-overlay .bev-hl').textContent).toBe('List · 200×50'));
 
@@ -191,7 +216,7 @@ describe('picking a component in the page', () => {
         expect(hub.isPicking()).toBe(false);
         expect(hub.lastPick()).toMatchObject({ targetId: 't1', instanceId: 7, name: 'List', element: '<li>' });
         expect(events.some(e => e.type === 'picked' && e.instanceId === 7)).toBe(true);
-        expect(document.querySelector('.bev-overlay').hasAttribute('data-picking')).toBe(false);
+        expect(crosshair()).toHaveLength(0);
 
         // Picking is over: the application's own clicks work again.
         page.items[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));

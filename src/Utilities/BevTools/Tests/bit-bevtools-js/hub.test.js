@@ -456,6 +456,59 @@ describe('several runtimes on one page', () => {
         hub.detach();
     });
 
+    it('detach by the key they attached with, and a key nobody attached with detaches nobody', async () => {
+        const { win } = installPage();
+        const hub = await loadHub();
+        const server = runtime(1);
+        const wasm = runtime(2);
+        hub.attach(server, { platform: 'Server', key: 'a' });
+        hub.attach(wasm, { platform: 'WebAssembly' });
+
+        // What a panel with the bridge turned off, or one whose attach failed, sends.
+        hub.detach('never-attached');
+        hub.detach(null);
+        hub.detach(undefined);
+        expect(hub.targets_().map(t => t.platform)).toEqual(['Server', 'WebAssembly']);
+
+        hub.detach('a');
+        expect(hub.targets_().map(t => t.platform)).toEqual(['WebAssembly']);
+        win.dispatch('unhandledrejection', { reason: new Error('later') });
+        expect(wasm.reported('OnJsError')).toHaveLength(1);
+        hub.detach();
+        expect(hub.targets_()).toEqual([]);
+    });
+
+    it('a resumed circuit takes the place of the one it resumed', async () => {
+        const { win } = installPage();
+        const hub = await loadHub();
+        const circuit = {};
+        const other = {};
+        const wasm = Object.assign(runtime(1), { _callDispatcher: other });
+        hub.attach(wasm, { platform: 'WebAssembly', sessionId: 1 });
+        hub.attach(Object.assign(runtime(4), { _callDispatcher: circuit }), { platform: 'Server', sessionId: 1 });
+        const socket = new window.WebSocket('wss://app.example/feed');
+
+        const resumed = Object.assign(runtime(9), { _callDispatcher: circuit });
+        const { targetId } = hub.attach(resumed, { platform: 'Server', sessionId: 2 });
+        expect(hub.targets_().map(t => [t.platform, t.sessionId])).toEqual([['WebAssembly', 1], ['Server', 2]]);
+        expect(resumed.reported('OnTargetsChanged').at(-1)[1]).toHaveLength(2);
+        expect(hub.traffic(), 'what the page holds is still tracked').toHaveLength(1);
+        win.dispatch('unhandledrejection', { reason: new Error('once') });
+        expect(resumed.reported('OnJsError')).toHaveLength(1);
+
+        // Another server's session ids start over; the new circuit's reference ids do too.
+        const again = Object.assign(runtime(9), { _callDispatcher: circuit });
+        hub.attach(again, { platform: 'Server', sessionId: 2 });
+        expect(hub.targets_().map(t => t.id)).not.toContain(targetId);
+        expect(hub.targets_()).toHaveLength(2);
+
+        // A second panel in the same circuit is no replacement.
+        hub.attach(Object.assign(runtime(10), { _callDispatcher: circuit }), { platform: 'Server', sessionId: 2 });
+        expect(hub.targets_()).toHaveLength(3);
+        void socket;
+        hub.detach();
+    });
+
     it('routes the panel switcher to the runtime it names', async () => {
         installPage();
         const hub = await loadHub();
@@ -786,6 +839,71 @@ describe('WebSocket traffic', () => {
         expect(window.WebSocket).toBe(FakeSocket);
         expect(FakeSocket.prototype.send).toBe(originalSend);
         expect(hub.traffic()).toHaveLength(0);
+    });
+
+    it('constructs an instance of an application class that extends WebSocket, and tracks it', async () => {
+        installPage();
+        const hub = await loadHub();
+        hub.attach(runtime(1), {});
+        class Mine extends window.WebSocket {
+            sendJson(value) { this.send(JSON.stringify(value)); }
+        }
+
+        const socket = new Mine('wss://app.example/feed');
+        socket.sendJson({ a: 1 });
+
+        expect(socket).toBeInstanceOf(Mine);
+        expect(socket).toBeInstanceOf(FakeSocket);
+        expect(socket.sent).toEqual(['{"a":1}']);
+        expect(hub.traffic()[0].openedAt, 'seen from its first frame').not.toBeNull();
+        hub.detach();
+    });
+
+    it('leaves the WebSocket functions the page kept working after the last detach', async () => {
+        installPage();
+        const hub = await loadHub();
+        hub.attach(runtime(1), {});
+        const Kept = window.WebSocket;
+        const send = window.WebSocket.prototype.send;
+        hub.detach();
+
+        const socket = new Kept('wss://app.example/hub?id=1');
+        send.call(socket, 'hi');
+
+        expect(socket).toBeInstanceOf(FakeSocket);
+        expect(socket.sent).toEqual(['hi']);
+        expect(hub.traffic()).toHaveLength(0);
+    });
+
+    it('reports to the runtimes that asked for it only, and ends with the last of them', async () => {
+        vi.useFakeTimers();
+        try {
+            installPage();
+            const hub = await loadHub();
+            const tracking = runtime(1);
+            const optedOut = runtime(2);
+            const { targetId } = hub.attach(tracking, { trackTraffic: true, trackResponsiveness: false });
+            hub.attach(optedOut, { trackTraffic: false, trackResponsiveness: false });
+            const socket = new window.WebSocket('wss://app.example/feed');
+            socket.receive('one');
+            vi.advanceTimersByTime(2000);
+            expect(tracking.reported('ReportTraffic')).toHaveLength(1);
+
+            hub.detach(targetId);
+            expect(window.WebSocket).toBe(FakeSocket);
+            expect(FakeSocket.prototype.send).toBe(originalSend);
+            expect(socket.listeners.message).toHaveLength(0);
+            socket.receive('two');
+            vi.advanceTimersByTime(4000);
+            expect(vi.getTimerCount(), 'no report is waited for').toBe(0);
+            expect(optedOut.reported('ReportTraffic')).toHaveLength(0);
+
+            hub.attach(runtime(3), {});
+            expect(window.WebSocket, 'one that asks starts it again').not.toBe(FakeSocket);
+            hub.detach();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('stops listening to a socket it no longer tracks: on detach, and when the bound evicts it', async () => {
