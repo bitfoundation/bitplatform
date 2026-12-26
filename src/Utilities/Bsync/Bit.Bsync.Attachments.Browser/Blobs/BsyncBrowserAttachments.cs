@@ -47,12 +47,19 @@ public static class BsyncBrowserAttachments
     /// </para>
     /// <para>
     /// A file is limited to <see cref="MaximumEncryptedFileBytes"/>: a larger one is refused with
-    /// <see cref="BsyncBlobCapacityException"/>. So is the first call while a larger file, stored before, still waits for its upload.
+    /// <see cref="BsyncBlobCapacityException"/>, whether it is imported or downloaded. So is the first call while a larger file,
+    /// stored before, still waits for its upload: open the plain attachments until it is uploaded and released. Larger
+    /// files the server has leave this device with the first call, and are not available on it from then on.
+    /// </para>
+    /// <para>
+    /// The first call needs room for one file more, and can be repeated: it goes on where it stopped. A file that is damaged,
+    /// or that there is no room for, is dropped and downloaded again when needed; without room for one that waits for its
+    /// upload the call fails (<c>quota</c>).
     /// </para>
     /// </remarks>
     /// <exception cref="BsyncLocalStoreUnavailableException">
     /// <c>key</c>: the files are encrypted with another key, or a key change was interrupted. <c>blocked</c>: another tab has
-    /// the account's plain attachments open.
+    /// the account's plain attachments open. <c>quota</c>: there is no room to encrypt a file that waits for its upload.
     /// </exception>
     public static Task<BsyncAttachments> OpenEncryptedAsync(IJSRuntime js, BsyncAccountScope account, HttpClient http, byte[] encryptionKey, BsyncAttachmentOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -79,7 +86,8 @@ public static class BsyncBrowserAttachments
     /// <summary>
     /// Encrypts the attachments of <paramref name="account"/> with <paramref name="newKey"/> instead of
     /// <paramref name="currentKey"/>, for example together with the account's replica. Dispose the account's attachments in
-    /// every tab first. Files waiting for their upload stay. Interrupted (a closed tab, a crash), the attachments open only
+    /// every tab first. Files waiting for their upload stay; damaged ones, and others there is no room to write again, are
+    /// dropped and downloaded again when needed. Interrupted (a closed tab, a crash), the attachments open only
     /// after another call with the same two keys has finished the change, so keep both until this returned. Does nothing
     /// when the account has no encrypted attachments or they have the new key already.
     /// </summary>

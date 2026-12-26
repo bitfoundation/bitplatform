@@ -49,7 +49,7 @@ namespace Bit.Bsync;
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 /// <typeparam name="TContext">The application's context, whose model has the Bsync tables.</typeparam>
-public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBsyncAuthority<TDocument>, IBsyncDocumentReader<TDocument>, IBsyncCommitNotifier, IBsyncPublisher<TDocument>, IBsyncRetentionTarget, IBsyncRetentionState, IBsyncAdministration, IAsyncDisposable
+public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBsyncAuthority<TDocument>, IBsyncDocumentReader<TDocument>, IBsyncCommitNotifier, IBsyncPublisher<TDocument>, IBsyncRetentionTarget, IBsyncRetentionState, IBsyncAdministration, IBsyncCommitAnnouncer, IAsyncDisposable
     where TDocument : class, IBsyncEntity
     where TContext : DbContext
 {
@@ -1790,7 +1790,15 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 if (_committed is not null)
                 {
                     // Not announced again: the process that committed told every other one.
-                    _relayed ??= _options.CommitRelay?.Subscribe(_collection, scope => Raise(new BsyncAuthorityCommit(scope, [])));
+                    try
+                    {
+                        _relayed ??= _options.CommitRelay?.Subscribe(_collection, scope => Raise(new BsyncAuthorityCommit(scope, [])));
+                    }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        // The poll below finds the other processes' commits; the next subscriber tries the relay again.
+                        _logger?.LogWarning(error, "The Bsync commit relay failed.");
+                    }
                 }
 
                 if (_poller is null && _committed is not null && _options.CommitPollInterval > TimeSpan.Zero)
@@ -1831,6 +1839,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             Raise(commit);
         }
     }
+
+    /// <inheritdoc />
+    void IBsyncCommitAnnouncer.AnnounceCommitted(string scope) => Announce(new BsyncAuthorityCommit(scope, []));
 
     /// <inheritdoc />
     public string? HintPrincipal(BsyncCallContext caller) => _principalKey?.Invoke(caller);

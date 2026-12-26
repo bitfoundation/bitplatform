@@ -73,6 +73,29 @@ public sealed partial class BsyncBlobTransferManager
     /// <summary>What the jobs keep in the metadata store, for deleting an account's attachments.</summary>
     internal static IReadOnlyList<string> MetadataPrefixes { get; } = ["transfers/", "transfer-owner/", "transfer-scan/", "transfer-cleanup/v1/", "repair/v1/"];
 
+    /// <summary>
+    /// Whether <paramref name="owner"/> is the pin of an upload that has not finished: its content may exist nowhere else. A
+    /// finished one keeps its pin until the job is released.
+    /// </summary>
+    internal static async Task<bool> IsUnfinishedUploadAsync(IBsyncOrchestrationStore store, string owner, CancellationToken cancellationToken) =>
+        owner.Split('/') is ["transfers", _, "up", _]
+        && await store.ReadAsync(owner, cancellationToken).ConfigureAwait(false) is { } record
+        && Decode(record).State is not (BsyncBlobTransferState.Complete or BsyncBlobTransferState.Canceled);
+
+    /// <summary>
+    /// Interrupts the running jobs, which stay queued, and starts no more in this object. Waits for them to let go of the cache
+    /// and the store, though not for long on a transport that ignores cancellation.
+    /// </summary>
+    internal async Task StopAsync()
+    {
+        _stopped = true;
+        lock (_running) foreach (var running in _running.Values) running.Cancel();
+        if (await _drain.WaitAsync(StopTimeout).ConfigureAwait(false)) _drain.Release();
+    }
+
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
+    private volatile bool _stopped;
+
     /// <summary>Notification after durable state transitions. Observers must re-read; notifications can be lost across restarts.</summary>
     public event Action? Changed;
 
@@ -322,7 +345,11 @@ public sealed partial class BsyncBlobTransferManager
         using var attempt = new BsyncCooperativeDeadline(_options.AttemptBudget, _options.TimeProvider, stopping, "transfer_attempt");
         using var token = CancellationTokenSource.CreateLinkedTokenSource(attempt.Token);
         using var cause = attempt.TrackToken(token.Token);
-        lock (_running) _running[record.Key] = token;
+        lock (_running)
+        {
+            if (_stopped) return false;
+            _running[record.Key] = token;
+        }
         try
         {
             var managed = _cache as BsyncManagedBlobCache;

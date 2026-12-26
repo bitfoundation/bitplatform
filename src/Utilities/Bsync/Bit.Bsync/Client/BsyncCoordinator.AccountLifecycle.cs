@@ -63,12 +63,13 @@ public sealed partial class BsyncCoordinator
             }
             catch (BsyncReplicaKeyUnavailableException error)
             {
-                await StopAccountCoreAsync().ConfigureAwait(false);
+                // The collections keep saying why, so a page bound to the status can offer to unlock the key.
+                await StopAccountCoreAsync(keepFailures: true).ConfigureAwait(false);
                 return new(error.Locked ? BsyncAccountOpenState.Locked : BsyncAccountOpenState.KeyUnavailable, account, null);
             }
             catch (BsyncLocalStoreUnavailableException)
             {
-                await StopAccountCoreAsync().ConfigureAwait(false);
+                await StopAccountCoreAsync(keepFailures: true).ConfigureAwait(false);
                 return new(BsyncAccountOpenState.StorageUnavailable, account, null);
             }
             catch (BsyncReplicaMigrationPendingException)
@@ -262,8 +263,8 @@ public sealed partial class BsyncCoordinator
         {
             if (IsCollection(name))
             {
-                if (!together.Contains(name["collection/".Length..]))
-                    await Snapshot().Single(m => "collection/" + m.Coordination.Name == name).Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
+                var member = Snapshot().Single(m => "collection/" + m.Coordination.Name == name);
+                if (!together.Contains(member)) await member.Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
             }
             else
             {
@@ -319,10 +320,17 @@ public sealed partial class BsyncCoordinator
             foreach (var resource in _options.AccountResources) await resource.StopAsync(account, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task StopAccountCoreAsync()
+    /// <param name="keepFailures">Whether a collection whose replica did not open goes on reporting that as its status.</param>
+    private async Task StopAccountCoreAsync(bool keepFailures = false)
     {
         await SuspendAccountCoreAsync().ConfigureAwait(false);
-        foreach (var member in Snapshot()) await member.Session.StopAsync().ConfigureAwait(false);
+        foreach (var member in Snapshot())
+            await (keepFailures ? member.Session.CloseReplicaAsync() : member.Session.StopAsync()).ConfigureAwait(false);
+        await ForgetAccountAsync().ConfigureAwait(false);
+    }
+
+    private async Task ForgetAccountAsync()
+    {
         _account = null;
         if (_accountAccess is { } access) { await access.DisposeAsync().ConfigureAwait(false); _accountAccess = null; }
     }

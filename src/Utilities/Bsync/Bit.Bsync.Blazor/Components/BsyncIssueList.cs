@@ -6,7 +6,8 @@ namespace Bit.Bsync;
 /// <summary>
 /// Lists the collection's kept conflicts and rejected changes (D6), conflicts first, and refreshes when they change. The
 /// <see cref="ItemTemplate"/> shows each one with its <see cref="BsyncIssueItem{TDocument}"/> actions; a collection that
-/// cannot list issues renders <see cref="Unsupported"/>.
+/// cannot list issues renders <see cref="Unsupported"/>, and one whose replica does not open (its key is locked, say)
+/// <see cref="Empty"/> until it does.
 /// </summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 public sealed class BsyncIssueList<TDocument> : ComponentBase, IDisposable
@@ -59,6 +60,11 @@ public sealed class BsyncIssueList<TDocument> : ComponentBase, IDisposable
         catch (NotSupportedException)
         {
             _unsupported = true;
+        }
+        catch (Exception error) when (error is BsyncReplicaKeyUnavailableException or BsyncLocalStoreUnavailableException)
+        {
+            // The replica does not open (its key is locked, say), so nothing is known to settle. Read again when that changes.
+            _page = null;
         }
     }
 

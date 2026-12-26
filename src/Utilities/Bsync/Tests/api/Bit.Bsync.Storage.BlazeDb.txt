@@ -49,6 +49,7 @@ sealed class Bit.Bsync.BsyncBlazeDbLocalStore<TDocument> : Bit.Bsync.IBsyncLocal
 sealed class Bit.Bsync.BsyncBlazeDbOptions
   Bit.Bsync.BsyncBlazeDbBackend Backend { get; set; }
   Bit.Bsync.BsyncBlazeDbDurability Durability { get; set; }
+  System.Action<System.IServiceProvider, System.String, System.Byte[]>? EncryptionKeyReceived { get; set; }
   System.Boolean MultiTab { get; set; }
   System.Boolean RequestPersistence { get; set; }
   System.Boolean ShareEncryptionKey { get; set; }

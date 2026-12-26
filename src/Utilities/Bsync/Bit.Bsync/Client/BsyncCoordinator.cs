@@ -142,7 +142,9 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     /// <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> runs. Collections without it are only closed. Collections
     /// sharing an encrypted database are deleted with it, without its key, when every collection the database may hold is
     /// coordinated here (<see cref="BsyncSessionOptions{TDocument}.DeleteReplicas"/>), so an account whose key is gone or
-    /// locked can still be removed.
+    /// locked can still be removed. A <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> the application changed runs
+    /// in any case. Changes that were never uploaded are lost: ask the user first when a collection has some
+    /// (<see cref="BsyncStatus.Pending"/>), and also when its replica is not open, because they are not counted then.
     /// </summary>
     public async Task DeleteReplicasAsync(string account, CancellationToken cancellationToken = default)
     {
@@ -155,29 +157,98 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
 
         var deleting = members.Where(m => m.Session.CanDeleteReplica).ToList();
         var together = await DeleteTogetherAsync(account, deleting, cancellationToken).ConfigureAwait(false);
-        foreach (var member in deleting.Where(m => !together.Contains(m.Coordination.Name)))
+        foreach (var member in deleting.Where(m => !together.Contains(m)))
         {
             await member.Session.DeleteReplicaAsync(account, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Deletes what the members' storages can delete for all of them at once without reading it, and returns the names of
-    /// those collections.
+    /// Deletes what the members' storages can delete for all of them at once, and returns the members with nothing left to
+    /// delete: those whose <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> the application changed still have to run it.
     /// </summary>
-    private static async Task<HashSet<string>> DeleteTogetherAsync(string account, IReadOnlyCollection<Member> members, CancellationToken cancellationToken)
+    private static async Task<HashSet<Member>> DeleteTogetherAsync(string account, IReadOnlyCollection<Member> members, CancellationToken cancellationToken)
     {
-        string[] names = [.. members.Select(m => m.Coordination.Name)];
+        // A storage knows its collections by the names they were registered with, whatever they are coordinated as.
+        static string StoredName(Member member) => member.Session.CollectionName ?? member.Coordination.Name;
+        string[] names = [.. members.Select(StoredName)];
         var deleted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var member in members)
         {
-            if (!deleted.Contains(member.Coordination.Name))
+            if (!deleted.Contains(StoredName(member)))
             {
                 deleted.UnionWith(await member.Session.DeleteReplicasAsync(account, names, cancellationToken).ConfigureAwait(false));
             }
         }
 
-        return deleted;
+        var done = members.Where(m => deleted.Contains(StoredName(m)) && !m.Session.DeletesMore).ToHashSet();
+        foreach (var member in done)
+        {
+            // A reader may have tried to open the replica since it was closed: that it was locked no longer matters.
+            await member.Session.ForgetFailureAsync(account).ConfigureAwait(false);
+        }
+
+        return done;
+    }
+
+    /// <summary>
+    /// Closes the open replica of every coordinated collection and forgets its key: <paramref name="forgetKey"/> clears the
+    /// application's copy, once nothing is open and before anything can open again. A component that reads a collection when
+    /// it changes (<c>Subscribe</c>, a live query) therefore waits and then finds the replica locked, instead of opening it
+    /// again while another collection still holds their database. Unsynced changes stay on the device.
+    /// </summary>
+    /// <remarks>
+    /// Coordinate every collection the key opens, and lock each tab: with a storage that shares the key between tabs, one that
+    /// is unlocked unlocks the others. When closing a replica fails, the key is forgotten all the same and the failure is
+    /// thrown afterwards.
+    /// </remarks>
+    public async Task LockAsync(Action forgetKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(forgetKey);
+        await _accountLifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var errors = new List<Exception>();
+        var holds = new List<IDisposable>();
+        try
+        {
+            if (_account is not null)
+            {
+                await SuspendAccountCoreAsync().ConfigureAwait(false);
+            }
+
+            foreach (var member in Snapshot())
+            {
+                holds.Add(await member.Session.HoldClosedAsync(errors, cancellationToken).ConfigureAwait(false));
+            }
+
+            forgetKey();
+            await ForgetAccountAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var hold in holds)
+            {
+                hold.Dispose();
+            }
+
+            _accountLifecycle.Release();
+        }
+
+        if (errors.Count > 0)
+        {
+            throw errors.Count == 1 ? errors[0] : new AggregateException(errors);
+        }
+    }
+
+    /// <summary>A coordinated session's replica opened: those of <paramref name="account"/> that did not open before may now.</summary>
+    internal void OnOpened(IBsyncCoordinatedSession opened, string account)
+    {
+        foreach (var member in Snapshot())
+        {
+            if (!ReferenceEquals(member.Session, opened))
+            {
+                member.Session.ReopenAfterFailure(account);
+            }
+        }
     }
 
     /// <summary>Asks every collection to sync soon (for example when the network returns).</summary>

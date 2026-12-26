@@ -147,6 +147,9 @@ public class WebAuthn(IJSRuntime js, LocalStorage localStorage)
     {
         ArgumentNullException.ThrowIfNull(salt);
 
+        // Without a runtime an invocation returns an empty array, which would pass for a secret.
+        if (js.IsJsRuntimeInvalid()) return null;
+
         return await js.Invoke<byte[]?>("BitButil.webAuthn.getPrfSecret", salt, credentialId, rpId);
     }
 

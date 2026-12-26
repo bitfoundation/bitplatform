@@ -33,7 +33,7 @@ internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
     /// </summary>
     public const string KeyRequest = "key-request";
 
-    /// <summary>The answer to a <see cref="KeyRequest"/>, carrying <see cref="Key"/>.</summary>
+    /// <summary>The answer to a <see cref="KeyRequest"/>, carrying <see cref="Key"/>, or none when the account has no key.</summary>
     public const string KeyAnswer = "key-answer";
 
     /// <summary>The database's key, in a <see cref="KeyAnswer"/> only.</summary>

@@ -44,6 +44,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> _wrap;
     private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> _open;
     private readonly IBsyncBlazeDbTabChannel _channel;
+    private readonly IAsyncDisposable _hold;
     private readonly SemaphoreSlim _mode = new(1, 1);
     private readonly ConcurrentDictionary<string, PendingRequest> _requests = new(StringComparer.Ordinal);
     private readonly string _tab = Guid.NewGuid().ToString("N");
@@ -57,6 +58,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> wrap,
         Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
         IBsyncBlazeDbTabChannel channel,
+        IAsyncDisposable hold,
         BlazeDbDatabase database,
         IBlazeDbStorage storage)
     {
@@ -65,6 +67,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         _wrap = wrap;
         _open = open;
         _channel = channel;
+        _hold = hold;
         Database = database;
         Storage = storage;
         _channel.Received += OnReceived;
@@ -82,21 +85,25 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// <summary>Changes when this tab becomes the writer, so the stores open again on the writer's database.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    /// <summary>The database's key, answered to tabs that open it; null when the application does not share it.</summary>
+    /// <summary>Whether this tab answers the tabs that ask for the database's key (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>).</summary>
+    public bool SharesKey { get; init; }
+
+    /// <summary>The key it answers with; null when the account has none, which it says too, so nobody waits for one.</summary>
     public byte[]? SharedKey { get; init; }
 
     /// <summary>A peer signal of another tab's session, for this tab's sessions of the collection.</summary>
     public event Action<string, BsyncPeerMessage>? PeerReceived;
 
     /// <summary>
-    /// How long a tab that opens the database waits for a tab that has it open to answer with its key
-    /// (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>) before it checks whether there is such a tab at all.
+    /// How long a tab that opens the database waits for the tab that has it open to answer with its key
+    /// (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>) before it checks whether there still is one, and asks again.
     /// </summary>
     internal static TimeSpan KeyTimeout { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// The key of a tab that has the account's database open and shares it, or null when none answers: at once when no tab
-    /// holds the writer lock, otherwise after <paramref name="busyTimeout"/> more, for a tab too busy to answer sooner.
+    /// The key of a tab that has the account's database open and shares it, or null when that tab has none, or none answers: as
+    /// soon as no tab has the database open, otherwise after <paramref name="busyTimeout"/> more, for a tab too busy to answer
+    /// sooner. The request is repeated, for a tab that was still opening the database when it was first made.
     /// </summary>
     public static async Task<byte[]?> AskForKeyAsync(IBsyncBlazeDbTabEnvironment environment, string account, TimeSpan busyTimeout, CancellationToken cancellationToken)
     {
@@ -105,38 +112,40 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         var answer = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
         channel.Received += message =>
         {
-            if (message.Kind == BsyncBlazeDbTabMessage.KeyAnswer && message.To == tab && message.Key is { Length: 32 } key)
+            if (message.Kind == BsyncBlazeDbTabMessage.KeyAnswer && message.To == tab && message.Key is null or { Length: 32 })
             {
-                answer.TrySetResult(key);
+                answer.TrySetResult(message.Key);
             }
         };
-        channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyRequest, tab));
-        try
+        var deadline = DateTime.UtcNow + KeyTimeout + busyTimeout;
+
+        // Asked again each time: a tab that is still opening the database does not listen yet, and one that was only taking
+        // this same look at whether there is a tab, or that just closed, must not be waited for.
+        while (await IsOpenAsync(environment, account, cancellationToken).ConfigureAwait(false) && DateTime.UtcNow < deadline)
         {
-            return await answer.Task.WaitAsync(KeyTimeout, cancellationToken).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
+            channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyRequest, tab));
+            try
+            {
+                return await answer.Task.WaitAsync(KeyTimeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+            }
         }
 
-        try
+        return answer.Task.IsCompletedSuccessfully ? await answer.Task.ConfigureAwait(false) : null;
+    }
+
+    /// <summary>Whether a tab has the account's database open: then nobody else can hold it alone.</summary>
+    private static async Task<bool> IsOpenAsync(IBsyncBlazeDbTabEnvironment environment, string account, CancellationToken cancellationToken)
+    {
+        if (await environment.TryHoldAsync(account, exclusive: true, cancellationToken).ConfigureAwait(false) is not { } alone)
         {
-            // No tab has the database open, so nobody will answer.
-            (await environment.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false) as IDisposable)?.Dispose();
-            return null;
-        }
-        catch (BlazeDbDatabaseLockedException)
-        {
+            return true;
         }
 
-        try
-        {
-            return await answer.Task.WaitAsync(busyTimeout, cancellationToken).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return null;
-        }
+        await alone.DisposeAsync().ConfigureAwait(false);
+        return false;
     }
 
     /// <summary>
@@ -150,18 +159,32 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> wrap,
         Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
         CancellationToken cancellationToken,
+        bool sharesKey = false,
         byte[]? sharedKey = null)
     {
         var channel = await environment.OpenChannelAsync(account, cancellationToken).ConfigureAwait(false);
+        IAsyncDisposable? hold = null;
         try
         {
             var deadline = DateTime.UtcNow + lockTimeout;
+
+            // Kept while this tab has the database open, as the writer or not: its key does not change meanwhile.
+            while ((hold = await environment.TryHoldAsync(account, exclusive: false, cancellationToken).ConfigureAwait(false)) is null)
+            {
+                if (DateTime.UtcNow >= deadline)
+                {
+                    throw new BsyncLocalStoreUnavailableException("blocked", "Another tab is changing the key of this account's BlazeDb replica; try again in a moment.");
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+
             BsyncLocalStoreUnavailableException? busy = null;
             while (true)
             {
                 if (await TryOpenAsync(async () => await environment.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false), writer: true).ConfigureAwait(false) is { } writer)
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, writer.Database, writer.Storage) { SharedKey = sharedKey };
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, writer.Database, writer.Storage) { SharesKey = sharesKey, SharedKey = sharedKey };
                 }
 
                 (BlazeDbDatabase Database, IBlazeDbStorage Storage)? opened = null;
@@ -177,7 +200,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
 
                 if (opened is { } follower)
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, follower.Database, follower.Storage) { SharedKey = sharedKey };
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, follower.Database, follower.Storage) { SharesKey = sharesKey, SharedKey = sharedKey };
                 }
 
                 // Another tab holds the lock but has not created the database yet.
@@ -191,6 +214,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
         catch
         {
+            if (hold is not null)
+            {
+                await hold.DisposeAsync().ConfigureAwait(false);
+            }
+
             await channel.DisposeAsync().ConfigureAwait(false);
             throw;
         }
@@ -577,7 +605,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                 }
 
                 break;
-            case BsyncBlazeDbTabMessage.KeyRequest when SharedKey is not null:
+            case BsyncBlazeDbTabMessage.KeyRequest when SharesKey:
                 _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyAnswer, _tab) { To = message.From, Key = SharedKey });
                 break;
             case BsyncBlazeDbTabMessage.Changed:
@@ -785,6 +813,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             finally
             {
                 (Storage as IDisposable)?.Dispose();
+                await _hold.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally

@@ -37,6 +37,12 @@ public sealed class PasskeySampleTests
         var session = await context.NewCDPSessionAsync(page);
         var authenticator = await AddAuthenticatorAsync(session);
 
+        // Loaded before there is a passkey, so it offers to create one for as long as it is open.
+        var early = await context.NewPageAsync();
+        await early.GotoAsync(Address);
+        await Expect(early.GetByTestId("create-passkey")).ToBeEnabledAsync(new() { Timeout = 60_000 });
+
+        await page.BringToFrontAsync();
         await page.GotoAsync(Address);
         await page.GetByTestId("create-passkey").ClickAsync(new() { Timeout = 60_000 });
         await page.GetByTestId("new-text").FillAsync(Text);
@@ -46,6 +52,11 @@ public sealed class PasskeySampleTests
         var (files, plain) = await SearchStorageAsync(page, Text);
         Assert.IsGreaterThan(0, files, "The replica is in the browser's file system.");
         Assert.AreEqual(0, plain, "The note is readable in the browser's storage.");
+
+        // The early tab uses the passkey there is now, instead of one of its own that did not encrypt the notes.
+        await early.GetByTestId("create-passkey").ClickAsync();
+        await Expect(early.GetByTestId("note-text")).ToHaveTextAsync(Text, new() { Timeout = 20_000 });
+        await early.CloseAsync();
 
         // Another tab opens without a prompt: it has no authenticator that could answer one.
         var second = await context.NewPageAsync();

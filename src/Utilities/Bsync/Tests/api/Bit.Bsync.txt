@@ -243,6 +243,7 @@ sealed class Bit.Bsync.BsyncCoordinator : System.IAsyncDisposable
   System.Collections.Generic.IReadOnlyCollection<System.String> Collections { get; }
   System.Threading.Tasks.Task CloseAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task DeleteReplicasAsync(System.String account, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task LockAsync(System.Action forgetKey, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task ResumeAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task SuspendAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncAccountOpenResult> OpenAccountAsync(Bit.Bsync.BsyncAccountScope account, System.Boolean enableReplication = false, System.Threading.CancellationToken cancellationToken = default)

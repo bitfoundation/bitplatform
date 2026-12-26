@@ -16,7 +16,7 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
     private const string Sealing = "sealing";
     private const string Changing = "changing";
 
-    // Tabs that open an account at the same moment take turns encrypting its files.
+    // How long an opening waits for another tab: to finish encrypting the files, or to close the plain ones.
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IJSRuntime _js;
@@ -79,15 +79,31 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
     public async Task<IBsyncBlobCache> OpenEncryptedAsync(byte[] encryptionKey, CancellationToken cancellationToken)
     {
         var key = _key = new BsyncBrowserAttachmentKey(encryptionKey);
-        await HoldAsync(exclusive: false, cancellationToken).ConfigureAwait(false);
-        if (await StateAsync(cancellationToken).ConfigureAwait(false) is not [Ready, _])
+        var started = TimeProvider.System.GetTimestamp();
+        while (true)
         {
-            // The files must not change while they move, and no other tab may read them half moved.
-            await ReleaseAsync().ConfigureAwait(false);
-            await HoldAsync(exclusive: true, cancellationToken).ConfigureAwait(false);
-            await SealAsync(key, cancellationToken).ConfigureAwait(false);
-            await ReleaseAsync().ConfigureAwait(false);
             await HoldAsync(exclusive: false, cancellationToken).ConfigureAwait(false);
+            if (await StateAsync(cancellationToken).ConfigureAwait(false) is not (null or [Sealing, ..]))
+            {
+                break;
+            }
+
+            // The files must not change while they move, and no other tab may read them half moved. A tab that opens at the
+            // same moment may have been first and holds the finished files shared from then on: so look again each time.
+            await ReleaseAsync().ConfigureAwait(false);
+            if (await TryHoldAsync(exclusive: true, cancellationToken).ConfigureAwait(false))
+            {
+                await SealAsync(key, cancellationToken).ConfigureAwait(false);
+                await ReleaseAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            if (TimeProvider.System.GetElapsedTime(started) > OpenTimeout)
+            {
+                throw Blocked(exclusive: true);
+            }
+
+            await Task.Delay(Random.Shared.Next(20, 80), cancellationToken).ConfigureAwait(false);
         }
 
         RequireKey(await StateAsync(cancellationToken).ConfigureAwait(false), key.Id);
@@ -124,10 +140,14 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
         await MovePlainAsync(cache, cancellationToken).ConfigureAwait(false);
         foreach (var hash in await cache.ListRecordedAsync(cancellationToken).ConfigureAwait(false))
         {
-            await cache.RotateAsync(hash, cancellationToken).ConfigureAwait(false);
+            if (!await FitsAsync(cache, hash, () => cache.RotateReadableAsync(hash, cancellationToken), cancellationToken).ConfigureAwait(false))
+            {
+                await cache.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
+                await cache.DiscardPartialAsync(hash, cancellationToken).ConfigureAwait(false);
+                await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
         await WriteStateAsync([Ready, key.Id], cancellationToken).ConfigureAwait(false);
     }
 
@@ -213,27 +233,82 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
         var plain = await BsyncBrowserBlobStore.OpenAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
         foreach (var hash in await TooLargeAsync(plain, cancellationToken).ConfigureAwait(false))
         {
-            if ((await Entries(plain).GetEntryAsync(hash, cancellationToken).ConfigureAwait(false)).Owners.Length > 0)
+            if (await IsOnlyCopyAsync(plain, hash, cancellationToken).ConfigureAwait(false))
             {
                 throw new BsyncBlobCapacityException();
             }
         }
     }
 
-    /// <summary>Encrypts the plain files and deletes their store. Unfinished downloads and unpinned files that are too large are downloaded again when needed.</summary>
+    /// <summary>
+    /// Encrypts the plain files, deleting each once its encrypted copy is stored, so an interrupted or refused move goes on
+    /// where it stopped and needs room for one file only. Unfinished downloads, damaged files and those there is no room for
+    /// are downloaded again when needed; one that is too large to be kept encrypted is only on the server from then on.
+    /// </summary>
     private async Task MovePlainAsync(BsyncEncryptedBlobCache cache, CancellationToken cancellationToken)
     {
+        // What an earlier attempt could not finish takes the room this one needs.
+        await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
         var plain = await BsyncBrowserBlobStore.OpenAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
-        var skipped = await TooLargeAsync(plain, cancellationToken).ConfigureAwait(false);
-        foreach (var hash in (await plain.ListAsync(cancellationToken).ConfigureAwait(false)).Except(skipped, StringComparer.Ordinal))
+        foreach (var hash in await TooLargeAsync(plain, cancellationToken).ConfigureAwait(false))
         {
-            await cache.MigrateAsync(plain, hash, cancellationToken).ConfigureAwait(false);
+            await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var hash in await plain.ListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var fits = await FitsAsync(plain, hash, () => cache.TryMigrateAsync(plain, hash, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
+            if (!fits)
+            {
+                await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         await BsyncBrowserBlobStore.DeleteAllAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
     }
 
-    private BsyncManagedBlobCache Entries(BsyncBrowserBlobStore plain) => new(plain, Metadata, Locks, long.MaxValue, long.MaxValue);
+    /// <summary>
+    /// Runs <paramref name="write"/>, which stores a file again. False when there is no room for that and the server has the
+    /// file; with a file that is nowhere else, a full device is the caller's to solve.
+    /// </summary>
+    private async Task<bool> FitsAsync(IBsyncBlobCache store, string hash, Func<Task> write, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await write().ConfigureAwait(false);
+            return true;
+        }
+        catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "quota")
+        {
+            if (await IsOnlyCopyAsync(store, hash, cancellationToken).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the file may exist on this device only: a document this device has not synced names it, the application pinned
+    /// it, or its upload has not finished. Every other pin (a finished upload, a download kept offline, a package, a reader
+    /// whose tab was closed) is of a file the server has.
+    /// </summary>
+    private async Task<bool> IsOnlyCopyAsync(IBsyncBlobCache store, string hash, CancellationToken cancellationToken)
+    {
+        var entries = new BsyncManagedBlobCache(store, Metadata, Locks, long.MaxValue, long.MaxValue);
+        foreach (var owner in (await entries.GetEntryAsync(hash, cancellationToken).ConfigureAwait(false)).Owners)
+        {
+            if (owner.StartsWith(BsyncAttachments.OwnerPrefix, StringComparison.Ordinal) || owner.StartsWith("app/", StringComparison.Ordinal)
+                || await BsyncBlobTransferManager.IsUnfinishedUploadAsync(Metadata, owner, cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static async Task<List<string>> TooLargeAsync(BsyncBrowserBlobStore plain, CancellationToken cancellationToken)
     {
@@ -273,18 +348,23 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
     private async Task HoldAsync(bool exclusive, CancellationToken cancellationToken)
     {
         var started = TimeProvider.System.GetTimestamp();
-        while ((_held = await _lifetimes.TryAcquireAsync(Lifetime, exclusive, cancellationToken).ConfigureAwait(false)) is null)
+        while (!await TryHoldAsync(exclusive, cancellationToken).ConfigureAwait(false))
         {
             if (TimeProvider.System.GetElapsedTime(started) > OpenTimeout)
             {
-                throw new BsyncLocalStoreUnavailableException("blocked", exclusive
-                    ? "The account's attachments are open, here or in another tab; dispose them there first."
-                    : "Another tab is encrypting or deleting the account's attachments; try again in a moment.");
+                throw Blocked(exclusive);
             }
 
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private async Task<bool> TryHoldAsync(bool exclusive, CancellationToken cancellationToken) =>
+        (_held = await _lifetimes.TryAcquireAsync(Lifetime, exclusive, cancellationToken).ConfigureAwait(false)) is not null;
+
+    private static BsyncLocalStoreUnavailableException Blocked(bool exclusive) => new("blocked", exclusive
+        ? "The account's attachments are open, here or in another tab; dispose them there first."
+        : "Another tab is encrypting or deleting the account's attachments; try again in a moment.");
 
     private async Task ReleaseAsync()
     {

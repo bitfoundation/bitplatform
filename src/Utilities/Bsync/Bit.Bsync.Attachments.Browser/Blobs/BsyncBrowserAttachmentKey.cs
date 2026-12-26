@@ -14,6 +14,7 @@ internal sealed class BsyncBrowserAttachmentKey : IBsyncLocalKeyProvider, IDispo
     private static readonly byte[] IdInfo = Encoding.UTF8.GetBytes("Bsync.attachments/1/id");
 
     private readonly Dictionary<string, byte[]> _keys = new(StringComparer.Ordinal);
+    private bool _disposed;
 
     /// <summary>Derives the attachments' key from <paramref name="encryptionKey"/>.</summary>
     public BsyncBrowserAttachmentKey(byte[] encryptionKey) => Id = Add(encryptionKey);
@@ -25,22 +26,40 @@ internal sealed class BsyncBrowserAttachmentKey : IBsyncLocalKeyProvider, IDispo
     public string Add(byte[] encryptionKey)
     {
         var id = Convert.ToHexStringLower(HKDF.DeriveKey(HashAlgorithmName.SHA256, encryptionKey, 16, info: IdInfo));
-        _keys[id] = HKDF.DeriveKey(HashAlgorithmName.SHA256, encryptionKey, 32, info: KeyInfo);
+        var key = HKDF.DeriveKey(HashAlgorithmName.SHA256, encryptionKey, 32, info: KeyInfo);
+        lock (_keys)
+        {
+            _keys[id] = key;
+        }
+
         return id;
     }
 
     /// <inheritdoc />
-    public ValueTask<BsyncLocalKeyAccess> AcquireAsync(BsyncLocalKeyReference reference, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(_keys.TryGetValue(reference.KeyId, out var key) ? BsyncLocalKeyAccess.Available(reference, key) : BsyncLocalKeyAccess.Unavailable(reference));
+    /// <remarks>Locked, not gone, once disposed: a transfer still running then waits for the attachments to open again instead of failing for good.</remarks>
+    public ValueTask<BsyncLocalKeyAccess> AcquireAsync(BsyncLocalKeyReference reference, CancellationToken cancellationToken = default)
+    {
+        lock (_keys)
+        {
+            return ValueTask.FromResult(
+                _disposed ? BsyncLocalKeyAccess.Locked(reference)
+                : _keys.TryGetValue(reference.KeyId, out var key) ? BsyncLocalKeyAccess.Available(reference, key)
+                : BsyncLocalKeyAccess.Unavailable(reference));
+        }
+    }
 
     /// <summary>Clears the derived keys.</summary>
     public void Dispose()
     {
-        foreach (var key in _keys.Values)
+        lock (_keys)
         {
-            CryptographicOperations.ZeroMemory(key);
-        }
+            _disposed = true;
+            foreach (var key in _keys.Values)
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
 
-        _keys.Clear();
+            _keys.Clear();
+        }
     }
 }

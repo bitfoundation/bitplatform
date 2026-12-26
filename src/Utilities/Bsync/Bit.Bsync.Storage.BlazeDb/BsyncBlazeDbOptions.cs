@@ -76,11 +76,19 @@ public sealed class BsyncBlazeDbOptions
     /// With <see cref="MultiTab"/>, lets a tab that opens the account's database get its key from a tab that has it open, so
     /// a key the user must unlock (a passkey, a password) is asked for once, not in every tab. <see cref="EncryptionKey"/> is
     /// called when no other tab has the database open, or the one that has does not answer within
-    /// <see cref="LockTimeout"/>. The key crosses the tabs' <c>BroadcastChannel</c>, which any script of
+    /// <see cref="LockTimeout"/>; it alone gives the key a new database, or a plain one, is encrypted with. A key that came
+    /// from another tab is handed to <see cref="EncryptionKeyReceived"/>. The key crosses the tabs' <c>BroadcastChannel</c>, which any script of
     /// the application's origin can listen to while a tab opens; such a script could read the open database too. Locking one
     /// tab does not lock the account while another tab has it open. Off by default.
     /// </summary>
     public bool ShareEncryptionKey { get; set; }
+
+    /// <summary>
+    /// With <see cref="ShareEncryptionKey"/>, called with the account and a copy of the key when this tab opened the
+    /// account's database with the key another tab gave it, so the application has it for what else it encrypts with it
+    /// (its attachments, say) without asking the user. Forget it together with the application's own copy when it locks.
+    /// </summary>
+    public Action<IServiceProvider, string, byte[]>? EncryptionKeyReceived { get; set; }
 
     /// <summary>Tests: where multi-tab mode gets storage and the channel between tabs, instead of the browser's.</summary>
     internal IBsyncBlazeDbTabEnvironment? TabEnvironment { get; set; }

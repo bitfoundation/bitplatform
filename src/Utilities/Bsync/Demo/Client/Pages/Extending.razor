@@ -81,7 +81,9 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
     <p class="bb-card-desc">
         Three more hooks are optional. <code>DeleteReplicasAsync</code> deletes several collections of an account at once without reading
         them, for a storage that keeps them in one encrypted database: it lets an account be deleted without its key. Return the names it
-        deleted, and delete the database only when it holds no other collection. <code>CreateReplicaAsync</code> builds the replica from the store and its identity; override it to
+        deleted, and delete the database only when it holds no other collection. <code>DeleteReplicaAsync</code> does not run for those names,
+        unless the application changed the session's <code>DeleteReplica</code>, and must then find nothing to delete without needing the key.
+        <code>CreateReplicaAsync</code> builds the replica from the store and its identity; override it to
         report <code>PersistentStorage</code>, <code>EstimateStorage</code> or <code>RequestPersistence</code>, as the browser stores do.
         <code>ConfigureSession</code> adds what a host needs beyond the replica: when several instances (tabs, processes) can open the same
         replica, a replication lease (<code>AcquireLease</code>), a peer channel (<code>OpenPeerChannel</code>) and platform wake-ups
@@ -187,7 +189,7 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <code>IBsyncCommitRelay</code> over your own message bus and it announces them at once; <code>UsePostgreSqlCommitHints</code>
         (<code>Bit.Bsync.Server.PostgreSql</code>) registers one on <code>LISTEN</code>/<code>NOTIFY</code>. A relay carries hints only: it may
         lose, repeat or delay one, <code>Publish</code> returns at once and never throws for a failed delivery, and a process does not get
-        its own back.
+        its own back. Commits of a transaction the application owns reach it through <code>NotifyCommitted</code> with the changed ids.
     </p>
 </div>
 

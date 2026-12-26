@@ -152,13 +152,15 @@ public abstract class BsyncReplicaStorage : IBsyncClientStorage
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(options);
+        var delete = CanDeleteReplica
+            ? (account, cancellationToken) => DeleteReplicaAsync(services, account, collection, cancellationToken)
+            : options.DeleteReplica;
         var configured = options with
         {
             Host = Host,
             OpenReplica = (account, cancellationToken) => OpenReplicaAsync(services, account, collection, cancellationToken),
-            DeleteReplica = CanDeleteReplica
-                ? (account, cancellationToken) => DeleteReplicaAsync(services, account, collection, cancellationToken)
-                : options.DeleteReplica,
+            DeleteReplica = delete,
+            StorageDeleteReplica = delete,
             DeleteReplicas = CanDeleteReplica
                 ? (account, collections, cancellationToken) => DeleteReplicasAsync(services, account, collections, cancellationToken)
                 : options.DeleteReplicas,

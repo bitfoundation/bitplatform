@@ -39,6 +39,10 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     private volatile bool _replicationEnabled;
     private int _disposed;
     private readonly List<Waiter> _waiters = [];
+    // Written under _lifecycle. The account whose replica did not open, for as long as the status says so.
+    private volatile string? _failedAccount;
+    // Whether an opening failed since the last one that succeeded, whatever became of the status meanwhile.
+    private bool _openingFailed;
     private int _runsStarted;
 
     /// <summary>Creates a session. Nothing is opened until first use.</summary>
@@ -92,9 +96,27 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             return current.Engine;
         }
 
+        return (await OpenEngineAsync(account, onlyAfterFailure: false, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    /// <summary>
+    /// Opens the replica unless it is open, and tells who waited for it when it did not open before: this session's readers,
+    /// and the coordinated sessions of the account that failed too (one key opens them all). With
+    /// <paramref name="onlyAfterFailure"/> it opens, and returns, nothing unless the account's last opening failed and nobody
+    /// closed the session since.
+    /// </summary>
+    private async Task<BsyncEngine<TDocument>?> OpenEngineAsync(string account, bool onlyAfterFailure, CancellationToken cancellationToken)
+    {
+        BsyncEngine<TDocument> engine;
+        bool recovered;
         await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (onlyAfterFailure && (_disposed != 0 || _active is not null || _failedAccount != account))
+            {
+                return null;
+            }
+
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
             if (_active is { } active)
             {
@@ -106,74 +128,90 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 await StopActiveAsync().ConfigureAwait(false);
             }
 
-            var replica = await OpenReplicaAsync(account, cancellationToken).ConfigureAwait(false);
-            var stopping = new CancellationTokenSource();
-            IBsyncPeerChannel? peers = null;
-            try
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_options.OpenPeerChannel is { } openPeers)
-                {
-                    peers = await openPeers(account, cancellationToken).ConfigureAwait(false);
-                }
-
-                var transport = new BsyncSessionTransport<TDocument>(() => _options.CreateTransport(account), stopping.Token, _replicationEnabled);
-                // Each engine instance stamps with a node of its own: several instances writing to one replica (tabs,
-                // processes) never issue the same timestamp (unless the node id is too long for the suffix). The replica's
-                // identity sent to the server stays its node id.
-                var engine = new BsyncEngine<TDocument>(
-                    replica.Store,
-                    transport,
-                    BsyncHybridLogicalClock.ForInstance(replica.NodeId),
-                    _options.Cloner,
-                    _options.DocumentType,
-                    _options.ConflictHandler,
-                    _options.EngineOptions);
-                var subscription = engine.Observe(change =>
-                {
-                    RaiseChanged();
-                    RaiseDocumentsChanged(change);
-                    peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Changed, change.Ids));
-                });
-                var started = new Active(account, replica, engine, transport, stopping, subscription) { Peers = peers };
-                if (peers is not null)
-                {
-                    peers.Received += message => OnPeerMessage(started, message);
-                }
-
-                // Together, so no update for the new replica is lost to this reset and none for the previous one follows it.
-                SetStatus(_ =>
-                {
-                    _active = started;
-                    return BsyncStatus.Starting;
-                });
-                if (_replicationEnabled) StartReplication(started);
-                // No loop counts the replica: report the changes an earlier run left in it.
-                else await PublishSuspendedAsync(started, cancellationToken).ConfigureAwait(false);
-
-                if (_options.AttachLifecycle is { } attach)
-                {
-                    started.Lifecycle = await attach(this, account, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                return engine;
-            }
-            catch
-            {
-                if (_active is { } failed && ReferenceEquals(failed.Stopping, stopping)) await StopActiveAsync().ConfigureAwait(false);
-                else
-                {
-                    stopping.Dispose();
-                    if (peers is not null) await peers.DisposeAsync().ConfigureAwait(false);
-                    if (replica.Store is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
-                }
-                throw;
-            }
+            engine = await OpenActiveAsync(account, cancellationToken).ConfigureAwait(false);
+            (recovered, _openingFailed, _failedAccount) = (_openingFailed, false, null);
         }
         finally
         {
             _lifecycle.Release();
+        }
+
+        if (recovered)
+        {
+            // What was read while the replica did not open failed, and no document changes to say that it would not now.
+            RaiseDocumentsChanged(BsyncChange.Unknown);
+        }
+
+        _options.Coordination?.Coordinator.OnOpened(this, account);
+        return engine;
+    }
+
+    /// <summary>Opens the replica and starts what runs on it. The caller holds <see cref="_lifecycle"/> and nothing is open.</summary>
+    private async Task<BsyncEngine<TDocument>> OpenActiveAsync(string account, CancellationToken cancellationToken)
+    {
+        var replica = await OpenReplicaAsync(account, cancellationToken).ConfigureAwait(false);
+        var stopping = new CancellationTokenSource();
+        IBsyncPeerChannel? peers = null;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_options.OpenPeerChannel is { } openPeers)
+            {
+                peers = await openPeers(account, cancellationToken).ConfigureAwait(false);
+            }
+
+            var transport = new BsyncSessionTransport<TDocument>(() => _options.CreateTransport(account), stopping.Token, _replicationEnabled);
+            // Each engine instance stamps with a node of its own: several instances writing to one replica (tabs,
+            // processes) never issue the same timestamp (unless the node id is too long for the suffix). The replica's
+            // identity sent to the server stays its node id.
+            var engine = new BsyncEngine<TDocument>(
+                replica.Store,
+                transport,
+                BsyncHybridLogicalClock.ForInstance(replica.NodeId),
+                _options.Cloner,
+                _options.DocumentType,
+                _options.ConflictHandler,
+                _options.EngineOptions);
+            var subscription = engine.Observe(change =>
+            {
+                RaiseChanged();
+                RaiseDocumentsChanged(change);
+                peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Changed, change.Ids));
+            });
+            var started = new Active(account, replica, engine, transport, stopping, subscription) { Peers = peers };
+            if (peers is not null)
+            {
+                peers.Received += message => OnPeerMessage(started, message);
+            }
+
+            // Together, so no update for the new replica is lost to this reset and none for the previous one follows it.
+            SetStatus(_ =>
+            {
+                _active = started;
+                return BsyncStatus.Starting;
+            });
+            if (_replicationEnabled) StartReplication(started);
+            // No loop counts the replica: report the changes an earlier run left in it.
+            else await PublishSuspendedAsync(started, cancellationToken).ConfigureAwait(false);
+
+            if (_options.AttachLifecycle is { } attach)
+            {
+                started.Lifecycle = await attach(this, account, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return engine;
+        }
+        catch
+        {
+            if (_active is { } failed && ReferenceEquals(failed.Stopping, stopping)) await StopActiveAsync().ConfigureAwait(false);
+            else
+            {
+                stopping.Dispose();
+                if (peers is not null) await peers.DisposeAsync().ConfigureAwait(false);
+                if (replica.Store is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+            }
+            throw;
         }
     }
 
@@ -189,11 +227,13 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
         catch (BsyncReplicaKeyUnavailableException error)
         {
+            (_openingFailed, _failedAccount) = (true, account);
             SetStatus(_ => BsyncStatus.Starting with { State = error.Locked ? BsyncState.Locked : BsyncState.AttentionRequired, Detail = error.Message });
             throw;
         }
         catch (BsyncLocalStoreUnavailableException error)
         {
+            (_openingFailed, _failedAccount) = (true, account);
             SetStatus(_ => BsyncStatus.Starting with { State = BsyncState.AttentionRequired, Detail = $"Local storage problem: {error.Reason}." });
             throw;
         }
@@ -670,7 +710,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     /// Deletes <paramref name="account"/>'s replica from this device (task G3), for example when the user signs out of a
     /// shared device: replication of that account stops, its replica is closed and its lease released, then
     /// <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> removes the files. Unsynced changes are lost; check
-    /// <see cref="BsyncStatus.Pending"/> first if that matters. Safe to call while the session runs: a later
+    /// <see cref="BsyncStatus.Pending"/> first if that matters, and <see cref="Account"/>: the changes of a replica that is not
+    /// open (its key is locked, say) are not counted, so ask the user then too. Safe to call while the session runs: a later
     /// <see cref="GetEngineAsync"/> for the account opens a new, empty replica. When several collections share one
     /// database, use <see cref="BsyncCoordinator.DeleteReplicasAsync"/> so all of them are closed first.
     /// </summary>
@@ -684,7 +725,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         {
             if (_active is null || _active.Account == account)
             {
-                await StopActiveAsync().ConfigureAwait(false);
+                await StopActiveAsync(account).ConfigureAwait(false);
             }
 
             await delete(account, cancellationToken).ConfigureAwait(false);
@@ -701,7 +742,24 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_active?.Account == account)
+            if (_active is null || _active.Account == account)
+            {
+                await StopActiveAsync(account).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    async Task IBsyncCoordinatedSession.CloseReplicaAsync()
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_active is not null)
             {
                 await StopActiveAsync().ConfigureAwait(false);
             }
@@ -710,6 +768,58 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         {
             _lifecycle.Release();
         }
+    }
+
+    /// <inheritdoc />
+    async Task IBsyncCoordinatedSession.ForgetFailureAsync(string account)
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_active is null)
+            {
+                await StopActiveAsync(account).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    async Task<IDisposable> IBsyncCoordinatedSession.HoldClosedAsync(List<Exception> errors, CancellationToken cancellationToken)
+    {
+        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await AttemptAsync(errors, () => StopActiveAsync()).ConfigureAwait(false);
+        return new Hold(_lifecycle);
+    }
+
+    /// <inheritdoc />
+    void IBsyncCoordinatedSession.ReopenAfterFailure(string account)
+    {
+        if (_failedAccount == account)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await OpenEngineAsync(account, onlyAfterFailure: true, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    // It still does not open: the status says why, and its next use tries again.
+                    _logger.LogDebug(error, "Opening the {Host} replica again failed.", _options.Host);
+                }
+            }, CancellationToken.None);
+        }
+    }
+
+    private sealed class Hold(SemaphoreSlim lifecycle) : IDisposable
+    {
+        private SemaphoreSlim? _lifecycle = lifecycle;
+
+        public void Dispose() => Interlocked.Exchange(ref _lifecycle, null)?.Release();
     }
 
     /// <summary>
@@ -731,6 +841,12 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     /// <inheritdoc />
     bool IBsyncCoordinatedSession.CanDeleteReplica => _options.DeleteReplica is not null;
 
+    /// <inheritdoc />
+    bool IBsyncCoordinatedSession.DeletesMore => _options.DeleteReplica is { } delete && !ReferenceEquals(delete, _options.StorageDeleteReplica);
+
+    /// <inheritdoc />
+    string? IBsyncCoordinatedSession.CollectionName => _options.CollectionName;
+
     bool IBsyncCoordinatedSession.ReplicationEnabled => _replicationEnabled;
 
     /// <inheritdoc />
@@ -746,7 +862,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         {
             if (_active is null || _active.Account == account)
             {
-                await StopActiveAsync().ConfigureAwait(false);
+                await StopActiveAsync(account).ConfigureAwait(false);
             }
 
             return await delete(account, collections, cancellationToken).ConfigureAwait(false);
@@ -792,11 +908,20 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         return retryAfter is { } server && server > jittered ? server : jittered;
     }
 
-    private async Task StopActiveAsync()
+    /// <summary>
+    /// Closes the open replica. When none is open because its opening failed (a locked key, say), that is no longer the
+    /// status, unless it was the opening of another account than <paramref name="account"/>.
+    /// </summary>
+    private async Task StopActiveAsync(string? account = null)
     {
         if (_active is not { } active)
         {
-            // Closed or deleted after a failed open (a locked key, say): that failure is no longer the status.
+            if (account is not null && _failedAccount is { } failed && failed != account)
+            {
+                return;
+            }
+
+            _failedAccount = null;
             SetStatus(static status => status.State is BsyncState.Locked or BsyncState.AttentionRequired ? BsyncStatus.Starting with { State = BsyncState.Stopped } : null);
             return;
         }

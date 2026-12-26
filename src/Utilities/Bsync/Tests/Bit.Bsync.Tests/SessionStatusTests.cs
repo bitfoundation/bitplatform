@@ -379,7 +379,19 @@ public sealed class SessionStatusTests
 
         public Task<BsyncGoalResult> SyncActiveAsync(BsyncGoal goal, TimeSpan budget, IProgress<BsyncProgress>? progress, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public string? CollectionName => null;
+
+        public bool DeletesMore => false;
+
         public Task CloseAsync(string account) => throw new NotSupportedException();
+
+        public Task CloseReplicaAsync() => throw new NotSupportedException();
+
+        public Task ForgetFailureAsync(string account) => throw new NotSupportedException();
+
+        public Task<IDisposable> HoldClosedAsync(List<Exception> errors, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public void ReopenAfterFailure(string account) => throw new NotSupportedException();
 
         public Task DeleteReplicaAsync(string account, CancellationToken cancellationToken) => throw new NotSupportedException();
 

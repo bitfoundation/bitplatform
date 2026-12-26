@@ -67,7 +67,9 @@ builder.Services.AddBitBsyncServices(bsync => bsync
 
 Three more hooks are optional. `DeleteReplicasAsync` deletes several collections of an account at once without reading
 them, for a storage that keeps them in one encrypted database: it lets an account be deleted without its key. Return the
-names it deleted, and delete the database only when it holds no other collection. `CreateReplicaAsync` builds the replica from the store and its identity; override it to report
+names it deleted, and delete the database only when it holds no other collection. `DeleteReplicaAsync` does not run for those
+names, unless the application changed the session's `DeleteReplica`, and must then find nothing to delete without needing the
+key. `CreateReplicaAsync` builds the replica from the store and its identity; override it to report
 `PersistentStorage`, `EstimateStorage` or `RequestPersistence` (status E3), as the browser stores do. `ConfigureSession`
 adds what a host needs beyond the replica: when several instances (tabs, processes) can open the same replica, a
 replication lease (`AcquireLease`) so one of them replicates, a peer channel (`OpenPeerChannel`) so the others hear of
@@ -210,7 +212,8 @@ The authority must honour everything `BsyncServerCollection<T>` carries: `CanRea
 **Hints between servers.** The EF Core authority finds the commits of other server processes by polling. Register an
 `IBsyncCommitRelay` over your own message bus and it announces them at once; `UsePostgreSqlCommitHints`
 (`Bit.Bsync.Server.PostgreSql`) registers one on `LISTEN`/`NOTIFY`. A relay carries hints only: it may lose, repeat or delay
-one, `Publish` returns at once and never throws for a failed delivery, and a process does not get its own back.
+one, `Publish` returns at once and never throws for a failed delivery, and a process does not get its own back. Commits of a
+transaction the application owns reach it through `NotifyCommitted` with the changed ids.
 
 **Per collection, and around the authority.** A collection may keep its feeds somewhere else than the builder's storage,
 and its authority may be wrapped once for every caller (HTTP endpoints, administration, retention, the container):

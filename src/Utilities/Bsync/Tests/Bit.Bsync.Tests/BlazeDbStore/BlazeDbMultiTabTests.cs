@@ -61,9 +61,9 @@ public sealed class BlazeDbMultiTabTests
         await opened.DisposeAsync();
         await using var stale = await BsyncBlazeDbTabHub.OpenAsync(environment, "bob", TimeSpan.FromSeconds(2), (storage, _, _) => Task.FromResult(storage),
             async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddBsyncReplicaTables(), ct),
-            CancellationToken.None, new byte[32]);
+            CancellationToken.None, sharesKey: true, new byte[32]);
         await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => second.OpenStoreAsync("bob", Notes, CancellationToken.None));
-        Assert.AreEqual(2, asked, "A plain replica held by another tab is not a wrong key.");
+        Assert.AreEqual(3, asked, "Only the application's own key may encrypt a plain replica.");
     }
 
     [TestMethod(DisplayName = "#16054: a tab too busy to answer at once still shares its key; without any other tab the application is asked soon")]
@@ -108,6 +108,7 @@ public sealed class BlazeDbMultiTabTests
         }
 
         await first.RotateKeyAsync("alice", oldKey, newKey, CancellationToken.None);
+        await using var open = await environment.TryHoldAsync("alice", exclusive: false, default);
         await using var channel = await environment.OpenChannelAsync("alice", CancellationToken.None);
         channel.Received += message =>
         {
@@ -123,7 +124,114 @@ public sealed class BlazeDbMultiTabTests
         Assert.AreEqual("sealed", (await opened.GetAsync("n1"))!.Current.Title);
     }
 
-    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment, Func<byte[]?>? key = null, bool share = false) =>
+    [TestMethod(DisplayName = "#16054: a replica deleted while another tab still has it open starts again with the application's new key, not the other tab's")]
+    public async Task NewReplicaGetsTheApplicationsKey()
+    {
+        var environment = new TabEnvironment();
+        var (oldKey, newKey) = (new byte[32], Enumerable.Repeat((byte)9, 32).ToArray());
+        var current = oldKey;
+        await using (var first = Tab(environment, () => current, share: true))
+        {
+            await using var second = Tab(environment, () => oldKey, share: true);
+            var writer = await OpenAsync(first);
+            await writer.UpdateAsync([Write("n1", "old")]);
+            await using var follower = await OpenAsync(second);
+            await writer.DisposeAsync();
+            await first.DeleteReplicaAsync("alice", "notes", CancellationToken.None);
+
+            // The other tab may take over as the writer now, but must not create the replica again under its key.
+            Assert.AreEqual("key", (await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(async () => await (await second.HubAsync("alice", default))!.TryBecomeWriterAsync(default))).Reason);
+            current = newKey;
+            await using var fresh = await OpenAsync(first);
+            await fresh.UpdateAsync([Write("n2", "new")]);
+        }
+
+        await using var later = Tab(environment, () => newKey);
+        await using var opened = await OpenAsync(later);
+        Assert.AreEqual("new", (await opened.GetAsync("n2"))!.Current.Title);
+    }
+
+    [TestMethod(DisplayName = "#16054: a key change is refused while another tab has the replica open, also when that tab is not its writer")]
+    public async Task KeyChangeWaitsForEveryTab()
+    {
+        var environment = new TabEnvironment();
+        var (key, otherKey) = (new byte[32], Enumerable.Repeat((byte)9, 32).ToArray());
+        await using var first = Tab(environment, () => key);
+        await using var second = Tab(environment, () => key);
+        var writer = await OpenAsync(first);
+        await writer.UpdateAsync([Write("n1", "sealed")]);
+        var follower = await OpenAsync(second);
+        await writer.DisposeAsync();
+        Assert.AreEqual("blocked", (await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => first.RotateKeyAsync("alice", key, otherKey, CancellationToken.None))).Reason);
+        await follower.UpdateAsync([Write("n2", "still works")]);
+        await follower.DisposeAsync();
+        await first.RotateKeyAsync("alice", key, otherKey, CancellationToken.None);
+    }
+
+    [TestMethod(DisplayName = "#16054: on a full device an encrypted replica without a check still opens, and one that must be encrypted first says why it does not")]
+    public async Task FullDeviceStillReads()
+    {
+        var environment = new TabEnvironment();
+        var key = new byte[32];
+        await using var encrypted = Tab(environment, () => key);
+        await using (var store = await OpenAsync(encrypted))
+        {
+            await store.UpdateAsync([Write("n1", "sealed")]);
+        }
+
+        await environment.DeleteFileAsync("alice", BsyncBlazeDbEncryption.CheckFile);
+        environment.Full = true;
+        await using (var store = await OpenAsync(encrypted))
+        {
+            Assert.AreEqual("sealed", (await store.GetAsync("n1"))!.Current.Title);
+        }
+
+        environment = new TabEnvironment();
+        await using (var plain = Tab(environment))
+        {
+            await using var store = await OpenAsync(plain);
+            await store.UpdateAsync([Write("n1", "plain")]);
+        }
+
+        environment.Full = true;
+        await using var sealing = Tab(environment, () => key);
+        Assert.AreEqual("quota", (await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => OpenAsync(sealing))).Reason);
+        environment.Full = false;
+        await using var opened = await OpenAsync(sealing);
+        Assert.AreEqual("plain", (await opened.GetAsync("n1"))!.Current.Title);
+    }
+
+    [TestMethod(DisplayName = "#16054: a tab waits for no key when the account has none, and gets one from a tab that is still opening; the application is handed it")]
+    public async Task KeyRequestsAreAnsweredSoon()
+    {
+        var environment = new TabEnvironment();
+        await using var plain = Tab(environment, () => null, share: true);
+        await using var alsoPlain = Tab(environment, () => null, share: true);
+        await using (await OpenAsync(plain))
+        {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            await using var second = await OpenAsync(alsoPlain);
+            Assert.IsLessThan(TimeSpan.FromSeconds(1), elapsed.Elapsed);
+        }
+
+        environment = new TabEnvironment();
+        var key = Enumerable.Repeat((byte)7, 32).ToArray();
+        await using var opening = Tab(environment, () => key, share: true);
+        byte[]? received = null;
+        await using var locked = Tab(environment, () => throw new BsyncReplicaKeyUnavailableException(locked: true), share: true, (_, account, shared) => received = account == "alice" ? shared : null);
+        var slow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        environment.Opening = slow.Task;
+        var first = OpenAsync(opening);
+        var waiting = OpenAsync(locked);
+        await Task.Delay(BsyncBlazeDbTabHub.KeyTimeout + TimeSpan.FromMilliseconds(200));
+        Assert.IsFalse(waiting.IsCompleted, "The other tab is opening the replica: it answers once it has.");
+        slow.SetResult();
+        await using var writer = await first;
+        await using var follower = await waiting;
+        Assert.AreSequenceEqual(key, received!);
+    }
+
+    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment, Func<byte[]?>? key = null, bool share = false, Action<IServiceProvider, string, byte[]>? received = null) =>
         new(new ServiceCollection().BuildServiceProvider(), new BsyncBlazeDbOptions
         {
             Backend = BsyncBlazeDbBackend.InMemory,
@@ -132,6 +240,7 @@ public sealed class BlazeDbMultiTabTests
             LockTimeout = TimeSpan.FromSeconds(2),
             EncryptionKey = key is null ? null : (_, _, _) => Task.FromResult(key()),
             ShareEncryptionKey = share,
+            EncryptionKeyReceived = received,
         });
 
     private static async Task<BsyncBlazeDbTabStore<Note>> OpenAsync(BsyncBlazeDbAccountDatabases tab) =>
@@ -648,6 +757,7 @@ public sealed class BlazeDbMultiTabTests
         private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, List<Channel>> _channels = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<object, int> _writes = new();
+        private readonly Dictionary<string, int> _holds = new(StringComparer.Ordinal);
         private readonly ConcurrentBag<BsyncBlazeDbTabHub> _muted = [];
         private readonly Lock _holding = new();
         private bool _holdNext;
@@ -675,21 +785,64 @@ public sealed class BlazeDbMultiTabTests
         /// <summary>How long each write to a writer's storage takes (a slow flush).</summary>
         public TimeSpan WriteDelay { get; set; }
 
-        public Task<IBlazeDbStorage> CreateWriterStorageAsync(string account, CancellationToken cancellationToken)
+        /// <summary>No write fits (the quota is used up).</summary>
+        public bool Full { get; set; }
+
+        public ValueTask DeleteFileAsync(string account, string name) => _storages[account].DeleteAsync(name);
+
+        /// <summary>Completes when the storage a tab opens is there (a slow disk).</summary>
+        public Task Opening { get; set; } = Task.CompletedTask;
+
+        public async Task<IBlazeDbStorage> CreateWriterStorageAsync(string account, CancellationToken cancellationToken)
         {
+            await Opening;
             var holder = new object();
             if (!_locks.TryAdd(account, holder))
             {
                 throw new BlazeDbDatabaseLockedException("Another tab holds the database.");
             }
 
-            return Task.FromResult<IBlazeDbStorage>(new Storage(this, _storages.GetOrAdd(account, _ => new BlazeDbInMemoryStorage()), () => _locks.TryRemove(KeyValuePair.Create(account, holder)), writable: true));
+            return new Storage(this, _storages.GetOrAdd(account, _ => new BlazeDbInMemoryStorage()), () => _locks.TryRemove(KeyValuePair.Create(account, holder)), writable: true);
         }
 
         public async Task<IBlazeDbStorage?> CreateReadOnlyStorageAsync(string account, CancellationToken cancellationToken) =>
             _storages.TryGetValue(account, out var storage) && (await storage.ListAsync(cancellationToken)).Count > 0
                 ? new Storage(this, storage, null, writable: false)
                 : null;
+
+        // How many tabs have the account's database open, or -1 while one holds it alone.
+        public Task<IAsyncDisposable?> TryHoldAsync(string account, bool exclusive, CancellationToken cancellationToken)
+        {
+            lock (_holds)
+            {
+                var holders = _holds.GetValueOrDefault(account);
+                if (holders < 0 || (exclusive && holders > 0))
+                {
+                    return Task.FromResult<IAsyncDisposable?>(null);
+                }
+
+                _holds[account] = exclusive ? -1 : holders + 1;
+            }
+
+            return Task.FromResult<IAsyncDisposable?>(new Hold(() =>
+            {
+                lock (_holds)
+                {
+                    _holds[account] = exclusive ? 0 : _holds[account] - 1;
+                }
+            }));
+        }
+
+        private sealed class Hold(Action release) : IAsyncDisposable
+        {
+            private Action? _release = release;
+
+            public ValueTask DisposeAsync()
+            {
+                Interlocked.Exchange(ref _release, null)?.Invoke();
+                return ValueTask.CompletedTask;
+            }
+        }
 
         public Task<IBsyncBlazeDbTabChannel> OpenChannelAsync(string account, CancellationToken cancellationToken)
         {
@@ -710,6 +863,7 @@ public sealed class BlazeDbMultiTabTests
             public async ValueTask WriteAtomicAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
             {
                 Count();
+                Need(data.Length);
                 await DelayAsync(cancellationToken);
                 await inner.WriteAtomicAsync(name, data, cancellationToken);
             }
@@ -717,6 +871,7 @@ public sealed class BlazeDbMultiTabTests
             public async ValueTask AppendAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
             {
                 Count();
+                Need(data.Length);
                 await DelayAsync(cancellationToken);
                 await inner.AppendAsync(name, data, cancellationToken);
             }
@@ -740,6 +895,14 @@ public sealed class BlazeDbMultiTabTests
                 if (!writable)
                 {
                     throw new InvalidOperationException("A read-only storage was written.");
+                }
+            }
+
+            private void Need(long bytes)
+            {
+                if (environment.Full)
+                {
+                    throw new BlazeDbStorageQuotaExceededException(new BlazeDbStorageQuota(0, 0), bytes);
                 }
             }
         }

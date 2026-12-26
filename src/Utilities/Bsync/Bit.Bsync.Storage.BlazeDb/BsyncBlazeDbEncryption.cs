@@ -15,9 +15,13 @@ namespace Bit.Bsync;
 /// <para>
 /// A key change never leaves a database half in one key: every file is first written with the new key beside the ones in use
 /// (<see cref="StagedPrefix"/>), then one atomic write (<see cref="StateFile"/>) decides that the new ones count, and only
-/// then are they copied over. A change interrupted before that write is dropped by the next writer, one interrupted after it
-/// is completed by the next writer, which needs no key for that. The state is overwritten before it is deleted, so a power
-/// loss that brings a deleted file back cannot repeat the copy over newer data.
+/// then do they take the place of the old ones. A change interrupted before that write is dropped by the next writer, one
+/// interrupted after it is completed by the next writer, which needs no key for that. The state is overwritten before it is
+/// deleted, so a power loss that brings a deleted file back cannot repeat the copy over newer data.
+/// </para>
+/// <para>
+/// Completing a change needs no more room than staging it did, so a full device never holds a database neither key opens: the
+/// old files are deleted first, and each staged one as soon as it is in place.
 /// </para>
 /// </remarks>
 internal static class BsyncBlazeDbEncryption
@@ -88,6 +92,13 @@ internal static class BsyncBlazeDbEncryption
         throw new BsyncLocalStoreUnavailableException("key", "The account's BlazeDb replica is encrypted with another key.");
     }
 
+    /// <summary>Whether the database on <paramref name="inner"/> has a manifest <paramref name="key"/> opens.</summary>
+    public static async Task<bool> OpensManifestAsync(IBlazeDbStorage inner, byte[] key, CancellationToken cancellationToken)
+    {
+        using var sealedStorage = (BlazeDbEncryptedStorage)await SealAsync(new Borrowed(inner), key).ConfigureAwait(false);
+        return await OpensAsync(sealedStorage, ManifestFile, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Seals the check value with the storage's key, once the database opened with it.</summary>
     public static ValueTask WriteCheckAsync(IBlazeDbStorage sealedStorage, CancellationToken cancellationToken) =>
         sealedStorage.WriteAtomicAsync(CheckFile, CheckValue, cancellationToken);
@@ -106,7 +117,10 @@ internal static class BsyncBlazeDbEncryption
         var staged = (BlazeDbEncryptedStorage)await SealAsync(new Staging(inner), newKey).ConfigureAwait(false);
         try
         {
-            foreach (var name in await NamesAsync(inner, cancellationToken).ConfigureAwait(false))
+            // Without the list the files would keep the old key under a check of the new one.
+            var names = await NamesAsync(inner, cancellationToken).ConfigureAwait(false)
+                ?? throw new BsyncLocalStoreUnavailableException("unavailable", "The storage of the account's BlazeDb replica cannot list its files, so its key cannot be changed.");
+            foreach (var name in names)
             {
                 if (name.EndsWith(".blz", StringComparison.Ordinal) && !name.StartsWith("bsync-", StringComparison.Ordinal)
                     && await current.ReadAsync(name, cancellationToken).ConfigureAwait(false) is { } content)
@@ -129,21 +143,40 @@ internal static class BsyncBlazeDbEncryption
 
     /// <summary>
     /// Completes a key change that was decided, or drops what one that was not left behind. The caller holds the writer
-    /// lock; runs before the database opens.
+    /// lock; runs before the database opens. A storage that cannot list its files never had a change
+    /// (<see cref="ChangeKeyAsync"/> refuses it).
     /// </summary>
     public static async Task RecoverAsync(IBlazeDbStorage inner)
     {
         var state = await inner.ReadAsync(StateFile, CancellationToken.None).ConfigureAwait(false);
-        var staged = (await NamesAsync(inner, CancellationToken.None).ConfigureAwait(false))
-            .Where(name => name.StartsWith(StagedPrefix, StringComparison.Ordinal))
-            .ToList();
+        var names = await NamesAsync(inner, CancellationToken.None).ConfigureAwait(false);
+        var staged = (names ?? []).Where(name => name.StartsWith(StagedPrefix, StringComparison.Ordinal)).ToList();
         if (state is not null && state.AsSpan().SequenceEqual(Committed))
         {
-            foreach (var name in staged.Where(name => name.EndsWith(".blz", StringComparison.Ordinal)))
+            if (names is null)
+            {
+                throw new BsyncLocalStoreUnavailableException("error", "A key change of the account's BlazeDb replica cannot be completed: its storage cannot list its files.");
+            }
+
+            var moving = staged.Where(name => name.EndsWith(".blz", StringComparison.Ordinal)).ToList();
+            foreach (var name in moving)
+            {
+                await inner.DeleteAsync(name[StagedPrefix.Length..], CancellationToken.None).ConfigureAwait(false);
+            }
+
+            foreach (var name in moving)
             {
                 var content = await inner.ReadAsync(name, CancellationToken.None).ConfigureAwait(false)
                     ?? throw new BsyncLocalStoreUnavailableException("error", "A key change of the account's BlazeDb replica cannot be completed: one of its files is missing.");
                 await inner.WriteAtomicAsync(name[StagedPrefix.Length..], content, CancellationToken.None).ConfigureAwait(false);
+                await inner.DeleteAsync(name, CancellationToken.None).ConfigureAwait(false);
+                staged.Remove(name);
+            }
+
+            // What a crash left of a write to the file backend, readable or under the old key.
+            foreach (var name in names.Where(name => name.EndsWith(".blz.tmp", StringComparison.Ordinal) && !name.StartsWith(StagedPrefix, StringComparison.Ordinal)))
+            {
+                await inner.DeleteAsync(name, CancellationToken.None).ConfigureAwait(false);
             }
 
             await inner.WriteAtomicAsync(StateFile, Done, CancellationToken.None).ConfigureAwait(false);
@@ -173,8 +206,18 @@ internal static class BsyncBlazeDbEncryption
         }
     }
 
-    private static async Task<IReadOnlyCollection<string>> NamesAsync(IBlazeDbStorage storage, CancellationToken cancellationToken) =>
-        storage is IBlazeDbEnumerableStorage enumerable ? await enumerable.ListAsync(cancellationToken).ConfigureAwait(false) : [];
+    /// <summary>The names of the storage's files, or null when it cannot list them.</summary>
+    private static async Task<IReadOnlyCollection<string>?> NamesAsync(IBlazeDbStorage storage, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return storage is IBlazeDbEnumerableStorage enumerable ? await enumerable.ListAsync(cancellationToken).ConfigureAwait(false) : null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>A view of a storage that is not closed with the wrapper around it.</summary>
     private class Borrowed(IBlazeDbStorage inner) : IBlazeDbStorage

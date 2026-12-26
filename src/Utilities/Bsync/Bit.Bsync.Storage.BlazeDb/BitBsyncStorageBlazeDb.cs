@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Bit.BlazeDb;
@@ -123,13 +124,15 @@ public static partial class BitBsyncStorageBlazeDb
     /// <remarks>
     /// Needs room for a second copy of the database while it runs. Interrupted (the tab closed, a crash), the database opens
     /// with one of the two keys, never with neither: keep both until this returned, and call it again with the same keys. A
-    /// plain database needs no call: opening it with a key encrypts it.
+    /// plain database needs no call: opening it with a key encrypts it. When <see cref="UseBlazeDb"/> was called several
+    /// times, the account's database of each call that has an <see cref="BsyncBlazeDbOptions.EncryptionKey"/> gets the new key;
+    /// if one fails, the others are still changed, the failure is thrown, and the call can be repeated.
     /// </remarks>
     /// <exception cref="BsyncLocalStoreUnavailableException">
     /// <c>key</c>: <paramref name="currentKey"/> does not open the database, or it is not encrypted. <c>blocked</c>: the
-    /// account's replica is open here, or in another tab or process.
+    /// account's replica is open here, or in another tab or process. <c>quota</c>: there is no room for the second copy.
     /// </exception>
-    public static Task RotateBlazeDbKeyAsync(this IServiceProvider services, string account, byte[] currentKey, byte[] newKey, CancellationToken cancellationToken = default)
+    public static async Task RotateBlazeDbKeyAsync(this IServiceProvider services, string account, byte[] currentKey, byte[] newKey, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
@@ -145,7 +148,28 @@ public static partial class BitBsyncStorageBlazeDb
             throw new ArgumentException("The new key must differ from the current one.", nameof(newKey));
         }
 
-        return services.GetRequiredService<BsyncBlazeDbAccountDatabases>().RotateKeyAsync(account, currentKey, newKey, cancellationToken);
+        var registered = services.GetServices<BsyncBlazeDbAccountDatabases>().ToList();
+        if (registered.Count == 0)
+        {
+            throw new InvalidOperationException("No BlazeDb storage is registered (UseBlazeDb).");
+        }
+
+        // Without a key a database is plain, which only an application without any encrypted one asks to change: it is told so.
+        var encrypted = registered.Where(databases => databases.Options.EncryptionKey is not null).ToList();
+        ExceptionDispatchInfo? failure = null;
+        foreach (var databases in encrypted.Count > 0 ? encrypted : registered)
+        {
+            try
+            {
+                await databases.RotateKeyAsync(account, currentKey, newKey, cancellationToken).ConfigureAwait(false);
+            }
+            catch (BsyncLocalStoreUnavailableException error)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(error);
+            }
+        }
+
+        failure?.Throw();
     }
 
     /// <summary>

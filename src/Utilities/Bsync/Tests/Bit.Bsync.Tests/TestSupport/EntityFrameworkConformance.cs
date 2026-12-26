@@ -162,7 +162,7 @@ public abstract class EntityFrameworkConformance
         Assert.IsEmpty(await FeedAsync(authority, "other"));
     }
 
-    private DbContextOptions<NoteDb> Intercepted(BsyncPublishingInterceptor interceptor, DbConnection? connection = null) =>
+    protected DbContextOptions<NoteDb> Intercepted(BsyncPublishingInterceptor interceptor, DbConnection? connection = null) =>
         new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(interceptor).Options;
 
     [TestMethod(DisplayName = "O3: a plain SaveChangesAsync publishes the application's EF changes, and a rollback publishes nothing")]

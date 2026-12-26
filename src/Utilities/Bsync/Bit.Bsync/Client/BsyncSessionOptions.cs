@@ -121,11 +121,15 @@ public sealed record BsyncSessionOptions<TDocument>
     /// <summary>
     /// Deletes an account's replicas of several collections at once, without reading them, so an encrypted account can be
     /// deleted without its key. Called by a <see cref="BsyncCoordinator"/> deleting an account, with the account and the names
-    /// of every collection being deleted, after all of them are closed. Returns the names it deleted, or none when it cannot
-    /// (for example because the storage may also hold a collection that is not being deleted); <see cref="DeleteReplica"/>
-    /// then runs for the others. Optional. A <see cref="BsyncReplicaStorage"/> sets it.
+    /// of every collection being deleted (as they were registered), after all of them are closed. Returns the names it
+    /// deleted, or none when it cannot (for example because the storage may also hold a collection that is not being deleted);
+    /// <see cref="DeleteReplica"/> then runs for the others, and for each collection whose <see cref="DeleteReplica"/> is not
+    /// the storage's own. Optional. A <see cref="BsyncReplicaStorage"/> sets it.
     /// </summary>
     public Func<string, IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyCollection<string>>>? DeleteReplicas { get; init; }
+
+    /// <summary>The <see cref="DeleteReplica"/> the storage set, to tell whether the application changed it.</summary>
+    internal Func<string, CancellationToken, Task>? StorageDeleteReplica { get; init; }
 
     /// <summary>
     /// Receives state changes and failures (category <c>Bsync.SyncSession</c>). Messages carry states, counts and

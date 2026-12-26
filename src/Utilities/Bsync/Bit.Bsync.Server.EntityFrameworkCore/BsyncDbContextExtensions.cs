@@ -15,15 +15,29 @@ public static class BsyncDbContextExtensions
     /// transaction started here rolls back and the context still holds the changes, so saving again retries them. With a
     /// retrying execution strategy, call this inside <c>CreateExecutionStrategy().ExecuteAsync</c>.
     /// </summary>
+    /// <remarks>
+    /// The EF Core authority announces the commit of a transaction started here to connected clients, through an
+    /// <see cref="IBsyncCommitRelay"/> also to those of other server processes. When you commit the transaction yourself, tell
+    /// it afterwards (<see cref="BsyncEntityFrameworkSyncAuthority{TDocument, TContext}.NotifyCommitted"/> with the changed
+    /// ids), or clients hear of it at the next poll. The PostgreSQL authority announces both on its own.
+    /// </remarks>
     public static Task<int> SaveChangesAndPublishAsync(this DbContext context, IEnumerable<BsyncProjection> projections, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(projections);
-        return SaveAndPublishAsync(context, [.. projections.SelectMany(p => p.Capture(context))], cancellationToken);
+        var published = new BsyncPublishedScopes();
+        return SaveAndPublishAsync(context, [.. projections.SelectMany(p => p.Capture(context, published))], published, cancellationToken);
     }
 
-    /// <summary>Saves without accepting the changes, runs <paramref name="steps"/>, commits a transaction it started, then accepts the changes.</summary>
-    internal static async Task<int> SaveAndPublishAsync(DbContext context, List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> steps, CancellationToken cancellationToken)
+    /// <summary>
+    /// Saves without accepting the changes, runs <paramref name="steps"/>, commits a transaction it started, then accepts the
+    /// changes and announces what the steps <paramref name="published"/>.
+    /// </summary>
+    internal static async Task<int> SaveAndPublishAsync(
+        DbContext context,
+        List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> steps,
+        BsyncPublishedScopes published,
+        CancellationToken cancellationToken)
     {
         var own = context.Database.CurrentTransaction is null
             ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
@@ -48,6 +62,11 @@ public static class BsyncDbContextExtensions
             }
 
             context.ChangeTracker.AcceptAllChanges();
+            if (own is not null)
+            {
+                published.Announce();
+            }
+
             return saved;
         }
         finally

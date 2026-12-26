@@ -337,12 +337,16 @@ hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, co
         <code>BsyncStatus.PersistentStorage</code>; without it, a browser may delete the replica under storage pressure.
     </p>
     <h4 id="signing-out-on-a-shared-device">Signing out on a shared device</h4>
-    <pre class="bb-code"><span class="k">if</span> (session.Status.Pending &gt; 0) { <span class="c">/* warn: unsynced changes will be lost */</span> }
+    <pre class="bb-code"><span class="k">if</span> (session.Account != account || session.Status.Pending &gt; 0) { <span class="c">/* warn: unsynced changes will be lost, or may be */</span> }
 <span class="k">await</span> coordinator.DeleteReplicasAsync(account);   <span class="c">// or session.DeleteReplicaAsync(account) for one collection</span></pre>
     <p class="bb-card-desc">
         Replication of the account stops, its replicas are closed, and <code>BsyncSessionOptions.DeleteReplica</code> removes the files
         (the browser recipe deletes the account's IndexedDB database; native apps call <code>BsyncSqliteStorePool.DeleteDatabaseAsync</code>
         and delete their own blob files). Nothing is deleted on the server.
+    </p>
+    <p class="bb-card-desc">
+        <code>Status.Pending</code> counts the open replica (<code>session.Account</code>). While the replica is not open, because its key is
+        locked, say, it is 0 whatever was left in it, so ask the user then too.
     </p>
     <h4 id="encryption-at-rest">Encryption at rest</h4>
     <p class="bb-card-desc">
@@ -400,6 +404,7 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         o.MultiTab = <span class="k">true</span>;
         o.ShareEncryptionKey = <span class="k">true</span>;             <span class="c">// one prompt for all tabs</span>
         o.EncryptionKey = (services, _, _) =&gt; Task.FromResult&lt;<span class="k">byte</span>[]?&gt;(services.GetRequiredService&lt;ReplicaKey&gt;().Get());
+        o.EncryptionKeyReceived = (services, _, key) =&gt; services.GetRequiredService&lt;ReplicaKey&gt;().Set(key);
     })
     .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
 
@@ -416,10 +421,10 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <li><strong>Never prompt in <code>EncryptionKey</code>.</strong> Any operation on a collection may open the database, the first render included, and browsers refuse a passkey prompt without a user gesture. Throw <code>BsyncReplicaKeyUnavailableException(locked: true)</code> instead: the session reports <code>BsyncState.Locked</code>, the page shows a button, and the next operation after it asks again.</li>
         <li><strong>A cancelled prompt</strong> throws a <code>JSException</code> (<code>NotAllowedError</code>), and so does a passkey the device does not have: browsers do not tell the two apart. The replica stays <code>Locked</code> and nothing is lost.</li>
         <li><strong>Keep the salt and the passkey's id.</strong> The salt is no secret, but another one gives another key. The id says which passkey to ask; another passkey fails with <code>BsyncLocalStoreUnavailableException</code> (<code>key</code>).</li>
-        <li><strong>The passkey is gone.</strong> <code>session.DeleteReplicaAsync(account)</code> or <code>coordinator.DeleteReplicasAsync(account)</code> deletes an encrypted database without its key once every collection in it is deleted, and the next open downloads the data again. Changes that never reached the server are lost, so ask first.</li>
-        <li><strong>Another passkey.</strong> Close the account's replicas in every tab, then <code>services.RotateBlazeDbKeyAsync(account, currentKey, newKey)</code> encrypts them again in place and keeps unsynced changes. If it is interrupted, one of the two keys opens the database: keep both until it returned, and call it again.</li>
-        <li><strong>One prompt for all tabs.</strong> With <code>ShareEncryptionKey</code> a new tab gets the key from a tab that is unlocked, over the tabs' <code>BroadcastChannel</code>. Any script of the origin can listen to it, but such a script could read the open database too. Locking one tab does not lock the account while another is unlocked.</li>
-        <li><strong>Locking.</strong> <code>session.StopAsync()</code> for each collection closes the database; then forget the key.</li>
+        <li><strong>The passkey is gone.</strong> <code>coordinator.DeleteReplicasAsync(account)</code> deletes an encrypted database without its key when every collection it holds is coordinated, and the next open downloads the data again. Without a coordinator call <code>session.DeleteReplicaAsync(account)</code> for each collection: the last call deletes the database, and those before it throw <code>BsyncReplicaKeyUnavailableException</code>. Changes that never reached the server are lost, and nobody can count them, so ask first. (<code>coordinator.DeleteAccountAsync</code> counts them, so it needs the key.)</li>
+        <li><strong>Another passkey.</strong> Close the account's replicas in every tab, then <code>services.RotateBlazeDbKeyAsync(account, currentKey, newKey)</code> encrypts them again in place and keeps unsynced changes. It fails with <code>blocked</code> while a tab has them open. If it is interrupted, one of the two keys opens the database: keep both until it returned, and call it again.</li>
+        <li><strong>One prompt for all tabs.</strong> With <code>ShareEncryptionKey</code> a new tab gets the key from a tab that is unlocked, over the tabs' <code>BroadcastChannel</code>, and <code>EncryptionKeyReceived</code> hands it to your class too. Any script of the origin can listen to the channel, but such a script could read the open database too. Locking one tab does not lock the account while another is unlocked.</li>
+        <li><strong>Locking.</strong> <code>coordinator.LockAsync(replicaKey.Clear)</code> closes every collection and then forgets the key, and lets none open in between. A list on the page reloads when its collection closes, and would otherwise open the database again while another collection still has it. Without a coordinator, forget the key first, remove the components that read the collections, then call <code>session.StopAsync()</code> for each.</li>
         <li><strong>Files.</strong> Give the same key to <a href="guide#device-setup-d7"><code>BsyncBrowserAttachments.OpenEncryptedAsync</code></a>; it derives a separate one from it.</li>
     </ul>
 </div>
@@ -483,6 +488,10 @@ db.Prices.Add(price);
 <span class="k">await</span> authority.UpsertAsync(tenant, <span class="k">new</span> PriceDocument { Id = price.Id, Amount = price.Amount }, transaction.GetDbTransaction());
 <span class="k">await</span> transaction.CommitAsync();
 authority.NotifyCommitted(<span class="k">new</span> BsyncAuthorityCommit(tenant, [price.Id]));   <span class="c">// optional: prompt hint</span></pre>
+    <p class="bb-card-desc">
+        With the EF Core authority, <code>SaveChangesAndPublishAsync</code> and <code>BsyncPublishingInterceptor</code> announce the commit
+        themselves, unless they save in a transaction you commit: then call <code>NotifyCommitted</code> after it, as here.
+    </p>
     <p class="bb-card-desc">
         <code>ReplaceScopeAsync(scope, documents)</code> rebuilds a projection: unchanged documents keep their version (a rebuild of
         10,000 unchanged documents adds no feed entry) and documents no longer listed become tombstones. Commits by other

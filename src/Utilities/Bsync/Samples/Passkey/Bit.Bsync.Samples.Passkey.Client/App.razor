@@ -101,6 +101,14 @@
 
     private async Task CreateAsync()
     {
+        // Another tab may have created one since this page loaded: the notes are encrypted with that one.
+        if (await LocalStorage.GetItem(PasskeyItem) is { } existing)
+        {
+            _passkey = existing;
+            await OpenAsync();
+            return;
+        }
+
         var options = new JsonObject
         {
             ["challenge"] = Random(32), // nobody verifies this passkey: it only derives the key
@@ -148,12 +156,13 @@
 
     private Task LockAsync() => RunAsync(async () =>
     {
-        // The list goes first: it would open the notes again.
+        // The key and the list go first: the list would open the notes again. (With several collections, let a
+        // BsyncCoordinator do it: LockAsync.)
+        Key.Clear();
         _opened = false;
         StateHasChanged();
         await Task.Yield();
         await Session.StopAsync();
-        Key.Clear();
         await OpenAsync(); // Locked, unless another tab is still unlocked
     });
 

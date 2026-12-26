@@ -11,7 +11,7 @@ namespace Bit.Bsync;
 [SupportedOSPlatform("browser")]
 internal sealed partial class BsyncBlazeDbBrowserTabChannel : IBsyncBlazeDbTabChannel
 {
-    private const string ModuleName = "bit-bsync-blazedb-tabs";
+    internal const string ModuleName = "bit-bsync-blazedb-tabs";
     private static readonly Lock ImportGate = new();
     private static Task? _import;
 
@@ -75,7 +75,7 @@ internal sealed partial class BsyncBlazeDbBrowserTabChannel : IBsyncBlazeDbTabCh
     }
 
     /// <summary>Loads the module once per page; a failed load is tried again on the next open.</summary>
-    private static Task EnsureModuleAsync()
+    internal static Task EnsureModuleAsync()
     {
         lock (ImportGate)
         {

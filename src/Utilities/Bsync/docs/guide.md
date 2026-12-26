@@ -241,8 +241,12 @@ its budget) where the previous call stopped, before it runs queued transfers for
 **Encrypted at rest (browser).** `BsyncBrowserAttachments.OpenEncryptedAsync(js, account, http, encryptionKey)` keeps the
 files encrypted; give it the replica's 32-byte key (it uses a separate one derived from it with HKDF). Files stored before
 are encrypted at the first open, which needs the account's attachments closed in other tabs (`blocked`), and from then on
-only this method opens them; another key fails with `BsyncLocalStoreUnavailableException` (`key`). A file is limited to
-16 MiB (`MaximumEncryptedFileBytes`), and the hashes and sizes of the files stay readable. `RotateKeyAsync(js, account,
+only this method opens them; another key fails with `BsyncLocalStoreUnavailableException` (`key`). That takes room for one
+file more; a file that is damaged or does not fit is downloaded again when needed, and one that waits for its upload and does
+not fit fails the call (`quota`), which goes on where it stopped when repeated. A file is limited to
+16 MiB (`MaximumEncryptedFileBytes`): importing or downloading a larger one throws `BsyncBlobCapacityException`, and so does
+the first open while a larger one waits for its upload; larger files the server has are not available on the device any
+more. The hashes and sizes of the files stay readable. `RotateKeyAsync(js, account,
 currentKey, newKey)` changes the key with the replica's. `DeleteAsync(js, account)` needs no key: it deletes the files when
 the key is gone, or with the account as a `BsyncAccountResource`.
 
