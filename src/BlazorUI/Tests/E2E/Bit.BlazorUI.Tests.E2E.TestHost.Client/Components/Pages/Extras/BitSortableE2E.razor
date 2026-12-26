@@ -3,7 +3,7 @@
 @* BitSortable's basics: a list reordered by dragging and from the keyboard, bound with @bind-Items, with Classes added
    to the built-in ones and the slide's duration on a slider; rows keyed by their id (ItemKey) that keep their
    selection when loaded again; what an empty list shows (EmptyText, EmptyTemplate, the default, a BitParams default);
-   and a Disabled list. The other features have pages of their own under /e2e/sortable/..., each fitting the
+   a Disabled list, and enabled lists nested in disabled components. The other features have pages of their own under /e2e/sortable/..., each fitting the
    1280 x 1400 viewport the tests drive it in. *@
 
 <PageTitle>BitSortable E2E</PageTitle>
@@ -96,6 +96,27 @@
     </BitSortable>
 </E2ESection>
 
+<E2ESection Id="disabled-nested" Title="Enabled lists nested in disabled components">
+    <BitSortable Items="_plain" TItem="string" Id="nested-in-list" AriaLabel="Disabled, outer" Disabled>
+        <ItemTemplate Context="item">@item @Inner("in-list")</ItemTemplate>
+    </BitSortable>
+    <BitKanban Items="_cards" TItem="string" Columns="_cardColumns" ColumnKey="@(_ => "all")" Disabled>
+        <ItemTemplate Context="item">@item @Inner("in-board")</ItemTemplate>
+    </BitKanban>
+    <BitTileLayout Items="_plain" TItem="string" Columns="1" Disabled>
+        <ItemTemplate Context="item">@item @Inner("in-layout")</ItemTemplate>
+    </BitTileLayout>
+    @* Their cards and tiles cannot be moved, but they are not disabled: a list in them inherits the color the app gives them. *@
+    <BitKanban Items="_cards" TItem="string" Columns="_cardColumns" ColumnKey="@(_ => "all")"
+               Styles="@(new() { Item = "color: rgb(0, 0, 139)" })">
+        <ItemTemplate Context="item">@item @Inner("in-read-only-board")</ItemTemplate>
+    </BitKanban>
+    <BitTileLayout Items="_plain" TItem="string" Columns="1" Reorderable="false"
+                   Styles="@(new() { Tile = "color: rgb(0, 0, 139)" })">
+        <ItemTemplate Context="item">@item @Inner("in-fixed-layout")</ItemTemplate>
+    </BitTileLayout>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -129,6 +150,13 @@
     private IList<string> _archive = new List<string> { "2023 report", "2024 report" };
     private IList<string> _desk = new List<string> { "Draft", "Notes" };
     private readonly IList<string> _plain = new List<string> { "Plain" };
+    private readonly IList<string> _cards = new List<string> { "Card" }.AsReadOnly();
+    private readonly BitKanbanColumn[] _cardColumns = [new() { Key = "all", Title = "All" }];
+
+    private RenderFragment Inner(string id) =>
+        @<BitSortable Items="_plain" TItem="string" Id="@id" AriaLabel="@id">
+            <ItemTemplate Context="inner">@inner</ItemTemplate>
+        </BitSortable>;
 
     private void OnAnimationChanged(ChangeEventArgs e)
     {

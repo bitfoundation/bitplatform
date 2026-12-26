@@ -213,6 +213,32 @@ public class BitSortableE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    [DataRow("in-list")]
+    [DataRow("in-board")]
+    [DataRow("in-layout")]
+    public async Task Disabled_AnEnabledListNestedInADisabledComponent_KeepsTheNormalTextColor(string list)
+    {
+        await OpenAsync(Url);
+
+        var item = $"#{list} > [data-bit-srt-item]";
+        await Expect(Page.Locator(item)).ToHaveAttributeAsync("draggable", "true");
+        Assert.AreEqual(await ThemeColorAsync("--bit-clr-fg-pri"), await ComputedStyleAsync(item, "color"));
+
+        // The outer list's own text stays in the disabled color.
+        Assert.AreEqual(await DisabledColorAsync(), await ComputedStyleAsync("#nested-in-list > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
+    [DataRow("in-read-only-board")]
+    [DataRow("in-fixed-layout")]
+    public async Task Disabled_AListNestedInWhatOnlyCannotBeMoved_InheritsTheColorAroundIt(string list)
+    {
+        await OpenAsync(Url);
+
+        Assert.AreEqual("rgb(0, 0, 139)", await ComputedStyleAsync($"#{list} > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
     public async Task Disabled_AList_TakesPartInNoDrag()
     {
         await OpenAsync(Url);

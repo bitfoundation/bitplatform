@@ -35,6 +35,22 @@
     }
 }
 
+// An enabled list nested in an item of a disabled one still moves its items, so it does not inherit the disabled color: the
+// item hands it the normal one, and an item of an enabled list hands it none, so the nearest list decides. The rules weigh
+// nothing: a color an app gives the nested list wins, and so does what a BitKanban's cards and a BitTileLayout's tiles hand
+// down, whose lists are disabled while they are read-only too.
+:where(.bit-srt-itm) {
+    --bit-srt-nst-clr: initial;
+}
+
+:where(.bit-srt.bit-dis > .bit-srt-itm) {
+    --bit-srt-nst-clr: #{$clr-fg-pri};
+}
+
+:where(.bit-srt:not(.bit-dis)) {
+    color: var(--bit-srt-nst-clr, inherit);
+}
+
 .bit-srt-itm {
     cursor: grab;
     user-select: none;

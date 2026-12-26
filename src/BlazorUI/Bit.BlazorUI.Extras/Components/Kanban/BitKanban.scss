@@ -27,8 +27,9 @@
 // whose cells line up under the headers, each as wide as its column.
 
 // What a disabled board hands its text: the disabled color, read ahead of the public variables. Its lists cannot say it, as
-// those of a read-only board are disabled too.
-$kbn-private-properties: dis-clr;
+// those of a read-only board are disabled too. Beside it, the color its cards hand an enabled BitSortable nested in them,
+// which does not look disabled: the normal one in a disabled board, and none in any other, where it inherits the card's.
+$kbn-private-properties: dis-clr, nst-clr;
 
 .bit-kbn {
     @each $name in $kbn-private-properties {
@@ -37,6 +38,7 @@ $kbn-private-properties: dis-clr;
 
     &.bit-dis {
         --bit-kbn-dis-clr: #{$clr-fg-dis};
+        --bit-kbn-nst-clr: #{$clr-fg-pri};
         color: var(--bit-kbn-dis-clr);
     }
 }
@@ -153,6 +155,7 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     border-width: $shp-border-width;
     overflow-wrap: anywhere;
     color: var(--bit-kbn-dis-clr, #{$clr-fg-pri});
+    --bit-srt-nst-clr: var(--bit-kbn-nst-clr);
     padding: var(--bit-Kanban-item-padding, #{spacing(1)});
     border-radius: var(--bit-Kanban-item-border-radius, #{$shp-radius-control});
     border-color: var(--bit-Kanban-item-border-color, #{$clr-brd-sec});

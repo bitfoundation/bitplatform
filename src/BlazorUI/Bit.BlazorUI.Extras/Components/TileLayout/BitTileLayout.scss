@@ -18,8 +18,9 @@
 
 // What the root publishes: the grid's columns, from the Columns parameter, and while it is disabled the disabled color its
 // tiles' text reads ahead of the public variables. Its list cannot say it, as that of a layout whose tiles cannot be moved
-// is disabled too.
-$tly-private-properties: cols, dis-clr;
+// is disabled too. Beside it, the color its tiles hand an enabled BitSortable nested in them, which does not look disabled:
+// the normal one in a disabled layout, and none in any other, where it inherits the tile's.
+$tly-private-properties: cols, dis-clr, nst-clr;
 
 .bit-tly {
     @each $name in $tly-private-properties {
@@ -30,6 +31,7 @@ $tly-private-properties: cols, dis-clr;
 
     &.bit-dis {
         --bit-tly-dis-clr: #{$clr-fg-dis};
+        --bit-tly-nst-clr: #{$clr-fg-pri};
     }
 }
 
@@ -52,6 +54,7 @@ $tly-private-properties: cols, dis-clr;
     min-height: 0;
     overflow: hidden;
     color: var(--bit-tly-dis-clr, #{$clr-fg-pri});
+    --bit-srt-nst-clr: var(--bit-tly-nst-clr);
     box-sizing: border-box;
     flex-direction: column;
     border-style: solid;
