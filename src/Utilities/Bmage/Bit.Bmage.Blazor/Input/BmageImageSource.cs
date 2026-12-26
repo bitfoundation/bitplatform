@@ -42,6 +42,11 @@ public abstract class BmageImageSource
         => new MemorySource(bytes, fileName, contentType);
 
     /// <summary>Wraps a stream. The stream is read once and is not disposed by Bmage.</summary>
+    /// <remarks>
+    /// On Blazor Server the browser starts sending a file as soon as <see cref="IBrowserFile.OpenReadStream"/> is called,
+    /// and the circuit waits for it to be read. Load such a stream before any other JavaScript interop, and open one at a
+    /// time. <see cref="FromBrowserFile"/> opens the file only when it is read, so it needs no such care.
+    /// </remarks>
     public static BmageImageSource FromStream(Stream stream, string? fileName = null, string? contentType = null, long? length = null)
     {
         ArgumentNullException.ThrowIfNull(stream);

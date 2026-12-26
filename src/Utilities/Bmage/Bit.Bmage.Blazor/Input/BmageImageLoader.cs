@@ -30,17 +30,19 @@ public sealed class BmageImageLoader
     public async ValueTask<BmageImageBuffer> LoadAsync(BmageImageSource source, BmageDecodeOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
+        // Read before anything is asked of the browser. Over a circuit an open browser file is already being sent, and
+        // once its buffer is full no answer from the browser gets past it until it is read.
+        using var buffer = source.IsRemote ? null : await source.ReadAsync(MaxSourceBytes, cancellationToken).ConfigureAwait(false);
         var processor = await _processors.GetAsync(cancellationToken).ConfigureAwait(false);
         options ??= new BmageDecodeOptions { Limits = processor.Limits };
         if (options.FileName is null && source.FileName is not null) options = options with { FileName = source.FileName };
 
-        if (source.IsRemote)
+        if (buffer is null)
         {
             var (url, withCredentials) = source.GetRemoteRequest();
             return await LoadFromUrlAsync(processor, url, withCredentials, options, cancellationToken).ConfigureAwait(false);
         }
 
-        using var buffer = await source.ReadAsync(MaxSourceBytes, cancellationToken).ConfigureAwait(false);
         if (buffer.Length == 0) throw new BmageImageDecodeException($"'{source.FileName ?? "The file"}' is empty.");
         return await processor.DecodeAsync(buffer.Memory, options, cancellationToken).ConfigureAwait(false);
     }
