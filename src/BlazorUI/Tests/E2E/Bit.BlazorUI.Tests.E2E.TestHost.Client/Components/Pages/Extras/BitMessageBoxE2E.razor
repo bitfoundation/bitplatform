@@ -62,6 +62,9 @@
 
 <E2ESection Id="icon" Title="Icon">
     <BitMessageBox Id="msb-icon-name" Title="IconName" Body="A built-in glyph." IconName="@BitIconName.Lightbulb" />
+    <div style="width:320px">
+        <BitMessageBox Id="msb-long-title" Title="A title that is too long to fit on one line of the box" Body="The title wraps." IconName="@BitIconName.Lightbulb" />
+    </div>
     <BitMessageBox Id="msb-icon-template" Title="IconTemplate" Body="Any markup.">
         <IconTemplate>
             <span id="msb-icon-emoji">🎉</span>

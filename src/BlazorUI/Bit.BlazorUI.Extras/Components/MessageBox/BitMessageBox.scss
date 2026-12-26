@@ -127,6 +127,20 @@ $msb-private-properties: pad, min-width, fontsize, ttl-fontsize, ico-fontsize, c
     font-weight: var(--bit-MessageBox-title-font-weight, #{$tg-dialog-title-font-weight});
 }
 
+// A line of the title is shorter than the close button beside it and both start at the top of the header, so the title and
+// the glyph centered on its line are dropped by half of the difference: the first line shares its middle with the button,
+// however many lines follow it. At the weight of one class, so an app's own class for either part still wins over it.
+// The title takes it as padding, since the margin of a heading stays reset.
+$msb-first-line-drop: max(0px, calc((var(--bit-msb-cls-size, #{$siz-ctrl-md}) - var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) / 2));
+
+:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ict {
+    margin-block-start: $msb-first-line-drop;
+}
+
+:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ttl {
+    padding-block-start: $msb-first-line-drop;
+}
+
 // The title grows to fill the header itself - which is what lets a centered one (Cupertino) sit in the
 // middle of it - so the spacer that pushes the close button to the end is only needed where there is no title.
 .bit-msb-ttl ~ .bit-msb-spc {

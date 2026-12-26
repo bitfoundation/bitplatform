@@ -395,6 +395,27 @@ public class BitMessageBoxE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("msb-icon-name")]
+    [DataRow("msb-long-title")]
+    [DataRow("msb-size-small")]
+    [DataRow("msb-size-large")]
+    public async Task CloseButton_TheTitlesFirstLineAndTheIcon_ShareTheirMiddleWithIt(string id)
+    {
+        await OpenAsync(Route);
+
+        var title = Box(id).Locator(".bit-msb-ttl");
+        var middle = await CloseButton(id).MiddleAsync();
+
+        if (id is "msb-long-title")
+        {
+            Assert.IsTrue((await title.BoundingBoxAsync())!.Height > (await CloseButton(id).BoundingBoxAsync())!.Height * 1.5, "The title takes one line only.");
+        }
+
+        Assert.AreEqual(middle, await title.FirstLineMiddleAsync(), 1, "The title is not level with the button.");
+        Assert.AreEqual(middle, await Box(id).Locator(".bit-msb-ico").MiddleAsync(), 1, "The icon is not level with the button.");
+    }
+
+    [TestMethod]
     public async Task CloseButton_WithoutATitle_IsPushedToTheEndByTheSpacer()
     {
         await OpenAsync(Route);

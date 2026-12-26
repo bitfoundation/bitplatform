@@ -315,6 +315,14 @@ $dlg-private-properties:
     font-weight: var(--bit-Dialog-title-font-weight, #{$tg-dialog-title-font-weight});
 }
 
+// A line of the title is shorter than the close button beside it and both start at the top of the header, so the title
+// is dropped by half of the difference: its first line shares its middle with the button, however many lines or whatever
+// subtitle follow it. A browser without the lh unit leaves it at the top. At the weight of one class, so an app's own
+// class for the title still wins over it.
+:where(.bit-dlg-htc:not(:last-child)) > .bit-dlg-ttl {
+    padding-block-start: max(0px, calc((#{$siz-ctrl-md} - 1lh) / 2));
+}
+
 .bit-dlg-sub {
     margin: 0;
     width: 100%;

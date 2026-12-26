@@ -820,6 +820,29 @@ public class BitSnackBarE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("", false)]
+    [DataRow("Small", false)]
+    [DataRow("Large", false)]
+    [DataRow("", true)]
+    [DataRow("Large", true)]
+    public async Task Header_TheTitlesFirstLineAndTheIcon_ShareTheirMiddleWithTheDismissButton(string size, bool multiline)
+    {
+        await OpenSnackBarAsync($"icon=true&mw=320px{(size.Length > 0 ? "&size=" + size : "")}{(multiline ? "&ml=true" : "")}");
+
+        await Page.ClickAsync("#btn-long");
+        var item = Items.First;
+        await SettleAsync(item);
+
+        var title = item.Locator(".bit-snb-ttl");
+        var button = item.Locator(".bit-snb-cbt");
+        Assert.AreEqual(multiline, (await title.BoxAsync()).Height > (await button.BoxAsync()).Height, "The title wraps only when it is asked to.");
+
+        var middle = await button.MiddleAsync();
+        Assert.AreEqual(middle, await title.FirstLineMiddleAsync(), 1, "The title is not level with the button.");
+        Assert.AreEqual(middle, await item.Locator(".bit-snb-ico").MiddleAsync(), 1, "The icon is not level with the button.");
+    }
+
+    [TestMethod]
     public async Task Templates_TitleBodyAndTheWholeItem_ReplaceWhatTheyAreFor()
     {
         await OpenSnackBarAsync("tpl=title");

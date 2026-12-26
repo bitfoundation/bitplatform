@@ -159,6 +159,16 @@ public partial class BitMessageBoxStylesheetTests
     }
 
     [TestMethod]
+    public void BitMessageBoxTitleAndIconShouldShareTheMiddleOfTheFirstLineWithTheCloseButton()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(stylesheet, "$msb-first-line-drop: max(0px, calc((var(--bit-msb-cls-size, #{$siz-ctrl-md}) - var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) / 2));");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ict {"), "margin-block-start: $msb-first-line-drop;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ttl {"), "padding-block-start: $msb-first-line-drop;");
+    }
+
+    [TestMethod]
     public void BitMessageBoxShouldKeepItsIconInForcedColors()
     {
         StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n@media (forced-colors: active) {"), "color: CanvasText;");

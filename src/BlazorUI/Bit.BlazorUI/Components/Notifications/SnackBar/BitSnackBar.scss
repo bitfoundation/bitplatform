@@ -352,6 +352,21 @@ $snb-itm-private-properties: bg, fg, clr-txt, gap, pad, hdr-gap, ttl-fs, bdy-fs,
     font-weight: var(--bit-SnackBar-title-font-weight, #{$tg-fw-medium});
 }
 
+// A line of the title is shorter than the dismiss button beside it and both start at the top of the header, so the title
+// is dropped by half of the difference: its first line shares its middle with the button, however many lines follow it. The
+// icon is centered on the button's height, which keeps it beside that line. The title is not made a flex box to center it,
+// since that would lose the ellipsis of a title kept to one line. A browser without the lh unit or :has() leaves both at
+// the top. At the weight of one class, so an app's own class for either part still wins over it.
+@supports (height: 1lh) and selector(:has(*)) {
+    .bit-snb-ttl:where(:has(+ .bit-snb-cbt)) {
+        padding-block-start: max(0px, calc((var(--bit-snb-cbt-size, #{$siz-ctrl-md}) - 1lh) / 2));
+    }
+
+    .bit-snb-ict:where(:has(+ .bit-snb-cbt, + .bit-snb-ttl + .bit-snb-cbt)) {
+        min-height: var(--bit-snb-cbt-size, #{$siz-ctrl-md});
+    }
+}
+
 .bit-snb-bdy {
     overflow-wrap: anywhere;
     font-size: var(--bit-snb-bdy-fs, var(--bit-SnackBar-body-font-size, #{$tg-fs-sm}));

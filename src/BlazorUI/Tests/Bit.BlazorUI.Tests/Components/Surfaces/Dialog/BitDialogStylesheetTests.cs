@@ -130,6 +130,16 @@ public class BitDialogStylesheetTests
     }
 
     [TestMethod]
+    public void BitDialogTitleShouldShareTheMiddleOfItsFirstLineWithTheCloseButton()
+    {
+        // Only beside a close button, only the title - a HeaderTemplate is the consumer's to lay out - and at the weight
+        // of one class, so a class passed through Classes.Title still wins.
+        var rule = SourceFiles.GetScssBlock(GetRules(ReadStylesheet()), "\n:where(.bit-dlg-htc:not(:last-child)) > .bit-dlg-ttl {");
+
+        StringAssert.Contains(rule, "padding-block-start: max(0px, calc((#{$siz-ctrl-md} - 1lh) / 2));");
+    }
+
+    [TestMethod]
     public void BitDialogAbsolutePositionShouldNotReadThePublicZIndex()
     {
         // A value set on :root to restack the full-screen Dialogs must not lift every absolutely positioned one

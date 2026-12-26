@@ -260,6 +260,23 @@ public class BitSnackBarStylesheetTests
     }
 
     [TestMethod]
+    public void BitSnackBarTitleAndIconShouldShareTheirMiddleWithTheDismissButton()
+    {
+        var rules = GetRules(ReadStylesheet());
+
+        // The two move together or not at all, so a browser that can only do one of them keeps them beside each other.
+        var block = SourceFiles.GetScssBlock(rules, "\n@supports (height: 1lh) and selector(:has(*)) {");
+
+        StringAssert.Contains(block, ".bit-snb-ttl:where(:has(+ .bit-snb-cbt)) {");
+        StringAssert.Contains(block, "padding-block-start: max(0px, calc((var(--bit-snb-cbt-size, #{$siz-ctrl-md}) - 1lh) / 2));");
+        StringAssert.Contains(block, ".bit-snb-ict:where(:has(+ .bit-snb-cbt, + .bit-snb-ttl + .bit-snb-cbt)) {");
+        StringAssert.Contains(block, "min-height: var(--bit-snb-cbt-size, #{$siz-ctrl-md});");
+
+        // text-overflow draws no ellipsis in a flex box.
+        Assert.IsFalse(GetRule(rules, "ttl").Contains("display:"), "A title kept to one line loses its ellipsis.");
+    }
+
+    [TestMethod]
     public void BitSnackBarCountdownBarShouldFollowAPageLevelRightToLeftDirection()
     {
         var rules = GetRules(ReadStylesheet());
