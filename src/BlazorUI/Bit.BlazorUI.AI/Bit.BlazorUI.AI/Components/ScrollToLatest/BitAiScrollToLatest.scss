@@ -5,6 +5,14 @@
 //   --bit-AiScrollToLatest-offset   room between the button and the edge it floats above  (default: spacing(1))
 //   --bit-AiScrollToLatest-shadow   elevation of the button over the transcript           (default: $box-shadow-popup)
 //   --bit-AiScrollToLatest-z-index  stacking of the button over the transcript            (default: 3)
+//   --bit-AiScrollToLatest-color                text of the button                             (default: $clr-fg-pri)
+//   --bit-AiScrollToLatest-background           background of the button                       (default: $clr-bg-pri)
+//   --bit-AiScrollToLatest-border-color         border of the button                           (default: the background of each state)
+//   --bit-AiScrollToLatest-hover-color          text of the button on hover and while pressed  (default: --bit-AiScrollToLatest-color)
+//   --bit-AiScrollToLatest-hover-background     background of the button on hover              (default: $clr-bg-pri-hover)
+//   --bit-AiScrollToLatest-active-background    background of the button while pressed         (default: $clr-bg-pri-active)
+//   --bit-AiScrollToLatest-disabled-color       text of the button when disabled               (default: $clr-bg-pri-dis-text)
+//   --bit-AiScrollToLatest-disabled-background  background of the button when disabled         (default: $clr-bg-pri-dis)
 
 // The button floats centered above the nearest positioned ancestor - the footer of a BitAiChat - so it sits just above
 // the composer whatever height the composer has. It is centered with physical properties, since a shape centered on a
@@ -27,6 +35,20 @@
     animation-duration: $mot-duration;
     animation-fill-mode: both;
     animation-timing-function: $mot-easing-decelerate;
+}
+
+// The button is the color of the page it floats over, whatever color an app gives its buttons.
+.bit-aistl-btn {
+    @include quiet-button-colors(
+        $color: var(--bit-AiScrollToLatest-color),
+        $background: var(--bit-AiScrollToLatest-background),
+        $border-color: var(--bit-AiScrollToLatest-border-color),
+        $hover-color: var(--bit-AiScrollToLatest-hover-color),
+        $hover-background: var(--bit-AiScrollToLatest-hover-background),
+        $active-background: var(--bit-AiScrollToLatest-active-background),
+        $disabled-color: var(--bit-AiScrollToLatest-disabled-color),
+        $disabled-background: var(--bit-AiScrollToLatest-disabled-background)
+    );
 }
 
 // The duration is a motion token, so the entrance collapses under a reduced-motion preference and comes back under

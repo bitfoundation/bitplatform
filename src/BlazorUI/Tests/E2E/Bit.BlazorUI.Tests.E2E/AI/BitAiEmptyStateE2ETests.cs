@@ -216,6 +216,25 @@ public class BitAiEmptyStateE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AppButtonColors_TheSuggestions_StayQuietAndTakeTheirOwnVariables()
+    {
+        await OpenAsync(Route);
+
+        // The colors of the app reach its own buttons.
+        await Expect(Page.Locator("#ems-app-button")).ToHaveCSSAsync("background-color", "rgb(200, 0, 0)");
+
+        await Suggestions("ems-app").First.AssertQuietButtonAsync("sec");
+        await Suggestions("ems-app-disabled").First.AssertButtonColorsAsync("var(--bit-clr-bg-sec-dis-text)", "var(--bit-clr-bg-sec-dis)", "var(--bit-clr-bg-sec-dis)");
+
+        await Suggestions("ems-app-own").First.AssertOwnButtonColorsAsync();
+        await Suggestions("ems-app-own-disabled").First.AssertButtonColorsAsync("rgb(19, 20, 21)", "rgb(22, 23, 24)", "rgb(22, 23, 24)");
+
+        // A color set on the suggestions themselves wins, in either tier of the variables of the button.
+        await Suggestions("ems-app-styles").First.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", "rgb(31, 32, 33)", "rgb(31, 32, 33)");
+        await Suggestions("ems-app-styles-fill").First.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", "rgb(34, 35, 36)", "rgb(34, 35, 36)");
+    }
+
+    [TestMethod]
     public async Task StylesAndClasses_ReachEveryPart()
     {
         await OpenAsync(Route);

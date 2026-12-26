@@ -714,3 +714,41 @@ $scheme-nesting-depth: 4;
         margin-inline: calc(-1 * #{$room});
     }
 }
+
+/**
+ * The colors of a filled button a component of the library renders to be quiet (a suggestion, a chip over the content),
+ * read from the public variables of that component instead of the --bit-Button-* ones of the app: those dress the
+ * primary buttons of the page, and would make one of each of these. Only the colors are closed off; the padding, the
+ * font and the rest still follow the app's --bit-Button-* variables, as every button does.
+ *
+ *   - Goes on a class of the component's own on the button, next to its host-default class (bit-btn-dft-<role>). A
+ *     variable of the component left unset leaves the --bit-Button-* one it feeds unset too, so the host default is
+ *     what shows, state by state.
+ *   - The colors are set on the button itself, so a --bit-Button-* color written on that button, through the
+ *     component's Classes or Styles, still wins, in either of its tiers.
+ *   - The arguments are the var() of each public variable, with no fallback.
+ */
+@mixin quiet-button-colors($color, $background, $border-color, $hover-color, $hover-background, $active-background,
+                           $disabled-color, $disabled-background) {
+    // The variant's own tier is read ahead of the shared one, so it is taken off for the shared one to decide.
+    @each $state in '', 'hover-', 'active-', 'disabled-' {
+        @each $part in color, background, border-color {
+            --bit-Button-fill-#{$state}#{$part}: initial;
+        }
+    }
+
+    --bit-Button-color: #{$color};
+    --bit-Button-background: #{$background};
+    --bit-Button-border-color: #{$border-color};
+    --bit-Button-hover-color: #{$hover-color};
+    --bit-Button-hover-background: #{$hover-background};
+    --bit-Button-hover-border-color: #{$border-color};
+    // The pressed foreground is the hover one, which is what an unset one falls back to.
+    --bit-Button-active-color: initial;
+    --bit-Button-active-background: #{$active-background};
+    --bit-Button-active-border-color: #{$border-color};
+    --bit-Button-disabled-color: #{$disabled-color};
+    --bit-Button-disabled-background: #{$disabled-background};
+    // The border of a disabled button is its background, which is what an unset one falls back to.
+    --bit-Button-disabled-border-color: initial;
+}

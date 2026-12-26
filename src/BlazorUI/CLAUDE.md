@@ -1237,7 +1237,10 @@ at once.
 A component that renders a core one and wants a default other than the core one's (BitMessageBox's neutral
 buttons) never passes it as the parameter, which would make it a choice that outranks an app's variables. It
 leaves the parameter unset and adds the core component's host-default class instead (`bit-btn-dft-<role>`,
-`bit-tag-dft-<role>`), read after the public variables as the last fallback.
+`bit-tag-dft-<role>`), read after the public variables as the last fallback. A quiet button drawn in the **Fill**
+variant (BitAiEmptyState's suggestions) needs more, since the fill an app gives its primary buttons would make it one of
+them: next to the host-default class it carries a class of the component's own with `quiet-button-colors`
+(`Styles/functions.scss`), which reads its colors from public variables of the component instead of the `--bit-Button-*` ones.
 
 Adding a preset means touching all of: its `Styles/<Name>/` folder and bundle entry point,
 `Bit.BlazorUI.Extras/compilerconfig.json` and the csproj `BuildCss` target, `BitExtraThemePresets`,

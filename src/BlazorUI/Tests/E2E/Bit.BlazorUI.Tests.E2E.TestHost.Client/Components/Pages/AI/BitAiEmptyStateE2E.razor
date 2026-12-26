@@ -71,6 +71,21 @@
     </div>
 </E2ESection>
 
+@* An app that colors every one of its buttons: the suggestions stay quiet, and take the colors of their own variables. *@
+<E2ESection Id="app" Title="App-wide button colors">
+    <div style="width:600px;--bit-Button-fill-color:rgb(200, 0, 0);--bit-Button-fill-background:rgb(200, 0, 0);--bit-Button-fill-border-color:rgb(200, 0, 0);--bit-Button-color:rgb(200, 0, 0);--bit-Button-background:rgb(200, 0, 0);--bit-Button-border-color:rgb(200, 0, 0);--bit-Button-fill-hover-color:rgb(200, 0, 0);--bit-Button-fill-hover-background:rgb(200, 0, 0);--bit-Button-fill-hover-border-color:rgb(200, 0, 0);--bit-Button-hover-color:rgb(200, 0, 0);--bit-Button-hover-background:rgb(200, 0, 0);--bit-Button-hover-border-color:rgb(200, 0, 0);--bit-Button-fill-active-color:rgb(200, 0, 0);--bit-Button-fill-active-background:rgb(200, 0, 0);--bit-Button-fill-active-border-color:rgb(200, 0, 0);--bit-Button-active-color:rgb(200, 0, 0);--bit-Button-active-background:rgb(200, 0, 0);--bit-Button-active-border-color:rgb(200, 0, 0);--bit-Button-fill-disabled-color:rgb(200, 0, 0);--bit-Button-fill-disabled-background:rgb(200, 0, 0);--bit-Button-fill-disabled-border-color:rgb(200, 0, 0);--bit-Button-disabled-color:rgb(200, 0, 0);--bit-Button-disabled-background:rgb(200, 0, 0);--bit-Button-disabled-border-color:rgb(200, 0, 0)">
+        <BitButton Id="ems-app-button">Primary</BitButton>
+        <BitAiEmptyState Id="ems-app" Suggestions="_suggestions" />
+        <BitAiEmptyState Id="ems-app-disabled" Disabled Suggestions="_suggestions" />
+        <div style="--bit-AiEmptyState-suggestion-color:rgb(1, 2, 3);--bit-AiEmptyState-suggestion-background:rgb(4, 5, 6);--bit-AiEmptyState-suggestion-border-color:rgb(7, 8, 9);--bit-AiEmptyState-suggestion-hover-color:rgb(10, 11, 12);--bit-AiEmptyState-suggestion-hover-background:rgb(13, 14, 15);--bit-AiEmptyState-suggestion-active-background:rgb(16, 17, 18);--bit-AiEmptyState-suggestion-disabled-color:rgb(19, 20, 21);--bit-AiEmptyState-suggestion-disabled-background:rgb(22, 23, 24)">
+            <BitAiEmptyState Id="ems-app-own" Suggestions="_suggestions" />
+            <BitAiEmptyState Id="ems-app-own-disabled" Disabled Suggestions="_suggestions" />
+        </div>
+        <BitAiEmptyState Id="ems-app-styles" Suggestions="_suggestions" Styles="@(new() { Suggestion = new() { Root = "--bit-Button-background: rgb(31, 32, 33)" } })" />
+        <BitAiEmptyState Id="ems-app-styles-fill" Suggestions="_suggestions" Styles="@(new() { Suggestion = new() { Root = "--bit-Button-fill-background: rgb(34, 35, 36)" } })" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div style="width:600px">
         <BitAiEmptyState Id="ems-rtl" Dir="BitDir.Rtl" Title="چطور می‌توانم کمک کنم؟" Suggestions="_suggestions" />

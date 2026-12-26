@@ -757,6 +757,7 @@ public class BitAiChatMessageTests : BitAiTestBase
         var buttons = group.QuerySelectorAll("button");
         Assert.AreEqual(2, buttons.Length);
         Assert.AreEqual("Undo it", buttons[1].TextContent.Trim());
+        Assert.IsTrue(buttons.All(b => b.ClassList.Contains("bit-aicms-fub") && b.ClassList.Contains("bit-btn-dft-sbg")));
 
         // The status change re-renders through the coalescing scheduler, off the test's thread, so the click is awaited
         // rather than fired and forgotten: a render still in flight would otherwise leave the handler queued behind it.

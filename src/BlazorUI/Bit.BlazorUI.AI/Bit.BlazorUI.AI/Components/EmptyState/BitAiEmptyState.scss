@@ -12,6 +12,14 @@
 //   --bit-AiEmptyState-description-color         color of the supporting line            (default: $clr-fg-sec)
 //   --bit-AiEmptyState-description-font-size     size of the supporting line             (default: $tg-fs-md)
 //   --bit-AiEmptyState-suggestions-gap           room between two suggestions            (default: spacing(1))
+//   --bit-AiEmptyState-suggestion-color                text of a suggestion                             (default: $clr-fg-pri)
+//   --bit-AiEmptyState-suggestion-background           background of a suggestion                       (default: $clr-bg-sec)
+//   --bit-AiEmptyState-suggestion-border-color         border of a suggestion                           (default: the background of each state)
+//   --bit-AiEmptyState-suggestion-hover-color          text of a suggestion on hover and while pressed  (default: --bit-AiEmptyState-suggestion-color)
+//   --bit-AiEmptyState-suggestion-hover-background     background of a suggestion on hover              (default: $clr-bg-sec-hover)
+//   --bit-AiEmptyState-suggestion-active-background    background of a suggestion while pressed         (default: $clr-bg-sec-active)
+//   --bit-AiEmptyState-suggestion-disabled-color       text of a suggestion when disabled               (default: $clr-bg-sec-dis-text)
+//   --bit-AiEmptyState-suggestion-disabled-background  background of a suggestion when disabled         (default: $clr-bg-sec-dis)
 //
 // The empty state is drawn by a BitEmptyState, which reads its own --bit-EmptyState-* variables. The look of a
 // conversation is handed to them here, on the root of this component, so they reach the one inside it and no other:
@@ -35,4 +43,18 @@
     --bit-EmptyState-description-color: var(--bit-AiEmptyState-description-color, #{$clr-fg-sec});
     --bit-EmptyState-description-font-size: var(--bit-AiEmptyState-description-font-size, #{$tg-fs-md});
     --bit-EmptyState-content-gap: var(--bit-AiEmptyState-suggestions-gap, #{spacing(1)});
+}
+
+// The suggestions are quiet, whatever color an app gives its buttons.
+.bit-aiems-sgn {
+    @include quiet-button-colors(
+        $color: var(--bit-AiEmptyState-suggestion-color),
+        $background: var(--bit-AiEmptyState-suggestion-background),
+        $border-color: var(--bit-AiEmptyState-suggestion-border-color),
+        $hover-color: var(--bit-AiEmptyState-suggestion-hover-color),
+        $hover-background: var(--bit-AiEmptyState-suggestion-hover-background),
+        $active-background: var(--bit-AiEmptyState-suggestion-active-background),
+        $disabled-color: var(--bit-AiEmptyState-suggestion-disabled-color),
+        $disabled-background: var(--bit-AiEmptyState-suggestion-disabled-background)
+    );
 }
