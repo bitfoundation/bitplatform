@@ -300,6 +300,7 @@ public static class BsyncEndpoints
                 }
                 catch (BsyncTransportException error)
                 {
+                    LogCause(pullSite, error);
                     return BatchPart.Problem(pullSite, StatusFor(error.ErrorCode), error.ErrorCode, error.Message);
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
@@ -350,6 +351,7 @@ public static class BsyncEndpoints
                 }
                 catch (BsyncTransportException error)
                 {
+                    LogCause(pushSite, error);
                     if (error.ErrorCode == BsyncErrorCodes.Unavailable)
                     {
                         BsyncRepeatedFailures.Failed(pushSite, BsyncRepeatedFailures.KeyOf(request));
@@ -573,6 +575,18 @@ public static class BsyncEndpoints
             {
                 HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
             }
+        }
+    }
+
+    /// <summary>
+    /// Logs what an authority reported as <c>unavailable</c> (a database outage or time limit, which it wraps), as an
+    /// authority failure that arrives unwrapped is: the client is told only that the server is unavailable.
+    /// </summary>
+    private static void LogCause(Site site, BsyncTransportException error)
+    {
+        if (error is { ErrorCode: BsyncErrorCodes.Unavailable, InnerException: { } cause })
+        {
+            BsyncServerLog.AuthorityFailed(site.Logger, site.Collection, site.Endpoint, cause);
         }
     }
 
@@ -1016,6 +1030,7 @@ public static class BsyncEndpoints
         }
         catch (BsyncTransportException error)
         {
+            LogCause(site, error);
             if (error.ErrorCode == BsyncErrorCodes.Unavailable)
             {
                 BsyncRepeatedFailures.Failed(site, retryKey?.Invoke(request));
@@ -1072,6 +1087,7 @@ public static class BsyncEndpoints
         }
         catch (BsyncTransportException error)
         {
+            LogCause(site, error);
             await ProblemAsync(http, site, StatusFor(error.ErrorCode), error.ErrorCode, error.Message, error.RetryAfter);
             return false;
         }

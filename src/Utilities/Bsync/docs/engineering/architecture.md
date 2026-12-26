@@ -879,7 +879,7 @@ qualifier says where), **Partial** (gap stated), **Open**.
 | I16 | Truthful confirmation levels. | Partial | No server "current up to" watermark exposed. |
 | I17 | Schema compatibility; old clients cannot erase unknown fields. | Yes | With a schema history (`BsyncEndpointOptions.Migrations`, C5) the server keeps the stored members an older client does not send; otherwise with `[JsonExtensionData]`. Store schemas migrate forward; newer refused. |
 | I18 | Equal authorization and business rules on every host. | Enforced (reference) | All hosts call the same authority (`HostEquivalence`). |
-| I19 | Rejected or conflicting records do not block independent work. | Enforced (reference, PostgreSQL) | Parking, conflict budget, groups. Deterministic server exceptions still loop as 503 (A3). |
+| I19 | Rejected or conflicting records do not block independent work. | Enforced (reference, PostgreSQL) | Parking, conflict budget, groups. Deterministic server exceptions reject their operation (A3). |
 | I20 | Eventual convergence under stated assumptions after quiescence. | Partial | 60 seeded schedules, four policies, restores, groups; assumptions below. |
 | I21 | Readiness requires available, verified required content. | Partial | External deletion can race an already-open stream. |
 | I22 | An incomplete candidate never replaces a complete active package. | Enforced | One conditional pointer transaction. |

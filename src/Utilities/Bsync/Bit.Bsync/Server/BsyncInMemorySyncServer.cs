@@ -410,6 +410,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         var documentsInRequest = new HashSet<string>(StringComparer.Ordinal);
         var operationsInRequest = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string>? principals;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? aborted = null;
         lock (_gate)
         {
             _touched = _readers is null ? null : new HashSet<string>(StringComparer.Ordinal);
@@ -438,6 +439,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                     ApplyGroup(context, group, members, request.Operations, outcomes, documentsInRequest, operationsInRequest, request.AcceptsHidden);
                 }
             }
+            catch (Exception error)
+            {
+                // There is no transaction to undo the operations applied before it: they stay, their receipts answer the
+                // resend, and other replicas must hear about them all the same.
+                aborted = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+            }
             finally
             {
                 _pushed = null;
@@ -458,6 +465,8 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             Committed?.Invoke(new BsyncAuthorityCommit(context.Scope, committed) { Principals = principals });
         }
 
+        BsyncOperationFailures.Report(outcomes);
+        aborted?.Throw();
         return new BsyncPushResult<TDocument>(outcomes);
     }
 
@@ -893,6 +902,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             Fingerprint(operation),
             outcome with
             {
+                Failure = null,
                 Document = outcome.Document is not { } doc ? null
                     : outcome.Kind == BsyncPushOutcomeKind.Accepted && _documents.TryGetValue(operation.DocumentId, out var stored) && stored.Version == outcome.Version ? stored.Document
                     : _clone(doc),
@@ -942,12 +952,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             return BsyncPushOutcome<TDocument>.Rejected(opId, BsyncPushErrorCodes.Forbidden);
         }
 
-        if (_options.Rules?.CheckWrite(context, operation) is { } outside)
+        if (_options.Rules?.CheckWrite(context, operation, BsyncOperationFailures.IsDeterministic) is { } outside)
         {
             return outside;
         }
 
-        if (BsyncReaderChanges.Check(context, operation, current is null || _options.CanChangeReaders is null ? null : _clone(current.Document), current?.Readers, _readers, _options.CanChangeReaders) is { } refused)
+        if (BsyncReaderChanges.Check(context, operation, current is null || _options.CanChangeReaders is null ? null : _clone(current.Document), current?.Readers, _readers, _options.CanChangeReaders, BsyncOperationFailures.IsDeterministic) is { } refused)
         {
             return refused;
         }
@@ -985,7 +995,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             {
                 decision = handler.HandleAsync(write, CancellationToken.None).AsTask().GetAwaiter().GetResult();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) || BsyncOperationFailures.IsConstraintViolation(failure))
             {
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
             }

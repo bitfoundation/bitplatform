@@ -23,13 +23,14 @@ namespace Bit.Bsync.Tests.Http;
 [TestClass]
 public sealed class FluentStorageBlobStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "bsync-fluent-" + Guid.NewGuid().ToString("N"));
+    // Its parent is the test's own folder too, so a file that leaves the root is found without searching the shared temp folder.
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "bsync-fluent-" + Guid.NewGuid().ToString("N"), "root");
 
     public void Dispose()
     {
         try
         {
-            Directory.Delete(_root, recursive: true);
+            Directory.Delete(Path.GetDirectoryName(_root)!, recursive: true);
         }
         catch (IOException)
         {
@@ -359,6 +360,6 @@ public sealed class FluentStorageBlobStoreTests : IDisposable
         }
 
         Assert.IsEmpty(listed);
-        Assert.IsEmpty(Directory.EnumerateFiles(Path.GetDirectoryName(_root)!, "*escape*", SearchOption.TopDirectoryOnly));
+        Assert.IsEmpty(Directory.EnumerateFiles(Path.GetDirectoryName(_root)!, "*escape*", SearchOption.AllDirectories));
     }
 }

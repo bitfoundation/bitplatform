@@ -48,6 +48,12 @@ public sealed record BsyncPushOutcome<TDocument>(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsDuplicate { get; init; }
 
+    /// <summary>
+    /// Why the server's application code failed on this operation, for its telemetry
+    /// (<see cref="BsyncOperationFailures.Report"/>). Never stored or sent.
+    /// </summary>
+    internal Exception? Failure { get; init; }
+
     /// <summary>Creates an accepted outcome.</summary>
     public static BsyncPushOutcome<TDocument> Accepted(string operationId, long version, TDocument document) =>
         new(operationId, BsyncPushOutcomeKind.Accepted) { Version = version, Document = document };

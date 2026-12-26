@@ -251,8 +251,9 @@ public sealed class BsyncRules<TDocument>
     /// <summary>
     /// A write must leave the document in a bucket the caller may hold (C1): a replica cannot create a document in, or move
     /// one into, only buckets it may not subscribe to. Deletes keep the previous buckets and are not checked.
+    /// <paramref name="isDeterministic"/> is the authority's check whether a failing callback rejects the operation.
     /// </summary>
-    internal BsyncPushOutcome<TDocument>? CheckWrite(BsyncCallContext caller, BsyncPushOperation<TDocument> operation)
+    internal BsyncPushOutcome<TDocument>? CheckWrite(BsyncCallContext caller, BsyncPushOperation<TDocument> operation, Func<Exception, bool> isDeterministic)
     {
         if (operation.Document.Deleted)
         {
@@ -263,7 +264,7 @@ public sealed class BsyncRules<TDocument>
         {
             return Admits(caller, BucketsOf(operation.Document)) ? null : BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.Forbidden);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (isDeterministic(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(operation.OperationId, BsyncPushErrorCodes.ServerError, failure);
         }

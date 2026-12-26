@@ -1,5 +1,7 @@
 ﻿using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.Bsync.Tests.TestSupport;
@@ -17,7 +19,7 @@ public sealed class NoteRow
 }
 
 /// <summary>The application's DbContext (D9).</summary>
-public sealed class NoteDb(DbContextOptions<NoteDb> options) : DbContext(options)
+public class NoteDb(DbContextOptions<NoteDb> options) : DbContext(options)
 {
     public DbSet<NoteRow> Notes => Set<NoteRow>();
 
@@ -29,6 +31,27 @@ public sealed class NoteDb(DbContextOptions<NoteDb> options) : DbContext(options
             row.Property(r => r.Id).HasMaxLength(64);
             row.Property(r => r.Tenant).HasMaxLength(64);
         });
+}
+
+/// <summary><see cref="NoteDb"/> with the body as a concurrency token.</summary>
+public sealed class TokenNoteDb(DbContextOptions<NoteDb> options) : NoteDb(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<NoteRow>().Property(r => r.Body).IsConcurrencyToken();
+    }
+}
+
+/// <summary>Gives a context of any provider a retrying strategy, as <c>EnableRetryOnFailure</c> does.</summary>
+public sealed class RetryingStrategyFactory(ExecutionStrategyDependencies dependencies) : IExecutionStrategyFactory
+{
+    public IExecutionStrategy Create() => new Strategy(dependencies);
+
+    private sealed class Strategy(ExecutionStrategyDependencies dependencies) : ExecutionStrategy(dependencies, maxRetryCount: 2, maxRetryDelay: TimeSpan.FromMilliseconds(1))
+    {
+        protected override bool ShouldRetryOn(Exception exception) => exception is DbException { IsTransient: true };
+    }
 }
 
 /// <summary>
@@ -160,6 +183,140 @@ public abstract class EntityFrameworkConformance
 
         Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (outcome.Kind, outcome.ErrorCode));
         Assert.IsNull(await RowAsync("n1"));
+    }
+
+    [TestMethod(DisplayName = "D9: a write handler's context may have a retrying execution strategy, though the authority owns the transaction")]
+    public async Task HandlerContextWithARetryingStrategy()
+    {
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(
+            connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).ReplaceService<IExecutionStrategyFactory, RetryingStrategyFactory>().Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var outcome = (await authority.PushAsync(Team, Write("o1", "n1", null, "first"))).Outcomes.Single();
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, null), (outcome.Kind, outcome.ErrorCode));
+        Assert.AreEqual("first", (await RowAsync("n1"))?.Title);
+    }
+
+    /// <summary>Runs another transaction of the application between the handler's read and its save.</summary>
+    private sealed class ChangedMeanwhile(Func<Task> change) : DbCommandInterceptor
+    {
+        public bool Armed { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            await ChangeAsync(command);
+            return result;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await ChangeAsync(command);
+            return result;
+        }
+
+        private async Task ChangeAsync(DbCommand command)
+        {
+            if (Armed && command.CommandText.Contains("UPDATE ", StringComparison.Ordinal))
+            {
+                Armed = false;
+                await change();
+            }
+        }
+    }
+
+    /// <summary>
+    /// D9: the application changes or deletes a row while a replicated write to it is applied. For the providers whose
+    /// database lets another transaction write meanwhile, which SQLite does not.
+    /// </summary>
+    protected async Task VerifyRowChangedMeanwhileAsync(bool deleted)
+    {
+        var meanwhile = new ChangedMeanwhile(async () =>
+        {
+            await using var db = new NoteDb(Options());
+            var changed = deleted ? await db.Notes.ExecuteDeleteAsync() : await db.Notes.ExecuteUpdateAsync(s => s.SetProperty(r => r.Body, "by the application"));
+            Assert.AreEqual(1, changed);
+        });
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, TokenNoteDb>(
+            connection => new TokenNoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(meanwhile).Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+        var created = (await authority.PushAsync(Team, Write("o1", "n1", null, "first"))).Outcomes.Single();
+        var change = Write("o2", "n1", created.Version, "second");
+
+        meanwhile.Armed = true;
+        var raced = (await authority.PushAsync(Team, change)).Outcomes.Single();
+        var resent = (await authority.PushAsync(Team, change)).Outcomes.Single();
+
+        Assert.IsFalse(meanwhile.Armed);
+        Assert.AreEqual((BsyncPushOutcomeKind.RetryLater, BsyncPushErrorCodes.Unavailable), (raced.Kind, raced.ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, false), (resent.Kind, resent.IsDuplicate));
+        Assert.AreEqual("second", (await RowAsync("n1"))?.Title);
+    }
+
+    /// <summary>Writes with a plain command, as a handler on ADO.NET or Dapper does: errors arrive unwrapped.</summary>
+    private sealed class PlainSqlHandler(string sql) : IBsyncWriteHandler<Note>
+    {
+        public async ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken)
+        {
+            if (write.Submitted.Title == "bad")
+            {
+                await using var command = write.Connection!.CreateCommand();
+                command.Transaction = write.Transaction;
+                command.CommandText = sql;
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            return BsyncWriteDecision<Note>.Accept(write.Submitted);
+        }
+    }
+
+    [TestMethod(DisplayName = "A3: a constraint that a handler's plain command violates rejects only that operation, as one violated in SaveChanges does")]
+    [DataRow("INSERT INTO note_rows (\"Id\", \"Tenant\", \"Title\", \"Body\") VALUES ('held', 'team', '', '')")]
+    [DataRow("INSERT INTO note_rows (\"Id\", \"Tenant\", \"Title\", \"Body\") VALUES ('null', 'team', NULL, '')")]
+    public async Task ConstraintViolatedByAPlainCommandRejectsTheOperation(string sql)
+    {
+        await using (var db = new NoteDb(Options()))
+        {
+            db.Notes.Add(new NoteRow { Id = "held", Tenant = "team" });
+            await db.SaveChangesAsync();
+        }
+
+        var authority = await AuthorityAsync(new PlainSqlHandler(sql));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var outcomes = (await authority.PushAsync(Team, new([.. Write("o1", "n1", null, "bad").Operations, .. Write("o2", "n2", null, "good").Operations]))).Outcomes;
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (outcomes[0].Kind, outcomes[0].ErrorCode));
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, outcomes[1].Kind);
+        Assert.AreSequenceEqual(["n2"], (await FeedAsync(authority)).Keys.ToList());
+    }
+
+    /// <summary>A handler that gives up on its own time limit.</summary>
+    private sealed class SlowHandler(Func<Exception> error) : IBsyncWriteHandler<Note>
+    {
+        public bool Slow { get; set; } = true;
+
+        public ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken) =>
+            Slow ? throw error() : new(BsyncWriteDecision<Note>.Accept(write.Submitted));
+    }
+
+    [TestMethod(DisplayName = "A3: a write handler's own time limit fails the push as retryable and keeps the cause, whether the cancellation arrives wrapped or not")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task HandlersOwnTimeLimitIsRetryable(bool wrapped)
+    {
+        var handler = new SlowHandler(() => wrapped ? new InvalidOperationException("The price service failed.", new TaskCanceledException()) : new TaskCanceledException());
+        var authority = await AuthorityAsync(handler);
+        await using var _ = (IAsyncDisposable)authority;
+        var push = Write("o1", "n1", null, "first");
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(Team, push));
+        handler.Slow = false;
+        var resent = (await authority.PushAsync(Team, push)).Outcomes.Single();
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+        Assert.IsNotNull(error.InnerException);
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, false), (resent.Kind, resent.IsDuplicate));
     }
 
     [TestMethod(DisplayName = "D9: the application's EF changes reach the feed in their transaction, and a rollback publishes nothing")]

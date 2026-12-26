@@ -77,5 +77,100 @@ public sealed class PostgreSqlEntityFrameworkAuthorityTests : EntityFrameworkCon
         Assert.IsNotNull(await authority.GetAsync(BsyncCallContext.Anonymous, "n2"));
     }
 
+    [TestMethod(DisplayName = "D9: a row the application changed or deleted while a write was applied makes that write retry later, not a rejection")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task RowChangedMeanwhileIsRetried(bool deleted) => VerifyRowChangedMeanwhileAsync(deleted);
+
+    [TestMethod(DisplayName = "A3: a handler's statement that PostgreSQL refuses with 55000 rejects only that operation")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task PrerequisiteStateRejectsTheOperation(bool wrapped) => PostgreSqlHandlerErrors.VerifyPrerequisiteStateAsync(wrapped, AuthorityAsync);
+
+    [TestMethod(DisplayName = "A3: a handler's statement cut off by statement_timeout fails the push as retryable")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task StatementTimeoutIsRetryable(bool wrapped) => PostgreSqlHandlerErrors.VerifyStatementTimeoutAsync(wrapped, AuthorityAsync);
+
+    [TestMethod(DisplayName = "A3: a transient database error in any application hook fails the push as retryable, a lasting one rejects the operation")]
+    [DynamicData(nameof(FailingHooks.All), typeof(FailingHooks))]
+    public async Task FailingHook(string hook)
+    {
+        var hooks = new FailingHooks(hook);
+        await using var authority = await HookedAsync(hooks);
+        await hooks.VerifyAsync(authority, () => new Npgsql.PostgresException("canceling statement due to statement timeout", "ERROR", "ERROR", "57014"));
+    }
+
+    private Task<BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>> HookedAsync(FailingHooks hooks) =>
+        BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = CreateTables,
+            DocumentType = NoteJsonContext.Default.Note,
+            CanWrite = hooks.CanWrite,
+            Validator = hooks.Validate,
+            Readers = hooks.Readers,
+            PrincipalKey = hooks.PrincipalKey,
+            CanChangeReaders = hooks.CanChangeReaders,
+            Rules = hooks.Rules,
+        });
+
+    [TestMethod(DisplayName = "O1: concurrent writes need one connection each, also when the factory opens it, so a small pool serves them all")]
+    public async Task OpenedContextsShareASmallPool()
+    {
+        var pool = new Npgsql.NpgsqlConnectionStringBuilder(_database.ConnectionString) { MaxPoolSize = 4, Timeout = 5, ApplicationName = "small" }.ConnectionString;
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseNpgsql(pool).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () =>
+            {
+                var db = new BsyncTablesDb(options);
+                db.Database.OpenConnection(); // as one that sets a tenant for row-level security does
+                return db;
+            },
+            DocumentType = NoteJsonContext.Default.Note,
+        });
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 24).Select(i => Task.Run(() => authority.PushAsync(
+            new BsyncCallContext(new System.Security.Claims.ClaimsPrincipal(), "scope-" + i),
+            new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o" + i, "n1", null, new Note { Id = "n1", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") })])))));
+
+        Assert.IsTrue(results.All(r => r.Outcomes.Single().Kind == BsyncPushOutcomeKind.Accepted));
+    }
+
+    [TestMethod(DisplayName = "O2: a server that cannot be reached fails the authority's start as itself, not as a database without the Bsync tables")]
+    public async Task UnreachableServerAtStart()
+    {
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseNpgsql("Host=127.0.0.1;Port=1;Username=none;Timeout=2").Options;
+
+        var error = await Assert.ThrowsAsync<Exception>(() => BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+        }));
+
+        Assert.IsNotInstanceOfType<BsyncEntityFrameworkSchemaException>(error);
+    }
+
+    [TestMethod(DisplayName = "O1: a deadlock while a scope's feed is created is a retryable outage, not a feed that could not be created")]
+    public async Task DeadlockWhileCreatingAFeed()
+    {
+        var fault = new FailingInsert(new Npgsql.PostgresException("deadlock detected", "ERROR", "ERROR", "40P01"));
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseNpgsql(_database.ConnectionString).AddInterceptors(fault).Options;
+        await using (await AuthorityAsync(null) as IAsyncDisposable)
+        {
+            // Starts once without the fault, so the epoch exists.
+        }
+
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+        });
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.UpsertAsync("team", new Note { Id = "n1" }));
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+    }
+
     private BsyncTablesDb CreateTables() => new(new DbContextOptionsBuilder<BsyncTablesDb>().UseNpgsql(_database.ConnectionString).Options);
 }
