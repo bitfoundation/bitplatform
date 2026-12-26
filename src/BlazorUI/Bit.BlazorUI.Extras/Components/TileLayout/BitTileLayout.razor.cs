@@ -234,7 +234,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
 
     // What draws the tiles. Tiles the app's templates put components in are each drawn behind a gate: again only when it is
     // another tile, its spans changed or what it shows may have (the page gave the layout its parameters again, a tile was
-    // dropped), not with each render of the layout or step of a drag. The gate is a component per tile, which costs more
+    // dropped or resized), not with each render of the layout or step of a drag. The gate is a component per tile, which costs more
     // than it saves on a tile of elements and text, or of parts that are gates themselves (a dashboard's widget), so such a
     // tile is drawn in the list. Decided once, by the first tile there is: a gate added or taken away later would make the
     // components of every tile anew.
@@ -255,7 +255,13 @@ public partial class BitTileLayout<TItem> : BitComponentBase
         }
     }
 
-    private readonly record struct TileState(BitItemState<TItem> Item, int ColumnSpan, int RowSpan);
+    private readonly record struct TileState(BitItemState<TItem> Item, int ColumnSpan, int RowSpan)
+    {
+        // By hand, for the AOT build (BitGenericRecordsAotContractTests).
+        public bool Equals(TileState other) => Item.Equals(other.Item) && ColumnSpan == other.ColumnSpan && RowSpan == other.RowSpan;
+
+        public override int GetHashCode() => HashCode.Combine(Item, ColumnSpan, RowSpan);
+    }
 
     // The spans a tile may be resized to: its own limits, within one cell and the grid's columns.
     private (int MinColumns, int MaxColumns, int MinRows, int MaxRows) LimitsOf(TItem item)
@@ -388,6 +394,8 @@ public partial class BitTileLayout<TItem> : BitComponentBase
             if (newColumns != oldColumns || newRows != oldRows)
             {
                 SetSpans?.Invoke(item, newColumns, newRows);
+                // What the other tiles show, and the spans they may be resized to, may hang on this one's (TileTemplate).
+                _tilesVersion++;
                 await OnResize.InvokeAsync(new()
                 {
                     Item = item,

@@ -364,19 +364,21 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     // The parameters that only change how the grid presents the column. The grid renders its header and cells ahead
     // of the columns that describe them, so a change to one of these from the parent reached the screen only on some
-    // later render of the grid: a renamed title or a new width stayed stale until then.
+    // later render of the grid: a renamed title or a new width stayed stale until then. The delegates are compared as
+    // Equals does - their method and target - so a lambda Razor makes anew over the same page is the same one.
     private ColumnPresentation _lastPresentation;
 
     private readonly record struct ColumnPresentation(
         string? Title, string? Width, int MinWidth, int? MaxWidth, BitTextAlign Align, string? Group,
         string? HeaderClass, string? CellClass, bool? Sortable, bool SortDescendingFirst, bool? Filterable,
         bool? FilterOperators, bool? Resizable, bool? Reorderable, bool? Editable, bool? Groupable,
-        bool? ShowTooltip, bool? WrapText, bool RowHeader, BitDataGridColumnDataType DataType);
+        bool? ShowTooltip, bool? WrapText, bool RowHeader, BitDataGridColumnDataType DataType,
+        Delegate? Template, Delegate? EditTemplate, Delegate? CellClassSelector, Delegate? CellStyleSelector, Delegate? ColSpan);
 
     private ColumnPresentation CurrentPresentation()
         => new(Title, Width, MinWidth, MaxWidth, Align, Group, HeaderClass, CellClass, Sortable, SortDescendingFirst,
                Filterable, FilterOperators, Resizable, Reorderable, Editable, Groupable, ShowTooltip, WrapText,
-               RowHeader, DataType);
+               RowHeader, DataType, Template, EditTemplate, CellClassSelector, CellStyleSelector, ColSpan);
 
     // Whether a template-only column has a sort key at all hangs on these two, so a change to one from the parent
     // turns its header into a sort button or out of one, and can leave a sort behind that the column no longer

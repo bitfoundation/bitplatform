@@ -619,7 +619,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         var inputs = new ItemsRenderInputs(Disabled, FitWidth, IconOnly, NoCollapse, ReversedChevron, AutoReorderOptions, NoNewTabHint, NewTabHint,
                                            ExpandAriaLabel, CollapseAriaLabel, ChevronCss, IndentValue, IndentPadding,
-                                           IndentReversedPadding, RenderType, ItemParts.From(Classes), ItemParts.From(Styles));
+                                           IndentReversedPadding, RenderType, HasItemTemplates, BitNavItemParts.From(Classes), BitNavItemParts.From(Styles));
 
         if (inputs == _itemsRenderInputs) return false;
 
@@ -629,27 +629,13 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         return true;
     }
 
-    // Everything the items draw of the nav itself, but the templates (HasItemTemplates). The chevron is its classes, since an
-    // icon can be changed in place.
+    // Everything the items draw of the nav itself. Of the templates it is whether there is one (HasItemTemplates), so that the
+    // last one taken away is not left drawn. The chevron is its classes, since an icon can be changed in place.
     private readonly record struct ItemsRenderInputs(bool Disabled, bool FitWidth, bool IconOnly, bool NoCollapse, bool ReversedChevron,
                                                      bool AutoReorderOptions, bool NoNewTabHint, string? NewTabHint, string? ExpandAriaLabel,
                                                      string? CollapseAriaLabel, string? ChevronCss,
                                                      int IndentValue, int IndentPadding, int IndentReversedPadding, BitNavRenderType RenderType,
-                                                     ItemParts Classes, ItemParts Styles);
-
-    // The class or style parts an item renders with, by value.
-    private readonly record struct ItemParts(string? Description, string? Header, string? HeaderText, string? Item, string? SelectedItem, string? ItemContainer,
-                                             string? ItemBadge, string? ItemIcon, string? ItemText, string? ItemSuffix, string? SelectedItemContainer,
-                                             string? ToggleButton, string? ToggleIcon,
-                                             string? Separator)
-    {
-        public static ItemParts From(BitNavClassStyles? parts) => parts is null
-            ? default
-            : new(parts.Description, parts.Header, parts.HeaderText, parts.Item, parts.SelectedItem, parts.ItemContainer,
-                  parts.ItemBadge, parts.ItemIcon, parts.ItemText, parts.ItemSuffix, parts.SelectedItemContainer, parts.ToggleButton,
-                  parts.ToggleIcon,
-                  parts.Separator);
-    }
+                                                     bool HasTemplates, BitNavItemParts Classes, BitNavItemParts Styles);
 
     // Flags that the Automatic-mode selection needs to be recomputed. Called by options as they register
     // instead of matching immediately, so a batch of registrations collapses into a single match pass
@@ -1296,4 +1282,19 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
 
     // The order of the options is read off the children of the root, found by its id.
     internal override bool _NeedsRootId => AutoReorderOptions && (Options ?? ChildContent) is not null;
+}
+
+// The class or style parts an item renders with, by value.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitNavItemParts(string? Description, string? Header, string? HeaderText, string? Item, string? SelectedItem, string? ItemContainer,
+                                                string? ItemBadge, string? ItemIcon, string? ItemText, string? ItemSuffix, string? SelectedItemContainer,
+                                                string? ToggleButton, string? ToggleIcon,
+                                                string? Separator)
+{
+    public static BitNavItemParts From(BitNavClassStyles? parts) => parts is null
+        ? default
+        : new(parts.Description, parts.Header, parts.HeaderText, parts.Item, parts.SelectedItem, parts.ItemContainer,
+              parts.ItemBadge, parts.ItemIcon, parts.ItemText, parts.ItemSuffix, parts.SelectedItemContainer, parts.ToggleButton,
+              parts.ToggleIcon,
+              parts.Separator);
 }

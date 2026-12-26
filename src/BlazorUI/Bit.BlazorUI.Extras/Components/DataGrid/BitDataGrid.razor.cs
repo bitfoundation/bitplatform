@@ -1031,11 +1031,11 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var inputs = new RowsRenderInputs(
             _rowsDataVersion, _view, _view.Count, _pageItems, _pageItems.Count, _pendingNew, columns, ColumnSlots, _aggregateColumnsVersion, frozen,
-            Disabled, Strings, RowParts.From(Classes), RowParts.From(Styles), CellRole, CellNavigationActive, Editable, EditMode,
+            Disabled, BitDataGridRowTexts.From(Strings), BitDataGridRowParts.From(Classes), BitDataGridRowParts.From(Styles), CellRole, CellNavigationActive, Editable, EditMode,
             SelectionMode, RowReorderEnabled, IsTreeMode, ShowDetailToggle, ExpandDetailOnRowClick, ShowRowNumbers, ShowCellTooltips,
             WrapCellText, Virtualize, RowHeight, OnCellClick.HasDelegate, OnCellDoubleClick.HasDelegate, OnCellContextMenu.HasDelegate,
             _editItem, _editVersion, _editColumnId, SelectStickyStyle, DetailStickyStyle, ReorderStickyStyle, CultureInfo.CurrentCulture,
-            CultureInfo.CurrentUICulture, readsPage);
+            CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture.DateTimeFormat, CultureInfo.CurrentCulture.NumberFormat, readsPage);
 
         if (inputs == _rowsRenderInputs && (passed is false || readsPage is false)) return;
 
@@ -1059,22 +1059,18 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal int FocusRequestFor(TItem item) => _focusPending && _focusedRow is not null && KeyEquals(_focusedRow, item) ? _focusRequest : 0;
 
     // Everything of the grid the rows and cells read (UpdateRowsRenderVersion). References are compared as references. The cultures
-    // are among them: the cells write their values, and an enum its display name, in the culture of the moment. So is whether
+    // are among them: the cells write their values, and an enum its display name, in the culture of the moment. A culture equals
+    // another one of its name, a customized copy of it included, so the formats the values are written with stand beside it. So is whether
     // a template or a selector draws part of the rows, so that the last one taken away is not left drawn.
     private readonly record struct RowsRenderInputs(
         int DataVersion, object View, int ViewCount, object PageItems, int PageCount, object? PendingNew, object Columns, object Slots,
-        int ColumnsVersion, string Frozen, bool Disabled, object? Strings, RowParts Classes, RowParts Styles, string CellRole,
+        int ColumnsVersion, string Frozen, bool Disabled, BitDataGridRowTexts Texts, BitDataGridRowParts Classes, BitDataGridRowParts Styles, string CellRole,
         bool CellNavigation, bool Editable, BitDataGridEditMode EditMode, BitSelectionMode SelectionMode, bool Reorder, bool Tree,
         bool DetailToggle, bool ExpandOnClick, bool RowNumbers, bool Tooltips, bool Wrap, bool Virtualize, float RowHeight,
         bool OnCellClick, bool OnCellDoubleClick, bool OnCellContextMenu, object? EditItem, int EditVersion, string? EditColumn,
         string SelectSticky, string DetailSticky, string ReorderSticky, CultureInfo Culture, CultureInfo UICulture,
-        bool ReadsPage);
+        DateTimeFormatInfo DateFormat, NumberFormatInfo NumberFormat, bool ReadsPage);
 
-    // The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
-    private readonly record struct RowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)
-    {
-        public static RowParts From(BitDataGridClassStyles? parts) => parts is null ? default : new(parts.Row, parts.SelectedRow, parts.Cell, parts.DetailRow);
-    }
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
     // One data mode at a time, whatever the parameters name: OnRead wins over OnLoadMore, and either remote callback
     // over a tree (tree data comes through Items) - the misuse is reported once, never thrown.
@@ -1637,7 +1633,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var inputs = new ClientViewInputs(CountOf(Items), Pageable, KeyField, ChildrenSelector, ChildrenProvider, HasChildrenSelector, OnLoadChildren,
                                           TreeInitiallyExpanded, GroupsInitiallyCollapsed, Sortable, Filterable, Groupable, MultiSort, AllowUnsorted,
-                                          CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+                                          CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture.DateTimeFormat,
+                                          CultureInfo.CurrentCulture.NumberFormat);
 
         // A sequence that is not a collection has no count to compare, so it is worked out again every time, as it was.
         var changed = _clientViewInputsNoted is false || inputs.ItemsCount < 0 || inputs != _clientViewInputs;
@@ -1658,7 +1655,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private readonly record struct ClientViewInputs(int ItemsCount, bool Pageable, Delegate? KeyField, Delegate? ChildrenSelector, Delegate? ChildrenProvider,
                                                     Delegate? HasChildrenSelector, Delegate? OnLoadChildren, bool TreeInitiallyExpanded,
                                                     bool GroupsInitiallyCollapsed, bool Sortable, bool Filterable, bool Groupable, bool MultiSort,
-                                                    bool AllowUnsorted, CultureInfo Culture, CultureInfo UICulture);
+                                                    bool AllowUnsorted, CultureInfo Culture, CultureInfo UICulture, DateTimeFormatInfo DateFormat,
+                                                    NumberFormatInfo NumberFormat);
 
     /// <summary>
     /// Recomputes the data view (filter → sort → group → page). A grid of <see cref="Items"/> works its view out again on
@@ -6753,3 +6751,22 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     };
 }
 
+// The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitDataGridRowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)
+{
+    public static BitDataGridRowParts From(BitDataGridClassStyles? parts) => parts is null ? default : new(parts.Row, parts.SelectedRow, parts.Cell, parts.DetailRow);
+}
+
+// The texts the rows and their cells draw, by value: the strings object can be changed in place.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitDataGridRowTexts(string? Edit, string? Delete, string? Save, string? Cancel, string? SelectRow, string? SelectRowFormat,
+                                                    string? BooleanTrue, string? BooleanFalse, string? ToggleDetails, string? ToggleChildren,
+                                                    string? ReorderRowTitle, string? ReorderRow)
+{
+    public static BitDataGridRowTexts From(BitDataGridStrings? strings) => strings is null
+        ? default
+        : new(strings.EditText, strings.DeleteText, strings.SaveText, strings.CancelText, strings.SelectRowLabel, strings.SelectRowFormat,
+              strings.BooleanTrueText, strings.BooleanFalseText, strings.ToggleDetailsLabel, strings.ToggleChildrenLabel,
+              strings.ReorderRowTitle, strings.ReorderRowLabel);
+}

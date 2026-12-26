@@ -1,0 +1,21 @@
+﻿@namespace Bit.BlazorUI.Tests.Components.Extras.DataGrid
+@using System
+@using System.Collections.Generic
+
+@* An editable grid whose column hooks and texts the tests change one render at a time. *@
+<BitDataGrid TItem="Row" Items="_rows" Editable Strings="Strings">
+    <BitDataGridColumn TItem="Row" Property="r => r.Name" CellClassSelector="Selector" Template="Template" />
+    <BitDataGridColumn TItem="Row" Property="r => r.Date" Format="d" />
+</BitDataGrid>
+
+@code {
+    public record Row(string Name, DateTime Date);
+
+    private readonly List<Row> _rows = [new("One", new(2026, 12, 25)), new("Two", new(2026, 12, 25))];
+
+    [Parameter] public Func<Row, string?>? Selector { get; set; }
+
+    [Parameter] public RenderFragment<Row>? Template { get; set; }
+
+    [Parameter] public BitDataGridStrings Strings { get; set; } = new();
+}
