@@ -44,5 +44,10 @@ public sealed class BitInfiniteScrollingItemsProviderRequest
     /// A token that is cancelled when this request is no longer needed, for example when the data gets
     /// refreshed or the component gets disposed while the request is still in flight.
     /// </summary>
+    /// <remarks>
+    /// Pass it on to whatever the provider awaits. The next request waits only briefly for a cancelled one to end, so a
+    /// provider that ignores the token can be called again while its previous call is still running, which a resource
+    /// that takes one operation at a time (a shared DbContext) does not allow.
+    /// </remarks>
     public CancellationToken CancellationToken { get; }
 }
