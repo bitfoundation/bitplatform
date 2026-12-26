@@ -150,21 +150,25 @@ public class BitParamsContractTests
     public void EveryParamsTypeShouldBeKeptByItsOwnConstructor()
     {
         // BitParams reads a params object by reflection - copying it, comparing it, matching its properties to the
-        // parameters of its component - so a trimmed app has to keep all of it. Its constructor says so, which ILLink
-        // follows only where an app creates one: a params type no app creates keeps nothing but the UpdateParameters
-        // its component calls, emptied, rather than every property and the two lambdas per property behind it.
+        // parameters of its component - so a trimmed app has to keep its public properties and its constructor. Its
+        // constructor says so, which ILLink follows only where an app creates one: a params type no app creates keeps
+        // nothing but the UpdateParameters its component calls, emptied, rather than every property and the two lambdas
+        // per property behind it. And no more than those: All keeps the UpdateParameters too, and with it the component,
+        // its stylesheet and its script, in an app that creates the params object and never renders the component.
+        const DynamicallyAccessedMemberTypes read = DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor;
+
         var unkept = new List<string>();
 
         foreach (var type in ParamsTypes())
         {
             var keepsItself = type.GetConstructor(Type.EmptyTypes)?
                                   .GetCustomAttributes<DynamicDependencyAttribute>()
-                                  .Any(d => d.Type == type && d.MemberTypes == DynamicallyAccessedMemberTypes.All) ?? false;
+                                  .Any(d => d.Type == type && d.MemberTypes == read) ?? false;
 
             if (keepsItself is false) unkept.Add(type.Name);
         }
 
-        Assert.AreEqual(0, unkept.Count, $"No public parameterless constructor carrying [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(<itself>))]: {string.Join(", ", unkept)}");
+        Assert.AreEqual(0, unkept.Count, $"No public parameterless constructor carrying [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(<itself>))]: {string.Join(", ", unkept)}");
     }
 
     [TestMethod]
