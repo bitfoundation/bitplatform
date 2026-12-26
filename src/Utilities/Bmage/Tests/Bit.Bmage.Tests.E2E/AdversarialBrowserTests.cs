@@ -228,6 +228,88 @@ public class JsModuleContractTests : DemoTest
     }
 
     /// <summary>
+    /// .NET never receives the result of a call it cancelled, so the page has to stop the download itself, or drop the
+    /// file when it is complete. A result .NET does receive is left alone until it releases it.
+    /// </summary>
+    [TestMethod]
+    public async Task ACancelledFetchIsStopped_AndItsFileDroppedWhenItIsComplete()
+    {
+        var page = await OpenAsync("capabilities");
+
+        var result = await EvaluateAgainstModuleAsync(page, $$"""
+            {{MakePng}}
+            const bytes = await makePng(64, 64);
+            const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+            const realFetch = window.fetch;
+            try {
+                // A download that never ends by itself, but does when its signal says so.
+                window.fetch = (_, { signal }) => Promise.resolve(new Response(new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(new Uint8Array(1000));
+                        signal.addEventListener('abort', () => controller.error(signal.reason));
+                    },
+                })));
+                const running = m.fetchImage('https://photos.example/a.png', false, 0, 'running').then(() => 'finished', (e) => e.name);
+                await new Promise((r) => setTimeout(r, 100));
+                m.cancelFetch('running');
+                const stopped = await Promise.race([running, new Promise((r) => setTimeout(() => r('still running'), 5000))]);
+                window.fetch = realFetch;
+
+                const complete = await m.fetchImage(url, false, 0, 'complete');
+                const before = complete.info().byteLength;
+                m.cancelFetch('complete');
+                const after = complete.info().byteLength;
+
+                const taken = await m.fetchImage(url, false, 0, 'taken');
+                taken.dispose();
+                m.cancelFetch('taken');
+                m.cancelFetch('unknown');
+                return { size: bytes.length, stopped, before, after };
+            } finally {
+                window.fetch = realFetch;
+                URL.revokeObjectURL(url);
+            }
+            """);
+
+        Assert.AreEqual("AbortError", result.GetProperty("stopped").GetString());
+        Assert.AreEqual(result.GetProperty("size").GetInt32(), result.GetProperty("before").GetInt32());
+        Assert.AreEqual(0, result.GetProperty("after").GetInt32());
+    }
+
+    /// <summary>
+    /// Chromium lists the SVG of a picture copied as both SVG and PNG first, and .NET refuses SVG. One that is all there is
+    /// is still handed over, so the load fails with the reason rather than as an empty clipboard.
+    /// </summary>
+    [TestMethod]
+    public async Task APictureCopiedAsSvgAndPngIsReadAsPng()
+    {
+        var page = await OpenAsync("capabilities");
+
+        var result = await EvaluateAgainstModuleAsync(page, """
+            const item = (...types) => ({ types, getType: async (type) => new Blob(['x'], { type }) });
+            const read = async (...items) => {
+                Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { read: async () => items } });
+                return (await m.readClipboardImage(1000))?.info().mimeType ?? 'none';
+            };
+            try {
+                return {
+                    both: await read(item('text/html', 'image/svg+xml', 'image/png')),
+                    apart: await read(item('image/svg+xml'), item('image/png')),
+                    svgOnly: await read(item('image/svg+xml')),
+                    text: await read(item('text/plain')),
+                };
+            } finally {
+                delete navigator.clipboard;
+            }
+            """);
+
+        Assert.AreEqual("image/png", result.GetProperty("both").GetString());
+        Assert.AreEqual("image/png", result.GetProperty("apart").GetString());
+        Assert.AreEqual("image/svg+xml", result.GetProperty("svgOnly").GetString());
+        Assert.AreEqual("none", result.GetProperty("text").GetString());
+    }
+
+    /// <summary>
     /// Text whose bitmap would pass the pixel, width or height limit is refused before its canvas is made: the result
     /// carries only its size, flagged tooLarge, which .NET turns into a BmageImageLimitExceededException. Every canvas the
     /// module draws on during a call is recorded as it takes its context, and none is past the limits of that call.
