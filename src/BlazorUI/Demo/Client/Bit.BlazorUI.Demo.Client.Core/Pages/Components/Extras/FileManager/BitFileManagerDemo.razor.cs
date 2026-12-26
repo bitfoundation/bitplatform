@@ -18,7 +18,7 @@ public partial class BitFileManagerDemo
             Name = "Actions",
             Type = "BitFileManagerActions",
             DefaultValue = "BitFileManagerActions.All",
-            Description = "What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying (by the keys, the menus and dragging), uploading and downloading. An action is offered only where the provider declares the capability and the item allows it too.",
+            Description = "What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying (by the keys, the menus and dragging), uploading, downloading and searching. An action is offered only where the provider declares the capability and the item allows it too.",
             LinkType = LinkType.Link,
             Href = "#file-manager-actions-enum",
         },
@@ -36,7 +36,7 @@ public partial class BitFileManagerDemo
             Name = "Columns",
             Type = "IEnumerable<BitFileManagerColumn>?",
             DefaultValue = "null",
-            Description = "The columns of the details view, in their order: the built-in ones (BitFileManagerColumn.Name, Modified, Type, Size) and the app's own, each showing a value or a template of every item. Keep the list in a field: columns made anew on every render are taken for new ones. Unset, the four built-in columns.",
+            Description = "The columns of the details view, in their order: the built-in ones (BitFileManagerColumn.Name, Modified, Type, Size, and Location, which a search shows after the names unless it is listed) and the app's own, each showing a value or a template of every item. Keep the list in a field: columns made anew on every render are taken for new ones. Unset, the four built-in columns.",
             LinkType = LinkType.Link,
             Href = "#file-manager-column",
         },
@@ -134,6 +134,20 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "NoResultsTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "What the file manager shows in place of the list when a search or a filter matched none of the items there are, in place of NoResultsText. A folder with no items searched stays empty: EmptyTemplate shows.",
+        },
+        new()
+        {
+            Name = "NoResultsText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "What the file manager says in place of the list when a search or a filter matched none of the items there are. Unset, the NoResultsFound of BitStrings.Current.",
+        },
+        new()
+        {
             Name = "OnBeforeOperation",
             Type = "EventCallback<BitFileManagerOperationEventArgs>",
             DefaultValue = "",
@@ -185,6 +199,20 @@ public partial class BitFileManagerDemo
             Description = "The storage the file manager shows, and the only way it reaches one. Without it, the file manager shows its empty state and says why in the app's log.",
             LinkType = LinkType.Link,
             Href = "#file-manager-provider",
+        },
+        new()
+        {
+            Name = "SearchText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text of the search box. Bind it (@bind-SearchText) to follow what the user searches for, and set it to search: the folder shown and every folder in it, through the provider's SearchAsync (under the Search capability), or a filter of the folder's items by name where the provider cannot search. Going to another folder clears it; null or white space searches nothing.",
+        },
+        new()
+        {
+            Name = "SearchTextChanged",
+            Type = "EventCallback<string?>",
+            DefaultValue = "",
+            Description = "The callback raised with the text of the search box once the typing rests, and with null when a navigation ends the search.",
         },
         new()
         {
@@ -296,7 +324,7 @@ public partial class BitFileManagerDemo
             Name = "CreateFolderAsync",
             Type = "Func<Task<bool>>",
             DefaultValue = "",
-            Description = "Creates a folder in the folder shown, as the toolbar's New folder does: named \"New folder\" (or \"New folder (2)\" where that name is taken), selected, and opened for renaming. Returns whether it was created.",
+            Description = "Creates a folder in the folder shown, as the toolbar's New folder does: named \"New folder\" (or \"New folder (2)\" where that name is taken), selected, and opened for renaming. Returns whether it was created: not while the results of a search are shown.",
         },
         new()
         {
@@ -345,7 +373,7 @@ public partial class BitFileManagerDemo
             Name = "RefreshAsync",
             Type = "Func<Task<bool>>",
             DefaultValue = "",
-            Description = "Reads the folder shown again, keeping its items on the screen until the new ones are in and the selection of the items still there. After a failure, it tries what failed again. Returns whether it was listed.",
+            Description = "Reads the folder shown again, keeping its items on the screen until the new ones are in and the selection of the items still there; while it shows the results of a search, searches again. After a failure, it tries what failed again. Returns whether it was listed.",
         },
         new()
         {
@@ -372,6 +400,7 @@ public partial class BitFileManagerDemo
                 new() { Name = "ListAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The items of a folder, as they arrive (abstract)." },
                 new() { Name = "GetAncestorsAsync", Type = "Func<string, CancellationToken, ValueTask<IReadOnlyList<BitFileManagerItem>>>", DefaultValue = "", Description = "The folders from the root down to the item's own; the default walks ParentId through GetItemAsync." },
                 new() { Name = "ListFoldersAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The folders of a folder, which the folder tree lists; the default filters ListAsync." },
+                new() { Name = "SearchAsync", Type = "Func<string, BitFileManagerSearch, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The items of a folder and of every folder in it whose names hold the search's Text, as they are found (under the Search capability); the search box's results, each canceled by the next." },
                 new() { Name = "OpenAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerContent>>", DefaultValue = "", Description = "A file's content, an address or a stream, which the file manager downloads and the details pane previews (under the Download capability).", LinkType = LinkType.Link, Href = "#file-manager-content" },
                 new() { Name = "UploadAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "Stores a file the browser sends through the app, read off its Content (under the Upload capability).", LinkType = LinkType.Link, Href = "#file-manager-upload" },
                 new() { Name = "GetUploadTargetAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerUploadTarget?>>", DefaultValue = "", Description = "Where the browser sends a file straight to the store (a presigned S3 or Azure SAS address, an endpoint of the app's), or null - the default - to send it through UploadAsync. A large file on Blazor Server goes much faster this way, as it does not cross the circuit.", LinkType = LinkType.Link, Href = "#file-manager-upload-target" },
@@ -434,10 +463,11 @@ public partial class BitFileManagerDemo
         {
             Id = "file-manager-column",
             Title = "BitFileManagerColumn",
-            Description = "A column of the details view: one of the four built-in ones, or one of the app's own, which shows a Value or a Template of each item.",
+            Description = "A column of the details view: one of the built-in ones, or one of the app's own, which shows a Value or a Template of each item.",
             Parameters =
             [
                 new() { Name = "Name / Modified / Type / Size", Type = "BitFileManagerColumn", DefaultValue = "", Description = "The built-in columns (static): the name with its icon, when each item was last changed, its type and its size. A narrow file manager leaves out the date and the type." },
+                new() { Name = "Location", Type = "BitFileManagerColumn", DefaultValue = "", Description = "The built-in column (static) of the folder each item is in, shown only while the results of a search are: after the names, unless it is listed elsewhere." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "The header of the column." },
                 new() { Name = "Value", Type = "Func<BitFileManagerItem, string?>?", DefaultValue = "null", Description = "The text each cell shows, which the column also sorts by when it has no SortValue." },
                 new() { Name = "Template", Type = "RenderFragment<BitFileManagerItem>?", DefaultValue = "null", Description = "What each cell shows, in place of its Value." },
@@ -496,7 +526,7 @@ public partial class BitFileManagerDemo
             [
                 new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
                 new() { Name = "Items", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items it is about; none for a folder created." },
-                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it is in: the one created in, or moved or copied into; for a rename or a delete, the items' folder." },
+                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it is in: the one created in, or moved or copied into; for a rename, a delete or a download, the items' folder, or null when they are in more than one, as the results of a search can be." },
                 new() { Name = "Name", Type = "string?", DefaultValue = "null", Description = "The name of a folder created, or the new name of an item renamed." },
                 new() { Name = "Cancel", Type = "bool", DefaultValue = "false", Description = "Set it to true to call the operation off." },
             ]
@@ -509,7 +539,7 @@ public partial class BitFileManagerDemo
             Parameters =
             [
                 new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
-                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in." },
+                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in; null for a delete or a download of items in more than one, as the results of a search can be." },
                 new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete or a download, the items deleted or downloaded, as they were. A file downloaded from an address is done once the browser is handed the address: it does not say whether it could save it." },
                 new() { Name = "Failed", Type = "IReadOnlyList<BitFileManagerOperationFailure>", DefaultValue = "", Description = "The items it failed for, each with why.", LinkType = LinkType.Link, Href = "#file-manager-operation-failure" },
                 new() { Name = "Skipped", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items left where they were over a conflict." },
@@ -604,6 +634,8 @@ public partial class BitFileManagerDemo
                 new() { Name = "ClipboardCut / ClipboardCopy", Type = "string", DefaultValue = "\"{0} cut\", \"{0} copied\"", Description = "What is announced once items are cut or copied for pasting." },
                 new() { Name = "Upload / UploadFiles / UploadFolder / Download", Type = "string", DefaultValue = "\"Upload\", \"Upload files\", \"Upload folder\", \"Download\"", Description = "The toolbar's Upload and its menu, and Download, in the toolbar and the menus." },
                 new() { Name = "Uploading / Downloading / UploadDone / DownloadDone", Type = "string", DefaultValue = "\"Uploading {0} of {1}\", ..., \"{0} uploaded to {1}\", \"{0} downloaded\"", Description = "What the status bar says while files are uploaded or downloaded, and once they are." },
+                new() { Name = "SearchPlaceholder / FilterPlaceholder", Type = "string", DefaultValue = "\"Search {0}\", \"Filter {0}\"", Description = "The placeholder and the name of the search box, with the name of the folder shown: it searches through the provider, or filters where the provider cannot search." },
+                new() { Name = "Searching / SearchDone / OpenFileLocation", Type = "string", DefaultValue = "\"Searching...\", \"{0} found in {1}\", \"Open file location\"", Description = "What the list and the status bar say while a search runs, what is announced once it is over (how many items were found where), and the context menu's item that goes to the folder of a result." },
                 new() { Name = "UploadNotAccepted / UploadTooLarge / UploadUnreadable / JobRunning", Type = "string", DefaultValue = "\"Files of this type can't be uploaded here.\", ...", Description = "Why a file is not uploaded (a type Accept does not name, a size over MaxUploadSize, a file the browser could not read), and what files dropped while an operation runs are told." },
             ],
         },
@@ -616,6 +648,7 @@ public partial class BitFileManagerDemo
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitFileManager." },
                 new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the toolbar: its buttons that go between the folders, act on the items and switch the view." },
                 new() { Name = "Address", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the path of the folder." },
+                new() { Name = "SearchBox", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search box, at the end of the header." },
                 new() { Name = "Progress", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the bar that runs while a folder is read." },
                 new() { Name = "Tree", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the folder tree." },
                 new() { Name = "TreeNode", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each folder of the folder tree." },
@@ -629,6 +662,7 @@ public partial class BitFileManagerDemo
                 new() { Name = "RenameInput", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the field a name is typed in, over the name of an item renamed or a folder created." },
                 new() { Name = "Loading", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list while a folder with no item yet is read." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list for a folder with no items." },
+                new() { Name = "NoResults", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what stands in place of the list when a search or a filter matched none of the items there are." },
                 new() { Name = "Error", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error and its Retry button." },
                 new() { Name = "DetailsPane", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the details pane." },
                 new() { Name = "Preview", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the preview of the current item, in the details pane." },
@@ -656,7 +690,8 @@ public partial class BitFileManagerDemo
                 new() { Name = "Copy", Value = "16", Description = "Copying and pasting items, Copy to, and dragging them onto a folder with Ctrl (Option on macOS) held." },
                 new() { Name = "Upload", Value = "32", Description = "Uploading files and folders: picked, dropped from the desktop or pasted." },
                 new() { Name = "Download", Value = "64", Description = "Downloading files." },
-                new() { Name = "All", Value = "127", Description = "Every action." },
+                new() { Name = "Search", Value = "128", Description = "The search box: a search through the provider, or a filter of the folder by name where the provider cannot search." },
+                new() { Name = "All", Value = "255", Description = "Every action." },
             ]
         },
         new()
@@ -694,6 +729,7 @@ public partial class BitFileManagerDemo
                 new() { Name = "Modified", Value = "1", Description = "When the item was last changed; an item with no date comes first." },
                 new() { Name = "Type", Value = "2", Description = "The kind of the item, then its name." },
                 new() { Name = "Size", Value = "3", Description = "The size in bytes; an item whose size is not known comes first." },
+                new() { Name = "Location", Value = "4", Description = "The folder the item is in, the column of a search's results; outside a search, by name." },
             ]
         },
         new()
@@ -805,6 +841,7 @@ public partial class BitFileManagerDemo
 
     private readonly BitFileManagerMemoryProvider files = CreateFiles();
     private readonly BitFileManagerMemoryProvider emptyFiles = new("Empty");
+    private readonly BitFileManagerMemoryProvider filterFiles = CreateFiles(new FilterOnlyProvider("My files"));
     private BitFileManagerMemoryProvider slowFiles = default!;
     private BitFileManagerMemoryProvider largeFiles = default!;
     private BitFileManagerMemoryProvider operationFiles = default!;
@@ -825,6 +862,7 @@ public partial class BitFileManagerDemo
     private string? lastOperation;
     private string? lastTransfer;
     private string? commandMessage;
+    private string? searchText;
 
     // The commands of the Actions and commands example: one in the toolbar and the menu for any selection, one in the menu
     // for a single file.
@@ -900,9 +938,9 @@ public partial class BitFileManagerDemo
         base.OnInitialized();
     }
 
-    private static BitFileManagerMemoryProvider CreateFiles()
+    private static BitFileManagerMemoryProvider CreateFiles(BitFileManagerMemoryProvider? files = null)
     {
-        var files = new BitFileManagerMemoryProvider("My files");
+        files ??= new BitFileManagerMemoryProvider("My files");
 
         files.AddFile("Documents/Reports/Annual report 2025.pdf", 2_457_600, Day.AddDays(-40), contentUrl: $"{assets}/samples/sample-pdf.pdf");
         files.AddFile("Documents/Reports/Q1 summary.docx", 48_200, Day.AddDays(-30));
@@ -966,4 +1004,10 @@ public partial class BitFileManagerDemo
 
     private static bool IsFolderOrPicture(BitFileManagerItem item) =>
         item.IsFolder || item.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || item.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase);
+
+    // The in-memory provider, taken to have no search of its own: the file manager's box filters the folder instead (the Search example).
+    private sealed class FilterOnlyProvider(string rootName) : BitFileManagerMemoryProvider(rootName)
+    {
+        public override BitFileManagerCapabilities Capabilities => base.Capabilities & ~BitFileManagerCapabilities.Search;
+    }
 }

@@ -24,6 +24,7 @@
 //                                                  and button in the calendar     (default: $clr-pri-focus)
 //   --bit-DateRangePicker-invalid-color            border and underline while invalid, and the error message
 //                                                                       (default: $clr-err)
+//   --bit-DateRangePicker-error-font-size          text size of the error message (default: $tg-fs-2xs)
 //   --bit-DateRangePicker-required-color           the asterisk after a required label        (default: $clr-req)
 //   --bit-DateRangePicker-disabled-color           text of every disabled part                (default: $clr-fg-dis)
 //
@@ -52,6 +53,13 @@
 //   --bit-DateRangePicker-day-color                text color of a day cell                   (default: $clr-fg-pri)
 //   --bit-DateRangePicker-day-radius               corner radius of a day cell      (default: $shp-radius-control)
 //   --bit-DateRangePicker-day-hover-background     background of a hovered day          (default: $clr-bg-pri-hover)
+//   --bit-DateRangePicker-today-background         background of today    (default: --bit-DateRangePicker-color, else $clr-pri)
+//   --bit-DateRangePicker-today-color              text color of today
+//                                                  (default: --bit-DateRangePicker-text-color, else $clr-pri-text)
+//   --bit-DateRangePicker-today-hover-background   background of today on hover
+//                                                  (default: --bit-DateRangePicker-hover-color, else $clr-pri-hover)
+//   --bit-DateRangePicker-today-active-background  background of today while pressed
+//                                                  (default: --bit-DateRangePicker-active-color, else $clr-pri-active)
 //   --bit-DateRangePicker-today-radius             corner radius of today's cell       (default: $shp-radius-full)
 //   --bit-DateRangePicker-range-radius             corner radius at the two ends of the range (default: $shp-radius-lg)
 //   --bit-DateRangePicker-outside-day-color        days of the adjacent months                (default: $clr-fg-sec)
@@ -66,7 +74,7 @@
 //   --bit-DateRangePicker-presets-max-height       height the presets column scrolls in      (default: spacing(40))
 //
 // A parameter written on the DateRangePicker wins over the variable that restyles what it sets: an explicit
-// Color over the accent, text, hover, active, range and focus colors above, and an explicit Size over the
+// Color over the accent, text, hover, active, range, today and focus colors above, and an explicit Size over the
 // input height and font size, the label font size and the day size and font size. The variables restyle the
 // default, not a choice - which is why Color and Size publish nothing while they are left unset: a class
 // that always carried the default would be indistinguishable from one that was asked for. An invalid field
@@ -83,7 +91,6 @@
     --bit-dtrp-time-size: #{spacing(3.75)};
     --bit-dtrp-time-fs: #{$tg-fs-lg};
     --bit-dtrp-time-sep-fs: #{$tg-fs-xl};
-    --bit-dtrp-month-cell-w: #{spacing(6)};
     --bit-dtrp-month-cell-h: #{spacing(5)};
     --bit-dtrp-month-pane-w: #{spacing(24.5)};
 }
@@ -171,7 +178,6 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
         .bit-dtrp-inp {
             cursor: default;
             color: var(--bit-DateRangePicker-disabled-color, #{$clr-fg-dis});
-            background: none $clr-bg-dis;
             @include input-placeholder(var(--bit-DateRangePicker-disabled-color, #{$clr-fg-dis}));
         }
 
@@ -228,12 +234,16 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
             --bit-dtrp-sbg: var(--bit-DateRangePicker-highlighted-background, #{$clr-bg-ter});
         }
 
+        // Unset, the fill of today falls back to the one it has at rest.
+        .bit-dtrp-dtd:hover {
+            --bit-dtrp-sbg: initial;
+        }
+
         .bit-dtrp-dsb:hover {
             --bit-dtrp-sfg: var(--bit-DateRangePicker-day-color, #{$clr-fg-pri});
             --bit-dtrp-sbg: var(--bit-dtrp-clr-body);
         }
 
-        .bit-dtrp-dtd:hover,
         .bit-dtrp-dss:hover,
         .bit-dtrp-dse:hover,
         .bit-dtrp-prs:hover,
@@ -252,12 +262,15 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
         --bit-dtrp-sbg: var(--bit-DateRangePicker-highlighted-background, #{$clr-bg-ter});
     }
 
+    .bit-dtrp-dtd:active {
+        --bit-dtrp-sbg: initial;
+    }
+
     .bit-dtrp-dsb:active {
         --bit-dtrp-sfg: var(--bit-DateRangePicker-day-color, #{$clr-fg-pri});
         --bit-dtrp-sbg: var(--bit-dtrp-clr-body);
     }
 
-    .bit-dtrp-dtd:active,
     .bit-dtrp-dss:active,
     .bit-dtrp-dse:active,
     .bit-dtrp-prs:active,
@@ -304,7 +317,7 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     display: block;
     overflow-wrap: break-word;
     padding-top: spacing(0.5);
-    font-size: $tg-fs-2xs;
+    font-size: var(--bit-DateRangePicker-error-font-size, #{$tg-fs-2xs});
     color: var(--bit-DateRangePicker-invalid-color, #{$clr-err});
 }
 
@@ -602,17 +615,19 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
 .bit-dtrp-dtd {
     font-weight: $tg-fw-semibold;
     border-radius: var(--bit-DateRangePicker-today-radius, #{$shp-radius-full});
-    color: var(--bit-dtrp-sfg, var(--bit-dtrp-clr-txt));
-    background-color: var(--bit-dtrp-sbg, var(--bit-dtrp-clr));
+    // Today has variables of its own, so it can be told from the ends of the range beside it. An explicit Color is read
+    // ahead of them, and the accent variables of the whole picker are what they fall back to.
+    color: var(--bit-dtrp-sfg, var(--bit-dtrp-rl-txt, var(--bit-DateRangePicker-today-color, var(--bit-DateRangePicker-text-color, #{$clr-pri-text}))));
+    background-color: var(--bit-dtrp-sbg, var(--bit-dtrp-rl-clr, var(--bit-DateRangePicker-today-background, var(--bit-DateRangePicker-color, #{$clr-pri}))));
 
     @media(hover: hover) {
         &:hover {
-            --bit-dtrp-sbg: var(--bit-dtrp-clr-hover);
+            --bit-dtrp-sbg: var(--bit-dtrp-rl-hover, var(--bit-DateRangePicker-today-hover-background, var(--bit-DateRangePicker-hover-color, #{$clr-pri-hover})));
         }
     }
 
     &:active {
-        --bit-dtrp-sbg: var(--bit-dtrp-clr-active);
+        --bit-dtrp-sbg: var(--bit-dtrp-rl-active, var(--bit-DateRangePicker-today-active-background, var(--bit-DateRangePicker-active-color, #{$clr-pri-active})));
     }
 }
 
@@ -965,7 +980,6 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
 .bit-dtrp-pkr {
     display: flex;
     margin-bottom: spacing(2);
-    justify-content: space-evenly;
 
     &:last-child {
         margin: 0;
@@ -977,12 +991,14 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     border: none;
     cursor: pointer;
     overflow: hidden;
-    width: var(--bit-dtrp-month-cell-w);
+    // The cells of a row share its width, and none is narrower than its own text: the names of the months are cut in no
+    // culture and in no font.
+    flex: 1 1 0;
+    min-width: max-content;
     color: $clr-fg-pri;
     position: relative;
     white-space: nowrap;
     outline: transparent;
-    max-width: calc(var(--bit-dtrp-month-cell-w) + #{spacing(1)});
     font-size: var(--bit-dtrp-cell-fs, #{$tg-fs-xs});
     line-height: var(--bit-dtrp-month-cell-h);
     text-overflow: ellipsis;
@@ -1301,6 +1317,24 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     z-index: unset;
     animation: none;
     position: relative;
+
+    // The month and time pickers fold into overlays where they do not fit beside the days (Calendars.watchWidth). The
+    // panes wrap until that is known - before the page is interactive - rather than run out of the container. So do the
+    // months of a MonthCount strip, which are never folded away: each keeps its own padding, as in the calendar, so one
+    // on the next line stands right below the first.
+    > .bit-dtrp-cac > .bit-dtrp-grp {
+        flex-wrap: wrap;
+
+        > .bit-dtrp-dwp {
+            padding: var(--bit-DateRangePicker-calendar-padding, #{spacing(1.5)});
+        }
+
+        // Its full width would take a line of its own here, so it fills what the days leave of theirs instead.
+        > .bit-dtrp-twp {
+            width: auto;
+            flex-grow: 1;
+        }
+    }
 }
 
 .bit-dtrp-req {
@@ -1453,7 +1487,6 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     --bit-dtrp-time-size: #{spacing(3.25)};
     --bit-dtrp-time-fs: #{$tg-fs-md};
     --bit-dtrp-time-sep-fs: #{$tg-fs-lg};
-    --bit-dtrp-month-cell-w: #{spacing(5)};
     --bit-dtrp-month-cell-h: #{spacing(4.25)};
     --bit-dtrp-month-pane-w: #{spacing(21)};
 }
@@ -1478,7 +1511,6 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     --bit-dtrp-time-size: #{spacing(4.5)};
     --bit-dtrp-time-fs: #{$tg-fs-xl};
     --bit-dtrp-time-sep-fs: #{$tg-fs-2xl};
-    --bit-dtrp-month-cell-w: #{spacing(7)};
     --bit-dtrp-month-cell-h: #{spacing(6)};
     --bit-dtrp-month-pane-w: #{spacing(28)};
 }

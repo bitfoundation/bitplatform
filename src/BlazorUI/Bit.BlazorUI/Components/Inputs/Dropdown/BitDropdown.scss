@@ -808,11 +808,14 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     padding: 0 spacing(1.25);
     min-height: var(--bit-drp-h);
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-drp-afx)) {
         font-size: var(--bit-drp-fs);
         padding-bottom: spacing(0.125);
     }
 }
+
+@include own-direction-affix(drp);
 
 // The two addons are themed apart rather than as one pair: a unit suffix and a category prefix are
 // rarely the same kind of thing, and an author who paints one of them has no reason to get the other.

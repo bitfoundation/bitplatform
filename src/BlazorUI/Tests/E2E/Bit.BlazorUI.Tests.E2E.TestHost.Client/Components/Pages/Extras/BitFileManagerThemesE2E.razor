@@ -1,0 +1,53 @@
+﻿@page "/e2e/filemanager-themes"
+
+@* BitFileManager in every packaged design system and both schemes (BL-56 stage 6's contrast pass): one with its tree, its
+   details pane and its search box, in which a test selects a row and cuts another; one whose search found nothing; one whose
+   folder could not be read; and one whose delete failed, with the failure listed. A test sets the theme on the page and has
+   axe measure every text over its background. *@
+
+@* The three packaged design systems are override-only bundles, linked after the core stylesheet. *@
+<HeadContent>
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" />
+</HeadContent>
+
+<PageTitle>BitFileManager themes E2E</PageTitle>
+
+<h1>BitFileManager: themes</h1>
+
+<E2EStatus />
+
+<E2ESection Id="themes" Title="Every part of a file manager">
+    <BitFileManager Id="flm-th" Provider="_files" ShowDetails="true" Style="--bit-FileManager-height: 18rem" />
+    <br />
+    <BitFileManager Id="flm-th-nor" Provider="_files" SearchText="zebra" ShowTree="false" Style="--bit-FileManager-height: 10rem" />
+    <br />
+    <BitFileManager Id="flm-th-err" Provider="_failing" ShowTree="false" Style="--bit-FileManager-height: 10rem" />
+    <br />
+    <BitFileManager Id="flm-th-job" Provider="_refusing" ConfirmDelete="false" ShowTree="false" Style="--bit-FileManager-height: 12rem" />
+</E2ESection>
+
+@code {
+    private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    private readonly BitFileManagerMemoryProvider _files = new("Files");
+    private readonly BitFileManagerMemoryProvider _failing = new("Remote");
+    private readonly BitFileManagerMemoryProvider _refusing = new("Locked");
+
+    protected override void OnInitialized()
+    {
+        _files.AddFolder("Documents/Reports");
+        _files.AddFile("Documents/notes.txt", 12, Day.AddDays(-2));
+        _files.AddFile("Pictures/cat.png", 5 * 1024 * 1024, Day);
+        _files.AddFile("budget.xlsx", 20_000, Day.AddDays(-4));
+        _files.AddFile("readme.md", 100, Day);
+        _files.AddFile("report.pdf", 2048, Day.AddDays(-1));
+
+        _failing.AddFile("remote.txt", 10, Day);
+        _failing.FailWith = (operation, _) => operation == BitFileManagerOperationKind.List ? new BitFileManagerException(BitFileManagerErrorKind.Unavailable) : null;
+
+        _refusing.AddFile("kept.txt", 10, Day);
+        _refusing.FailWith = (operation, _) => operation == BitFileManagerOperationKind.Delete ? new BitFileManagerException(BitFileManagerErrorKind.Denied) : null;
+    }
+}

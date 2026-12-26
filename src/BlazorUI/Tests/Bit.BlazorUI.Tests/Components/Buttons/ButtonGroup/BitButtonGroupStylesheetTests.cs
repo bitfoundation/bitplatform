@@ -34,7 +34,7 @@ public partial class BitButtonGroupStylesheetTests
         // An explicit Size publishes these on the group, so the buttons read them before the variable, which only
         // restyles the medium group an unset one stands for.
         StringAssert.Contains(stylesheet, "padding: var(--bit-btg-itm-padding, var(--bit-ButtonGroup-padding, #{$siz-ctrl-pad-y-md} #{$siz-ctrl-pad-x-md}));");
-        StringAssert.Contains(stylesheet, "min-height: var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md}));");
+        StringAssert.Contains(stylesheet, "min-height: calc(var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md})) - var(--bit-btg-itm-off-hgt));");
         StringAssert.Contains(stylesheet, "--bit-btg-itm-fs: var(--bit-btg-itm-fontsize, var(--bit-ButtonGroup-font-size, #{$tg-fs-sm}));");
         StringAssert.Contains(stylesheet, "--bit-btg-itm-ics: var(--bit-btg-itm-iconsize, var(--bit-ButtonGroup-icon-size, #{$siz-icon-md}));");
         StringAssert.Contains(stylesheet, "font-size: var(--bit-btg-itm-bdg-fs, var(--bit-ButtonGroup-badge-font-size, #{$tg-fs-xs}));");
@@ -210,6 +210,64 @@ public partial class BitButtonGroupStylesheetTests
 
         // The rules of the same weight that keep the buttons at their natural width come after it.
         Assert.IsTrue(stylesheet.IndexOf(selector) < stylesheet.IndexOf("\n.bit-btg-scr,\n.bit-btg-scb {"), "A scrolling group shares its row out.");
+    }
+
+    [TestMethod]
+    public void BitButtonGroupShouldCountItsBorderTowardsItsHeight()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The group, whose box owns the border, has the control height as a floor of its own, so the border that counts
+        // is the one that is really drawn.
+        const string floor = "var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md}))";
+        var root = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-btg {");
+        StringAssert.Contains(root, $"min-height: {floor};");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    &:where(.bit-btg-vrt) {"), $"min-width: {floor};");
+
+        // The border comes off the floor size of the buttons, on the axis across them alone: the height of a row and the
+        // width of a column of icons. One thinner than a pixel comes off as the whole pixel it can be drawn as.
+        StringAssert.Contains(root, "--bit-btg-brd-wid: var(--bit-ButtonGroup-border-width, #{$shp-border-width});");
+        StringAssert.Contains(root, "--bit-btg-itm-off: calc(2 * max(var(--bit-btg-brd-wid), min(1px, 100 * var(--bit-btg-brd-wid))));");
+        StringAssert.Contains(root, "--bit-btg-itm-off-hgt: var(--bit-btg-itm-off);");
+        StringAssert.Contains(root, "--bit-btg-itm-off-wid: 0px;");
+
+        var vertical = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-btg-vrt {");
+        StringAssert.Contains(vertical, "--bit-btg-itm-off-hgt: 0px;");
+        StringAssert.Contains(vertical, "--bit-btg-itm-off-wid: var(--bit-btg-itm-off);");
+        StringAssert.Contains(stylesheet, "min-width: calc(var(--bit-btg-itm-min-height, var(--bit-ButtonGroup-min-height, #{$siz-ctrl-md})) - var(--bit-btg-itm-off-wid));");
+
+        // The layouts whose buttons draw the outline themselves have no border of the group's to leave room for.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-btg-dtc {"), "--bit-btg-brd-wid: 0px;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-btg-wrp:not(.bit-btg-dtc) {"), "--bit-btg-brd-wid: 0px;");
+
+        // A border width of a plain 0 is documented, and calc() cannot subtract it unless it is registered as a length.
+        var registration = SourceFiles.GetScssBlock(stylesheet, "\n@property --bit-btg-brd-wid {");
+        StringAssert.Contains(registration, "syntax: \"<length>\";");
+        StringAssert.Contains(registration, "inherits: true;");
+    }
+
+    [TestMethod]
+    public void BitButtonGroupShouldDrawTheFocusRingOfItsEndsAlongItsCorners()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The corner is inherited, so it is the one the group really has, whatever set it. The group and the state sit in
+        // a :where(), so a radius an app hands a button through a class of its own is kept. Each layout is left out of the
+        // corners its buttons do not reach.
+        (string Selector, string Corner)[] corners =
+        [
+            (":where(.bit-btg:not(.bit-btg-wrp)) > .bit-btg-fst", "start-start"),
+            (":where(.bit-btg:not(.bit-btg-wrp, .bit-btg-vrt, .bit-btg-scb)) > .bit-btg-fst", "end-start"),
+            (":where(.bit-btg-vrt:not(.bit-btg-wrp, .bit-btg-scb)) > .bit-btg-fst", "start-end"),
+            (":where(.bit-btg:not(.bit-btg-wrp, .bit-btg-vrt, .bit-btg-flw.bit-btg-scr, .bit-btg-flw.bit-btg-scb)) > .bit-btg-lst", "start-end"),
+            (":where(.bit-btg-vrt:not(.bit-btg-wrp)) > .bit-btg-lst", "end-start"),
+            (":where(.bit-btg:not(.bit-btg-wrp, .bit-btg-scb, .bit-btg-flw.bit-btg-scr:not(.bit-btg-vrt))) > .bit-btg-lst", "end-end"),
+        ];
+
+        foreach (var (selector, corner) in corners)
+        {
+            StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, $"\n{selector}:where(:focus-visible) {{"), $"border-{corner}-radius: inherit;");
+        }
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "ButtonGroup", "BitButtonGroup.scss");

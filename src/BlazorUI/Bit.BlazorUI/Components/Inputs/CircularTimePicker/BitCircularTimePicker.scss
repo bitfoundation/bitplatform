@@ -217,7 +217,6 @@ $ctp-private-properties: rl-clr, rl-fg, rl-text, rl-focus, inp-h, inp-fs, lbl-fs
             .bit-ctp-inp {
                 cursor: default;
                 color: var(--bit-ctp-clr-dis);
-                background: none var(--bit-ctp-bg-dis);
                 @include input-placeholder(var(--bit-ctp-clr-dis));
             }
         }

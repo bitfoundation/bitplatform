@@ -30,6 +30,12 @@ internal sealed class _BitFileManagerRow
 
     public int TextsVersion { get; set; } = -1;
 
+    // Where it is, for a result of a search: the names of the folders from the root down to its own, for the version of the
+    // folders the search knows it was written with; null while one of them is not known.
+    public string? LocationText { get; set; }
+
+    public int LocationVersion { get; set; } = -1;
+
     // Its icon, as the IconSelector drew it (its classes and the ligature some sets write as text), for the version of the
     // selector it was read with.
     public string? IconClass { get; set; }

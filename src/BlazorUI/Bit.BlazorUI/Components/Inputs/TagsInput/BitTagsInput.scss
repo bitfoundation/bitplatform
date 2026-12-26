@@ -296,6 +296,8 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     min-height: var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}));
 }
 
+@include own-direction-affix(tgi);
+
 .bit-tgi-ttx {
     overflow: hidden;
     white-space: nowrap;

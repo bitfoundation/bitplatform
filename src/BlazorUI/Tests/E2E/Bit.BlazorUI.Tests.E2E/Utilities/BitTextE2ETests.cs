@@ -290,10 +290,17 @@ public class BitTextE2ETests : E2ETestBase
         var lineHeight = Px(await ComputedStyleAsync("#txt-clamp", "line-height"));
 
         await Expect(clamp).ToHaveClassAsync(HasClass("bit-txt-clp"));
-        await Expect(clamp).ToHaveCSSAsync("-webkit-line-clamp", "2");
+
+        // An engine with the standard line-clamp reads the prefixed one back empty.
+        var lines = await clamp.EvaluateAsync<string>("el => { const css = getComputedStyle(el); return css.getPropertyValue('-webkit-line-clamp') || css.getPropertyValue('line-clamp'); }");
+        Assert.AreEqual("2", lines.Split(' ')[0]);
+
         await Expect(clamp).ToHaveAttributeAsync("title", "The full text");
         Assert.AreEqual(lineHeight * 2, (await clamp.BoundingBoxAsync())!.Height, 1, "Two lines tall.");
         Assert.IsTrue((await Page.Locator("#txt-unclamped").BoundingBoxAsync())!.Height > lineHeight * 3, "The same text runs longer unclamped.");
+
+        // Stretched by its row, it would be tall enough to show the lines past the clamp below its ellipsis.
+        Assert.AreEqual(lineHeight * 2, (await Page.Locator("#txt-clamp-stretched").BoundingBoxAsync())!.Height, 1, "Two lines tall beside a taller item.");
 
         await Expect(Page.Locator("#txt-clamp-zero")).Not.ToHaveClassAsync(HasClass("bit-txt-clp"));
         await Expect(Page.Locator("#txt-clamp-zero")).Not.ToHaveAttributeAsync("style", new Regex(".*"));

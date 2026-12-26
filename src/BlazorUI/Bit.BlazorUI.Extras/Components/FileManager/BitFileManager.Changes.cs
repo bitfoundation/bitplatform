@@ -3,7 +3,9 @@
 // What changes in the storage, applied by id to what the file manager shows (BL-56 §3, §7): the items an operation returned,
 // and the provider's Changed events (for one that declares BitFileManagerCapabilities.Changes). An item made is put in, one
 // changed takes the place of the one of its id, one gone is taken out - in the list, in the tree and in the path - and
-// applying a change twice changes nothing more, so the events of the file manager's own operations are harmless.
+// applying a change twice changes nothing more, so the events of the file manager's own operations are harmless. The results
+// of a search are what it found: one changed takes the place of the one of its id wherever it went, one gone is taken out,
+// and nothing made is put in, which a search again finds.
 public partial class BitFileManager
 {
     // How many times an item an operation returned is read again, for the changes that keep coming to it meanwhile.
@@ -17,12 +19,13 @@ public partial class BitFileManager
     private readonly List<ChangeLog> _changeLogs = [];
 
     // What the changes applied leave to do: the rows to build again, the binding to tell of the selection, and the folder
-    // to go to (the shown one, or one it is in, went) or to read again (one of them moved).
+    // to go to (the shown one, or one it is in, went) or to read again (one of them moved), or the search to run again.
     private bool _rowsDirty;
     private bool _selectionDirty;
     private string? _goneTo;
     private bool _gone;
     private bool _pathMoved;
+    private bool _searchAgain;
 
 
 
@@ -103,23 +106,48 @@ public partial class BitFileManager
         foreach (var log in _changeLogs) log.Items[id] = item;
     }
 
-    // What changed while the folder was listed, over the items the listing returned, which can be from before it: the rows
-    // are built by the caller.
-    private void TakeLoggedChanges(ChangeLog log, BitFileManagerItem folder)
+    // What changed while the folder was listed, or searched, over the items the listing returned, which can be from before
+    // it: the rows are built by the caller. Returns whether a search has to run again to tell what is gone (TakeResults).
+    private bool TakeLoggedChanges(ChangeLog log, BitFileManagerItem folder)
     {
-        foreach (var (id, item) in log.Items)
+        var again = false;
+
+        if (_searchShown)
         {
-            if (item is not null && item.ParentId == folder.Id)
+            // The items changed first, the folders among them whether they are results or not: they say what is still in a
+            // folder gone, and where each result is.
+            var gone = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (id, item) in log.Items)
             {
-                PutItem(item);
+                if (item is null)
+                {
+                    gone.Add(id);
+                    continue;
+                }
+
+                if (item.IsFolder) KnowFolder(item);
+                if (_itemIndex.ContainsKey(id)) PutItem(item);
             }
-            else
+
+            again = TakeResults(gone);
+        }
+        else
+        {
+            foreach (var (id, item) in log.Items)
             {
-                TakeItem(id);
+                if (item is not null && item.ParentId == folder.Id)
+                {
+                    PutItem(item);
+                }
+                else
+                {
+                    TakeItem(id);
+                }
             }
         }
 
         _rowsDirty = false;
+        return again;
     }
 
     // The item an operation returned, as it is now; null for one gone. It is the one returned, unless the provider said
@@ -172,7 +200,7 @@ public partial class BitFileManager
 
         if (item.IsFolder) TreeAdd(item);
 
-        if (_folder is not null && _stale is false && item.ParentId == _folder.Id) PutItem(item);
+        if (_folder is not null && _stale is false && _searchShown is false && item.ParentId == _folder.Id) PutItem(item);
     }
 
     // An item changed - renamed, or moved from another folder - in place of the one of its id.
@@ -207,6 +235,20 @@ public partial class BitFileManager
         var held = _clipboard.FindIndex(c => c.Id == item.Id);
         if (held >= 0) _clipboard[held] = item;
 
+        if (_searchShown)
+        {
+            // A folder the locations are written from, renamed or moved: they are written again (and sorted by again).
+            if (item.IsFolder && _knownFolders.ContainsKey(item.Id))
+            {
+                KnowFolder(item);
+                if (_sort.Key is null && _sort.Column == BitFileManagerSortColumn.Location) _rowsDirty = true;
+            }
+
+            // A result keeps its place among the results, wherever it went.
+            if (_stale is false && _itemIndex.ContainsKey(item.Id)) PutItem(item);
+            return;
+        }
+
         if (_folder is null || _stale) return;
 
         if (item.ParentId == _folder.Id)
@@ -236,7 +278,16 @@ public partial class BitFileManager
 
         if (_clipboard.RemoveAll(c => c.Id == id) > 0) _cutIds.Remove(id);
 
-        if (_stale is false) TakeItem(id);
+        if (_stale) return;
+
+        if (_searchShown)
+        {
+            if (TakeResults([id])) _searchAgain = true;
+        }
+        else
+        {
+            TakeItem(id);
+        }
     }
 
     // An item of the folder shown, put in, or in place of the one of its id; the same item again changes nothing.
@@ -277,10 +328,46 @@ public partial class BitFileManager
         if (_anchorId == id) _anchorId = null;
     }
 
-    // What the changes applied leave to do, done: the rows built again, the binding told of the selection, and the folder
-    // shown gone to again when it, or one it is in, went or moved.
+    // Items gone, taken out of the results of a search with everything in them, which the provider does not say item by item.
+    // Returns whether a result is left that can be in one of them, a folder it is in not being known: only a search again
+    // tells.
+    private bool TakeResults(HashSet<string> gone)
+    {
+        // A result that is a file has nothing in it, and is remembered as one: its delete is applied again, by the event of a
+        // delete of the file manager's own, once it is no result any more.
+        var folders = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in gone)
+        {
+            if (_itemIndex.TryGetValue(id, out var at) && _items[at].IsFolder is false) _goneFiles.Add(id);
+            if (_goneFiles.Contains(id) is false) folders.Add(id);
+
+            TakeItem(id);
+        }
+
+        if (folders.Count == 0) return false;
+
+        var unknown = false;
+        var inside = new List<string>();
+        foreach (var item in _items)
+        {
+            var isIn = IsInAny(item.ParentId, folders);
+            if (isIn is true) inside.Add(item.Id);
+            if (isIn is null) unknown = true;
+        }
+
+        foreach (var id in inside) TakeItem(id);
+
+        return unknown;
+    }
+
+    // What the changes applied leave to do, done: the rows built again, the binding told of the selection, the folder shown
+    // gone to again when it, or one it is in, went or moved, and the search run again when it cannot tell what is gone (one
+    // under way does so itself, at its end).
     private async Task FlushChangesAsync()
     {
+        var searchAgain = _searchAgain && _searchShown && _loading is false;
+        _searchAgain = false;
+
         if (_rowsDirty)
         {
             _rowsDirty = false;
@@ -299,6 +386,10 @@ public partial class BitFileManager
         {
             _pathMoved = false;
             Start(NavigateCoreAsync(_folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: false));
+        }
+        else if (searchAgain)
+        {
+            Start(RefreshAsync());
         }
 
         if (_selectionDirty)
@@ -409,8 +500,14 @@ public partial class BitFileManager
         if (_treeFocusId is not null && _nodes.ContainsKey(_treeFocusId) is false) _treeFocusId = parent?.Item.Id;
     }
 
-    // A Reset: the tree lists again what it shows of the folder and of every folder under it, and the folder shown is read
-    // again when it is that folder or one inside it: at once, or once the listing under way, which logs it, is over.
+    // Whether a Reset of the folder (null for all of them) reaches what the list shows: the folder shown is that folder or one
+    // inside it, or, in a search, holds it - or may hold it, where the folders it is in are not known.
+    private bool ResetReachesList(string? folderId) =>
+        folderId is null || PathIndex(folderId) >= 0 ||
+        (_searchShown && _folder is { } folder && IsInAny(folderId, [folder.Id]) is not false);
+
+    // A Reset: the tree lists again what it shows of the folder and of every folder under it, and the list is read again when
+    // it reaches it: at once, or once the listing under way, which logs it, is over.
     private async Task ResetFromChangeAsync(string? folderId)
     {
         foreach (var log in _changeLogs) log.Resets.Add(folderId);
@@ -426,7 +523,7 @@ public partial class BitFileManager
 
         StateHasChanged();
 
-        if (_folder is not null && _loading is false && (folderId is null || PathIndex(folderId) >= 0)) await RefreshAsync();
+        if (_folder is not null && _loading is false && ResetReachesList(folderId)) await RefreshAsync();
     }
 
     // An expanded folder is listed again at once, and so is every expanded one under it; a collapsed one forgets what it held,

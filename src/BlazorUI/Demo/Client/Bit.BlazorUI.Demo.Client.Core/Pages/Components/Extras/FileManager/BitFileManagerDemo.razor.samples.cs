@@ -9,9 +9,9 @@ private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.
 
 private readonly BitFileManagerMemoryProvider files = CreateFiles();
 
-private static BitFileManagerMemoryProvider CreateFiles()
+private static BitFileManagerMemoryProvider CreateFiles(BitFileManagerMemoryProvider? files = null)
 {
-    var files = new BitFileManagerMemoryProvider(""My files"");
+    files ??= new BitFileManagerMemoryProvider(""My files"");
 
     files.AddFile(""Documents/Reports/Annual report 2025.pdf"", 2_457_600, Day.AddDays(-40), contentUrl: $""{assets}/samples/sample-pdf.pdf"");
     files.AddFile(""Documents/Reports/Q1 summary.docx"", 48_200, Day.AddDays(-30));
@@ -334,6 +334,23 @@ private static string Describe(BitFileManagerOperationResult result)
 }";
 
     private readonly string example18RazorCode = @"
+<BitFileManager Provider=""files"" @bind-SearchText=""searchText"" NoResultsText=""Nothing here matches that."" />
+
+<div>Searched for: @(searchText ?? ""nothing"")</div>
+
+<BitFileManager Provider=""filterFiles"" ShowTree=""false"" Style=""--bit-FileManager-height: 16rem"" />";
+    private readonly string example18CsharpCode = CreateFilesCode + @"
+
+private readonly BitFileManagerMemoryProvider filterFiles = CreateFiles(new FilterOnlyProvider(""My files""));
+private string? searchText;
+
+// The in-memory provider, taken to have no search of its own: the file manager's box filters the folder instead.
+private sealed class FilterOnlyProvider(string rootName) : BitFileManagerMemoryProvider(rootName)
+{
+    public override BitFileManagerCapabilities Capabilities => base.Capabilities & ~BitFileManagerCapabilities.Search;
+}";
+
+    private readonly string example19RazorCode = @"
 <style>
     .custom-selected {
         color: white;
@@ -349,7 +366,7 @@ private static string Describe(BitFileManagerOperationResult result)
 <BitFileManager Provider=""files""
                 Strings=""frenchStrings""
                 FileSizeFormatter=""@(size => $""{size:N0} o"")"" />";
-    private readonly string example18CsharpCode = CreateFilesCode + @"
+    private readonly string example19CsharpCode = CreateFilesCode + @"
 
 private readonly BitFileManagerStrings frenchStrings = new()
 {
@@ -368,9 +385,9 @@ private readonly BitFileManagerStrings frenchStrings = new()
     Refresh = ""Actualiser"",
 };";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <div dir=""rtl"">
     <BitFileManager Provider=""files"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example19CsharpCode = CreateFilesCode;
+    private readonly string example20CsharpCode = CreateFilesCode;
 }

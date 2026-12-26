@@ -18,6 +18,28 @@ only in this file.
 
 ## 12.0.0
 
+### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
+
+No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical
+`IconOnly` group as wide as an icon button: the group's border used to be added around that size, which made it 2px larger
+with the default 1px border. `--bit-ButtonGroup-min-height` is now the height of the row with that border. A detached and a
+wrapping group keep their size, and so do the buttons of a vertical one along the column.
+
+To get the size of before back, add twice the border width, a border thinner than 1px counting as 1px:
+
+- A row without a `Size`: add it to `--bit-ButtonGroup-min-height`. 50px becomes 52px with the default 1px border, and 56px
+  with a 3px one. Set it on those rows alone: a detached, wrapping or vertical group would get taller buttons from it.
+- A row with a `Size`, `Medium` included: the variable has no effect, since `Size` wins over it. Set the `min-height` of the
+  group itself, as in `Style="min-height: 28px"` for a `Small` one, 26px tall in the default theme.
+- A vertical `IconOnly` group, with or without a `Size`: set the `min-width` of the group itself the same way.
+
+A thicker border is best set through `--bit-ButtonGroup-border-width`: the buttons make room for that one, while a
+`border-width` written on `Style` or `Class` can still make the group taller, as before.
+
+The focus ring of the first and the last button follows the corners of the group, a `border-radius` of `Style` or `Class`
+included, wherever the button reaches them. The buttons of a wrapping group, and one wrapped in an element of its own, stay
+square.
+
 ### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
 `BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its
@@ -93,6 +115,21 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### Today takes the colors of the selection in `BitDatePicker` and `BitCalendar` while it is the selected day ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A day that was both today and the selected one kept today's fill, so picking today changed next to nothing. It now takes
+the selected colors (`--bit-DatePicker-selected-*` / `--bit-Calendar-selected-*`) and keeps today's corner radius and
+weight. A stylesheet that painted that day through `--bit-DatePicker-today-background` / `-today-color` (or the calendar's)
+sets the selected variables, or paints `.bit-dtp-dbs.bit-dtp-dtd` / `.bit-cal-dbs.bit-cal-dtd`.
+
+### A standalone `BitDatePicker` and `BitDateRangePicker` fold their month and time pickers in a narrow container ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A `Standalone` picker whose container is too narrow for its panes side by side shows its month and time pickers as
+overlays, as a callout does on a narrow viewport, and puts them back beside the days once there is room. It used to run
+out of its container instead. `ShowMonthPickerAsOverlay` and `ShowTimePickerAsOverlay` still fold them at every width.
+The months of a `MonthCount` strip wrap onto the next line there, and each keeps its own padding so they line up, which
+makes the gap between two of them wider by that padding at every width.
+
 ### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
 
 A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the
@@ -122,6 +159,20 @@ A `direction` set on a cell (`CellClass`, `CellClassSelector`, `CellStyleSelecto
 value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` to `ltr` or `rtl` there instead, or on the
 grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
 `CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
+
+### The prefix and the suffix of the inputs read in their own direction ([#15963](https://github.com/bitfoundation/bitplatform/issues/15963))
+
+The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
+`BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
+"//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
+neither letters nor directional marks ("+98"). One with letters of both directions ("GB باقی") still reads in the
+direction of the field. They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
+`SuffixTemplate` is left as it is.
+
+- The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
+  `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
+  read its text instead, and one that finds the affix with `.bit-nfl-pre span` should use `.bit-nfl-pre > span`.
+- For an affix that has to follow the field, set `direction: inherit` on that `span`.
 
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 

@@ -46,7 +46,8 @@ public class BitFileManagerOperationResult
 
     /// <summary>
     /// The folder the operation was in: the one a folder was created in, the items were moved or copied into, or files were
-    /// uploaded into; for a rename, a delete or a download, the folder the items were in.
+    /// uploaded into; for a rename, a delete or a download, the folder the items were in, or null when they were in more
+    /// than one, as the results of a search can be: each item's <see cref="BitFileManagerItem.ParentId"/> says which.
     /// </summary>
     public string? FolderId { get; }
 
