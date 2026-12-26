@@ -126,10 +126,10 @@
 /* Blazor's own error bar (#blazor-error-ui in every project template, shown with display: block) runs along the bottom
    with its dismiss button at the right, where the badge sits: the badge and the panel stay above it while it shows. The
    hub sets the bar's height on .bev-root; this one, of a bar of one line, is for a page the hub never attached to (a
-   circuit that failed while starting, the browser bridge turned off). A :has() on the page's root elements may only ever
-   style BevTools' own elements: one rule like it that ends in `*` makes any change it watches for, in every such rule,
-   restyle the whole page. */
-body:has(#blazor-error-ui[style*="display: block"]) .bev-root { --bev-error-bar: 48px; }
+   circuit that failed while starting, the browser bridge turned off), where the bar comes before the panel, as in a
+   layout that renders it. Never a :has() on html or body: a change it watches for, anywhere on the page, then restyles
+   that element too, and the whole page as soon as one such rule ends in `*`. */
+#blazor-error-ui[style*="display: block"] ~ .bev-root { --bev-error-bar: 48px; }
 
 /* Panel shell. The panel is the container its compact layout is keyed on (below): its own size decides, so a panel
    docked right on a desktop gets the layout a phone gets, and a phone on its side the header a phone upright gets. */

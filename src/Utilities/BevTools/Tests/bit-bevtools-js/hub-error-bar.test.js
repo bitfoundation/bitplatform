@@ -24,9 +24,9 @@ beforeEach(async () => {
     vi.resetModules();
     resizeObservers = [];
     globalThis.ResizeObserver = class {
-        observed = new Set();
+        observed = new Map();
         constructor(callback) { this.callback = callback; resizeObservers.push(this); }
-        observe(element) { this.observed.add(element); }
+        observe(element, options) { this.observed.set(element, options?.box ?? 'content-box'); }
         unobserve(element) { this.observed.delete(element); }
         disconnect() { this.observed.clear(); }
     };
@@ -65,6 +65,51 @@ describe('BevTools and Blazor\'s error bar', () => {
         sized(bar(), 100000);
         observer.callback([]);
         expect(raised(), 'the panel stays in the window').toEqual([Math.floor(window.innerHeight / 2) + 'px']);
+    });
+
+    it('follows a bar whose padding alone changes, by a class', async () => {
+        hub.attach(ref(), { platform: 'WebAssembly' });
+        bar().style.display = 'block';
+        await vi.waitFor(() => expect(raised()).toEqual(['45px']));
+
+        // What the browser does: the content box stayed as it was, so only an observer of the border box is told.
+        bar().className = 'roomy';
+        sized(bar(), 85);
+        resizeObservers.filter(o => o.observed.get(bar()) === 'border-box').forEach(o => o.callback([]));
+        expect(raised()).toEqual(['85px']);
+    });
+
+    it('stays within half the window when the window alone gets lower, until the last detach', async () => {
+        const innerHeight = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
+        sized(bar(), 400);
+        bar().style.display = 'block';
+        hub.attach(ref(), { platform: 'WebAssembly' });
+        expect(raised()).toEqual(['400px']);
+
+        innerHeight.mockReturnValue(500);
+        window.dispatchEvent(new Event('resize'));
+        expect(raised()).toEqual(['250px']);
+        innerHeight.mockReturnValue(1000);
+        window.dispatchEvent(new Event('resize'));
+        expect(raised()).toEqual(['400px']);
+
+        const removed = vi.spyOn(window, 'removeEventListener');
+        hub.detach();
+        expect(removed.mock.calls.map(c => c[0])).toContain('resize');
+        window.dispatchEvent(new Event('resize'));
+        expect(raised()).toEqual(['']);
+    });
+
+    it('lets go of a panel that leaves the page while the bar shows, and raises it again when it comes back', async () => {
+        hub.attach(ref(), { platform: 'WebAssembly' });
+        bar().style.display = 'block';
+        await vi.waitFor(() => expect(raised()).toEqual(['45px']));
+
+        const root = document.querySelector('.bev-root');
+        root.remove();
+        await vi.waitFor(() => expect(heightOf(root)).toBe(''));
+        document.body.appendChild(root);
+        await vi.waitFor(() => expect(raised()).toEqual(['45px']));
     });
 
     it('sees a bar that showed before the attach, and watches nothing after the last detach', async () => {
@@ -128,10 +173,11 @@ describe('BevTools and Blazor\'s error bar', () => {
         await vi.waitFor(() => expect(raised()).toEqual(['45px']));
     });
 
-    it('leaves the stylesheet to place the badge without the hub, by a rule that never styles the application', () => {
+    it('leaves the stylesheet to place the badge without the hub, by a rule that costs the page nothing', () => {
         const css = fs.readFileSync(path.resolve(import.meta.dirname, '../../Bit.BevTools/wwwroot/bit-bevtools.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        expect(css).toContain('body:has(#blazor-error-ui[style*="display: block"]) .bev-root { --bev-error-bar:');
-        // A :has() that styles `*` makes Chromium restyle the page on every change any :has() of the sheet watches for.
-        expect(css).not.toMatch(/:has\([^{}]*\)\s+\*/);
+        expect(css).toContain('#blazor-error-ui[style*="display: block"] ~ .bev-root { --bev-error-bar:');
+        // A :has() on the page's root elements makes changes anywhere on the page restyle more than what changed.
+        expect(css).not.toContain('body:has(');
+        expect(css).not.toMatch(/(^|[\s,}>])(html|body|:root|\*)[^\s,{}>]*:has\(/);
     });
 });

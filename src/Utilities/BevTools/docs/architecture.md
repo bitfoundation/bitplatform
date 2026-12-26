@@ -341,18 +341,21 @@ the bridge is a page-level hub with one *target* per attached runtime rather tha
   past the first 200 of a batch are folded (see the capability matrix); a JS error is shortened, its longest text
   first, until it fits; and a protocol request too large for a circuit is refused in the browser rather than sent.
 * **The badge and the panel keep clear of Blazor's error bar**: the hub watches the `style` and the size of
-  `#blazor-error-ui`, and the page only for added and removed nodes and changed ids (the bar and the panel can be
-  rendered after the attach), and sets the bar's height on `.bev-root` (`--bev-error-bar`) while it shows. A page the hub
-  never attached to - a circuit that failed while starting, the bridge turned off - gets a one-line bar's height from the
-  stylesheet's `body:has(...)` rule. That rule is cheap because it styles BevTools' own elements only. No rule may
-  combine `:has()` on `body` or `html` with `*`: Chromium then restyles the whole page on every change that any `:has()`
-  rule on them watches for. The crosshair of picking, once such a rule, is a constructed stylesheet that exists only
-  while picking.
+  `#blazor-error-ui`, the size of the window (the panel is raised by half of it at most), and the page only for added
+  and removed nodes and changed ids (the bar and the panel can be rendered after the attach), and sets the bar's height
+  on `.bev-root` (`--bev-error-bar`) while it shows. On a page the hub never attached to - a circuit that failed while
+  starting, the bridge turned off - a sibling rule of the stylesheet has a one-line bar's height for a bar that comes
+  before the panel among the same parent's children, as one that a layout renders does; a bar anywhere else covers the
+  badge there. No rule may put `:has()` on `body` or `html`: a change it watches for, anywhere on the page, then
+  restyles that element too, and the whole page as soon as one such rule ends in `*`. The crosshair of picking, once such a
+  rule, is a constructed stylesheet that exists only while picking.
 * **A runtime leaves by its own key**: each panel attaches with a key and detaches by it, so a panel that never attached
   (the bridge turned off, a failed attach) or that was removed before the attach answered takes nobody else with it. A
   circuit Blazor resumes on the same page attaches behind the call dispatcher of the one it replaces, whose target the
   hub then removes: that circuit ended without its panel detaching. What only some runtimes asked for (traffic,
-  responsiveness) ends with the last one that did.
+  responsiveness) ends with the last one that did, for a wrapper the page kept as well. Whether the circuit is connected
+  is known apart from the traffic, by the open and closed state of its sockets alone: while a Server runtime is left and
+  a circuit socket was seen, the `WebSocket` constructor stays wrapped to see the socket of a reconnect, and counts nothing.
 * **The hook** `window.__BIT_BEVTOOLS__` (frozen; `targets`, `request`, `traffic`, `subscribe`, `show`) appears with the
   first attach and stays until the page is left, listing no target while none is attached, and is the only way in for
   external frontends. No message channel is opened on the page. The last detach removes every listener and restores

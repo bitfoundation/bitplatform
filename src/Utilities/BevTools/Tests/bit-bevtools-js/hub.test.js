@@ -906,6 +906,25 @@ describe('WebSocket traffic', () => {
         }
     });
 
+    it('counts nothing through a kept WebSocket or send while only runtimes that opted out are left', async () => {
+        installPage();
+        const hub = await loadHub();
+        const { targetId } = hub.attach(runtime(1), {});
+        hub.attach(runtime(2), { trackTraffic: false });
+        const Kept = window.WebSocket;
+        const send = window.WebSocket.prototype.send;
+        hub.detach(targetId);
+
+        const socket = new Kept('wss://app.example/_blazor?id=1');
+        send.call(socket, 'hi');
+
+        expect(socket).toBeInstanceOf(FakeSocket);
+        expect(socket.sent).toEqual(['hi']);
+        expect(hub.traffic()).toHaveLength(0);
+        expect(socket.listeners).toEqual({});
+        hub.detach();
+    });
+
     it('stops listening to a socket it no longer tracks: on detach, and when the bound evicts it', async () => {
         installPage();
         const hub = await loadHub();
@@ -965,6 +984,52 @@ describe('external frontends', () => {
 
         new window.WebSocket('wss://app.example/_blazor?id=y');
         expect(await window.__BIT_BEVTOOLS__.request(targetId, 'hello'), 'reconnected').toEqual({ protocol: 1 });
+        hub.detach();
+    });
+
+    it('still know whether a circuit is connected once no runtime wants the traffic', async () => {
+        installPage();
+        const hub = await loadHub();
+        const { targetId: tracking } = hub.attach(runtime(1), { platform: 'WebAssembly' });
+        const server = runtime(2, { hello: { protocol: 1 } });
+        const { targetId } = hub.attach(server, { platform: 'Server', label: 'Server circuit', trackTraffic: false });
+        const { targetId: other } = hub.attach(runtime(3), { platform: 'WebAssembly', trackTraffic: false });
+        const hello = () => window.__BIT_BEVTOOLS__.request(targetId, 'hello');
+        const circuit = () => new window.WebSocket('wss://app.example/_blazor?id=x');
+        const first = circuit();
+        first.close(1006, '');
+
+        hub.detach(tracking);
+        expect(FakeSocket.prototype.send).toBe(originalSend);
+        await expect(hello(), 'closed before the traffic stopped').rejects.toThrow('is disconnected');
+        const calls = server.calls.length;
+        window.__BIT_BEVTOOLS__.show(other);
+        expect(server.calls, 'nor is it called').toHaveLength(calls);
+
+        const second = circuit();
+        expect(await hello(), 'reconnected').toEqual({ protocol: 1 });
+        second.close(1006, '');
+        await expect(hello(), 'closed after it').rejects.toThrow('is disconnected');
+        const third = circuit();
+        expect(await hello()).toEqual({ protocol: 1 });
+        new window.WebSocket('wss://app.example/feed');
+        expect(hub.traffic(), 'and none of it is counted').toHaveLength(0);
+        expect(third.listeners.message ?? []).toHaveLength(0);
+
+        // One that wants the traffic starts it again, on the constructor that is still wrapped.
+        const { targetId: again } = hub.attach(runtime(4), { platform: 'WebAssembly' });
+        third.send('hi');
+        expect(third.sent).toEqual(['hi']);
+        expect(hub.traffic()).toHaveLength(1);
+        expect(hub.traffic()[0].sent.count).toBe(1);
+        hub.detach(again);
+        expect(window.WebSocket).not.toBe(FakeSocket);
+
+        // Without a Server runtime there is nothing to know it for.
+        hub.detach(targetId);
+        expect(hub.targets_()).toHaveLength(1);
+        expect(window.WebSocket).toBe(FakeSocket);
+        expect(third.listeners.close).toHaveLength(0);
         hub.detach();
     });
 
