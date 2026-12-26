@@ -791,9 +791,18 @@ button.bit-dtg-htext {
 }
 
 /* ---------------------------------------------------------- Empty / loading / read error */
+/* The message spans every column, but is as wide as what is in view of them and stays there as they scroll: centered over
+   all the columns, it would be off the screen of a phone (#15966). --bit-dtg-view-w is measured by BitDataGrid.ts; until
+   it is (a prerender), the message is taken to have the width of the screen. A template wider than the view keeps its
+   width, and is scrolled to. */
 .bit-dtg-empty,
 .bit-dtg-loading,
 .bit-dtg-read-error {
+    position: sticky;
+    inset-inline-start: 0;
+    width: min(100%, var(--bit-dtg-view-w, 100vw));
+    min-width: min-content;
+    white-space: normal;
     padding: spacing(4);
     justify-content: center;
     gap: spacing(1);
@@ -806,7 +815,6 @@ button.bit-dtg-htext {
 .bit-dtg-read-error {
     flex-wrap: wrap;
     column-gap: spacing(2);
-    white-space: normal;
 }
 
 // While the rows are read again the button keeps its look and its focus: it is marked busy, not disabled, and only

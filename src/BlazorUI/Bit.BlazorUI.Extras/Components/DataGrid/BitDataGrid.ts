@@ -253,8 +253,19 @@
         // (a cell the arrow keys move to, a checkbox reached with Tab) then stops below the header and above the
         // footer instead of under them (WCAG 2.4.11). Both can change height at any time (wrapped titles, a filter
         // row, a footer appearing), and so does the table they sit in, which is what is observed.
+        // The width of what is in view of the columns goes with them as --bit-dtg-view-w, which the empty, loading and
+        // error messages are laid out in. It is written a frame after it is reported: a message wrapping to its new width
+        // changes the height of the viewport, which the observer reporting it would raise as a ResizeObserver loop error.
         public static observeStickyBands(viewport: HTMLElement) {
             if (!viewport || typeof ResizeObserver === 'undefined') return { dispose: () => { } };
+
+            let width = 0;
+            let frame = 0;
+
+            const publishWidth = () => {
+                // A hidden viewport has no width; it keeps the last one until it is shown and reported again.
+                if (width > 0) viewport.style.setProperty('--bit-dtg-view-w', `${width}px`);
+            };
 
             const update = () => {
                 const table = viewport.firstElementChild;
@@ -264,12 +275,22 @@
                 viewport.style.setProperty('--bit-dtg-foot-h', `${footer?.offsetHeight ?? 0}px`);
             };
 
-            const observer = new ResizeObserver(update);
+            const observer = new ResizeObserver(entries => {
+                update();
+                width = entries.find(e => e.target === viewport)?.contentRect.width || width;
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(publishWidth);
+            });
             observer.observe(viewport);
             if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
             update();
 
-            return { dispose: () => observer.disconnect() };
+            return {
+                dispose: () => {
+                    observer.disconnect();
+                    cancelAnimationFrame(frame);
+                }
+            };
         }
 
         // Syncs the "some but not all rows selected" state onto the select-all checkbox.
