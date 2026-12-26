@@ -200,6 +200,45 @@ public class BitSortableE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task Disabled_AList_ShowsItsItemsInTheDisabledColor()
+    {
+        await OpenAsync(Url);
+
+        var disabled = await DisabledColorAsync();
+        Assert.AreEqual(disabled, await ComputedStyleAsync("#disabled-plain-off > [data-bit-srt-item]", "color"));
+        Assert.AreNotEqual(disabled, await ComputedStyleAsync("#disabled-plain-on > [data-bit-srt-item]", "color"));
+
+        // Items the app gives a color of their own (Classes.Item) keep it.
+        Assert.AreEqual("rgb(26, 26, 26)", await ComputedStyleAsync("#disabled-archive > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
+    [DataRow("in-list")]
+    [DataRow("in-board")]
+    [DataRow("in-layout")]
+    public async Task Disabled_AnEnabledListNestedInADisabledComponent_KeepsTheNormalTextColor(string list)
+    {
+        await OpenAsync(Url);
+
+        var item = $"#{list} > [data-bit-srt-item]";
+        await Expect(Page.Locator(item)).ToHaveAttributeAsync("draggable", "true");
+        Assert.AreEqual(await ThemeColorAsync("--bit-clr-fg-pri"), await ComputedStyleAsync(item, "color"));
+
+        // The outer list's own text stays in the disabled color.
+        Assert.AreEqual(await DisabledColorAsync(), await ComputedStyleAsync("#nested-in-list > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
+    [DataRow("in-read-only-board")]
+    [DataRow("in-fixed-layout")]
+    public async Task Disabled_AListNestedInWhatOnlyCannotBeMoved_InheritsTheColorAroundIt(string list)
+    {
+        await OpenAsync(Url);
+
+        Assert.AreEqual("rgb(0, 0, 139)", await ComputedStyleAsync($"#{list} > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
     public async Task Disabled_AList_TakesPartInNoDrag()
     {
         await OpenAsync(Url);

@@ -2,7 +2,7 @@
 
 @* A layout of six tiles of different spans in four columns, resizable to three columns and two rows at most, its order,
    its last move and its last resize written out (what .NET holds); a right-to-left one, resizable; a disabled one; a grid
-   of one column, a dense one and an empty one. *@
+   of one column, a dense one, an empty one, and one whose tiles cannot be moved. *@
 
 <PageTitle>BitTileLayout E2E</PageTitle>
 
@@ -87,6 +87,15 @@
                    EmptyText="No tiles yet" />
 </E2ESection>
 
+<E2ESection Id="fixed" Title="A layout whose tiles cannot be moved">
+    <BitTileLayout Id="tly-fixed"
+                   TItem="Tile"
+                   Items="_fixed"
+                   ItemLabel="t => t.Title"
+                   Columns="3"
+                   Reorderable="false" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -116,6 +125,7 @@
     // In four columns, dense: W (3) / X (2) Y fills the hole beside W, Z after X.
     private IList<Tile> _dense = [new() { Id = 1, Title = "W", Columns = 3 }, new() { Id = 2, Title = "X", Columns = 2 }, new() { Id = 3, Title = "Y" }, new() { Id = 4, Title = "Z" }];
     private readonly IList<Tile> _empty = new List<Tile>();
+    private readonly IList<Tile> _fixed = [new() { Id = 1, Title = "X" }, new() { Id = 2, Title = "Y" }];
 
     private static readonly BitTileLayoutSpanLimits _limits = new() { MaxColumns = 3, MaxRows = 2 };
 
