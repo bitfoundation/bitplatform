@@ -144,6 +144,19 @@ public class BitVirtualKeyboardTests : BunitTestContext
     }
 
     [TestMethod]
+    public void OnlyAKeyOfOneLetterShouldBeMarkedAsOne()
+    {
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));
+
+        // A mark on its dotted circle is two characters but one letter to a reader; an icon and a longer label are none.
+        var marked = component.FindAll("[data-bit-vkb-layer=base] > .bit-vkb-one").Select(b => b.TextContent.Trim()).ToArray();
+        CollectionAssert.AreEqual(new[] { "q", "w", "e", "\U000025CC\U0000064E" }, marked);
+
+        component.Render(p => p.Add(c => c.KeyTemplate, context => context.Label));
+        Assert.IsEmpty(component.FindAll(".bit-vkb-one"), "what a template draws is not known to be a letter");
+    }
+
+    [TestMethod]
     public void TheHideAndLanguageKeysShouldOnlyBeThereWhereTheyAct()
     {
         var inline = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));

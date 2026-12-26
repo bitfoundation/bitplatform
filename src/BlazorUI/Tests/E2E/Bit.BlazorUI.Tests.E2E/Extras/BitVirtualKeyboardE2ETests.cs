@@ -291,6 +291,36 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
         await AssertNoAxeViolationsAsync("#rtl");
     }
 
+    // The letters of a key outgrew what its padding left of it on a phone, and were cut to look the same (#15965).
+    [TestMethod]
+    [DataRow("vkb-phone-fa", "ض")]
+    [DataRow("vkb-phone-ar", "ض")]
+    [DataRow("vkb-phone-en", "w")]
+    [DataRow("vkb-phone-full", "m")]
+    public async Task AtTheWidthOfAPhone_NoKeyCutsItsLetter(string keyboard, string letter)
+    {
+        await OpenAsync(Route);
+        await Expect(Key(keyboard, letter)).ToBeVisibleAsync();
+
+        // The letters reaching out of a box around them that clips, up to their key; null where none was looked at.
+        var cut = await Page.EvaluateAsync<string[]?>(@"id => {
+            const labels = [...document.querySelectorAll(`#${id} .bit-vkb-lyr[data-bit-vkb-on] > .bit-vkb-chr > .bit-vkb-lbl`)]
+                .filter(l => [...l.textContent].length === 1);
+            const isCut = label => {
+                const text = label.firstElementChild.getBoundingClientRect();
+                return [label, label.parentElement].some(box => {
+                    if (getComputedStyle(box).overflowX === 'visible') return false;
+                    const left = box.getBoundingClientRect().left + box.clientLeft;
+                    return text.left < left - 0.5 || text.right > left + box.clientWidth + 0.5;
+                });
+            };
+            return labels.length < 20 ? null : labels.filter(isCut).map(l => l.textContent);
+        }", keyboard);
+
+        Assert.IsNotNull(cut, "the keyboard shows its letters");
+        Assert.AreEqual("", string.Join(' ', cut), "the letters cut by their key");
+    }
+
     [TestMethod]
     public async Task TheContextMenuOfAKey_OpensItsAlternates_WithoutAPointerHold()
     {

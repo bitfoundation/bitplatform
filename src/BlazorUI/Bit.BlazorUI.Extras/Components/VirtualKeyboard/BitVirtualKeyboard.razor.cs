@@ -657,7 +657,7 @@ public partial class BitVirtualKeyboard : BitComponentBase
         key.Action is BitVirtualKeyboardKeyAction.Shift or BitVirtualKeyboardKeyAction.CapsLock or BitVirtualKeyboardKeyAction.AltGr
                    or BitVirtualKeyboardKeyAction.DeadKey;
 
-    private string GetKeyClass(BitVirtualKeyboardCompiledKey key)
+    private string GetKeyClass(BitVirtualKeyboardCompiledKey key, string? label)
     {
         var (kind, part) = key.Kind switch
         {
@@ -670,7 +670,10 @@ public partial class BitVirtualKeyboard : BitComponentBase
         // the left and right arrows point where they move the caret, which a right-to-left layout does not turn around
         var arrow = key.Action is BitVirtualKeyboardKeyAction.ArrowLeft or BitVirtualKeyboardKeyAction.ArrowRight ? "bit-vkb-arw" : null;
 
-        return JoinClasses("bit-vkb-key", kind, arrow, Classes?.Key, part, key.Class);
+        // a letter with its combining marks is one text element, whatever its length
+        var one = KeyTemplate is null && string.IsNullOrEmpty(label) is false && StringInfo.GetNextTextElementLength(label) == label.Length ? "bit-vkb-one" : null;
+
+        return JoinClasses("bit-vkb-key", kind, arrow, one, Classes?.Key, part, key.Class);
     }
 
     private string GetKeyStyle(BitVirtualKeyboardCompiledKey key)
