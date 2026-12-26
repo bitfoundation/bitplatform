@@ -16,8 +16,8 @@
 //   --bit-AiEmptyState-suggestion-background           background of a suggestion                       (default: $clr-bg-sec)
 //   --bit-AiEmptyState-suggestion-border-color         border of a suggestion                           (default: the background of each state)
 //   --bit-AiEmptyState-suggestion-hover-color          text of a suggestion on hover and while pressed  (default: --bit-AiEmptyState-suggestion-color)
-//   --bit-AiEmptyState-suggestion-hover-background     background of a suggestion on hover              (default: $clr-bg-sec-hover)
-//   --bit-AiEmptyState-suggestion-active-background    background of a suggestion while pressed         (default: $clr-bg-sec-active)
+//   --bit-AiEmptyState-suggestion-hover-background     background of a suggestion on hover              (default: --bit-AiEmptyState-suggestion-background, $clr-bg-sec-hover with neither set)
+//   --bit-AiEmptyState-suggestion-active-background    background of a suggestion while pressed         (default: --bit-AiEmptyState-suggestion-hover-background, then as on hover, $clr-bg-sec-active with none set)
 //   --bit-AiEmptyState-suggestion-disabled-color       text of a suggestion when disabled               (default: $clr-bg-sec-dis-text)
 //   --bit-AiEmptyState-suggestion-disabled-background  background of a suggestion when disabled         (default: $clr-bg-sec-dis)
 //
@@ -46,14 +46,15 @@
 }
 
 // The suggestions are quiet, whatever color an app gives its buttons.
-.bit-aiems-sgn {
+// The class is held in :where(), so one an app hands the button wins over it whatever the order of the stylesheets.
+:where(.bit-aiems-sgn) {
     @include quiet-button-colors(
         $color: var(--bit-AiEmptyState-suggestion-color),
         $background: var(--bit-AiEmptyState-suggestion-background),
         $border-color: var(--bit-AiEmptyState-suggestion-border-color),
-        $hover-color: var(--bit-AiEmptyState-suggestion-hover-color),
-        $hover-background: var(--bit-AiEmptyState-suggestion-hover-background),
-        $active-background: var(--bit-AiEmptyState-suggestion-active-background),
+        $hover-color: var(--bit-AiEmptyState-suggestion-hover-color, var(--bit-AiEmptyState-suggestion-color)),
+        $hover-background: var(--bit-AiEmptyState-suggestion-hover-background, var(--bit-AiEmptyState-suggestion-background)),
+        $active-background: var(--bit-AiEmptyState-suggestion-active-background, var(--bit-AiEmptyState-suggestion-hover-background, var(--bit-AiEmptyState-suggestion-background))),
         $disabled-color: var(--bit-AiEmptyState-suggestion-disabled-color),
         $disabled-background: var(--bit-AiEmptyState-suggestion-disabled-background)
     );

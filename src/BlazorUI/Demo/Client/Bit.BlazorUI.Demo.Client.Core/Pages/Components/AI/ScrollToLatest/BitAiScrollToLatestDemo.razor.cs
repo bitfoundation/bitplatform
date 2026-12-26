@@ -56,8 +56,8 @@ public partial class BitAiScrollToLatestDemo
         new() { Name = "--bit-AiScrollToLatest-background", DefaultValue = "var(--bit-clr-bg-pri)", Description = "Background of the button." },
         new() { Name = "--bit-AiScrollToLatest-border-color", DefaultValue = "the background of each state", Description = "Border of the button." },
         new() { Name = "--bit-AiScrollToLatest-hover-color", DefaultValue = "--bit-AiScrollToLatest-color", Description = "Text of the button on hover and while pressed." },
-        new() { Name = "--bit-AiScrollToLatest-hover-background", DefaultValue = "var(--bit-clr-bg-pri-hover)", Description = "Background of the button on hover." },
-        new() { Name = "--bit-AiScrollToLatest-active-background", DefaultValue = "var(--bit-clr-bg-pri-active)", Description = "Background of the button while pressed." },
+        new() { Name = "--bit-AiScrollToLatest-hover-background", DefaultValue = "--bit-AiScrollToLatest-background, or var(--bit-clr-bg-pri-hover) with neither set", Description = "Background of the button on hover." },
+        new() { Name = "--bit-AiScrollToLatest-active-background", DefaultValue = "--bit-AiScrollToLatest-hover-background, then --bit-AiScrollToLatest-background, or var(--bit-clr-bg-pri-active) with none set", Description = "Background of the button while pressed." },
         new() { Name = "--bit-AiScrollToLatest-disabled-color", DefaultValue = "var(--bit-clr-bg-pri-dis-text)", Description = "Text of the button when disabled." },
         new() { Name = "--bit-AiScrollToLatest-disabled-background", DefaultValue = "var(--bit-clr-bg-pri-dis)", Description = "Background of the button when disabled." },
     ];

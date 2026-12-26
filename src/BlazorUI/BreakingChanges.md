@@ -561,8 +561,10 @@ neutral look they have in an app that sets none, and read their own `--bit-AiEmp
 (the padding, the font, ...) still reach them.
 
 An app that wants them in the color of its buttons sets the new ones to it, for instance
-`--bit-AiEmptyState-suggestion-background` and `--bit-AiEmptyState-suggestion-color`. A `--bit-Button-*` color set on
-the buttons themselves, through `Classes` or `Styles` (`Suggestion`, `FollowUpButton`, `Button`), still works.
+`--bit-AiEmptyState-suggestion-background` and `--bit-AiEmptyState-suggestion-color`. The hover and the pressed state keep
+those two until `--bit-AiEmptyState-suggestion-hover-background` and `--bit-AiEmptyState-suggestion-active-background`
+give them a shade of their own. A `--bit-Button-*` color set on the buttons themselves, through `Classes` or `Styles`
+(`Suggestion`, `FollowUpButton`, `Button`), still works.
 
 ## 11.2.0
 

@@ -19,8 +19,8 @@
 //   --bit-AiChatMessage-follow-up-background           background of a follow-up prompt                       (default: $clr-bg-sec)
 //   --bit-AiChatMessage-follow-up-border-color         border of a follow-up prompt                           (default: the background of each state)
 //   --bit-AiChatMessage-follow-up-hover-color          text of a follow-up prompt on hover and while pressed  (default: --bit-AiChatMessage-follow-up-color)
-//   --bit-AiChatMessage-follow-up-hover-background     background of a follow-up prompt on hover              (default: $clr-bg-sec-hover)
-//   --bit-AiChatMessage-follow-up-active-background    background of a follow-up prompt while pressed         (default: $clr-bg-sec-active)
+//   --bit-AiChatMessage-follow-up-hover-background     background of a follow-up prompt on hover              (default: --bit-AiChatMessage-follow-up-background, $clr-bg-sec-hover with neither set)
+//   --bit-AiChatMessage-follow-up-active-background    background of a follow-up prompt while pressed         (default: --bit-AiChatMessage-follow-up-hover-background, then as on hover, $clr-bg-sec-active with none set)
 //   --bit-AiChatMessage-follow-up-disabled-color       text of a follow-up prompt when disabled               (default: $clr-bg-sec-dis-text)
 //   --bit-AiChatMessage-follow-up-disabled-background  background of a follow-up prompt when disabled         (default: $clr-bg-sec-dis)
 
@@ -156,14 +156,15 @@
 }
 
 // They are quiet like those, whatever color an app gives its buttons.
-.bit-aicms-fub {
+// The class is held in :where(), so one an app hands the button wins over it whatever the order of the stylesheets.
+:where(.bit-aicms-fub) {
     @include quiet-button-colors(
         $color: var(--bit-AiChatMessage-follow-up-color),
         $background: var(--bit-AiChatMessage-follow-up-background),
         $border-color: var(--bit-AiChatMessage-follow-up-border-color),
-        $hover-color: var(--bit-AiChatMessage-follow-up-hover-color),
-        $hover-background: var(--bit-AiChatMessage-follow-up-hover-background),
-        $active-background: var(--bit-AiChatMessage-follow-up-active-background),
+        $hover-color: var(--bit-AiChatMessage-follow-up-hover-color, var(--bit-AiChatMessage-follow-up-color)),
+        $hover-background: var(--bit-AiChatMessage-follow-up-hover-background, var(--bit-AiChatMessage-follow-up-background)),
+        $active-background: var(--bit-AiChatMessage-follow-up-active-background, var(--bit-AiChatMessage-follow-up-hover-background, var(--bit-AiChatMessage-follow-up-background))),
         $disabled-color: var(--bit-AiChatMessage-follow-up-disabled-color),
         $disabled-background: var(--bit-AiChatMessage-follow-up-disabled-background)
     );

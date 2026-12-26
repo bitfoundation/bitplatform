@@ -9,8 +9,8 @@
 //   --bit-AiScrollToLatest-background           background of the button                       (default: $clr-bg-pri)
 //   --bit-AiScrollToLatest-border-color         border of the button                           (default: the background of each state)
 //   --bit-AiScrollToLatest-hover-color          text of the button on hover and while pressed  (default: --bit-AiScrollToLatest-color)
-//   --bit-AiScrollToLatest-hover-background     background of the button on hover              (default: $clr-bg-pri-hover)
-//   --bit-AiScrollToLatest-active-background    background of the button while pressed         (default: $clr-bg-pri-active)
+//   --bit-AiScrollToLatest-hover-background     background of the button on hover              (default: --bit-AiScrollToLatest-background, $clr-bg-pri-hover with neither set)
+//   --bit-AiScrollToLatest-active-background    background of the button while pressed         (default: --bit-AiScrollToLatest-hover-background, then as on hover, $clr-bg-pri-active with none set)
 //   --bit-AiScrollToLatest-disabled-color       text of the button when disabled               (default: $clr-bg-pri-dis-text)
 //   --bit-AiScrollToLatest-disabled-background  background of the button when disabled         (default: $clr-bg-pri-dis)
 
@@ -38,14 +38,15 @@
 }
 
 // The button is the color of the page it floats over, whatever color an app gives its buttons.
-.bit-aistl-btn {
+// The class is held in :where(), so one an app hands the button wins over it whatever the order of the stylesheets.
+:where(.bit-aistl-btn) {
     @include quiet-button-colors(
         $color: var(--bit-AiScrollToLatest-color),
         $background: var(--bit-AiScrollToLatest-background),
         $border-color: var(--bit-AiScrollToLatest-border-color),
-        $hover-color: var(--bit-AiScrollToLatest-hover-color),
-        $hover-background: var(--bit-AiScrollToLatest-hover-background),
-        $active-background: var(--bit-AiScrollToLatest-active-background),
+        $hover-color: var(--bit-AiScrollToLatest-hover-color, var(--bit-AiScrollToLatest-color)),
+        $hover-background: var(--bit-AiScrollToLatest-hover-background, var(--bit-AiScrollToLatest-background)),
+        $active-background: var(--bit-AiScrollToLatest-active-background, var(--bit-AiScrollToLatest-hover-background, var(--bit-AiScrollToLatest-background))),
         $disabled-color: var(--bit-AiScrollToLatest-disabled-color),
         $disabled-background: var(--bit-AiScrollToLatest-disabled-background)
     );

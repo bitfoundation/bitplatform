@@ -114,8 +114,8 @@ public partial class BitAiEmptyStateDemo
         new() { Name = "--bit-AiEmptyState-suggestion-background", DefaultValue = "var(--bit-clr-bg-sec)", Description = "Background of a suggestion." },
         new() { Name = "--bit-AiEmptyState-suggestion-border-color", DefaultValue = "the background of each state", Description = "Border of a suggestion." },
         new() { Name = "--bit-AiEmptyState-suggestion-hover-color", DefaultValue = "--bit-AiEmptyState-suggestion-color", Description = "Text of a suggestion on hover and while pressed." },
-        new() { Name = "--bit-AiEmptyState-suggestion-hover-background", DefaultValue = "var(--bit-clr-bg-sec-hover)", Description = "Background of a suggestion on hover." },
-        new() { Name = "--bit-AiEmptyState-suggestion-active-background", DefaultValue = "var(--bit-clr-bg-sec-active)", Description = "Background of a suggestion while pressed." },
+        new() { Name = "--bit-AiEmptyState-suggestion-hover-background", DefaultValue = "--bit-AiEmptyState-suggestion-background, or var(--bit-clr-bg-sec-hover) with neither set", Description = "Background of a suggestion on hover." },
+        new() { Name = "--bit-AiEmptyState-suggestion-active-background", DefaultValue = "--bit-AiEmptyState-suggestion-hover-background, then --bit-AiEmptyState-suggestion-background, or var(--bit-clr-bg-sec-active) with none set", Description = "Background of a suggestion while pressed." },
         new() { Name = "--bit-AiEmptyState-suggestion-disabled-color", DefaultValue = "var(--bit-clr-bg-sec-dis-text)", Description = "Text of a suggestion when disabled." },
         new() { Name = "--bit-AiEmptyState-suggestion-disabled-background", DefaultValue = "var(--bit-clr-bg-sec-dis)", Description = "Background of a suggestion when disabled." },
     ];

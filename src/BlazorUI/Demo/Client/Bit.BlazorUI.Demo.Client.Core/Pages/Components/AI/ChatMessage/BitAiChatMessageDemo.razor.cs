@@ -133,8 +133,8 @@ public partial class BitAiChatMessageDemo
         new() { Name = "--bit-AiChatMessage-follow-up-background", DefaultValue = "var(--bit-clr-bg-sec)", Description = "Background of a follow-up prompt." },
         new() { Name = "--bit-AiChatMessage-follow-up-border-color", DefaultValue = "the background of each state", Description = "Border of a follow-up prompt." },
         new() { Name = "--bit-AiChatMessage-follow-up-hover-color", DefaultValue = "--bit-AiChatMessage-follow-up-color", Description = "Text of a follow-up prompt on hover and while pressed." },
-        new() { Name = "--bit-AiChatMessage-follow-up-hover-background", DefaultValue = "var(--bit-clr-bg-sec-hover)", Description = "Background of a follow-up prompt on hover." },
-        new() { Name = "--bit-AiChatMessage-follow-up-active-background", DefaultValue = "var(--bit-clr-bg-sec-active)", Description = "Background of a follow-up prompt while pressed." },
+        new() { Name = "--bit-AiChatMessage-follow-up-hover-background", DefaultValue = "--bit-AiChatMessage-follow-up-background, or var(--bit-clr-bg-sec-hover) with neither set", Description = "Background of a follow-up prompt on hover." },
+        new() { Name = "--bit-AiChatMessage-follow-up-active-background", DefaultValue = "--bit-AiChatMessage-follow-up-hover-background, then --bit-AiChatMessage-follow-up-background, or var(--bit-clr-bg-sec-active) with none set", Description = "Background of a follow-up prompt while pressed." },
         new() { Name = "--bit-AiChatMessage-follow-up-disabled-color", DefaultValue = "var(--bit-clr-bg-sec-dis-text)", Description = "Text of a follow-up prompt when disabled." },
         new() { Name = "--bit-AiChatMessage-follow-up-disabled-background", DefaultValue = "var(--bit-clr-bg-sec-dis)", Description = "Background of a follow-up prompt when disabled." },
     ];

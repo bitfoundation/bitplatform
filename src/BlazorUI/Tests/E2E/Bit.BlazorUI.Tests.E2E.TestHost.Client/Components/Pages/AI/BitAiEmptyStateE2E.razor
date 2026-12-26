@@ -83,6 +83,18 @@
         </div>
         <BitAiEmptyState Id="ems-app-styles" Suggestions="_suggestions" Styles="@(new() { Suggestion = new() { Root = "--bit-Button-background: rgb(31, 32, 33)" } })" />
         <BitAiEmptyState Id="ems-app-styles-fill" Suggestions="_suggestions" Styles="@(new() { Suggestion = new() { Root = "--bit-Button-fill-background: rgb(34, 35, 36)" } })" />
+        <BitAiEmptyState Id="ems-app-classes" Suggestions="_suggestions" Classes="@(new() { Suggestion = new() { Root = "e2e-ems-chip" } })" />
+        <div style="--bit-AiEmptyState-suggestion-color:rgb(1, 2, 3);--bit-AiEmptyState-suggestion-background:rgb(4, 5, 6)">
+            <BitAiEmptyState Id="ems-app-pair" Suggestions="_suggestions" />
+        </div>
+        <div style="--bit-Button-outline-color:rgb(200, 0, 0);--bit-Button-outline-background:rgb(200, 0, 0);--bit-Button-outline-border-color:rgb(200, 0, 0);--bit-Button-outline-hover-color:rgb(200, 0, 0);--bit-Button-outline-hover-background:rgb(200, 0, 0);--bit-Button-outline-hover-border-color:rgb(200, 0, 0)">
+            <BitParams Parameters="_outlineParams">
+                <BitButton Id="ems-app-outline-button">Primary</BitButton>
+                <div style="--bit-AiEmptyState-suggestion-color:rgb(1, 2, 3);--bit-AiEmptyState-suggestion-background:rgb(4, 5, 6);--bit-AiEmptyState-suggestion-border-color:rgb(7, 8, 9)">
+                    <BitAiEmptyState Id="ems-app-outline" Suggestions="_suggestions" />
+                </div>
+            </BitParams>
+        </div>
     </div>
 </E2ESection>
 
@@ -96,6 +108,8 @@
 
 @code {
     private static readonly string[] _suggestions = ["Summarize this page", "Write a haiku", "Explain render modes"];
+
+    private readonly IBitComponentParams[] _outlineParams = [new BitButtonParams { Variant = BitVariant.Outline }];
 
     private readonly List<string> _chosen = [];
     private int _disabledChosen;
