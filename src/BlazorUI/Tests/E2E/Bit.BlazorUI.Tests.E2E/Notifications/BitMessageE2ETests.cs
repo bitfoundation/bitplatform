@@ -751,6 +751,21 @@ public class BitMessageE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Icons_TallerThanTheLine_KeepClearOfTheEdgesOfTheMessage()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var (id, icon) in new[] { ("ic-48", ".bit-msg-ico"), ("ic-template-48", "#ic-template-48-mark") })
+        {
+            var message = await Page.BoxAsync($"#{id}");
+            var box = await Page.BoxAsync($"#{id} {icon}");
+            Assert.IsTrue(box.Height >= 48, $"The icon of {id} is {box.Height}px tall.");
+            Assert.IsTrue(box.Top - message.Top >= 4, $"The icon of {id} is {box.Top - message.Top}px off the top edge.");
+            Assert.IsTrue(message.Bottom - box.Bottom >= 4, $"The icon of {id} is {message.Bottom - box.Bottom}px off the bottom edge.");
+        }
+    }
+
+    [TestMethod]
     public async Task Color_EachColor_HasItsDefaultIconAndItsUrgency()
     {
         await OpenAsync("/e2e/message");

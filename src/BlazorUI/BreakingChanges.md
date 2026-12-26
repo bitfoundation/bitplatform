@@ -508,13 +508,14 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
 ### `BitMessage`'s icon is centered on the first line of its text ([#15971](https://github.com/bitfoundation/bitplatform/issues/15971))
 
 The icon had a margin of its own, so one of another size than the default (`--bit-Message-icon-size`, `Size`, an
-`IconTemplate`) sat above or below the text. It is centered on the first line of the text now, whatever its size, and no longer makes
-a one-line message taller than its text does: one with an icon is about 2px shorter, a `Small` one about 5px, and one with
-a larger icon more.
+`IconTemplate`) sat above or below the text. It is centered on the first line of the text now, and one that fits beside
+that line no longer makes a one-line message taller than its text does: one with an icon is about 2px shorter, a `Small`
+one about 5px, and one with a larger icon more. An icon too tall for the line still makes the message taller, with half
+of the text's inset above and below it.
 
-- The icon container (`bit-msg-ict`, the `IconContainer` class-style part) is a grid with no margin above and below. A
-  `margin` or a `padding` an app sets on it moves the icon off the text by that much, so one that only lined the icon up
-  is removed.
+- The icon container (`bit-msg-ict`, the `IconContainer` class-style part) is a grid with no margin above and below, and
+  a padding there of half the text's inset. A `margin` or a `padding` an app sets on it moves the icon off the text, so
+  one that only lined the icon up is removed.
 
 ### `BitVirtualize` hides its placeholders from assistive technologies ([#15971](https://github.com/bitfoundation/bitplatform/issues/15971))
 

@@ -204,21 +204,10 @@ public class BitVirtualizeE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
         await ShowAsync("vir-provider-ph");
-        await Expect(ItemAt("vir-provider-ph", 0)).ToHaveTextAsync("Gated 0");
-
-        // Two windows loaded one after the other, so the first of them is shown from the cache a refresh drops.
-        foreach (var index in new[] { 2000, 1000 })
-        {
-            await SetScrollAsync("vir-provider-ph", 40 * index);
-            await Expect(ItemAt("vir-provider-ph", index).Locator(".ph-only")).ToBeVisibleAsync();
-            await Page.Locator("#btn-release-gated").ClickAsync();
-            await Expect(ItemAt("vir-provider-ph", index)).ToHaveTextAsync($"Gated {index}");
-        }
-        await SetScrollAsync("vir-provider-ph", 40 * 2000);
+        await ShowGated2000FromTheCacheAsync();
 
         var list = List("vir-provider-ph");
         var item = ItemAt("vir-provider-ph", 2000);
-        await Expect(item).ToHaveTextAsync("Gated 2000");
         await list.FocusAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Expect(item).ToBeFocusedAsync();
@@ -231,6 +220,97 @@ public class BitVirtualizeE2ETests : E2ETestBase
         await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
         await Expect(item).ToHaveTextAsync("Gated 2000");
         await Expect(item).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PlaceholderTemplate_InPlaceOfAClickedItem_HandsTheFocusBackToThatItem(bool navigatedBefore)
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await ShowGated2000FromTheCacheAsync();
+
+        var list = List("vir-provider-ph");
+        if (navigatedBefore)
+        {
+            // The active item is another one than the clicked one.
+            await list.FocusAsync();
+            await Page.Keyboard.PressAsync("ArrowDown");
+            await Expect(ItemAt("vir-provider-ph", 2000)).ToBeFocusedAsync();
+        }
+        var item = ItemAt("vir-provider-ph", 2003);
+        await item.ClickAsync();
+        await Expect(item).ToBeFocusedAsync();
+
+        await Page.Locator("#btn-refresh-gated").EvaluateAsync("el => el.click()");
+        await Expect(item.Locator(".ph-only")).ToBeVisibleAsync();
+        await Expect(list).ToBeFocusedAsync();
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(item).ToHaveTextAsync("Gated 2003");
+        await Expect(item).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(ItemAt("vir-provider-ph", 2004)).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task PlaceholderTemplate_InPlaceOfAClickedItem_LetsAKeyContinueFromThatItem()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await ShowGated2000FromTheCacheAsync();
+
+        var list = List("vir-provider-ph");
+        await ItemAt("vir-provider-ph", 2003).ClickAsync();
+        await Expect(ItemAt("vir-provider-ph", 2003)).ToBeFocusedAsync();
+        await Page.Locator("#btn-refresh-gated").EvaluateAsync("el => el.click()");
+        await Expect(ItemAt("vir-provider-ph", 2003).Locator(".ph-only")).ToBeVisibleAsync();
+        await Expect(list).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        // The keys reach .NET before the release does.
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(ItemAt("vir-provider-ph", 2005)).ToHaveTextAsync("Gated 2005");
+        await Expect(ItemAt("vir-provider-ph", 2005)).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task PlaceholderTemplate_InPlaceOfAnItemTheUserLeft_DoesNotTakeTheFocusBack()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await ShowGated2000FromTheCacheAsync();
+
+        var item = ItemAt("vir-provider-ph", 2000);
+        await List("vir-provider-ph").FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(item).ToBeFocusedAsync();
+        // What a click on an empty part of the page does.
+        await item.EvaluateAsync("el => el.blur()");
+
+        await Page.Locator("#btn-refresh-gated").EvaluateAsync("el => el.click()");
+        await Expect(item.Locator(".ph-only")).ToBeVisibleAsync();
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "The placeholder took the focus.");
+
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(item).ToHaveTextAsync("Gated 2000");
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "The item took the focus.");
+    }
+
+    // Two windows loaded one after the other, so the first of them is shown from the cache a refresh drops.
+    private async Task ShowGated2000FromTheCacheAsync()
+    {
+        await Expect(ItemAt("vir-provider-ph", 0)).ToHaveTextAsync("Gated 0");
+        foreach (var index in new[] { 2000, 1000 })
+        {
+            await SetScrollAsync("vir-provider-ph", 40 * index);
+            await Expect(ItemAt("vir-provider-ph", index).Locator(".ph-only")).ToBeVisibleAsync();
+            await Page.Locator("#btn-release-gated").ClickAsync();
+            await Expect(ItemAt("vir-provider-ph", index)).ToHaveTextAsync($"Gated {index}");
+        }
+        await SetScrollAsync("vir-provider-ph", 40 * 2000);
+        await Expect(ItemAt("vir-provider-ph", 2000)).ToHaveTextAsync("Gated 2000");
     }
 
     // ---------- dynamic ----------
