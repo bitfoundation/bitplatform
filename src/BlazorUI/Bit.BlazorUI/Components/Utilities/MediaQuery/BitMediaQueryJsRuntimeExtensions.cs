@@ -28,6 +28,6 @@ internal static class BitMediaQueryJsRuntimeExtensions
 
     internal static ValueTask BitMediaQueryDispose(this IJSRuntime jsRuntime, string key)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.MediaQuery.dispose", key);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.MediaQuery.dispose", key);
     }
 }

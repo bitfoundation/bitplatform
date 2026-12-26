@@ -154,4 +154,55 @@ public static class IJSRuntimeFastExtensions
             return default!;
         }
     }
+
+
+
+    // The packages' own calls of a script function that is synchronous (InvokeSyncContractTests holds it to that): made
+    // in-process on WebAssembly, where the asynchronous call costs a promise and a second crossing for the answer, and
+    // the way the method each is named after makes them everywhere else. Such a call never yields on WebAssembly, where a
+    // render asked for before it, and a call the script makes back into .NET, wait for the caller to yield. So a function
+    // that calls .NET back before it returns, itself or by an event it raises (moving the focus), is called asynchronously,
+    // and so is one whose caller needs an earlier render in the page.
+
+    /// <summary><see cref="IJSRuntimeExtensions.InvokeVoid(IJSRuntime, string, object?[])"/> for a synchronous function.</summary>
+    internal static ValueTask InvokeVoidSync(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
+        => OperatingSystem.IsBrowser() ? InvokeVoidInBrowser(jsRuntime, identifier, args) : jsRuntime.InvokeVoid(identifier, args);
+
+    /// <summary><see cref="IJSRuntimeExtensions.Invoke{TValue}(IJSRuntime, string, object?[])"/> for a synchronous function.</summary>
+    internal static ValueTask<TValue> InvokeSync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
+        => OperatingSystem.IsBrowser() ? InvokeInBrowser<TValue>(jsRuntime, identifier, args) : jsRuntime.Invoke<TValue>(identifier, args);
+
+    /// <summary><see cref="IJSRuntimeExtensions.InvokeScriptVoidAsync(IJSRuntime, string, object?[])"/> for a synchronous function.</summary>
+    internal static ValueTask InvokeScriptVoidSync(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
+        => OperatingSystem.IsBrowser() ? InvokeVoidInBrowser(jsRuntime, identifier, args) : jsRuntime.InvokeScriptVoidAsync(identifier, args);
+
+    /// <summary><see cref="IJSRuntimeExtensions.InvokeScriptAsync{TValue}(IJSRuntime, string, object?[])"/> for a synchronous function.</summary>
+    internal static ValueTask<TValue> InvokeScriptSync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
+        => OperatingSystem.IsBrowser() ? InvokeInBrowser<TValue>(jsRuntime, identifier, args) : jsRuntime.InvokeScriptAsync<TValue>(identifier, args);
+
+    // A failure is handed back in the task, as the asynchronous call does, so a caller that keeps the task and awaits it
+    // later meets it there.
+    private static ValueTask InvokeVoidInBrowser(IJSRuntime jsRuntime, string identifier, object?[]? args)
+    {
+        try
+        {
+            return jsRuntime.FastInvokeVoid(identifier, args);
+        }
+        catch (Exception ex)
+        {
+            return ValueTask.FromException(ex);
+        }
+    }
+
+    private static ValueTask<TValue> InvokeInBrowser<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(IJSRuntime jsRuntime, string identifier, object?[]? args)
+    {
+        try
+        {
+            return jsRuntime.FastInvoke<TValue>(identifier, args);
+        }
+        catch (Exception ex)
+        {
+            return ValueTask.FromException<TValue>(ex);
+        }
+    }
 }

@@ -4,12 +4,12 @@ internal static class DropdownsJsRuntimeExtensions
 {
     internal static ValueTask BitDropdownsSetup(this IJSRuntime jsRuntime, string id, string calloutId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Dropdowns.setup", id, calloutId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Dropdowns.setup", id, calloutId);
     }
 
     internal static ValueTask BitDropdownsDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Dropdowns.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Dropdowns.dispose", id);
     }
 
     // The search box is reached from C# by the id of the callout it lives in rather than by an

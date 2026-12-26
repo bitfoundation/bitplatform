@@ -22,7 +22,7 @@ internal static class BitChartLegacyJsInterop
 
     public static ValueTask BitChartJsRemoveChart(this IJSRuntime jsRuntime, string? canvasId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Legacy.BitChartLegacy.removeChart", canvasId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Legacy.BitChartLegacy.removeChart", canvasId);
     }
 
     /// <summary>
@@ -35,7 +35,7 @@ internal static class BitChartLegacyJsInterop
     {
         var dynParam = StripNulls(chartConfig);
         Dictionary<string, object> param = ConvertExpandoObjectToDictionary(dynParam!);
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Legacy.BitChartLegacy.setupChart", param);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Legacy.BitChartLegacy.setupChart", param);
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ internal static class BitChartLegacyJsInterop
     {
         var dynParam = StripNulls(chartConfig);
         var param = ConvertExpandoObjectToDictionary(dynParam!);
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Legacy.BitChartLegacy.updateChart", param);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Legacy.BitChartLegacy.updateChart", param);
     }
 
 

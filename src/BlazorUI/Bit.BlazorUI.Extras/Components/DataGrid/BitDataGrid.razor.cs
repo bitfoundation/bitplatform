@@ -2767,7 +2767,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                     : (UseVirtualization || UseServerVirtualization) && RowDataIndex(item) is { } index
                         ? index - (PagingActive ? (_currentPage - 1) * _effectivePageSize : 0) + PendingRowCount
                         : -1;
-                try { await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.revealRow", RootElement, rowIndex, position, RowHeight); }
+                try { await JS.InvokeScriptVoidSync("BitBlazorUI.DataGrid.revealRow", RootElement, rowIndex, position, RowHeight); }
                 catch (JSException) { }
                 catch (JSDisconnectedException) { }
             }
@@ -2809,7 +2809,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _gridSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                _cellEditBlurHandle = await JS.InvokeScriptAsync<IJSObjectReference>("BitBlazorUI.DataGrid.initCellEditBlur", RootElement, _gridSelfRef);
+                _cellEditBlurHandle = await JS.InvokeScriptSync<IJSObjectReference>("BitBlazorUI.DataGrid.initCellEditBlur", RootElement, _gridSelfRef);
             }
             catch (Exception ex)
             {
@@ -2841,7 +2841,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             if (firstRender || indeterminate != _lastIndeterminate)
             {
                 _lastIndeterminate = indeterminate;
-                try { await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.setIndeterminate", _selectAllCheckbox, indeterminate); }
+                try { await JS.InvokeScriptVoidSync("BitBlazorUI.DataGrid.setIndeterminate", _selectAllCheckbox, indeterminate); }
                 catch (JSException) { }
                 catch (JSDisconnectedException) { }
             }
@@ -2862,7 +2862,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _gridSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                _pointerReorderHandle = await JS.InvokeScriptAsync<IJSObjectReference>(
+                _pointerReorderHandle = await JS.InvokeScriptSync<IJSObjectReference>(
                     "BitBlazorUI.DataGrid.initPointerReorder", RootElement, _gridSelfRef);
             }
             // Released on failure, so a failed init (transient JS error, a timed-out call) is retried on a later render
@@ -2882,7 +2882,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _gridSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                _hScrollHandle = await JS.InvokeScriptAsync<IJSObjectReference>(
+                _hScrollHandle = await JS.InvokeScriptSync<IJSObjectReference>(
                     "BitBlazorUI.DataGrid.initHorizontalScroll", _infiniteViewport, _gridSelfRef, HScrollReportThresholdPx);
             }
             // Released on failure so a failed init retries on a later render.
@@ -2902,7 +2902,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _gridSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.watchNestedTargets", RootElement, _gridSelfRef);
+                await JS.InvokeScriptVoidSync("BitBlazorUI.DataGrid.watchNestedTargets", RootElement, _gridSelfRef);
             }
             // Released on failure so a failed call retries on a later render.
             catch (Exception ex)
@@ -2917,7 +2917,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _stickyBandsAttached = true;
             try
             {
-                _stickyBandsHandle = await JS.InvokeScriptAsync<IJSObjectReference>("BitBlazorUI.DataGrid.observeStickyBands", _infiniteViewport);
+                _stickyBandsHandle = await JS.InvokeScriptSync<IJSObjectReference>("BitBlazorUI.DataGrid.observeStickyBands", _infiniteViewport);
             }
             // Released on failure so a failed init retries on a later render.
             catch (Exception ex)
@@ -2933,7 +2933,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _infiniteSelfRef ??= DotNetObjectReference.Create(this);
             try
             {
-                _infiniteHandle = await JS.InvokeScriptAsync<IJSObjectReference>(
+                _infiniteHandle = await JS.InvokeScriptSync<IJSObjectReference>(
                     "BitBlazorUI.DataGrid.initInfiniteScroll", _infiniteViewport, _infiniteSentinel, _infiniteSelfRef, 200);
             }
             // Released on failure so a failed init retries on a later render.
@@ -4531,7 +4531,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         try
         {
-            var width = await JS.InvokeScriptAsync<double>("BitBlazorUI.DataGrid.getWidth", column.HeaderCellRef);
+            var width = await JS.InvokeScriptSync<double>("BitBlazorUI.DataGrid.getWidth", column.HeaderCellRef);
             if (width > 0) return width;
         }
         catch (JSException) { }
@@ -6197,7 +6197,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // Prefix the UTF-8 byte-order mark: Excel ignores the charset in the MIME type and decodes a
             // BOM-less CSV with the system code page, mangling every non-ASCII character. The BOM is
             // added at download time only, so ToCsvAsync stays a clean string for programmatic callers.
-            await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.download",
+            await JS.InvokeScriptVoidSync("BitBlazorUI.DataGrid.download",
                 $"{ExportBaseName}.csv", "﻿" + csv, "text/csv;charset=utf-8");
         }
         catch (JSDisconnectedException) { }
@@ -6242,7 +6242,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             try
             {
-                style = await JS.InvokeScriptAsync<BitDataGridExcelStyle?>("BitBlazorUI.DataGrid.getExportStyles", RootElement);
+                style = await JS.InvokeScriptSync<BitDataGridExcelStyle?>("BitBlazorUI.DataGrid.getExportStyles", RootElement);
                 // Vertical borders come from the grid's own Bordered mode rather than a sampled edge:
                 // cell borders are only rendered when Bordered is set, and the sampled row-separator
                 // color already covers the shared border color.
@@ -6264,7 +6264,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         var bytes = await ToExcelAsync(selectedOnly);
         try
         {
-            await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.downloadBase64", $"{ExportBaseName}.xlsx",
+            await JS.InvokeScriptVoidSync("BitBlazorUI.DataGrid.downloadBase64", $"{ExportBaseName}.xlsx",
                 Convert.ToBase64String(bytes),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         }
@@ -6502,6 +6502,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         double width;
         try
         {
+            // Asynchronous, though the script is not: fitting every column measures the ones an earlier fit brought into view.
             width = await JS.InvokeScriptAsync<double>(
                 "BitBlazorUI.DataGrid.measureColumnContentWidth", RootElement, AriaColIndex(index));
         }

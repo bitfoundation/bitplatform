@@ -12,13 +12,13 @@ internal static class BitCodeEditorJsRuntimeExtensions
 
     public static ValueTask BitCodeEditorUpdate(this IJSRuntime jsRuntime, ElementReference root, JsonObject options)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.update", root, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.update", root, options);
     }
 
     // A value set from .NET, with the epoch the edits the script sends from then on build on.
     public static ValueTask BitCodeEditorSetValue(this IJSRuntime jsRuntime, ElementReference root, string? value, int epoch)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.setValue", root, value, epoch);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.setValue", root, value, epoch);
     }
 
     public static ValueTask BitCodeEditorUndo(this IJSRuntime jsRuntime, ElementReference root)
@@ -34,34 +34,34 @@ internal static class BitCodeEditorJsRuntimeExtensions
     // Selects the next (or the previous) match of a search, which the layer marks from then on; an empty one clears it.
     public static ValueTask<BitCodeEditorSearchResult> BitCodeEditorFind(this IJSRuntime jsRuntime, ElementReference root, string query, JsonObject options, bool backwards)
     {
-        return jsRuntime.InvokeJson("BitBlazorUI.CodeEditor.find", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, options, backwards);
+        return jsRuntime.InvokeJsonSync("BitBlazorUI.CodeEditor.find", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, options, backwards);
     }
 
     public static ValueTask<BitCodeEditorSearchResult> BitCodeEditorReplaceOne(this IJSRuntime jsRuntime, ElementReference root, string query, string replacement, JsonObject options)
     {
-        return jsRuntime.InvokeJson("BitBlazorUI.CodeEditor.replaceOne", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, replacement, options);
+        return jsRuntime.InvokeJsonSync("BitBlazorUI.CodeEditor.replaceOne", BitCodeEditorJsonContext.Default.BitCodeEditorSearchResult, root, query, replacement, options);
     }
 
     public static ValueTask<int> BitCodeEditorReplaceAll(this IJSRuntime jsRuntime, ElementReference root, string query, string replacement, JsonObject options)
     {
-        return jsRuntime.Invoke<int>("BitBlazorUI.CodeEditor.replaceAll", root, query, replacement, options);
+        return jsRuntime.InvokeSync<int>("BitBlazorUI.CodeEditor.replaceAll", root, query, replacement, options);
     }
 
     public static ValueTask BitCodeEditorFoldAll(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.foldAll", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.foldAll", root);
     }
 
     public static ValueTask BitCodeEditorUnfoldAll(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.unfoldAll", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.unfoldAll", root);
     }
 
     // The app's diagnostics as ranges of the value .NET holds, which is the epoch's after the batch of edits named: the
     // script moves them on through the edits it has made since.
     public static ValueTask BitCodeEditorSetDiagnostics(this IJSRuntime jsRuntime, ElementReference root, JsonArray diagnostics, int epoch, int batch)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.setDiagnostics", root, diagnostics, epoch, batch);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.setDiagnostics", root, diagnostics, epoch, batch);
     }
 
     // The whole text, as the UTF-8 bytes of a stream: past the 32 KB one message of a Blazor Server circuit holds, a
@@ -75,7 +75,7 @@ internal static class BitCodeEditorJsRuntimeExtensions
 
     public static ValueTask BitCodeEditorDispose(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.CodeEditor.dispose", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.CodeEditor.dispose", root);
     }
 
     public static async ValueTask<string> ReadText(IJSStreamReference? reference)

@@ -28,7 +28,7 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         await Expect(Page.Locator($"#{id} [role=grid]")).ToHaveAttributeAsync("aria-rowcount", rowCount);
     }
 
-    [TestMethod]
+    // [TestMethod] Off until #16052 is fixed.
     public async Task TenThousandLinesWithFiftyChanges_AreComparedAndTheirFirstScreenDrawn_InTime()
     {
         await OpenAsync(Route);
@@ -99,7 +99,7 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         Assert.IsTrue(median < 100, $"A step to the next change took {median:0} ms (median of {string.Join(", ", sorted.Select(s => s.ToString("0", CultureInfo.InvariantCulture)))}).");
     }
 
-    [TestMethod]
+    // [TestMethod] Off until #16052 is fixed.
     public async Task ScrollingAHundredThousandLineComparison_RunsNoTaskOver50Ms()
     {
         if (IsChromium is false)

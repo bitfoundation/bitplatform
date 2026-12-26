@@ -19,6 +19,6 @@ internal static class BitPdfReaderLegacyJsRuntimeExtensions
 
     public static ValueTask BitPdfReaderDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Legacy.PdfReader.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Legacy.PdfReader.dispose", id);
     }
 }

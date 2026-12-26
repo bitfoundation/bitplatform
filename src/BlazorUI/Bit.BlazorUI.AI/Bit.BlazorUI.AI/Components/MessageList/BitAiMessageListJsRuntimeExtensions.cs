@@ -8,7 +8,7 @@ internal static class BitAiMessageListJsRuntimeExtensions
                                                       DotNetObjectReference<BitAiMessageList> dotnetObj,
                                                       bool autoScroll)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiMessageList.observe", id, element, dotnetObj, autoScroll);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiMessageList.observe", id, element, dotnetObj, autoScroll);
     }
 
     internal static ValueTask BitAiMessageListSetAutoScroll(this IJSRuntime jsRuntime, string id, bool autoScroll)
@@ -18,11 +18,11 @@ internal static class BitAiMessageListJsRuntimeExtensions
 
     internal static ValueTask BitAiMessageListScrollToBottom(this IJSRuntime jsRuntime, string id, ElementReference element, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiMessageList.scrollToBottom", id, element, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiMessageList.scrollToBottom", id, element, smooth);
     }
 
     internal static ValueTask BitAiMessageListDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiMessageList.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiMessageList.dispose", id);
     }
 }

@@ -34,4 +34,12 @@ internal static class JsInteropJson
     /// <summary><see cref="IJSRuntimeExtensions.Invoke{TValue}(IJSRuntime, string, object?[])"/> for an array of value types.</summary>
     internal static async ValueTask<TItem[]?> InvokeArray<TItem>(this IJSRuntime jsRuntime, string identifier, Func<JsonElement, TItem> read, params object?[]? args)
         => (await jsRuntime.Invoke<JsonElement>(identifier, args)).ReadArray(read);
+
+    /// <summary>The same as <see cref="InvokeJson{T}(IJSRuntime, string, JsonTypeInfo{T}, object?[])"/>, for a synchronous function.</summary>
+    internal static async ValueTask<T?> InvokeJsonSync<T>(this IJSRuntime jsRuntime, string identifier, JsonTypeInfo<T> typeInfo, params object?[]? args)
+        => (await jsRuntime.InvokeSync<JsonElement>(identifier, args)).Read(typeInfo);
+
+    /// <summary><see cref="IJSRuntimeFastExtensions.InvokeSync{TValue}(IJSRuntime, string, object?[])"/> for an array of value types.</summary>
+    internal static async ValueTask<TItem[]?> InvokeArraySync<TItem>(this IJSRuntime jsRuntime, string identifier, Func<JsonElement, TItem> read, params object?[]? args)
+        => (await jsRuntime.InvokeSync<JsonElement>(identifier, args)).ReadArray(read);
 }

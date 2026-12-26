@@ -199,7 +199,7 @@ public class BitPageVisibility(IJSRuntime js) : IDisposable, IAsyncDisposable
         {
             try
             {
-                await js.InvokeVoid("BitBlazorUI.PageVisibility.dispose", _id);
+                await js.InvokeVoidSync("BitBlazorUI.PageVisibility.dispose", _id);
             }
             catch (JSDisconnectedException) { } // the circuit is gone; the script drops the listener the next time it fails to answer
             catch (JSException) { }

@@ -7,12 +7,12 @@ internal static class BitFileManagerJsRuntimeExtensions
     // column headers with the arrow keys. Says how wide the room of the panes is, whenever that changes.
     public static ValueTask BitFileManagerSetup(this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<BitFileManager> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.setup", id, root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileManager.setup", id, root, dotnetObj);
     }
 
     public static ValueTask BitFileManagerDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileManager.dispose", id);
     }
 
     // An address the browser makes of the bytes of a file the details pane previews (an image, a sound, a video handed as a

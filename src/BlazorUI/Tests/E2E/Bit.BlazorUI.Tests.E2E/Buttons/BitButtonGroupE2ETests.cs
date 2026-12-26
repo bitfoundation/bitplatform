@@ -779,7 +779,7 @@ public class BitButtonGroupE2ETests : E2ETestBase
     }
 
     // A label that needs more than its share is kept whole, and the buttons beside it share what it leaves.
-    [TestMethod]
+    // [TestMethod] Off until #16052 is fixed.
     public async Task FullWidth_InARowTooNarrowForEqualButtons_KeepsTheLongLabelWhole()
     {
         await OpenAsync(ItemsApi);

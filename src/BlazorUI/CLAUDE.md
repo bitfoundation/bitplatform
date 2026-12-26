@@ -206,6 +206,12 @@ the first time an identifier of it is called (`BitScriptLoader`, off the `bit-la
 - **Every call of the packages' code into a script goes through the loader** - `InvokeVoid`, `Invoke`, `FastInvoke*`, or
   the internal `InvokeScriptAsync` / `InvokeScriptVoidAsync` where a call must throw as `IJSRuntime.InvokeAsync` does -
   never `IJSRuntime.InvokeAsync("BitBlazorUI...")` itself, whose module would never have been imported.
+- **A function that returns no promise is called with the `...Sync` form** of those (`InvokeVoidSync`, `InvokeSync`,
+  `InvokeScriptSync`, ...), which runs in-process on WebAssembly and as before elsewhere; `InvokeSyncContractTests` fails on
+  one that returns a promise. There the await never yields, so neither a render asked for before the call nor a call the
+  script makes back into .NET has happened after it. Keep the asynchronous form for a function that calls .NET back before it
+  returns, itself or by an event it raises (moving the focus), and, with a comment saying why, where the caller needs an
+  earlier render in the page.
 - **A script kept by `owners` that runs as it loads is loaded by its component**: in lazy mode nothing calls it, so the
   component calls `_js.EnsureScriptAsync("<package>", "<script>")` as it first renders the markup the script acts on
   (BitNav, BitDataGrid on their first render; BitTag once it is dismissible, BitTimeline once an item is clickable). The

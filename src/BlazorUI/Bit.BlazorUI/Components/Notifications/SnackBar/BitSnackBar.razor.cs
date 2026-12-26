@@ -1203,12 +1203,12 @@ public partial class BitSnackBar : BitComponentBase
         {
             if (previousId is not null && previousId != id)
             {
-                await _js.InvokeVoid("BitBlazorUI.SnackBars.unregisterHotkey", previousId);
+                await _js.InvokeVoidSync("BitBlazorUI.SnackBars.unregisterHotkey", previousId);
             }
 
             if (id is not null)
             {
-                await _js.InvokeVoid("BitBlazorUI.SnackBars.registerHotkey", id, Hotkey);
+                await _js.InvokeVoidSync("BitBlazorUI.SnackBars.registerHotkey", id, Hotkey);
             }
         }
         catch (JSDisconnectedException) { }
@@ -1233,14 +1233,14 @@ public partial class BitSnackBar : BitComponentBase
         {
             if (previousId is not null && previousId != id)
             {
-                await _js.InvokeVoid("BitBlazorUI.SnackBars.unregisterSwipe", previousId);
+                await _js.InvokeVoidSync("BitBlazorUI.SnackBars.unregisterSwipe", previousId);
             }
 
             if (id is null) return;
 
             _dotnetObj ??= DotNetObjectReference.Create(this);
 
-            await _js.InvokeVoid("BitBlazorUI.SnackBars.registerSwipe", id, threshold, _dotnetObj);
+            await _js.InvokeVoidSync("BitBlazorUI.SnackBars.registerSwipe", id, threshold, _dotnetObj);
         }
         catch (JSDisconnectedException) { }
         catch (ObjectDisposedException) { }
@@ -2109,7 +2109,7 @@ public partial class BitSnackBar : BitComponentBase
         {
             foreach (var id in scriptIds.Where(i => i is not null).Distinct())
             {
-                await _js.InvokeVoid("BitBlazorUI.SnackBars.dispose", id);
+                await _js.InvokeVoidSync("BitBlazorUI.SnackBars.dispose", id);
             }
         }
         catch (JSDisconnectedException) { }

@@ -11,7 +11,7 @@ internal static class ObserversJsRuntimeExtensions
         ElementReference element, 
         DotNetObjectReference<T> obj) where T : class
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.Observers.registerResize", id, element, obj);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.Observers.registerResize", id, element, obj);
     }
 
     internal static ValueTask BitObserversUnregisterResize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
@@ -20,6 +20,7 @@ internal static class ObserversJsRuntimeExtensions
         ElementReference element,
         DotNetObjectReference<T> obj) where T : class
     {
+        // Asynchronous, though the script is not: the script releases the reference first, which waits for this to yield, and the component after it.
         return jsRuntime.InvokeVoid("BitBlazorUI.Observers.unregisterResize", id, element, obj);
     }
 
@@ -38,12 +39,12 @@ internal static class ObserversJsRuntimeExtensions
     {
         // A list observed against its own sentinel (BitBasicList) is registered with no margin at all, as before.
         return rootMargin is null
-            ? jsRuntime.Invoke<bool>("BitBlazorUI.Observers.registerIntersection", id, element, obj)
-            : jsRuntime.Invoke<bool>("BitBlazorUI.Observers.registerIntersection", id, element, obj, rootMargin);
+            ? jsRuntime.InvokeSync<bool>("BitBlazorUI.Observers.registerIntersection", id, element, obj)
+            : jsRuntime.InvokeSync<bool>("BitBlazorUI.Observers.registerIntersection", id, element, obj, rootMargin);
     }
 
     internal static ValueTask BitObserversUnregisterIntersection(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Observers.unregisterIntersection", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Observers.unregisterIntersection", id);
     }
 }

@@ -155,12 +155,12 @@ public partial class _BitFcTimelineEventBlock
             // re-registration of the already-bound handle on the next render.
             if (!_startResizeInitialized)
             {
-                await JS.InvokeScriptVoidAsync("BitBlazorUI.FullCalendar.initResizeHorizontal", _dotNetRef, _startHandleId, "start");
+                await JS.InvokeScriptVoidSync("BitBlazorUI.FullCalendar.initResizeHorizontal", _dotNetRef, _startHandleId, "start");
                 _startResizeInitialized = true;
             }
             if (!_endResizeInitialized)
             {
-                await JS.InvokeScriptVoidAsync("BitBlazorUI.FullCalendar.initResizeHorizontal", _dotNetRef, _endHandleId, "end");
+                await JS.InvokeScriptVoidSync("BitBlazorUI.FullCalendar.initResizeHorizontal", _dotNetRef, _endHandleId, "end");
                 _endResizeInitialized = true;
             }
         }

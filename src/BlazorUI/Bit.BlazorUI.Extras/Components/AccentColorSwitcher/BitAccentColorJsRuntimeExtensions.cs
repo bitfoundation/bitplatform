@@ -4,7 +4,7 @@ internal static class BitAccentColorJsRuntimeExtensions
 {
     public static ValueTask<string?> BitAccentColorGetPersisted(this IJSRuntime jsRuntime, BitAccentColorPersistence persistence)
     {
-        return jsRuntime.Invoke<string?>("BitBlazorUI.AccentColor.getPersisted", (int)persistence);
+        return jsRuntime.InvokeSync<string?>("BitBlazorUI.AccentColor.getPersisted", (int)persistence);
     }
 
     public static ValueTask BitAccentColorApply(this IJSRuntime jsRuntime, string token, string? css, string? version, bool setAttribute, BitAccentColorPersistence persistence)
@@ -14,6 +14,6 @@ internal static class BitAccentColorJsRuntimeExtensions
 
     public static ValueTask BitAccentColorClear(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AccentColor.clear");
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AccentColor.clear");
     }
 }

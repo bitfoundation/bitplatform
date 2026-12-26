@@ -28,31 +28,31 @@ internal static class BitPivotJsRuntimeExtensions
 
     internal static ValueTask BitPivotSetupKeys(this IJSRuntime jsRuntime, string headerId, string[] keys)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Pivot.setupKeys", headerId, keys);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Pivot.setupKeys", headerId, keys);
     }
 
     internal static ValueTask BitPivotDisposeKeys(this IJSRuntime jsRuntime, string headerId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Pivot.disposeKeys", headerId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Pivot.disposeKeys", headerId);
     }
 
     internal static ValueTask BitPivotSlide(this IJSRuntime jsRuntime, string id, bool forward)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Pivot.slide", id, forward);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Pivot.slide", id, forward);
     }
 
     internal static ValueTask<string[]?> BitPivotGetItemsOrder(this IJSRuntime jsRuntime, ElementReference header)
     {
-        return jsRuntime.Invoke<string[]?>("BitBlazorUI.Pivot.getItemsOrder", header);
+        return jsRuntime.InvokeSync<string[]?>("BitBlazorUI.Pivot.getItemsOrder", header);
     }
 
     internal static ValueTask BitPivotScrollToItem(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Pivot.scrollToItem", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Pivot.scrollToItem", element);
     }
 
     internal static ValueTask BitPivotDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Pivot.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Pivot.dispose", id);
     }
 }

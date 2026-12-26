@@ -9,6 +9,6 @@ internal static class FootersJsRuntimeExtensions
 
     internal static ValueTask BitFootersDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Footers.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Footers.dispose", id);
     }
 }

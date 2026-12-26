@@ -27,7 +27,7 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
 
     public static ValueTask<string> BitMarkdownEditorGetValue(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.MarkdownEditor.getValue", id);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.MarkdownEditor.getValue", id);
     }
 
     public static ValueTask BitMarkdownEditorSetValue(this IJSRuntime jsRuntime, string id, string? value)
@@ -62,7 +62,7 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
 
     public static ValueTask<BitMarkdownEditorSelection> BitMarkdownEditorGetSelection(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeJson("BitBlazorUI.MarkdownEditor.getSelection", BitMarkdownEditorJsonContext.Default.BitMarkdownEditorSelection, id);
+        return jsRuntime.InvokeJsonSync("BitBlazorUI.MarkdownEditor.getSelection", BitMarkdownEditorJsonContext.Default.BitMarkdownEditorSelection, id);
     }
 
     public static ValueTask BitMarkdownEditorSetSelection(this IJSRuntime jsRuntime, string id, int start, int end)
@@ -72,7 +72,7 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
 
     public static ValueTask BitMarkdownEditorClearDraft(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.MarkdownEditor.clearDraft", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.MarkdownEditor.clearDraft", id);
     }
 
     public static ValueTask BitMarkdownEditorUndo(this IJSRuntime jsRuntime, string id)
@@ -107,6 +107,6 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
 
     public static ValueTask BitMarkdownEditorDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.MarkdownEditor.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.MarkdownEditor.dispose", id);
     }
 }

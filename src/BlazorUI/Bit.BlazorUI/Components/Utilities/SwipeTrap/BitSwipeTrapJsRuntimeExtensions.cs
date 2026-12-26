@@ -22,6 +22,6 @@ internal static class BitSwipeTrapJsRuntimeExtensions
 
     internal static ValueTask BitSwipeTrapDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.SwipeTrap.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.SwipeTrap.dispose", id);
     }
 }

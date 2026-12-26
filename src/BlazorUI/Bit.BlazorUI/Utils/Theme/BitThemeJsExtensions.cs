@@ -4,7 +4,7 @@ internal static class BitThemeJsExtensions
 {
     internal static ValueTask<string?> BitThemeGetCurrentTheme(this IJSRuntime js)
     {
-        return js.Invoke<string?>("BitBlazorUI.Theme.get");
+        return js.InvokeSync<string?>("BitBlazorUI.Theme.get");
     }
 
     internal static ValueTask<string?> BitThemeSetTheme(this IJSRuntime js, string themeName)
@@ -24,7 +24,7 @@ internal static class BitThemeJsExtensions
 
     internal static ValueTask<string?[]?> BitThemeGetState(this IJSRuntime js)
     {
-        return js.Invoke<string?[]?>("BitBlazorUI.Theme.getState");
+        return js.InvokeSync<string?[]?>("BitBlazorUI.Theme.getState");
     }
 
     internal static ValueTask<string?> BitThemeToggleDarkLightWithin(this IJSRuntime js, string lightTheme, string darkTheme)
@@ -34,31 +34,31 @@ internal static class BitThemeJsExtensions
 
     internal static ValueTask BitThemeApplyBitTheme(this IJSRuntime js, IReadOnlyDictionary<string, string> theme, ElementReference? element)
     {
-        return js.InvokeVoid("BitBlazorUI.Theme.applyTheme", theme, element);
+        return js.InvokeVoidSync("BitBlazorUI.Theme.applyTheme", theme, element);
     }
 
     internal static ValueTask<bool> BitThemeIsSystemDark(this IJSRuntime js)
     {
-        return js.Invoke<bool>("BitBlazorUI.Theme.isSystemDark");
+        return js.InvokeSync<bool>("BitBlazorUI.Theme.isSystemDark");
     }
 
     internal static ValueTask<string?> BitThemeGetCurrentPersistedTheme(this IJSRuntime js)
     {
-        return js.Invoke<string?>("BitBlazorUI.Theme.getPersisted");
+        return js.InvokeSync<string?>("BitBlazorUI.Theme.getPersisted");
     }
 
     internal static ValueTask BitThemeClearAppliedBitTheme(this IJSRuntime js, ElementReference? element)
     {
-        return js.InvokeVoid("BitBlazorUI.Theme.clearAppliedTheme", element);
+        return js.InvokeVoidSync("BitBlazorUI.Theme.clearAppliedTheme", element);
     }
 
     internal static ValueTask BitThemeRegisterDotNetNotifier(this IJSRuntime js, DotNetObjectReference<BitThemeJsNotifierReceiver> dotNetRef)
     {
-        return js.InvokeVoid("BitBlazorUI.Theme.registerDotNetNotifier", dotNetRef);
+        return js.InvokeVoidSync("BitBlazorUI.Theme.registerDotNetNotifier", dotNetRef);
     }
 
     internal static ValueTask BitThemeUnregisterDotNetNotifier(this IJSRuntime js)
     {
-        return js.InvokeVoid("BitBlazorUI.Theme.unregisterDotNetNotifier");
+        return js.InvokeVoidSync("BitBlazorUI.Theme.unregisterDotNetNotifier");
     }
 }

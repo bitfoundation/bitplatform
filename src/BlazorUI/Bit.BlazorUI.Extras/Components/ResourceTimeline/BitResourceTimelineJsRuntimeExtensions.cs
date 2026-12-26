@@ -62,7 +62,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask BitResourceTimelineDisableResourceTemplate(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.disableResourceTemplate", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.disableResourceTemplate", id);
     }
 
     public static ValueTask BitResourceTimelineSetViewReports(this IJSRuntime jsRuntime, string id, bool enabled)
@@ -72,17 +72,17 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask BitResourceTimelineEnableTooltipTemplate(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.enableTooltipTemplate", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.enableTooltipTemplate", id);
     }
 
     public static ValueTask BitResourceTimelineDisableTooltipTemplate(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.disableTooltipTemplate", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.disableTooltipTemplate", id);
     }
 
     public static ValueTask BitResourceTimelinePlaceTooltipOverlay(this IJSRuntime jsRuntime, string id, ElementReference overlay, double clientX, double clientY)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.placeTooltipOverlay", id, overlay, clientX, clientY);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.placeTooltipOverlay", id, overlay, clientX, clientY);
     }
 
     [DynamicDependency(All, typeof(BitResourceTimelineResource))]
@@ -126,7 +126,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
     [DynamicDependency(All, typeof(BitResourceTimelineBarText))]
     public static ValueTask BitResourceTimelineAppendAllocations(this IJSRuntime jsRuntime, string id, IReadOnlyList<BitResourceTimelineAllocation> allocations)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.appendAllocations", id, allocations);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.appendAllocations", id, allocations);
     }
 
     public static ValueTask BitResourceTimelineEndData(this IJSRuntime jsRuntime, string id)
@@ -147,7 +147,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask<long[]?> BitResourceTimelineGetVisibleWindow(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeArray("BitBlazorUI.ResourceTimeline.getVisibleWindow", time => time.GetInt64(), id);
+        return jsRuntime.InvokeArraySync("BitBlazorUI.ResourceTimeline.getVisibleWindow", time => time.GetInt64(), id);
     }
 
     [DynamicDependency(All, typeof(BitResourceTimelineAllocation))]
@@ -210,22 +210,22 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask<string[]?> BitResourceTimelineGetSelectedBarIds(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<string[]?>("BitBlazorUI.ResourceTimeline.getSelectedBarIds", id);
+        return jsRuntime.InvokeSync<string[]?>("BitBlazorUI.ResourceTimeline.getSelectedBarIds", id);
     }
 
     public static ValueTask<bool> BitResourceTimelineGoToNow(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.ResourceTimeline.goToNow", id);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.ResourceTimeline.goToNow", id);
     }
 
     public static ValueTask<bool> BitResourceTimelineScrollToTime(this IJSRuntime jsRuntime, string id, long unixMs)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.ResourceTimeline.scrollToTime", id, unixMs);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.ResourceTimeline.scrollToTime", id, unixMs);
     }
 
     public static ValueTask<bool> BitResourceTimelinePanByDays(this IJSRuntime jsRuntime, string id, int days, bool? panToDayStart)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.ResourceTimeline.panByDays", id, days, panToDayStart);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.ResourceTimeline.panByDays", id, days, panToDayStart);
     }
 
     public static ValueTask<double> BitResourceTimelineZoomIn(this IJSRuntime jsRuntime, string id)
@@ -255,7 +255,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask<double> BitResourceTimelineGetPixelsPerHour(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<double>("BitBlazorUI.ResourceTimeline.getPixelsPerHour", id);
+        return jsRuntime.InvokeSync<double>("BitBlazorUI.ResourceTimeline.getPixelsPerHour", id);
     }
 
     public static ValueTask BitResourceTimelineToggleGroup(this IJSRuntime jsRuntime, string id, string resourceId)
@@ -265,6 +265,6 @@ internal static class BitResourceTimelineJsRuntimeExtensions
 
     public static ValueTask BitResourceTimelineDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ResourceTimeline.dispose", id);
     }
 }

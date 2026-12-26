@@ -4,7 +4,7 @@ internal static class ExtrasJsRuntimeExtensions
 {
     internal static ValueTask BitExtrasApplyRootClasses(this IJSRuntime jsRuntime, List<string> cssClasses, Dictionary<string, string> cssVariables)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.applyRootClasses", cssClasses, cssVariables);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.applyRootClasses", cssClasses, cssVariables);
     }
 
     internal static ValueTask BitExtrasCopyToClipboard(this IJSRuntime jsRuntime, string text)
@@ -14,22 +14,22 @@ internal static class ExtrasJsRuntimeExtensions
 
     internal static ValueTask BitExtrasGoToTop(this IJSRuntime jsRuntime, ElementReference element, BitScrollBehavior? behavior = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.goToTop", element, behavior?.ToString().ToLowerInvariant());
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.goToTop", element, behavior?.ToString().ToLowerInvariant());
     }
 
     internal static ValueTask BitExtrasGoToBottom(this IJSRuntime jsRuntime, ElementReference element, BitScrollBehavior? behavior = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.goToBottom", element, behavior?.ToString().ToLowerInvariant());
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.goToBottom", element, behavior?.ToString().ToLowerInvariant());
     }
 
     internal static ValueTask BitExtrasScrollTo(this IJSRuntime jsRuntime, ElementReference element, double? left, double? top, BitScrollBehavior? behavior = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.scrollTo", element, left, top, behavior?.ToString().ToLowerInvariant());
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.scrollTo", element, left, top, behavior?.ToString().ToLowerInvariant());
     }
 
     internal static ValueTask BitExtrasScrollBy(this IJSRuntime jsRuntime, ElementReference element, double x, double y, BitScrollBehavior? behavior = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.scrollBy", element, x, y, behavior?.ToString().ToLowerInvariant());
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.scrollBy", element, x, y, behavior?.ToString().ToLowerInvariant());
     }
 
     public static ValueTask BitExtrasInitScripts(this IJSRuntime jsRuntime, IEnumerable<string> scripts, bool isModule = false)
@@ -44,37 +44,37 @@ internal static class ExtrasJsRuntimeExtensions
 
     internal static ValueTask BitExtrasSetPreventKeys(this IJSRuntime jsRuntime, ElementReference element, string[] keys)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.setPreventKeys", element, keys);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.setPreventKeys", element, keys);
     }
 
     internal static ValueTask BitExtrasSetPreventKeys(this IJSRuntime jsRuntime, ElementReference element, string[] keys, string targetSelector, string scopeSelector)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.setPreventKeys", element, keys, targetSelector, scopeSelector);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.setPreventKeys", element, keys, targetSelector, scopeSelector);
     }
 
     internal static ValueTask<int[]?> BitExtrasGetElementsOrder(this IJSRuntime jsRuntime, ElementReference[] elements)
     {
-        return jsRuntime.InvokeArray("BitBlazorUI.Extras.getElementsOrder", index => index.GetInt32(), elements.ToJsList());
+        return jsRuntime.InvokeArraySync("BitBlazorUI.Extras.getElementsOrder", index => index.GetInt32(), elements.ToJsList());
     }
 
     internal static ValueTask BitExtrasScrollIntoView(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.scrollIntoView", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.scrollIntoView", element);
     }
 
     internal static ValueTask BitExtrasKeepInPlace(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.keepInPlace", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.keepInPlace", element);
     }
 
     internal static ValueTask BitExtrasDisposePreventKeys(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.disposePreventKeys", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.disposePreventKeys", element);
     }
 
     internal static ValueTask BitExtrasSetInputValue(this IJSRuntime jsRuntime, ElementReference element, string? value, string? expected)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.setInputValue", element, value, expected);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.setInputValue", element, value, expected);
     }
 
     internal static ValueTask BitExtrasTypeInto(this IJSRuntime jsRuntime, ElementReference element, string text)
@@ -84,16 +84,16 @@ internal static class ExtrasJsRuntimeExtensions
 
     internal static ValueTask BitExtrasScrollOptionIntoView(this IJSRuntime jsRuntime, string optionId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Extras.scrollOptionIntoView", optionId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Extras.scrollOptionIntoView", optionId);
     }
 
     internal static ValueTask<string?> BitExtrasGetTimeZone(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<string?>("BitBlazorUI.Extras.getTimeZone");
+        return jsRuntime.InvokeSync<string?>("BitBlazorUI.Extras.getTimeZone");
     }
 
     internal static ValueTask<double[]?> BitExtrasGetContextMenuPoint(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeArray("BitBlazorUI.Extras.getContextMenuPoint", value => value.GetDouble(), root);
+        return jsRuntime.InvokeArraySync("BitBlazorUI.Extras.getContextMenuPoint", value => value.GetDouble(), root);
     }
 }

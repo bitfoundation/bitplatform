@@ -4,12 +4,12 @@ internal static class BitAiReadAloudJsRuntimeExtensions
 {
     internal static ValueTask BitAiReadAloudPrime(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiReadAloud.prime");
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiReadAloud.prime");
     }
 
     internal static ValueTask BitAiReadAloudWatch(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiReadAloud.watch");
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiReadAloud.watch");
     }
 
     internal static ValueTask<int> BitAiReadAloudPlay(this IJSRuntime jsRuntime,
@@ -24,6 +24,6 @@ internal static class BitAiReadAloudJsRuntimeExtensions
 
     internal static ValueTask BitAiReadAloudStop(this IJSRuntime jsRuntime, int handle)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiReadAloud.stop", handle);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiReadAloud.stop", handle);
     }
 }

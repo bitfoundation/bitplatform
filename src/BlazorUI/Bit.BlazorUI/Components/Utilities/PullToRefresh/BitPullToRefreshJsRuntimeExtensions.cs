@@ -18,7 +18,7 @@ internal static class BitPullToRefreshJsRuntimeExtensions
                                                                     BitPullToRefreshDirection direction,
                                                                     DotNetObjectReference<BitPullToRefresh>? dotnetObjectReference)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.setup", id, anchor, loading, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction, dotnetObjectReference);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PullToRefresh.setup", id, anchor, loading, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction, dotnetObjectReference);
     }
 
     internal static ValueTask BitPullToRefreshUpdate(this IJSRuntime jsRuntime,
@@ -34,7 +34,7 @@ internal static class BitPullToRefreshJsRuntimeExtensions
                                                                     bool noMouse,
                                                                     BitPullToRefreshDirection direction)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.update", id, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PullToRefresh.update", id, scrollerElement, scrollerSelector, trigger, factor, margin, threshold, maxPull, enabled, noMouse, (int)direction);
     }
 
     internal static ValueTask BitPullToRefreshRefresh(this IJSRuntime jsRuntime, string id)
@@ -44,11 +44,11 @@ internal static class BitPullToRefreshJsRuntimeExtensions
 
     internal static ValueTask BitPullToRefreshRelease(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.release", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PullToRefresh.release", id);
     }
 
     internal static ValueTask BitPullToRefreshDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PullToRefresh.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PullToRefresh.dispose", id);
     }
 }

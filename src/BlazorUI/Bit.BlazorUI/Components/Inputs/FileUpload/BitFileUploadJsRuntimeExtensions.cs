@@ -65,7 +65,7 @@ internal static class BitFileUploadJsRuntimeExtensions
                                                                                   string[]? acceptedMimeTypes,
                                                                                   int remainingSlots)
     {
-        return jsRuntime.Invoke<IJSObjectReference>("BitBlazorUI.FileUpload.setupDragDrop",
+        return jsRuntime.InvokeSync<IJSObjectReference>("BitBlazorUI.FileUpload.setupDragDrop",
                                                     dragDropZoneElement, inputFileElement, dragClass, dragStyle,
                                                     allowDrop, allowPaste, expandDirectories, dropZoneSelector,
                                                     rejectClass, rejectStyle, acceptedMimeTypes, remainingSlots);

@@ -40,7 +40,7 @@ internal static class BitSplitterJsRuntimeExtensions
     /// </remarks>
     internal static ValueTask BitSplitterSync(this IJSRuntime js, string? id, double? percent, string?[]? declared)
     {
-        return js.InvokeVoid("BitBlazorUI.Splitter.sync", id, percent, declared);
+        return js.InvokeVoidSync("BitBlazorUI.Splitter.sync", id, percent, declared);
     }
 
     /// <remarks>
@@ -50,11 +50,12 @@ internal static class BitSplitterJsRuntimeExtensions
     /// </remarks>
     internal static ValueTask<double?> BitSplitterGetPercent(this IJSRuntime js, string? id)
     {
-        return js.Invoke<double?>("BitBlazorUI.Splitter.getPercent", id);
+        return js.InvokeSync<double?>("BitBlazorUI.Splitter.getPercent", id);
     }
 
     internal static ValueTask BitSplitterDispose(this IJSRuntime js, string? id)
     {
+        // Asynchronous, though the script is not: the script releases the reference first, which waits for this to yield, and the component after it.
         return js.InvokeVoid("BitBlazorUI.Splitter.dispose", id);
     }
 }

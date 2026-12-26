@@ -9,6 +9,6 @@ internal static class HeadersJsRuntimeExtensions
 
     internal static ValueTask BitHeadersDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Headers.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Headers.dispose", id);
     }
 }

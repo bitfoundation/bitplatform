@@ -223,7 +223,7 @@ internal static class CalloutsJsRuntimeExtensions
     // it that come and go while it stays open. It does nothing when the given callout is not the open one.
     internal static ValueTask BitCalloutUpdateScrollOffset(this IJSRuntime jsRuntime, string calloutId, int scrollOffset)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.updateScrollOffset", calloutId, scrollOffset);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Callouts.updateScrollOffset", calloutId, scrollOffset);
     }
 
     // Lays every open callout out again against what it is placed on, with the inputs it was opened with.
@@ -232,7 +232,7 @@ internal static class CalloutsJsRuntimeExtensions
     // entry animation of a callout that never went anywhere.
     internal static ValueTask BitCalloutReposition(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.reposition");
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Callouts.reposition");
     }
 
     // Lays the open callout out again with the placement its parameters ask for now, in place of the one it was opened
@@ -252,7 +252,7 @@ internal static class CalloutsJsRuntimeExtensions
         int alignmentOffset,
         int arrowPadding)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.updatePlacement", calloutId, (int)dropDirection, isRtl, maxWindowWidth, gap,
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Callouts.updatePlacement", calloutId, (int)dropDirection, isRtl, maxWindowWidth, gap,
                                     preferredSide, alignment, noFlip, collisionPadding, alignmentOffset, arrowPadding);
     }
 
@@ -275,7 +275,7 @@ internal static class CalloutsJsRuntimeExtensions
         bool focusTrap,
         string? tabOutTriggerId) where T : class
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Callouts.setupKeyboard",
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Callouts.setupKeyboard",
                                       calloutId, dotnetObj, storeFocusOrigin, escape, escapeTriggerId, focusTrap, tabOutTriggerId);
     }
 
@@ -298,6 +298,6 @@ internal static class CalloutsJsRuntimeExtensions
     // Takes back everything BitCalloutSetupKeyboard or BitCalloutSetupMenuKeyboard may have set up, in one round trip.
     internal static ValueTask BitCalloutDisposeKeyboard(this IJSRuntime jsRuntime, string calloutId, bool forgetFocusOrigin)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.disposeKeyboard", calloutId, forgetFocusOrigin);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Callouts.disposeKeyboard", calloutId, forgetFocusOrigin);
     }
 }

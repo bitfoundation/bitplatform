@@ -4,77 +4,80 @@ internal static class BitPdfViewerJsRuntimeExtensions
 {
     public static ValueTask<BitPdfViewerViewport> BitPdfViewerGetViewport(this IJSRuntime jsRuntime, ElementReference container)
     {
+        // Asynchronous, though the script is not: the scroll after a re-fit measures the pages its render resized.
         return jsRuntime.InvokeJson("BitBlazorUI.PdfViewer.getViewport", BitPdfViewerJsonContext.Default.BitPdfViewerViewport, container);
     }
 
     public static ValueTask<string> BitPdfViewerGetSelectedText(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.PdfViewer.getSelectedText", container);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.PdfViewer.getSelectedText", container);
     }
 
     public static ValueTask BitPdfViewerClearSelection(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.clearSelection", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.clearSelection", container);
     }
 
     public static ValueTask BitPdfViewerScrollToPage(this IJSRuntime jsRuntime, ElementReference container, int pageNumber)
     {
+        // Asynchronous, though the script is not: the match highlighted next is looked for in the page rendered before it.
         return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.scrollToPage", container, pageNumber);
     }
 
     public static ValueTask BitPdfViewerScrollToPageOffset(this IJSRuntime jsRuntime, ElementReference container, int pageNumber, double offset)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.scrollToPageOffset", container, pageNumber, offset);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.scrollToPageOffset", container, pageNumber, offset);
     }
 
     public static ValueTask BitPdfViewerStashViewAnchor(this IJSRuntime jsRuntime, ElementReference container)
     {
+        // Asynchronous, though the script is not: the scroll after a zoom measures the pages its render resized.
         return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.stashViewAnchor", container);
     }
 
     public static ValueTask BitPdfViewerRestoreZoomAnchor(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.restoreZoomAnchor", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.restoreZoomAnchor", container);
     }
 
     public static ValueTask BitPdfViewerRegisterScrollSpy(this IJSRuntime jsRuntime, ElementReference container, DotNetObjectReference<BitPdfViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerScrollSpy", container, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerScrollSpy", container, dotnetObj);
     }
 
     public static ValueTask BitPdfViewerDisposeScrollSpy(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeScrollSpy", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeScrollSpy", container);
     }
 
     public static ValueTask BitPdfViewerRegisterThumbSpy(this IJSRuntime jsRuntime, ElementReference container, DotNetObjectReference<BitPdfViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerThumbSpy", container, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerThumbSpy", container, dotnetObj);
     }
 
     public static ValueTask BitPdfViewerDisposeThumbSpy(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeThumbSpy", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeThumbSpy", container);
     }
 
     public static ValueTask BitPdfViewerRegisterKeyboard(this IJSRuntime jsRuntime, ElementReference root, DotNetObjectReference<BitPdfViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerKeyboard", root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerKeyboard", root, dotnetObj);
     }
 
     public static ValueTask BitPdfViewerDisposeKeyboard(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeKeyboard", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeKeyboard", root);
     }
 
     public static ValueTask BitPdfViewerRegisterDropZone(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerDropZone", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerDropZone", root);
     }
 
     public static ValueTask BitPdfViewerDisposeDropZone(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeDropZone", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeDropZone", root);
     }
 
     public static ValueTask BitPdfViewerFocus(this IJSRuntime jsRuntime, ElementReference element)
@@ -89,12 +92,12 @@ internal static class BitPdfViewerJsRuntimeExtensions
 
     public static ValueTask BitPdfViewerRegisterFocusTracker(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerFocusTracker", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerFocusTracker", root);
     }
 
     public static ValueTask BitPdfViewerDisposeFocusTracker(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeFocusTracker", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeFocusTracker", root);
     }
 
     public static ValueTask BitPdfViewerRestorePanelFocus(this IJSRuntime jsRuntime, ElementReference root, ElementReference container)
@@ -104,7 +107,7 @@ internal static class BitPdfViewerJsRuntimeExtensions
 
     public static ValueTask BitPdfViewerSetValue(this IJSRuntime jsRuntime, ElementReference element, string value)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.setValue", element, value);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.setValue", element, value);
     }
 
     public static ValueTask BitPdfViewerTrapFocus(this IJSRuntime jsRuntime, ElementReference dialog)
@@ -135,7 +138,7 @@ internal static class BitPdfViewerJsRuntimeExtensions
 
     public static ValueTask BitPdfViewerScrollThumbIntoView(this IJSRuntime jsRuntime, ElementReference container, int pageNumber)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.scrollThumbIntoView", container, pageNumber);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.scrollThumbIntoView", container, pageNumber);
     }
 
     public static ValueTask BitPdfViewerDownload(this IJSRuntime jsRuntime, string fileName, DotNetStreamReference streamRef, string mimeType = "application/pdf")
@@ -150,22 +153,22 @@ internal static class BitPdfViewerJsRuntimeExtensions
 
     public static ValueTask BitPdfViewerToggleFullscreen(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.toggleFullscreen", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.toggleFullscreen", element);
     }
 
     public static ValueTask BitPdfViewerExitFullscreen(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.exitFullscreen");
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.exitFullscreen");
     }
 
     public static ValueTask BitPdfViewerRegisterFullscreenSpy(this IJSRuntime jsRuntime, ElementReference root, DotNetObjectReference<BitPdfViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.registerFullscreenSpy", root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.registerFullscreenSpy", root, dotnetObj);
     }
 
     public static ValueTask BitPdfViewerDisposeFullscreenSpy(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.disposeFullscreenSpy", root);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.disposeFullscreenSpy", root);
     }
 
     public static ValueTask BitPdfViewerPrint(this IJSRuntime jsRuntime, ElementReference container, int from, int to)
@@ -180,20 +183,20 @@ internal static class BitPdfViewerJsRuntimeExtensions
 
     public static ValueTask BitPdfViewerRezoomCanvases(this IJSRuntime jsRuntime, ElementReference container, double scale)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.rezoomCanvases", container, scale);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.rezoomCanvases", container, scale);
     }
 
     public static ValueTask BitPdfViewerHighlight(this IJSRuntime jsRuntime, ElementReference container, string query,
         bool matchCase, bool wholeWord, bool matchDiacritics, bool highlightAll,
         int currentPage, int currentOrdinal, bool scrollToCurrent)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.highlight", container, query, matchCase, wholeWord,
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.highlight", container, query, matchCase, wholeWord,
             matchDiacritics, highlightAll, currentPage, currentOrdinal, scrollToCurrent);
     }
 
     public static ValueTask BitPdfViewerClearSearch(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.PdfViewer.clearSearch", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.PdfViewer.clearSearch", container);
     }
 }
 

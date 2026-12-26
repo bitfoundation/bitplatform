@@ -4,38 +4,21 @@ namespace Bit.BlazorUI;
 
 internal static class UtilsJsRuntimeExtensions
 {
-    // A question the script answers at once and that changes nothing: asked in-process on WebAssembly, where the
-    // asynchronous call costs a promise and a second crossing for the answer. A failure is handed back in the task, as
-    // the asynchronous call does, so a caller that keeps the task and awaits it later meets it there.
-    private static ValueTask<T> Read<[DynamicallyAccessedMembers(IJSRuntimeExtensions.JsonSerialized)] T>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
-    {
-        if (OperatingSystem.IsBrowser() is false) return jsRuntime.Invoke<T>(identifier, args);
-
-        try
-        {
-            return jsRuntime.FastInvoke<T>(identifier, args);
-        }
-        catch (Exception ex)
-        {
-            return ValueTask.FromException<T>(ex);
-        }
-    }
-
-
     internal static ValueTask<decimal> BitUtilsGetBodyWidth(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Read<decimal>("BitBlazorUI.Utils.getBodyWidth");
+        return jsRuntime.InvokeSync<decimal>("BitBlazorUI.Utils.getBodyWidth");
     }
 
 
     internal static ValueTask BitUtilsSetProperty(this IJSRuntime jsRuntime, ElementReference element, string property, object? value)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setProperty", element, property, value);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setProperty", element, property, value);
     }
 
 
     internal static ValueTask<string> BitUtilsGetProperty(this IJSRuntime jsRuntime, ElementReference element, string property)
     {
+        // Asynchronous, though the script is not: the text read is committed, which has to be rendered before what follows changes the value again.
         return jsRuntime.Invoke<string>("BitBlazorUI.Utils.getProperty", element, property);
     }
 
@@ -43,12 +26,13 @@ internal static class UtilsJsRuntimeExtensions
     // 2 when the browser has finished the img, 1 while it is painting one it knows the size of, 0 otherwise.
     internal static ValueTask<int> BitUtilsGetImageProgress(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<int>("BitBlazorUI.Utils.getImageProgress", element);
+        return jsRuntime.InvokeSync<int>("BitBlazorUI.Utils.getImageProgress", element);
     }
 
 
     internal static ValueTask<string[]> BitUtilsGetChildrenAttributes(this IJSRuntime jsRuntime, string containerId, string attribute)
     {
+        // Asynchronous, though the script is not: BitNavBar scrolls to the item its class in the page selects, once the order is known.
         return jsRuntime.Invoke<string[]>("BitBlazorUI.Utils.getChildrenAttributes", containerId, attribute);
     }
 
@@ -57,14 +41,14 @@ internal static class UtilsJsRuntimeExtensions
     // Auto (the content's) comes down to - only the browser knows either.
     internal static ValueTask<bool> BitUtilsIsRtl(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isRtl", element);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.isRtl", element);
     }
 
     // The same, asked for a horizontal arrow the key handler moves the focus for: the script refuses it with
     // ArrowKeyOvertaken once a Tab or a pointer press has taken the focus from where the key was pressed.
     internal static ValueTask<bool> BitUtilsIsRtlArrow(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isRtl", element, true);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.isRtl", element, true);
     }
 
     // What Utils.isRtl throws for an arrow key the user has moved on from (Utils.ARROW_KEY_OVERTAKEN).
@@ -73,7 +57,7 @@ internal static class UtilsJsRuntimeExtensions
 
     internal static ValueTask<BoundingClientRect> BitUtilsGetBoundingClientRect(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Read<BoundingClientRect>("BitBlazorUI.Utils.getBoundingClientRect", element);
+        return jsRuntime.InvokeSync<BoundingClientRect>("BitBlazorUI.Utils.getBoundingClientRect", element);
     }
 
 
@@ -103,14 +87,14 @@ internal static class UtilsJsRuntimeExtensions
     // on the anchor itself.
     internal static ValueTask<bool> BitUtilsSyncAriaPopup(this IJSRuntime jsRuntime, string anchorId, string popupId, bool isOpen, string? hasPopup)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.syncAriaPopup", anchorId, popupId, isOpen, hasPopup ?? string.Empty);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.syncAriaPopup", anchorId, popupId, isOpen, hasPopup ?? string.Empty);
     }
 
 
     // Stops watching the anchor BitUtilsSyncAriaPopup keeps the relationship on the current trigger of.
     internal static ValueTask BitUtilsDisposeAriaPopup(this IJSRuntime jsRuntime, string anchorId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeAriaPopup", anchorId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeAriaPopup", anchorId);
     }
 
 
@@ -120,7 +104,7 @@ internal static class UtilsJsRuntimeExtensions
     // attribute takes the mirrored one away again.
     internal static ValueTask BitUtilsSyncAriaDescription(this IJSRuntime jsRuntime, string rootId, string tooltipId, string attribute)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.syncAriaDescription", rootId, tooltipId, attribute);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.syncAriaDescription", rootId, tooltipId, attribute);
     }
 
 
@@ -129,31 +113,31 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsSetupTooltip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string rootId, string tooltipId, string attribute, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupTooltip", rootId, tooltipId, attribute, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setupTooltip", rootId, tooltipId, attribute, dotnetObj);
     }
 
 
     internal static ValueTask BitUtilsDisposeTooltip(this IJSRuntime jsRuntime, string rootId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeTooltip", rootId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeTooltip", rootId);
     }
 
 
     internal static ValueTask<bool> BitUtilsContainsActiveElement(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.Read<bool>("BitBlazorUI.Utils.containsActiveElement", elementId);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.containsActiveElement", elementId);
     }
 
 
     internal static ValueTask<bool> BitUtilsPrefersReducedMotion(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Read<bool>("BitBlazorUI.Utils.prefersReducedMotion", element);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.prefersReducedMotion", element);
     }
 
 
     internal static ValueTask<bool> BitUtilsIsHoverDevice(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Read<bool>("BitBlazorUI.Utils.isHoverDevice");
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.isHoverDevice");
     }
 
 
@@ -161,13 +145,13 @@ internal static class UtilsJsRuntimeExtensions
     // and hands it on into the container; see Utils.setupFocusTrap.
     internal static ValueTask BitUtilsSetupFocusTrap(this IJSRuntime jsRuntime, string elementId, string? anchorId = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupFocusTrap", elementId, anchorId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setupFocusTrap", elementId, anchorId);
     }
 
 
     internal static ValueTask BitUtilsDisposeFocusTrap(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeFocusTrap", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeFocusTrap", elementId);
     }
 
 
@@ -177,13 +161,13 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsSetupSurfaceEscape<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string elementId, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupSurfaceEscape", elementId, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setupSurfaceEscape", elementId, dotnetObj);
     }
 
 
     internal static ValueTask BitUtilsDisposeSurfaceEscape(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeSurfaceEscape", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeSurfaceEscape", elementId);
     }
 
 
@@ -192,19 +176,19 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsSetupTabOut<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string elementId, string triggerId, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupTabOut", elementId, triggerId, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setupTabOut", elementId, triggerId, dotnetObj);
     }
 
 
     internal static ValueTask BitUtilsDisposeTabOut(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeTabOut", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeTabOut", elementId);
     }
 
 
     internal static ValueTask BitUtilsDisposeEscapeGuard(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeEscapeGuard", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeEscapeGuard", elementId);
     }
 
 
@@ -214,12 +198,12 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsWatchEscapeClaim<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(
         this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchEscapeClaim", id, root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.watchEscapeClaim", id, root, dotnetObj);
     }
 
     internal static ValueTask BitUtilsUnwatchEscapeClaim(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.unwatchEscapeClaim", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.unwatchEscapeClaim", id);
     }
 
 
@@ -229,12 +213,12 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsWatchEscape<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string elementId, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchEscape", elementId, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.watchEscape", elementId, dotnetObj);
     }
 
     internal static ValueTask BitUtilsUnwatchEscape(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.unwatchEscape", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.unwatchEscape", elementId);
     }
 
 
@@ -244,12 +228,12 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsWatchLayerEscape<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string elementId, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchLayerEscape", elementId, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.watchLayerEscape", elementId, dotnetObj);
     }
 
     internal static ValueTask BitUtilsUnwatchLayerEscape(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.unwatchLayerEscape", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.unwatchLayerEscape", elementId);
     }
 
 
@@ -266,13 +250,13 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsSetupTransitionEnd<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime, string elementId, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setupTransitionEnd", elementId, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setupTransitionEnd", elementId, dotnetObj);
     }
 
 
     internal static ValueTask BitUtilsDisposeTransitionEnd(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposeTransitionEnd", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposeTransitionEnd", elementId);
     }
 
 
@@ -282,8 +266,8 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsStoreFocus(this IJSRuntime jsRuntime, string key, string? scopeId = null)
     {
         return scopeId is null
-            ? jsRuntime.InvokeVoid("BitBlazorUI.Utils.storeFocus", key)
-            : jsRuntime.InvokeVoid("BitBlazorUI.Utils.storeFocus", key, scopeId);
+            ? jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.storeFocus", key)
+            : jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.storeFocus", key, scopeId);
     }
 
 
@@ -292,8 +276,8 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask<bool> BitUtilsTryStoreFocus(this IJSRuntime jsRuntime, string key, string? scopeId = null)
     {
         return scopeId is null
-            ? jsRuntime.Invoke<bool>("BitBlazorUI.Utils.storeFocus", key)
-            : jsRuntime.Invoke<bool>("BitBlazorUI.Utils.storeFocus", key, scopeId);
+            ? jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.storeFocus", key)
+            : jsRuntime.InvokeSync<bool>("BitBlazorUI.Utils.storeFocus", key, scopeId);
     }
 
 
@@ -321,7 +305,7 @@ internal static class UtilsJsRuntimeExtensions
     // popup is still open.
     internal static ValueTask BitUtilsForgetFocus(this IJSRuntime jsRuntime, string key)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.forgetFocus", key);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.forgetFocus", key);
     }
 
 
@@ -333,15 +317,15 @@ internal static class UtilsJsRuntimeExtensions
     internal static ValueTask BitUtilsLockScroll(this IJSRuntime jsRuntime, string key, string? selector = null, bool compensate = true)
     {
         return compensate
-            ? jsRuntime.InvokeVoid("BitBlazorUI.Utils.lockScroll", key, selector)
-            : jsRuntime.InvokeVoid("BitBlazorUI.Utils.lockScroll", key, selector, false);
+            ? jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.lockScroll", key, selector)
+            : jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.lockScroll", key, selector, false);
     }
 
     // The same hold, taken on an element the caller already has a reference to rather than on one named by a
     // selector - the scroller of an application shell, which no selector of the consumer's is needed to find.
     internal static ValueTask BitUtilsLockScroll(this IJSRuntime jsRuntime, string key, ElementReference scroller)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.lockScroll", key, scroller);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.lockScroll", key, scroller);
     }
 
 
@@ -350,19 +334,19 @@ internal static class UtilsJsRuntimeExtensions
     // turned off for the callers that have always let the page shift by its width.
     internal static ValueTask<float> BitUtilsLockScrollWithOffset(this IJSRuntime jsRuntime, string key, string? selector, bool compensate = true)
     {
-        return jsRuntime.Invoke<float>("BitBlazorUI.Utils.lockScroll", key, selector, compensate);
+        return jsRuntime.InvokeSync<float>("BitBlazorUI.Utils.lockScroll", key, selector, compensate);
     }
 
     internal static ValueTask<float> BitUtilsLockScrollWithOffset(this IJSRuntime jsRuntime, string key, ElementReference scroller, bool compensate = true)
     {
-        return jsRuntime.Invoke<float>("BitBlazorUI.Utils.lockScroll", key, scroller, compensate);
+        return jsRuntime.InvokeSync<float>("BitBlazorUI.Utils.lockScroll", key, scroller, compensate);
     }
 
 
     // Releases the scroll lock held under the given key.
     internal static ValueTask BitUtilsUnlockScroll(this IJSRuntime jsRuntime, string key)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.unlockScroll", key);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.unlockScroll", key);
     }
 
 
@@ -401,34 +385,34 @@ internal static class UtilsJsRuntimeExtensions
     // so a gesture on it is chained to the document rather than to the region an application shell scrolls.
     internal static ValueTask BitUtilsForwardScroll(this IJSRuntime jsRuntime, string key, string rootId, string? selector = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.forwardScroll", key, rootId, selector);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.forwardScroll", key, rootId, selector);
     }
 
     // The same forwarding, aimed at an element the caller already has a reference to rather than at one named
     // by a selector - the scroller of an application shell, first of all.
     internal static ValueTask BitUtilsForwardScroll(this IJSRuntime jsRuntime, string key, string rootId, ElementReference scroller)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.forwardScroll", key, rootId, scroller);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.forwardScroll", key, rootId, scroller);
     }
 
 
     // Takes back the gesture forwarding registered under the given key.
     internal static ValueTask BitUtilsStopForwardScroll(this IJSRuntime jsRuntime, string key)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.stopForwardScroll", key);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.stopForwardScroll", key);
     }
 
 
 
     internal static ValueTask BitUtilsPreventDefaultKeys(this IJSRuntime jsRuntime, string elementId, string[] keys)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.preventDefaultKeys", elementId, keys);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.preventDefaultKeys", elementId, keys);
     }
 
 
     internal static ValueTask BitUtilsDisposePreventDefaultKeys(this IJSRuntime jsRuntime, string elementId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.disposePreventDefaultKeys", elementId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.disposePreventDefaultKeys", elementId);
     }
 
 
@@ -440,61 +424,61 @@ internal static class UtilsJsRuntimeExtensions
 
     internal static ValueTask BitUtilsScrollToOffset(this IJSRuntime jsRuntime, ElementReference element, double offset, bool horizontal, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.scrollTo", element, offset, horizontal, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.scrollTo", element, offset, horizontal, smooth);
     }
 
 
     internal static ValueTask BitUtilsScrollToEnd(this IJSRuntime jsRuntime, ElementReference element, bool horizontal, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.scrollToEnd", element, horizontal, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.scrollToEnd", element, horizontal, smooth);
     }
 
 
     internal static ValueTask BitUtilsScrollToChild(this IJSRuntime jsRuntime, ElementReference element, ElementReference container, int index, double extraOffset, bool horizontal, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.scrollToChild", element, container, index, extraOffset, horizontal, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.scrollToChild", element, container, index, extraOffset, horizontal, smooth);
     }
 
 
     internal static ValueTask BitUtilsRegisterButtonKeys(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerButtonKeys", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerButtonKeys", element);
     }
 
 
     internal static ValueTask BitUtilsRegisterPreventPointerDown(this IJSRuntime jsRuntime, ElementReference element, bool active, int clickThreshold = 0, string? clickAxis = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerPreventPointerDown", element, active, clickThreshold, clickAxis);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerPreventPointerDown", element, active, clickThreshold, clickAxis);
     }
 
 
     internal static ValueTask BitUtilsRegisterPreventWheel(this IJSRuntime jsRuntime, ElementReference element, bool active, bool verticalOnly)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerPreventWheel", element, active, verticalOnly);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerPreventWheel", element, active, verticalOnly);
     }
 
 
     internal static ValueTask BitUtilsRegisterPreventKeys(this IJSRuntime jsRuntime, ElementReference element, string[] keys)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerPreventKeys", element, keys);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerPreventKeys", element, keys);
     }
 
 
     internal static ValueTask BitUtilsRegisterNavigationKeys<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(this IJSRuntime jsRuntime, ElementReference element, string[] keys, DotNetObjectReference<T> dotnetObj) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerNavigationKeys", element, keys, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerNavigationKeys", element, keys, dotnetObj);
     }
 
 
     internal static ValueTask BitUtilsRegisterSpinInput(this IJSRuntime jsRuntime, ElementReference element, string[] keys, bool preventShiftWheel)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.registerSpinInput", element, keys, preventShiftWheel);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.registerSpinInput", element, keys, preventShiftWheel);
     }
 
 
     internal static ValueTask<BitOverflowMetrics?> BitUtilsGetOverflowMetrics(this IJSRuntime jsRuntime, string containerId, string childSelector)
     {
-        return jsRuntime.InvokeJson("BitBlazorUI.Utils.getOverflowMetrics", BitOverflowMetricsJsonContext.Default.BitOverflowMetrics, containerId, childSelector);
+        return jsRuntime.InvokeJsonSync("BitBlazorUI.Utils.getOverflowMetrics", BitOverflowMetricsJsonContext.Default.BitOverflowMetrics, containerId, childSelector);
     }
 
 
@@ -508,12 +492,12 @@ internal static class UtilsJsRuntimeExtensions
 
     internal static ValueTask BitUtilsSelectText(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.selectText", element);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.selectText", element);
     }
 
 
     internal static ValueTask BitUtilsSetStyle(this IJSRuntime jsRuntime, ElementReference element, string key, string value)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.setStyle", element, key, value);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Utils.setStyle", element, key, value);
     }
 }
