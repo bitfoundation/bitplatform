@@ -293,6 +293,22 @@
 
             <BitFileInput ShowDropZone Directory DropZoneIconName="FabricFolder"
                           Label="Drag a folder here or click to browse" />
+
+            <br />
+
+            <div>
+                <b>DropZoneSelector</b> makes any matching element a drop target too, so a whole card takes the files while
+                the browse button stays where it is. During a drag every zone carries <b>Classes.Dragging</b>.
+            </div>
+
+            <br />
+
+            <div id="fileinput-drop-zone" class="drop-card">
+                <div>Drop files anywhere in this card</div>
+                <BitFileInput Label="...or browse for them" Multiple
+                              DropZoneSelector="#fileinput-drop-zone"
+                              Classes="@(new() { Dragging = "drop-card-dragging" })" />
+            </div>
         </DemoExample>
     </DemoTopic>
 

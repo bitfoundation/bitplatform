@@ -8,10 +8,17 @@ public partial class BitFileManagerDemo
     [
         new()
         {
+            Name = "Accept",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The types of file the file manager uploads, written as an input's accept attribute: extensions and media types, with a wildcard subtype (.pdf, image/*). The browser's picker offers them, and a file of another type dropped or pasted is turned away before it is sent. The provider still decides what it stores. Null takes every type.",
+        },
+        new()
+        {
             Name = "Actions",
             Type = "BitFileManagerActions",
             DefaultValue = "BitFileManagerActions.All",
-            Description = "What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying. An action is offered only where the provider declares the capability and the item allows it too.",
+            Description = "What the file manager offers the user to do with the items: creating folders, renaming, deleting, moving and copying (by the keys, the menus and dragging), uploading and downloading. An action is offered only where the provider declares the capability and the item allows it too.",
             LinkType = LinkType.Link,
             Href = "#file-manager-actions-enum",
         },
@@ -120,10 +127,17 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "MaxUploadSize",
+            Type = "long",
+            DefaultValue = "0",
+            Description = "The largest file, in bytes, the file manager uploads: a larger one is turned away before it is sent. The provider still decides what it stores (TooLarge). 0 sets no limit.",
+        },
+        new()
+        {
             Name = "OnBeforeOperation",
             Type = "EventCallback<BitFileManagerOperationEventArgs>",
             DefaultValue = "",
-            Description = "The callback raised before the file manager asks its provider to create a folder, rename, delete, move or copy: set the argument's Cancel to call it off for a reason of the app's own. It is not where access is checked - the provider decides what the user may do.",
+            Description = "The callback raised before the file manager asks its provider to create a folder, rename, delete, move, copy, upload or download: set the argument's Cancel to call it off for a reason of the app's own. It is not where access is checked - the provider decides what the user may do.",
             LinkType = LinkType.Link,
             Href = "#file-manager-operation-event-args",
         },
@@ -150,7 +164,7 @@ public partial class BitFileManagerDemo
             Name = "OnOperationCompleted",
             Type = "EventCallback<BitFileManagerOperationResult>",
             DefaultValue = "",
-            Description = "The callback raised once an operation is over: a folder created, an item renamed, items deleted, moved or copied - what was done, what failed and why, what was skipped over a conflict, and what was left when it was canceled.",
+            Description = "The callback raised once an operation is over: a folder created, an item renamed, items deleted, moved or copied, files uploaded or downloaded - what was done, what failed and why, what was skipped over a conflict, and what was left when it was canceled.",
             LinkType = LinkType.Link,
             Href = "#file-manager-operation-result",
         },
@@ -286,6 +300,13 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "DownloadAsync",
+            Type = "Func<IEnumerable<string>?, Task<bool>>",
+            DefaultValue = "",
+            Description = "DownloadAsync(IEnumerable<string>? ids) - downloads files, as the toolbar's Download does: each from the address or the stream the provider's OpenAsync returns, one after the other, with the progress and a Cancel in the status bar. Returns whether the download ran: not without a provider and Actions that download, for a folder, an item the user may not download or no id the provider knows, nor while another operation runs.",
+        },
+        new()
+        {
             Name = "FocusAsync",
             Type = "Func<Task<bool>>",
             DefaultValue = "",
@@ -326,6 +347,13 @@ public partial class BitFileManagerDemo
             DefaultValue = "",
             Description = "Reads the folder shown again, keeping its items on the screen until the new ones are in and the selection of the items still there. After a failure, it tries what failed again. Returns whether it was listed.",
         },
+        new()
+        {
+            Name = "UploadAsync",
+            Type = "Func<bool, Task<bool>>",
+            DefaultValue = "",
+            Description = "UploadAsync(bool folder = false) - opens the browser's dialog that picks files to upload into the folder shown, or a folder uploaded with everything in it, as the toolbar's Upload does. Returns whether the dialog was asked for: not without a provider and Actions that upload, into a folder the user may not write into, nor while another operation runs. A browser opens the dialog only in answer to the user, so call it from a click or a key.",
+        },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
@@ -344,7 +372,10 @@ public partial class BitFileManagerDemo
                 new() { Name = "ListAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The items of a folder, as they arrive (abstract)." },
                 new() { Name = "GetAncestorsAsync", Type = "Func<string, CancellationToken, ValueTask<IReadOnlyList<BitFileManagerItem>>>", DefaultValue = "", Description = "The folders from the root down to the item's own; the default walks ParentId through GetItemAsync." },
                 new() { Name = "ListFoldersAsync", Type = "Func<string, CancellationToken, IAsyncEnumerable<BitFileManagerItem>>", DefaultValue = "", Description = "The folders of a folder, which the folder tree lists; the default filters ListAsync." },
-                new() { Name = "OpenAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerContent>>", DefaultValue = "", Description = "A file's content, an address or a stream, which the details pane previews (under the Download capability)." },
+                new() { Name = "OpenAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerContent>>", DefaultValue = "", Description = "A file's content, an address or a stream, which the file manager downloads and the details pane previews (under the Download capability).", LinkType = LinkType.Link, Href = "#file-manager-content" },
+                new() { Name = "UploadAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "Stores a file the browser sends through the app, read off its Content (under the Upload capability).", LinkType = LinkType.Link, Href = "#file-manager-upload" },
+                new() { Name = "GetUploadTargetAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerUploadTarget?>>", DefaultValue = "", Description = "Where the browser sends a file straight to the store (a presigned S3 or Azure SAS address, an endpoint of the app's), or null - the default - to send it through UploadAsync. A large file on Blazor Server goes much faster this way, as it does not cross the circuit.", LinkType = LinkType.Link, Href = "#file-manager-upload-target" },
+                new() { Name = "CompleteUploadAsync", Type = "Func<BitFileManagerUploadTarget, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "The file the browser sent to a target GetUploadTargetAsync gave, once it is there; never canceled, as the store has the file already. A target whose file never arrives is not handed back: what is left of it is the provider's to expire." },
                 new() { Name = "Changed", Type = "event Action<BitFileManagerChange>?", DefaultValue = "", Description = "Raised by a provider with the Changes capability, through OnChanged." },
             ],
         },
@@ -463,7 +494,7 @@ public partial class BitFileManagerDemo
             Description = "An operation the file manager is about to ask its provider for (OnBeforeOperation).",
             Parameters =
             [
-                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move or Copy.", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
+                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
                 new() { Name = "Items", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items it is about; none for a folder created." },
                 new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it is in: the one created in, or moved or copied into; for a rename or a delete, the items' folder." },
                 new() { Name = "Name", Type = "string?", DefaultValue = "null", Description = "The name of a folder created, or the new name of an item renamed." },
@@ -477,9 +508,9 @@ public partial class BitFileManagerDemo
             Description = "What an operation did, once it is over (OnOperationCompleted).",
             Parameters =
             [
-                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move or Copy.", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
+                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
                 new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in." },
-                new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete, the items deleted, as they were." },
+                new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete or a download, the items deleted or downloaded, as they were. A file downloaded from an address is done once the browser is handed the address: it does not say whether it could save it." },
                 new() { Name = "Failed", Type = "IReadOnlyList<BitFileManagerOperationFailure>", DefaultValue = "", Description = "The items it failed for, each with why.", LinkType = LinkType.Link, Href = "#file-manager-operation-failure" },
                 new() { Name = "Skipped", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items left where they were over a conflict." },
                 new() { Name = "Canceled", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items it did not get to, because it was canceled." },
@@ -495,6 +526,51 @@ public partial class BitFileManagerDemo
                 new() { Name = "Item", Type = "BitFileManagerItem", DefaultValue = "", Description = "The item." },
                 new() { Name = "Exception", Type = "Exception", DefaultValue = "", Description = "What the provider threw (or the file manager, for a folder it refused to put inside itself)." },
                 new() { Name = "Message", Type = "string", DefaultValue = "", Description = "What the user was shown." },
+            ]
+        },
+        new()
+        {
+            Title = "BitFileManagerUpload",
+            Id = "file-manager-upload",
+            Description = "A file to upload into a folder (UploadAsync), or to ask an upload target for (GetUploadTargetAsync, with no Content yet). Everything here comes from the browser: the provider checks the name against its store's rules and the content's size as it reads it.",
+            Parameters =
+            [
+                new() { Name = "FolderId", Type = "string", DefaultValue = "", Description = "The folder to upload into." },
+                new() { Name = "Name", Type = "string", DefaultValue = "", Description = "The file's name." },
+                new() { Name = "Size", Type = "long", DefaultValue = "0", Description = "The file's size in bytes, as the browser reported it." },
+                new() { Name = "ContentType", Type = "string?", DefaultValue = "null", Description = "The file's media type, as the browser reported it." },
+                new() { Name = "Modified", Type = "DateTimeOffset?", DefaultValue = "null", Description = "When the file was last changed, as the browser reported it." },
+                new() { Name = "Content", Type = "Stream?", DefaultValue = "null", Description = "The file's content, read off the browser; null when an upload target is asked for. The file manager disposes it once the call is over." },
+                new() { Name = "Conflict", Type = "BitFileManagerConflict", DefaultValue = "Fail", Description = "What to do when the folder already holds an item of that name.", LinkType = LinkType.Link, Href = "#file-manager-conflict-enum" },
+                new() { Name = "Existing", Type = "BitFileManagerItem?", DefaultValue = "null", Description = "For a Replace: the only item it may replace, as the user was shown it." },
+                new() { Name = "Progress", Type = "IProgress<long>?", DefaultValue = "null", Description = "Where the provider reports how many bytes it has taken, if it can; the file manager counts what it reads of Content as well." },
+            ]
+        },
+        new()
+        {
+            Title = "BitFileManagerUploadTarget",
+            Id = "file-manager-upload-target",
+            Description = "Where the browser sends a file itself, straight to the store (GetUploadTargetAsync): the file manager sends it from the browser, with its progress and Cancel, then hands the target back to CompleteUploadAsync.",
+            Parameters =
+            [
+                new() { Name = "Url", Type = "string", DefaultValue = "", Description = "The address the browser sends the file to (http, https or relative)." },
+                new() { Name = "Method", Type = "string", DefaultValue = "\"PUT\"", Description = "The HTTP method of the request." },
+                new() { Name = "Headers", Type = "IReadOnlyDictionary<string, string>?", DefaultValue = "null", Description = "The headers the request carries (x-ms-blob-type for Azure, an authorization of the app's)." },
+                new() { Name = "FormField", Type = "string?", DefaultValue = "null", Description = "The form field the file goes in, for a multipart/form-data request; null sends the file as the whole body, as a presigned address expects." },
+                new() { Name = "State", Type = "object?", DefaultValue = "null", Description = "Anything of the provider's own that CompleteUploadAsync needs to find the file again." },
+            ]
+        },
+        new()
+        {
+            Title = "BitFileManagerContent",
+            Id = "file-manager-content",
+            Description = "A file's content (OpenAsync), which the file manager downloads and previews: an address the browser reads it from (FromUrl), or a stream (FromStream). An address is the better of the two; one of another origin has to send Content-Disposition: attachment for the browser to download it under its name.",
+            Parameters =
+            [
+                new() { Name = "Url", Type = "string?", DefaultValue = "null", Description = "The address the browser reads the content from." },
+                new() { Name = "Stream", Type = "Stream?", DefaultValue = "null", Description = "The content as a stream, sent to the browser and saved there; disposed with the content." },
+                new() { Name = "ContentType", Type = "string?", DefaultValue = "null", Description = "The content's media type." },
+                new() { Name = "FileName", Type = "string?", DefaultValue = "null", Description = "The name to save it under; null for the item's own." },
             ]
         },
         new()
@@ -526,6 +602,9 @@ public partial class BitFileManagerDemo
                 new() { Name = "Deleting / Moving / Copying", Type = "string", DefaultValue = "\"Deleting {0} of {1}\", ...", Description = "What the status bar says while an operation runs." },
                 new() { Name = "DeleteDone / TrashDone / MoveDone / CopyDone / JobFailed / JobSkipped / JobCanceled / Dismiss", Type = "string", DefaultValue = "\"{0} deleted\", ..., \"Dismiss\"", Description = "What an operation says once it is over, and the button that takes it out of the status bar." },
                 new() { Name = "ClipboardCut / ClipboardCopy", Type = "string", DefaultValue = "\"{0} cut\", \"{0} copied\"", Description = "What is announced once items are cut or copied for pasting." },
+                new() { Name = "Upload / UploadFiles / UploadFolder / Download", Type = "string", DefaultValue = "\"Upload\", \"Upload files\", \"Upload folder\", \"Download\"", Description = "The toolbar's Upload and its menu, and Download, in the toolbar and the menus." },
+                new() { Name = "Uploading / Downloading / UploadDone / DownloadDone", Type = "string", DefaultValue = "\"Uploading {0} of {1}\", ..., \"{0} uploaded to {1}\", \"{0} downloaded\"", Description = "What the status bar says while files are uploaded or downloaded, and once they are." },
+                new() { Name = "UploadNotAccepted / UploadTooLarge / UploadUnreadable / JobRunning", Type = "string", DefaultValue = "\"Files of this type can't be uploaded here.\", ...", Description = "Why a file is not uploaded (a type Accept does not name, a size over MaxUploadSize, a file the browser could not read), and what files dropped while an operation runs are told." },
             ],
         },
         new()
@@ -573,9 +652,11 @@ public partial class BitFileManagerDemo
                 new() { Name = "CreateFolder", Value = "1", Description = "Creating a folder." },
                 new() { Name = "Rename", Value = "2", Description = "Renaming an item." },
                 new() { Name = "Delete", Value = "4", Description = "Deleting items." },
-                new() { Name = "Move", Value = "8", Description = "Cutting and pasting items, and Move to." },
-                new() { Name = "Copy", Value = "16", Description = "Copying and pasting items, and Copy to." },
-                new() { Name = "All", Value = "31", Description = "Every action." },
+                new() { Name = "Move", Value = "8", Description = "Cutting and pasting items, Move to, and dragging them onto a folder." },
+                new() { Name = "Copy", Value = "16", Description = "Copying and pasting items, Copy to, and dragging them onto a folder with Ctrl (Option on macOS) held." },
+                new() { Name = "Upload", Value = "32", Description = "Uploading files and folders: picked, dropped from the desktop or pasted." },
+                new() { Name = "Download", Value = "64", Description = "Downloading files." },
+                new() { Name = "All", Value = "127", Description = "Every action." },
             ]
         },
         new()
@@ -712,6 +793,7 @@ public partial class BitFileManagerDemo
         new() { Name = "--bit-FileManager-progress-color", DefaultValue = "--bit-clr-pri", Description = "The bar that runs while a folder is read." },
         new() { Name = "--bit-FileManager-splitter-color", DefaultValue = "--bit-FileManager-border-color", Description = "The line of a handle that resizes the folder tree or the details pane." },
         new() { Name = "--bit-FileManager-splitter-active-color", DefaultValue = "--bit-clr-pri", Description = "The line of a handle under the pointer, dragged or focused." },
+        new() { Name = "--bit-FileManager-drop-color", DefaultValue = "--bit-clr-pri", Description = "The ring of where a drag would land: a folder's row, tile or tree node, or the list." },
     ];
 
 
@@ -726,6 +808,7 @@ public partial class BitFileManagerDemo
     private BitFileManagerMemoryProvider slowFiles = default!;
     private BitFileManagerMemoryProvider largeFiles = default!;
     private BitFileManagerMemoryProvider operationFiles = default!;
+    private BitFileManagerMemoryProvider transferFiles = default!;
 
     private BitFileManager navigationManager = default!;
     private string? folderId;
@@ -740,6 +823,7 @@ public partial class BitFileManagerDemo
     private bool showDetails = true;
     private BitFileManagerSort? columnSort;
     private string? lastOperation;
+    private string? lastTransfer;
     private string? commandMessage;
 
     // The commands of the Actions and commands example: one in the toolbar and the menu for any selection, one in the menu
@@ -775,6 +859,9 @@ public partial class BitFileManagerDemo
 
         operationFiles = CreateFiles();
         operationFiles.Latency = TimeSpan.FromMilliseconds(300);
+
+        transferFiles = CreateFiles();
+        transferFiles.MaxFileSize = 50 * 1024 * 1024;
 
         commands =
         [

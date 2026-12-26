@@ -275,7 +275,7 @@
 [bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Door::before { content: "\10F306"; }
 [bit-icons="bootstrap"] .bit-icon--DoubleChevronUp::before { font-family: 'bit Bootstrap Icons'; content: "\F281"; }
 [bit-icons="bootstrap"] .bit-icon--Down::before, [bit-icons="bootstrap"] .bit-icon-ai--Down::before { font-family: 'bit Bootstrap Icons'; content: "\F128"; }
-[bit-icons="bootstrap"] .bit-icon--Download::before, [bit-icons="bootstrap"] .bit-icon-ai--Download::before { font-family: 'bit Bootstrap Icons'; content: "\F30A"; }
+[bit-icons="bootstrap"] .bit-icon--Download::before, [bit-icons="bootstrap"] .bit-icon-ex--Download::before, [bit-icons="bootstrap"] .bit-icon-ai--Download::before { font-family: 'bit Bootstrap Icons'; content: "\F30A"; }
 [bit-icons="bootstrap"] .bit-icon--DownloadDocument::before { font-family: 'bit Bootstrap Icons'; content: "\F356"; }
 [bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DownloadDocument::before { content: "\10F356"; }
 [bit-icons="bootstrap"] .bit-icon--Drop::before { font-family: 'bit Bootstrap Icons'; content: "\F30D"; }
@@ -768,7 +768,7 @@
 [bit-icons="bootstrap"] .bit-icon--UnlockSolid::before { font-family: 'bit Bootstrap Icons'; content: "\10F600"; }
 [bit-icons="bootstrap"] .bit-icon--Up::before { font-family: 'bit Bootstrap Icons'; content: "\F148"; }
 [bit-icons="bootstrap"] .bit-icon--UpdateRestore::before { font-family: 'bit Bootstrap Icons'; content: "\F292"; }
-[bit-icons="bootstrap"] .bit-icon--Upload::before { font-family: 'bit Bootstrap Icons'; content: "\F603"; }
+[bit-icons="bootstrap"] .bit-icon--Upload::before, [bit-icons="bootstrap"] .bit-icon-ex--Upload::before { font-family: 'bit Bootstrap Icons'; content: "\F603"; }
 [bit-icons="bootstrap"] .bit-icon--UpperCase::before { font-family: 'bit Bootstrap Icons'; content: "\F2A5"; }
 [bit-icons="bootstrap"] .bit-icon--USB::before { font-family: 'bit Bootstrap Icons'; content: "\F6DE"; }
 [bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--USB::before { content: "\10F6DE"; }

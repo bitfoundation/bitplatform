@@ -3,11 +3,11 @@
 
 <PageOutlet Url="components/filemanager"
             Title="FileManager"
-            Description="BitFileManager browses and manages the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection, and renames, deletes, moves, copies and creates folders." />
+            Description="BitFileManager browses and manages the folders and files of a storage the app supplies, in a sortable details list or as tiles, with a folder tree, a details pane that previews files, a path, history and selection, and renames, deletes, moves, copies, creates folders, uploads, downloads and drags." />
 
 <DemoPage Name="FileManager"
           SecondaryNames="@(["FileExplorer", "FileBrowser", "Explorer"])"
-          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It renames, deletes, cuts, copies and pastes, moves and copies into a folder picked in a dialog, and creates folders, from its toolbar, the keys and a context menu, as the provider allows. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
+          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size, or the app's own columns) under sortable headers or as tiles, a folder tree beside them, the path of its ancestors above them, Back, Forward and Up, a details pane that previews the current file, and a selection of one item or many by the pointer and the keyboard. It renames, deletes, cuts, copies and pastes, moves and copies into a folder picked in a dialog, and creates folders, from its toolbar, the keys and a context menu, as the provider allows; it uploads files and folders picked, dropped from the desktop or pasted, downloads files, and moves or copies the items dragged onto a folder. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
           Parameters="componentParameters"
           PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
@@ -37,8 +37,8 @@
         <br />
         <BitText>
             It browses and manages for now: navigation, sorting and selection, the folder tree, tiles, the details pane with its
-            previews, and creating, renaming, deleting, moving and copying. Uploading and downloading, dragging, and search come
-            with the next stages.
+            previews, creating, renaming, deleting, moving and copying, uploading and downloading, and dragging. Search comes with
+            the next stage.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -300,7 +300,35 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="Uploads, downloads and dragging" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                The toolbar's <b>Upload</b> picks files or a folder, uploaded with everything in it; files dragged from the desktop
+                onto the list go into the folder shown, and onto a folder into that folder, and files pasted (Ctrl+V) go in too.
+                They go three at a time, with their progress and Cancel in the status bar, and a name taken asks what to do.
+                <b>Accept</b> and <b>MaxUploadSize</b> turn a file away before it is sent - here, images, PDFs and text up to
+                5 MB. <b>Download</b>, in the toolbar and the context menu, saves the selected files. Items dragged onto a folder (a
+                row, a tile, a folder of the tree) move there, or are copied with Ctrl (Option on macOS) held; cut and paste, and
+                Move to, do the same from the keyboard.
+            </div>
+            <br />
+            <div>
+                A provider's <b>UploadAsync</b> reads each file off the browser; on Blazor Server that crosses the circuit, a few
+                megabytes a second. A provider of large files returns a <b>BitFileManagerUploadTarget</b> from
+                <b>GetUploadTargetAsync</b> instead - a presigned address of its storage - and the browser sends the file
+                straight there, then <b>CompleteUploadAsync</b> hears of it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="transferFiles"
+                                Accept="image/*, .pdf, .txt, .md"
+                                MaxUploadSize="5 * 1024 * 1024"
+                                OnOperationCompleted="r => lastTransfer = Describe(r)" />
+                <br />
+                <div>Last operation: @(lastTransfer ?? "none")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
                 <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
@@ -318,7 +346,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="RTL" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 Use BitFileManager in right-to-left (RTL): Back points to the right, the columns run from the right, the tree is on
                 the right, and Right and Left swap in the tree and the tiles.

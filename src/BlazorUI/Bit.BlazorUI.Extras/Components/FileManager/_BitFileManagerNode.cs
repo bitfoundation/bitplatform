@@ -33,6 +33,9 @@ internal sealed class _BitFileManagerNode
 
     public Task? Listing { get; set; }
 
+    // Which listing of its subfolders is the latest: one that another took the place of leaves the two above alone.
+    public int ListingVersion { get; set; }
+
     // Where it is in the tree as it is drawn: its row, in the drawing it was last in (Generation; an older one means it is
     // not drawn), its depth from 1 (the root), how many folders share its parent, and its place among them, from 1.
     public int Row { get; set; } = -1;

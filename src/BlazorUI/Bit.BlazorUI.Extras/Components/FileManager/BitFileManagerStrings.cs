@@ -105,6 +105,17 @@ public class BitFileManagerStrings
     /// <summary>The button that takes what an operation said out of the status bar.</summary>
     public string Dismiss { get; set; } = "Dismiss";
 
+    /// <summary>The action that downloads the selected files, in the toolbar and the context menu.</summary>
+    public string Download { get; set; } = "Download";
+
+    /// <summary>
+    /// What the file manager says once files are downloaded ({0}, the <see cref="ItemCount"/> or <see cref="OneItem"/>).
+    /// </summary>
+    public string DownloadDone { get; set; } = "{0} downloaded";
+
+    /// <summary>What the status bar says while files are downloaded: the one under way ({0}) of how many ({1}).</summary>
+    public string Downloading { get; set; } = "Downloading {0} of {1}";
+
     /// <summary>What the user is shown when an item with the same name is already there.</summary>
     public string ErrorConflict { get; set; } = "An item with that name is already there.";
 
@@ -164,6 +175,11 @@ public class BitFileManagerStrings
     /// cref="ItemCount"/> or <see cref="OneItem"/>).
     /// </summary>
     public string JobFailed { get; set; } = "{0} failed";
+
+    /// <summary>
+    /// What the file manager says of files dropped or pasted while an operation runs, which it does not upload.
+    /// </summary>
+    public string JobRunning { get; set; } = "Wait for the operation under way to end, then try again.";
 
     /// <summary>
     /// What the file manager adds to what an operation did for the items it skipped over a conflict ({0}, as for <see
@@ -376,6 +392,37 @@ public class BitFileManagerStrings
 
     /// <summary>The toolbar's button that goes to the folder the shown one is in (Alt+Up or Backspace).</summary>
     public string Up { get; set; } = "Up";
+
+    /// <summary>The toolbar's button that uploads files or a folder into the folder shown.</summary>
+    public string Upload { get; set; } = "Upload";
+
+    /// <summary>
+    /// What the file manager says once files are uploaded ({0}, as for <see cref="DownloadDone"/>; {1}, the name of the
+    /// folder they went into).
+    /// </summary>
+    public string UploadDone { get; set; } = "{0} uploaded to {1}";
+
+    /// <summary>The action that picks files to upload, in the Upload menu and the context menu.</summary>
+    public string UploadFiles { get; set; } = "Upload files";
+
+    /// <summary>
+    /// The action that picks a folder to upload with everything in it, in the Upload menu and the context menu.
+    /// </summary>
+    public string UploadFolder { get; set; } = "Upload folder";
+
+    /// <summary>What the status bar says while files are uploaded: the one under way ({0}) of how many ({1}).</summary>
+    public string Uploading { get; set; } = "Uploading {0} of {1}";
+
+    /// <summary>Why a file is not uploaded whose type is not one the file manager's Accept names.</summary>
+    public string UploadNotAccepted { get; set; } = "Files of this type can't be uploaded here.";
+
+    /// <summary>
+    /// Why a file is not uploaded that is larger than the file manager's MaxUploadSize ({0}, that size).
+    /// </summary>
+    public string UploadTooLarge { get; set; } = "The file is larger than {0}, the most that can be uploaded.";
+
+    /// <summary>Why a file is not uploaded that the browser could not read.</summary>
+    public string UploadUnreadable { get; set; } = "The file couldn't be read.";
 
     /// <summary>The context menu's submenu that shows the items in rows or as tiles.</summary>
     public string View { get; set; } = "View";

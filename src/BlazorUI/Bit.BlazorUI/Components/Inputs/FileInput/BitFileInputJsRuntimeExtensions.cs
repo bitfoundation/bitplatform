@@ -33,11 +33,12 @@ internal static class BitFileInputJsRuntimeExtensions
                                                                             string? dragStyle,
                                                                             bool allowDrop,
                                                                             bool allowPaste,
-                                                                            bool expandDirectories)
+                                                                            bool expandDirectories,
+                                                                            string? dropZoneSelector)
     {
         return jsRuntime.Invoke<IJSObjectReference>("BitBlazorUI.FileInput.setupDragDrop",
                                                     dragDropZoneElement, inputFileElement, dragClass, dragStyle,
-                                                    allowDrop, allowPaste, expandDirectories);
+                                                    allowDrop, allowPaste, expandDirectories, dropZoneSelector);
     }
 
     /// <summary>

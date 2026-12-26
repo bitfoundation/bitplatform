@@ -1,4 +1,4 @@
-// Writes this package's phosphor icon set from a release of Phosphor Icons' web font (https://github.com/phosphor-icons/web): the rules that
+﻿// Writes this package's phosphor icon set from a release of Phosphor Icons' web font (https://github.com/phosphor-icons/web): the rules that
 // re-draw BitIconName's icons with its glyphs (Styles/phosphor.icons.scss), the font cut down to those glyphs and the
 // set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //
