@@ -1,9 +1,13 @@
 ﻿namespace Bit.BlazorUI;
 
-/// <summary>Describes a filter applied to a single column.</summary>
-public sealed class BitDataGridFilterDescriptor
+/// <summary>
+/// Describes a filter applied to a single column, and a condition of a filter tree (a <see cref="BitDataGridFilterGroup"/>),
+/// where <see cref="ColumnId"/> names a field (<see cref="BitDataGridFilterField.Id"/>).
+/// </summary>
+public sealed class BitDataGridFilterDescriptor : BitDataGridFilterNode
 {
-    /// <summary>The identifier of the column being filtered. Immutable once the descriptor is created.</summary>
+    /// <summary>The identifier of the column being filtered, or of the field in a filter tree. Immutable once the
+    /// descriptor is created; a condition whose field is still to be picked holds an empty one.</summary>
     public required string ColumnId { get; init; }
 
     /// <summary>
@@ -19,6 +23,9 @@ public sealed class BitDataGridFilterDescriptor
     /// <see cref="BitDataGridFilterOperator.IsNotEmpty"/>. For <see cref="BitDataGridFilterOperator.In"/> and
     /// <see cref="BitDataGridFilterOperator.NotIn"/> it is a collection of values (an <c>OnRead</c> consumer
     /// receives a <c>List&lt;object?&gt;</c> from the built-in editor, or whatever a <c>FilterTemplate</c> applied).
+    /// For <see cref="BitDataGridFilterOperator.Between"/> and <see cref="BitDataGridFilterOperator.NotBetween"/> it is a
+    /// collection of the two bounds, a null one open; the filter row sends neither operator, but an <c>OnRead</c> or
+    /// <c>OnLoadMore</c> handler receives them when the app applies one or restores a state that holds one.
     /// <para>
     /// Server-side note for <c>OnRead</c> consumers: when an <see cref="BitDataGridFilterOperator.Equals"/>
     /// (or <see cref="BitDataGridFilterOperator.NotEquals"/>) filter targets a <see cref="System.DateTime"/>

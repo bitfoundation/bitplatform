@@ -50,5 +50,17 @@ public enum BitDataGridFilterOperator
     In,
 
     /// <summary>The value equals no member of a set - the negation of <see cref="In"/>.</summary>
-    NotIn
+    NotIn,
+
+    /// <summary>
+    /// The value lies between two bounds, both included. <see cref="BitDataGridFilterDescriptor.Value"/> is a collection
+    /// of two members, <c>[from, to]</c>; a missing (null or blank) bound leaves that side open, and with neither the
+    /// filter carries no criteria. A date bound at midnight stands for its whole day, so <c>[1 Jan, 31 Jan]</c> includes
+    /// all of 31 January. A null value never matches. The grid's filter row does not offer it.
+    /// </summary>
+    Between,
+
+    /// <summary>The value lies outside the two bounds - the negation of <see cref="Between"/>, except that a null value
+    /// never matches either.</summary>
+    NotBetween
 }
