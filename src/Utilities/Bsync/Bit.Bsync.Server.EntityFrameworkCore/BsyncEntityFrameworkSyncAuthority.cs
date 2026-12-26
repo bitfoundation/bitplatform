@@ -1792,7 +1792,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                     // Not announced again: the process that committed told every other one.
                     try
                     {
-                        _relayed ??= _options.CommitRelay?.Subscribe(_collection, scope => Raise(new BsyncAuthorityCommit(scope, [])));
+                        _relayed ??= _options.CommitRelay?.Subscribe(_collection, scope => Raise(new BsyncAuthorityCommit(scope, []) { IsRemote = true }));
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
@@ -1823,20 +1823,20 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// wrote through this authority, or when another process reports a commit (host bridge). A hint only (I13).
     /// </summary>
     /// <remarks>
-    /// A commit that names the changed <see cref="BsyncAuthorityCommit.Ids"/> is this process's own and goes to the
-    /// <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitRelay"/> too; one without ids came from
-    /// another process and is not sent on.
+    /// The commit goes to the <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitRelay"/> too,
+    /// with or without <see cref="BsyncAuthorityCommit.Ids"/>, unless it is marked <see cref="BsyncAuthorityCommit.IsRemote"/>:
+    /// mark a commit another process reported, which must not be sent on.
     /// </remarks>
     public void NotifyCommitted(BsyncAuthorityCommit commit)
     {
         ArgumentNullException.ThrowIfNull(commit);
-        if (commit.Ids is { Count: > 0 })
+        if (commit.IsRemote)
         {
-            Announce(commit);
+            Raise(commit);
         }
         else
         {
-            Raise(commit);
+            Announce(commit);
         }
     }
 
@@ -1929,7 +1929,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                     {
                         if (!last.TryGetValue(scope, out var before) || before != head)
                         {
-                            Raise(new BsyncAuthorityCommit(scope, []));
+                            Raise(new BsyncAuthorityCommit(scope, []) { IsRemote = true });
                         }
                     }
                 }

@@ -69,6 +69,13 @@ public static partial class BitBsyncServerPostgreSql
     /// (<c>CommitPollInterval</c>), which finds the commits whose notification was lost. <see cref="UsePostgreSql(BsyncServerBuilder, NpgsqlDataSource, Func{object, object}?, bool)"/>
     /// has these hints built in and does not need it.
     /// </summary>
+    /// <remarks>
+    /// PostgreSQL has no permission for <c>LISTEN</c>: every role that can connect to the database can read the notifications,
+    /// which name the collection and the scope of each commit, never a document. Only use it where all of them may know that;
+    /// another <paramref name="channel"/> keeps deployments apart, not listeners out. A hint also wakes every stream of
+    /// the scope on the other processes, whoever can read the changed document (<see cref="IBsyncCommitRelay"/>). Leave it out
+    /// and rely on the poll where either matters.
+    /// </remarks>
     /// <param name="builder">The builder.</param>
     /// <param name="dataSource">The database every server process shares; one of its connections listens. It needs a direct connection or a session-mode pooler.</param>
     /// <param name="channel">

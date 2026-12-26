@@ -13,10 +13,10 @@ namespace Bit.Bsync;
 /// <param name="services">The container <see cref="BsyncBlazeDbOptions.EncryptionKey"/> gets.</param>
 /// <param name="options">The options.</param>
 /// <param name="collections">
-/// The names of every collection the application keeps in these databases, or null when they are not known: then a database
-/// is never deleted without reading that nothing else is left in it.
+/// The names of the collections the application registers for these databases now. An account's database may hold others,
+/// which an earlier version registered: <see cref="BsyncBlazeDbCollectionRoster"/> tells.
 /// </param>
-internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, BsyncBlazeDbOptions options, Func<IReadOnlyList<string>>? collections = null) : IAsyncDisposable
+internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, BsyncBlazeDbOptions options, Func<IReadOnlyList<string>> collections) : IAsyncDisposable
 {
     private readonly IBsyncBlazeDbTabEnvironment? _tabs = !options.MultiTab
         ? null
@@ -112,7 +112,8 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
     /// <summary>
     /// Deletes an account's replica of a collection: its rows, and the database itself once no collection has any left and
     /// none of the account's replicas is open. A database that cannot be opened (its key is locked or gone, or it is damaged)
-    /// is deleted unread by the call for the last collection it may hold; the calls before that one throw.
+    /// is deleted unread by the call for the last collection it may hold (<see cref="BsyncBlazeDbCollectionRoster"/>); the
+    /// calls before that one throw, and so does every call when it may hold one that is never asked for.
     /// </summary>
     public async Task DeleteReplicaAsync(string account, string collection, CancellationToken cancellationToken)
     {
@@ -146,12 +147,10 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             }
 
             asked.Add(collection);
-            if (!HoldsOnly(asked))
+            if (!await TryDeleteUnreadAsync(account, asked, cancellationToken).ConfigureAwait(false))
             {
                 unreadable!.Throw();
             }
-
-            await DeleteDatabaseAsync(account, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -216,13 +215,14 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
     /// <summary>
     /// Deletes an encrypted account's collections at once when <paramref name="deleting"/> names every one the application
-    /// keeps in the database: with the key at hand their rows, so a collection this version of the application does not know
-    /// keeps its own, and otherwise the whole database unread. Returns the collections deleted; none when the database may
-    /// hold another one, or needs no key.
+    /// registers: with the key at hand their rows, so a collection this version of the application does not know keeps its
+    /// own, and otherwise the whole database unread. Returns the collections deleted; none when the database may hold another
+    /// one (<see cref="BsyncBlazeDbCollectionRoster"/>), or needs no key.
     /// </summary>
     public async Task<IReadOnlyCollection<string>> DeleteReplicasAsync(string account, IReadOnlyCollection<string> deleting, CancellationToken cancellationToken)
     {
-        if (options.EncryptionKey is null || !HoldsOnly(deleting))
+        var names = collections();
+        if (options.EncryptionKey is null || names.Count == 0 || names.Except(deleting, StringComparer.Ordinal).Any())
         {
             return [];
         }
@@ -236,16 +236,15 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
                 return [];
             }
 
-            var names = collections!();
             if (await ExistsAsync(account, cancellationToken).ConfigureAwait(false))
             {
                 if ((await TryOpenAsync(account, cancellationToken).ConfigureAwait(false)).Database is { } opened)
                 {
                     await DeleteCollectionsAsync(account, opened, names, cancellationToken).ConfigureAwait(false);
                 }
-                else
+                else if (!await TryDeleteUnreadAsync(account, deleting, cancellationToken).ConfigureAwait(false))
                 {
-                    await DeleteDatabaseAsync(account, cancellationToken).ConfigureAwait(false);
+                    return [];
                 }
             }
 
@@ -366,16 +365,33 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
     }
 
-    /// <summary>Whether <paramref name="names"/> has every collection the application keeps in an account's database.</summary>
-    private bool HoldsOnly(IReadOnlyCollection<string> names) =>
-        collections?.Invoke() is { Count: > 0 } known && known.All(name => names.Contains(name, StringComparer.Ordinal));
-
-    /// <summary>Deletes every file of the account's database without reading any. The caller holds the gate and nothing is open.</summary>
-    private async Task DeleteDatabaseAsync(string account, CancellationToken cancellationToken)
+    /// <summary>
+    /// Deletes every file of the account's database without reading its rows, if it holds no collection but
+    /// <paramref name="names"/>. Returns false, and deletes nothing, when it may hold another or that is not known. The caller
+    /// holds the gate and nothing is open.
+    /// </summary>
+    private async Task<bool> TryDeleteUnreadAsync(string account, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
     {
         var storage = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await BsyncBlazeDbCollectionRoster.ReadAsync(storage, cancellationToken).ConfigureAwait(false) is not { } held || !held.IsSubsetOf(names))
+            {
+                return false;
+            }
+
+            // The roster goes last, so a deletion that is interrupted can be repeated.
+            if (storage is IBlazeDbEnumerableStorage files)
+            {
+                foreach (var name in await files.ListAsync(CancellationToken.None).ConfigureAwait(false))
+                {
+                    if (name != BsyncBlazeDbCollectionRoster.FileName)
+                    {
+                        await storage.DeleteAsync(name, CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+            }
+
             await BlazeDbDatabase.DeleteAsync(storage, CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -384,6 +400,7 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
 
         RemoveRemains(account);
+        return true;
     }
 
     /// <summary>Forgets a database whose files are deleted.</summary>
@@ -553,27 +570,61 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             // A follower that takes the writer lock over must find its database too: another tab may have deleted it, and
             // creating it again here would put it under this tab's key.
             var existing = fromTab;
+            IBlazeDbStorage? raw = null;
+            BsyncBlazeDbCollectionRoster? roster = null;
             var hub = await BsyncBlazeDbTabHub.OpenAsync(
                 _tabs,
                 account,
                 options.LockTimeout,
-                (inner, readOnly, ct) => WrapAsync(inner, readOnly, key, existing, ct),
-                (storage, readOnly, ct) => OpenDatabaseAsync(storage, readOnly, key, ct),
+                (inner, readOnly, ct) =>
+                {
+                    raw = inner;
+                    return WrapAsync(inner, readOnly, key, existing, ct);
+                },
+                async (storage, readOnly, ct) =>
+                {
+                    var database = await OpenDatabaseAsync(storage, readOnly, key, ct).ConfigureAwait(false);
+                    roster = readOnly ? null : await RecordCollectionsAsync(database, raw!, ct).ConfigureAwait(false);
+                    return database;
+                },
                 cancellationToken,
                 options.ShareEncryptionKey,
-                options.ShareEncryptionKey ? key : null).ConfigureAwait(false);
+                options.ShareEncryptionKey ? key : null,
+                names => roster?.AddAsync(names, CancellationToken.None) ?? Task.CompletedTask).ConfigureAwait(false);
             existing = true;
             return new Opened(hub) { TabKey = fromTab ? key : null };
         }
 
-        var opened = await CreateStorageAsync(account, key, cancellationToken).ConfigureAwait(false);
+        var inner = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
+        var storage = inner;
         try
         {
-            return new Opened(await OpenDatabaseAsync(opened, readOnly: false, key, cancellationToken).ConfigureAwait(false), opened);
+            storage = await WrapAsync(inner, readOnly: false, key, existing: false, cancellationToken).ConfigureAwait(false);
+            var database = await OpenDatabaseAsync(storage, readOnly: false, key, cancellationToken).ConfigureAwait(false);
+            await RecordCollectionsAsync(database, inner, cancellationToken).ConfigureAwait(false);
+            return new Opened(database, storage);
         }
         catch
         {
-            (opened as IDisposable)?.Dispose();
+            // The sealed storage owns the inner one.
+            (storage as IDisposable)?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Records, before a collection gets its first row, which ones the database a writer opened may hold: those with a replica
+    /// in it, and the registered ones. Closes the database when that fails.
+    /// </summary>
+    private async Task<BsyncBlazeDbCollectionRoster> RecordCollectionsAsync(BlazeDbDatabase database, IBlazeDbStorage inner, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BsyncBlazeDbCollectionRoster.CreateAsync(inner, BsyncBlazeDbTables.Of(database).Collections().Concat(collections()), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await database.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
@@ -624,21 +675,6 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
                 throw Quota(full);
             }
 
-            throw;
-        }
-    }
-
-    /// <summary>The account's storage for writing, encrypted when the account has a key.</summary>
-    private async Task<IBlazeDbStorage> CreateStorageAsync(string account, byte[]? key, CancellationToken cancellationToken)
-    {
-        var inner = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await WrapAsync(inner, readOnly: false, key, existing: false, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            (inner as IDisposable)?.Dispose();
             throw;
         }
     }

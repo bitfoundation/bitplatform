@@ -546,7 +546,8 @@ survive on flash storage. An encrypted IndexedDB replica keeps a sealed `bsync:s
 (a plain replica opened with a key is sealed in place first) and then refuses plain values (A8). `BsyncIndexedDbEncryption.RotateKeyAsync`
 re-encrypts under a new key behind an encrypted rotation-target marker, resumable after a crash; commits from handles
 opened before the rotation are refused (A15). BlazeDb encrypts whole files with their name as associated data; a small
-file sealed with the key (`bsync-key.blz`) tells a wrong key from damage. Its rotation, and encrypting a plain database,
+file sealed with the key (`bsync-key.blz`) tells a wrong key from damage, and an unencrypted one (`bsync-collections.blz`)
+names the collections a database may hold, so one whose key is gone is deleted only when nothing unasked goes with it. Its rotation, and encrypting a plain database,
 write every file with the new key beside the old ones, decide with one atomic write and then replace the old ones, which
 needs no more room than the second copy, so an interruption or a full device leaves the database in one key. In multi-tab
 mode every open tab holds a shared Web Lock on the database, and a key change takes it alone. An open database's key crosses

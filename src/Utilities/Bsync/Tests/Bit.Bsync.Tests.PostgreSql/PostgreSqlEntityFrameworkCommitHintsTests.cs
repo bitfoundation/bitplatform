@@ -52,13 +52,15 @@ public sealed class PostgreSqlEntityFrameworkCommitHintsTests
         Assert.AreEqual(1, writerHeard.Count, "The writing server hears its own commit once.");
         Assert.IsTrue(writerHeard.TryPeek(out var own) && own.Ids.SequenceEqual(["n1"]));
 
-        // A publisher's write, and a caller's transaction reported after its commit; a commit without ids is not sent on.
+        // A publisher's write, and a caller's transaction reported after its commit, with or without ids; another process's commit is not sent on.
         readerHeard.Clear();
         await writer.UpsertAsync("tenant", new Note { Id = "n2" });
         await UntilAsync(() => readerHeard.Count == 1, TimeSpan.FromSeconds(1), "A published document was not announced.");
         writer.NotifyCommitted(new BsyncAuthorityCommit("other-tenant", ["n3"]));
         await UntilAsync(() => readerHeard.Any(c => c.Scope == "other-tenant"), TimeSpan.FromSeconds(1), "A caller's transaction was not announced.");
-        writer.NotifyCommitted(new BsyncAuthorityCommit("bridged", []));
+        writer.NotifyCommitted(new BsyncAuthorityCommit("rebuilt", []));
+        await UntilAsync(() => readerHeard.Any(c => c.Scope == "rebuilt"), TimeSpan.FromSeconds(1), "A caller's transaction reported without ids was not announced.");
+        writer.NotifyCommitted(new BsyncAuthorityCommit("bridged", []) { IsRemote = true });
         await Task.Delay(500);
         Assert.IsFalse(readerHeard.Any(c => c.Scope == "bridged"));
     }
@@ -83,6 +85,54 @@ public sealed class PostgreSqlEntityFrameworkCommitHintsTests
         await UntilAsync(() => !heard.IsEmpty, TimeSpan.FromSeconds(5), "The poll did not find the commit.");
 
         await UntilAsync(() => logs.Warnings.Any(w => w.Contains("commit listener", StringComparison.Ordinal)), TimeSpan.FromSeconds(30), "The silent connection was not noticed.");
+    }
+
+    [TestMethod(DisplayName = "#16054: disposing the relay sends everything published, also while an earlier batch is still being sent")]
+    public async Task DisposingTheRelayFinishesEverySend()
+    {
+        // The first connection opens only when the test lets it; any other one opens at once.
+        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connections = 0;
+        var builder = new NpgsqlDataSourceBuilder(_database.ConnectionString);
+        builder.UsePhysicalConnectionInitializer(_ => throw new NotSupportedException(), async _ =>
+        {
+            if (Interlocked.Increment(ref connections) == 1)
+            {
+                await opening.Task;
+            }
+        });
+        await using var slow = builder.Build();
+        await using var listening = Relay(_database.DataSource);
+        var heard = new ConcurrentQueue<string>();
+        using var subscription = listening.GetRequiredService<IBsyncCommitRelay>().Subscribe("notes", heard.Enqueue);
+        await using (var probing = Relay(_database.DataSource))
+        {
+            for (var i = 0; heard.IsEmpty; i++)
+            {
+                Assert.IsLessThan(300, i, "The listener did not start.");
+                probing.GetRequiredService<IBsyncCommitRelay>().Publish("notes", "probe");
+                await Task.Delay(100);
+            }
+        }
+
+        var sending = Relay(slow);
+        var relay = sending.GetRequiredService<IBsyncCommitRelay>();
+        relay.Publish("notes", "first");
+        await UntilAsync(() => Volatile.Read(ref connections) == 1, TimeSpan.FromSeconds(5), "The first batch was not sent.");
+        relay.Publish("notes", "second");
+        var disposing = sending.DisposeAsync().AsTask();
+        await Task.Delay(1000);
+        Assert.IsFalse(disposing.IsCompleted, "The first batch is still being sent.");
+        opening.SetResult();
+        await disposing;
+        await UntilAsync(() => heard.Contains("first") && heard.Contains("second"), TimeSpan.FromSeconds(2), "A published commit was not sent.");
+
+        static ServiceProvider Relay(NpgsqlDataSource source)
+        {
+            var services = new ServiceCollection();
+            services.AddBitBsyncServerServices(bsync => bsync.UsePostgreSqlCommitHints(source, "relay_test"));
+            return services.BuildServiceProvider();
+        }
     }
 
     private ServiceProvider Server(TimeSpan poll, NpgsqlDataSource? listening = null, CapturingLoggerProvider? logs = null)

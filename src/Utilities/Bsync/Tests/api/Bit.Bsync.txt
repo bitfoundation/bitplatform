@@ -76,6 +76,7 @@ record Bit.Bsync.BsyncAccountScope
   virtual System.String ToString()
 record Bit.Bsync.BsyncAuthorityCommit
   System.Boolean Equals(Bit.Bsync.BsyncAuthorityCommit? other)
+  System.Boolean IsRemote { get; init; }
   System.Collections.Generic.IReadOnlyCollection<System.String>? Principals { get; init; }
   System.Collections.Generic.IReadOnlyList<System.String> Ids { get; init; }
   System.String Scope { get; init; }

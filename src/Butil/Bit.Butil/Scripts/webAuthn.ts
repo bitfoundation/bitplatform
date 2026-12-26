@@ -126,7 +126,8 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
     function decodePrfValues(values: any, name: string) {
         values.first = toArrayBuffer(values.first, name + '.first');
 
-        if (values.second) values.second = toArrayBuffer(values.second, name + '.second');
+        // An empty salt is a salt: only an absent one is dropped.
+        if (values.second != null) values.second = toArrayBuffer(values.second, name + '.second');
         else delete values.second;
     }
 

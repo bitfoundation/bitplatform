@@ -266,6 +266,18 @@ public sealed class IndexedDbBrowserTests
         Assert.IsTrue(await StoredAsync("Private attachment"), "The search finds plain content.");
         Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "seal"));
         Assert.IsFalse(await StoredAsync("Private attachment"), "Plain content is left in IndexedDB.");
+        Assert.IsTrue(await page.Page.EvaluateAsync<bool>("""
+            async () => {
+              // What a build from before encrypted attachments does with the plain store.
+              const plain = (await indexedDB.databases()).map(d => d.name).filter(n => n.startsWith('bsync-blobs-bsync-blobs-'));
+              const refused = name => new Promise(ok => {
+                const r = indexedDB.open(name, 3);
+                r.onsuccess = () => { r.result.close(); ok(false); };
+                r.onerror = () => ok(r.error.name === 'VersionError');
+              });
+              return plain.length === 1 && await refused(plain[0]);
+            }
+            """), "An older build can still write to the plain store.");
         await page.Page.CloseAsync();
         page = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
         Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "rotate"));

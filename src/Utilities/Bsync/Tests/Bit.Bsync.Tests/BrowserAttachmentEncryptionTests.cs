@@ -81,7 +81,53 @@ public sealed class BrowserAttachmentEncryptionTests
         Assert.IsFalse(await files.IsLocalAsync(damaged));
         await files.EnsureLocalAsync(damaged);
         Assert.AreSequenceEqual(new byte[] { 1, 2, 3 }, await ReadAsync(files, damaged));
-        Assert.IsFalse(_origin.Blobs.ContainsKey(PlainStore));
+        Assert.IsEmpty(_origin.Blobs[PlainStore].Objects);
+    }
+
+    [TestMethod(DisplayName = "#16054: a build from before encrypted attachments cannot store files beside encrypted ones, until the account's are deleted")]
+    public async Task OlderBuildIsKeptOut()
+    {
+        BsyncBlobReference file;
+        await using (var plain = await PlainAsync())
+        {
+            file = await ImportAsync(plain, [1, 2, 3]);
+        }
+
+        // Such a build opens the plain store without a look at the lock or the state; this tab has it open all along.
+        var older = await BsyncBrowserBlobStore.OpenAsync(new FakeBrowserTab(_origin), PlainStore);
+        Assert.IsNotNull(await older.SizeAsync(file.Sha256));
+
+        // The tab that encrypts the files closes once the store is retired, before any has moved.
+        var closing = new FakeBrowserTab(_origin);
+        closing.CloseAt = (method, _) => method == "commitPartialVerification";
+        _ = SealedAsync(tab: closing);
+        for (var i = 0; !closing.Closed; i++)
+        {
+            Assert.IsLessThan(1000, i);
+            await Task.Delay(10);
+        }
+
+        lock (_origin.Gate)
+        {
+            _origin.Locks.Clear();
+        }
+
+        await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => older.AppendPartialAsync("import-1", new byte[] { 9 }));
+        var sealing = new FakeBrowserTab(_origin);
+        await using (var files = await SealedAsync(tab: sealing))
+        {
+            Assert.AreSequenceEqual(new byte[] { 1, 2, 3 }, await ReadAsync(files, file));
+        }
+
+        await RotateAsync();
+        await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => older.AppendPartialAsync("import-1", new byte[] { 9 }));
+        await BsyncBrowserAttachments.DeleteAsync(new FakeBrowserTab(_origin), _account);
+
+        // Another tab deleted them: the one that had encrypted them opens a plain store every tab can open.
+        await using var again = await PlainAsync(sealing);
+        var stored = await ImportAsync(again, [9]);
+        Assert.AreSequenceEqual(new byte[] { 9 }, await ReadAsync(again, stored));
+        Assert.IsNotNull(await older.SizeAsync(stored.Sha256));
     }
 
     [TestMethod(DisplayName = "#16054: files are encrypted with room for one more, and what an attempt without any room did is kept")]

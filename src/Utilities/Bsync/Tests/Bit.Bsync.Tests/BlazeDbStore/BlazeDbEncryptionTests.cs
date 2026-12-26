@@ -443,6 +443,66 @@ public sealed class BlazeDbEncryptionTests
         await (await writing.GetRequiredService<BsyncSession<Card>>().GetEngineAsync("alice")).WriteAsync(new Card { Id = "t1", Title = "unsynced" });
     }
 
+    [TestMethod(DisplayName = "#16054: without the key, a database that may hold a collection this version does not register, or does not say, stays")]
+    [DataRow("another collection")]
+    [DataRow("no roster")]
+    [DataRow("damaged roster")]
+    public async Task UnregisteredCollectionKeepsALockedDatabase(string held)
+    {
+        var roster = Path.Combine(Database(), BsyncBlazeDbCollectionRoster.FileName);
+        await WriteBothAsync();
+        if (held == "no roster")
+        {
+            File.Delete(roster); // written before there was one
+        }
+        else if (held == "damaged roster")
+        {
+            await File.WriteAllTextAsync(roster, (await File.ReadAllTextAsync(roster)).Replace("\ntasks", "", StringComparison.Ordinal));
+        }
+
+        byte[]? unlocked = null;
+        await using (var coordinator = new BsyncCoordinator(new BsyncCoordinatorOptions()))
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddBitBsyncServices(bsync => bsync.UseHttp(new Uri("http://localhost/"))
+                .UseBlazeDb(options =>
+                {
+                    options.Directory = _folder;
+                    options.EncryptionKey = (_, _, _) => Task.FromResult(unlocked ?? Locked());
+                })
+                .AddCollection<Note>("notes", NoteJsonContext.Default, configure: options => options with { StartReplication = false, Coordination = new BsyncCoordination(coordinator, "notes") }));
+            await using var newer = services.BuildServiceProvider();
+            var notes = newer.GetRequiredService<BsyncSession<Note>>();
+            await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => coordinator.DeleteReplicasAsync("alice"));
+            await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => notes.DeleteReplicaAsync("alice"));
+
+            // Opening it records what is really in there, which still includes the other collection.
+            unlocked = Key;
+            await notes.GetEngineAsync("alice");
+            await notes.StopAsync();
+            unlocked = null;
+            await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => coordinator.DeleteReplicasAsync("alice"));
+        }
+
+        await using var again = LockedPair(null, () => Key);
+        Assert.AreEqual("unsynced", (await (await again.GetRequiredService<BsyncSession<Card>>().GetEngineAsync("alice")).GetAsync("t1"))!.Current.Title);
+    }
+
+    [TestMethod(DisplayName = "#16054: a roster that cannot be written says nothing, instead of too little")]
+    public async Task UnwritableRosterIsRemoved()
+    {
+        var files = new BlazeDbInMemoryStorage();
+        var limited = new LimitedStorage(files);
+        var roster = await BsyncBlazeDbCollectionRoster.CreateAsync(limited, ["notes"], CancellationToken.None);
+        Assert.AreSequenceEqual(["notes"], (await BsyncBlazeDbCollectionRoster.ReadAsync(files, CancellationToken.None))!);
+        limited.Quota = limited.Used;
+        await roster.AddAsync(["notes"], CancellationToken.None);
+        Assert.IsNotNull(await BsyncBlazeDbCollectionRoster.ReadAsync(files, CancellationToken.None));
+        await roster.AddAsync(["tasks"], CancellationToken.None);
+        Assert.IsNull(await BsyncBlazeDbCollectionRoster.ReadAsync(files, CancellationToken.None));
+    }
+
     [TestMethod(DisplayName = "#16054: deleting an account whose key is at hand keeps a collection this build does not register")]
     public async Task UnregisteredCollectionSurvivesADeletion()
     {

@@ -133,8 +133,8 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
                 throw WrongKey();
         }
 
-        // Plain files left by an interrupted encryption are encrypted with the new key along with the others.
-        await CheckPlainAsync(cancellationToken).ConfigureAwait(false);
+        // Plain files left by an interrupted encryption are encrypted with the new key along with the others. They were
+        // checked before it began.
         await WriteStateAsync([Changing, current, key.Id], cancellationToken).ConfigureAwait(false);
         var cache = await CacheAsync(key, key.Id, cancellationToken).ConfigureAwait(false);
         await MovePlainAsync(cache, cancellationToken).ConfigureAwait(false);
@@ -244,28 +244,37 @@ internal sealed class BsyncBrowserAttachmentFiles : IAsyncDisposable
     /// Encrypts the plain files, deleting each once its encrypted copy is stored, so an interrupted or refused move goes on
     /// where it stopped and needs room for one file only. Unfinished downloads, damaged files and those there is no room for
     /// are downloaded again when needed; one that is too large to be kept encrypted is only on the server from then on.
+    /// The plain store stays behind, empty and retired: a build from before there were encrypted attachments looks at neither
+    /// the lock nor the state, and would keep new files there that nobody encrypts or finds.
     /// </summary>
     private async Task MovePlainAsync(BsyncEncryptedBlobCache cache, CancellationToken cancellationToken)
     {
         // What an earlier attempt could not finish takes the room this one needs.
         await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
-        var plain = await BsyncBrowserBlobStore.OpenAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
-        foreach (var hash in await TooLargeAsync(plain, cancellationToken).ConfigureAwait(false))
+        var plain = await BsyncBrowserBlobStore.RetireAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
+        try
         {
-            await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
-        }
-
-        foreach (var hash in await plain.ListAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var fits = await FitsAsync(plain, hash, () => cache.TryMigrateAsync(plain, hash, cancellationToken), cancellationToken).ConfigureAwait(false);
-            await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
-            if (!fits)
+            foreach (var hash in await TooLargeAsync(plain, cancellationToken).ConfigureAwait(false))
             {
-                await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
+                await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
             }
-        }
 
-        await BsyncBrowserBlobStore.DeleteAllAsync(_js, PlainStore, cancellationToken).ConfigureAwait(false);
+            foreach (var hash in await plain.ListAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var fits = await FitsAsync(plain, hash, () => cache.TryMigrateAsync(plain, hash, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await plain.DeleteAsync(hash, cancellationToken).ConfigureAwait(false);
+                if (!fits)
+                {
+                    await cache.ReconcileAbandonedAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            await plain.ClearRetiredAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await plain.ReleaseRetiredAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>

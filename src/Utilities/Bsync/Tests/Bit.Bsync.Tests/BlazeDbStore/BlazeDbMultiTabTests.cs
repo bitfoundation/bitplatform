@@ -231,7 +231,7 @@ public sealed class BlazeDbMultiTabTests
         Assert.AreSequenceEqual(key, received!);
     }
 
-    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment, Func<byte[]?>? key = null, bool share = false, Action<IServiceProvider, string, byte[]>? received = null) =>
+    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment, Func<byte[]?>? key = null, bool share = false, Action<IServiceProvider, string, byte[]>? received = null, string registered = "notes") =>
         new(new ServiceCollection().BuildServiceProvider(), new BsyncBlazeDbOptions
         {
             Backend = BsyncBlazeDbBackend.InMemory,
@@ -241,7 +241,26 @@ public sealed class BlazeDbMultiTabTests
             EncryptionKey = key is null ? null : (_, _, _) => Task.FromResult(key()),
             ShareEncryptionKey = share,
             EncryptionKeyReceived = received,
-        });
+        }, () => [registered]);
+
+    [TestMethod(DisplayName = "#16054: a collection only another tab's version registers keeps an unreadable database, too")]
+    public async Task CollectionOfAnotherTabKeepsALockedDatabase()
+    {
+        var environment = new TabEnvironment();
+        var key = Enumerable.Repeat((byte)7, 32).ToArray();
+        await using (var older = Tab(environment, () => key, registered: "tasks"))
+        await using (var newer = Tab(environment, () => key))
+        {
+            await using var writer = await older.OpenStoreAsync("alice", new BsyncCollection<Note>("tasks", NoteJsonContext.Default.Note, []), CancellationToken.None) as IAsyncDisposable;
+            await using var follower = await OpenAsync(newer);
+            await follower.UpdateAsync([Write("n1", "unsynced")]);
+        }
+
+        await using var locked = Tab(environment, () => throw new BsyncReplicaKeyUnavailableException(locked: true), registered: "tasks");
+        Assert.IsEmpty(await locked.DeleteReplicasAsync("alice", ["tasks"], CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => locked.DeleteReplicaAsync("alice", "tasks", CancellationToken.None));
+        Assert.AreSequenceEqual(["tasks"], await locked.DeleteReplicasAsync("alice", ["tasks", "notes"], CancellationToken.None));
+    }
 
     private static async Task<BsyncBlazeDbTabStore<Note>> OpenAsync(BsyncBlazeDbAccountDatabases tab) =>
         (BsyncBlazeDbTabStore<Note>)await tab.OpenStoreAsync("alice", Notes, CancellationToken.None);

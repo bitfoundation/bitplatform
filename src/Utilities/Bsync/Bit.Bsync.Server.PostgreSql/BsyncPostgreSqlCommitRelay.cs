@@ -13,10 +13,11 @@ internal sealed class BsyncPostgreSqlCommitRelay(NpgsqlDataSource source, string
     private readonly CancellationTokenSource _stopping = new();
     private readonly Lock _gate = new();
     private readonly List<Subscription> _subscriptions = [];
-    private HashSet<string>? _pending;
-    private Task _notifying = Task.CompletedTask;
+    private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
+    private Task _sending = Task.CompletedTask;
     private Task _listening = Task.CompletedTask;
     private bool _started;
+    private bool _sends;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -30,14 +31,12 @@ internal sealed class BsyncPostgreSqlCommitRelay(NpgsqlDataSource source, string
                 return;
             }
 
-            if (_pending is not null)
+            _pending.Add(payload);
+            if (!_sends)
             {
-                _pending.Add(payload);
-                return;
+                _sends = true;
+                _sending = Task.Run(SendAsync);
             }
-
-            _pending = new HashSet<string>(StringComparer.Ordinal) { payload };
-            _notifying = Task.Run(FlushAsync);
         }
     }
 
@@ -64,7 +63,7 @@ internal sealed class BsyncPostgreSqlCommitRelay(NpgsqlDataSource source, string
     /// <summary>Stops listening and sends the pending notifications.</summary>
     public async ValueTask DisposeAsync()
     {
-        Task notifying;
+        Task sending;
         Task listening;
         lock (_gate)
         {
@@ -74,12 +73,12 @@ internal sealed class BsyncPostgreSqlCommitRelay(NpgsqlDataSource source, string
             }
 
             _disposed = true;
-            (notifying, listening) = (_notifying, _listening);
+            (sending, listening) = (_sending, _listening);
         }
 
         await _stopping.CancelAsync().ConfigureAwait(false);
         await listening.ConfigureAwait(false);
-        await notifying.ConfigureAwait(false);
+        await sending.ConfigureAwait(false);
         _stopping.Dispose();
     }
 
@@ -109,24 +108,34 @@ internal sealed class BsyncPostgreSqlCommitRelay(NpgsqlDataSource source, string
         }
     }
 
-    private async Task FlushAsync()
+    // The only sender, until nothing is pending: what is published during a send goes with the next one, and disposing waits for all.
+    private async Task SendAsync()
     {
-        await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
-        string[] payloads;
-        lock (_gate)
+        while (true)
         {
-            payloads = [.. _pending!];
-            _pending = null;
-        }
+            await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
+            string[] payloads;
+            lock (_gate)
+            {
+                if (_pending.Count == 0)
+                {
+                    _sends = false;
+                    return;
+                }
 
-        try
-        {
-            await BsyncPostgreSqlCommitChannel.NotifyAsync(source, channel, payloads).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is NpgsqlException or IOException or TimeoutException or InvalidOperationException)
-        {
-            // Hints are best effort (I13): the other servers' poll finds the commits.
-            logger?.LogWarning(error, "Bsync could not announce commits to other instances on channel {Channel}.", channel);
+                payloads = [.. _pending];
+                _pending.Clear();
+            }
+
+            try
+            {
+                await BsyncPostgreSqlCommitChannel.NotifyAsync(source, channel, payloads).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Hints are best effort (I13): the other servers' poll finds the commits.
+                logger?.LogWarning(error, "Bsync could not announce commits to other instances on channel {Channel}.", channel);
+            }
         }
     }
 

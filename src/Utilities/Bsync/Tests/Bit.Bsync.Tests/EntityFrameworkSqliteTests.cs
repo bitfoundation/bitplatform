@@ -86,6 +86,25 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
         Assert.AreEqual(1, relay.Subscriptions);
     }
 
+    [TestMethod(DisplayName = "#16054: a commit the application reports is relayed with or without ids; one from another process is not sent on")]
+    public async Task ReportedCommitsAreRelayedByOrigin()
+    {
+        var relay = new RecordingRelay();
+        await using var authority = await RelayedAsync(relay);
+        var heard = new List<BsyncAuthorityCommit>();
+        authority.Committed += heard.Add;
+        authority.NotifyCommitted(new BsyncAuthorityCommit("rebuilt", []));
+        authority.NotifyCommitted(new BsyncAuthorityCommit("written", ["n1"]));
+        authority.NotifyCommitted(new BsyncAuthorityCommit("bridged", ["n2"]) { IsRemote = true });
+        Assert.AreSequenceEqual(["notes/rebuilt", "notes/written"], relay.Published);
+
+        // What the relay reports keeps its origin, so a subscriber that passes it to another authority does not send it on.
+        relay.Committed!("elsewhere");
+        Assert.AreSequenceEqual(["rebuilt", "written", "bridged", "elsewhere"], heard.Select(commit => commit.Scope));
+        Assert.AreSequenceEqual([false, false, true, true], heard.Select(commit => commit.IsRemote));
+        Assert.HasCount(2, relay.Published);
+    }
+
     private Task<BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>> RelayedAsync(IBsyncCommitRelay relay, TimeSpan poll = default) =>
         BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
         {
@@ -104,6 +123,8 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
 
         public int Subscriptions { get; private set; }
 
+        public Action<string>? Committed { get; private set; }
+
         public void Publish(string collection, string scope) => Published.Add($"{collection}/{scope}");
 
         public IDisposable Subscribe(string collection, Action<string> committed)
@@ -114,6 +135,7 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
             }
 
             Subscriptions++;
+            Committed = committed;
             return new MemoryStream();
         }
     }

@@ -91,6 +91,9 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// <summary>The key it answers with; null when the account has none, which it says too, so nobody waits for one.</summary>
     public byte[]? SharedKey { get; init; }
 
+    /// <summary>Called by the writer with the collections of another tab's write before it applies it (<see cref="BsyncBlazeDbCollectionRoster"/>).</summary>
+    public Func<IEnumerable<string>, Task>? Applying { get; init; }
+
     /// <summary>A peer signal of another tab's session, for this tab's sessions of the collection.</summary>
     public event Action<string, BsyncPeerMessage>? PeerReceived;
 
@@ -160,7 +163,8 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
         CancellationToken cancellationToken,
         bool sharesKey = false,
-        byte[]? sharedKey = null)
+        byte[]? sharedKey = null,
+        Func<IEnumerable<string>, Task>? applying = null)
     {
         var channel = await environment.OpenChannelAsync(account, cancellationToken).ConfigureAwait(false);
         IAsyncDisposable? hold = null;
@@ -184,7 +188,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             {
                 if (await TryOpenAsync(async () => await environment.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false), writer: true).ConfigureAwait(false) is { } writer)
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, writer.Database, writer.Storage) { SharesKey = sharesKey, SharedKey = sharedKey };
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, writer.Database, writer.Storage) { SharesKey = sharesKey, SharedKey = sharedKey, Applying = applying };
                 }
 
                 (BlazeDbDatabase Database, IBlazeDbStorage Storage)? opened = null;
@@ -200,7 +204,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
 
                 if (opened is { } follower)
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, follower.Database, follower.Storage) { SharesKey = sharesKey, SharedKey = sharedKey };
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, follower.Database, follower.Storage) { SharesKey = sharesKey, SharedKey = sharedKey, Applying = applying };
                 }
 
                 // Another tab holds the lock but has not created the database yet.
@@ -662,6 +666,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                     {
                         _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Accepted, _tab) { To = request.From, Id = request.Id });
                     }
+                }
+
+                if (Applying is { } applying)
+                {
+                    await applying(request.Changes!.Collections()).ConfigureAwait(false);
                 }
 
                 var tables = BsyncBlazeDbTables.Of(database);

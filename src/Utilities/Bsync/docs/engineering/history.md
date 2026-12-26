@@ -14,16 +14,17 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   asked once, and `EncryptionKeyReceived` hands it to the app; `RotateBlazeDbKeyAsync` changes the key in place, and a plain
   database that gets a key is encrypted in place,
   both safe to interrupt; a wrong or missing key is the reason `key` and no longer looks like damage (`error`); and an
-  encrypted database is deleted without its key once all its collections are (`BsyncCoordinator.DeleteReplicasAsync`,
-  `DeleteReplicaAsync` for each, and an account deletion that was already started;
+  encrypted database is deleted without its key once all the collections it holds are, which a file beside it names
+  (`BsyncCoordinator.DeleteReplicasAsync`, `DeleteReplicaAsync` for each, and an account deletion that was already started;
   `BsyncReplicaStorage.DeleteReplicasAsync` for a storage of your own). Attachments:
   `BsyncBrowserAttachments.OpenEncryptedAsync`, `RotateKeyAsync` and `DeleteAsync` keep an account's files encrypted with a
   key derived from the replica's. `Samples/Passkey` and [getting started](../getting-started.md#encrypting-with-a-passkey)
   show the whole.
 - **Commit hints between servers for the EF Core authority on PostgreSQL** (#16054). `UsePostgreSqlCommitHints`
   (`Bit.Bsync.Server.PostgreSql`) announces commits to the other server processes with `LISTEN`/`NOTIFY`, beside the poll;
-  `IBsyncCommitRelay` takes another message bus. With this authority, `SaveChangesAndPublishAsync` and
-  `BsyncPublishingInterceptor` now announce the commits of their own transactions too. The listening connection, here and in the PostgreSQL authority, is probed
+  `IBsyncCommitRelay` takes another message bus, and `BsyncAuthorityCommit.IsRemote` marks a commit
+  that must not be sent on. With this authority, `SaveChangesAndPublishAsync` and `BsyncPublishingInterceptor` now
+  announce the commits of their own transactions too. The listening connection, here and in the PostgreSQL authority, is probed
   while it is quiet, so one that was dropped without being closed is replaced within seconds, with a warning in the log.
 - **Breaking: `Bit.Bsync.Server.SqlServer` needs `Microsoft.Data.SqlClient` 8.0.0** (was 7.1.1): `MultiSubnetFailover`
   defaults to `true` on TCP, waiting for a pooled connection counts toward `Connect Timeout`, and Azure Attestation needs

@@ -12,6 +12,9 @@ internal sealed class FakeBrowserOrigin
 
     public Dictionary<string, BlobDatabase> Blobs { get; } = new();
 
+    /// <summary>The stores only a tab that retired them itself opens.</summary>
+    public HashSet<string> Retired { get; } = [];
+
     /// <summary>The import staging a pass over it found idle: the next pass removes it.</summary>
     public HashSet<string> Idle { get; } = [];
 

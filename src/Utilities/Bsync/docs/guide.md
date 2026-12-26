@@ -241,7 +241,8 @@ its budget) where the previous call stopped, before it runs queued transfers for
 **Encrypted at rest (browser).** `BsyncBrowserAttachments.OpenEncryptedAsync(js, account, http, encryptionKey)` keeps the
 files encrypted; give it the replica's 32-byte key (it uses a separate one derived from it with HKDF). Files stored before
 are encrypted at the first open, which needs the account's attachments closed in other tabs (`blocked`), and from then on
-only this method opens them; another key fails with `BsyncLocalStoreUnavailableException` (`key`). That takes room for one
+only this method opens them (a build of your app from before, not reloaded or rolled back to, fails to open the account's
+files rather than storing plain ones); another key fails with `BsyncLocalStoreUnavailableException` (`key`). That takes room for one
 file more; a file that is damaged or does not fit is downloaded again when needed, and one that waits for its upload and does
 not fit fails the call (`quota`), which goes on where it stopped when repeated. A file is limited to
 16 MiB (`MaximumEncryptedFileBytes`): importing or downloading a larger one throws `BsyncBlobCapacityException`, and so does
@@ -1399,9 +1400,14 @@ experimental.
   `BsyncOfflineDiagnosticReport.ReadJson`.
 - **A locked key is a state of its own.** A session whose key callback threw `BsyncReplicaKeyUnavailableException` with
   `locked: true` reports `BsyncState.Locked`: add a case to a `switch` over `BsyncState`. A BlazeDb database opened with
-  another key, or without its key, fails with the reason `key`; `error` is left for a damaged one.
+  another key, or without its key, fails with the reason `key`, and `error` is left for a damaged one. That takes the check
+  file below, which the first successful open with the key writes: until then, `error` may also mean another key.
 - **BlazeDb encrypts a plain replica that gets a key.** `EncryptionKey` over an existing plain database used to fail; now it
   is encrypted in place at the next open. An encrypted database gets a small check file (`bsync-key.blz`) then.
+- **BlazeDb records which collections a database holds.** Every database gets a small unencrypted file with their names
+  (`bsync-collections.blz`) at the next open. A database whose key is gone is deleted only when that file names no
+  collection but those being deleted, so one that was not opened since the upgrade, or that also holds a collection the app
+  no longer registers, needs its key. Keep a collection registered until its replica is deleted on the devices.
 - **Every package is optional (breaking against earlier 0.6.0 previews).** Offline packages moved from `Bit.Bsync.Offline`
   to `Bit.Bsync.Attachments`, and `Bit.Bsync.Offline` no longer brings `Bit.Bsync.Attachments`: an app that uses
   `BsyncOfflinePackageManager` or a blob cache references `Bit.Bsync.Attachments` itself. `Bit.Bsync.Server.AspNetCore`

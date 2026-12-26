@@ -100,7 +100,8 @@ public abstract class BsyncReplicaStorage : IBsyncClientStorage
     /// Deletes <paramref name="account"/>'s replicas of <paramref name="collections"/> at once without reading them
     /// (<see cref="BsyncSessionOptions{TDocument}.DeleteReplicas"/>), and returns the names it deleted. Override it when
     /// several collections share one encrypted database, so an account can be deleted without its key; delete the database
-    /// only when it holds no other collection. The default deletes nothing, and <see cref="DeleteReplicaAsync"/> runs for each
+    /// only when what is stored tells that it holds no other collection, which an earlier version of the application may have
+    /// registered. The default deletes nothing, and <see cref="DeleteReplicaAsync"/> runs for each
     /// collection.
     /// </summary>
     protected virtual Task<IReadOnlyCollection<string>> DeleteReplicasAsync(

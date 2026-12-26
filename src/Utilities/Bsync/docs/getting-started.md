@@ -499,14 +499,17 @@ if (await webAuthn.GetPrfSecret(salt, passkeyId) is { } secret)   // null: this 
 - **Keep the salt and the passkey's id.** The salt is no secret, but another one gives another key. The id says which
   passkey to ask; another passkey fails with `BsyncLocalStoreUnavailableException` (`key`).
 - **The passkey is gone.** `coordinator.DeleteReplicasAsync(account)` deletes an encrypted database without its key when every
-  collection it holds is coordinated, and the next open downloads the data again. Without a coordinator call
+  collection it holds is coordinated, and the next open downloads the data again. Bsync keeps their names unencrypted beside
+  the database (`bsync-collections.blz`), so it also stays when it holds a collection the app no longer registers: its
+  changes may not have reached the server. Without a coordinator call
   `session.DeleteReplicaAsync(account)` for each collection: the last call deletes the database, and those before it throw
   `BsyncReplicaKeyUnavailableException`. Changes that never reached the server are lost, and nobody can count them, so ask
   first. (`coordinator.DeleteAccountAsync` counts them, so it needs the key.)
 - **Another passkey.** Close the account's replicas in every tab, then
   `services.RotateBlazeDbKeyAsync(account, currentKey, newKey)` encrypts them again in place and keeps unsynced changes. It
   fails with `blocked` while a tab has them open. If it is interrupted, one of the two keys opens the database: keep both
-  until it returned, and call it again.
+  until it returned, and call it again. Once it returned, and before anything opens the replicas again, make `EncryptionKey`
+  return the new key (here `replicaKey.Set(newKey)`, and store the new passkey's id): the old one fails with `key`.
 - **One prompt for all tabs.** With `ShareEncryptionKey` a new tab gets the key from a tab that is unlocked, over the
   tabs' `BroadcastChannel`, and `EncryptionKeyReceived` hands it to your class too. Any script of the origin can listen to the
   channel, but such a script could read the open database too. Locking one tab does not lock the account while another is
@@ -636,8 +639,8 @@ unless they save in a transaction you commit: then call `NotifyCommitted` after 
 `ReplaceScopeAsync(scope, documents)` rebuilds a projection: unchanged documents keep their version (a rebuild of
 10,000 unchanged documents adds no feed entry) and documents no longer listed become tombstones. Commits by other
 server processes are announced by polling the feed heads (`CommitPollInterval`, default 5 s) or by calling
-`NotifyCommitted` from your own message bus. (The EF Core authority on PostgreSQL has `UsePostgreSqlCommitHints`, see
-[the README](../README.md#entity-framework-core).) After a restore call `BeginNewEpochAsync(versionFloor)`.
+`NotifyCommitted` from your own message bus, with `IsRemote = true` on the commit. (The EF Core authority on
+PostgreSQL has `UsePostgreSqlCommitHints`, see [the README](../README.md#entity-framework-core).) After a restore call `BeginNewEpochAsync(versionFloor)`.
 A complete example with EF Core, bearer tokens and two kinds of clients: `Samples/Tasks`.
 Actions that must run exactly once (complete, approve, send) are modeled as immutable intents executed by a write
 handler; see [the intents pattern](guide.md#intents-and-recoverable-work), which the Tasks sample implements. Files attached to

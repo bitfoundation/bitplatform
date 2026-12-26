@@ -6,6 +6,12 @@
 /// on PostgreSQL's <c>LISTEN</c>/<c>NOTIFY</c>, and an application can register its own message bus as this service. What
 /// it carries are hints (I13): one may be lost, repeated or late.
 /// </summary>
+/// <remarks>
+/// A hint names the collection and the scope only. It does not say whose documents changed
+/// (<see cref="BsyncAuthorityCommit.Principals"/>), so on the receiving processes it wakes every hint stream of the scope,
+/// also those of users who cannot read the changed document: they learn that something changed in the scope and when, never
+/// what. Everyone who can listen on the relay's transport sees collection names, scopes and the time of each commit.
+/// </remarks>
 public interface IBsyncCommitRelay
 {
     /// <summary>

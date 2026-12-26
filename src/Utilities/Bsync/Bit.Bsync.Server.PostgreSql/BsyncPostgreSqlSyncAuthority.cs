@@ -73,8 +73,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     private Action<BsyncAuthorityCommit>? _committed;
     private CancellationTokenSource? _listening;
     private Task? _listener;
-    private HashSet<string>? _pendingNotify;
+    private readonly HashSet<string> _pendingNotify = new(StringComparer.Ordinal);
     private Task _notifying = Task.CompletedTask;
+    private bool _notifies;
     private volatile string _epoch = string.Empty;
 
     private BsyncPostgreSqlSyncAuthority(BsyncPostgreSqlSyncAuthorityOptions<TDocument> options)
@@ -1851,35 +1852,43 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
         lock (_notifyGate)
         {
-            if (_pendingNotify is not null)
+            _pendingNotify.Add(commit.Scope);
+            if (!_notifies)
             {
-                _pendingNotify.Add(commit.Scope);
-                return;
+                _notifies = true;
+                _notifying = Task.Run(SendNotificationsAsync);
             }
-
-            _pendingNotify = new HashSet<string>(StringComparer.Ordinal) { commit.Scope };
-            _notifying = Task.Run(FlushNotificationsAsync);
         }
     }
 
-    private async Task FlushNotificationsAsync()
+    // The only sender, until nothing is pending: what commits during a send goes with the next one, and disposing waits for all.
+    private async Task SendNotificationsAsync()
     {
-        await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
-        string[] scopes;
-        lock (_notifyGate)
+        while (true)
         {
-            scopes = [.. _pendingNotify!];
-            _pendingNotify = null;
-        }
+            await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
+            string[] scopes;
+            lock (_notifyGate)
+            {
+                if (_pendingNotify.Count == 0)
+                {
+                    _notifies = false;
+                    return;
+                }
 
-        try
-        {
-            await BsyncPostgreSqlCommitChannel.NotifyAsync(_source, _options.NotifyChannel, [.. scopes.Select(scope => Payload(scope, callerTransaction: false))]).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is NpgsqlException or IOException or TimeoutException or InvalidOperationException)
-        {
-            // Hints are best effort (I13): other instances' clients reconcile on their own schedule.
-            _logger?.LogWarning(error, "Bsync could not announce commits of collection {Collection} to other instances.", _options.Collection);
+                scopes = [.. _pendingNotify];
+                _pendingNotify.Clear();
+            }
+
+            try
+            {
+                await BsyncPostgreSqlCommitChannel.NotifyAsync(_source, _options.NotifyChannel, [.. scopes.Select(scope => Payload(scope, callerTransaction: false))]).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Hints are best effort (I13): other instances' clients reconcile on their own schedule.
+                _logger?.LogWarning(error, "Bsync could not announce commits of collection {Collection} to other instances.", _options.Collection);
+            }
         }
     }
 
@@ -1916,7 +1925,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 // Another instance's commit, or a caller transaction's commit from this one (P7).
                 if (BsyncPostgreSqlCommitChannel.Read(payload, _instance) is { } commit && commit.Collection == _options.Collection)
                 {
-                    Raise(new BsyncAuthorityCommit(commit.Scope, []));
+                    Raise(new BsyncAuthorityCommit(commit.Scope, []) { IsRemote = true });
                 }
             },
             $"collection {_options.Collection}",

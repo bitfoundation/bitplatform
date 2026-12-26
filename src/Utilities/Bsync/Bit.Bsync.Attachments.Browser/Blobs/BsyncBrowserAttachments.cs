@@ -42,8 +42,10 @@ public static class BsyncBrowserAttachments
     /// <remarks>
     /// <para>
     /// The first call encrypts files an earlier <c>OpenAsync</c> stored, in place; close the account's attachments in every
-    /// tab for that. From then on only this method opens them. File names, types and sizes are in your documents, and
-    /// the hashes and sizes of the files stay readable in the browser's storage.
+    /// tab for that. From then on only this method opens them, and a version of your application from before it used this
+    /// method, in a tab that was not reloaded or after a rollback, fails to open the files instead of storing plain ones.
+    /// File names, types and sizes are in your documents, and the hashes and sizes of the files stay readable in the
+    /// browser's storage.
     /// </para>
     /// <para>
     /// A file is limited to <see cref="MaximumEncryptedFileBytes"/>: a larger one is refused with

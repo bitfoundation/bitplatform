@@ -145,7 +145,9 @@ public static partial class BsyncSetupGuide
                    `Bit.Bsync.Storage.IndexedDb`: add `UseBrowserLifecycle()` (`Bit.Bsync.Blazor`) to sync when the network
                    returns or the tab is shown, and, with `UseBsqlite()`, `UseBrowserTabCoordination()` so one tab replicates
                    and `UseBrowserPersistence()` for the storage estimate and persistent storage (`UseBlazeDb()` reports both).
-                   To encrypt the replica with a passkey, set `EncryptionKey` and `ShareEncryptionKey`: "Durable storage on Bit.BlazeDb".
+                   To encrypt the replica, with a passkey for example, set `EncryptionKey`: "Durable storage on Bit.BlazeDb".
+                   `ShareEncryptionKey` is optional and only for `MultiTab`: a new tab then gets the key from an unlocked one, so
+                   the user is asked once, but locking one tab does not lock the account while another is unlocked.
                 8. Files attached to documents: reference `Bit.Bsync.Attachments.Browser` (it brings `Bit.Bsync.Attachments`) and
                    open `BsyncBrowserAttachments.OpenAsync(js, account, http)` per signed-in account; `Bit.Bsync.Storage.IndexedDb`
                    alone carries no attachment code.

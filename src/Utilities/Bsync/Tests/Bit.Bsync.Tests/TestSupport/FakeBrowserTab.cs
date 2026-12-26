@@ -12,6 +12,8 @@ internal sealed class FakeBrowserTab(FakeBrowserOrigin origin, int latency = 0, 
 
     public bool Closed { get; private set; }
 
+    private readonly HashSet<string> _retired = [];
+
     private bool Closing(string method, object?[]? args) => Closed || (Closed = CloseAt?.Invoke(method, args) == true);
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, default, args);
@@ -130,11 +132,30 @@ internal sealed class FakeBrowserTab(FakeBrowserOrigin origin, int latency = 0, 
 
         private object? Blobs(string method, object?[] args)
         {
-            FakeBrowserOrigin.BlobDatabase Db(string name) => origin.Blobs.TryGetValue(name, out var db) ? db : origin.Blobs[name] = new();
+            FakeBrowserOrigin.BlobDatabase Db(string name)
+            {
+                if (owner._retired.Contains(name)) origin.Retired.Add(name);
+                else if (origin.Retired.Contains(name)) throw new JSException("Bsync:error:VersionError: The requested version is less than the existing version.");
+                return origin.Blobs.TryGetValue(name, out var db) ? db : origin.Blobs[name] = new();
+            }
+
             string Sha() => (string)args[1]!;
             switch (method)
             {
-                case "clear": origin.Blobs.Remove((string)args[0]!); return null;
+                case "clear":
+                    origin.Blobs.Remove((string)args[0]!);
+                    origin.Retired.Remove((string)args[0]!);
+                    owner._retired.Remove((string)args[0]!);
+                    return null;
+                case "retire":
+                    origin.Retired.Add((string)args[0]!);
+                    owner._retired.Add((string)args[0]!);
+                    return true;
+                case "releaseRetired": owner._retired.Remove((string)args[0]!); return null;
+                case "clearRetired":
+                    Db((string)args[0]!).Objects.Clear();
+                    Db((string)args[0]!).Partials.Clear();
+                    return true;
                 case "storedBytes": { var db = Db((string)args[0]!); return db.Objects.Values.Sum(o => (long)o.Length) + db.Partials.Values.Sum(p => p.Length); }
                 case "size": return Db((string)args[0]!).Objects.TryGetValue(Sha(), out var sized) ? (long)sized.Length : -1L;
                 case "partialLength": return Db((string)args[0]!).Partials.TryGetValue(Sha(), out var partial) ? partial.Length : 0L;

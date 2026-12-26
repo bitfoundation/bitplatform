@@ -157,7 +157,10 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
 Commits of other server processes are found by polling (`CommitPollInterval`, 5 seconds). On PostgreSQL
 `UsePostgreSqlCommitHints` of `Bit.Bsync.Server.PostgreSql` announces them at once with `LISTEN`/`NOTIFY`, and the poll
 stays beside it for a notification that is lost. It needs no table, only a connection that is not behind a
-transaction-mode pooler:
+transaction-mode pooler. PostgreSQL has no permission for `LISTEN`: every role that can connect to the database can read the
+notifications, which name the collection and scope of each commit (never a document), whatever the channel is called. And a
+notification wakes all of the scope's clients on the other servers, so with `Readers` or `Rules` a user may learn that
+something they cannot read changed, and when. Rely on the poll alone where either matters:
 
 ```csharp
 builder.Services.AddBitBsyncServerServices(bsync => bsync

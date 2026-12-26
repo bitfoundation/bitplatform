@@ -27,7 +27,9 @@ public sealed class BsyncBlazeDbOptions
     /// <see cref="BsyncReplicaKeyUnavailableException"/> with <c>locked: true</c>. The session then reports
     /// <see cref="BsyncState.Locked"/>; show a button that unlocks the key and uses the collection again. Throw it with
     /// <c>locked: false</c> when the key is gone for good; <see cref="BsyncCoordinator.DeleteReplicasAsync"/> deletes the
-    /// database without a key, and the next open downloads the data again.
+    /// database without a key, and the next open downloads the data again. That needs the names of the collections the database
+    /// holds, which are kept beside it unencrypted: one that also holds a collection the application no longer registers, or
+    /// that was not opened since Bsync keeps those names, is not deleted without its key.
     /// </para>
     /// <para>
     /// A plain database opened with a key is encrypted in place first; from then on it opens only with that key. Another key,
