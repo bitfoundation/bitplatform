@@ -607,6 +607,13 @@
     <BitTextField Id="tf-corner-top" Label="Top corners only" Prefix="P" Style="--bit-TextField-radius: 8px 8px 0 0;" />
 </E2ESection>
 
+<E2ESection Id="affix-direction" Title="Affixes reading in their own direction">
+    <div class="e2e-tf-box">
+        <BitTextField Id="tf-affix-rtl" Dir="BitDir.Rtl" Label="Affixes" Prefix="https://" Suffix="+98" />
+        <BitTextField Id="tf-affix-ltr" Label="Affixes" Prefix="تومان:" Suffix="تومان." />
+    </div>
+</E2ESection>
+
 @* ---------- RTL ---------- *@
 
 <E2ESection Id="rtl" Title="RTL">

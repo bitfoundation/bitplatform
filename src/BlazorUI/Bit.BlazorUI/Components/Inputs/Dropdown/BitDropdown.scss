@@ -809,6 +809,9 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     min-height: var(--bit-drp-h);
 
     span {
+        // An affix reads in the direction of its own text rather than the field's, so the punctuation at its ends stays
+        // there: "https://" and "+98" in a right-to-left page (#15963).
+        unicode-bidi: plaintext;
         font-size: var(--bit-drp-fs);
         padding-bottom: spacing(0.125);
     }

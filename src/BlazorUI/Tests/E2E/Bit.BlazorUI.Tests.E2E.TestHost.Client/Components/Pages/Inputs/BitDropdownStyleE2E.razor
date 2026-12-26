@@ -111,6 +111,11 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="affix-direction" Title="Affixes reading in their own direction">
+    <BitDropdown Id="dd-affix-rtl" Dir="BitDir.Rtl" TItem="BitDropdownItem<string>" TValue="string" Label="Affixes" Items="@L("affix-rtl")" DefaultValue="@("f-app")" Prefix="https://" Suffix="+98" />
+    <BitDropdown Id="dd-affix-ltr" TItem="BitDropdownItem<string>" TValue="string" Label="Affixes" Items="@L("affix-ltr")" DefaultValue="@("f-app")" Prefix="تومان:" Suffix="تومان." />
+</E2ESection>
+
 <E2ESection Id="rtl" Title="Right to left">
     <div style="width: 400px">
         <BitDropdown Id="dd-ltr"

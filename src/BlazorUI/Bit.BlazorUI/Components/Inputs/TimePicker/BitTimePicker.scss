@@ -248,6 +248,9 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
     padding: 0 spacing(1.25);
 
     span {
+        // An affix reads in the direction of its own text rather than the field's, so the punctuation at its ends stays
+        // there: "https://" and "+98" in a right-to-left page (#15963).
+        unicode-bidi: plaintext;
         font-size: var(--bit-tpc-inp-fs, var(--bit-TimePicker-font-size, #{$tg-fs-sm}));
     }
 }

@@ -1058,6 +1058,14 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "nf", "nfl");
+    }
+
+    [TestMethod]
     public async Task PrefixAndSuffixTemplates_TakeTheirSlots()
     {
         await OpenAsync(Url);

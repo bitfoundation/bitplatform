@@ -296,6 +296,13 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     min-height: var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}));
 }
 
+// An affix reads in the direction of its own text rather than the field's, so the punctuation at its ends stays
+// there: "https://" and "+98" in a right-to-left page (#15963).
+// On an element of its own: Firefox leaves the bare text of a flex container in the direction of the container.
+.bit-tgi-afx {
+    unicode-bidi: plaintext;
+}
+
 .bit-tgi-ttx {
     overflow: hidden;
     white-space: nowrap;

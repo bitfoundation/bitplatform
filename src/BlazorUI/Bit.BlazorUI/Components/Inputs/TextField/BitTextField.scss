@@ -635,6 +635,9 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
     min-height: var(--bit-tfl-inp-min-height);
 
     span {
+        // An affix reads in the direction of its own text rather than the field's, so the punctuation at its ends stays
+        // there: "https://" and "+98" in a right-to-left page (#15963).
+        unicode-bidi: plaintext;
         padding-bottom: spacing(0.125);
         font-size: var(--bit-tfl-font-size, var(--bit-TextField-font-size, #{$tg-fs-sm}));
     }
