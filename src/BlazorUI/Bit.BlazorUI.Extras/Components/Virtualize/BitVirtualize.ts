@@ -448,8 +448,9 @@
         // The item at an index (-1 for the active one, the tab stop of the list), or null while it is not rendered or only
         // its placeholder is.
         private _loadedItem(index: number) {
-            const filter = index < 0 ? `[tabindex='0']` : `[data-bit-vir-index='${index}'][tabindex]`;
-            return this._element.querySelector(VirtualizeInstance.ITEM_SELECTOR + filter) as HTMLElement | null;
+            const filter = index < 0 ? `[tabindex='0']` : `[data-bit-vir-index='${index}']`;
+            const item = this._element.querySelector(VirtualizeInstance.ITEM_SELECTOR + filter) as HTMLElement | null;
+            return item?.hasAttribute('tabindex') ? item : null;
         }
 
         // "o:{offset}:{seq}" scrolls to an offset, "d:{delta}:{seq}" by a delta; each is performed once, and not at all
