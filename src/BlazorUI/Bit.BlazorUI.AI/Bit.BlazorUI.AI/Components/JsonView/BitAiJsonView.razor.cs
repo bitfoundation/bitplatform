@@ -194,8 +194,8 @@ public partial class BitAiJsonView : BitAiComponentBase
                 // its handler from one render to the next. It draws the tree again itself (Toggle).
                 builder.AddAttribute(11, "onclick", node.Toggle);
 
-                // A chevron pointing along the reading direction while collapsed (bit-aijsv-tcl), which the stylesheet
-                // mirrors in a right-to-left tree, and turned down while open (bit-aijsv-top) - the one glyph of BitNav's, which the
+                // A chevron pointing right while collapsed (bit-aijsv-tcl), as the tree reads left to right in every page,
+                // and turned down while open (bit-aijsv-top) - the one glyph of BitNav's, which the
                 // core stylesheet always carries. A glyph of the toggle's own rather than a BitIcon, so it takes the
                 // color of the text it sits in, the way the brace beside it does.
                 builder.OpenElement(12, "i");

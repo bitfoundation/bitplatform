@@ -9,6 +9,12 @@
 
         private static _observers = new Map<string, AiMessageListObserver>();
 
+        // Whether the list has no messages (data-bit-aimsl-emp): it has no newest one to be at then, and what it shows
+        // instead is read from its top.
+        public static isEmpty(element: HTMLElement) {
+            return element.hasAttribute('data-bit-aimsl-emp');
+        }
+
         // The list has been scrolled to its newest message by the time it is observed, so the observer starts pinned, as
         // .NET does, and reports only a transition away from there. autoScroll is BitAiUiOptions.AutoScroll: without it
         // the view never follows the content on its own, whatever the reader's position.
@@ -25,9 +31,10 @@
             AiMessageList._observers.get(id)?.setAutoScroll(autoScroll !== false);
         }
 
-        // Takes the view to the newest message, which .NET does as a conversation opens and from ScrollToLatestAsync, and
-        // follows the content from there: .NET has already taken the list as pinned, so the observer is told the same
-        // rather than left to find it out a scroll event later (or never, when the view is already there).
+        // Takes the view to the newest message (to the top of a list with none), which .NET does as a conversation opens
+        // and from ScrollToLatestAsync, and follows the content from there: .NET has already taken the list as pinned, so
+        // the observer is told the same rather than left to find it out a scroll event later (or never, when the view is
+        // already there).
         public static scrollToBottom(id: string, element: HTMLElement, smooth: boolean) {
             if (!element) return;
 
@@ -40,7 +47,7 @@
             if (observer) {
                 observer.scrollToEnd(animate);
             } else {
-                element.scrollTo({ top: element.scrollHeight, behavior: animate ? 'smooth' : 'auto' });
+                element.scrollTo({ top: AiMessageList.isEmpty(element) ? 0 : element.scrollHeight, behavior: animate ? 'smooth' : 'auto' });
             }
         }
 
@@ -87,6 +94,9 @@
     // view where it can while it lays out a block replaced near the end of the content (WebKit, under an ancestor with a
     // container query), and the view keeps following through it rather than being read as left behind.
     //
+    // A list with no messages has no newest one to be away from: it stays pinned, and its view - at the top of the empty
+    // state as the last message goes - is the reader's alone until the first message comes, which is followed.
+    //
     // The position is reported to .NET only when it changes, so scrolling costs at most one interop call per transition
     // rather than one per frame.
     class AiMessageListObserver {
@@ -103,6 +113,7 @@
         private static readonly SCROLL_METHODS = ['scrollTo', 'scrollBy', 'scroll'];
 
         private _pinned = true;
+        private _empty: boolean;
         private _top: number;
         private _anchor: Element | null = null;
         private _anchorOffset = 0;
@@ -144,6 +155,7 @@
 
         constructor(private _element: HTMLElement, private _dotnetObj: DotNetObject, private _threshold: number, private _autoScroll: boolean) {
             this._top = _element.scrollTop;
+            this._empty = AiMessageList.isEmpty(_element);
 
             this._onScroll = () => this._scrolled();
             this._onWheel = e => this._wheel(e);
@@ -217,7 +229,7 @@
             this._writing = true;
 
             try {
-                this._element.scrollTo({ top: this._element.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+                this._element.scrollTo({ top: AiMessageList.isEmpty(this._element) ? 0 : this._element.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
             } finally {
                 this._writing = false;
             }
@@ -236,7 +248,7 @@
         }
 
         private _scrolled() {
-            if (this._disposed) return;
+            if (this._disposed || this._checkEmpty()) return;
 
             // The scroll of a wheel that left the newest message has shown (see _wheel): the view is above where it was
             // as the wheel was turned. Any other scroll event - one of a move made here a frame earlier, which WebKit
@@ -259,6 +271,23 @@
             if (this._following() === false) this._recordAnchor();
 
             this._checkStart();
+        }
+
+        // Whether the list has no messages, taking in that it has just lost its last one - the empty state is then shown
+        // from its top - or been given its first, which is followed from wherever the reader left the empty state.
+        private _checkEmpty() {
+            const empty = AiMessageList.isEmpty(this._element);
+
+            if (empty || this._empty) {
+                if (empty && this._empty === false) this._moveTo(0);
+
+                this._empty = empty;
+                this._setPinned(true);
+                this._top = this._element.scrollTop;
+                this._pageMoved = false;
+            }
+
+            return empty;
         }
 
         // Reads what moved the view since it was last looked at or moved here.
@@ -284,7 +313,7 @@
 
         // The content or the size of the list changed: follow it, or keep the reader's place in it.
         private _changed() {
-            if (this._disposed) return;
+            if (this._disposed || this._checkEmpty()) return;
 
             // Following, a scroll of the reader's the listener has not been told of yet takes the view away before it
             // is moved to the end. Not following, the reader's place is kept through the change first - that scroll of
@@ -350,12 +379,16 @@
         }
 
         private _toEnd() {
+            this._moveTo(this._element.scrollHeight);
+        }
+
+        private _moveTo(top: number) {
             const el = this._element;
 
             this._writing = true;
 
             try {
-                el.scrollTop = el.scrollHeight;
+                el.scrollTop = top;
             } finally {
                 this._writing = false;
             }
@@ -491,7 +524,7 @@
 
             this._hold();
 
-            if (e.ctrlKey || this._element.scrollTop < 1) return;
+            if (e.ctrlKey || this._element.scrollTop < 1 || this._empty) return;
             if (Math.abs(e.deltaX) > -e.deltaY) return;
             if (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL && -e.deltaY <= AiMessageListObserver.END) return;
             if (this._nestedScrollerUp(e.target)) return;

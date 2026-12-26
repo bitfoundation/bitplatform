@@ -518,6 +518,20 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
   work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
   `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
 
+### AI components: an empty chat, JSON, the header of an artifact and the direction of a message ([#15967](https://github.com/bitfoundation/bitplatform/issues/15967))
+
+- **`BitAiMessageList`** (and `BitAiChat`) with no messages shows its empty state from the top instead of scrolling to its
+  end.
+- **`BitAiJsonView`** is laid out left to right in every page, as `BitAiCodeBlockView` lays out its code: its `Dir` and the
+  direction around it no longer turn the tree, its indents or its chevrons.
+- **`BitAiArtifactView`** renders the version dropdown and the buttons of its header in a `.bit-aiatv-ctl` element, which goes
+  below the title where the two do not fit on one row. A selector with a child combinator
+  (`.bit-aiatv-hdr > .bit-aiatv-ver`) has to name it.
+- **A cascaded `BitDir`** (`<CascadingValue Value="BitDir.Rtl">`) no longer sets the direction of the text of a message, of
+  Markdown or of the prompt input: each reads in the direction of its own words, as under a `dir` attribute of the page. The
+  `Dir` of the component itself, on its markup or through `BitParams`, still sets it.
+- **`BitAiMessageActions`** renders the model, the usage and the time before the actions instead of after them.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

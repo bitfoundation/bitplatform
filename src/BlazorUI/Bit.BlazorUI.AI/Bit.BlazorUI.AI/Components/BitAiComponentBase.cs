@@ -120,13 +120,14 @@ public abstract class BitAiComponentBase : BitComponentBase
     private protected BitAiRendererRegistry Renderers => CascadedRenderers ?? CascadedServices?.Renderers ?? RegisteredRenderers;
 
     /// <summary>
-    /// The dir of the text a model or a user wrote: "auto" while <see cref="BitComponentBase.Dir"/> leaves the direction
-    /// open (unset, or <see cref="BitDir.Auto"/>), so each piece reads in the direction of its own words, which follow the
-    /// language they were written in rather than the page's; <see langword="null"/> under an explicit
-    /// <see cref="BitDir.Ltr"/> or <see cref="BitDir.Rtl"/>, which the text then inherits - a direction the app names
-    /// wins over the one the text would take.
+    /// The dir of the text a model or a user wrote: "auto" while the component's own <see cref="BitComponentBase.Dir"/>
+    /// leaves the direction open (unset, or <see cref="BitDir.Auto"/>), so each piece reads in the direction of its own
+    /// words, which follow the language they were written in rather than the page's; <see langword="null"/> under an
+    /// explicit <see cref="BitDir.Ltr"/> or <see cref="BitDir.Rtl"/>, which the text then inherits - a direction the app
+    /// names wins over the one the text would take. A direction cascaded to the component is the page's, as a dir
+    /// attribute around it is, so it names none for the text.
     /// </summary>
-    private protected string? TextDir => Dir is BitDir.Ltr or BitDir.Rtl ? null : "auto";
+    private protected string? TextDir => OwnDir is BitDir.Ltr or BitDir.Rtl ? null : "auto";
 
     /// <summary>
     /// A service of the package this component uses: the one the cascaded <see cref="BitAiServices"/> sets, else the
@@ -244,9 +245,9 @@ public abstract class BitAiComponentBase : BitComponentBase
     // A view that renders only when something it draws from changed (a ShouldRender over its inputs) notes what it drew
     // of this base as each render starts (NoteDrawnBase) and asks whether any of it moved since (DrawnBaseChanged): the
     // root's classes and styles as built - which take in Class, Style, Visibility, Dir, Disabled, ForceAnimation and
-    // the view's own root parts -, its id, name and tab index, the direction, the disabled state, the options and the
-    // renderer registry in force, and the attributes splatted on it. The attributes are copied in to one dictionary on
-    // every pass (HtmlAttributes), so they are compared by their entries.
+    // the view's own root parts -, its id, name and tab index, the direction and that of its text, the disabled state, the
+    // options and the renderer registry in force, and the attributes splatted on it. The attributes are copied in to one
+    // dictionary on every pass (HtmlAttributes), so they are compared by their entries.
     private DrawnBase _drawnBase;
     private KeyValuePair<string, object>[]? _drawnAttributes;
 
@@ -258,7 +259,7 @@ public abstract class BitAiComponentBase : BitComponentBase
 
     private protected bool DrawnBaseChanged() => CurrentBase() != _drawnBase || AttributesChanged();
 
-    private DrawnBase CurrentBase() => new(ClassBuilder.Value, StyleBuilder.Value, _RootId, AriaLabel, TabIndex, Dir, Disabled, Options, Renderers);
+    private DrawnBase CurrentBase() => new(ClassBuilder.Value, StyleBuilder.Value, _RootId, AriaLabel, TabIndex, Dir, TextDir, Disabled, Options, Renderers);
 
     private bool AttributesChanged()
     {
@@ -278,7 +279,7 @@ public abstract class BitAiComponentBase : BitComponentBase
 
     // The options (a record) compare by value, the registry as a reference.
     private readonly record struct DrawnBase(string? Class, string? Style, string? Id, string? AriaLabel, string? TabIndex, BitDir? Dir,
-                                             bool Disabled, BitAiUiOptions Options, object Renderers);
+                                             string? TextDir, bool Disabled, BitAiUiOptions Options, object Renderers);
 
 
 
