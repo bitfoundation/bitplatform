@@ -769,7 +769,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         {
             permitted = _options.CanWrite is not { } canWrite || canWrite(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -794,7 +794,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         {
             invalid = _options.Validator?.Invoke(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -824,7 +824,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 decision = await handler.HandleAsync(new BsyncWriteContext<TDocument>(context, offered, copy, connection, transaction), cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The write handler returned no decision.");
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 await transaction.RollbackAsync("bs_op", cancellationToken).ConfigureAwait(false);
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
@@ -873,7 +873,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             {
                 readers = compute(accepted).ToList();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 if (savepoint)
                 {
@@ -2007,14 +2007,16 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }
-        catch (NpgsqlException error) when (IsTransient(error))
+        catch (Exception error) when (IsTransient(error))
         {
             // Nothing was committed; the client resends the same operations.
             throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1));
         }
     }
 
-    private static bool IsTransient(NpgsqlException error) =>
+    private static bool IsTransient(Exception error) => BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
+
+    private static bool IsTransientDatabaseError(DbException error) =>
         error.IsTransient
         || error is PostgresException
         {

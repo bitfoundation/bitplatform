@@ -29,4 +29,8 @@ public sealed class SqlServerEntityFrameworkTests : EntityFrameworkConformance
         connection is null
             ? new DbContextOptionsBuilder<NoteDb>().UseSqlServer(_database.ConnectionString).Options
             : new DbContextOptionsBuilder<NoteDb>().UseSqlServer(connection).Options;
+
+    [TestMethod(DisplayName = "D9 A3: a lock timeout while the write handler saves is transient")]
+    public Task LockTimeoutWhileTheHandlerSavesIsRetryable() =>
+        SqlServerLockTimeout.VerifyAsync(_database, Rows, connection => Options(connection), AuthorityAsync);
 }

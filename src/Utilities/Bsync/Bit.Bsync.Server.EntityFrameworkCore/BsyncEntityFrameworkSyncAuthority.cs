@@ -823,7 +823,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             permitted = _options.CanWrite is not { } canWrite || canWrite(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -848,7 +848,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             invalid = _options.Validator?.Invoke(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -879,7 +879,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 decision = await handler.HandleAsync(new BsyncWriteContext<TDocument>(context, offered, copy, db.Database.GetDbConnection(), transaction.GetDbTransaction()), cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The write handler returned no decision.");
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
@@ -928,7 +928,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             {
                 readers = compute(accepted).ToList();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 if (savepoint is not null)
                 {
@@ -1974,13 +1974,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         try
         {
-            IExecutionStrategy strategy;
-            await using (var probe = NewContext())
-            {
-                strategy = probe.Database.CreateExecutionStrategy();
-            }
-
-            return await strategy.ExecuteAsync(
+            // A retrying strategy uses the context it was created from when it runs, so that context lives until it ends.
+            await using var owner = NewContext();
+            return await owner.Database.CreateExecutionStrategy().ExecuteAsync(
                 async ct =>
                 {
                     await using var db = NewContext();
@@ -2017,18 +2013,19 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         };
     }
 
-    private static bool IsTransient(Exception error) => error switch
+    private static bool IsTransient(Exception error) =>
+        error is RetryLimitExceededException || BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
+
+    // Microsoft.Data.Sqlite does not mark SQLITE_BUSY (5) and SQLITE_LOCKED (6) as transient, nor SqlClient any error. The
+    // package references neither, so their own error codes (DbException.ErrorCode is only the HRESULT) are read by name.
+    private static bool IsTransientDatabaseError(DbException error) => error.IsTransient || error.GetType().FullName switch
     {
-        DbUpdateException { InnerException: { } inner } => IsTransient(inner),
-        RetryLimitExceededException => true,
-        DbException database => database.IsTransient || IsSqliteBusy(database),
-        TimeoutException => true,
+        "Microsoft.Data.Sqlite.SqliteException" => ProviderCode(error, "SqliteErrorCode") is 5 or 6,
+        "Microsoft.Data.SqlClient.SqlException" => ProviderCode(error, "Number") is { } number && BsyncOperationFailures.IsTransientSqlServerError(number),
         _ => false,
     };
 
-    // Microsoft.Data.Sqlite does not mark SQLITE_BUSY (5) and SQLITE_LOCKED (6) as transient; the package does not reference it.
-    private static bool IsSqliteBusy(DbException error) =>
-        error.GetType().FullName == "Microsoft.Data.Sqlite.SqliteException" && error.ErrorCode is 5 or 6;
+    private static int? ProviderCode(DbException error, string property) => error.GetType().GetProperty(property)?.GetValue(error) as int?;
 
     private static BsyncTransportException Unavailable(Exception error) =>
         new(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1), innerException: error);

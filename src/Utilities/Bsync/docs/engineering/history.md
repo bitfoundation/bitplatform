@@ -346,6 +346,14 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Fixed: a write handler's own writes survived a failed readers computation.** The EF Core, PostgreSQL and SQL Server
   authorities now roll back what a write handler wrote when computing the readers of its canonical document fails;
   PostgreSQL and SQL Server reject only that operation.
+- **Fixed: the EF Core authority failed every write with a retrying execution strategy.** With `EnableRetryOnFailure` on
+  its contexts every push and publication was answered `503` (an `ObjectDisposedException` in the log), because the
+  authority disposed the context its strategy was created from before running it.
+- **Fixed: a transient database error in an EF Core write handler rejected the change.** A deadlock, lock timeout or lost
+  connection in the handler's `SaveChangesAsync` arrives wrapped (`DbUpdateException`), and the EF Core, PostgreSQL and
+  SQL Server authorities rejected the operation with `server-error`. They now answer a retryable `unavailable`, and the
+  replica sends the change again; a constraint violation still rejects the operation. The EF Core authority also
+  recognizes SQL Server's transient errors and SQLite's busy and locked errors, which those providers do not mark.
 - **Fixed: a write handler could not publish into its own push's feed.** On PostgreSQL, SQL Server and EF Core a handler
   that published another document of its scope through the authority's publisher in the push's transaction
   (`write.Transaction`) took the same feed versions the push was about to write, so the push failed on the feed's unique

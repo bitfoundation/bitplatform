@@ -124,6 +124,44 @@ public abstract class EntityFrameworkConformance
         Assert.AreEqual("theirs", (await RowAsync("x"))!.Title);
     }
 
+    /// <summary>A database error of no particular provider.</summary>
+    private sealed class DatabaseFault(bool transient) : DbException("The insert failed.")
+    {
+        public override bool IsTransient => transient;
+    }
+
+    [TestMethod(DisplayName = "D9 A3: a transient database error while the write handler saves fails the push as retryable, and the resend is applied")]
+    public async Task TransientSaveErrorIsRetryable()
+    {
+        var fault = new FailingInsert(new DatabaseFault(transient: true));
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(fault).Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+        var push = Write("o1", "n1", null, "first");
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(Team, push));
+        var before = await RowAsync("n1");
+        fault.Error = null;
+        var resent = (await authority.PushAsync(Team, push)).Outcomes.Single();
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+        Assert.IsNull(before);
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, false), (resent.Kind, resent.IsDuplicate));
+        Assert.AreEqual("first", (await RowAsync("n1"))?.Title);
+    }
+
+    [TestMethod(DisplayName = "D9 A3: a database error that is not transient (a constraint) while the write handler saves rejects only that operation")]
+    public async Task LastingSaveErrorRejectsTheOperation()
+    {
+        var fault = new FailingInsert(new DatabaseFault(transient: false));
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(fault).Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var outcome = (await authority.PushAsync(Team, Write("o1", "n1", null, "first"))).Outcomes.Single();
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (outcome.Kind, outcome.ErrorCode));
+        Assert.IsNull(await RowAsync("n1"));
+    }
+
     [TestMethod(DisplayName = "D9: the application's EF changes reach the feed in their transaction, and a rollback publishes nothing")]
     [DataRow(true)]
     [DataRow(false)]

@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.Data.Common;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 namespace Bit.Bsync;
@@ -15,8 +16,35 @@ internal static class BsyncOperationFailures
         "Operations rejected because application code or a stored document failed deterministically (A3), by error code.");
 
     /// <summary>Whether <paramref name="error"/> would fail again on every retry (so it rejects the operation).</summary>
-    public static bool IsDeterministic(Exception error) => error is not (OperationCanceledException or System.Data.Common.DbException
-        or TimeoutException or IOException or OutOfMemoryException or BsyncTransportException);
+    public static bool IsDeterministic(Exception error) => error is not (OperationCanceledException or DbException
+        or TimeoutException or IOException or OutOfMemoryException or BsyncTransportException)
+        && !IsTransient(error, static database => database.IsTransient);
+
+    /// <summary>
+    /// Whether <paramref name="error"/> is, or wraps, a timeout or a database error that <paramref name="isTransient"/>
+    /// accepts. EF Core wraps the database's error in a <c>DbUpdateException</c>, and its SQL Server provider that one again
+    /// in an <see cref="InvalidOperationException"/>. A wrapped error that is not transient (a constraint violation) fails
+    /// again on every retry. A cancellation, or an answer that is already a protocol error, stays what it is, whatever it wraps.
+    /// </summary>
+    public static bool IsTransient(Exception error, Func<DbException, bool> isTransient)
+    {
+        for (var current = error; current is not (null or OperationCanceledException or BsyncTransportException); current = current.InnerException)
+        {
+            if (current is TimeoutException || (current is DbException database && isTransient(database)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a SQL Server error is transient: a deadlock victim, a lock or command timeout, a lost connection, and Azure
+    /// SQL throttling or failover. SqlClient never sets <see cref="DbException.IsTransient"/>.
+    /// </summary>
+    public static bool IsTransientSqlServerError(int number) => number is 1205 or 1222 or -2 or 53 or 64 or 233 or 10053 or 10054 or 10060
+        or 4060 or 40143 or 40197 or 40501 or 40613 or 49918 or 49919 or 49920 or 10928 or 10929;
 
     /// <summary>
     /// The longest error code application code may answer, in UTF-16 code units (protocol section 7). The database

@@ -53,5 +53,49 @@ public sealed class SqlServerEntityFrameworkAuthorityTests : EntityFrameworkConf
         Assert.IsNull(await authority.GetAsync(BsyncCallContext.Anonymous, "n1"));
     }
 
+    [TestMethod(DisplayName = "O1: with EnableRetryOnFailure on the authority's and the write handler's contexts pushes and publishes commit")]
+    public async Task RetryingExecutionStrategy()
+    {
+        var tables = new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlServer(_database.ConnectionString, o => o.EnableRetryOnFailure()).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(tables),
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+            WriteHandler = new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>().UseSqlServer(connection, o => o.EnableRetryOnFailure()).Options), Rows),
+        });
+        var push = new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") })]);
+
+        var pushed = (await authority.PushAsync(BsyncCallContext.Anonymous, push)).Outcomes.Single();
+        var published = await authority.UpsertAsync(BsyncCallContext.Anonymous.Scope, new Note { Id = "n2" });
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, pushed.Kind);
+        Assert.AreEqual(1, published.Written);
+        Assert.IsNotNull(await authority.GetAsync(BsyncCallContext.Anonymous, "n1"));
+        Assert.IsNotNull(await authority.GetAsync(BsyncCallContext.Anonymous, "n2"));
+    }
+
+    [TestMethod(DisplayName = "D9 A3: a lock timeout while the write handler saves is transient, whether or not the contexts have a retrying strategy")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task LockTimeoutWhileTheHandlerSavesIsRetryable(bool retrying) =>
+        SqlServerLockTimeout.VerifyAsync(
+            _database,
+            Rows,
+            connection => retrying ? new DbContextOptionsBuilder<NoteDb>().UseSqlServer(connection, o => o.EnableRetryOnFailure(1)).Options : Options(connection),
+            async handler => await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+            {
+                CreateContext = () => new BsyncTablesDb(new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlServer(_database.ConnectionString, o =>
+                {
+                    if (retrying)
+                    {
+                        o.EnableRetryOnFailure(1);
+                    }
+                }).Options),
+                DocumentType = NoteJsonContext.Default.Note,
+                Collection = "notes",
+                WriteHandler = handler,
+            }));
+
     private BsyncTablesDb CreateTables() => new(new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlServer(_database.ConnectionString).Options);
 }
