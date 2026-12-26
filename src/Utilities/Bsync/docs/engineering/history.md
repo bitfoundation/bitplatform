@@ -6,6 +6,20 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 
 ## Unreleased (0.6.0)
 
+- **Replicas encrypted with a key the user unlocks, such as a passkey** (#16054). `BsyncState.Locked` (new) reports a
+  replica whose key callback threw `BsyncReplicaKeyUnavailableException` with `locked: true`; before, the session looked
+  stopped. BlazeDb (`UseBlazeDb`): `ShareEncryptionKey` gives a new tab the key of one that is unlocked, so the user is
+  asked once; `RotateBlazeDbKeyAsync` changes the key in place, and a plain database that gets a key is encrypted in place,
+  both safe to interrupt; a wrong or missing key is the reason `key` and no longer looks like damage (`error`); and an
+  encrypted database is deleted without its key (`DeleteReplicaAsync`, `BsyncCoordinator.DeleteReplicasAsync`, account
+  deletion; `BsyncReplicaStorage.DeleteReplicasAsync` for a storage of your own). Attachments:
+  `BsyncBrowserAttachments.OpenEncryptedAsync`, `RotateKeyAsync` and `DeleteAsync` keep an account's files encrypted with a
+  key derived from the replica's. `Samples/Passkey` and [getting started](../getting-started.md#encrypting-with-a-passkey)
+  show the whole.
+- **Commit hints between servers for the EF Core authority on PostgreSQL** (#16054). `UsePostgreSqlCommitHints`
+  (`Bit.Bsync.Server.PostgreSql`) announces commits to the other server processes with `LISTEN`/`NOTIFY`, beside the poll;
+  `IBsyncCommitRelay` takes another message bus. The listening connection, here and in the PostgreSQL authority, is probed
+  while it is quiet, so one that was dropped without being closed is replaced within seconds, with a warning in the log.
 - **Breaking: `Bit.Bsync.Server.SqlServer` needs `Microsoft.Data.SqlClient` 8.0.0** (was 7.1.1): `MultiSubnetFailover`
   defaults to `true` on TCP, waiting for a pooled connection counts toward `Connect Timeout`, and Azure Attestation needs
   its own extension package. `Microsoft.Bcl.Cryptography` 10.0.16 (GHSA-jhxf-6qff-p2jg) replaces the

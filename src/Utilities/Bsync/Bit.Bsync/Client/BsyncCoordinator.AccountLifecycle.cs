@@ -254,10 +254,17 @@ public sealed partial class BsyncCoordinator
         var journal = JsonSerializer.Deserialize(record.Payload, BsyncAccountLifecycleJson.Default.BsyncAccountDeletionJournal)!;
         if (journal.Version != 1 || !journal.Resources.SequenceEqual(ResourceNames()))
             throw new InvalidOperationException("Deletion schema/resource registration changed; retain the journal and restore the registered resources.");
+        // Collections already completed are named too: their replicas are gone, so nothing else keeps a shared database.
+        var together = journal.Resources.Except(journal.Completed, StringComparer.Ordinal).Any(IsCollection)
+            ? await DeleteTogetherAsync(account.StorageKey, Snapshot(), token).ConfigureAwait(false)
+            : [];
         foreach (var name in journal.Resources.Except(journal.Completed, StringComparer.Ordinal))
         {
-            if (name.StartsWith("collection/", StringComparison.Ordinal))
-                await Snapshot().Single(m => "collection/" + m.Coordination.Name == name).Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
+            if (IsCollection(name))
+            {
+                if (!together.Contains(name["collection/".Length..]))
+                    await Snapshot().Single(m => "collection/" + m.Coordination.Name == name).Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
+            }
             else
             {
                 var resource = _options.AccountResources.Single(r => "resource/" + r.Name == name);
@@ -271,6 +278,8 @@ public sealed partial class BsyncCoordinator
         }
         // Keep a completed tombstone until explicit open, so repeated deletes remain idempotent after process restart.
     }
+
+    private static bool IsCollection(string resource) => resource.StartsWith("collection/", StringComparison.Ordinal);
 
     private async Task<BsyncAccountPendingWork> PendingWorkCoreAsync(CancellationToken token)
     {

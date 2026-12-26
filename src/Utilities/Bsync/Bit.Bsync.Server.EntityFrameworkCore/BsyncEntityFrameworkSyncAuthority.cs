@@ -38,8 +38,9 @@ namespace Bit.Bsync;
 /// </para>
 /// <para>
 /// <b>Hints.</b> Commits by this instance are announced to <see cref="Committed"/> at once; commits by other processes are
-/// found by polling the feed heads (<see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitPollInterval"/>).
-/// After committing a caller's transaction, call <see cref="NotifyCommitted"/>.
+/// found by polling the feed heads (<see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitPollInterval"/>),
+/// and heard at once with a <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitRelay"/>
+/// (<c>UsePostgreSqlCommitHints</c> on PostgreSQL). After committing a caller's transaction, call <see cref="NotifyCommitted"/>.
 /// </para>
 /// <para>
 /// <b>Restores.</b> After restoring the database from a backup, call <see cref="BeginNewEpochAsync"/> with a version floor at
@@ -83,6 +84,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     private Action<BsyncAuthorityCommit>? _committed;
     private CancellationTokenSource? _polling;
     private Task? _poller;
+    private IDisposable? _relayed;
     private volatile string _epoch = string.Empty;
 
     private BsyncEntityFrameworkSyncAuthority(BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> options)
@@ -492,7 +494,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             .ToList();
         if (committed.Count > 0 && transaction is null)
         {
-            Raise(new BsyncAuthorityCommit(context.Scope, committed) { Principals = principals });
+            Announce(new BsyncAuthorityCommit(context.Scope, committed) { Principals = principals });
         }
 
         return new BsyncPushResult<TDocument>(outcomes);
@@ -1204,7 +1206,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             foreach (var scope in changed)
             {
-                Raise(new BsyncAuthorityCommit(scope, []));
+                Announce(new BsyncAuthorityCommit(scope, []));
             }
         }
 
@@ -1774,7 +1776,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// <remarks>
     /// Raised after this instance commits a write it owns, and, while there are subscribers, when polling the feed heads
     /// (<see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitPollInterval"/>) finds commits by
-    /// other processes (those carry no ids, and an own commit may be announced twice). After committing a caller's
+    /// other processes, or a <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitRelay"/> reports
+    /// them (those carry no ids, and a commit may be announced twice). After committing a caller's
     /// transaction, or when the host's own message bus reports a commit, call <see cref="NotifyCommitted"/>.
     /// </remarks>
     public event Action<BsyncAuthorityCommit>? Committed
@@ -1784,6 +1787,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             lock (_pollGate)
             {
                 _committed += value;
+                if (_committed is not null)
+                {
+                    // Not announced again: the process that committed told every other one.
+                    _relayed ??= _options.CommitRelay?.Subscribe(_collection, scope => Raise(new BsyncAuthorityCommit(scope, [])));
+                }
+
                 if (_poller is null && _committed is not null && _options.CommitPollInterval > TimeSpan.Zero)
                 {
                     _polling = new CancellationTokenSource();
@@ -1805,10 +1814,22 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// Announces committed changes to <see cref="Committed"/> subscribers: after committing a caller's transaction that
     /// wrote through this authority, or when another process reports a commit (host bridge). A hint only (I13).
     /// </summary>
+    /// <remarks>
+    /// A commit that names the changed <see cref="BsyncAuthorityCommit.Ids"/> is this process's own and goes to the
+    /// <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}.CommitRelay"/> too; one without ids came from
+    /// another process and is not sent on.
+    /// </remarks>
     public void NotifyCommitted(BsyncAuthorityCommit commit)
     {
         ArgumentNullException.ThrowIfNull(commit);
-        Raise(commit);
+        if (commit.Ids is { Count: > 0 })
+        {
+            Announce(commit);
+        }
+        else
+        {
+            Raise(commit);
+        }
     }
 
     /// <inheritdoc />
@@ -1820,7 +1841,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// <inheritdoc />
     public bool HintsBypassReadFilter => _options.CanRead is not null && _options.PrincipalKey is null && _options.Rules is null;
 
-    /// <summary>Stops polling for commits by other processes.</summary>
+    /// <summary>Stops polling and listening for commits by other processes.</summary>
     public async ValueTask DisposeAsync()
     {
         Task? poller;
@@ -1828,6 +1849,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             _polling?.Cancel();
             poller = _poller;
+            _relayed?.Dispose();
         }
 
         if (poller is not null)
@@ -1842,6 +1864,21 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         _polling?.Dispose();
+    }
+
+    // A commit of this process: its subscribers hear first, then the other processes.
+    private void Announce(BsyncAuthorityCommit commit)
+    {
+        Raise(commit);
+        try
+        {
+            _options.CommitRelay?.Publish(_collection, commit.Scope);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // The write is committed; the other processes' poll finds it.
+            _logger?.LogWarning(error, "The Bsync commit relay failed.");
+        }
     }
 
     private void Raise(BsyncAuthorityCommit commit)

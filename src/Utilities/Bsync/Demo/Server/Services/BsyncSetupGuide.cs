@@ -145,6 +145,7 @@ public static partial class BsyncSetupGuide
                    `Bit.Bsync.Storage.IndexedDb`: add `UseBrowserLifecycle()` (`Bit.Bsync.Blazor`) to sync when the network
                    returns or the tab is shown, and, with `UseBsqlite()`, `UseBrowserTabCoordination()` so one tab replicates
                    and `UseBrowserPersistence()` for the storage estimate and persistent storage (`UseBlazeDb()` reports both).
+                   To encrypt the replica with a passkey, set `EncryptionKey` and `ShareEncryptionKey`: "Durable storage on Bit.BlazeDb".
                 8. Files attached to documents: reference `Bit.Bsync.Attachments.Browser` (it brings `Bit.Bsync.Attachments`) and
                    open `BsyncBrowserAttachments.OpenAsync(js, account, http)` per signed-in account; `Bit.Bsync.Storage.IndexedDb`
                    alone carries no attachment code.
@@ -261,6 +262,9 @@ public static partial class BsyncSetupGuide
                 4. `app.MapBitBsync(http => scopeOf(http.User))`.
                 5. To publish the application's own EF changes to replicas, use `SaveChangesAndPublishAsync`, or a
                    `BsyncPublishingInterceptor` on the context so a plain `SaveChangesAsync` publishes them.
+                6. Several server processes on one PostgreSQL database: add `.UsePostgreSqlCommitHints(dataSource)`
+                   (`Bit.Bsync.Server.PostgreSql`), so a write through one reaches devices connected to another at once instead of
+                   at the next poll.
                 """,
                 [("readme", "Entity Framework Core"), ("getting-started", "Server (ASP.NET Core)"),
                  ("readme", "Inside an application's HTTP pipeline")],

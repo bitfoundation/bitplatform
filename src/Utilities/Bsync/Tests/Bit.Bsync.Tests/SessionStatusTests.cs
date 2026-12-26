@@ -382,6 +382,8 @@ public sealed class SessionStatusTests
         public Task CloseAsync(string account) => throw new NotSupportedException();
 
         public Task DeleteReplicaAsync(string account, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyCollection<string>> DeleteReplicasAsync(string account, IReadOnlyCollection<string> collections, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class HeldTransport : IBsyncTransport<Note>

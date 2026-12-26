@@ -70,6 +70,9 @@ public sealed partial class BsyncBlobTransferManager
         _cursorKey = "transfer-scan/" + key;
     }
 
+    /// <summary>What the jobs keep in the metadata store, for deleting an account's attachments.</summary>
+    internal static IReadOnlyList<string> MetadataPrefixes { get; } = ["transfers/", "transfer-owner/", "transfer-scan/", "transfer-cleanup/v1/", "repair/v1/"];
+
     /// <summary>Notification after durable state transitions. Observers must re-read; notifications can be lost across restarts.</summary>
     public event Action? Changed;
 

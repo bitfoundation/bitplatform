@@ -9,7 +9,13 @@ namespace Bit.Bsync;
 /// process can open it next. With <see cref="BsyncBlazeDbOptions.MultiTab"/> in the browser, every tab opens it: one as the
 /// writer, the others as followers (<see cref="BsyncBlazeDbTabHub"/>).
 /// </summary>
-internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, BsyncBlazeDbOptions options) : IAsyncDisposable
+/// <param name="services">The container <see cref="BsyncBlazeDbOptions.EncryptionKey"/> gets.</param>
+/// <param name="options">The options.</param>
+/// <param name="collections">
+/// The names of every collection the application keeps in these databases, or null when they are not known: then a database
+/// is never deleted without reading that nothing else is left in it.
+/// </param>
+internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, BsyncBlazeDbOptions options, Func<IReadOnlyList<string>>? collections = null) : IAsyncDisposable
 {
     private readonly IBsyncBlazeDbTabEnvironment? _tabs = !options.MultiTab
         ? null
@@ -108,7 +114,18 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
                 return;
             }
 
-            var opened = await OpenAsync(account, cancellationToken).ConfigureAwait(false);
+            Opened opened;
+            try
+            {
+                opened = await OpenAsync(account, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (IsUnreadable(error) && HoldsOnly([collection]))
+            {
+                // Its key is locked or gone, or it is damaged: nothing but this collection is in it, so it goes unread.
+                await DeleteDatabaseAsync(account, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             var empty = false;
             try
             {
@@ -150,23 +167,143 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
             if (empty)
             {
-                _memory.Remove(account);
-                if (options.Backend != BsyncBlazeDbBackend.InMemory && !OperatingSystem.IsBrowser())
-                {
-                    // BlazeDb removes its files; the folder keeps only its released writer.lock.
-                    try
-                    {
-                        System.IO.Directory.Delete(FolderOf(account), recursive: true);
-                    }
-                    catch (IOException)
-                    {
-                    }
-                }
+                RemoveRemains(account);
             }
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Deletes an encrypted account's whole database without its key, when <paramref name="deleting"/> names every collection
+    /// it may hold. Returns the collections deleted; none when the database must be read, or needs no key.
+    /// </summary>
+    public async Task<IReadOnlyCollection<string>> DeleteReplicasAsync(string account, IReadOnlyCollection<string> deleting, CancellationToken cancellationToken)
+    {
+        if (options.EncryptionKey is null || !HoldsOnly(deleting))
+        {
+            return [];
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_opened.ContainsKey(account))
+            {
+                // Opened again meanwhile, so the key is at hand: each collection's rows are deleted there.
+                return [];
+            }
+
+            if (Exists(account))
+            {
+                await DeleteDatabaseAsync(account, cancellationToken).ConfigureAwait(false);
+            }
+
+            return collections!();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Changes the key of an account's encrypted database (<see cref="BitBsyncStorageBlazeDb.RotateBlazeDbKeyAsync"/>).</summary>
+    public async Task RotateKeyAsync(string account, byte[] currentKey, byte[] newKey, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_opened.ContainsKey(account))
+            {
+                throw new BsyncLocalStoreUnavailableException("blocked", "The account's BlazeDb replica is open; close every collection's session (StopAsync) before changing its key.");
+            }
+
+            if (!Exists(account))
+            {
+                return;
+            }
+
+            var inner = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
+            IBlazeDbStorage? current = null;
+            try
+            {
+                await BsyncBlazeDbEncryption.RecoverAsync(inner).ConfigureAwait(false);
+                if (await BsyncBlazeDbEncryption.IsPlainAsync(inner, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new BsyncLocalStoreUnavailableException("key", "The account's BlazeDb replica is not encrypted; open it with a key to encrypt it.");
+                }
+
+                try
+                {
+                    await BsyncBlazeDbEncryption.VerifyAsync(inner, currentKey, cancellationToken).ConfigureAwait(false);
+                }
+                catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "key")
+                {
+                    // A change that was interrupted once it was decided is complete by now, and has nothing left to do.
+                    await BsyncBlazeDbEncryption.VerifyAsync(inner, newKey, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
+                if (await inner.ReadAsync("manifest.blz", cancellationToken).ConfigureAwait(false) is null)
+                {
+                    return; // nothing was ever written
+                }
+
+                current = await BsyncBlazeDbEncryption.SealAsync(inner, currentKey).ConfigureAwait(false);
+                await (await OpenDatabaseAsync(current, readOnly: false, currentKey, cancellationToken).ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false);
+                await BsyncBlazeDbEncryption.ChangeKeyAsync(inner, current, newKey, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The sealed storage owns the inner one.
+                ((current ?? inner) as IDisposable)?.Dispose();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static bool IsUnreadable(Exception error) =>
+        error is BsyncReplicaKeyUnavailableException or BsyncLocalStoreUnavailableException { Reason: "key" or "error" };
+
+    /// <summary>Whether <paramref name="names"/> has every collection the application keeps in an account's database.</summary>
+    private bool HoldsOnly(IReadOnlyCollection<string> names) =>
+        collections?.Invoke() is { Count: > 0 } known && known.All(name => names.Contains(name, StringComparer.Ordinal));
+
+    /// <summary>Deletes every file of the account's database without reading any. The caller holds the gate and nothing is open.</summary>
+    private async Task DeleteDatabaseAsync(string account, CancellationToken cancellationToken)
+    {
+        var storage = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await BlazeDbDatabase.DeleteAsync(storage, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            (storage as IDisposable)?.Dispose();
+        }
+
+        RemoveRemains(account);
+    }
+
+    /// <summary>Forgets a database whose files are deleted.</summary>
+    private void RemoveRemains(string account)
+    {
+        _memory.Remove(account);
+        if (options.Backend != BsyncBlazeDbBackend.InMemory && !OperatingSystem.IsBrowser())
+        {
+            // BlazeDb removes its files; the folder keeps only its released writer.lock.
+            try
+            {
+                System.IO.Directory.Delete(FolderOf(account), recursive: true);
+            }
+            catch (IOException)
+            {
+            }
         }
     }
 
@@ -222,6 +359,7 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
     /// <summary>Whether there may be anything to delete: the InMemory backend and the files know; the browser is asked by opening.</summary>
     private bool Exists(string account) => options.Backend switch
     {
+        _ when _tabs is not null => true,
         BsyncBlazeDbBackend.InMemory => _memory.ContainsKey(account),
         _ when OperatingSystem.IsBrowser() => true,
         _ => System.IO.Directory.Exists(FolderOf(account)),
@@ -229,21 +367,40 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
 
     private async Task<Opened> OpenAsync(string account, CancellationToken cancellationToken)
     {
+        if (_tabs is not null && options.ShareEncryptionKey && options.EncryptionKey is not null
+            && await BsyncBlazeDbTabHub.AskForKeyAsync(_tabs, account, options.LockTimeout, cancellationToken).ConfigureAwait(false) is { } shared)
+        {
+            try
+            {
+                return await OpenAsync(account, shared, cancellationToken).ConfigureAwait(false);
+            }
+            catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "key")
+            {
+                // A tab that still has the key from before a change answered: ask the application.
+            }
+        }
+
         var key = options.EncryptionKey is null ? null : await options.EncryptionKey(services, account, cancellationToken).ConfigureAwait(false);
         if (key is not null && key.Length != 32)
         {
             throw new ArgumentException("The encryption key must be 32 bytes.");
         }
 
+        return await OpenAsync(account, key, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Opened> OpenAsync(string account, byte[]? key, CancellationToken cancellationToken)
+    {
         if (_tabs is not null)
         {
             var hub = await BsyncBlazeDbTabHub.OpenAsync(
                 _tabs,
                 account,
                 options.LockTimeout,
-                (inner, ct) => WrapAsync(inner, key),
+                (inner, readOnly, ct) => WrapAsync(inner, readOnly, key, ct),
                 (storage, readOnly, ct) => OpenDatabaseAsync(storage, readOnly, key, ct),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                options.ShareEncryptionKey ? key : null).ConfigureAwait(false);
             return new Opened(hub);
         }
 
@@ -264,9 +421,24 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
     {
         try
         {
-            return await BlazeDbDatabase.OpenAsync(
+            var database = await BlazeDbDatabase.OpenAsync(
                 new BlazeDbDatabaseOptions { Storage = storage, FlushInterval = options.FlushInterval, ReadOnly = readOnly }.AddBsyncReplicaTables(),
                 cancellationToken).ConfigureAwait(false);
+            try
+            {
+                // The key opened the database, or created it: from now on a wrong one is told from damage.
+                if (key is not null && !readOnly && !await BsyncBlazeDbEncryption.OpensAsync(storage, BsyncBlazeDbEncryption.CheckFile, cancellationToken).ConfigureAwait(false))
+                {
+                    await BsyncBlazeDbEncryption.WriteCheckAsync(storage, cancellationToken).ConfigureAwait(false);
+                }
+
+                return database;
+            }
+            catch
+            {
+                await database.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
         catch (Exception error)
         {
@@ -274,9 +446,7 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
             {
                 throw new BsyncLocalStoreUnavailableException(
                     "error",
-                    key is null
-                        ? "The account's BlazeDb replica cannot be read: it is damaged, or it was written encrypted and no key was given."
-                        : "The account's BlazeDb replica cannot be read with this key: it is damaged, plain, or written with another key.",
+                    "The account's BlazeDb replica cannot be read: it is damaged, or an earlier version of Bsync, which recorded no way to check a key, wrote it with another one.",
                     error);
             }
 
@@ -284,29 +454,35 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
     }
 
-    /// <summary>The account's storage, waiting up to <see cref="BsyncBlazeDbOptions.LockTimeout"/> for another writer to let go.</summary>
+    /// <summary>The account's storage for writing, encrypted when the account has a key.</summary>
     private async Task<IBlazeDbStorage> CreateStorageAsync(string account, byte[]? key, CancellationToken cancellationToken)
+    {
+        var inner = await CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WrapAsync(inner, readOnly: false, key, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            (inner as IDisposable)?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The account's storage as the backend keeps it, with its writer lock, waiting up to
+    /// <see cref="BsyncBlazeDbOptions.LockTimeout"/> for another writer to let go.
+    /// </summary>
+    private async Task<IBlazeDbStorage> CreateWriterStorageAsync(string account, CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + options.LockTimeout;
         while (true)
         {
             try
             {
-                var inner = await CreateInnerStorageAsync(account, cancellationToken).ConfigureAwait(false);
-                if (key is null)
-                {
-                    return inner;
-                }
-
-                try
-                {
-                    return await WrapAsync(inner, key).ConfigureAwait(false);
-                }
-                catch
-                {
-                    (inner as IDisposable)?.Dispose();
-                    throw;
-                }
+                return _tabs is null
+                    ? await CreateInnerStorageAsync(account, cancellationToken).ConfigureAwait(false)
+                    : await _tabs.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false);
             }
             catch (BlazeDbDatabaseLockedException error)
             {
@@ -323,18 +499,40 @@ internal sealed class BsyncBlazeDbAccountDatabases(IServiceProvider services, Bs
         }
     }
 
-    /// <summary>Wraps the account's storage in BlazeDb's encryption when the account has a key.</summary>
-    private static async Task<IBlazeDbStorage> WrapAsync(IBlazeDbStorage inner, byte[]? key)
+    /// <summary>
+    /// Wraps the account's storage in BlazeDb's encryption when the account has a key, after checking the key. The writer
+    /// first completes an interrupted key change, and encrypts a plain database in place when the account has a key now.
+    /// </summary>
+    private async Task<IBlazeDbStorage> WrapAsync(IBlazeDbStorage inner, bool readOnly, byte[]? key, CancellationToken cancellationToken)
     {
+        if (!readOnly)
+        {
+            await BsyncBlazeDbEncryption.RecoverAsync(inner).ConfigureAwait(false);
+        }
+        else if (await BsyncBlazeDbEncryption.IsChangingAsync(inner, cancellationToken).ConfigureAwait(false))
+        {
+            throw new BsyncLocalStoreUnavailableException("blocked", "Another tab is changing the key of this account's BlazeDb replica; try again in a moment.");
+        }
+
+        var verified = await BsyncBlazeDbEncryption.VerifyAsync(inner, key, cancellationToken).ConfigureAwait(false);
         if (key is null)
         {
             return inner;
         }
 
-        IBlazeDbAeadCipher cipher = OperatingSystem.IsBrowser()
-            ? await BlazeDbWebCryptoCipher.CreateAsync(key).ConfigureAwait(false)
-            : new BlazeDbAesGcmCipher(key);
-        return new BlazeDbEncryptedStorage(inner, cipher, ownsCipher: true, ownsInner: true);
+        // With a check the database was encrypted once: a plain one in its place was not written by the application.
+        if (!verified && await BsyncBlazeDbEncryption.IsPlainAsync(inner, cancellationToken).ConfigureAwait(false))
+        {
+            if (readOnly)
+            {
+                throw new BsyncLocalStoreUnavailableException("blocked", "Another tab has this account's BlazeDb replica open without encryption; close it so the replica can be encrypted.");
+            }
+
+            await (await OpenDatabaseAsync(inner, readOnly: false, null, cancellationToken).ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false);
+            await BsyncBlazeDbEncryption.ChangeKeyAsync(inner, inner, key, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await BsyncBlazeDbEncryption.SealAsync(inner, key).ConfigureAwait(false);
     }
 
     private async Task<IBlazeDbStorage> CreateInnerStorageAsync(string account, CancellationToken cancellationToken)

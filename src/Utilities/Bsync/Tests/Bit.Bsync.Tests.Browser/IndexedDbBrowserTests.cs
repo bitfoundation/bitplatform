@@ -255,6 +255,45 @@ public sealed class IndexedDbBrowserTests
         Assert.AreEqual("ok", await reopened.CallAsync("EncryptedBlobChecks", account, true));
     }
 
+    [TestMethod(DisplayName = "#16054: attachments opened with a key are encrypted in place, tell a wrong key, change it, and are deleted without it")]
+    [DynamicData(nameof(Browsers))]
+    public async Task AttachmentsAreEncryptedWithAKey(string browser)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+        var account = Unique("encrypted-attachments");
+        Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "plain"));
+        Assert.IsTrue(await StoredAsync("Private attachment"), "The search finds plain content.");
+        Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "seal"));
+        Assert.IsFalse(await StoredAsync("Private attachment"), "Plain content is left in IndexedDB.");
+        await page.Page.CloseAsync();
+        page = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
+        Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "rotate"));
+        Assert.AreEqual("ok", await page.CallAsync("EncryptedAttachmentChecks", account, "delete"));
+
+        // Looks into every value of every blob store, in Blobs and byte arrays alike.
+        Task<bool> StoredAsync(string text) => page.Page.EvaluateAsync<bool>("""
+            async text => {
+              const done = r => new Promise((ok, fail) => { r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+              const has = async v => {
+                if (v instanceof Blob) v = await v.arrayBuffer();
+                if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return new TextDecoder('latin1').decode(v).includes(text);
+                if (typeof v === 'string') return v.includes(text);
+                if (v && typeof v === 'object') for (const x of Object.values(v)) if (await has(x)) return true;
+                return false;
+              };
+              for (const { name } of await indexedDB.databases()) {
+                const db = await done(indexedDB.open(name));
+                try {
+                  for (const store of db.objectStoreNames)
+                    for (const value of await done(db.transaction(store).objectStore(store).getAll())) if (await has(value)) return true;
+                } finally { db.close(); }
+              }
+              return false;
+            }
+            """, text);
+    }
+
     [TestMethod]
     [DynamicData(nameof(Browsers))]
     public async Task BlobEncryptionInteroperatesWithNativeAesGcm(string browser)

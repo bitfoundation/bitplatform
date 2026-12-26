@@ -259,6 +259,25 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         return removed;
     }
 
+    /// <summary>The hashes of every object a record names, unfinished transfers included, without decrypting any.</summary>
+    internal async Task<IReadOnlyList<string>> ListRecordedAsync(CancellationToken cancellationToken) =>
+        (await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false)).Select(record => record.Key[Prefix.Length..]).ToArray();
+
+    /// <summary>
+    /// Runs <see cref="ReconcileAsync"/>, which decrypts everything, only when the journal names an envelope no record uses:
+    /// what a crash between two writes leaves behind.
+    /// </summary>
+    internal async Task ReconcileAbandonedAsync(CancellationToken cancellationToken)
+    {
+        var active = (await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false)).Select(Parse)
+            .SelectMany(state => new[] { state.Complete?.CipherHash, state.Partial?.CipherHash }).ToHashSet(StringComparer.Ordinal);
+        if ((await RecordsAsync(GarbagePrefix, cancellationToken).ConfigureAwait(false)).Any(record => !active.Contains(record.Key[GarbagePrefix.Length..])))
+            await ReconcileAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What this cache keeps in the metadata store, for deleting an account's attachments without their key.</summary>
+    internal static IReadOnlyList<string> MetadataPrefixes { get; } = [Prefix, GarbagePrefix];
+
     private async Task<BsyncEncryptedBlobPart> EncryptAsync(string hash, byte[] bytes, bool complete, CancellationToken ct)
     {
         using var access = await _keys.AcquireAsync(_writeKey, ct).ConfigureAwait(false);

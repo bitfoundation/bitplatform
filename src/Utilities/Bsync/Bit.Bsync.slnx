@@ -23,6 +23,10 @@
   <Folder Name="/Samples/Background/">
     <Project Path="Samples/Background/Bit.Bsync.Samples.Background.Native/Bit.Bsync.Samples.Background.Native.csproj" />
   </Folder>
+  <Folder Name="/Samples/Passkey/">
+    <Project Path="Samples/Passkey/Bit.Bsync.Samples.Passkey.Client/Bit.Bsync.Samples.Passkey.Client.csproj" />
+    <Project Path="Samples/Passkey/Bit.Bsync.Samples.Passkey/Bit.Bsync.Samples.Passkey.csproj" />
+  </Folder>
   <Folder Name="/Samples/Server/">
     <Project Path="Samples/Server/Bit.Bsync.Samples.Server.csproj" />
   </Folder>

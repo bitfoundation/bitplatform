@@ -56,7 +56,8 @@ public static partial class BitBsyncStorageBlazeDb
         }
 
         var key = new DatabasesKey();
-        builder.Services.TryAddKeyedSingleton(key, (services, _) => new BsyncBlazeDbAccountDatabases(services, options));
+        builder.Services.TryAddKeyedSingleton(key, (services, _) => new BsyncBlazeDbAccountDatabases(services, options, () => builder.CollectionNames));
+        builder.Services.AddSingleton(services => services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key));
         return builder.UseStorage(new BlazeDbClientStorage(key));
     }
 
@@ -110,6 +111,41 @@ public static partial class BitBsyncStorageBlazeDb
         {
             tables.Gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Encrypts <paramref name="account"/>'s replicas with <paramref name="newKey"/> instead of <paramref name="currentKey"/>,
+    /// in place (<see cref="UseBlazeDb"/> with <see cref="BsyncBlazeDbOptions.EncryptionKey"/>), for example when the user
+    /// registers another passkey. Unsynced changes stay. Close the account's replicas first, in every tab
+    /// (<see cref="BsyncSession{TDocument}.StopAsync"/>, <see cref="BsyncCoordinator.CloseAccountAsync"/>), and return
+    /// <paramref name="newKey"/> from <see cref="BsyncBlazeDbOptions.EncryptionKey"/> afterwards.
+    /// </summary>
+    /// <remarks>
+    /// Needs room for a second copy of the database while it runs. Interrupted (the tab closed, a crash), the database opens
+    /// with one of the two keys, never with neither: keep both until this returned, and call it again with the same keys. A
+    /// plain database needs no call: opening it with a key encrypts it.
+    /// </remarks>
+    /// <exception cref="BsyncLocalStoreUnavailableException">
+    /// <c>key</c>: <paramref name="currentKey"/> does not open the database, or it is not encrypted. <c>blocked</c>: the
+    /// account's replica is open here, or in another tab or process.
+    /// </exception>
+    public static Task RotateBlazeDbKeyAsync(this IServiceProvider services, string account, byte[] currentKey, byte[] newKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(account);
+        ArgumentNullException.ThrowIfNull(currentKey);
+        ArgumentNullException.ThrowIfNull(newKey);
+        if (currentKey.Length != 32 || newKey.Length != 32)
+        {
+            throw new ArgumentException("An encryption key is 32 bytes (256 bits).");
+        }
+
+        if (currentKey.AsSpan().SequenceEqual(newKey))
+        {
+            throw new ArgumentException("The new key must differ from the current one.", nameof(newKey));
+        }
+
+        return services.GetRequiredService<BsyncBlazeDbAccountDatabases>().RotateKeyAsync(account, currentKey, newKey, cancellationToken);
     }
 
     /// <summary>
@@ -182,6 +218,10 @@ public static partial class BitBsyncStorageBlazeDb
         // Sign-out on a shared device: the session closes the replica first, then its rows (and the empty database) go.
         protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
             services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key).DeleteReplicaAsync(account, collection.Name, cancellationToken);
+
+        // Deleting the whole account: an encrypted database goes without its key.
+        protected override Task<IReadOnlyCollection<string>> DeleteReplicasAsync(IServiceProvider services, string account, IReadOnlyCollection<string> collections, CancellationToken cancellationToken) =>
+            services.GetRequiredKeyedService<BsyncBlazeDbAccountDatabases>(key).DeleteReplicasAsync(account, collections, cancellationToken);
 
         protected override async Task<BsyncLocalReplica<TDocument>> CreateReplicaAsync<TDocument>(
             IServiceProvider services,

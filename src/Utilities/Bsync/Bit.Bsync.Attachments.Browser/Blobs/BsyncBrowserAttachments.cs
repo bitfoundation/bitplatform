@@ -15,7 +15,7 @@ public static class BsyncBrowserAttachments
         ArgumentNullException.ThrowIfNull(js);
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(http);
-        return await OpenCoreAsync(js, account, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, http, options, owned, token), cancellationToken).ConfigureAwait(false);
+        return await OpenCoreAsync(js, account, null, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, http, options, owned, token), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -27,24 +27,111 @@ public static class BsyncBrowserAttachments
         ArgumentNullException.ThrowIfNull(js);
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(transport);
-        return await OpenCoreAsync(js, account, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, transport, options, owned, token), cancellationToken).ConfigureAwait(false);
+        return await OpenCoreAsync(js, account, null, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, transport, options, owned, token), cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<BsyncAttachments> OpenCoreAsync(IJSRuntime js, BsyncAccountScope account,
+    /// <summary>The largest file encrypted attachments keep: each is encrypted, and read back, as a whole in memory.</summary>
+    public const int MaximumEncryptedFileBytes = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// Opens the attachments of <paramref name="account"/> like <see cref="OpenAsync(IJSRuntime, BsyncAccountScope, HttpClient, BsyncAttachmentOptions?, CancellationToken)"/>,
+    /// with every file, finished or not, encrypted on this device (AES-256-GCM). <paramref name="encryptionKey"/> is 32 bytes and may be the
+    /// key of the account's replica: the files get a key of their own, derived from it. The server still receives the
+    /// content as it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The first call encrypts files an earlier <c>OpenAsync</c> stored, in place; close the account's attachments in every
+    /// tab for that. From then on only this method opens them. File names, types and sizes are in your documents, and
+    /// the hashes and sizes of the files stay readable in the browser's storage.
+    /// </para>
+    /// <para>
+    /// A file is limited to <see cref="MaximumEncryptedFileBytes"/>: a larger one is refused with
+    /// <see cref="BsyncBlobCapacityException"/>. So is the first call while a larger file, stored before, still waits for its upload.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="BsyncLocalStoreUnavailableException">
+    /// <c>key</c>: the files are encrypted with another key, or a key change was interrupted. <c>blocked</c>: another tab has
+    /// the account's plain attachments open.
+    /// </exception>
+    public static Task<BsyncAttachments> OpenEncryptedAsync(IJSRuntime js, BsyncAccountScope account, HttpClient http, byte[] encryptionKey, BsyncAttachmentOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(js);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(http);
+        RequireKey(encryptionKey, nameof(encryptionKey));
+        return OpenCoreAsync(js, account, encryptionKey, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, http, options, owned, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// As <see cref="OpenEncryptedAsync(IJSRuntime, BsyncAccountScope, HttpClient, byte[], BsyncAttachmentOptions?, CancellationToken)"/>,
+    /// moving bytes with <paramref name="transport"/> (a transport of your own, with the user's credentials) instead of the HTTP blob routes.
+    /// </summary>
+    public static Task<BsyncAttachments> OpenEncryptedAsync(IJSRuntime js, BsyncAccountScope account, IBsyncBlobTransport transport, byte[] encryptionKey, BsyncAttachmentOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(js);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(transport);
+        RequireKey(encryptionKey, nameof(encryptionKey));
+        return OpenCoreAsync(js, account, encryptionKey, (bytes, metadata, locks, owned, token) => BsyncAttachments.CreateAsync(bytes, metadata, locks, transport, options, owned, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Encrypts the attachments of <paramref name="account"/> with <paramref name="newKey"/> instead of
+    /// <paramref name="currentKey"/>, for example together with the account's replica. Dispose the account's attachments in
+    /// every tab first. Files waiting for their upload stay. Interrupted (a closed tab, a crash), the attachments open only
+    /// after another call with the same two keys has finished the change, so keep both until this returned. Does nothing
+    /// when the account has no encrypted attachments or they have the new key already.
+    /// </summary>
+    /// <exception cref="BsyncLocalStoreUnavailableException"><c>key</c>: the files are encrypted with a third key. <c>blocked</c>: the account's attachments are open here or in another tab.</exception>
+    public static async Task RotateKeyAsync(IJSRuntime js, BsyncAccountScope account, byte[] currentKey, byte[] newKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(js);
+        ArgumentNullException.ThrowIfNull(account);
+        RequireKey(currentKey, nameof(currentKey));
+        RequireKey(newKey, nameof(newKey));
+        await using var files = await BsyncBrowserAttachmentFiles.OpenAsync(js, account, cancellationToken).ConfigureAwait(false);
+        await files.RotateAsync(currentKey, newKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Deletes the attachments of <paramref name="account"/> from this device, plain or encrypted, with their transfer jobs;
+    /// it needs no key. Files that were not uploaded yet are lost. Dispose the account's attachments in every tab first. Pass
+    /// it to <see cref="BsyncAccountResource"/> to delete them with the account.
+    /// </summary>
+    /// <exception cref="BsyncLocalStoreUnavailableException"><c>blocked</c>: the account's attachments are open here or in another tab.</exception>
+    public static async Task DeleteAsync(IJSRuntime js, BsyncAccountScope account, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(js);
+        ArgumentNullException.ThrowIfNull(account);
+        await using var files = await BsyncBrowserAttachmentFiles.OpenAsync(js, account, cancellationToken).ConfigureAwait(false);
+        await files.DeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void RequireKey(byte[] key, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(key, parameter);
+        if (key.Length != 32)
+        {
+            throw new ArgumentException("An encryption key is 32 bytes (256 bits).", parameter);
+        }
+    }
+
+    private static async Task<BsyncAttachments> OpenCoreAsync(IJSRuntime js, BsyncAccountScope account, byte[]? encryptionKey,
         Func<IBsyncBlobCache, IBsyncOrchestrationStore, IBsyncBlobCacheLock, IAsyncDisposable, CancellationToken, Task<BsyncAttachments>> create, CancellationToken cancellationToken)
     {
-        var bytes = await BsyncBrowserBlobStore.OpenAsync(js, $"bsync-blobs-{account.StorageKey}", cancellationToken).ConfigureAwait(false);
-        var metadata = await BsyncIndexedDbOrchestrationStore.OpenAsync(js, account, cancellationToken).ConfigureAwait(false);
-        var locks = await BsyncBrowserBlobCacheLock.OpenAsync(js, account, cancellationToken).ConfigureAwait(false);
-        return await create(bytes, metadata, locks, new Owned(metadata, locks), cancellationToken).ConfigureAwait(false);
-    }
-
-    private sealed class Owned(BsyncIndexedDbOrchestrationStore metadata, BsyncBrowserBlobCacheLock locks) : IAsyncDisposable
-    {
-        public async ValueTask DisposeAsync()
+        var files = await BsyncBrowserAttachmentFiles.OpenAsync(js, account, cancellationToken).ConfigureAwait(false);
+        try
         {
-            await metadata.DisposeAsync().ConfigureAwait(false);
-            await locks.DisposeAsync().ConfigureAwait(false);
+            var bytes = encryptionKey is null
+                ? await files.OpenPlainAsync(cancellationToken).ConfigureAwait(false)
+                : await files.OpenEncryptedAsync(encryptionKey, cancellationToken).ConfigureAwait(false);
+            return await create(bytes, files.Metadata, files.Locks, files, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await files.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 }

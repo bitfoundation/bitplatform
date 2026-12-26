@@ -148,7 +148,7 @@ public sealed class BlazeDbClientTests
         await using (var provider = Client(null))
         {
             var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => provider.GetRequiredService<BsyncSession<Note>>().GetEngineAsync("alice"));
-            Assert.AreEqual("error", error.Reason);
+            Assert.AreEqual("key", error.Reason);
         }
     }
 

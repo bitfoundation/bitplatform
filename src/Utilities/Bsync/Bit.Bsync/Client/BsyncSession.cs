@@ -106,7 +106,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 await StopActiveAsync().ConfigureAwait(false);
             }
 
-            var replica = await _options.OpenReplica(account, cancellationToken).ConfigureAwait(false);
+            var replica = await OpenReplicaAsync(account, cancellationToken).ConfigureAwait(false);
             var stopping = new CancellationTokenSource();
             IBsyncPeerChannel? peers = null;
             try
@@ -174,6 +174,28 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         finally
         {
             _lifecycle.Release();
+        }
+    }
+
+    /// <summary>
+    /// Opens the replica, publishing why it did not open: no loop runs that could, and the caller may be a render that only
+    /// shows the status.
+    /// </summary>
+    private async Task<BsyncLocalReplica<TDocument>> OpenReplicaAsync(string account, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _options.OpenReplica(account, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BsyncReplicaKeyUnavailableException error)
+        {
+            SetStatus(_ => BsyncStatus.Starting with { State = error.Locked ? BsyncState.Locked : BsyncState.AttentionRequired, Detail = error.Message });
+            throw;
+        }
+        catch (BsyncLocalStoreUnavailableException error)
+        {
+            SetStatus(_ => BsyncStatus.Starting with { State = BsyncState.AttentionRequired, Detail = $"Local storage problem: {error.Reason}." });
+            throw;
         }
     }
 
@@ -660,7 +682,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_active?.Account == account)
+            if (_active is null || _active.Account == account)
             {
                 await StopActiveAsync().ConfigureAwait(false);
             }
@@ -712,6 +734,30 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     bool IBsyncCoordinatedSession.ReplicationEnabled => _replicationEnabled;
 
     /// <inheritdoc />
+    async Task<IReadOnlyCollection<string>> IBsyncCoordinatedSession.DeleteReplicasAsync(string account, IReadOnlyCollection<string> collections, CancellationToken cancellationToken)
+    {
+        if (_options.DeleteReplicas is not { } delete)
+        {
+            return [];
+        }
+
+        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_active is null || _active.Account == account)
+            {
+                await StopActiveAsync().ConfigureAwait(false);
+            }
+
+            return await delete(account, collections, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    /// <inheritdoc />
     Task IBsyncCoordinatedSession.DeleteReplicaAsync(string account, CancellationToken cancellationToken) => DeleteReplicaAsync(account, cancellationToken);
 
     /// <summary>Stops replication and closes the current replica (for example on sign-out).</summary>
@@ -750,6 +796,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     {
         if (_active is not { } active)
         {
+            // Closed or deleted after a failed open (a locked key, say): that failure is no longer the status.
+            SetStatus(static status => status.State is BsyncState.Locked or BsyncState.AttentionRequired ? BsyncStatus.Starting with { State = BsyncState.Stopped } : null);
             return;
         }
 

@@ -35,13 +35,103 @@ public sealed class BlazeDbMultiTabTests
             null,
             IsDirty: true) { LocalRevision = (record?.LocalRevision ?? 0) + 1 });
 
-    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment) =>
+    [TestMethod(DisplayName = "#16054: a tab gets the key from a tab that has the account open; without the option each tab asks the application")]
+    public async Task TabsShareTheKey()
+    {
+        var environment = new TabEnvironment();
+        var asked = 0;
+        var key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+        await using var first = Tab(environment, () => { asked++; return key; }, share: true);
+        await using var second = Tab(environment, () => { asked++; return key; }, share: true);
+        await using var writer = await OpenAsync(first);
+        await writer.UpdateAsync([Write("n1", "sealed")]);
+        Assert.AreEqual(1, asked);
+
+        var follower = await OpenAsync(second);
+        Assert.AreEqual(1, asked, "The second tab asked the first.");
+        await Eventually(async () => (await follower.GetAsync("n1"))?.Current.Title == "sealed", "The key opened the replica.");
+        await follower.DisposeAsync();
+
+        await using var alone = Tab(environment, () => { asked++; return key; }, share: false);
+        await using var opened = await OpenAsync(alone);
+        Assert.AreEqual(2, asked);
+
+        // A tab with the key from before a change must not lock the others out: the application is asked then.
+        await writer.DisposeAsync();
+        await opened.DisposeAsync();
+        await using var stale = await BsyncBlazeDbTabHub.OpenAsync(environment, "bob", TimeSpan.FromSeconds(2), (storage, _, _) => Task.FromResult(storage),
+            async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddBsyncReplicaTables(), ct),
+            CancellationToken.None, new byte[32]);
+        await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => second.OpenStoreAsync("bob", Notes, CancellationToken.None));
+        Assert.AreEqual(2, asked, "A plain replica held by another tab is not a wrong key.");
+    }
+
+    [TestMethod(DisplayName = "#16054: a tab too busy to answer at once still shares its key; without any other tab the application is asked soon")]
+    public async Task BusyTabStillSharesTheKey()
+    {
+        var environment = new TabEnvironment();
+        var key = Enumerable.Repeat((byte)7, 32).ToArray();
+        await using var first = Tab(environment, () => key);
+        await using var writer = await OpenAsync(first);
+        await writer.UpdateAsync([Write("n1", "sealed")]);
+        await using var channel = await environment.OpenChannelAsync("alice", CancellationToken.None);
+        channel.Received += message =>
+        {
+            if (message.Kind == BsyncBlazeDbTabMessage.KeyRequest)
+            {
+                _ = Task.Delay(BsyncBlazeDbTabHub.KeyTimeout + TimeSpan.FromMilliseconds(300)).ContinueWith(
+                    _ => channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyAnswer, "busy-tab") { To = message.From, Key = key }), TaskScheduler.Default);
+            }
+        };
+        var asked = 0;
+        await using var second = Tab(environment, () => { asked++; return key; }, share: true);
+        await using (var opened = await OpenAsync(second))
+        {
+            Assert.AreEqual("sealed", (await opened.GetAsync("n1"))!.Current.Title);
+        }
+
+        Assert.AreEqual(0, asked, "The answer came late, but the other tab holds the replica, so it was waited for.");
+
+        await using var alone = (BsyncBlazeDbTabStore<Note>)await second.OpenStoreAsync("carol", Notes, CancellationToken.None);
+        Assert.AreEqual(1, asked, "No tab holds that account's replica.");
+    }
+
+    [TestMethod(DisplayName = "#16054: after the key changed, a tab that is still told the old one asks the application")]
+    public async Task OldSharedKeyFallsBackToTheApplication()
+    {
+        var environment = new TabEnvironment();
+        var (oldKey, newKey) = (new byte[32], Enumerable.Repeat((byte)9, 32).ToArray());
+        await using var first = Tab(environment, () => oldKey, share: true);
+        await using (var writer = await OpenAsync(first))
+        {
+            await writer.UpdateAsync([Write("n1", "sealed")]);
+        }
+
+        await first.RotateKeyAsync("alice", oldKey, newKey, CancellationToken.None);
+        await using var channel = await environment.OpenChannelAsync("alice", CancellationToken.None);
+        channel.Received += message =>
+        {
+            if (message.Kind == BsyncBlazeDbTabMessage.KeyRequest)
+            {
+                channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyAnswer, "old-tab") { To = message.From, Key = oldKey });
+            }
+        };
+        var asked = 0;
+        await using var second = Tab(environment, () => { asked++; return newKey; }, share: true);
+        await using var opened = await OpenAsync(second);
+        Assert.AreEqual(1, asked);
+        Assert.AreEqual("sealed", (await opened.GetAsync("n1"))!.Current.Title);
+    }
+
+    private static BsyncBlazeDbAccountDatabases Tab(TabEnvironment environment, Func<byte[]?>? key = null, bool share = false) =>
         new(new ServiceCollection().BuildServiceProvider(), new BsyncBlazeDbOptions
         {
             Backend = BsyncBlazeDbBackend.InMemory,
             MultiTab = true,
             TabEnvironment = environment,
             LockTimeout = TimeSpan.FromSeconds(2),
+            EncryptionKey = key is null ? null : (_, _, _) => Task.FromResult(key()),
+            ShareEncryptionKey = share,
         });
 
     private static async Task<BsyncBlazeDbTabStore<Note>> OpenAsync(BsyncBlazeDbAccountDatabases tab) =>
@@ -68,7 +158,7 @@ public sealed class BlazeDbMultiTabTests
         var environment = new TabEnvironment();
         var comparer = new SwitchableComparer();
         var probes = ProbeTable(comparer);
-        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _) => Task.FromResult(storage),
+        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _, _) => Task.FromResult(storage),
             async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddTable(probes), ct),
             CancellationToken.None);
         await using var writer = await Open();
@@ -415,7 +505,7 @@ public sealed class BlazeDbMultiTabTests
         var environment = new TabEnvironment();
         var comparer = new SwitchableComparer();
         var probes = ProbeTable(comparer);
-        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _) => Task.FromResult(storage),
+        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _, _) => Task.FromResult(storage),
             async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddTable(probes), ct),
             CancellationToken.None);
         await using var writer = await Open();

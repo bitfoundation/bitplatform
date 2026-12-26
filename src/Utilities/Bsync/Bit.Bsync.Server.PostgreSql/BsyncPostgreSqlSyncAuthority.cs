@@ -47,10 +47,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     where TDocument : class, IBsyncEntity
 {
     /// <summary>The <c>NOTIFY</c> channel used for commit hints.</summary>
-    public const string Channel = "bsync_commits";
-
-    // Commits are announced after this delay, so a burst of commits in one scope costs one NOTIFY.
-    private static readonly TimeSpan NotifyDelay = TimeSpan.FromMilliseconds(20);
+    public const string Channel = BsyncPostgreSqlCommitChannel.DefaultName;
 
     // The push whose write handler may be running on this flow (see ActivePush).
     private static readonly AsyncLocal<ActivePush?> CurrentPush = new();
@@ -115,12 +112,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             throw new ArgumentException("Readers and PrincipalKey are set together.", nameof(options));
         }
 
-        if (options.NotifyChannel is not { Length: > 0 and <= 63 } channel
-            || !(char.IsAsciiLetterLower(channel[0]) || channel[0] == '_')
-            || !channel.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
-        {
-            throw new ArgumentException("NotifyChannel uses 1..63 lower-case letters, digits and underscores, and starts with a letter or underscore.", nameof(options));
-        }
+        BsyncPostgreSqlCommitChannel.Validate(options.NotifyChannel, nameof(options));
 
         if (options.Rules is not null && options.Readers is not null)
         {
@@ -1872,7 +1864,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
     private async Task FlushNotificationsAsync()
     {
-        await Task.Delay(NotifyDelay).ConfigureAwait(false);
+        await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
         string[] scopes;
         lock (_notifyGate)
         {
@@ -1882,10 +1874,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
         try
         {
-            await using var command = _source.CreateCommand("SELECT pg_notify($1, s) FROM unnest($2::text[]) AS s");
-            command.Parameters.Add(new() { Value = _options.NotifyChannel });
-            command.Parameters.Add(new() { Value = scopes.Select(scope => Payload(scope, callerTransaction: false)).ToArray() });
-            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            await BsyncPostgreSqlCommitChannel.NotifyAsync(_source, _options.NotifyChannel, [.. scopes.Select(scope => Payload(scope, callerTransaction: false))]).ConfigureAwait(false);
         }
         catch (Exception error) when (error is NpgsqlException or IOException or TimeoutException or InvalidOperationException)
         {
@@ -1894,8 +1883,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
     }
 
-    private string Payload(string scope, bool callerTransaction) =>
-        callerTransaction ? $"{_instance}\u001f{_options.Collection}\u001f{scope}\u001fc" : $"{_instance}\u001f{_options.Collection}\u001f{scope}";
+    private string Payload(string scope, bool callerTransaction) => BsyncPostgreSqlCommitChannel.Payload(_instance, _options.Collection, scope, callerTransaction);
 
     private void Raise(BsyncAuthorityCommit commit)
     {
@@ -1919,57 +1907,21 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
     }
 
-    private async Task ListenAsync(CancellationToken stopping)
-    {
-        var delay = TimeSpan.FromMilliseconds(200);
-        while (!stopping.IsCancellationRequested)
-        {
-            try
+    private Task ListenAsync(CancellationToken stopping) =>
+        BsyncPostgreSqlCommitChannel.ListenAsync(
+            _source,
+            _options.NotifyChannel,
+            payload =>
             {
-                await using var connection = await _source.OpenConnectionAsync(stopping).ConfigureAwait(false);
-                connection.Notification += (_, e) =>
+                // Another instance's commit, or a caller transaction's commit from this one (P7).
+                if (BsyncPostgreSqlCommitChannel.Read(payload, _instance) is { } commit && commit.Collection == _options.Collection)
                 {
-                    var parts = e.Payload.Split('\u001f');
-
-                    // Another instance's commit, or a caller transaction's commit from this one (P7).
-                    if (parts.Length is 3 or 4 && parts[1] == _options.Collection && (parts[0] != _instance || (parts.Length == 4 && parts[3] == "c")))
-                    {
-                        Raise(new BsyncAuthorityCommit(parts[2], []));
-                    }
-                };
-                // Validated as a lower-case identifier, so quoting keeps the name exactly as pg_notify sends it.
-                await using (var listen = new NpgsqlCommand($"LISTEN \"{_options.NotifyChannel}\"", connection))
-                {
-                    await listen.ExecuteNonQueryAsync(stopping).ConfigureAwait(false);
+                    Raise(new BsyncAuthorityCommit(commit.Scope, []));
                 }
-
-                delay = TimeSpan.FromMilliseconds(200);
-                while (!stopping.IsCancellationRequested)
-                {
-                    await connection.WaitAsync(stopping).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                // P7: any fault restarts the listener with backoff, and is logged; hints are best effort (protocol §8).
-                _logger?.LogWarning(error, "The Bsync commit listener of collection {Collection} failed; reconnecting in {Delay}.", _options.Collection, delay);
-                try
-                {
-                    await Task.Delay(delay, stopping).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-
-                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
-            }
-        }
-    }
+            },
+            $"collection {_options.Collection}",
+            _logger,
+            stopping);
 
     // ----------------------------------------------------------------------------------------------------------- helpers
 

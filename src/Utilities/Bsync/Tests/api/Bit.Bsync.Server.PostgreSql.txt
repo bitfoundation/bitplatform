@@ -2,12 +2,14 @@ static class Bit.Bsync.BitBsyncServerPostgreSql
   static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, Npgsql.NpgsqlDataSource dataSource, System.Func<System.Object, System.Object>? configure = null, System.Boolean createSchema = true)
   static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Boolean createSchema = true)
   static Bit.Bsync.BsyncServerBuilder UsePostgreSql(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Func<System.Object, System.Object>? configure, System.Boolean createSchema = true)
+  static Bit.Bsync.BsyncServerBuilder UsePostgreSqlCommitHints(Bit.Bsync.BsyncServerBuilder builder, Npgsql.NpgsqlDataSource dataSource, System.String channel = "bsync_commits")
+  static Bit.Bsync.BsyncServerBuilder UsePostgreSqlCommitHints(Bit.Bsync.BsyncServerBuilder builder, System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.String channel = "bsync_commits")
   static Bit.Bsync.IBsyncServerStorage CreateStorage(Npgsql.NpgsqlDataSource dataSource, System.Func<System.Object, System.Object>? configure = null, System.Boolean createSchema = true)
   static Bit.Bsync.IBsyncServerStorage CreateStorage(System.Func<System.IServiceProvider, Npgsql.NpgsqlDataSource> dataSource, System.Func<System.Object, System.Object>? configure = null, System.Boolean createSchema = true)
   static System.Collections.Generic.IReadOnlyList<System.String> GetSchemaScript(System.Int32 fromVersion = 0)
 sealed class Bit.Bsync.BsyncPostgreSqlSchemaException : System.NotSupportedException, System.Runtime.Serialization.ISerializable
   ctor(System.String message)
-sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+record Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncRules<TDocument>? Rules { get; init; }
   Bit.Bsync.IBsyncPhysicalClock? PhysicalClock { get; init; }
   Bit.Bsync.IBsyncWriteHandler<TDocument>? WriteHandler { get; init; }
@@ -15,6 +17,7 @@ sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDoc
   Npgsql.NpgsqlDataSource DataSource { get; init; }
   System.Boolean CreateSchema { get; init; }
   System.Boolean CrossInstanceHints { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument>? other)
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument?, System.Boolean>? CanWrite { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument?, System.String?>? Validator { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<TDocument>, System.Boolean>? CanChangeReaders { get; init; }
@@ -33,6 +36,9 @@ sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthorityOptions<TDocument> where TDoc
   System.TimeSpan MaxClockSkew { get; init; }
   System.TimeSpan StatementTimeout { get; init; }
   ctor()
+  virtual System.Boolean Equals(System.Object? obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
 sealed class Bit.Bsync.BsyncPostgreSqlSyncAuthority<TDocument> : Bit.Bsync.IBsyncAdministration, Bit.Bsync.IBsyncAuthority<TDocument>, Bit.Bsync.IBsyncCommitNotifier, Bit.Bsync.IBsyncDocumentReader<TDocument>, Bit.Bsync.IBsyncPublisher<TDocument>, Bit.Bsync.IBsyncRetentionState, Bit.Bsync.IBsyncRetentionTarget, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncAuthorityLimits Limits { get; }
   System.Boolean HintsBypassReadFilter { get; }

@@ -238,6 +238,14 @@ return `Released` (no local version references it); `Live`, `Unknown` and `Unava
 `BsyncAttachments` opens the cache, and each call then reconciles one page of entries (at most 64, within a quarter of
 its budget) where the previous call stopped, before it runs queued transfers for the rest of the budget.
 
+**Encrypted at rest (browser).** `BsyncBrowserAttachments.OpenEncryptedAsync(js, account, http, encryptionKey)` keeps the
+files encrypted; give it the replica's 32-byte key (it uses a separate one derived from it with HKDF). Files stored before
+are encrypted at the first open, which needs the account's attachments closed in other tabs (`blocked`), and from then on
+only this method opens them; another key fails with `BsyncLocalStoreUnavailableException` (`key`). A file is limited to
+16 MiB (`MaximumEncryptedFileBytes`), and the hashes and sizes of the files stay readable. `RotateKeyAsync(js, account,
+currentKey, newKey)` changes the key with the replica's. `DeleteAsync(js, account)` needs no key: it deletes the files when
+the key is gone, or with the account as a `BsyncAccountResource`.
+
 The pieces below (`BsyncManagedBlobCache`, `BsyncBlobTransferManager`, `BsyncHttpBlobTransfer`) stay available for custom hosts.
 
 To move the bytes another way than the HTTP blob routes, pass an `IBsyncBlobTransport` of your own instead of the
@@ -586,7 +594,8 @@ key; a wrong key keeps the existing database. Encryption covers persisted docume
 indexes, orchestration metadata and blobs stay readable), and code running in the origin can read whatever is
 unlocked. An encrypted IndexedDB store refuses plain values (A8); pass the key with the `encryptionKey` parameter of
 `AddBrowserSyncCollection`, and change it with `BsyncIndexedDbEncryption.RotateKeyAsync` (keep both keys until it returns;
-an interrupted rotation resumes when called again). Closed-tab sync
+an interrupted rotation resumes when called again). With `UseBlazeDb`, a passkey can hold the key
+([getting started](getting-started.md#encrypting-with-a-passkey)). Closed-tab sync
 is unsupported (E5).
 
 **Several tabs:** one tab holds the replication lease (Web Locks); the others are followers that read and write the same
@@ -1384,6 +1393,11 @@ experimental.
   change. If a project uses those types and references only `Bsync`, add the package it needs: neither brings the other.
   `Bit.Bsync.Attachments.Browser` (the browser's attachment storage) brings `Bit.Bsync.Attachments`. Replace `OfflineDiagnosticExport.ReadJson` with
   `BsyncOfflineDiagnosticReport.ReadJson`.
+- **A locked key is a state of its own.** A session whose key callback threw `BsyncReplicaKeyUnavailableException` with
+  `locked: true` reports `BsyncState.Locked`: add a case to a `switch` over `BsyncState`. A BlazeDb database opened with
+  another key, or without its key, fails with the reason `key`; `error` is left for a damaged one.
+- **BlazeDb encrypts a plain replica that gets a key.** `EncryptionKey` over an existing plain database used to fail; now it
+  is encrypted in place at the next open. An encrypted database gets a small check file (`bsync-key.blz`) then.
 - **Every package is optional (breaking against earlier 0.6.0 previews).** Offline packages moved from `Bit.Bsync.Offline`
   to `Bit.Bsync.Attachments`, and `Bit.Bsync.Offline` no longer brings `Bit.Bsync.Attachments`: an app that uses
   `BsyncOfflinePackageManager` or a blob cache references `Bit.Bsync.Attachments` itself. `Bit.Bsync.Server.AspNetCore`

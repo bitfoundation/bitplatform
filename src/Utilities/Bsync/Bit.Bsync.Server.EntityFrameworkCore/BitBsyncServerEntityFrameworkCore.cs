@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Bit.Bsync;
 
@@ -122,7 +123,8 @@ public static class BitBsyncServerEntityFrameworkCore
     /// model, on whatever relational provider it uses. <paramref name="createContext"/> returns the function that creates a
     /// context; by default it is <c>IDbContextFactory&lt;TContext&gt;.CreateDbContext</c> from the container (register it
     /// with <c>AddDbContextFactory</c> or <c>AddPooledDbContextFactory</c>). <paramref name="configure"/> may adjust each
-    /// collection's <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}"/>, for example limits.
+    /// collection's <see cref="BsyncEntityFrameworkSyncAuthorityOptions{TDocument, TContext}"/>, for example limits: it
+    /// receives that record and returns the changed copy (<c>options with { … }</c>).
     /// The tables must exist (apply the application's migrations first); nothing is created at startup.
     /// </summary>
     public static BsyncServerBuilder UseEntityFrameworkCore<TContext>(
@@ -164,6 +166,8 @@ public static class BitBsyncServerEntityFrameworkCore
                 Rules = collection.Rules,
                 CanChangeReaders = collection.CanChangeReaders,
                 WriteHandler = collection.WriteHandler,
+                CommitRelay = services.GetService<IBsyncCommitRelay>(),
+                Logger = services.GetService<ILoggerFactory>()?.CreateLogger<BsyncEntityFrameworkSyncAuthority<TDocument, TContext>>(),
             };
             return await BsyncEntityFrameworkSyncAuthority<TDocument, TContext>.CreateAsync(
                 configure?.Invoke(options) as BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> ?? options,

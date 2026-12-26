@@ -41,6 +41,12 @@ internal interface IBsyncCoordinatedSession
     /// <summary>Closes the replica if <paramref name="account"/>'s is open.</summary>
     Task CloseAsync(string account);
 
+    /// <summary>
+    /// Deletes <paramref name="account"/>'s replicas of <paramref name="collections"/> at once without reading them, if the
+    /// storage can, and returns the names it deleted.
+    /// </summary>
+    Task<IReadOnlyCollection<string>> DeleteReplicasAsync(string account, IReadOnlyCollection<string> collections, CancellationToken cancellationToken);
+
     /// <summary>Closes and deletes <paramref name="account"/>'s replica.</summary>
     Task DeleteReplicaAsync(string account, CancellationToken cancellationToken);
 }

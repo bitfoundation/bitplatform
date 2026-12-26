@@ -1,4 +1,7 @@
-﻿namespace Bit.Bsync;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Bit.Bsync;
 
 /// <summary>SQL Server feeds for <see cref="BitBsyncServer.AddBitBsyncServerServices"/> (D3).</summary>
 public static partial class BitBsyncServerSqlServer
@@ -6,7 +9,8 @@ public static partial class BitBsyncServerSqlServer
     /// <summary>
     /// Keeps every collection's feeds in the application's SQL Server database (schema <paramref name="schema"/>,
     /// created or migrated at startup). <paramref name="configure"/> may adjust each collection's options (it receives and
-    /// returns a <c>BsyncSqlServerSyncAuthorityOptions&lt;T&gt;</c>), for example limits or timeouts.
+    /// returns a <c>BsyncSqlServerSyncAuthorityOptions&lt;T&gt;</c>, a record: <c>options with { … }</c>), for example limits
+    /// or timeouts.
     /// </summary>
     /// <remarks>
     /// With <paramref name="createSchema"/> false the application's migrations create the tables from
@@ -94,6 +98,7 @@ public static partial class BitBsyncServerSqlServer
                 CanChangeReaders = collection.CanChangeReaders,
                 WriteHandler = collection.WriteHandler,
                 CreateSchema = createSchema,
+                Logger = services.GetService<ILoggerFactory>()?.CreateLogger<BsyncSqlServerSyncAuthority<TDocument>>(),
             };
             return await BsyncSqlServerSyncAuthority<TDocument>.CreateAsync(
                 configure?.Invoke(options) as BsyncSqlServerSyncAuthorityOptions<TDocument> ?? options,

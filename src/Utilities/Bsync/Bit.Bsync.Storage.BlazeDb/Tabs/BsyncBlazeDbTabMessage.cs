@@ -4,7 +4,8 @@
 /// What the tabs sharing an account's BlazeDb database tell each other in multi-tab mode (one BroadcastChannel per
 /// database): a follower's write for the writer tab (<see cref="Request"/>), that the writer took it up before its
 /// <see cref="Deadline"/> (<see cref="Accepted"/>) and its answer (<see cref="Response"/>), that the writer tab changed the
-/// database (<see cref="Changed"/>), and the sessions' own peer signals (<see cref="Peer"/>).
+/// database (<see cref="Changed"/>), the sessions' own peer signals (<see cref="Peer"/>), and the database's key when the
+/// application shares it between tabs (<see cref="KeyRequest"/>, <see cref="KeyAnswer"/>).
 /// </summary>
 /// <remarks>
 /// Tabs of another version of the app may share the channel: a property a tab does not know is skipped when it reads the
@@ -25,6 +26,18 @@ internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
     /// answer for as long as the writer holds the lock, since the write may land.
     /// </summary>
     public const string Accepted = "accepted";
+
+    /// <summary>
+    /// A tab that opens the database asks the tabs that have it open for its key
+    /// (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>), and one that has it open answers with <see cref="KeyAnswer"/>.
+    /// </summary>
+    public const string KeyRequest = "key-request";
+
+    /// <summary>The answer to a <see cref="KeyRequest"/>, carrying <see cref="Key"/>.</summary>
+    public const string KeyAnswer = "key-answer";
+
+    /// <summary>The database's key, in a <see cref="KeyAnswer"/> only.</summary>
+    public byte[]? Key { get; init; }
 
     /// <summary>The tab a response is for.</summary>
     public string? To { get; init; }

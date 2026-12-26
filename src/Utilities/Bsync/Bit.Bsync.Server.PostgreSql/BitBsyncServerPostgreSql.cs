@@ -1,4 +1,6 @@
-﻿using Npgsql;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Bit.Bsync;
 
@@ -7,7 +9,9 @@ public static partial class BitBsyncServerPostgreSql
 {
     /// <summary>
     /// Keeps every collection's feeds in the database of <paramref name="dataSource"/> (tables <c>bs_*</c>, created or
-    /// migrated at startup). <paramref name="configure"/> may adjust each collection's options, for example limits. With
+    /// migrated at startup). <paramref name="configure"/> may adjust each collection's options, for example limits: it
+    /// receives a <c>BsyncPostgreSqlSyncAuthorityOptions&lt;T&gt;</c>, a record, and returns the changed copy
+    /// (<c>options with { … }</c>). With
     /// <paramref name="createSchema"/> false the application's migrations create the tables from
     /// <see cref="GetSchemaScript"/> and the authorities only check the schema version.
     /// </summary>
@@ -58,6 +62,37 @@ public static partial class BitBsyncServerPostgreSql
     }
 
     /// <summary>
+    /// Announces the commits of an application that keeps its feeds through EF Core on PostgreSQL
+    /// (<c>UseEntityFrameworkCore</c>) to its other server processes with <c>LISTEN</c>/<c>NOTIFY</c>, so a device connected
+    /// to one hears of a write made through another at once. The feeds stay in the application's own tables and migrations;
+    /// this creates none. The EF Core authority keeps polling beside it
+    /// (<c>CommitPollInterval</c>), which finds the commits whose notification was lost. <see cref="UsePostgreSql(BsyncServerBuilder, NpgsqlDataSource, Func{object, object}?, bool)"/>
+    /// has these hints built in and does not need it.
+    /// </summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="dataSource">The database every server process shares; one of its connections listens. It needs a direct connection or a session-mode pooler.</param>
+    /// <param name="channel">
+    /// The <c>NOTIFY</c> channel: lower-case letters, digits and underscores, starting with a letter or underscore, at most
+    /// 63 characters. Give each deployment its own when several share a database.
+    /// </param>
+    public static BsyncServerBuilder UsePostgreSqlCommitHints(this BsyncServerBuilder builder, NpgsqlDataSource dataSource, string channel = BsyncPostgreSqlCommitChannel.DefaultName)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        return builder.UsePostgreSqlCommitHints(_ => dataSource, channel);
+    }
+
+    /// <summary>As <see cref="UsePostgreSqlCommitHints(BsyncServerBuilder, NpgsqlDataSource, string)"/>, with the data source from the container.</summary>
+    public static BsyncServerBuilder UsePostgreSqlCommitHints(this BsyncServerBuilder builder, Func<IServiceProvider, NpgsqlDataSource> dataSource, string channel = BsyncPostgreSqlCommitChannel.DefaultName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(dataSource);
+        BsyncPostgreSqlCommitChannel.Validate(channel, nameof(channel));
+        builder.Services.AddSingleton<IBsyncCommitRelay>(services =>
+            new BsyncPostgreSqlCommitRelay(dataSource(services), channel, services.GetService<ILoggerFactory>()?.CreateLogger<BsyncPostgreSqlCommitRelay>()));
+        return builder;
+    }
+
+    /// <summary>
     /// The SQL statements that create the authority's <c>bs_*</c> tables (<paramref name="fromVersion"/> 0) or upgrade
     /// them from an older schema version to the current one, for an application whose EF Core migrations own the schema:
     /// run each with <c>migrationBuilder.Sql(...)</c> and register the storage with <c>createSchema: false</c> (O2).
@@ -84,6 +119,7 @@ public static partial class BitBsyncServerPostgreSql
                 CanChangeReaders = collection.CanChangeReaders,
                 WriteHandler = collection.WriteHandler,
                 CreateSchema = createSchema,
+                Logger = services.GetService<ILoggerFactory>()?.CreateLogger<BsyncPostgreSqlSyncAuthority<TDocument>>(),
             };
             return await BsyncPostgreSqlSyncAuthority<TDocument>.CreateAsync(
                 configure?.Invoke(options) as BsyncPostgreSqlSyncAuthorityOptions<TDocument> ?? options,

@@ -97,6 +97,20 @@ public abstract class BsyncReplicaStorage : IBsyncClientStorage
         throw new NotSupportedException($"{GetType().Name} cannot delete replicas: override CanDeleteReplica and DeleteReplicaAsync.");
 
     /// <summary>
+    /// Deletes <paramref name="account"/>'s replicas of <paramref name="collections"/> at once without reading them
+    /// (<see cref="BsyncSessionOptions{TDocument}.DeleteReplicas"/>), and returns the names it deleted. Override it when
+    /// several collections share one encrypted database, so an account can be deleted without its key; delete the database
+    /// only when it holds no other collection. The default deletes nothing, and <see cref="DeleteReplicaAsync"/> runs for each
+    /// collection.
+    /// </summary>
+    protected virtual Task<IReadOnlyCollection<string>> DeleteReplicasAsync(
+        IServiceProvider services,
+        string account,
+        IReadOnlyCollection<string> collections,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<string>>([]);
+
+    /// <summary>
     /// Builds the replica a session runs on from the opened store and its identity. The default uses the incarnation as the
     /// HLC node id; override it to report <see cref="BsyncLocalReplica{TDocument}.PersistentStorage"/>,
     /// <see cref="BsyncLocalReplica{TDocument}.EstimateStorage"/> or <see cref="BsyncLocalReplica{TDocument}.RequestPersistence"/>
@@ -145,6 +159,9 @@ public abstract class BsyncReplicaStorage : IBsyncClientStorage
             DeleteReplica = CanDeleteReplica
                 ? (account, cancellationToken) => DeleteReplicaAsync(services, account, collection, cancellationToken)
                 : options.DeleteReplica,
+            DeleteReplicas = CanDeleteReplica
+                ? (account, collections, cancellationToken) => DeleteReplicasAsync(services, account, collections, cancellationToken)
+                : options.DeleteReplicas,
         };
         return ConfigureSession(services, collection, configured);
     }

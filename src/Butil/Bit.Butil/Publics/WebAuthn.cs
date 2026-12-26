@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using System.Text.Json;
 using Microsoft.JSInterop;
@@ -112,6 +113,43 @@ public class WebAuthn(IJSRuntime js, LocalStorage localStorage)
     /// </summary>
     public async Task<TResult> GetCredential<TValue, [DynamicallyAccessedMembers(JsonSerialized)] TResult>(TValue options)
         => await js.Invoke<TResult>("BitButil.webAuthn.getCredential", options);
+
+
+    /// <summary>
+    /// Asks a passkey for the 32-byte secret it derives from <paramref name="salt"/> with the PRF extension: the same
+    /// passkey and salt always give the same secret, so it can serve as a key that encrypts data on the device. It
+    /// needs no server and works offline.
+    /// <br />
+    /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API/WebAuthn_extensions#prf">https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API/WebAuthn_extensions#prf</see>
+    /// </summary>
+    /// <param name="salt">What the secret is derived from, of any length. It isn't confidential, but it has to stay the same.</param>
+    /// <param name="credentialId">
+    /// The id of the passkey to ask, base64url-encoded, as it was returned when the passkey was created. Every passkey
+    /// derives a different secret, so remember which one was used; <c>null</c> lets the user pick any of the site's.
+    /// </param>
+    /// <param name="rpId">The <c>rp.id</c> the passkey was created with; <c>null</c> for the current domain.</param>
+    /// <returns>
+    /// The secret, or <c>null</c> when the passkey or its authenticator doesn't support PRF. Keep it on the device: it is
+    /// returned apart from the credential so that it isn't posted to a server with it.
+    /// </returns>
+    /// <exception cref="JSException">
+    /// The request failed: with a <c>NotAllowedError</c> when the user cancelled the prompt, it timed out, or the device
+    /// has no such passkey, which browsers don't tell apart.
+    /// </exception>
+    /// <remarks>
+    /// Create the passkey with <c>extensions = new { prf = new { } }</c>: many authenticators derive no secret for one
+    /// created without it. The result's <c>clientExtensionResults.prf.enabled</c> then tells whether it is supported,
+    /// but some report nothing at creation and still return a secret here, so only <c>null</c> from here is conclusive.
+    /// <br/>
+    /// During prerender/SSR (no JS runtime) this returns <c>null</c> rather than throwing.
+    /// </remarks>
+    public async Task<byte[]?> GetPrfSecret(byte[] salt, string? credentialId = null, string? rpId = null)
+    {
+        ArgumentNullException.ThrowIfNull(salt);
+
+        return await js.Invoke<byte[]?>("BitButil.webAuthn.getPrfSecret", salt, credentialId, rpId);
+    }
+
 
 
     /// <summary>

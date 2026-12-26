@@ -545,7 +545,10 @@ and removes the plain write-ahead log before the swap and closes only that file'
 survive on flash storage. An encrypted IndexedDB replica keeps a sealed `bsync:strict` marker once every value is sealed
 (a plain replica opened with a key is sealed in place first) and then refuses plain values (A8). `BsyncIndexedDbEncryption.RotateKeyAsync`
 re-encrypts under a new key behind an encrypted rotation-target marker, resumable after a crash; commits from handles
-opened before the rotation are refused (A15). Unmaintained SQLCipher
+opened before the rotation are refused (A15). BlazeDb encrypts whole files with their name as associated data; a small
+file sealed with the key (`bsync-key.blz`) tells a wrong key from damage. Its rotation, and encrypting a plain database,
+write every file with the new key beside the old ones, decide with one atomic write and then copy, so an interruption
+leaves the database in one key; an open database's key crosses tabs only with `ShareEncryptionKey`. Unmaintained SQLCipher
 bundle (R4) is tracked in [implementation plan](implementation-plan.md). **Status:** Accepted; opt-in.
 
 ### ADR-025: Encrypted blob envelopes (v1)

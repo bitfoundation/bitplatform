@@ -13,7 +13,7 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
 {
     private static readonly BsyncState[] Severity =
     [
-        BsyncState.AttentionRequired, BsyncState.Offline, BsyncState.Syncing, BsyncState.Starting, BsyncState.Paused,
+        BsyncState.AttentionRequired, BsyncState.Locked, BsyncState.Offline, BsyncState.Syncing, BsyncState.Starting, BsyncState.Paused,
         BsyncState.Follower, BsyncState.Synced, BsyncState.Stopped,
     ];
 
@@ -139,7 +139,10 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     /// <summary>
     /// Deletes <paramref name="account"/>'s replicas of every coordinated collection (task G3): first every collection's
     /// replica of that account is closed, so none still has a shared database open, then each collection's
-    /// <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> runs. Collections without it are only closed.
+    /// <see cref="BsyncSessionOptions{TDocument}.DeleteReplica"/> runs. Collections without it are only closed. Collections
+    /// sharing an encrypted database are deleted with it, without its key, when every collection the database may hold is
+    /// coordinated here (<see cref="BsyncSessionOptions{TDocument}.DeleteReplicas"/>), so an account whose key is gone or
+    /// locked can still be removed.
     /// </summary>
     public async Task DeleteReplicasAsync(string account, CancellationToken cancellationToken = default)
     {
@@ -150,10 +153,31 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
             await member.Session.CloseAsync(account).ConfigureAwait(false);
         }
 
-        foreach (var member in members.Where(m => m.Session.CanDeleteReplica))
+        var deleting = members.Where(m => m.Session.CanDeleteReplica).ToList();
+        var together = await DeleteTogetherAsync(account, deleting, cancellationToken).ConfigureAwait(false);
+        foreach (var member in deleting.Where(m => !together.Contains(m.Coordination.Name)))
         {
             await member.Session.DeleteReplicaAsync(account, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Deletes what the members' storages can delete for all of them at once without reading it, and returns the names of
+    /// those collections.
+    /// </summary>
+    private static async Task<HashSet<string>> DeleteTogetherAsync(string account, IReadOnlyCollection<Member> members, CancellationToken cancellationToken)
+    {
+        string[] names = [.. members.Select(m => m.Coordination.Name)];
+        var deleted = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in members)
+        {
+            if (!deleted.Contains(member.Coordination.Name))
+            {
+                deleted.UnionWith(await member.Session.DeleteReplicasAsync(account, names, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        return deleted;
     }
 
     /// <summary>Asks every collection to sync soon (for example when the network returns).</summary>
@@ -523,7 +547,7 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
             var state = collections.Count == 0
                 ? BsyncState.Starting
                 : collections.Values.Select(s => s.State).OrderBy(s => Array.IndexOf(Severity, s)).First();
-            var detail = state is BsyncState.AttentionRequired or BsyncState.Offline
+            var detail = state is BsyncState.AttentionRequired or BsyncState.Locked or BsyncState.Offline
                 ? string.Join("; ", collections.Where(kv => kv.Value.State == state).Select(kv => $"{kv.Key}: {kv.Value.Detail ?? state.ToString()}"))
                 : null;
             var next = new BsyncCoordinatorStatus(
