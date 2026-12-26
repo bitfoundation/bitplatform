@@ -971,11 +971,26 @@ $chb-private-properties: clr, clr-hover, clr-txt, clr-txt-sec, clr-txt-hover, cl
         border-top-color: HighlightText;
     }
 
+    // The fill of a checked or a mixed box is dropped as well: keeping the Highlight would leave an inert control looking
+    // live, and GrayText is legible on the Canvas by definition. The mark is what still says it is checked.
     .bit-chb.bit-dis {
         color: GrayText;
 
         .bit-chb-box {
             border-color: GrayText;
+            background-color: Canvas;
+        }
+
+        .bit-chb-box .bit-chb-ico {
+            color: GrayText;
+        }
+
+        .bit-chb-box .bit-chb-idi {
+            background-color: GrayText;
+        }
+
+        .bit-chb-spn {
+            @include spinner-ring-forced-disabled;
         }
 
         .bit-chb-des {

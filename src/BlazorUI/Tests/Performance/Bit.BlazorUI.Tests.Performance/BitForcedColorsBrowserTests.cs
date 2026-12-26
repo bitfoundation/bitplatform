@@ -29,20 +29,21 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
     // Under WCAG's 3:1 for large text and UI components: a pair below it is one the backplate or the fill hides.
     private const double MinimumContrast = 3;
 
-    // Every control a pointer can be on, of the part and of its popups. The cap keeps a calendar's grid of days from
-    // turning one part into hundreds of reads; its first rows hold every kind of day button.
-    private const string PointerTargets = "button, a[href], label, [role=button], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch], .bit-ico-int, .bit-bdg-clk, .bit-tgi-tag";
-    private const int MaxPointerTargets = 48;
+    // Every control a pointer can be on, of the part and of its popups. The cap keeps a grid of days or a toolbar from
+    // turning one part into hundreds of reads. It is counted for each component of the part (and each of its popups) on
+    // its own, so a long one leaves none of the others out, and it is past the last button of a calendar.
+    private const string PointerTargets = "button, a[href], label, [role=button], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch], .bit-ico-int, .bit-bdg-clk, .bit-tgi-tag, .bit-spl-cbt";
+    private const int MaxPointerTargets = 60;
 
     private static readonly string[] Parts =
     [
         "button", "actionbutton", "menubutton", "menubutton-open", "buttongroup", "togglebutton",
-        "calendar", "checkbox", "choicegroup", "circulartimepicker", "datepicker", "daterangepicker", "dropdown", "dropdown-open",
-        "fileinput", "fileupload", "numberfield", "rating", "searchbox", "slider", "tagsinput", "textfield", "timepicker", "toggle",
+        "calendar", "checkbox", "choicegroup", "circulartimepicker", "circulartimepicker-minutes", "datepicker", "daterangepicker", "dropdown", "dropdown-open",
+        "fileinput", "fileupload", "listbox", "numberfield", "rating", "searchbox", "slider", "tagsinput", "textfield", "timepicker", "toggle",
         "header", "footer",
         "carousel", "swiper", "timeline",
         "breadcrumb", "breadcrumb-open", "dropmenu", "dropmenu-open", "nav", "navbar", "pagination", "pivot", "pivot-outline",
-        "badge", "message", "persona", "snackbar", "tag",
+        "badge", "message", "persona", "persona-presence", "snackbar", "tag",
         "progress",
         "card", "dialog", "dialog-background", "dialog-ok-off", "dialog-busy", "splitter", "tooltip",
         "icon", "text",
@@ -79,38 +80,7 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
         {
             if (await TryOpen(part, scheme, failures) is false) continue;
 
-            var targets = Page.Locator($"body :is({PointerTargets}):not(#test-controls *)");
-            var count = Math.Min(await targets.CountAsync(), MaxPointerTargets);
-
-            for (var i = 0; i < count; i++)
-            {
-                var target = targets.Nth(i);
-                if (await target.IsVisibleAsync() is false) continue;
-
-                // A part that lets the pointer through to its container (pointer-events: none) is never in the state, and
-                // one a moving part (a dial's numbers) hides again before the pointer gets there is not either.
-                try
-                {
-                    await target.HoverAsync(new() { Force = true, Timeout = 2000 });
-                }
-                catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
-                {
-                    continue;
-                }
-
-                if (await target.EvaluateAsync<bool>("e => e.matches(':hover')") is false) continue;
-
-                var name = await target.EvaluateAsync<string>("e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.')");
-
-                failures.AddRange((await ReadUnreadableText()).Select(f => $"[{part}] hovering #{i} ({name}): {f}"));
-
-                // The press is released away from the control, so it never becomes a click: a click would toggle a
-                // button, move a pagination or open a file chooser, and leave the rest of the part in another state.
-                await Page.Mouse.DownAsync();
-                failures.AddRange((await ReadUnreadableText()).Select(f => $"[{part}] pressing #{i} ({name}): {f}"));
-                await Page.Mouse.MoveAsync(1, 1);
-                await Page.Mouse.UpAsync();
-            }
+            await ReadUnderThePointer(part, scheme, failures);
         }
 
         AssertReadable(failures, $"under the pointer, {scheme} contrast theme");
@@ -174,11 +144,6 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
     {
         await Open("nav", scheme);
 
-        // The third nav holds its selection in the group, which collapses into a branch drawn as the selected item.
-        await Page.Locator("#case .bit-nav").Nth(2).Locator("button.bit-nav-ict").ClickAsync();
-        await Page.WaitForSelectorAsync("#case .bit-nav-sca");
-        await Page.Mouse.MoveAsync(1, 1);
-
         if (indicatorWidth is not null)
         {
             await Page.EvaluateAsync("w => document.documentElement.style.setProperty('--bit-Nav-indicator-width', w)", indicatorWidth);
@@ -231,6 +196,7 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
     {
         await Open("aicontextmeter", scheme);
 
+        var palette = await ReadPalette();
         var pairs = await Page.EvaluateAsync<string[]>("""
             () => {
                 const luminance = color => {
@@ -252,10 +218,73 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
 
         Assert.AreEqual(5, pairs.Length, "The page holds the five meters of the part.");
 
+        // Highlight on Canvas is the pair the contrast theme promises for a selected glyph, whatever the engine's emulated
+        // palette makes of it (Firefox's is 2.94:1).
         var failures = pairs.Select(p => p.Split('|'))
+                            .Where(p => palette.Forcing is false || p[1] != $"{palette.Highlight} on {palette.Canvas}")
                             .Where(p => double.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture) < MinimumContrast)
                             .Select(p => $"A meter's fill is {p[1]}, {p[0]}:1.")
                             .ToArray();
+
+        Assert.AreEqual(0, failures.Length, string.Join("\n", failures));
+    }
+
+    // A disabled mark keeps no Highlight: the color of a live selection would leave it looking live, and a disabled box
+    // without a label would have nothing else to say it is not.
+    [TestMethod]
+    [DataRow("checkbox", "#case .bit-chb.bit-dis", 3, "dark")]
+    [DataRow("checkbox", "#case .bit-chb.bit-dis", 3, "light")]
+    [DataRow("dropdown-open", ".bit-drp-iwr.bit-drp-chd.bit-drp-ids", 1, "dark")]
+    [DataRow("dropdown-open", ".bit-drp-iwr.bit-drp-chd.bit-drp-ids", 1, "light")]
+    [DataRow("listbox", "#case .bit-lbx-sel.bit-lbx-ids", 5, "dark")]
+    [DataRow("listbox", "#case .bit-lbx-sel.bit-lbx-ids", 5, "light")]
+    public async Task BitInputs_UnderForcedColors_LeaveNoHighlightInADisabledSelection(string part, string selector, int count, string scheme)
+    {
+        await Open(part, scheme);
+
+        var palette = await ReadPalette();
+        Assert.AreEqual(count, await Page.Locator(selector).CountAsync(), "The part does not hold the disabled selections it is read for.");
+
+        var highlighted = await Page.EvaluateAsync<string[]>("""
+            ([selector, highlight]) => [...document.querySelectorAll(selector)].flatMap(root => [root, ...root.querySelectorAll('*')]).flatMap(e =>
+                [null, '::before', '::after'].flatMap(pseudo => {
+                    const style = getComputedStyle(e, pseudo);
+                    if (pseudo && (style.content === 'none' || style.content === 'normal')) return [];
+                    return ['color', 'backgroundColor', 'borderTopColor'].filter(p => style[p] === highlight).map(p => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}${pseudo ?? ''}: ${p}`);
+                }))
+            """, new[] { selector, palette.Highlight });
+
+        Assert.AreEqual(0, highlighted.Length, $"Highlight in a disabled selection:\n{string.Join("\n", highlighted)}");
+    }
+
+    // The dot of a presence is told apart by the mark in it, its glyph or the bar of Dnd, which is a pseudo-element with no
+    // text to read: it is painted in the color of the dot.
+    [TestMethod]
+    [DataRow("dark")]
+    [DataRow("light")]
+    public async Task BitPersona_UnderForcedColors_KeepsTheMarkOfAPresenceApartFromItsDot(string scheme)
+    {
+        await Open("persona-presence", scheme);
+
+        var dots = await Page.EvaluateAsync<string[]>("""
+            () => [...document.querySelectorAll('#case .bit-prs-pre')].map(dot => {
+                const luminance = color => {
+                    const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(c => color.startsWith('color(') ? c * 255 : c)
+                        .map(c => (c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+                    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                };
+                const style = getComputedStyle(dot);
+                const [hi, lo] = [luminance(style.color), luminance(style.backgroundColor)].sort((x, y) => y - x);
+                return `${((hi + 0.05) / (lo + 0.05)).toFixed(2)}|${[...dot.classList].join('.')}: ${style.color} on ${style.backgroundColor}`;
+            })
+            """);
+
+        Assert.AreEqual(9, dots.Length, "The page does not hold a dot for every presence and one for the bar of Dnd.");
+
+        var failures = dots.Select(d => d.Split('|'))
+                           .Where(d => double.Parse(d[0], System.Globalization.CultureInfo.InvariantCulture) < MinimumContrast)
+                           .Select(d => $"{d[1]}, {d[0]}:1.")
+                           .ToArray();
 
         Assert.AreEqual(0, failures.Length, string.Join("\n", failures));
     }
@@ -409,6 +438,85 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
             """, new[] { selector, selected }), Json)!;
     }
 
+    private static readonly string PointerTargetsSelector = $"body :is({PointerTargets}):not(#test-controls *)";
+
+    // Hovers and presses every target of the open part in turn. A press can change the part even though it never becomes a
+    // click - a dial takes the number on the pointer down and turns to its minutes, a popup closes for a press outside of
+    // it - and the targets are found by their place in it, so the part is opened again before the next one.
+    private async Task ReadUnderThePointer(string part, string scheme, List<string> failures)
+    {
+        var targets = Page.Locator(PointerTargetsSelector);
+        var opened = await ReadPointerTargets();
+
+        foreach (var i in opened.Indexes)
+        {
+            string? name = null;
+            string[] unreadable = [];
+
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                if ((await ReadPointerTargets()).Shown != opened.Shown && await TryOpen(part, scheme, failures) is false) return;
+
+                name = await Hover(targets.Nth(i));
+                unreadable = name is null ? [] : await ReadUnreadableText();
+
+                // What the last press changed can arrive from the server as late as this, under the pointer: it is read
+                // once more, on the part opened again. A hover that changes the part itself (a card it opens) does so
+                // both times, and the second reading stands.
+                if ((await ReadPointerTargets()).Shown == opened.Shown) break;
+            }
+
+            if (name is null) continue;
+
+            failures.AddRange(unreadable.Select(f => $"[{part}] hovering #{i} ({name}): {f}"));
+
+            // The press is released away from the control, so it never becomes a click: a click would toggle a
+            // button, move a pagination or open a file chooser, and leave the rest of the part in another state.
+            await Page.Mouse.DownAsync();
+            failures.AddRange((await ReadUnreadableText()).Select(f => $"[{part}] pressing #{i} ({name}): {f}"));
+            await Page.Mouse.MoveAsync(1, 1);
+            await Page.Mouse.UpAsync();
+        }
+    }
+
+    // The name of the target once the pointer is on it. A part that lets the pointer through to its container
+    // (pointer-events: none) is never in the state, and one a moving part (a dial's numbers) hides again before the pointer
+    // gets there is not either.
+    private static async Task<string?> Hover(ILocator target)
+    {
+        try
+        {
+            if (await target.IsVisibleAsync() is false) return null;
+
+            await target.HoverAsync(new() { Force = true, Timeout = 2000 });
+            return await target.EvaluateAsync<string?>("e => e.matches(':hover') ? e.tagName.toLowerCase() + '.' + [...e.classList].join('.') : null", null, new() { Timeout = 2000 });
+        }
+        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record Targets(int Shown, int[] Indexes);
+
+    // How many of the targets are shown, and which of them the pointer visits: the first ones of every component, which is
+    // a child of the part or a popup of its own in the body.
+    private async Task<Targets> ReadPointerTargets()
+    {
+        return JsonSerializer.Deserialize<Targets>(await Page.EvaluateAsync<string>("""
+            ([selector, max]) => {
+                const taken = new Map();
+                const shown = [...document.querySelectorAll(selector)].map((element, index) => ({ element, index })).filter(t => t.element.checkVisibility());
+                const indexes = shown.filter(({ element }) => {
+                    const component = element.closest('#case > *') ?? element.closest('body > *');
+                    taken.set(component, (taken.get(component) ?? 0) + 1);
+                    return taken.get(component) <= max;
+                }).map(t => t.index);
+                return JSON.stringify({ shown: shown.length, indexes });
+            }
+            """, new object[] { PointerTargetsSelector, MaxPointerTargets }), Json)!;
+    }
+
     // A part that cannot be brought up is a failure of its own, reported with the others rather than ending the run.
     private async Task<bool> TryOpen(string part, string scheme, List<string> failures)
     {
@@ -443,6 +551,37 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
                 await Page.WaitForSelectorAsync(".bit-dlg-okb[aria-busy='true']");
                 break;
 
+            // A popup that never opened would leave nothing of it to read.
+            case "menubutton-open":
+                await Page.WaitForSelectorAsync(".bit-mnb-cal [role='menuitem']");
+                break;
+
+            case "dropdown-open":
+                await Page.WaitForSelectorAsync(".bit-drp-cal .bit-drp-iwr");
+                break;
+
+            case "dropmenu-open":
+                await Page.WaitForSelectorAsync(".bit-drm-cal");
+                break;
+
+            case "circulartimepicker-minutes":
+                var minutes = Page.Locator("#case .bit-ctp-hmc button:nth-of-type(2)");
+                Assert.AreEqual(2, await minutes.CountAsync(), "The part holds no two pickers to turn to their minutes.");
+                for (var i = 0; i < 2; i++) await minutes.Nth(i).ClickAsync();
+                await Page.WaitForFunctionAsync("() => !document.querySelector('#case .bit-ctp-inn')");
+                break;
+
+            case "nav":
+                // The third nav holds its selection in the group, which collapses into a branch drawn as the selected item.
+                await Page.Locator("#case .bit-nav").Nth(2).Locator("button.bit-nav-ict").ClickAsync();
+                await Page.WaitForSelectorAsync("#case .bit-nav-sca");
+                break;
+
+            case "aipromptinput":
+                await Page.Locator("#case textarea").FillAsync("/");
+                await Page.WaitForSelectorAsync("#case .bit-aipri-mit");
+                break;
+
             case "breadcrumb-open":
                 await Page.Locator(".bit-brc-obt").ClickAsync();
                 await Page.WaitForSelectorAsync(".bit-brc-ofi");
@@ -454,6 +593,9 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
                 break;
         }
 
+        // A click above leaves the pointer where the next part may render a control, which would then be read hovered.
+        await Page.Mouse.MoveAsync(1, 1);
+
         // The parts open in a popup, and the snack bar's items, settle a frame after the render that shows them.
         await Page.WaitForTimeoutAsync(150);
     }
@@ -464,9 +606,10 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
     }
 
     /// <summary>
-    /// Every visible line of text on the page outside the test's own controls - a text node or an icon glyph - whose color
-    /// does not contrast with what is behind it: the Canvas backplate unless its element opts out of forced colors, and the
-    /// nearest opaque background.
+    /// Every visible line of text on the page outside the test's own controls - a text node, the value or the placeholder of
+    /// a field, or the glyph of a pseudo-element - whose color, as dimmed as it is drawn, does not contrast with what is
+    /// behind it: the Canvas backplate unless it opts out of forced colors, and the backgrounds it sits on. A page with no
+    /// line to read is reported too, since it would otherwise pass for one that reads well.
     /// </summary>
     private async Task<string[]> ReadUnreadableText()
     {
@@ -494,7 +637,14 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
                     const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
                     return (x + 0.05) / (y + 0.05);
                 };
-                const canvas = resolve('Canvas');
+                const rgba = value => { const [r, g, b, a = 1] = channels(value); return [r, g, b, a]; };
+                const text = ([r, g, b]) => `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+                const over = (top, bottom) => {
+                    const alpha = top[3] + bottom[3] * (1 - top[3]);
+                    if (alpha === 0) return [0, 0, 0, 0];
+                    return [0, 1, 2].map(i => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / alpha).concat(alpha);
+                };
+                const canvas = rgba(resolve('Canvas'));
                 // An engine that implements forced colors (Chromium, Firefox) repaints the page from the system palette;
                 // WebKit only matches the media query, so the page keeps the theme's own colors there and no backplate
                 // is drawn - the blocks are checked for the pairs they paint, and a disabled part keeps the theme's own
@@ -502,54 +652,89 @@ public class BitForcedColorsBrowserTests : PerformanceTestBase
                 const forcing = CSS.supports('forced-color-adjust', 'none');
                 // The selection pairs are the contrast theme's own: the user picks them together, so whatever the
                 // engine's built-in palette makes of them (Firefox's emulation pairs white, and its white Canvas, with
-                // a mid blue), they are the pairs that theme promises for selected text and for a selected glyph.
-                const selection = [resolve('HighlightText'), resolve('Highlight')];
-                const highlight = [resolve('Highlight'), canvas];
-                const backgroundOf = element => {
-                    for (let e = element; e; e = e.parentElement) {
-                        const color = getComputedStyle(e).backgroundColor;
-                        const alpha = channels(color)[3];
-                        if (alpha === undefined || alpha > 0.5) return color;
+                // a mid blue), they are the pairs that theme promises for selected text and for a selected glyph. A pair
+                // that is dimmed is no longer one of them.
+                const promised = [
+                    [text(rgba(resolve('HighlightText'))), text(rgba(resolve('Highlight')))],
+                    [text(rgba(resolve('Highlight'))), text(canvas)],
+                ];
+                // The color of a line and the one behind it as they reach the screen: each of the elements it sits in lays
+                // its background under both and then dims both by its opacity.
+                const paint = (color, styles, backplate) => {
+                    let behind = backplate ? canvas : [0, 0, 0, 0];
+                    let line = over(rgba(color), behind);
+                    for (const style of styles) {
+                        const background = rgba(style.backgroundColor);
+                        [line, behind] = [line, behind].map(c => over(c, background)).map(([r, g, b, a]) => [r, g, b, a * +style.opacity]);
                     }
-                    return canvas;
+                    return [over(line, canvas), over(behind, canvas)];
                 };
                 // A zero-width space draws nothing: it is the empty line of text that gives a part a baseline (a checkbox's
                 // box), and \s does not cover it.
-                const glyph = element => ['::before', '::after'].some(p => {
-                    const content = getComputedStyle(element, p).content;
-                    return content !== 'none' && content !== 'normal' && /[^\s\u200b"']/.test(content);
-                });
-                const hidden = (element, style) => {
-                    const rect = element.getBoundingClientRect();
-                    return rect.width <= 1 || rect.height <= 1 || style.visibility !== 'visible' || +style.opacity === 0;
+                const drawn = value => /[^\s\u200b]/.test(value);
+                // The alternative text of a content ("*" / "required") is announced, never drawn.
+                const glyph = style => {
+                    if (style.content === 'none' || style.content === 'normal' || style.display === 'none') return false;
+                    if (style.visibility !== 'visible' || +style.opacity === 0) return false;
+                    const [content] = style.content.match(/^(?:"(?:\\.|[^"\\])*"|[^"\/])*/);
+                    return drawn(content.replaceAll('"', ''));
+                };
+                const ancestors = element => { const chain = []; for (let e = element; e; e = e.parentElement) chain.push(e); return chain; };
+                const visible = (element, style) => {
+                    // An element that generates no box of its own (display: contents) draws its text in its ancestor's.
+                    const box = ancestors(element).find(e => getComputedStyle(e).display !== 'contents');
+                    const rect = box.getBoundingClientRect();
+                    return rect.width > 1 && rect.height > 1 && style.visibility === 'visible' && box.checkVisibility({ checkOpacity: true });
+                };
+                const fields = 'input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=image]), textarea, select';
+                // What an element draws itself, each with the style that colors it: the text in it, or the value or the
+                // placeholder of a field, which are no text nodes, and the glyphs of its pseudo-elements.
+                const linesOf = (element, style) => {
+                    const lines = [];
+                    if (element.matches(fields)) {
+                        const value = element.matches('select') ? element.selectedOptions[0]?.text : element.value;
+                        if (drawn(value ?? '')) lines.push(['', value, style]);
+                        else if (drawn(element.placeholder ?? '')) lines.push(['::placeholder', element.placeholder, getComputedStyle(element, '::placeholder')]);
+                    } else if ([...element.childNodes].some(n => n.nodeType === Node.TEXT_NODE && drawn(n.textContent))) {
+                        lines.push(['', element.textContent, style]);
+                    }
+                    for (const pseudo of ['::before', '::after']) {
+                        const pseudoStyle = getComputedStyle(element, pseudo);
+                        if (glyph(pseudoStyle)) lines.push([pseudo, element.textContent, pseudoStyle]);
+                    }
+                    return lines;
                 };
                 const controls = document.getElementById('test-controls');
 
+                let read = 0;
                 const found = [];
                 for (const element of document.body.querySelectorAll('*')) {
                     if (controls?.contains(element)) continue;
                     if (element.closest('script, style, noscript, template')) continue;
 
-                    const text = [...element.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-                    if (!text && !glyph(element)) continue;
-
                     const style = getComputedStyle(element);
-                    if (hidden(element, style)) continue;
+                    const lines = linesOf(element, style);
+                    if (lines.length === 0 || !visible(element, style)) continue;
+
+                    read += lines.length;
                     if (!forcing && element.closest('.bit-dis, :disabled, [aria-disabled="true"]')) continue;
 
-                    const behind = backgroundOf(element);
-                    const pairs = !forcing || style.forcedColorAdjust === 'none' ? [behind] : [canvas, behind];
-                    for (const background of pairs) {
-                        if (style.color === selection[0] && background === selection[1]) continue;
-                        if (style.color === highlight[0] && background === highlight[1]) continue;
+                    const styles = ancestors(element).map(e => getComputedStyle(e));
+                    for (const [pseudo, content, own] of lines) {
+                        const adjust = own.forcedColorAdjust;
+                        for (const backplate of !forcing || adjust === 'none' ? [false] : [true, false]) {
+                            const [line, behind] = paint(own.color, pseudo ? [own, ...styles] : styles, backplate);
+                            if (promised.some(([a, b]) => text(line) === a && text(behind) === b)) continue;
 
-                        const ratio = contrast(style.color, background);
-                        if (ratio < minimum) {
-                            found.push(`${element.tagName.toLowerCase()}.${[...element.classList].join('.')} "${element.textContent.trim().slice(0, 20)}": ${style.color} on ${background} (${ratio.toFixed(2)}:1, forced-color-adjust: ${style.forcedColorAdjust})`);
-                            break;
+                            const ratio = contrast(text(line), text(behind));
+                            if (ratio < minimum) {
+                                found.push(`${element.tagName.toLowerCase()}.${[...element.classList].join('.')}${pseudo} "${content.trim().slice(0, 20)}": ${text(line)} on ${text(behind)} (${ratio.toFixed(2)}:1, forced-color-adjust: ${adjust})`);
+                                break;
+                            }
                         }
                     }
                 }
+                if (read === 0) found.push('no line of text is on the page, so nothing was read');
                 return found;
             }
             """);

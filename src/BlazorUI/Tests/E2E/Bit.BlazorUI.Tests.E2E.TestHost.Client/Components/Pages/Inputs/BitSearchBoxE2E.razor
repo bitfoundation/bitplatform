@@ -117,6 +117,9 @@
         <span id="clear-value">[@(_clearValue ?? "null")]</span>
         <span id="clear-count">@_clearCount</span>
         <BitSearchBox Id="sb-clear-firstkey" Placeholder="First key" />
+        <div style="display: flex;">
+            <BitSearchBox Id="sb-clear-flex" ShowSearchButton DefaultValue="query" />
+        </div>
         <BitSearchBox Id="sb-hideclear" Placeholder="HideClearButton" HideClearButton DefaultValue="kept" />
         <BitSearchBox Id="sb-clear-template" Placeholder="Template" DefaultValue="x">
             <ClearButtonTemplate><span class="tpl-clear">CLR</span></ClearButtonTemplate>
