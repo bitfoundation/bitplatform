@@ -182,6 +182,68 @@ public partial class BitFullCalendarE2ETests
     }
 
     [TestMethod]
+    [DataRow("long-tl")]
+    [DataRow("long-tl-rtl")]
+    public async Task Timeline_TheTitleAndTimeOfALongEvent_StayInViewWhileAPartOfItIs(string id)
+    {
+        await OpenAsync(TimelinePage);
+        var cal = Page.Locator($"#{id}");
+        await Expect(cal.Locator("[data-bit-bfc-event='l1'] .bit-bfc-timeline-event-title")).ToHaveTextAsync("Day shift");
+
+        // its start is in view: the two are at the start of the event
+        var atStart = await MeasureLongEventAsync(cal, 7);
+        Assert.AreEqual(96 + 9, atStart.Title, 2);
+        Assert.AreEqual(96 + 9, atStart.Time, 2);
+
+        // its start is under the resources' column: the two are right after the column, as far from it as from an edge of the event
+        var scrolled = await MeasureLongEventAsync(cal, 11);
+        Assert.AreEqual(8, scrolled.Title, 2);
+        Assert.AreEqual(8, scrolled.Time, 2);
+
+        // only a sliver of it is left: the two leave with its end, never past it
+        var atEnd = await MeasureLongEventAsync(cal, 17.8);
+        Assert.IsTrue(atEnd.Title < 0 && atEnd.Time < 0, $"title at {atEnd.Title}, time at {atEnd.Time}");
+        Assert.AreEqual(9, atEnd.LongestToEnd, 2);
+    }
+
+    [TestMethod]
+    public async Task Timeline_ATitleLongerThanItsEvent_IsStillShortened()
+    {
+        await OpenAsync(TimelinePage);
+        var block = Page.Locator("#long-tl [data-bit-bfc-event='l2']");
+
+        var title = await block.Locator(".bit-bfc-timeline-event-title").EvaluateAsync<double[]>(
+            "e => [e.scrollWidth - e.clientWidth, e.closest('.bit-bfc-timeline-event').getBoundingClientRect().right - e.getBoundingClientRect().right]");
+
+        Assert.IsTrue(title[0] > 0, "the title is cut");
+        Assert.AreEqual(9, title[1], 2);
+    }
+
+    /// <summary>
+    /// Scrolls the time axis to an hour, and measures along it (in either direction): how far the title and the time of
+    /// the long event start after the resources' column, and how far before the end of the event the longer one ends.
+    /// </summary>
+    private static async Task<(double Title, double Time, double LongestToEnd)> MeasureLongEventAsync(ILocator calendar, double hour)
+    {
+        var measured = await calendar.EvaluateAsync<double[]>("""
+            async (root, x) => {
+                const scroller = root.querySelector('.bit-bfc-tl-scroll');
+                const rtl = getComputedStyle(scroller.querySelector('.bit-bfc-tl-grid')).direction === 'rtl';
+                scroller.scrollTo({ left: rtl ? -x : x, behavior: 'instant' });
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                const block = scroller.querySelector("[data-bit-bfc-event='l1']");
+                const box = e => { const r = e.getBoundingClientRect(); return rtl ? [-r.right, -r.left] : [r.left, r.right]; };
+                const column = box(scroller.querySelector('.bit-bfc-tl-resource-cell'))[1];
+                const title = box(block.querySelector('.bit-bfc-timeline-event-title'));
+                const time = box(block.querySelector('.bit-bfc-timeline-event-time'));
+                return [title[0] - column, time[0] - column, box(block)[1] - Math.max(title[1], time[1])];
+            }
+            """, hour * 96);
+
+        return (measured[0], measured[1], measured[2]);
+    }
+
+    [TestMethod]
     public async Task Timeline_IsRefused_WhereNoViewCanLayItOut()
     {
         await OpenAsync(TimelinePage);
