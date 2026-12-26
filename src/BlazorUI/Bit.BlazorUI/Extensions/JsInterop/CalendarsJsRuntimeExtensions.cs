@@ -18,9 +18,9 @@ internal static class CalendarsJsRuntimeExtensions
         this IJSRuntime jsRuntime,
         string id,
         DotNetObjectReference<T> dotnetObj,
-        int width) where T : class
+        bool canFold) where T : class
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Calendars.watchWidth", id, dotnetObj, width);
+        return jsRuntime.Invoke<bool>("BitBlazorUI.Calendars.watchWidth", id, dotnetObj, canFold);
     }
 
     internal static ValueTask BitCalendarsFocusCell(this IJSRuntime jsRuntime, string cellId, bool preventScroll = false)

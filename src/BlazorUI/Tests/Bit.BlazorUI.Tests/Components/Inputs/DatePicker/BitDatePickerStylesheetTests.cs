@@ -103,4 +103,15 @@ public class BitDatePickerStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssBlock(disabled, ".bit-dtp-icn {"), "background: none ");
         Assert.IsFalse(SourceFiles.GetScssBlock(disabled, ".bit-dtp-inp {").Contains("background"), "The input of a disabled field paints a background of its own.");
     }
+
+    [TestMethod]
+    public void BitDatePickerStandaloneShouldLineItsPanesUpWhereTheyWrap()
+    {
+        var group = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-dtp-cal.bit-dtp-sta {"), "> .bit-dtp-cac > .bit-dtp-grp {");
+
+        StringAssert.Contains(group, "flex-wrap: wrap;");
+
+        // A month without the padding of the first one would stand out of line with it on the line below.
+        StringAssert.Contains(SourceFiles.GetScssBlock(group, "> .bit-dtp-dwp {"), "padding: var(--bit-DatePicker-padding, #{spacing(1.5)});");
+    }
 }

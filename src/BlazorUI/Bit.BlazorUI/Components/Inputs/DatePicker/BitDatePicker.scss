@@ -1026,9 +1026,15 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     box-shadow: var(--bit-DatePicker-callout-shadow, none);
 
     // The month and time pickers fold into overlays where they do not fit beside the days (Calendars.watchWidth). The
-    // panes wrap until that is known - before the page is interactive - rather than run out of the container.
+    // panes wrap until that is known - before the page is interactive - rather than run out of the container. So do the
+    // months of a MonthCount strip, which are never folded away: each keeps its own padding, as in the calendar, so one
+    // on the next line stands right below the first.
     > .bit-dtp-cac > .bit-dtp-grp {
         flex-wrap: wrap;
+
+        > .bit-dtp-dwp {
+            padding: var(--bit-DatePicker-padding, #{spacing(1.5)});
+        }
     }
 }
 

@@ -1319,9 +1319,21 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     position: relative;
 
     // The month and time pickers fold into overlays where they do not fit beside the days (Calendars.watchWidth). The
-    // panes wrap until that is known - before the page is interactive - rather than run out of the container.
+    // panes wrap until that is known - before the page is interactive - rather than run out of the container. So do the
+    // months of a MonthCount strip, which are never folded away: each keeps its own padding, as in the calendar, so one
+    // on the next line stands right below the first.
     > .bit-dtrp-cac > .bit-dtrp-grp {
         flex-wrap: wrap;
+
+        > .bit-dtrp-dwp {
+            padding: var(--bit-DateRangePicker-calendar-padding, #{spacing(1.5)});
+        }
+
+        // Its full width would take a line of its own here, so it fills what the days leave of theirs instead.
+        > .bit-dtrp-twp {
+            width: auto;
+            flex-grow: 1;
+        }
     }
 }
 

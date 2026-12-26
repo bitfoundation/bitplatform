@@ -105,6 +105,8 @@ sets the selected variables, or paints `.bit-dtp-dbs.bit-dtp-dtd` / `.bit-cal-db
 A `Standalone` picker whose container is too narrow for its panes side by side shows its month and time pickers as
 overlays, as a callout does on a narrow viewport, and puts them back beside the days once there is room. It used to run
 out of its container instead. `ShowMonthPickerAsOverlay` and `ShowTimePickerAsOverlay` still fold them at every width.
+The months of a `MonthCount` strip wrap onto the next line there, and each keeps its own padding so they line up, which
+makes the gap between two of them wider by that padding at every width.
 
 ### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
 

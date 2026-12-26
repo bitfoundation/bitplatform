@@ -1,0 +1,143 @@
+﻿namespace Bit.BlazorUI.Tests.E2E.Inputs;
+
+/// <summary>
+/// A Standalone BitDateRangePicker in containers of any width (/e2e/date-range-picker/standalone-width): its panes stand side by side
+/// wherever they fit, whatever makes them wider, and fold into overlays wherever they do not.
+/// </summary>
+[TestClass]
+[E2ERetry]
+public class BitDateRangePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
+{
+    private const string Route = "/e2e/date-range-picker/standalone-width";
+
+    protected override BrowserNewContextOptions? ContextOptions => new() { ViewportSize = new() { Width = 1300, Height = 900 } };
+
+    // On screen, since WebKit reports the resize of what is off it only once something on the page is painted again.
+    private async Task ResizeAsync(string box, double width)
+    {
+        var container = Page.Locator($"#box-{box}");
+
+        await container.ScrollIntoViewIfNeededAsync();
+        await container.EvaluateAsync("(box, width) => box.style.width = width + 'px'", width);
+    }
+
+    // The width of the picker with its panes side by side, which it has in the 900px every container starts with.
+    private async Task<double> PanesWidthAsync(string pid, string sidePane)
+    {
+        await Expect(Callout(pid).Locator(sidePane)).ToHaveCountAsync(1);
+
+        return await Callout(pid).EvaluateAsync<double>("callout => callout.getBoundingClientRect().width");
+    }
+
+    private async Task AssertBesideTheDaysAsync(string pid, string sidePane)
+    {
+        await Expect(Callout(pid).Locator(sidePane)).ToHaveCountAsync(1);
+
+        var days = await BoxAsync(Callout(pid).Locator(".bit-dtrp-dwp").Last);
+        var side = await BoxAsync(Callout(pid).Locator(sidePane));
+
+        Assert.AreEqual(days.Y, side.Y, 1, "The pane is not on the line of the days.");
+        Assert.IsTrue(side.X >= days.X + days.Width - 1, "The pane is not beside the days.");
+    }
+
+    [TestMethod]
+    [DataRow("plain", ".bit-dtrp-mwp")]
+    [DataRow("weeks", ".bit-dtrp-mwp")]
+    [DataRow("size", ".bit-dtrp-mwp")]
+    [DataRow("time", ".bit-dtrp-twp")]
+    [DataRow("two", ".bit-dtrp-mwp")]
+    [DataRow("fit", ".bit-dtrp-mwp")]
+    public async Task ThePanesStandSideBySideDownToTheWidthTheyNeedAndFoldBelowIt(string box, string sidePane)
+    {
+        await OpenAsync(Route);
+
+        var pid = await PickerIdAsync($"drp-w-{box}");
+        var needed = await PanesWidthAsync(pid, sidePane);
+        await AssertBesideTheDaysAsync(pid, sidePane);
+
+        await ResizeAsync(box, needed + 2);
+        await CatchUpWithThePageAsync();
+        await AssertBesideTheDaysAsync(pid, sidePane);
+
+        await ResizeAsync(box, needed - 2);
+        await Expect(Callout(pid).Locator(sidePane)).ToHaveCountAsync(0);
+
+        // The window never changes here: the room comes back as a side panel closes, or a splitter moves.
+        await ResizeAsync(box, needed + 2);
+        await AssertBesideTheDaysAsync(pid, sidePane);
+    }
+
+    [TestMethod]
+    public async Task AFoldedTimePickerStaysOpenWhileTheTimeIsSet()
+    {
+        await OpenAsync(Route);
+
+        var pid = await PickerIdAsync("drp-w-time");
+        await ResizeAsync("time", 300);
+        await Expect(Callout(pid).Locator(".bit-dtrp-twp")).ToHaveCountAsync(0);
+
+        await Callout(pid).Locator(".bit-dtrp-nbt[title='Show time picker']").ClickAsync();
+
+        var hour = Callout(pid).Locator(".bit-dtrp-tin").First;
+        var up = Callout(pid).Locator(".bit-dtrp-tbt").First;
+        await Expect(hour).ToHaveValueAsync("10");
+        await up.ClickAsync();
+        await Expect(hour).ToHaveValueAsync("11");
+        await up.ClickAsync();
+        await Expect(hour).ToHaveValueAsync("12");
+        await Expect(Callout(pid).Locator(".bit-dtrp-dwp")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task WithoutAMonthPicker_AFoldedTimePickerTakesThePlaceOfTheDays()
+    {
+        await OpenAsync(Route);
+
+        var pid = await PickerIdAsync("drp-w-time-only");
+        await AssertBesideTheDaysAsync(pid, ".bit-dtrp-twp");
+
+        await ResizeAsync("time-only", 300);
+        await Expect(Callout(pid).Locator(".bit-dtrp-twp")).ToHaveCountAsync(0);
+
+        await Callout(pid).Locator(".bit-dtrp-nbt[title='Show time picker']").ClickAsync();
+        await Expect(Callout(pid).Locator(".bit-dtrp-twp")).ToBeVisibleAsync();
+        await Expect(Callout(pid).Locator(".bit-dtrp-dwp")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task TheMonthsOfAStripLineUpWhereTheyWrap()
+    {
+        await OpenAsync(Route);
+
+        var pid = await PickerIdAsync("drp-w-two");
+        await ResizeAsync("two", 366);
+        await Expect(Callout(pid).Locator(".bit-dtrp-mwp")).ToHaveCountAsync(0);
+
+        var first = await BoxAsync(Callout(pid).Locator(".bit-dtrp-grd").First);
+        var second = await BoxAsync(Callout(pid).Locator(".bit-dtrp-grd").Last);
+
+        Assert.IsTrue(second.Y > first.Y + first.Height - 1, "The months are on one line.");
+        Assert.AreEqual(first.X, second.X, 0.5, "The month on the second line is out of line with the first.");
+    }
+
+    [TestMethod]
+    public async Task TheFocusMovesToTheDaysWhenThePaneItIsInFolds()
+    {
+        await OpenAsync(Route);
+
+        var pid = await PickerIdAsync("drp-w-plain");
+        await MonthCell(pid, 6).FocusAsync();
+        await ResizeAsync("plain", 300);
+        await Expect(Day(pid, Today)).ToBeFocusedAsync();
+
+        // A focus that is elsewhere on the page is left alone.
+        await ResizeAsync("plain", 900);
+        await Expect(Callout(pid).Locator(".bit-dtrp-mwp")).ToHaveCountAsync(1);
+        var other = Day(await PickerIdAsync("drp-w-weeks"), Today);
+        await other.FocusAsync();
+        await ResizeAsync("plain", 300);
+        await Expect(Callout(pid).Locator(".bit-dtrp-mwp")).ToHaveCountAsync(0);
+        await CatchUpWithThePageAsync();
+        await Expect(other).ToBeFocusedAsync();
+    }
+}

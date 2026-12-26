@@ -131,4 +131,18 @@ public class BitDateRangePickerStylesheetTests
 
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtrp-erm {"), "font-size: var(--bit-DateRangePicker-error-font-size, #{$tg-fs-2xs});");
     }
+
+    [TestMethod]
+    public void BitDateRangePickerStandaloneShouldLineItsPanesUpWhereTheyWrap()
+    {
+        var group = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-dtrp-cal.bit-dtrp-sta {"), "> .bit-dtrp-cac > .bit-dtrp-grp {");
+
+        StringAssert.Contains(group, "flex-wrap: wrap;");
+
+        // A month without the padding of the first one would stand out of line with it on the line below.
+        StringAssert.Contains(SourceFiles.GetScssBlock(group, "> .bit-dtrp-dwp {"), "padding: var(--bit-DateRangePicker-calendar-padding, #{spacing(1.5)});");
+
+        // A time picker of the full width would never stand beside the days.
+        StringAssert.Contains(SourceFiles.GetScssBlock(group, "> .bit-dtrp-twp {"), "width: auto;");
+    }
 }
