@@ -19,7 +19,7 @@ public class BitTagsInputStylesheetTests
         // An explicit Size publishes these, so they are read before the variable, which only restyles the default an
         // unset one stands for.
         StringAssert.Contains(stylesheet, "font-size: var(--bit-tgi-fontsize, var(--bit-TagsInput-font-size, #{$tg-fs-sm}));");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tgi-lbl {"), "font-size: var(--bit-tgi-fontsize, var(--bit-TagsInput-label-font-size, inherit));");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tgi-lbl {"), "font-size: var(--bit-tgi-lblfontsize, var(--bit-TagsInput-label-font-size, inherit));");
         StringAssert.Contains(stylesheet, "gap: var(--bit-tgi-gap, var(--bit-TagsInput-gap, #{spacing(0.375)}));");
         StringAssert.Contains(stylesheet, "min-height: var(--bit-tgi-minheight, var(--bit-TagsInput-min-height, #{$siz-ctrl-md}));");
         StringAssert.Contains(stylesheet, "var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}))");
@@ -46,8 +46,18 @@ public class BitTagsInputStylesheetTests
 
         // The values the parameters publish are never read behind a public variable. The -dft values are the
         // Variant's recipe for the primary chip an unset Color stands for, so the variables stay ahead of them.
-        Assert.IsFalse(Regex.IsMatch(stylesheet, @"var\(--bit-TagsInput-[a-z-]+, var\(--bit-tgi-(clr|clr-txt|clr-hover|clr-focus|gap|fontsize|iconsize|helperfontsize|tagfontsize|minheight|padding|tagminheight|tagpadding|tag-clr|tag-brd|tag-bg|tag-ring|tag-clr-hover|tag-brd-hover|tag-bg-hover)\)"),
+        Assert.IsFalse(Regex.IsMatch(stylesheet, @"var\(--bit-TagsInput-[a-z-]+, var\(--bit-tgi-(clr|clr-txt|clr-hover|clr-focus|gap|fontsize|lblfontsize|iconsize|helperfontsize|tagfontsize|minheight|padding|tagminheight|tagpadding|tag-clr|tag-brd|tag-bg|tag-ring|tag-clr-hover|tag-brd-hover|tag-bg-hover)\)"),
                        "A public variable is read before the parameter it restyles the default of.");
+    }
+
+    [TestMethod,
+        DataRow(".bit-tgi-sm"),
+        DataRow(".bit-tgi-md"),
+        DataRow(".bit-tgi-lg")]
+    public void BitTagsInputShouldKeepItsLabelOnTheTextSizeOfTheRootUnderAnExplicitSize(string selector)
+    {
+        // 1em rather than the size itself, so a font-size on the Style of a sized instance still reaches the label.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), $"\n{selector} {{"), "--bit-tgi-lblfontsize: 1em;");
     }
 
     [TestMethod]
