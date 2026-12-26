@@ -110,7 +110,7 @@ $otp-private-properties: size, fontsize, dsc-fontsize, clr, clr-focus;
     font-weight: var(--bit-OtpInput-label-font-weight, #{$tg-field-label-font-weight});
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     color: var(--bit-OtpInput-label-color, #{$clr-fg-pri});
 }

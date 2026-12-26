@@ -16,6 +16,7 @@ public class FieldLabelsE2ETests : E2ETestBase
     [DataRow("small")]
     [DataRow("medium")]
     [DataRow("large")]
+    [DataRow("large-font")]
     public async Task Labels_AreAsTallAsTheOneOfATextField(string section)
     {
         await OpenAsync(Url);
@@ -35,6 +36,26 @@ public class FieldLabelsE2ETests : E2ETestBase
         var others = labels.Where(l => l.EndsWith($": {expected}") is false).ToArray();
 
         Assert.IsEmpty(others, $"BitTextField's label is {expected}, but {string.Join("; ", others)}");
+    }
+
+    [TestMethod]
+    public async Task Labels_GrowTheirLinesWithALargerFont()
+    {
+        await OpenAsync(Url);
+
+        var lines = await Page.Locator("#large-font [data-field]").EvaluateAllAsync<string[]>(
+            """
+            fields => fields.map(f => {
+                const style = getComputedStyle(f.querySelector('label'));
+                return `${f.dataset.field}: ${style.lineHeight} for ${style.fontSize}`;
+            })
+            """);
+
+        Assert.HasCount(13, lines);
+
+        var others = lines.Where(l => l.EndsWith(": 35px for 28px") is false).ToArray();
+
+        Assert.IsEmpty(others, string.Join("; ", others));
     }
 
     [TestMethod]

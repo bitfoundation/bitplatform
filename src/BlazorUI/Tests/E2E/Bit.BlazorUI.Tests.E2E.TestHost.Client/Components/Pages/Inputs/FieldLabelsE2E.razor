@@ -27,6 +27,11 @@
     @Fields("Full name", BitSize.Large)
 </E2ESection>
 
+@* A font the usual line of a label has no room for. *@
+<E2ESection Id="large-font" Title="A label in a larger font" style="@LargeFont">
+    @Fields("Full name", null)
+</E2ESection>
+
 @* A code is often drawn larger than the text of the form around it. *@
 <E2ESection Id="large-code" Title="A code in a larger font">
     <BitOtpInput Id="otp-large-code" Label="Code" Style="--bit-OtpInput-font-size: 32px;" />
@@ -36,6 +41,12 @@
 <E2EStatus />
 
 @code {
+    private static readonly string LargeFont = string.Concat(new[]
+    {
+        "TextField-label", "NumberField-label", "SearchBox", "TagsInput", "Dropdown-label", "DatePicker-label", "DateRangePicker-label",
+        "TimePicker-label", "CircularTimePicker-label", "OtpInput-label", "PhoneInput-label", "CountryPicker-label", "TimeZonePicker-label"
+    }.Select(name => $"--bit-{name}-font-size: 28px;"));
+
     private readonly List<BitDropdownItem<string>> _items = [new() { Text = "One", Value = "1" }];
 
     private RenderFragment Fields(string label, BitSize? size) =>

@@ -30,6 +30,26 @@ public class BitFieldLabelStylesheetTests
         var label = SourceFiles.GetScssDeclarations(stylesheet, $"\n{selector} {{");
 
         StringAssert.Contains(label, "\n    padding: spacing(0.625) 0;");
-        StringAssert.Contains(label, "\n    line-height: spacing(2.5);");
+        StringAssert.Contains(label, "\n    line-height: field-label-line-height();");
+    }
+
+    [TestMethod]
+    public void TheStackedLabelOfAnUnderlinedTextFieldShouldBeAsTallAsTheOthers()
+    {
+        // An explicit LabelPlacement hands the metrics of the usual label back to the underlined variant.
+        var stylesheet = SourceFiles.StripScssComments(SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "TextField", "BitTextField.scss"));
+        var rule = SourceFiles.GetScssBlock(stylesheet, "\n.bit-tfl-und.bit-tfl-ltp,");
+
+        StringAssert.Contains(rule, "line-height: field-label-line-height();");
+    }
+
+    [TestMethod]
+    public void TheLineHeightOfALabelShouldGrowWithALargerFont()
+    {
+        // A fixed height draws the lines of a wrapped label over each other once its font outgrows it.
+        var stylesheet = SourceFiles.StripScssComments(SourceFiles.ReadStylesheet("Bit.BlazorUI", "Styles", "functions.scss"));
+        var function = SourceFiles.GetScssBlock(stylesheet, "@function field-label-line-height()");
+
+        StringAssert.Contains(function, "@return max(#{spacing(2.5)}, 1.25em);");
     }
 }

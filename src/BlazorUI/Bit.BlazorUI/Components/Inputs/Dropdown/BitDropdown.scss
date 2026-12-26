@@ -371,7 +371,7 @@ $drp-private-properties: sz-fs, sz-h, sz-itm-h, sz-itm-fs, sz-ico, sz-sel, role-
     margin: 0;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     color: var(--bit-Dropdown-label-color, #{$clr-fg-pri});
     // An explicit Size first, then the public label size, then the field's own (its public variable or the
     // medium size).

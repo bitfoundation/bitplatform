@@ -314,7 +314,7 @@ $ctp-private-properties: rl-clr, rl-fg, rl-text, rl-focus, inp-h, inp-fs, lbl-fs
     font-weight: $tg-field-label-font-weight;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     font-size: var(--bit-ctp-lbl-fs, var(--bit-CircularTimePicker-label-font-size, #{$tg-fs-sm}));
     color: var(--bit-CircularTimePicker-label-color, #{$clr-fg-pri});

@@ -210,7 +210,7 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     font-weight: $tg-field-label-font-weight;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     font-size: var(--bit-dtp-lbl-fs);
     overflow-wrap: break-word;
     color: var(--bit-DatePicker-label-color, #{$clr-fg-pri});

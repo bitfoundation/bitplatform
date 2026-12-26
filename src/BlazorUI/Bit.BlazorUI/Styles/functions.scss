@@ -30,6 +30,18 @@ $html-font-size: 16px;
 }
 
 /*
+ * field-label-line-height()
+ * --------------------------------------------------
+ * The line height of the label an input renders above itself, the same for every input, so the boxes of a
+ * row of fields start at one height whatever font draws the labels. It is a floor rather than a fixed
+ * height: a label in a font too large for it grows its lines instead of drawing them over each other
+ * where it wraps.
+ */
+@function field-label-line-height() {
+    @return max(#{spacing(2.5)}, 1.25em);
+}
+
+/*
  * mot-scaled-duration($duration) / mot-scaled-delay($delay)
  * --------------------------------------------------
  * The one way a component reads a duration the PAGE can set - a public --bit-<Component>-*-duration

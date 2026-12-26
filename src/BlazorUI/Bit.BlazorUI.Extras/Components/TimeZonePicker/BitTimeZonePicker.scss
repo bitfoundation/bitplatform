@@ -152,7 +152,7 @@ $tzp-private-properties: sz-fs, sz-h, sz-ico, sz-itm-h, role-main, role-focus, k
     display: block;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     letter-spacing: $tg-ctrl-letter-spacing;
     color: var(--bit-TimeZonePicker-label-color, #{$clr-fg-pri});
     font-size: var(--bit-tzp-lbl-fs);
