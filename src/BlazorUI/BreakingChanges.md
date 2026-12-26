@@ -18,6 +18,24 @@ only in this file.
 
 ## 12.0.0
 
+### The labels of the fields are as tall as `BitTextField`'s ([#15959](https://github.com/bitfoundation/bitplatform/issues/15959))
+
+No name changes, and most apps have nothing to do. The label above a `BitDatePicker`, `BitDateRangePicker`, `BitTimePicker`,
+`BitCircularTimePicker`, `BitDropdown`, `BitOtpInput`, `BitPhoneInput`, `BitCountryPicker` or `BitTimeZonePicker` is 30px high
+on one line in the default theme, as `BitTextField`'s already was, so the boxes of a row of fields start at one height. It used
+to be as tall as its font made it, and 32px (`Medium`) or 34px (`Large`) on a `BitDropdown`. A page laid out around the old
+heights moves by a few pixels; `Styles.Label` or `Classes.Label` sets another `line-height` or `padding`.
+
+A label in a font larger than 16px gets lines of 1.25 times its size, on `BitTextField`, `BitNumberField`, `BitSearchBox` and
+`BitTagsInput` too, whose lines were 20px high whatever the font. The `LabelTemplate` of a `BitOtpInput`, `BitPhoneInput`,
+`BitCountryPicker` or `BitTimeZonePicker` now inherits the line height of the label, as `BitTextField`'s does: text the template
+itself draws larger than the label needs a `line-height` of its own where it wraps.
+
+The label of a `BitOtpInput` no longer takes the size of the code: it is as large as the labels of the other fields under a
+`--bit-OtpInput-font-size`, or a `font-size` written on `Style` or `Class`, that enlarges the code. To have it follow the
+code again, set `--bit-OtpInput-label-font-size` to the same value. As on the other fields, an explicit `Size` now wins over
+that variable.
+
 ### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
 
 No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical

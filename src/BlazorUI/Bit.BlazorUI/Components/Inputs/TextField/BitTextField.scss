@@ -247,7 +247,7 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
     box-shadow: none;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     color: var(--bit-TextField-label-color, #{$clr-fg-pri});
     letter-spacing: var(--bit-TextField-label-letter-spacing, #{$tg-ctrl-letter-spacing});
@@ -887,7 +887,7 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
         margin-inline-end: 0;
         white-space: normal;
         padding-inline-start: 0;
-        line-height: spacing(2.5);
+        line-height: field-label-line-height();
     }
 }
 
