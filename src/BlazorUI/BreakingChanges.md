@@ -18,6 +18,26 @@ only in this file.
 
 ## 12.0.0
 
+### The `Color` of `BitDialog` paints the Ok button alone ([#15958](https://github.com/bitfoundation/bitplatform/issues/15958))
+
+No name changes. A `Color` on `BitDialog` (or on `BitDialogParams`) used to paint the Cancel button as well, so a dialog
+confirming a delete with `BitColor.Error` had a red Cancel beside its red Ok. It now paints the Ok button, its spinner and
+its focus ring. The Cancel button keeps its own look under any `Color`: the `--bit-Dialog-cancel-button-*` variables, which
+an explicit `Color` used to win over, then the primary outline it has in a dialog without a `Color`, and the focus ring of
+every other control. A dialog without a `Color` looks the same as before.
+
+- If you set `--bit-Dialog-ok-button-*` variables on a dialog only to keep the color off its Cancel button, set `Color`
+  instead and remove them.
+- To keep the Cancel button in the color, set its variables on the dialog, on an ancestor or on `:root`:
+
+```razor
+<BitDialog Color="BitColor.Error"
+           Style="--bit-Dialog-cancel-button-color: var(--bit-clr-err-fg);
+                  --bit-Dialog-cancel-button-hover-color: var(--bit-clr-err-text);
+                  --bit-Dialog-cancel-button-hover-background: var(--bit-clr-err-hover);
+                  --bit-Dialog-cancel-button-active-background: var(--bit-clr-err-active);" />
+```
+
 ### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
 
 No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical

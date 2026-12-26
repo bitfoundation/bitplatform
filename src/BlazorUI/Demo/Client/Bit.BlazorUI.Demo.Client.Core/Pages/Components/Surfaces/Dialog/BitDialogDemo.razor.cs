@@ -136,7 +136,7 @@ public partial class BitDialogDemo
             Name = "Color",
             Type = "BitColor?",
             DefaultValue = "null",
-            Description = "The general color of the Dialog, which its Ok and Cancel buttons, the Ok spinner and the focus ring of both are painted in. It wins over the --bit-Dialog-ok-button-* and --bit-Dialog-cancel-button-* CSS variables wherever it paints; left unset, the buttons follow those variables and then Primary.",
+            Description = "The general color of the Dialog, which its Ok button, the spinner and the focus ring of that button are painted in. It wins over the --bit-Dialog-ok-button-* CSS variables wherever it paints; left unset, the Ok button follows those variables and then Primary. The Cancel button follows the --bit-Dialog-cancel-button-* CSS variables and then Primary, whatever the Color is.",
             LinkType = LinkType.Link,
             Href = "#color-enum",
         },
@@ -887,43 +887,43 @@ public partial class BitDialogDemo
         {
             Name = "--bit-Dialog-cancel-button-background",
             DefaultValue = "transparent",
-            Description = "Background of the Cancel button at rest, e.g. a neutral fill in place of the outline. Still applies under an explicit Color, which paints only the text and border of the button at rest.",
+            Description = "Background of the Cancel button at rest, e.g. a neutral fill in place of the outline.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-color",
             DefaultValue = "--bit-clr-pri",
-            Description = "Text color of the Cancel button. The Color parameter wins over it.",
+            Description = "Text color of the Cancel button. The Color parameter does not paint it.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-border-color",
             DefaultValue = "the text color",
-            Description = "Border color of the Cancel button, at rest, on hover and while pressed; unset, the border takes the text color at rest and the background of the state on hover and while pressed. The Color parameter wins over it.",
+            Description = "Border color of the Cancel button, at rest, on hover and while pressed; unset, the border takes the text color at rest and the background of the state on hover and while pressed.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-hover-background",
             DefaultValue = "--bit-clr-pri-hover",
-            Description = "Background of the Cancel button on hover. It does not fall back to --bit-Dialog-cancel-button-background: the outline fills under the pointer, so set it along with --bit-Dialog-cancel-button-hover-color. The Color parameter wins over it.",
+            Description = "Background of the Cancel button on hover. It does not fall back to --bit-Dialog-cancel-button-background: the outline fills under the pointer, so set it along with --bit-Dialog-cancel-button-hover-color.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-hover-color",
             DefaultValue = "--bit-clr-pri-text",
-            Description = "Text color of the Cancel button on hover, on the hover background. It does not fall back to --bit-Dialog-cancel-button-color, which is meant for the outline at rest. The Color parameter wins over it.",
+            Description = "Text color of the Cancel button on hover, on the hover background. It does not fall back to --bit-Dialog-cancel-button-color, which is meant for the outline at rest.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-active-background",
             DefaultValue = "--bit-clr-pri-active",
-            Description = "Background of the Cancel button while pressed. Falls back to the hover background when that is set. The Color parameter wins over it.",
+            Description = "Background of the Cancel button while pressed. Falls back to the hover background when that is set.",
         },
         new()
         {
             Name = "--bit-Dialog-cancel-button-active-color",
             DefaultValue = "--bit-clr-pri-text",
-            Description = "Text color of the Cancel button while pressed. Falls back to the hover text color when that is set. The Color parameter wins over it.",
+            Description = "Text color of the Cancel button while pressed. Falls back to the hover text color when that is set.",
         },
         new()
         {

@@ -279,20 +279,21 @@ public partial class BitDialog : BitComponentBase
     [Parameter] public bool CloseOnOverlayClick { get; set; } = true;
 
     /// <summary>
-    /// The general color of the Dialog, which its Ok and Cancel buttons are painted in.
+    /// The general color of the Dialog, which its Ok button is painted in.
     /// <br />
     /// The default value is <strong>Primary</strong>.
     /// </summary>
     /// <remarks>
     /// A Dialog that confirms something destructive is expected to say so in its colors as much as in its
     /// words, which is what <see cref="BitColor.Error"/> is for here - alongside
-    /// <see cref="AutoFocusButton"/> pointed at the safe answer. The color reaches the Ok button, the
-    /// outline of the Cancel button, the Ok spinner and the focus ring of both, and leaves the rest of the
-    /// Dialog - the surface, the title, the message - alone.
+    /// <see cref="AutoFocusButton"/> pointed at the safe answer. The color reaches the Ok button, its
+    /// spinner and its focus ring, and leaves the rest of the Dialog - the Cancel button, the surface, the
+    /// title, the message - alone.
     /// <br />
-    /// An explicit color wins over the <c>--bit-Dialog-ok-button-*</c> and <c>--bit-Dialog-cancel-button-*</c>
-    /// CSS variables wherever it paints; left unset, the buttons follow those variables and then the primary
-    /// role, which is how an app restyles the actions of every Dialog at once.
+    /// An explicit color wins over the <c>--bit-Dialog-ok-button-*</c> CSS variables wherever it paints; left
+    /// unset, the Ok button follows those variables and then the primary role. The Cancel button follows the
+    /// <c>--bit-Dialog-cancel-button-*</c> variables and then the primary role whatever the color is. The
+    /// variables are how an app restyles the actions of every Dialog at once.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitColor? Color { get; set; }

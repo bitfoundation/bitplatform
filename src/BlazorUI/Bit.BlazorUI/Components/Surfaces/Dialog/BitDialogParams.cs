@@ -102,7 +102,7 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
     public bool? CloseOnOverlayClick { get; set; }
 
     /// <summary>
-    /// The general color of the dialog, which its Ok and Cancel buttons are painted in.
+    /// The general color of the dialog, which its Ok button is painted in.
     /// </summary>
     public BitColor? Color { get; set; }
 
