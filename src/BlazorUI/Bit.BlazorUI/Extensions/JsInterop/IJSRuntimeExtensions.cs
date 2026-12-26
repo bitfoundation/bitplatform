@@ -13,6 +13,12 @@ public static class IJSRuntimeExtensions
     // reused thereafter, so the reflection cost is paid once rather than on every interop call.
     private static readonly ConcurrentDictionary<Type, Func<IJSRuntime, bool>> RuntimeInvalidProbes = new();
 
+    // A call that had to wait for its script (BitScriptLoader) is made some time after its component asked for it. A
+    // component taken off the page by then has disposed the DotNetObjectReference it handed over, which throws an
+    // ObjectDisposedException as the call is serialized - out of an OnAfterRenderAsync, where it ends a Server circuit. There
+    // is nobody left to make the call for, so it is dropped, as the teardown of a script that never ran is. A call that did
+    // not wait still throws: there a disposed argument is a mistake of the caller.
+
 
 
     /// <summary>
@@ -33,7 +39,13 @@ public static class IJSRuntimeExtensions
 
         static async ValueTask InvokeVoidAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, object?[]? args)
         {
-            if (await loading) await jsRuntime.InvokeVoidAsync(identifier, args);
+            if (await loading is false) return;
+
+            try
+            {
+                await jsRuntime.InvokeVoidAsync(identifier, args);
+            }
+            catch (ObjectDisposedException) { } // disposed while the script was loading
         }
     }
 
@@ -55,7 +67,13 @@ public static class IJSRuntimeExtensions
 
         static async ValueTask InvokeVoidAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, TimeSpan timeout, object?[]? args)
         {
-            if (await loading) await jsRuntime.InvokeVoidAsync(identifier, timeout, args);
+            if (await loading is false) return;
+
+            try
+            {
+                await jsRuntime.InvokeVoidAsync(identifier, timeout, args);
+            }
+            catch (ObjectDisposedException) { } // disposed while the script was loading
         }
     }
 
@@ -77,7 +95,13 @@ public static class IJSRuntimeExtensions
 
         static async ValueTask InvokeVoidAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, CancellationToken cancellationToken, object?[]? args)
         {
-            if (await loading) await jsRuntime.InvokeVoidAsync(identifier, cancellationToken, args);
+            if (await loading is false) return;
+
+            try
+            {
+                await jsRuntime.InvokeVoidAsync(identifier, cancellationToken, args);
+            }
+            catch (ObjectDisposedException) { } // disposed while the script was loading
         }
     }
 
@@ -100,7 +124,15 @@ public static class IJSRuntimeExtensions
         return InvokeAfter(loading, jsRuntime, identifier, args);
 
         static async ValueTask<TValue> InvokeAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, object?[]? args)
-            => await loading ? await jsRuntime.InvokeAsync<TValue>(identifier, args) : default!;
+        {
+            if (await loading is false) return default!;
+
+            try
+            {
+                return await jsRuntime.InvokeAsync<TValue>(identifier, args);
+            }
+            catch (ObjectDisposedException) { return default!; } // disposed while the script was loading
+        }
     }
 
     /// <summary>
@@ -120,7 +152,15 @@ public static class IJSRuntimeExtensions
         return InvokeAfter(loading, jsRuntime, identifier, timeout, args);
 
         static async ValueTask<TValue> InvokeAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, TimeSpan timeout, object?[]? args)
-            => await loading ? await jsRuntime.InvokeAsync<TValue>(identifier, timeout, args) : default!;
+        {
+            if (await loading is false) return default!;
+
+            try
+            {
+                return await jsRuntime.InvokeAsync<TValue>(identifier, timeout, args);
+            }
+            catch (ObjectDisposedException) { return default!; } // disposed while the script was loading
+        }
     }
 
     /// <summary>
@@ -140,7 +180,15 @@ public static class IJSRuntimeExtensions
         return InvokeAfter(loading, jsRuntime, identifier, cancellationToken, args);
 
         static async ValueTask<TValue> InvokeAfter(ValueTask<bool> loading, IJSRuntime jsRuntime, string identifier, CancellationToken cancellationToken, object?[]? args)
-            => await loading ? await jsRuntime.InvokeAsync<TValue>(identifier, cancellationToken, args) : default!;
+        {
+            if (await loading is false) return default!;
+
+            try
+            {
+                return await jsRuntime.InvokeAsync<TValue>(identifier, cancellationToken, args);
+            }
+            catch (ObjectDisposedException) { return default!; } // disposed while the script was loading
+        }
     }
 
 
@@ -153,13 +201,31 @@ public static class IJSRuntimeExtensions
     /// </summary>
     internal static async ValueTask InvokeScriptVoidAsync(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
     {
-        if (await BitScriptLoader.EnsureLoaded(jsRuntime, identifier, CancellationToken.None)) await jsRuntime.InvokeVoidAsync(identifier, args);
+        var loading = BitScriptLoader.EnsureLoaded(jsRuntime, identifier, CancellationToken.None);
+        var waited = loading.IsCompletedSuccessfully is false;
+
+        if (await loading is false) return;
+
+        try
+        {
+            await jsRuntime.InvokeVoidAsync(identifier, args);
+        }
+        catch (ObjectDisposedException) when (waited) { } // disposed while the script was loading
     }
 
     /// <summary>The same as <see cref="InvokeScriptVoidAsync(IJSRuntime, string, object?[])"/>, under a cancellation token.</summary>
     internal static async ValueTask InvokeScriptVoidAsync(this IJSRuntime jsRuntime, string identifier, CancellationToken cancellationToken, params object?[]? args)
     {
-        if (await BitScriptLoader.EnsureLoaded(jsRuntime, identifier, cancellationToken)) await jsRuntime.InvokeVoidAsync(identifier, cancellationToken, args);
+        var loading = BitScriptLoader.EnsureLoaded(jsRuntime, identifier, cancellationToken);
+        var waited = loading.IsCompletedSuccessfully is false;
+
+        if (await loading is false) return;
+
+        try
+        {
+            await jsRuntime.InvokeVoidAsync(identifier, cancellationToken, args);
+        }
+        catch (ObjectDisposedException) when (waited) { } // disposed while the script was loading
     }
 
     /// <summary>
@@ -168,13 +234,31 @@ public static class IJSRuntimeExtensions
     /// </summary>
     internal static async ValueTask<TValue> InvokeScriptAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, params object?[]? args)
     {
-        return await BitScriptLoader.EnsureLoaded(jsRuntime, identifier, CancellationToken.None) ? await jsRuntime.InvokeAsync<TValue>(identifier, args) : default!;
+        var loading = BitScriptLoader.EnsureLoaded(jsRuntime, identifier, CancellationToken.None);
+        var waited = loading.IsCompletedSuccessfully is false;
+
+        if (await loading is false) return default!;
+
+        try
+        {
+            return await jsRuntime.InvokeAsync<TValue>(identifier, args);
+        }
+        catch (ObjectDisposedException) when (waited) { return default!; } // disposed while the script was loading
     }
 
     /// <summary>The same as <see cref="InvokeScriptAsync{TValue}(IJSRuntime, string, object?[])"/>, under a cancellation token.</summary>
     internal static async ValueTask<TValue> InvokeScriptAsync<[DynamicallyAccessedMembers(JsonSerialized)] TValue>(this IJSRuntime jsRuntime, string identifier, CancellationToken cancellationToken, params object?[]? args)
     {
-        return await BitScriptLoader.EnsureLoaded(jsRuntime, identifier, cancellationToken) ? await jsRuntime.InvokeAsync<TValue>(identifier, cancellationToken, args) : default!;
+        var loading = BitScriptLoader.EnsureLoaded(jsRuntime, identifier, cancellationToken);
+        var waited = loading.IsCompletedSuccessfully is false;
+
+        if (await loading is false) return default!;
+
+        try
+        {
+            return await jsRuntime.InvokeAsync<TValue>(identifier, cancellationToken, args);
+        }
+        catch (ObjectDisposedException) when (waited) { return default!; } // disposed while the script was loading
     }
 
     /// <summary>
