@@ -155,8 +155,8 @@
         // box), which is where a surface's own movement is. Anything deeper is the content's own business - a
         // spinner inside it runs forever - and so is anything that repeats. `timeout` bounds the wait, so a
         // surface is never kept in the page by an animation that does not end.
-        export async function waitForAnimations(elementId: string, timeout: number = 1000) {
-            const element = document.getElementById(elementId);
+        export async function waitForAnimations(elementOrId: string | HTMLElement, timeout: number = 1000) {
+            const element = typeof elementOrId === 'string' ? document.getElementById(elementOrId) : elementOrId;
             if (!element || typeof element.getAnimations !== 'function') return;
 
             const animations = [element, ...Array.from(element.children)]

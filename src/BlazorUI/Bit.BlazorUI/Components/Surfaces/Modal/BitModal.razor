@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
 
+@{ RecordOpening(); }
+
 @if (IsOpen || _keptMounted || IsLeaving)
 {
     @* The keydown handler sits on the root so that Escape is reported from anywhere inside the Modal - the

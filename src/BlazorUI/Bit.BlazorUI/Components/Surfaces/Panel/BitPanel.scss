@@ -76,6 +76,9 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     overflow: clip;
     position: absolute;
     pointer-events: none;
+    // Right above the pinned chrome of the page, and under every panel, dialog and modal over the screen, which are
+    // lowered while another one covers them (Utils.restackSurfaces) but never this far.
+    z-index: calc(#{$zindex-base} + 1);
     // Laid out inside a box of the page, so there is no device edge beside it and no safe area to make
     // room for (see the four edges below).
     --bit-pnl-sa-top: 0px;

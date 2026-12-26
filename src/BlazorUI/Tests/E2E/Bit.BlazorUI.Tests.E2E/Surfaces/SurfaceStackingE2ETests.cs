@@ -148,9 +148,13 @@ public class SurfaceStackingE2ETests : E2ETestBase
         await OpenFromAsync("btn-panel", "panel");
         await OpenFromAsync("panel-sibling", "sibling");
 
-        var overlay = await Page.Locator("#sibling > .bit-pnl-ovl").EvaluateAsync<int>("el => parseInt(getComputedStyle(el).zIndex)");
-        var panel = await Page.Locator("#panel > .bit-pnl-cnt").EvaluateAsync<int>("el => parseInt(getComputedStyle(el).zIndex)");
-        Assert.IsGreaterThan(panel, overlay);
+        await Page.WaitForFunctionAsync(
+            """
+            () => {
+                const layer = selector => parseInt(getComputedStyle(document.querySelector(selector)).zIndex);
+                return layer('#sibling > .bit-pnl-ovl') > layer('#panel > .bit-pnl-cnt');
+            }
+            """, null, new() { Timeout = 5000 });
     }
 
     [TestMethod]
@@ -177,6 +181,8 @@ public class SurfaceStackingE2ETests : E2ETestBase
         await Page.Locator("#fixed-dialog").ClickAsync();
         await Expect(Page.Locator("#dialog")).ToBeAttachedAsync();
         await Expect(Page.Locator("#dialog .bit-dlg-okb")).ToBeVisibleAsync();
+        // The focus is the last step of the opening, so the surfaces have been stacked by now.
+        await Expect(Page.Locator("#dialog:focus-within")).ToHaveCountAsync(1);
 
         await Expect(Page.Locator("#fixed-panel > .bit-pnl-cnt")).ToHaveCSSAsync("z-index", "1311");
         Assert.AreEqual("", await Page.Locator("#fixed-panel").EvaluateAsync<string>("el => el.style.getPropertyValue('--bit-zin-modal')"));

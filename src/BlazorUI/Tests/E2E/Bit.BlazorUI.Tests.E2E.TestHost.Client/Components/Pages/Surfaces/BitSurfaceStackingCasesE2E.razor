@@ -1,0 +1,173 @@
+﻿@page "/e2e/surface-stacking-cases"
+
+<PageTitle>Surface stacking cases E2E</PageTitle>
+
+<h1>Surface stacking cases</h1>
+
+@* The ways of opening, closing and declaring a surface that /e2e/surface-stacking leaves out: nested in another one, taken
+   out of the page while it is open, closed with nothing to take back, opened together, covered with a popup open. *@
+
+<E2ESection Id="cases" Title="Surfaces nested, removed, reopened">
+    <button id="btn-order" @onclick="() => _orderOpen = true">Order</button>
+    <button id="btn-together" @onclick="OpenModalThenEarlyPanel">Modal, then a panel</button>
+    <button id="btn-themed" @onclick="() => _themedOpen = true">Themed panel</button>
+    <button id="btn-editor" @onclick="() => _fullScreen = true">Full screen editor</button>
+    <button id="btn-late" @onclick="() => _lateOpen = true">Late dialog</button>
+    <button id="btn-docked" @onclick="() => _dockedOpen = true">Docked panel</button>
+    <span id="step">@_step</span>
+    <span id="step-opened">@_stepOpened</span>
+    <span id="fruit-value">@_fruit</span>
+</E2ESection>
+
+<div id="docked-box" style="position:relative;height:200px">
+    <BitPanel Id="docked" @bind-IsOpen="_dockedOpen" AbsolutePosition Modeless HeaderText="Docked">Docked</BitPanel>
+</div>
+
+@* Declared ahead of the modal it is opened after. *@
+<BitPanel Id="early-panel" @bind-IsOpen="_earlyPanelOpen" ModeFull FullSize HeaderText="Early">
+    <button id="early-panel-close" @onclick="() => _earlyPanelOpen = false">Close</button>
+</BitPanel>
+
+<BitDialog Id="early" @bind-IsOpen="_earlyOpen" Title="Early" Message="Declared ahead of the dialog it is opened from." />
+
+<BitPanel Id="order" @bind-IsOpen="_orderOpen" FullSize HeaderText="Order" ShowCloseButton ZIndex="_orderZIndex">
+    <button id="order-customer" @onclick="() => _customerOpen = true">Customer</button>
+    <button id="order-line" @onclick="() => _lineOpen = true">Line</button>
+    <button id="order-if" @onclick="() => _ifOpen = true">Dialog of an if</button>
+    <button id="order-silent" @onclick="() => _silentOpen = true">Silent panel</button>
+    <button id="order-notes" @onclick="() => _notesOpen = true">Notes</button>
+    <button id="order-edit" @onclick="() => _editOpen = true">Edit</button>
+    <button id="order-step" @onclick="() => OpenStep(1)">Step</button>
+    <button id="order-lift" @onclick="() => _orderZIndex = 1310">Lift</button>
+    <button id="order-drop" @onclick="() => _orderZIndex = null">Drop</button>
+    <BitDropdown Id="order-fruit" Items="_fruits" @bind-Value="_fruit" TItem="BitDropdownItem<string>" TValue="string" />
+
+    <BitDialog Id="delete" @bind-IsOpen="_deleteOpen" Title="Delete" Message="Delete the order?" />
+
+    <BitPanel Id="line" @bind-IsOpen="_lineOpen" FullSize HeaderText="Line">
+        <button id="line-product" @onclick="() => _productOpen = true">Product</button>
+    </BitPanel>
+    <BitPanel Id="product" @bind-IsOpen="_productOpen" FullSize HeaderText="Product">
+        <button id="product-notes" @onclick="() => _notesOpen = true">Notes</button>
+    </BitPanel>
+    <BitPanel Id="edit" @bind-IsOpen="_editOpen" FullSize Modeless HeaderText="Edit">
+        <button id="edit-memo" @onclick="() => _memoOpen = true">Memo</button>
+        <BitDropdown Id="edit-fruit" Items="_fruits" @bind-Value="_fruit" TItem="BitDropdownItem<string>" TValue="string" />
+    </BitPanel>
+    <BitDialog Id="memo" @bind-IsOpen="_memoOpen" Modeless Title="Memo" Message="Beside the edit panel." />
+</BitPanel>
+
+<BitPanel Id="customer" @bind-IsOpen="_customerOpen" FullSize HeaderText="Customer" ShowCloseButton>
+    <button id="customer-delete" @onclick="() => _deleteOpen = true">Delete the order</button>
+    <button id="customer-help" @onclick="() => _helpOpen = true">Help</button>
+    <button id="customer-close" @onclick="() => _customerOpen = false">Close</button>
+    <BitDialog Id="help" @bind-IsOpen="_helpOpen" Modeless Title="Help" Message="Gone with the customer." />
+</BitPanel>
+
+<BitPanel Id="silent" @bind-IsOpen="_silentOpen" Modeless NoAutoFocus FullSize HeaderText="Silent">
+    <button id="silent-close" @onclick="() => _silentOpen = false">Close</button>
+</BitPanel>
+
+<BitModal Id="modal" @bind-IsOpen="_modalOpen" ModeFull>
+    <div id="modal-content">Opened first</div>
+</BitModal>
+
+<BitDialog Id="notes" @bind-IsOpen="_notesOpen" Modeless Title="Notes" Message="Beside the order." />
+
+@if (_ifOpen)
+{
+    <BitDialog Id="if-dialog" @bind-IsOpen="_ifOpen" Title="If" Message="Gone from the page as it closes." />
+}
+
+<BitDialog Id="step-dialog" @bind-IsOpen="_stepOpen" Title="Step" OnOpen="() => _stepOpened++">
+    <button id="step-next" @onclick="NextStep">Next</button>
+</BitDialog>
+
+<div style="display:flex">
+    <BitThemeProvider Theme="_theme">
+        <BitPanel Id="themed" @bind-IsOpen="_themedOpen" FullSize HeaderText="Themed">
+            <button id="themed-next" @onclick="() => _themedNextOpen = true">Next</button>
+        </BitPanel>
+        <BitPanel Id="themed-next-panel" @bind-IsOpen="_themedNextOpen" FullSize HeaderText="Next">
+            <button id="themed-next-close" @onclick="() => _themedNextOpen = false">Close</button>
+        </BitPanel>
+    </BitThemeProvider>
+</div>
+
+<BitDialog Id="late" @bind-IsOpen="_lateOpen" Title="Late">
+    <button id="late-early" @onclick="() => _earlyOpen = true">Early</button>
+    <BitDropdown Id="late-fruit" Items="_fruits" @bind-Value="_fruit" TItem="BitDropdownItem<string>" TValue="string">
+        <CalloutFooterTemplate>
+            <button id="late-new" @onclick="() => _newOpen = true">New item</button>
+        </CalloutFooterTemplate>
+    </BitDropdown>
+</BitDialog>
+
+<BitDialog Id="new" @bind-IsOpen="_newOpen" Title="New item" Message="Opened from the list of a field of the late dialog." />
+
+<BitMarkdownEditor Id="editor" @bind-FullScreen="_fullScreen">
+    <LabelTemplate><button id="editor-order" @onclick="() => _orderOpen = true">Order</button></LabelTemplate>
+</BitMarkdownEditor>
+
+<E2EStatus />
+
+@code {
+    private bool _orderOpen;
+    private bool _customerOpen;
+    private bool _deleteOpen;
+    private bool _lineOpen;
+    private bool _productOpen;
+    private bool _editOpen;
+    private bool _memoOpen;
+    private bool _helpOpen;
+    private bool _silentOpen;
+    private bool _modalOpen;
+    private bool _earlyPanelOpen;
+    private bool _notesOpen;
+    private bool _ifOpen;
+    private bool _stepOpen;
+    private bool _themedOpen;
+    private bool _themedNextOpen;
+    private bool _lateOpen;
+    private bool _earlyOpen;
+    private bool _newOpen;
+    private bool _dockedOpen;
+    private bool _fullScreen;
+    private int? _orderZIndex;
+    private int _step;
+    private int _stepOpened;
+    private string? _fruit;
+
+    // A provider with a theme renders a box-less element of its own around its content.
+    private readonly BitTheme _theme = new() { ZIndex = { Snackbar = "1400" } };
+
+    private readonly List<BitDropdownItem<string>> _fruits =
+    [
+        new() { Text = "Apple", Value = "apple" },
+        new() { Text = "Banana", Value = "banana" },
+    ];
+
+    private void OpenStep(int step)
+    {
+        _step = step;
+        _stepOpen = true;
+    }
+
+    // One dialog for two steps: closed and opened again sooner than a round trip.
+    private async Task NextStep()
+    {
+        _stepOpen = false;
+        StateHasChanged();
+        await Task.Delay(5);
+        OpenStep(_step + 1);
+    }
+
+    // Two renders sooner than the round trip that reports the first one.
+    private async Task OpenModalThenEarlyPanel()
+    {
+        _modalOpen = true;
+        StateHasChanged();
+        await Task.Delay(60);
+        _earlyPanelOpen = true;
+    }
+}

@@ -337,8 +337,9 @@
             <div>
                 A panel declared inside another one is stacked above it, and Escape, a swipe and an overlay click
                 close the innermost panel first. A panel declared elsewhere covers the ones already open too: whichever
-                panel, dialog or modal is opened last is on top. <b>ZIndex</b> is for covering anything else of the page -
-                the overlay takes the value and the panel sits one above it.
+                panel, dialog or modal is opened last is on top - unless it is declared inside an element with a stacking
+                context of its own, such as a pinned header, whose layer it stays on. <b>ZIndex</b> is for covering
+                anything else of the page - the overlay takes the value and the panel sits one above it.
             </div>
             <br />
             <BitButton OnClick="() => isOuterPanelOpen = true">Open outer panel</BitButton>

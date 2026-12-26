@@ -1,4 +1,26 @@
-﻿:root,
+﻿:root {
+    //zindex - the layering contract, top to bottom:
+    //  snackbar (1400) - notifications, above everything.
+    //  callout  (1300) - floating popup surfaces (dropdown/date-picker callouts, panel content).
+    //  overlay  (1200) - the page-level click-away catcher paired with a callout. Deliberately ABOVE
+    //                    modal: a popup opened from inside a modal renders its catcher at page level
+    //                    and must cover the modal for click-away to work there.
+    //  modal    (1100) - the root of modal surfaces (BitModal/BitDialog). A modal's own backdrop does
+    //                    NOT use the overlay token; the fixed+z-indexed root forms a stacking context
+    //                    and the backdrop stacks inside it at z-index 0.
+    //  base     (1000) - sticky chrome (header/footer/layout) above normal flow content.
+    //Between panels, modals and dialogs the order they were opened in decides: the last one keeps its layer here,
+    //and the ones it has to cover are lowered under it while it is open (Utils.restackSurfaces) - by these very
+    //tokens written on their root, which is why they are declared on the document alone: a themed region
+    //(bit-theme) inside a lowered surface that declared them again would keep its popups over what covers it.
+    --bit-zin-snackbar: 1400;
+    --bit-zin-callout: 1300;
+    --bit-zin-overlay: 1200;
+    --bit-zin-modal: 1100;
+    --bit-zin-base: 1000;
+}
+
+:root,
 :root[bit-theme="light"],
 :root [bit-theme="light"],
 :root[bit-theme="fluent"],
@@ -41,23 +63,6 @@
     //how a dialog's title and message are aligned - to the start under Fluent and Material,
     //centred over Cupertino's alerts.
     --bit-layout-dialog-text-align: start;
-    //zindex - the layering contract, top to bottom:
-    //  snackbar (1400) - notifications, above everything.
-    //  callout  (1300) - floating popup surfaces (dropdown/date-picker callouts, panel content).
-    //  overlay  (1200) - the page-level click-away catcher paired with a callout. Deliberately ABOVE
-    //                    modal: a popup opened from inside a modal renders its catcher at page level
-    //                    and must cover the modal for click-away to work there.
-    //  modal    (1100) - the root of modal surfaces (BitModal/BitDialog). A modal's own backdrop does
-    //                    NOT use the overlay token; the fixed+z-indexed root forms a stacking context
-    //                    and the backdrop stacks inside it at z-index 0.
-    //  base     (1000) - sticky chrome (header/footer/layout) above normal flow content.
-    //Between panels, modals and dialogs the order they were opened in decides: the last one keeps its layer here,
-    //and the ones it has to cover are lowered under it while it is open (Utils.restackSurfaces).
-    --bit-zin-snackbar: 1400;
-    --bit-zin-callout: 1300;
-    --bit-zin-overlay: 1200;
-    --bit-zin-modal: 1100;
-    --bit-zin-base: 1000;
     //shape
     --bit-shp-brd-radius: 0.125rem;
     --bit-shp-brd-width: 0.0625rem;

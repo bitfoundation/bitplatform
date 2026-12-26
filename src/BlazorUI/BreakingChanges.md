@@ -523,13 +523,25 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
 A `BitDialog` or a `BitModal` opened from a `BitPanel` it was not declared inside came up behind the panel, whose layer
 is above theirs, and two of the same kind were layered by where they are in the page. The one opened last now covers the
 ones already open. It keeps the layer it had, and the ones it covers are lowered under it while it is open, by
-`--bit-zin-modal`, `--bit-zin-overlay` and `--bit-zin-callout` written on the root of each.
+`--bit-zin-modal`, `--bit-zin-overlay` and `--bit-zin-callout` written on the root of each. A `BitMarkdownEditor`, a
+`BitRichTextEditor`, a `BitImageViewer` and a `BitAiArtifactView` take part while they are full screen.
 
-- **A workaround is no longer needed**: a `ZIndex` that lifts a panel over another one, or a `--bit-Panel-z-index` that
-  puts the panels under the dialogs, can be removed. One that is kept is still followed, so a dialog still comes up
-  behind a panel given a layer above it.
-- **An element of the app stacked between 1000 and 1300** may paint over a panel while a dialog or another panel is open
-  over that panel.
+- **A workaround is no longer needed**: a `ZIndex` that lifts a panel over another one, a `--bit-Dialog-z-index` or a
+  `--bit-Modal-z-index` that lifts the dialogs over the panels, or a `--bit-Panel-z-index` that puts the panels under
+  them, can be removed. One that is kept is still followed, so a dialog still comes up behind a panel given a layer
+  above it.
+- **A panel put under the dialogs by a lower layer** (a `ZIndex` or a `--bit-Panel-z-index` under theirs) now covers a
+  dialog that is already open when the panel is opened over it.
+- **An element of the app stacked between 1000 and 1300** may paint over a panel, a dialog or a modal while another one is
+  open over it: the lowered ones are right under the lowest layer of what covers them, 1091 to 1093 under a dialog.
+- **A panel, dialog or modal declared inside an element with a stacking context of its own** - a pinned `BitHeader`, the
+  header, the footer or the sticky nav panel of a `BitLayout`, a box with a `transform` - is still layered by that
+  element, so it still comes up behind a panel. Declare it outside of that element.
+- **A panel with `AbsolutePosition`** is one layer above `--bit-zin-base` (1001) instead of on `--bit-zin-modal` (1100), so
+  what is open over the page stays over it. An element of the app between the two in the same box may now cover it.
+- **`--bit-zin-*` tokens are declared on `:root` alone**, no longer again on each element with a `bit-theme`. An app's own
+  value for one of them on `:root` now applies on a page whose `html` has a `bit-theme`, where it was ignored, and
+  reaches the themed regions inside the page.
 
 ## 11.2.0
 
