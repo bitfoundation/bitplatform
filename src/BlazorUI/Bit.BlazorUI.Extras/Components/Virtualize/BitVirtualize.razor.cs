@@ -497,6 +497,10 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         // Takes the navigation over from a key whose End may still be following the count its load answered with.
         _navigationSeq++;
 
+        // The list may hold the focus for an item that is still loading, to hand it over once it is drawn: a move that leaves
+        // the focus where it is calls that off, ahead of any render that could draw the item.
+        var release = focus || _initialized is false ? Task.CompletedTask : _js.BitVirtualizeReleaseFocus(UniqueId).AsTask();
+
         // The scroll moves the drawn window to the item before its round trip, and only then is the focus asked for: a
         // render made before the window moved would find the item not drawn and drop the focus.
         var scroll = ScrollToIndexAsync(index, alignment);
@@ -505,7 +509,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         // The roving tabindex moves with this render, whether or not the scroll moved the drawn window.
         StateHasChanged();
 
-        await scroll;
+        await Task.WhenAll(release, scroll);
     }
 
 

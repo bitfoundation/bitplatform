@@ -19,6 +19,7 @@ public class BitVirtualizeTests : BunitTestContext
     private const string ScrollToOffsetFn = "BitBlazorUI.Virtualize.scrollToOffset";
     private const string ScrollToEdgeFn = "BitBlazorUI.Virtualize.scrollToEdge";
     private const string FocusIndexFn = "BitBlazorUI.Virtualize.focusIndex";
+    private const string ReleaseFocusFn = "BitBlazorUI.Virtualize.releaseFocus";
     private const string HasFocusFn = "BitBlazorUI.Virtualize.hasFocus";
     private const string UpdateFn = "BitBlazorUI.Virtualize.update";
     private const string SyncFn = "BitBlazorUI.Virtualize.sync";
@@ -2652,6 +2653,32 @@ public class BitVirtualizeTests : BunitTestContext
 
         Assert.AreEqual("0", component.Find("[data-bit-vir-index='502']").GetAttribute("tabindex"));
         Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldReleaseTheFocusHeldForALoadingItemOnlyWhenItLeavesTheFocus()
+    {
+        SetupViewport(300);
+
+        int? scrollsBefore = null;
+        Context.JSInterop.SetupVoid(ReleaseFocusFn, _ =>
+        {
+            scrollsBefore ??= Calls(ScrollToOffsetFn).Count;
+            return true;
+        }).SetVoidResult();
+
+        var component = RenderList(100, 50);
+
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(40));
+        var scrolls = Calls(ScrollToOffsetFn).Count;
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == ReleaseFocusFn));
+
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(2, focus: false));
+
+        // Released ahead of the scroll, whose render may draw the item the focus is held for.
+        Assert.AreEqual(1, Calls(ReleaseFocusFn).Count);
+        Assert.AreEqual(scrolls, scrollsBefore);
+        Assert.AreEqual(scrolls + 1, Calls(ScrollToOffsetFn).Count);
     }
 
     [TestMethod]

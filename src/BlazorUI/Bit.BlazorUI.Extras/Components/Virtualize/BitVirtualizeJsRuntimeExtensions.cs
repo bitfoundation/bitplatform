@@ -34,6 +34,11 @@ internal static class BitVirtualizeJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Virtualize.focusIndex", id, index);
     }
 
+    public static ValueTask BitVirtualizeReleaseFocus(this IJSRuntime jsRuntime, string id)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Virtualize.releaseFocus", id);
+    }
+
     public static ValueTask BitVirtualizeScrollToOffset(this IJSRuntime jsRuntime, string id, double offset, bool smooth, int seq)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.Virtualize.scrollToOffset", id, offset, smooth, seq);

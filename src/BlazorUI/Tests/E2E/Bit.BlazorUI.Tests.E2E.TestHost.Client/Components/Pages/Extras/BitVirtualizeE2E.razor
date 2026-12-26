@@ -35,6 +35,7 @@
     </BitVirtualize>
     <button id="btn-release-gated" @onclick="ReleaseGated">Release the gated provider</button>
     <button id="btn-refresh-gated" @onclick="() => _gatedList.RefreshDataAsync()">Refresh the gated provider</button>
+    <button id="btn-activate-gated" @onclick="() => _gatedList.ActivateIndexAsync(2002, focus: false)">Activate a gated item</button>
 </E2ESection>
 
 <E2ESection Id="dynamic" Title="Dynamic size">

@@ -298,6 +298,42 @@ public class BitVirtualizeE2ETests : E2ETestBase
         Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "The item took the focus.");
     }
 
+    [TestMethod]
+    [DataRow(2000)]
+    [DataRow(2003)]
+    public async Task PlaceholderTemplate_InPlaceOfTheFocusedItem_KeepsTheFocusOnTheListAfterAnActivationWithoutFocus(int focused)
+    {
+        await OpenAsync(Route);
+        await ShowAsync("vir-provider-ph");
+        await ShowGated2000FromTheCacheAsync();
+
+        var list = List("vir-provider-ph");
+        await list.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(ItemAt("vir-provider-ph", 2000)).ToBeFocusedAsync();
+        if (focused != 2000)
+        {
+            // The list then holds the focus for this very item rather than for the active one.
+            await ItemAt("vir-provider-ph", focused).ClickAsync();
+            await Expect(ItemAt("vir-provider-ph", focused)).ToBeFocusedAsync();
+        }
+
+        await Page.Locator("#btn-refresh-gated").EvaluateAsync("el => el.click()");
+        await Expect(ItemAt("vir-provider-ph", focused).Locator(".ph-only")).ToBeVisibleAsync();
+        await Expect(list).ToBeFocusedAsync();
+
+        // The clicks move no focus, and reach .NET in this order.
+        await Page.Locator("#btn-activate-gated").EvaluateAsync("el => el.click()");
+        await Page.Locator("#btn-release-gated").EvaluateAsync("el => el.click()");
+        await Expect(ItemAt("vir-provider-ph", 2002)).ToHaveTextAsync("Gated 2002");
+        await Expect(ItemAt("vir-provider-ph", 2002)).ToHaveAttributeAsync("tabindex", "0");
+        await Expect(list).ToBeFocusedAsync();
+
+        // The keys go on from the activated item.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(ItemAt("vir-provider-ph", 2003)).ToBeFocusedAsync();
+    }
+
     // Two windows loaded one after the other, so the first of them is shown from the cache a refresh drops.
     private async Task ShowGated2000FromTheCacheAsync()
     {

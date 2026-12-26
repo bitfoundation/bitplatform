@@ -40,6 +40,10 @@
             Virtualize._instances.get(id)?.focusIndex(index);
         }
 
+        public static releaseFocus(id: string) {
+            Virtualize._instances.get(id)?.releaseFocus();
+        }
+
         public static hasFocus(id: string) {
             return Virtualize._instances.get(id)?.hasFocus() ?? false;
         }
@@ -327,6 +331,11 @@
             if (!el) return;
             this._navIndex = index;
             el.focus({ preventScroll: true });
+        }
+
+        // Leaves the focus the list holds for an item where it is, on the list, rather than handing it over once the item loads.
+        public releaseFocus() {
+            this._heldIndex = null;
         }
 
         // Whether the focus is on the list or inside it.
