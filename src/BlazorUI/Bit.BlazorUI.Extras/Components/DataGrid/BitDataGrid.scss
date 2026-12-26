@@ -1164,6 +1164,10 @@ button.bit-dtg-htext {
 /* ---------------------------------------------------------- Pager */
 // The width, inside its padding, from which the pager has the room for all its parts on one row.
 $dtg-pager-full-width: rem2(480px);
+// The widths, measured the same way, under which it gives up more of them: a container query reads no custom property, so
+// they leave room for the buttons of the largest design system (40px in Material) beside the range of thousands of rows.
+$dtg-pager-ends-width: rem2(440px);
+$dtg-pager-size-width: rem2(360px);
 
 .bit-dtg-pager {
     // What the pager shows follows its own width rather than the screen's (see the container query below).
@@ -1219,6 +1223,22 @@ $dtg-pager-full-width: rem2(480px);
 @container bit-dtg-pager (width < #{$dtg-pager-full-width}) {
     .bit-dtg-pager-current {
         @include visually-hidden;
+    }
+}
+
+/* Narrower still, the first and last page buttons go, for the two between them reach every page, and then the page size.
+   The range and those two buttons are what is left on a phone. A control is taken out altogether, never hidden from the
+   eye alone: the focus would land on something not seen. */
+@container bit-dtg-pager (width < #{$dtg-pager-ends-width}) {
+    .bit-dtg-pager-btn:first-child,
+    .bit-dtg-pager-btn:last-child {
+        display: none;
+    }
+}
+
+@container bit-dtg-pager (width < #{$dtg-pager-size-width}) {
+    .bit-dtg-page-size {
+        display: none;
     }
 }
 

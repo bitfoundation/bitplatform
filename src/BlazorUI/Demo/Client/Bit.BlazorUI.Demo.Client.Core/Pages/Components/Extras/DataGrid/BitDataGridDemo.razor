@@ -1226,7 +1226,8 @@
                     (<i>TopAndBottom</i>); any other <b>BitPlacement</b> value is Bottom. <b>PageSizeOptions</b> are the sizes the pager's
                     dropdown offers (10, 20, 50 and 100 by default), and the <b>PageSize</b> in effect is added to them when it is not one
                     of them - 15 joins 10, 25 and 50 here. The pager only renders while paging is active: <b>Pageable</b> is set and the
-                    rows are not grouped, a tree or infinitely scrolled. <b>OnPageChange</b> reports each new page.
+                    rows are not grouped, a tree or infinitely scrolled. <b>OnPageChange</b> reports each new page. To keep to one row in a
+                    narrow grid, the pager leaves out the page number, then the first and last page buttons, then the page sizes.
                     <br /><br />
                     <b>ToolbarTemplate</b> puts your own content at the start of the toolbar, before the built-in controls (Add row, the
                     search box, Clear filters, the exports and Columns), and shows the toolbar on its own - here, buttons that move the
