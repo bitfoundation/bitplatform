@@ -130,6 +130,22 @@ public partial class BitPhoneInputStylesheetTests
         StringAssert.Contains(stylesheet, "\n.bit-phi-res:is(.bit-rtl, :dir(rtl)) {");
     }
 
+    [TestMethod]
+    public void BitPhoneInputShouldWriteTheDialingCodeLeftToRight()
+    {
+        var stylesheet = ReadStylesheet();
+
+        var rule = SourceFiles.GetScssBlock(stylesheet, "\n.bit-phi-cod,\n.bit-phi-ict {");
+        StringAssert.Contains(rule, "direction: ltr;");
+        StringAssert.Contains(rule, "unicode-bidi: isolate;");
+
+        // The part of a row an app styles keeps the direction of the row: its auto margin is what pushes the code to
+        // the end of the row, and a direction of its own would turn that margin around.
+        var part = SourceFiles.GetScssBlock(stylesheet, "\n.bit-phi-icd {");
+        StringAssert.Contains(part, "margin-inline-start: auto;");
+        Assert.IsFalse(part.Contains("direction:"));
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "PhoneInput", "BitPhoneInput.scss");
 
     private static string[] DocumentedVariables(string stylesheet)

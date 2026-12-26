@@ -294,6 +294,15 @@ $phi-private-properties: sz-fs, sz-h, sz-pad, sz-icon, sz-itm-h, role-main, role
     color: inherit;
 }
 
+// A dialing code is written left to right wherever it is read: its "+" is a neutral character that a right-to-left
+// paragraph would otherwise put after the digits. In a row of the list it is the text inside the code that takes the
+// direction, since the logical sides of the code itself (its auto margin, and what an app styles it with) are the row's.
+.bit-phi-cod,
+.bit-phi-ict {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
 .bit-phi-pls {
     color: var(--bit-phi-plc);
 }
