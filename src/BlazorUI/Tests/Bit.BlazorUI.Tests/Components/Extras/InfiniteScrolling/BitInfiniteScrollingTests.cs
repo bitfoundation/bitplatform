@@ -1450,6 +1450,118 @@ public class BitInfiniteScrollingTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(true, false, DisplayName = "Preload")]
+    [DataRow(false, true, DisplayName = "Manual")]
+    [DataRow(false, false, DisplayName = "Automatic")]
+    public async Task BitInfiniteScrollingShouldDropTheFirstLoadWhenTheResetKeyChangesDuringIt(bool preload, bool manual)
+    {
+        // The filter changes before the first page of the previous one has arrived, so there is neither an item
+        // nor a finished load yet: the running load is still the one of the previous filter, though.
+        var filter = "old";
+        var requests = new List<string>();
+        var oldToken = CancellationToken.None;
+        var oldPage = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request =>
+            {
+                requests.Add(filter);
+
+                if (filter != "old") return ValueTask.FromResult<IEnumerable<int>>(new List<int> { 7, 8 });
+
+                oldToken = request.CancellationToken;
+                return new ValueTask<IEnumerable<int>>(oldPage.Task);
+            });
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Manual, manual);
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.Preload, preload);
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        // The observer is what starts the first load of the automatic mode.
+        var observed = preload || manual ? Task.CompletedTask : component.InvokeAsync(() => component.Instance._LoadMoreItems());
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        filter = "new";
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        Assert.IsTrue(oldToken.IsCancellationRequested);
+
+        oldPage.SetResult(new List<int> { 1, 2, 3 });
+        await observed;
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            CollectionAssert.AreEqual(new[] { "old", "new" }, requests);
+            CollectionAssert.AreEqual(new[] { 7, 8 }, component.Instance.Items.ToArray());
+        });
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldKeepTheFirstLoadWhileTheResetKeyIsUnchanged()
+    {
+        var requests = 0;
+        var page = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ =>
+            {
+                requests++;
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, "even");
+        });
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        component.Render(parameters => parameters.Add(p => p.LoadingMessage, "Working..."));
+
+        page.SetResult(new List<int> { 1, 2 });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        Assert.AreEqual(1, requests);
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldDropTheFirstLoadWhenTheProviderChangesDuringIt()
+    {
+        var firstPage = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, FirstProvider);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+        });
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        component.Render(parameters => parameters.Add(p => p.ItemsProvider, SecondProvider));
+
+        firstPage.SetResult(new List<int> { 1, 2, 3 });
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            CollectionAssert.AreEqual(new[] { 11, 12 }, component.Instance.Items.ToArray());
+        });
+
+        ValueTask<IEnumerable<int>> FirstProvider(BitInfiniteScrollingItemsProviderRequest _) => new(firstPage.Task);
+
+        ValueTask<IEnumerable<int>> SecondProvider(BitInfiniteScrollingItemsProviderRequest _)
+            => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 11, 12 });
+    }
+
+    [TestMethod]
     public void BitInfiniteScrollingShouldNotReloadWhileTheResetKeyIsUnchanged()
     {
         var requests = 0;

@@ -42,7 +42,6 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     private bool _awaitsTakeOver;
     private int _loadVersion;
     private object? _resetKey;
-    private bool _resetKeyRead;
     private bool _pendingScrollAdjust;
     // A page that landed watches the sentinel again only once it is on the screen (see OnAfterRenderAsync).
     private bool _pendingReobserve;
@@ -708,7 +707,10 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // Preload below reads the page size and the cap, which a BitParams may be the one to set.
         CascadingParameters?.UpdateParameters(this);
 
+        // What the first load answers to, recorded before it starts: OnParametersSetAsync runs for the first time only
+        // once the Preload below is over, so a change that comes in the meantime would have nothing to be compared with.
         _itemsProvider = ItemsProvider;
+        _resetKey = ResetKey;
 
         _awaitsTakeOver = BitPrerender.IsHandOver(_services, IsStaticRender(_js));
 
@@ -736,15 +738,15 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         // That same lambda keeps its method when what it captured changes, which is exactly the case the
         // reset key is for: the data source is the same delegate but it now answers differently.
-        var keyChanged = _resetKeyRead && Equals(ResetKey, _resetKey) is false;
+        var keyChanged = Equals(ResetKey, _resetKey) is false;
 
         _itemsProvider = ItemsProvider;
         _resetKey = ResetKey;
-        _resetKeyRead = true;
 
         if (providerChanged || keyChanged)
         {
-            if (_initialized || _items.Count > 0)
+            // A first load that is still running is one of the previous data source, so it is dropped the same way.
+            if (_initialized || _isLoading || _items.Count > 0)
             {
                 await RefreshDataAsync();
             }
