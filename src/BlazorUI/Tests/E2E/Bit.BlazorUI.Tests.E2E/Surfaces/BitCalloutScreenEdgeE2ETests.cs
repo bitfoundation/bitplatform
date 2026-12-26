@@ -4,8 +4,8 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 
 /// <summary>
 /// End-to-end tests of the distance every callout keeps from the edges of the screen by default
-/// (/e2e/callout/screen-edge), at a phone's viewport: a menu, a confirm, a drop menu, the date pickers and a plain callout
-/// opened from a trigger flush against either side edge, in both reading directions; a callout that asks for no padding;
+/// (/e2e/callout/screen-edge), at a phone's viewport: a menu, a confirm, a drop menu, the date pickers, a dropdown and a plain
+/// callout opened from a trigger flush against either side edge, in both reading directions; a callout that asks for no padding;
 /// the ones too wide or too tall for the padding, which give it up rather than being pushed off the screen or over
 /// their anchor; and a menu opened at a point within the padding, which is slid rather than cut short.
 /// The distance an explicit CollisionPadding keeps is covered by BitCalloutE2ETests.
@@ -36,7 +36,7 @@ public class BitCalloutScreenEdgeE2ETests : E2ETestBase
     }
 
     private static IEnumerable<object[]> TriggersAtTheEdges =>
-        from trigger in new[] { "#mnb button", "#pcf-trigger", "#drm button", "#dtp input", "#dtrp input", "#clo-trigger" }
+        from trigger in new[] { "#mnb button", "#pcf-trigger", "#drm button", "#dtp input", "#dtrp input", "#ddl [role=combobox]", "#clo-trigger" }
         from edge in new[] { "left", "right" }
         from rtl in new[] { false, true }
         select new object[] { trigger, edge, rtl };
