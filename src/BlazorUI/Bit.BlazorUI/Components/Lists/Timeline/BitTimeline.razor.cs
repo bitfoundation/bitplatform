@@ -11,7 +11,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
     private List<TItem> _items = [];
     // What the items draw of the timeline itself, as of the last parameter pass that changed it, and the version each change
     // takes (see _BitTimelineItem.ShouldRender).
-    private BitSparseValue<(ItemParts Classes, ItemParts Styles)> _itemsRenderInputs;
+    private BitSparseValue<(BitTimelineItemParts Classes, BitTimelineItemParts Styles)> _itemsRenderInputs;
     private int _itemsRenderVersion = 1; // 0 is the version of an item not drawn yet.
     private IEnumerable<TItem> _oldItems = default!;
 
@@ -311,18 +311,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
     // (_BitTimelineItem.ShouldRender), its disabled and clickable states, which the timeline has a part in, included.
     private void UpdateItemsRenderVersion()
     {
-        if (_itemsRenderInputs.Change((ItemParts.From(Classes), ItemParts.From(Styles)))) _itemsRenderVersion++;
-    }
-
-    // The class or style parts an item renders with, by value.
-    private readonly record struct ItemParts(string? Item, string? PrimaryContent, string? PrimaryText,
-                                             string? SecondaryContent, string? SecondaryText, string? Divider,
-                                             string? Dot, string? Icon)
-    {
-        public static ItemParts From(BitTimelineClassStyles? parts) => parts is null
-            ? default
-            : new(parts.Item, parts.PrimaryContent, parts.PrimaryText, parts.SecondaryContent, parts.SecondaryText,
-                  parts.Divider, parts.Dot, parts.Icon);
+        if (_itemsRenderInputs.Change((BitTimelineItemParts.From(Classes), BitTimelineItemParts.From(Styles)))) _itemsRenderVersion++;
     }
 
     private void RefreshOptions()
@@ -988,4 +977,16 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         return NameSelectors.LineStyle.GetValue(item, null);
     }
+}
+
+// The class or style parts an item renders with, by value.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitTimelineItemParts(string? Item, string? PrimaryContent, string? PrimaryText,
+                                                     string? SecondaryContent, string? SecondaryText, string? Divider,
+                                                     string? Dot, string? Icon)
+{
+    public static BitTimelineItemParts From(BitTimelineClassStyles? parts) => parts is null
+        ? default
+        : new(parts.Item, parts.PrimaryContent, parts.PrimaryText, parts.SecondaryContent, parts.SecondaryText,
+              parts.Divider, parts.Dot, parts.Icon);
 }

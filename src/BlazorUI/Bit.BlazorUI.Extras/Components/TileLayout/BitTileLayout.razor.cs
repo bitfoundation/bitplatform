@@ -255,7 +255,13 @@ public partial class BitTileLayout<TItem> : BitComponentBase
         }
     }
 
-    private readonly record struct TileState(BitItemState<TItem> Item, int ColumnSpan, int RowSpan);
+    private readonly record struct TileState(BitItemState<TItem> Item, int ColumnSpan, int RowSpan)
+    {
+        // By hand, for the AOT build (BitGenericRecordsAotContractTests).
+        public bool Equals(TileState other) => Item.Equals(other.Item) && ColumnSpan == other.ColumnSpan && RowSpan == other.RowSpan;
+
+        public override int GetHashCode() => HashCode.Combine(Item, ColumnSpan, RowSpan);
+    }
 
     // The spans a tile may be resized to: its own limits, within one cell and the grid's columns.
     private (int MinColumns, int MaxColumns, int MinRows, int MaxRows) LimitsOf(TItem item)

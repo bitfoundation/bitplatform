@@ -47,7 +47,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int _valuesLookupVersion = -1;
     private int _valuesLookupCount = -1;
     // The parameters the item caches above are computed from, as of the last pass that changed one (see OnParametersSet).
-    private ItemsInputs _itemsInputs;
+    private BitDropdownItemsInputs _itemsInputs;
     // What the items draw, as of the last render that changed it, and the version each change takes (see
     // UpdateItemsRenderVersion and _BitDropdownItem.ShouldRender). A parameter pass marks the render after it, for the
     // templates whose equality cannot tell what they read.
@@ -1989,8 +1989,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // from changed with this pass: another Items collection, or a different number of items in it, or a search or
         // selector parameter. An item edited in place in a collection that keeps its count is not noticed here - a
         // pass would otherwise redo all of it for every parent render - and RefreshItemsAsync is what re-reads it.
-        var itemsInputs = new ItemsInputs(Items, Items?.Count ?? -1, ItemsProvider, SearchFunction, NameSelectors, HideSelectedItems,
-                                          ValueComparer, SearchIgnoreDiacritics, SearchMode, MinSearchLength, Combo, Dynamic);
+        var itemsInputs = new BitDropdownItemsInputs(Items, Items?.Count ?? -1, ItemsProvider, SearchFunction, NameSelectors, HideSelectedItems,
+                                                     ValueComparer, SearchIgnoreDiacritics, SearchMode, MinSearchLength, Combo, Dynamic);
         if (itemsInputs != _itemsInputs)
         {
             _itemsInputs = itemsInputs;
@@ -4621,7 +4621,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var inputs = new ItemsRenderInputs(_itemsInputs, _optionsVersion, _selectionVersion, SearchText, GetCommitTarget(), CurrentValue,
                                            Values, CountOf(Values), MultiSelect, HighlightSearch, MaxSelectedItems, Disabled, ReadOnly,
-                                           hasTemplates, ItemParts.From(Classes), ItemParts.From(Styles));
+                                           hasTemplates, BitDropdownItemParts.From(Classes), BitDropdownItemParts.From(Styles));
 
         if (inputs == _itemsRenderInputs && (passed is false || hasTemplates is false)) return;
 
@@ -4640,26 +4640,27 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         _ => -1
     };
 
-    // The parameters the item caches are computed from (OnParametersSet). The references are compared as references:
-    // a new collection, function or selector object is a change, the same one is not.
-    private readonly record struct ItemsInputs(object? Items, int ItemsCount, object? ItemsProvider, object? SearchFunction, object? NameSelectors,
-                                               bool HideSelectedItems, object? ValueComparer, bool SearchIgnoreDiacritics,
-                                               BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic);
-
     // Everything the items draw from (UpdateItemsRenderVersion). Of the templates it is whether there is one, so that the last
     // one taken away is not left drawn.
-    private readonly record struct ItemsRenderInputs(ItemsInputs Items, int OptionsVersion, int SelectionVersion, string? SearchText,
+    private readonly record struct ItemsRenderInputs(BitDropdownItemsInputs Items, int OptionsVersion, int SelectionVersion, string? SearchText,
                                                      TItem? CommitTarget, TValue? Value, object? Values, int ValuesCount, bool MultiSelect,
                                                      bool HighlightSearch, int? MaxSelectedItems, bool Disabled, bool ReadOnly,
-                                                     bool HasTemplates, ItemParts Classes, ItemParts Styles);
+                                                     bool HasTemplates, BitDropdownItemParts Classes, BitDropdownItemParts Styles);
+}
 
-    // The class or style parts an item renders with, by value.
-    private readonly record struct ItemParts(string? ItemWrapper, string? ItemButton, string? ItemCheckBox, string? ItemCheckIcon, string? ItemDivider,
-                                             string? ItemHeader, string? ItemHighlight, string? ItemIcon, string? ItemText)
-    {
-        public static ItemParts From(BitDropdownClassStyles? parts) => parts is null
-            ? default
-            : new(parts.ItemWrapper, parts.ItemButton, parts.ItemCheckBox, parts.ItemCheckIcon, parts.ItemDivider,
-                  parts.ItemHeader, parts.ItemHighlight, parts.ItemIcon, parts.ItemText);
-    }
+// The parameters the item caches are computed from (OnParametersSet). The references are compared as references:
+// a new collection, function or selector object is a change, the same one is not.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitDropdownItemsInputs(object? Items, int ItemsCount, object? ItemsProvider, object? SearchFunction, object? NameSelectors,
+                                                       bool HideSelectedItems, object? ValueComparer, bool SearchIgnoreDiacritics,
+                                                       BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic);
+
+// The class or style parts an item renders with, by value.
+internal readonly record struct BitDropdownItemParts(string? ItemWrapper, string? ItemButton, string? ItemCheckBox, string? ItemCheckIcon, string? ItemDivider,
+                                                     string? ItemHeader, string? ItemHighlight, string? ItemIcon, string? ItemText)
+{
+    public static BitDropdownItemParts From(BitDropdownClassStyles? parts) => parts is null
+        ? default
+        : new(parts.ItemWrapper, parts.ItemButton, parts.ItemCheckBox, parts.ItemCheckIcon, parts.ItemDivider,
+              parts.ItemHeader, parts.ItemHighlight, parts.ItemIcon, parts.ItemText);
 }

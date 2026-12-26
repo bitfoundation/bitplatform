@@ -1031,7 +1031,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var inputs = new RowsRenderInputs(
             _rowsDataVersion, _view, _view.Count, _pageItems, _pageItems.Count, _pendingNew, columns, ColumnSlots, _aggregateColumnsVersion, frozen,
-            Disabled, Strings, RowParts.From(Classes), RowParts.From(Styles), CellRole, CellNavigationActive, Editable, EditMode,
+            Disabled, Strings, BitDataGridRowParts.From(Classes), BitDataGridRowParts.From(Styles), CellRole, CellNavigationActive, Editable, EditMode,
             SelectionMode, RowReorderEnabled, IsTreeMode, ShowDetailToggle, ExpandDetailOnRowClick, ShowRowNumbers, ShowCellTooltips,
             WrapCellText, Virtualize, RowHeight, OnCellClick.HasDelegate, OnCellDoubleClick.HasDelegate, OnCellContextMenu.HasDelegate,
             _editItem, _editVersion, _editColumnId, SelectStickyStyle, DetailStickyStyle, ReorderStickyStyle, CultureInfo.CurrentCulture,
@@ -1063,18 +1063,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // a template or a selector draws part of the rows, so that the last one taken away is not left drawn.
     private readonly record struct RowsRenderInputs(
         int DataVersion, object View, int ViewCount, object PageItems, int PageCount, object? PendingNew, object Columns, object Slots,
-        int ColumnsVersion, string Frozen, bool Disabled, object? Strings, RowParts Classes, RowParts Styles, string CellRole,
+        int ColumnsVersion, string Frozen, bool Disabled, object? Strings, BitDataGridRowParts Classes, BitDataGridRowParts Styles, string CellRole,
         bool CellNavigation, bool Editable, BitDataGridEditMode EditMode, BitSelectionMode SelectionMode, bool Reorder, bool Tree,
         bool DetailToggle, bool ExpandOnClick, bool RowNumbers, bool Tooltips, bool Wrap, bool Virtualize, float RowHeight,
         bool OnCellClick, bool OnCellDoubleClick, bool OnCellContextMenu, object? EditItem, int EditVersion, string? EditColumn,
         string SelectSticky, string DetailSticky, string ReorderSticky, CultureInfo Culture, CultureInfo UICulture,
         bool ReadsPage);
 
-    // The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
-    private readonly record struct RowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)
-    {
-        public static RowParts From(BitDataGridClassStyles? parts) => parts is null ? default : new(parts.Row, parts.SelectedRow, parts.Cell, parts.DetailRow);
-    }
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
     // One data mode at a time, whatever the parameters name: OnRead wins over OnLoadMore, and either remote callback
     // over a tree (tree data comes through Items) - the misuse is reported once, never thrown.
@@ -6753,3 +6748,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     };
 }
 
+// The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
+// Outside the generic component, for its AOT build (BitGenericRecordsAotContractTests).
+internal readonly record struct BitDataGridRowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)
+{
+    public static BitDataGridRowParts From(BitDataGridClassStyles? parts) => parts is null ? default : new(parts.Row, parts.SelectedRow, parts.Cell, parts.DetailRow);
+}
