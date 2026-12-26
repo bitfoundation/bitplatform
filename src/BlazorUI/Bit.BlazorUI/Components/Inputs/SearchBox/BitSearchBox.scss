@@ -398,10 +398,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     text-align: center;
     outline: transparent;
     text-decoration: none;
-    // Centered as a flex item: on the baseline of a line of the button's own text, the glyph sits off its middle.
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: inline-block;
     box-sizing: border-box;
     padding: 0 spacing(0.5);
     width: var(--bit-srb-height);
@@ -448,6 +445,15 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
             }
         }
     }
+}
+
+// The clear button while it draws its own glyph, which is centered as a flex item: on the baseline of a line of the
+// button's text it sits off the middle. A ClearButtonTemplate keeps the inline layout of the button instead, since as
+// flex items its nodes would lose the spaces between them and the line they wrap on.
+.bit-srb-cbg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 // The default glyph points the other way in a search box laid out right to left, whatever made it so: its Dir, the

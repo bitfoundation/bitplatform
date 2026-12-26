@@ -147,7 +147,7 @@
                         aria-label="@ClearButtonAriaLabel"
                         disabled="@(Disabled)"
                         aria-disabled="@(Disabled ? "true" : null)"
-                        class="bit-srb-cbt @Classes?.ClearButton">
+                        class="bit-srb-cbt @(ClearButtonTemplate is null ? "bit-srb-cbg" : null) @Classes?.ClearButton">
                     @if (ClearButtonTemplate is not null)
                     {
                         @ClearButtonTemplate

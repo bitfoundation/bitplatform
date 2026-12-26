@@ -174,6 +174,21 @@ public class BitTextFieldE2ETests : E2ETestBase
         await Expect(Root("tf-basic")).ToHaveClassAsync(HasClass("bit-tfl-fcs"));
     }
 
+    [TestMethod,
+        DataRow("tf-basic"),
+        DataRow("tf-lp-und-top")]
+    public async Task Label_EnlargedByItsVariable_GrowsItsLinesWithItsText(string id)
+    {
+        await OpenAsync(Url);
+
+        var label = Page.Locator($"#{id} .bit-tfl-lbl");
+        await Expect(label).ToHaveCSSAsync("line-height", "20px");
+
+        await Root(id).EvaluateAsync("el => el.style.setProperty('--bit-TextField-label-font-size', '28px')");
+        await Expect(label).ToHaveCSSAsync("font-size", "28px");
+        await Expect(label).ToHaveCSSAsync("line-height", "35px");
+    }
+
     [TestMethod]
     public async Task Placeholder_IsShownUntilSomethingIsTyped()
     {

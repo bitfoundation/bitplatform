@@ -50,6 +50,13 @@ public class BitTagsInputStylesheetTests
                        "A public variable is read before the parameter it restyles the default of.");
     }
 
+    [TestMethod]
+    public void BitTagsInputShouldGrowTheLinesOfItsLabelWithItsText()
+    {
+        // The lines of a label --bit-TagsInput-label-font-size enlarges would be drawn over each other at a fixed height.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-tgi-lbl {"), "line-height: max(#{spacing(2.5)}, 1.25em);");
+    }
+
     [TestMethod,
         DataRow("fill", ".bit-tgi-fil"),
         DataRow("outline", ".bit-tgi-otl"),

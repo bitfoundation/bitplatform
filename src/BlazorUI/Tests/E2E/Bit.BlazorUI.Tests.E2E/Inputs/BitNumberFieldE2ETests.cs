@@ -184,6 +184,19 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Label_EnlargedByItsVariable_GrowsItsLinesWithItsText()
+    {
+        await OpenAsync(Url);
+
+        var label = Page.Locator("#nf-basic .bit-nfl-lbl");
+        await Expect(label).ToHaveCSSAsync("line-height", "20px");
+
+        await Root("nf-basic").EvaluateAsync("el => el.style.setProperty('--bit-NumberField-label-font-size', '28px')");
+        await Expect(label).ToHaveCSSAsync("font-size", "28px");
+        await Expect(label).ToHaveCSSAsync("line-height", "35px");
+    }
+
+    [TestMethod]
     public async Task PlaceholderAndRequired_AreRenderedAndMarked()
     {
         await OpenAsync(Url);

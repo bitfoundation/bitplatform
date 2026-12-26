@@ -570,6 +570,18 @@ public class BitSearchBoxE2ETests : E2ETestBase
         Assert.AreEqual(0, offsets[1], 0.1, "The glyph is off the middle of the button vertically.");
     }
 
+    [TestMethod]
+    public async Task ClearButtonTemplate_KeepsTheSpacesBetweenItsNodes()
+    {
+        await OpenAsync(Url);
+
+        var button = Page.Locator("#sb-clear-template-inline .bit-srb-cbt");
+        await Expect(button).ToBeVisibleAsync();
+
+        var gap = await button.EvaluateAsync<double>("el => el.querySelector('b').getBoundingClientRect().left - el.querySelector('span').getBoundingClientRect().right");
+        Assert.IsTrue(gap > 1, $"The space between the nodes of the template is gone ({gap}px).");
+    }
+
     // An item of a flex row is as wide as its content, so an icon giving its room up under the pointer would shrink the box
     // and leave the search button where the clear button was.
     [TestMethod]

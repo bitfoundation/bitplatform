@@ -252,7 +252,8 @@ $nfl-private-properties: height, fontsize, label-fontsize, icon-size, btn-width,
     overflow-wrap: break-word;
     box-sizing: border-box;
     padding: spacing(0.625) 0;
-    line-height: spacing(2.5);
+    // Grows with a label the variable enlarges, whose lines would otherwise be drawn over each other once it wraps.
+    line-height: max(#{spacing(2.5)}, 1.25em);
     color: var(--bit-NumberField-label-color, #{$clr-fg-pri});
     font-size: var(--bit-nfl-label-fontsize, var(--bit-NumberField-label-font-size, #{$tg-fs-sm}));
     font-weight: var(--bit-NumberField-label-font-weight, #{$tg-field-label-font-weight});
