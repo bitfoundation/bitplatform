@@ -101,34 +101,46 @@ public sealed class BsqliteProcessKillTests(TestContext output) : IDisposable
         }
 
         using var process = Process.Start(start)!;
-        var lines = new List<string>();
-        // Only guards against a hang: each write syncs the rollback journal and the database to disk, so 150 of them take
-        // several times as long as on the other stores, and a busy CI runner needed more than a minute.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        while (lines.Count < killAfter)
+        try
         {
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
-            if (line is null)
+            var lines = new List<string>();
+            // Only guards against a hang: each write syncs the rollback journal and the database to disk, so 150 of them take
+            // several times as long as on the other stores, and a busy CI runner needed more than a minute.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            while (lines.Count < killAfter)
             {
-                Assert.Fail($"Host exited early: {await process.StandardError.ReadToEndAsync()}");
+                var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+                if (line is null)
+                {
+                    Assert.Fail($"Host exited early: {await process.StandardError.ReadToEndAsync()}");
+                }
+
+                lines.Add(line);
             }
 
-            lines.Add(line);
-        }
+            // Recovery opens the file once the dead process has let go, rolling back a hot journal.
+            _recovered = await CrashedProcess.KillAsync(process, timeout.Token, _database.FilePath);
 
-        // Recovery opens the file once the dead process has let go, rolling back a hot journal.
-        _recovered = await CrashedProcess.KillAsync(process, timeout.Token, _database.FilePath);
-
-        // Lines already buffered before the kill are also acknowledged commits.
-        while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } rest)
-        {
-            if (rest.StartsWith("committed ", StringComparison.Ordinal))
+            // Lines already buffered before the kill are also acknowledged commits.
+            while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } rest)
             {
-                lines.Add(rest);
+                if (rest.StartsWith("committed ", StringComparison.Ordinal))
+                {
+                    lines.Add(rest);
+                }
+            }
+
+            return lines;
+        }
+        finally
+        {
+            // A failure above (the timeout, say) must not leave the host writing and holding the test's files.
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
             }
         }
-
-        return lines;
     }
 
     private async Task AssertIntegrityAsync()

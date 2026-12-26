@@ -21,4 +21,8 @@
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
     <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.12.0" />
   </ItemGroup>
+  <!-- Without them the reference resolves to Bit.Bsync.Maui's platform-neutral build, and this builds without any platform code. -->
+  <Target Name="BsyncRequireMauiPlatforms" BeforeTargets="BeforeBuild" Condition="'$(BsyncMauiPlatforms)' == 'false' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != ''">
+    <Error Text="$(TargetFramework) needs Bit.Bsync.Maui's platform frameworks: build it without -p:BsyncMauiPlatforms=false." />
+  </Target>
 </Project>

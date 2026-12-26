@@ -55,7 +55,7 @@
         <ProjectReference Include="..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
     </ItemGroup>
 
-    <Target Name="BsyncRequireMauiPlatforms" BeforeTargets="Build" Condition="'$(TargetFramework)' != '' And '$(BsyncMauiPlatforms)' == 'false' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+    <Target Name="BsyncRequireMauiPlatforms" BeforeTargets="BeforeBuild" Condition="'$(TargetFramework)' != '' And '$(BsyncMauiPlatforms)' == 'false' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
         <Error Text="$(TargetFramework) needs Bit.Bsync.Maui's platform frameworks: build it without -p:BsyncMauiPlatforms=false." />
     </Target>
 

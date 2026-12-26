@@ -130,31 +130,43 @@ public sealed class BlazeDbProcessKillTests(TestContext output) : IAsyncDisposab
         }
 
         using var process = Process.Start(start)!;
-        var lines = new List<string>();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        while (lines.Count < killAfter)
+        try
         {
-            var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
-            if (line is null)
+            var lines = new List<string>();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while (lines.Count < killAfter)
             {
-                Assert.Fail($"Host exited early: {await process.StandardError.ReadToEndAsync()}");
+                var line = await process.StandardOutput.ReadLineAsync(timeout.Token);
+                if (line is null)
+                {
+                    Assert.Fail($"Host exited early: {await process.StandardError.ReadToEndAsync()}");
+                }
+
+                lines.Add(line);
             }
 
-            lines.Add(line);
-        }
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(timeout.Token);
 
-        process.Kill(entireProcessTree: true);
-        await process.WaitForExitAsync(timeout.Token);
-
-        // Lines already buffered before the kill are also acknowledged commits.
-        while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } rest)
-        {
-            if (rest.StartsWith("committed ", StringComparison.Ordinal))
+            // Lines already buffered before the kill are also acknowledged commits.
+            while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } rest)
             {
-                lines.Add(rest);
+                if (rest.StartsWith("committed ", StringComparison.Ordinal))
+                {
+                    lines.Add(rest);
+                }
+            }
+
+            return lines;
+        }
+        finally
+        {
+            // A failure above (the timeout, say) must not leave the host writing and holding the test's files.
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
             }
         }
-
-        return lines;
     }
 }

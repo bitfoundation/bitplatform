@@ -42,6 +42,8 @@ public sealed class InterceptingStore<T>(IBsyncLocalStore<T> inner) : IBsyncLoca
 
     public async Task<int> CountDirtyAsync(CancellationToken cancellationToken = default)
     {
+        // The in-memory store ignores the token; the stores on disk do not.
+        cancellationToken.ThrowIfCancellationRequested();
         var call = Interlocked.Increment(ref _dirtyCounts);
         var count = await Inner.CountDirtyAsync(cancellationToken);
         if (AfterCountDirty is { } hook)
