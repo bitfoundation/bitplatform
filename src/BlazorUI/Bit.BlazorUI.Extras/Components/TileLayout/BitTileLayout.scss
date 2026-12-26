@@ -16,8 +16,11 @@
 // The tiles flow into the grid in their order (CSS grid's auto-placement by row), each spanning its columns and rows; the
 // number of columns is the Columns parameter, which the root hands the grid as a private variable.
 
-// What the root publishes: the grid's columns, from the Columns parameter.
-$tly-private-properties: cols;
+// What the root publishes: the grid's columns, from the Columns parameter, and while it is disabled the disabled color its
+// tiles' text reads ahead of the public variables. Its list cannot say it, as that of a layout whose tiles cannot be moved
+// is disabled too. Beside it, the color its tiles hand an enabled BitSortable nested in them, which does not look disabled:
+// the normal one in a disabled layout, and none in any other, where it inherits the tile's.
+$tly-private-properties: cols, dis-clr, nst-clr;
 
 .bit-tly {
     @each $name in $tly-private-properties {
@@ -25,6 +28,11 @@ $tly-private-properties: cols;
     }
 
     min-width: 0;
+
+    &.bit-dis {
+        --bit-tly-dis-clr: #{$clr-fg-dis};
+        --bit-tly-nst-clr: #{$clr-fg-pri};
+    }
 }
 
 .bit-tly-grd {
@@ -45,7 +53,8 @@ $tly-private-properties: cols;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    color: $clr-fg-pri;
+    color: var(--bit-tly-dis-clr, #{$clr-fg-pri});
+    --bit-srt-nst-clr: var(--bit-tly-nst-clr);
     box-sizing: border-box;
     flex-direction: column;
     border-style: solid;
@@ -79,7 +88,7 @@ $tly-private-properties: cols;
     font-size: $tg-fs-sm;
     font-weight: $tg-fw-semibold;
     overflow-wrap: anywhere;
-    color: var(--bit-TileLayout-title-color, #{$clr-fg-pri});
+    color: var(--bit-tly-dis-clr, var(--bit-TileLayout-title-color, #{$clr-fg-pri}));
 }
 
 .bit-tly-cnt {
@@ -164,4 +173,11 @@ $tly-rsz-private-properties: rsz-bg;
 // The layout's own live region, which says the size a tile was given.
 .bit-tly-liv {
     @include visually-hidden;
+}
+
+// Windows high contrast and other forced colors: a disabled layout's text is the system's disabled color.
+@media (forced-colors: active) {
+    .bit-tly.bit-dis {
+        --bit-tly-dis-clr: GrayText;
+    }
 }

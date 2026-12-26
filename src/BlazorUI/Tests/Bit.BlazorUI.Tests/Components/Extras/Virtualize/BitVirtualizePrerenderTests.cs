@@ -102,7 +102,10 @@ public class BitVirtualizePrerenderTests : BunitTestContext
         StringAssert.Contains(html, "height:950px");
         StringAssert.Contains(html, "transform:translateY(900px)");
         // The size of the list is not known yet.
-        StringAssert.Contains(html, "aria-setsize=\"-1\"");
+        Assert.IsFalse(html.Contains("aria-setsize"));
+        // They are hidden from assistive technologies, which the list tells it is loading instead.
+        Assert.IsFalse(html.Contains("role=\"listitem\""));
+        StringAssert.Matches(html, new Regex("class=\"bit-vir\"[^>]* aria-busy=\"true\""));
         Assert.IsFalse(html.Contains("Item 0;"));
     }
 

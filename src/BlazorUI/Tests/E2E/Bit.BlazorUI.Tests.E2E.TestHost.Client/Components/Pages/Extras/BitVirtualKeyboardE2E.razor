@@ -61,6 +61,15 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="phone" Title="The width of a phone">
+    <div style="width: 338px;">
+        <BitVirtualKeyboard Id="vkb-phone-fa" Language="fa" Form="BitVirtualKeyboardForm.Compact" />
+        <BitVirtualKeyboard Id="vkb-phone-ar" Language="ar" Form="BitVirtualKeyboardForm.Compact" />
+        <BitVirtualKeyboard Id="vkb-phone-en" Language="en" Form="BitVirtualKeyboardForm.Compact" />
+        <BitVirtualKeyboard Id="vkb-phone-full" Language="en" Form="BitVirtualKeyboardForm.Full" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="german" Title="German">
     <input id="de-in" @ref="_deTarget" @bind="_deValue" @bind:event="oninput" aria-label="German" />
     <span id="de-out">@_deValue</span>

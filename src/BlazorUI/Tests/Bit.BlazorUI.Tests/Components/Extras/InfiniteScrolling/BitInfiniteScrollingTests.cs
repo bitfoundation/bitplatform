@@ -1,10 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.RenderTree;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -1087,11 +1092,17 @@ public class BitInfiniteScrollingTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
 
-        await component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+        var second = component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+
+        // It is not over before the page is there: a page's own loop over it (load until there are enough items) would
+        // otherwise go round without ever letting that page land.
+        Assert.IsFalse(second.IsCompleted);
+
+        await component.InvokeAsync(() => tcs.SetResult(new List<int> { 1 }));
+        await second;
 
         Assert.AreEqual(1, calls);
-
-        tcs.TrySetResult(new List<int> { 1 });
+        Assert.AreEqual(1, component.Instance.Items.Count);
     }
 
     [TestMethod]
@@ -1447,6 +1458,118 @@ public class BitInfiniteScrollingTests : BunitTestContext
             Assert.AreEqual(2, requests);
             Assert.AreEqual(5, component.Instance.Items.Count);
         });
+    }
+
+    [TestMethod]
+    [DataRow(true, false, DisplayName = "Preload")]
+    [DataRow(false, true, DisplayName = "Manual")]
+    [DataRow(false, false, DisplayName = "Automatic")]
+    public async Task BitInfiniteScrollingShouldDropTheFirstLoadWhenTheResetKeyChangesDuringIt(bool preload, bool manual)
+    {
+        // The filter changes before the first page of the previous one has arrived, so there is neither an item
+        // nor a finished load yet: the running load is still the one of the previous filter, though.
+        var filter = "old";
+        var requests = new List<string>();
+        var oldToken = CancellationToken.None;
+        var oldPage = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request =>
+            {
+                requests.Add(filter);
+
+                if (filter != "old") return ValueTask.FromResult<IEnumerable<int>>(new List<int> { 7, 8 });
+
+                oldToken = request.CancellationToken;
+                return new ValueTask<IEnumerable<int>>(oldPage.Task);
+            });
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Manual, manual);
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.Preload, preload);
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        // The observer is what starts the first load of the automatic mode.
+        var observed = preload || manual ? Task.CompletedTask : component.InvokeAsync(() => component.Instance._LoadMoreItems());
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        filter = "new";
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        Assert.IsTrue(oldToken.IsCancellationRequested);
+
+        oldPage.SetResult(new List<int> { 1, 2, 3 });
+        await observed;
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            CollectionAssert.AreEqual(new[] { "old", "new" }, requests);
+            CollectionAssert.AreEqual(new[] { 7, 8 }, component.Instance.Items.ToArray());
+        });
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldKeepTheFirstLoadWhileTheResetKeyIsUnchanged()
+    {
+        var requests = 0;
+        var page = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ =>
+            {
+                requests++;
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, "even");
+        });
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        component.Render(parameters => parameters.Add(p => p.LoadingMessage, "Working..."));
+
+        page.SetResult(new List<int> { 1, 2 });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        Assert.AreEqual(1, requests);
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldDropTheFirstLoadWhenTheProviderChangesDuringIt()
+    {
+        var firstPage = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, FirstProvider);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+        });
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.Instance.IsLoading));
+
+        component.Render(parameters => parameters.Add(p => p.ItemsProvider, SecondProvider));
+
+        firstPage.SetResult(new List<int> { 1, 2, 3 });
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            CollectionAssert.AreEqual(new[] { 11, 12 }, component.Instance.Items.ToArray());
+        });
+
+        ValueTask<IEnumerable<int>> FirstProvider(BitInfiniteScrollingItemsProviderRequest _) => new(firstPage.Task);
+
+        ValueTask<IEnumerable<int>> SecondProvider(BitInfiniteScrollingItemsProviderRequest _)
+            => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 11, 12 });
     }
 
     [TestMethod]
@@ -2322,5 +2445,666 @@ public class BitInfiniteScrollingTests : BunitTestContext
 
         Assert.IsNull(component.Instance.Error);
         Assert.IsFalse(component.Markup.Contains("It failed"));
+    }
+
+    private const string JS = "BitBlazorUI.InfiniteScrolling.";
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldCompareACollectionResetKeyByItsElements()
+    {
+        var requests = 0;
+        var page = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ =>
+            {
+                requests++;
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, new object[] { "books", new List<int> { 1, 2 } });
+        });
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, new object[] { "books", new List<int> { 1, 2 } }));
+
+        Assert.AreEqual(1, requests);
+
+        page.SetResult([1]);
+        component.WaitForAssertion(() => Assert.AreEqual(1, component.Instance.Items.Count));
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, new object[] { "books", new List<int> { 1, 2 } }));
+        Assert.AreEqual(1, requests);
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, new object[] { "books", new List<int> { 1, 3 } }));
+        Assert.AreEqual(2, requests);
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, ("books", new[] { 1 })));
+        Assert.AreEqual(3, requests);
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, ("books", new[] { 1 })));
+        Assert.AreEqual(3, requests);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BitInfiniteScrollingShouldShowItsItemsWhenEachRenderBringsAnotherResetKey(bool rendersAtOnce)
+    {
+        // The provider renders the page (a busy flag of its own), and each render of the page creates the key anew.
+        var requests = 0;
+        IRenderedComponent<BitInfiniteScrolling<int>> component = default!;
+
+        component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, async _ =>
+            {
+                requests++;
+                if (rendersAtOnce) RenderPage();
+                await Task.Delay(1);
+                if (rendersAtOnce is false) RenderPage();
+                return [1, 2];
+            });
+            parameters.Add(p => p.ResetKey, new object());
+        });
+
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            Assert.AreEqual(2, component.Instance.Items.Count);
+        });
+
+        Assert.AreEqual(1, requests);
+
+        // Nor does a key that did change start a chain of them.
+        RenderPage();
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.IsFalse(component.Instance.IsLoading);
+            Assert.AreEqual(2, component.Instance.Items.Count);
+        });
+
+        Assert.AreEqual(2, requests);
+
+        void RenderPage()
+        {
+            // Not without a limit, which would overflow the stack instead of failing the test.
+            if (requests < 50) component.Render(parameters => parameters.Add(p => p.ResetKey, new object()));
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BitInfiniteScrollingShouldNotLoopWhenTheProviderRendersThePageDuringARender(bool sync)
+    {
+        // Preload calls the provider in the middle of a render, so the render it asks for runs once the call has returned.
+        var requests = 0;
+        RenderedPage page = default!;
+        BitInfiniteScrolling<int> list = default!;
+        using var renderer = new LateRenderer(Services);
+
+        await renderer.Dispatcher.InvokeAsync(() => renderer.AddPage(builder =>
+        {
+            builder.OpenComponent<BitInfiniteScrolling<int>>(0);
+            builder.AddComponentParameter(1, "ItemsProvider", (BitInfiniteScrollingItemsProvider<int>)(async _ =>
+            {
+                // Not without a limit, which would hang the test instead of failing it.
+                if (++requests < 100) page.Render();
+                if (sync is false) await Task.Delay(1);
+                return [1, 2];
+            }));
+            builder.AddComponentParameter(2, "Preload", true);
+            builder.AddComponentParameter(3, "ResetKey", new object());
+            builder.AddComponentReferenceCapture(4, instance => list = (BitInfiniteScrolling<int>)instance);
+            builder.CloseComponent();
+        }, created => page = created));
+
+        for (var i = 0; i < 50 && list.IsLoading; i++) await Task.Delay(10);
+
+        Assert.IsTrue(requests <= 20, $"The provider was called {requests} times.");
+        Assert.AreEqual(2, list.Items.Count);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingLoadMoreAsyncShouldNotWaitForThePageOfTheProviderThatCallsIt()
+    {
+        BitInfiniteScrolling<int> list = default!;
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters => parameters.Add(p => p.ItemsProvider, async _ =>
+        {
+            await Task.Yield();
+            await list.LoadMoreAsync();
+            return [1];
+        }));
+        list = component.Instance;
+
+        await component.InvokeAsync(() => list._LoadMoreItems()).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(1, list.Items.Count);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingRefreshDataAsyncShouldWaitForTheLoadThatReplacedIt()
+    {
+        var pages = new List<TaskCompletionSource<IEnumerable<int>>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request =>
+            {
+                var page = new TaskCompletionSource<IEnumerable<int>>();
+                request.CancellationToken.Register(() => page.TrySetCanceled());
+                pages.Add(page);
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        var refresh = component.InvokeAsync(() => component.Instance.RefreshDataAsync());
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        Assert.AreEqual(2, pages.Count);
+        Assert.IsFalse(refresh.IsCompleted);
+
+        await component.InvokeAsync(() => pages[1].SetResult([7, 8]));
+        await refresh;
+
+        CollectionAssert.AreEqual(new[] { 7, 8 }, component.Instance.Items.ToArray());
+        Assert.IsFalse(component.Instance.IsLoading);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingShouldAnswerTheScriptAsSoonAsItsLoadIsDropped()
+    {
+        // The script asks for no other page until its call returns, and this provider ignores the token.
+        var never = new TaskCompletionSource<IEnumerable<int>>();
+        var requests = 0;
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ => ++requests == 1 ? new(never.Task) : ValueTask.FromResult<IEnumerable<int>>([7, 8]));
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        var load = component.InvokeAsync(() => component.Instance._LoadMoreItems());
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        await load.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Nor does the new page wait for the old call longer than for a moment.
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count), TimeSpan.FromSeconds(5));
+    }
+
+    [TestMethod]
+    public void BitInfiniteScrollingShouldNotCallTheProviderWhileACanceledCallIsStillEnding()
+    {
+        var running = 0;
+        var overlapped = false;
+        var filter = "old";
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, async request =>
+            {
+                overlapped |= ++running > 1;
+                try
+                {
+                    if (filter == "old") await Task.Delay(Timeout.Infinite, request.CancellationToken);
+                    return [7, 8];
+                }
+                finally
+                {
+                    // The unwinding of a canceled query.
+                    if (filter == "new") await Task.Delay(20, CancellationToken.None);
+                    running--;
+                }
+            });
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        filter = "new";
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count), TimeSpan.FromSeconds(5));
+
+        Assert.IsFalse(overlapped);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingShouldReportTheErrorOfALoadThatIsRefreshedMeanwhile()
+    {
+        var errors = new List<Exception?>();
+        var requests = 0;
+        var unobserve = Context.JSInterop.SetupVoid(JS + "unobserve", _ => true);
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ => ++requests == 1 ? throw new InvalidOperationException("boom") : ValueTask.FromResult<IEnumerable<int>>([7]));
+            parameters.Add(p => p.OnError, ex => errors.Add(ex));
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        var load = component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        Assert.HasCount(1, unobserve.Invocations);
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        await component.InvokeAsync(() => unobserve.SetVoidResult());
+        await load;
+
+        Assert.HasCount(1, errors);
+        Assert.AreEqual("boom", errors[0]?.Message);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BitInfiniteScrollingShouldMakeUpForALoadDeclinedWhileDisabled(bool manual)
+    {
+        // The browser acknowledges a render later on a Blazor Server circuit, so the list is enabled again by the time
+        // OnAfterRenderAsync runs for the render that disabled it.
+        var requests = new List<string>();
+        var filter = "old";
+        using var renderer = new LateRenderer(Services);
+
+        var page = await renderer.Dispatcher.InvokeAsync(() => renderer.AddPage(builder =>
+        {
+            builder.OpenComponent<BitInfiniteScrolling<int>>(0);
+            builder.AddComponentParameter(1, "ItemsProvider", (BitInfiniteScrollingItemsProvider<int>)(_ =>
+            {
+                requests.Add(filter);
+                return ValueTask.FromResult<IEnumerable<int>>([1, 2]);
+            }));
+            builder.AddComponentParameter(2, "Disabled", renderer.Disabled);
+            builder.AddComponentParameter(3, "Manual", manual);
+            builder.AddComponentParameter(4, "Preload", true);
+            builder.AddComponentParameter(5, "ResetKey", filter);
+            builder.CloseComponent();
+        }));
+
+        var observed = Context.JSInterop.Invocations[JS + "reobserve"].Count;
+
+        await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            renderer.Acknowledgement = new TaskCompletionSource();
+
+            (renderer.Disabled, filter) = (true, "new");
+            page.Render();
+
+            renderer.Disabled = false;
+            page.Render();
+
+            renderer.Acknowledgement.SetResult();
+        });
+
+        // Goes behind what the acknowledgement has queued.
+        for (var i = 0; i < 5; i++) await renderer.Dispatcher.InvokeAsync(async () => await Task.Delay(1));
+
+        // The observer is what loads the page in the automatic mode, so it has to be watching for it.
+        CollectionAssert.AreEqual(manual ? new[] { "old", "new" } : new[] { "old" }, requests);
+        if (manual is false) Assert.AreEqual(observed + 1, Context.JSInterop.Invocations[JS + "reobserve"].Count);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BitInfiniteScrollingShouldNotInsertThePageOfAPreviousListAfterItsScrollIsPrepared(bool prepends)
+    {
+        var room = 0;
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<int>>([room + request.Skip, room + request.Skip + 1]));
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.Reversed, true);
+            parameters.Add(p => p.ResetKey, 0);
+        });
+
+        var prepare = Context.JSInterop.SetupVoid(JS + "prepareScroll", _ => true);
+
+        var late = component.InvokeAsync(() => prepends ? component.Instance.PrependItemsAsync([777]) : component.Instance._LoadMoreItems());
+        Assert.HasCount(1, prepare.Invocations);
+
+        room = 1000;
+        component.Render(parameters => parameters.Add(p => p.ResetKey, 1000));
+
+        await component.InvokeAsync(() => prepare.SetVoidResult());
+        await late;
+
+        CollectionAssert.AreEqual(new[] { 1000, 1001 }, component.Instance.Items.ToArray());
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingShouldWatchTheSentinelAfterAPageThatLandsDuringAnInteropCall()
+    {
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, PagedProvider(100));
+            parameters.Add(p => p.PageSize, 10);
+        });
+
+        var reobserve = Context.JSInterop.SetupVoid(JS + "reobserve", _ => true);
+
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        Assert.HasCount(1, reobserve.Invocations);
+
+        // Lands while the render of the page before it still waits for its own call.
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        Assert.HasCount(2, reobserve.Invocations);
+
+        await component.InvokeAsync(() => reobserve.SetVoidResult());
+        Assert.AreEqual(20, component.Instance.Items.Count);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingReversedShouldNotLoadASecondPageBeforeItsScrollIsCorrected()
+    {
+        var requests = new List<int>();
+        var page = new TaskCompletionSource<IEnumerable<int>>();
+        var scroll = Context.JSInterop.SetupVoid(JS + "scrollTo", _ => true);
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request =>
+            {
+                requests.Add(request.Skip);
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.Reversed, true);
+            parameters.Add(p => p.ResetKey, "a");
+        });
+
+        // Not watched while the first page is on its way.
+        Assert.AreEqual(false, Context.JSInterop.Invocations[JS + "setup"].Single().Arguments[7]);
+
+        await component.InvokeAsync(() => page.SetResult([1, 2]));
+        component.WaitForAssertion(() => Assert.HasCount(1, scroll.Invocations));
+
+        // The page was drawn with the sentinel in view, and the script reports it.
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        Assert.HasCount(1, requests);
+        Assert.HasCount(0, Context.JSInterop.Invocations[JS + "reobserve"]);
+
+        await component.InvokeAsync(() => scroll.SetVoidResult());
+        component.WaitForAssertion(() => Assert.HasCount(1, Context.JSInterop.Invocations[JS + "reobserve"]));
+
+        // A refresh stops watching it ahead of its first page.
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "b"));
+        Assert.HasCount(1, Context.JSInterop.Invocations[JS + "unobserve"]);
+        component.WaitForAssertion(() => Assert.HasCount(2, Context.JSInterop.Invocations[JS + "reobserve"]));
+
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        CollectionAssert.AreEqual(new[] { 0, 0, 2 }, requests);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingShouldNotLoadOnceItsDisposalHasStarted()
+    {
+        var requests = 0;
+        var setup = Context.JSInterop.SetupVoid(JS + "setup", _ => true);
+        var dispose = Context.JSInterop.SetupVoid(JS + "dispose", _ => true);
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ =>
+            {
+                requests++;
+                return ValueTask.FromResult<IEnumerable<int>>([1]);
+            });
+            parameters.Add(p => p.Manual, true);
+        });
+
+        var disposal = component.InvokeAsync(() => component.Instance.DisposeAsync().AsTask());
+
+        // The first render goes on from its setup while the script is still being disposed.
+        await component.InvokeAsync(() => setup.SetVoidResult());
+        await component.InvokeAsync(() => dispose.SetVoidResult());
+        await disposal;
+
+        Assert.AreEqual(0, requests);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingManualShouldNotCallTheProviderInAPrerenderWithoutPreload()
+    {
+        var requests = 0;
+
+        await using var renderer = new HtmlRenderer(Services, NullLoggerFactory.Instance);
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var output = await renderer.RenderComponentAsync<LateFilterPage>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(LateFilterPage.Provider)] = (BitInfiniteScrollingItemsProvider<int>)(_ =>
+                {
+                    requests++;
+                    return ValueTask.FromResult<IEnumerable<int>>([1]);
+                })
+            }));
+
+            Assert.Contains("bit-isc", output.ToHtmlString());
+        });
+
+        Assert.AreEqual(0, requests);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingCodeResumedByTheCancellationShouldFindTheNewList()
+    {
+        // The task of this provider ends inside the cancellation, and so does the wait of the page's own loop for it.
+        var filter = "old";
+        var requests = new List<string>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request =>
+            {
+                requests.Add($"{filter}@{request.Skip}");
+
+                if (filter == "new" || request.Skip == 0) return ValueTask.FromResult<IEnumerable<int>>([request.Skip, request.Skip + 1]);
+
+                var page = new TaskCompletionSource<IEnumerable<int>>();
+                request.CancellationToken.Register(() => page.TrySetCanceled());
+                return new ValueTask<IEnumerable<int>>(page.Task);
+            });
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        var loop = component.InvokeAsync(async () =>
+        {
+            while (component.Instance.Items.Count < 6) await component.Instance.LoadMoreAsync();
+        });
+
+        filter = "new";
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        await loop.WaitAsync(TimeSpan.FromSeconds(5));
+
+        CollectionAssert.AreEqual(new[] { "old@0", "old@2", "new@0", "new@2", "new@4" }, requests);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5 }, component.Instance.Items.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task BitInfiniteScrollingShouldRaiseOnEndOnceWhenAPageLandsDuringOnItemsLoaded(bool refreshes)
+    {
+        var ends = 0;
+        var handlers = 0;
+        var release = new TaskCompletionSource();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, PagedProvider(refreshes ? 3 : 7));
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.OnItemsLoaded, () => ++handlers == 1 ? release.Task : Task.CompletedTask);
+            parameters.Add(p => p.OnEnd, () => ends++);
+        });
+
+        var first = component.InvokeAsync(() => component.Instance._LoadMoreItems());
+        await component.InvokeAsync(() => refreshes ? component.Instance.RefreshDataAsync() : component.Instance._LoadMoreItems());
+
+        await component.InvokeAsync(release.SetResult);
+        await first;
+
+        Assert.AreEqual(2, handlers);
+        Assert.AreEqual(1, ends);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingShouldRaiseOnEndWhenOnItemsLoadedReplacesTheItems()
+    {
+        var ends = 0;
+        IRenderedComponent<BitInfiniteScrolling<int>> component = default!;
+
+        component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, PagedProvider(3));
+            parameters.Add(p => p.PageSize, 5);
+            parameters.Add(p => p.OnItemsLoaded, () => component.Instance.SetItemsAsync([0, 1]));
+            parameters.Add(p => p.OnEnd, () => ends++);
+        });
+
+        await component.InvokeAsync(() => component.Instance._LoadMoreItems());
+
+        Assert.AreEqual(1, ends);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingRetryShouldLeaveTheFocusAndTheButtonToARefreshInTheMeantime()
+    {
+        var requests = 0;
+        var retry = new TaskCompletionSource<IEnumerable<int>>();
+        var refreshed = new TaskCompletionSource<IEnumerable<int>>();
+
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ => ++requests switch
+            {
+                1 => throw new InvalidOperationException("boom"),
+                2 => new(retry.Task),
+                _ => new(refreshed.Task)
+            });
+            parameters.Add(p => p.Feed, true);
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.ResetKey, "old");
+        });
+
+        var click = component.Find(".bit-isc-btn").ClickAsync(new());
+
+        component.Render(parameters => parameters.Add(p => p.ResetKey, "new"));
+
+        Assert.HasCount(0, component.FindAll(".bit-isc-btn"));
+
+        await component.InvokeAsync(() => retry.SetResult([1, 2]));
+        await component.InvokeAsync(() => refreshed.SetResult([7, 8]));
+        await click;
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+        Assert.HasCount(0, Context.JSInterop.Invocations[JS + "focusItem"]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BitInfiniteScrollingShouldNotTakeTheKeyADerivedListSetsForAChange(bool preload)
+    {
+        var requests = 0;
+
+        var component = RenderComponent<KeyedList>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, _ =>
+            {
+                requests++;
+                return ValueTask.FromResult<IEnumerable<int>>([1]);
+            });
+            parameters.Add(p => p.AriaLabel, "a");
+            parameters.Add(p => p.Manual, true);
+            parameters.Add(p => p.Preload, preload);
+        });
+
+        Assert.AreEqual(1, requests);
+
+        component.Render(parameters => parameters.Add(p => p.AriaLabel, "b"));
+
+        Assert.AreEqual(2, requests);
+    }
+
+    public class KeyedList : BitInfiniteScrolling<int>
+    {
+        // Off a parameter of the library's own, since one declared here would be splatted as an attribute.
+        protected override void OnParametersSet()
+        {
+            ResetKey = AriaLabel;
+            base.OnParametersSet();
+        }
+    }
+
+    // A page that knows its filter only after an await, so the list is given another key before anything is interactive.
+    public class LateFilterPage : ComponentBase
+    {
+        private string? _filter;
+
+        [Parameter] public BitInfiniteScrollingItemsProvider<int>? Provider { get; set; }
+
+        protected override async Task OnInitializedAsync()
+        {
+            await Task.Yield();
+            _filter = "saved";
+        }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<BitInfiniteScrolling<int>>(0);
+            builder.AddComponentParameter(1, nameof(BitInfiniteScrolling<int>.ItemsProvider), Provider);
+            builder.AddComponentParameter(2, nameof(BitInfiniteScrolling<int>.Manual), true);
+            builder.AddComponentParameter(3, nameof(BitInfiniteScrolling<int>.ResetKey), _filter);
+            builder.CloseComponent();
+        }
+    }
+
+    public class RenderedPage : ComponentBase
+    {
+        [Parameter] public RenderFragment? Body { get; set; }
+
+        public void Render() => StateHasChanged();
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) => Body?.Invoke(builder);
+    }
+
+    // A renderer whose renders are acknowledged when the test says so.
+    private sealed class LateRenderer(IServiceProvider services) : Renderer(services, NullLoggerFactory.Instance)
+    {
+        public bool Disabled { get; set; }
+
+        public TaskCompletionSource? Acknowledgement { get; set; }
+
+        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
+
+        public async Task<RenderedPage> AddPage(RenderFragment body, Action<RenderedPage>? created = null)
+        {
+            var page = (RenderedPage)InstantiateComponent(typeof(RenderedPage));
+            created?.Invoke(page);
+
+            await RenderRootComponentAsync(AssignRootComponentId(page), ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(RenderedPage.Body)] = body }));
+
+            return page;
+        }
+
+        protected override void HandleException(Exception exception) => ExceptionDispatchInfo.Capture(exception).Throw();
+
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Acknowledgement?.Task ?? Task.CompletedTask;
     }
 }

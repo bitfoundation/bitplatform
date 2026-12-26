@@ -26,6 +26,23 @@
 // With swimlanes the board is a stack of rows - the columns' headers, a row of cells per swimlane, the columns' footers -
 // whose cells line up under the headers, each as wide as its column.
 
+// What a disabled board hands its text: the disabled color, read ahead of the public variables. Its lists cannot say it, as
+// those of a read-only board are disabled too. Beside it, the color its cards hand an enabled BitSortable nested in them,
+// which does not look disabled: the normal one in a disabled board, and none in any other, where it inherits the card's.
+$kbn-private-properties: dis-clr, nst-clr;
+
+.bit-kbn {
+    @each $name in $kbn-private-properties {
+        --bit-kbn-#{$name}: initial;
+    }
+
+    &.bit-dis {
+        --bit-kbn-dis-clr: #{$clr-fg-dis};
+        --bit-kbn-nst-clr: #{$clr-fg-pri};
+        color: var(--bit-kbn-dis-clr);
+    }
+}
+
 // The board, or with a search box the body under it, holds the columns.
 .bit-kbn,
 .bit-kbn-bdy {
@@ -95,7 +112,7 @@
     font-size: $tg-fs-sm;
     font-weight: $tg-fw-semibold;
     overflow-wrap: anywhere;
-    color: var(--bit-Kanban-title-color, #{$clr-fg-pri});
+    color: var(--bit-kbn-dis-clr, var(--bit-Kanban-title-color, #{$clr-fg-pri}));
 }
 
 // What the over-limit rule hands the count: its color and weight, which the count's own rule reads, so a class an app
@@ -109,7 +126,7 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
 
     font-size: $tg-fs-xs;
     font-weight: var(--bit-kbn-cnt-fw, #{$tg-fw-regular});
-    color: var(--bit-kbn-cnt-clr, var(--bit-Kanban-count-color, #{$clr-fg-sec}));
+    color: var(--bit-kbn-dis-clr, var(--bit-kbn-cnt-clr, var(--bit-Kanban-count-color, #{$clr-fg-sec})));
 }
 
 // A column over its WIP limit: outlined inside its edge, which takes no room, and its count bold in the role's text
@@ -137,7 +154,8 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     border-style: solid;
     border-width: $shp-border-width;
     overflow-wrap: anywhere;
-    color: $clr-fg-pri;
+    color: var(--bit-kbn-dis-clr, #{$clr-fg-pri});
+    --bit-srt-nst-clr: var(--bit-kbn-nst-clr);
     padding: var(--bit-Kanban-item-padding, #{spacing(1)});
     border-radius: var(--bit-Kanban-item-border-radius, #{$shp-radius-control});
     border-color: var(--bit-Kanban-item-border-color, #{$clr-brd-sec});
@@ -216,7 +234,7 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     font-size: $tg-fs-md;
     font-weight: $tg-fw-semibold;
     overflow-wrap: anywhere;
-    color: var(--bit-Kanban-swimlane-title-color, #{$clr-fg-pri});
+    color: var(--bit-kbn-dis-clr, var(--bit-Kanban-swimlane-title-color, #{$clr-fg-pri}));
 }
 
 // A collapsed column: a narrow strip of its title, read from top to bottom, and its count, its button first.
@@ -340,4 +358,11 @@ $kbn-mor-private-properties: mor-bg;
 .bit-kbn-ftr {
     display: flex;
     flex-direction: column;
+}
+
+// Windows high contrast and other forced colors: a disabled board's text is the system's disabled color.
+@media (forced-colors: active) {
+    .bit-kbn.bit-dis {
+        --bit-kbn-dis-clr: GrayText;
+    }
 }

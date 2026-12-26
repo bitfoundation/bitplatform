@@ -148,7 +148,10 @@ public class BitMessageE2ETests : E2ETestBase
         var cappedHeight = (await Page.BoxAsync("#ml-max .bit-msg-cnt")).Height;
         Assert.IsTrue(cappedHeight < multiHeight, $"MaxLines=2 caps the wrap ({cappedHeight} vs {multiHeight}).");
         Assert.AreEqual(room + lineHeight * 2, cappedHeight, 1, $"MaxLines=2 caps the wrap at two lines of {lineHeight}px.");
-        Assert.IsTrue(await Part("ml-max", "bit-msg-cnt").EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight + 1"), "What is past the cap is clipped.");
+
+        // The scroll height does not tell: an engine with the standard line-clamp leaves the lines past the cap out of it.
+        var grows = await Part("ml-max", "bit-msg-cnt").EvaluateAsync<bool>("el => { const height = el.clientHeight; el.style.setProperty('--bit-msg-maxlines', '3'); return el.clientHeight > height + 1; }");
+        Assert.IsTrue(grows, "What is past the cap is clipped.");
     }
 
     [TestMethod]
@@ -255,6 +258,86 @@ public class BitMessageE2ETests : E2ETestBase
         await Page.ClickAsync("#tr-max .bit-msg-exb");
         await Expect(Part("tr-max", "bit-msg-cnt")).Not.ToHaveClassAsync(HasClass("bit-msg-clp"));
         Assert.IsTrue((await Page.BoxAsync("#tr-max .bit-msg-cnt")).Height > capped + 10);
+    }
+
+    // The button is offered exactly where text is hidden, whatever an engine counts into the scroll height: the lines
+    // past the cap, the margin or the padding below the last of them, a box drawn past its line.
+    [TestMethod]
+    public async Task Truncate_OnACappedMultiline_OffersTheButtonOnlyWhereTextIsHidden()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var id in new[] { "clip-margin-fits", "clip-padding-fits", "clip-kbd-fits" })
+        {
+            await Expect(Page.Locator($"#{id} .bit-msg-exb")).ToHaveCountAsync(0);
+        }
+
+        foreach (var id in new[] { "clip-paragraph", "clip-margin", "clip-transition" })
+        {
+            await Expect(Page.Locator($"#{id} .bit-msg-exb")).ToHaveCountAsync(1);
+
+            var capped = (await Page.BoxAsync($"#{id} .bit-msg-cnt")).Height;
+            await Page.ClickAsync($"#{id} .bit-msg-exb");
+            await Expect(Page.Locator($"#{id} .bit-msg-exb")).ToHaveAttributeAsync("aria-expanded", "true");
+            Assert.IsTrue((await Page.BoxAsync($"#{id} .bit-msg-cnt")).Height > capped + 10, $"{id} unfolds.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Truncate_OnACappedVerticalText_OffersTheButton()
+    {
+        await OpenAsync("/e2e/message");
+
+        // The legacy box, all WebKit has without the standard line-clamp, lays a vertical text out horizontally.
+        if (BrowserName is "webkit" && await Page.EvaluateAsync<bool>("() => !CSS.supports('line-clamp', '2')"))
+        {
+            Assert.Inconclusive("This engine does not clamp a vertical text.");
+        }
+
+        // The button is there until the browser has measured, which the one beside it going away says it has.
+        await Expect(Page.Locator("#clip-kbd-fits .bit-msg-exb")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#clip-vertical .bit-msg-exb")).ToHaveCountAsync(1);
+    }
+
+    [TestMethod]
+    public async Task Truncate_ContentShownHiddenOrLoadedLater_IsMeasuredAgain()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var id in new[] { "clip-hidden", "clip-class", "clip-image" })
+        {
+            await Expect(Page.Locator($"#{id} .bit-msg-exb")).ToHaveCountAsync(0);
+        }
+
+        await Page.ClickAsync("#btn-clip-details");
+        await Expect(Page.Locator("#clip-hidden .bit-msg-exb")).ToHaveCountAsync(1);
+        await Expect(Page.Locator("#clip-class .bit-msg-exb")).ToHaveCountAsync(1);
+
+        await Page.ClickAsync("#btn-clip-details");
+        await Expect(Page.Locator("#clip-hidden .bit-msg-exb")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#clip-class .bit-msg-exb")).ToHaveCountAsync(0);
+
+        // Firefox cuts at a line only, so an image past the last of them is shown whole there.
+        if (BrowserName is "firefox") return;
+
+        await Page.EvaluateAsync("() => document.querySelector('#clip-img').src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='90'/>`)");
+        await Expect(Page.Locator("#clip-image .bit-msg-exb")).ToHaveCountAsync(1);
+    }
+
+    // Over a circuit both renders are sent before the browser has confirmed the dismissal, so the message is never seen off
+    // the page, while the element on it is a new one.
+    [TestMethod]
+    public async Task Truncate_AMessageShownAgainAsItIsDismissed_IsMeasuredOnItsNewElement()
+    {
+        await OpenAsync("/e2e/message");
+
+        await Expect(Page.Locator("#clip-queue .bit-msg-exb")).ToHaveCountAsync(0);
+
+        await Page.ClickAsync("#btn-clip-queue");
+        await Page.Mouse.MoveAsync(0, 0);
+
+        await Expect(Part("clip-queue", "bit-msg-cnt")).ToContainTextAsync("Fourteen of the 320 rows");
+        await Expect(Page.Locator("#clip-queue .bit-msg-exb")).ToHaveCountAsync(1);
     }
 
     [TestMethod]
@@ -721,6 +804,48 @@ public class BitMessageE2ETests : E2ETestBase
         await Expect(Page.Locator("#ic-template .bit-msg-ico")).ToHaveCountAsync(0);
 
         await Expect(Page.Locator("#ic-hidden .bit-msg-ict")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task Icons_OfEverySize_AreCenteredOnTheFirstLineOfTheText()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var (id, icon) in new[]
+        {
+            ("ic-custom", ".bit-msg-ico"), ("ic-20", ".bit-msg-ico"), ("ic-28", ".bit-msg-ico"), ("ic-line-height", ".bit-msg-ico"),
+            ("ic-multiline", ".bit-msg-ico"), ("ic-multiline-title", ".bit-msg-ico"), ("ic-stretch", ".bit-msg-ico"),
+            ("ic-template-24", "#ic-template-24-mark"),
+            ("size-Small", ".bit-msg-ico"), ("size-Medium", ".bit-msg-ico"), ("size-Large", ".bit-msg-ico"),
+        })
+        {
+            // How far the middle of the icon is below the middle of the first line of the text, and above the top of the message.
+            var offsets = await Root(id).EvaluateAsync<double[]>(@"(el, icon) => {
+                const text = el.querySelector('.bit-msg-ttl') ?? el.querySelector('.bit-msg-cnt');
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                const line = [...range.getClientRects()].find(r => r.width > 0 && r.height > 0);
+                const box = el.querySelector(icon).getBoundingClientRect();
+                return [(box.top + box.bottom) / 2 - (line.top + line.bottom) / 2, el.getBoundingClientRect().top - box.top];
+            }", icon);
+            Assert.AreEqual(0, offsets[0], 1, $"The icon of {id} is off the middle of the first line.");
+            Assert.IsTrue(offsets[1] <= 0, $"The icon of {id} sticks out of the message.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Icons_TallerThanTheLine_KeepClearOfTheEdgesOfTheMessage()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var (id, icon) in new[] { ("ic-48", ".bit-msg-ico"), ("ic-template-48", "#ic-template-48-mark") })
+        {
+            var message = await Page.BoxAsync($"#{id}");
+            var box = await Page.BoxAsync($"#{id} {icon}");
+            Assert.IsTrue(box.Height >= 48, $"The icon of {id} is {box.Height}px tall.");
+            Assert.IsTrue(box.Top - message.Top >= 4, $"The icon of {id} is {box.Top - message.Top}px off the top edge.");
+            Assert.IsTrue(message.Bottom - box.Bottom >= 4, $"The icon of {id} is {message.Bottom - box.Bottom}px off the bottom edge.");
+        }
     }
 
     [TestMethod]

@@ -33,7 +33,7 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
 
     // What BitParams reads of a params object by reflection is kept by its constructor rather than by the component
     // reading it, so the trimmer keeps it only for the params types an app creates.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitDialogParams))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(BitDialogParams))]
     public BitDialogParams() { }
 
 
@@ -185,6 +185,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
     /// Hands the focus back to whatever held it when the dialog opened, once the dialog closes.
     /// </summary>
     public bool? RestoreFocus { get; set; }
+
+    /// <summary>
+    /// Renders the Ok and Cancel buttons in the reverse order, Cancel first and Ok last.
+    /// </summary>
+    public bool? Reversed { get; set; }
 
     /// <summary>
     /// The CSS selector of the element whose scrolling the dialog holds while it is open.
@@ -379,6 +384,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
         if (RestoreFocus.HasValue)
         {
             bitDialog.TakeFromCascade(nameof(RestoreFocus), RestoreFocus.Value, static d => d.RestoreFocus, static (d, v) => d.RestoreFocus = v);
+        }
+
+        if (Reversed.HasValue)
+        {
+            bitDialog.TakeFromCascade(nameof(Reversed), Reversed.Value, static d => d.Reversed, static (d, v) => d.Reversed = v);
         }
 
         if (ScrollerSelector.HasValue())

@@ -340,9 +340,26 @@ the bridge is a page-level hub with one *target* per attached runtime rather tha
   no socket is left out of a snapshot, since .NET reads a socket it has not seen as one that opened. JS → .NET calls
   past the first 200 of a batch are folded (see the capability matrix); a JS error is shortened, its longest text
   first, until it fits; and a protocol request too large for a circuit is refused in the browser rather than sent.
-* **The hook** `window.__BIT_BEVTOOLS__` (frozen; `targets`, `request`, `traffic`, `subscribe`, `show`) exists while a
-  target is attached, and is the only way in for external frontends. No message channel is opened on the page. The
-  last detach removes every listener and restores `DotNet` and `WebSocket` as they were.
+* **The badge and the panel keep clear of Blazor's error bar**: the hub watches the `style` and the size of
+  `#blazor-error-ui`, the size of the window (the panel is raised by half of it at most), and the page only for added
+  and removed nodes and changed ids (the bar and the panel can be rendered after the attach), and sets the bar's height
+  on `.bev-root` (`--bev-error-bar`) while it shows. On a page the hub never attached to - a circuit that failed while
+  starting, the bridge turned off - a sibling rule of the stylesheet has a one-line bar's height for a bar that comes
+  before the panel among the same parent's children, as one that a layout renders does; a bar anywhere else covers the
+  badge there. No rule may put `:has()` on `body` or `html`: a change it watches for, anywhere on the page, then
+  restyles that element too, and the whole page as soon as one such rule ends in `*`. The crosshair of picking, once such a
+  rule, is a constructed stylesheet that exists only while picking.
+* **A runtime leaves by its own key**: each panel attaches with a key and detaches by it, so a panel that never attached
+  (the bridge turned off, a failed attach) or that was removed before the attach answered takes nobody else with it. A
+  circuit Blazor resumes on the same page attaches behind the call dispatcher of the one it replaces, whose target the
+  hub then removes: that circuit ended without its panel detaching. What only some runtimes asked for (traffic,
+  responsiveness) ends with the last one that did, for a wrapper the page kept as well. Whether the circuit is connected
+  is known apart from the traffic, by the open and closed state of its sockets alone: while a Server runtime is left and
+  a circuit socket was seen, the `WebSocket` constructor stays wrapped to see the socket of a reconnect, and counts nothing.
+* **The hook** `window.__BIT_BEVTOOLS__` (frozen; `targets`, `request`, `traffic`, `subscribe`, `show`) appears with the
+  first attach and stays until the page is left, listing no target while none is attached, and is the only way in for
+  external frontends. No message channel is opened on the page. The last detach removes every listener and restores
+  `DotNet` and `WebSocket` as they were; a wrapper the page kept from before calls straight through to the original.
 
 URLs the hub shows itself (sockets, failed resources, CSP reports) are redacted in the browser with the patterns .NET
 sends on attach, plus SignalR's connection id (`id`) and SAS signatures (`sig`).
@@ -522,7 +539,8 @@ fires no click for it). A swipe, a pinch or a touch that started before picking 
 cancelled so no click follows it, and a click that follows a touch that picked nothing (a tap that started before
 picking, which the browser still makes a click of) is swallowed without picking, unless it is a mouse's. The overlay is a `.bev-root` element
 appended to `body`, outside every element Blazor manages, so its DOM changes count as BevTools' own for render-batch
-classification; the crosshair cursor comes from a stylesheet rule keyed on the overlay, not from writing the app's DOM.
+classification; the crosshair cursor comes from a constructed stylesheet the document adopts while picking, not from
+writing the app's DOM.
 An outline follows its component on scroll and resize. *Flash renders* is driven from the panel's refresh loop: the
 components that rendered since the previous tick (at most 60) are located and outlined, coloured by how many times
 they rendered; the request travels after the render batch on the same connection, so the browser has the DOM first.

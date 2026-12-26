@@ -201,6 +201,21 @@ public class BitAiMessageActionsE2ETests : E2ETestBase
         await Expect(row.Locator(".bit-aimac-mdl")).ToBeVisibleAsync();
     }
 
+    // #15967: after the hidden actions, the metadata would float in the middle of the row.
+    [TestMethod]
+    public async Task Metadata_StartsTheRow_AndTheActionsFollowIt()
+    {
+        await OpenAsync(Route);
+
+        var row = await Row("mac-meta").RectAsync();
+        var model = await Row("mac-meta").Locator(".bit-aimac-mdl").RectAsync();
+        var time = await Row("mac-meta").Locator("time.bit-aimac-tim").RectAsync();
+        var actions = await Row("mac-meta").Locator(".bit-aimac-act").RectAsync();
+
+        Assert.AreEqual(row.Left, model.Left, 1, "The metadata starts the row.");
+        Assert.IsTrue(actions.Left >= time.Right, "The actions follow the time.");
+    }
+
     [TestMethod]
     public async Task Metadata_ActionsSwitchedOff_LeaveTheMetadataAlone()
     {

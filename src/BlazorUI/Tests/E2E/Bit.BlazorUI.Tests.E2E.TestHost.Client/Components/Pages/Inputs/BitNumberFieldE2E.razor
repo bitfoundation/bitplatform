@@ -501,6 +501,14 @@
 
 @* ---------- RTL ---------- *@
 
+<E2ESection Id="affix-direction" Title="Affixes reading in their own direction">
+    <div class="e2e-nf-box">
+        <BitNumberField Id="nf-affix-rtl" Dir="BitDir.Rtl" Label="Affixes" TValue="int" Prefix="https://" Suffix="+98" />
+        <BitNumberField Id="nf-affix-ltr" Label="Affixes" TValue="int" Prefix="تومان:" Suffix="تومان." />
+        <BitNumberField Id="nf-affix-mix" Dir="BitDir.Rtl" Label="Affixes" TValue="int" Prefix="https://" Suffix="GB باقی" Styles="@(new() { Prefix = "min-width:10rem;font-size:20px" })" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div class="e2e-nf-box">
         <BitNumberField Id="nf-ltr" Label="LTR" TValue="int" Mode="BitSpinButtonMode.Spread" Suffix="kg" LabelPlacement="BitPlacement.Start" />

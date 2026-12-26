@@ -120,49 +120,54 @@
                 @if (ShowOkButton || ShowCancelButton)
                 {
                     <div style="@Styles?.ButtonsContainer" class="bit-dlg-bct @Classes?.ButtonsContainer">
-                        @if (ShowOkButton)
+                        @* Reversed changes the order the buttons are written in rather than the direction they are laid out in,
+                           so the keyboard and a screen reader reach them in the order they are seen in. *@
+                        @foreach (var action in _Actions)
                         {
-                            @* The spinner replaces the label while the Ok callback runs, which would
-                               otherwise leave the button nameless to a screen reader for as long as it
-                               takes - so the label is kept as the accessible name for that stretch.
-                               The button is held shut with aria-disabled rather than disabled while it
-                               waits: it is the element the focus is on when it is pressed, and a button
-                               that turns disabled drops the focus onto the page behind the Dialog. The
-                               click handler refuses a second press on its own. *@
-                            var okDisabled = IsOkButtonDisabled;
-                            <button @ref="_okButtonRef" @onclick="HandleOnOkClick"
-                                    type="button"
-                                    disabled="@okDisabled"
-                                    aria-disabled="@((okDisabled || _isLoading) ? "true" : null)"
-                                    aria-busy="@(_isLoading ? "true" : null)"
-                                    aria-label="@(_isLoading ? OkText : null)"
-                                    style="@Styles?.OkButton"
-                                    class="bit-dlg-okb @Classes?.OkButton">
-                                @if (_isLoading)
-                                {
-                                    <div style="@Styles?.Spinner" class="bit-dlg-spn @Classes?.Spinner" aria-hidden="true"></div>
-                                }
-                                else
-                                {
-                                    @OkText
-                                }
-                            </button>
-                        }
+                            @if (action is BitDialogButton.Ok && ShowOkButton)
+                            {
+                                @* The spinner replaces the label while the Ok callback runs, which would
+                                   otherwise leave the button nameless to a screen reader for as long as it
+                                   takes - so the label is kept as the accessible name for that stretch.
+                                   The button is held shut with aria-disabled rather than disabled while it
+                                   waits: it is the element the focus is on when it is pressed, and a button
+                                   that turns disabled drops the focus onto the page behind the Dialog. The
+                                   click handler refuses a second press on its own. *@
+                                var okDisabled = IsOkButtonDisabled;
+                                <button @key="action" @ref="_okButtonRef" @onclick="HandleOnOkClick"
+                                        type="button"
+                                        disabled="@okDisabled"
+                                        aria-disabled="@((okDisabled || _isLoading) ? "true" : null)"
+                                        aria-busy="@(_isLoading ? "true" : null)"
+                                        aria-label="@(_isLoading ? OkText : null)"
+                                        style="@Styles?.OkButton"
+                                        class="bit-dlg-okb @Classes?.OkButton">
+                                    @if (_isLoading)
+                                    {
+                                        <div style="@Styles?.Spinner" class="bit-dlg-spn @Classes?.Spinner" aria-hidden="true"></div>
+                                    }
+                                    else
+                                    {
+                                        @OkText
+                                    }
+                                </button>
+                            }
 
-                        @if (ShowCancelButton)
-                        {
-                            @* Disabled while the Ok callback is running: a Cancel let through there would
-                               answer a showing the Ok has already answered, and hand that second answer to
-                               an awaiter while the first one is still doing its work. *@
-                            var cancelDisabled = IsCancelButtonDisabled;
-                            <button @ref="_cancelButtonRef" @onclick="HandleOnCancelClick"
-                                    type="button"
-                                    disabled="@cancelDisabled"
-                                    aria-disabled="@(cancelDisabled ? "true" : null)"
-                                    style="@Styles?.CancelButton"
-                                    class="bit-dlg-cnb @Classes?.CancelButton">
-                                @CancelText
-                            </button>
+                            @if (action is BitDialogButton.Cancel && ShowCancelButton)
+                            {
+                                @* Disabled while the Ok callback is running: a Cancel let through there would
+                                   answer a showing the Ok has already answered, and hand that second answer to
+                                   an awaiter while the first one is still doing its work. *@
+                                var cancelDisabled = IsCancelButtonDisabled;
+                                <button @key="action" @ref="_cancelButtonRef" @onclick="HandleOnCancelClick"
+                                        type="button"
+                                        disabled="@cancelDisabled"
+                                        aria-disabled="@(cancelDisabled ? "true" : null)"
+                                        style="@Styles?.CancelButton"
+                                        class="bit-dlg-cnb @Classes?.CancelButton">
+                                    @CancelText
+                                </button>
+                            }
                         }
                     </div>
                 }

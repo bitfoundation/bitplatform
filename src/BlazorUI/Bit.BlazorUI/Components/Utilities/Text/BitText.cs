@@ -687,8 +687,9 @@ public partial class BitText : BitComponentBase
         }
 
         // The number of lines is the one thing about a clamp that is not a fixed declaration, so it is the one thing
-        // written inline while the class carries the rest of it. Both the prefixed property every engine ships today
-        // and the standard one they are implementing are written, so the standard one takes over of its own accord.
+        // written inline while the class carries the rest of it. Both the prefixed property every engine understands and
+        // the standard one they are implementing are written, so the standard one takes over of its own accord: it cuts
+        // the text without the legacy box, which paints the lines past the clamp wherever it is taller than the clamp.
         if (LineClamp > 0)
         {
             var lines = LineClamp.Value.ToString(CultureInfo.InvariantCulture);

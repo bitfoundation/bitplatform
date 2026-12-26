@@ -108,7 +108,7 @@ $vkb-private-properties: kh;
 .bit-vkb-key {
     --bit-vkb-sbg: initial;
     margin: 0;
-    padding: 0 spacing(0.5);
+    padding: 0;
     min-width: 0;
     min-height: 24px;
     display: flex;
@@ -218,6 +218,13 @@ $vkb-private-properties: kh;
     white-space: nowrap;
     pointer-events: none;
     text-overflow: ellipsis;
+}
+
+// A single letter is never cut: on a phone a wide one (ض, W) can outgrow its key, and centered it then only reaches into
+// the gap on both sides.
+.bit-vkb-one,
+:where(.bit-vkb-one) > .bit-vkb-lbl {
+    overflow: visible;
 }
 
 // A longer label (a word, a domain) is set smaller so it fits a key.

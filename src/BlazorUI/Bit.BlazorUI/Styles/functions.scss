@@ -30,6 +30,18 @@ $html-font-size: 16px;
 }
 
 /*
+ * field-label-line-height()
+ * --------------------------------------------------
+ * The line height of the label an input renders above itself, the same for every input, so the boxes of a
+ * row of fields start at one height whatever font draws the labels. It is a floor rather than a fixed
+ * height: a label in a font too large for it grows its lines instead of drawing them over each other
+ * where it wraps.
+ */
+@function field-label-line-height() {
+    @return max(#{spacing(2.5)}, 1.25em);
+}
+
+/*
  * mot-scaled-duration($duration) / mot-scaled-delay($delay)
  * --------------------------------------------------
  * The one way a component reads a duration the PAGE can set - a public --bit-<Component>-*-duration
@@ -712,5 +724,30 @@ $scheme-nesting-depth: 4;
     @if $room != 0px {
         padding-inline: $room;
         margin-inline: calc(-1 * #{$room});
+    }
+}
+
+/*
+ * own-direction-affix
+ * --------------------------------------------------
+ * The text of the prefix and of the suffix of an input, which reads in its own direction rather than the field's, so the
+ * punctuation at its ends stays there: "https://" and "+98" in a right-to-left page (#15963). The classes are the ones
+ * BitTextDirection.GetAffixClass writes, on an inline element inside the affix: the affix itself keeps the direction of
+ * the field, and with it the end of a box wider than its text the text is lined up at.
+ *
+ * Usage:
+ *   @include own-direction-affix(xyz);
+ */
+@mixin own-direction-affix($prefix) {
+    .bit-#{$prefix}-afx {
+        unicode-bidi: isolate;
+    }
+
+    .bit-#{$prefix}-afl {
+        direction: ltr;
+    }
+
+    .bit-#{$prefix}-afr {
+        direction: rtl;
     }
 }

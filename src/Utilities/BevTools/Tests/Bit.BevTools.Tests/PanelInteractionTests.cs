@@ -564,6 +564,89 @@ public class PanelInteractionTests : BunitContext
     }
 
     [TestMethod]
+    public async Task A_panel_removed_while_its_module_is_imported_never_attaches()
+    {
+        var module = new RecordingModule();
+        var import = new TaskCompletionSource<IJSObjectReference>();
+        using var context = new BunitContext();
+        context.Services.AddBitBevToolsServices(options => options.Enabled = true);
+        context.Services.AddSingleton<IJSRuntime>(new DelayedImportRuntime(import.Task));
+        context.UseRenderer("Server");
+        var cut = context.Render<BevToolsPanel>();
+
+        await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
+        await cut.InvokeAsync(() => import.SetResult(module));
+
+        cut.WaitForAssertion(() => Assert.IsTrue(module.Disposed));
+        Assert.IsEmpty(module.Calls);
+        Assert.IsNull(context.Services.GetRequiredService<BevToolsSession>().Browser.BridgeError);
+    }
+
+    [TestMethod]
+    public async Task A_panel_detaches_by_the_key_it_attached_with()
+    {
+        var module = JSInterop.SetupModule("./_content/Bit.BevTools/bit-bevtools.js");
+        // Never answered: the panel goes away while attaching, when it has no target id to name yet.
+        module.Setup<BevToolsBrowserSnapshot>("attach", _ => true);
+        module.SetupVoid("detach", _ => true).SetVoidResult();
+        var cut = Render<BevToolsPanel>();
+        var options = module.Invocations["attach"].Single().Arguments[1]!;
+        var key = (string)options.GetType().GetProperty("key")!.GetValue(options)!;
+
+        await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
+
+        Assert.AreNotEqual("", key);
+        CollectionAssert.AreEqual(new object[] { key }, module.Invocations["detach"].Single().Arguments.ToArray());
+    }
+
+    [TestMethod]
+    public void The_badge_of_a_second_runtime_on_the_page_sits_above_the_first_ones()
+    {
+        var module = JSInterop.SetupModule("./_content/Bit.BevTools/bit-bevtools.js");
+        module.Setup<BevToolsBrowserSnapshot>("attach", _ => true).SetResult(new BevToolsBrowserSnapshot { TargetId = "t2" });
+        module.Setup<string?>("loadPrefs", _ => true).SetResult("""{"open":false}""");
+        var cut = Render<BevToolsPanel>();
+        cut.WaitForAssertion(() => Assert.IsNull(cut.Find(".bev-badge").GetAttribute("style")));
+
+        Session.Browser.Targets = [new BevToolsTargetInfo { Id = "t1" }, new BevToolsTargetInfo { Id = "t2" }];
+        cut.Render();
+        Assert.AreEqual("--bev-badge-slot: 1", cut.Find(".bev-badge").GetAttribute("style"));
+
+        // The first one left: its place is free.
+        Session.Browser.Targets = [new BevToolsTargetInfo { Id = "t2" }];
+        cut.Render();
+        Assert.IsNull(cut.Find(".bev-badge").GetAttribute("style"));
+    }
+
+    private sealed class DelayedImportRuntime(Task<IJSObjectReference> import) : IJSRuntime
+    {
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => identifier == "import" ? (TValue)await import : default!;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
+    }
+
+    private sealed class RecordingModule : IJSObjectReference
+    {
+        public List<string> Calls { get; } = [];
+
+        public bool Disposed { get; private set; }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+            return default;
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return default;
+        }
+    }
+
+    [TestMethod]
     public void A_bridge_that_times_out_while_attaching_leaves_the_panel_working()
     {
         // An interop call that exceeds the timeout (the tab throttled, or paused in the browser's debugger) must not

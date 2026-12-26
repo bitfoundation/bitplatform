@@ -82,6 +82,25 @@ describe('render batches over a circuit', () => {
         hub.detach();
     });
 
+    it('does not take raising the panel above Blazor\'s error bar for a render of the panel', async () => {
+        document.body.innerHTML = '<main id="app"></main><div class="bev-root"></div><div id="blazor-error-ui" style="display: block"></div>';
+        Object.defineProperty(document.getElementById('blazor-error-ui'), 'offsetHeight', { value: 45 });
+        window.WebSocket = FakeSocket;
+        const hub = await loadHub();
+        hub.attach({ _id: 1, invokeMethodAsync: () => Promise.resolve() }, { platform: 'Server' });
+        expect(document.querySelector('.bev-root').style.getPropertyValue('--bev-error-bar')).toBe('45px');
+        const socket = new window.WebSocket('wss://app.example/_blazor?id=x');
+
+        // An application batch that changed nothing: a wasted render, which is the application's.
+        socket.receive(frame(invocation('JS.RenderBatch', int(5), bin(100))));
+        socket.send(frame(invocation('OnRenderCompleted', int(5), [0xc0])));
+
+        const [stats] = hub.traffic();
+        expect(stats.renderBatches.count).toBe(1);
+        expect(stats.renderBatches.bevTools).toBe(0);
+        hub.detach();
+    });
+
     it('settles a batch acknowledged before its frame is decoded, the order a real circuit uses', async () => {
         // Found in a real browser: SignalR applies the batch and the browser acknowledges it while the frame is still
         // being dispatched, so the acknowledgement reaches this module before the batch does.

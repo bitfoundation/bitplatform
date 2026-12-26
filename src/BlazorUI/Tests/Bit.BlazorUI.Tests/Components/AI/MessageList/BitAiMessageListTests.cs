@@ -847,6 +847,27 @@ public class BitAiMessageListTests : BitAiTestBase
         }
     }
 
+    // #15967: what tells the scroll script there is no newest message to start at.
+    [TestMethod]
+    public void BitAiMessageListShouldSayWhileItHasNoMessages()
+    {
+        var conversation = new BitAiConversation();
+        var component = RenderComponent<BitAiMessageList>(p => p.Add(c => c.Conversation, conversation));
+
+        Assert.AreEqual("true", component.Find(".bit-aimsl").GetAttribute("data-bit-aimsl-emp"));
+
+        // A hidden message is none of the list's.
+        conversation.AddMessage(BitAiRole.System, "You are terse.");
+        component.Render();
+        Assert.AreEqual("true", component.Find(".bit-aimsl").GetAttribute("data-bit-aimsl-emp"));
+
+        conversation.AddMessage(BitAiRole.User, "Hi");
+        component.WaitForAssertion(() => Assert.IsFalse(component.Find(".bit-aimsl").HasAttribute("data-bit-aimsl-emp")));
+
+        conversation.Clear();
+        component.WaitForAssertion(() => Assert.AreEqual("true", component.Find(".bit-aimsl").GetAttribute("data-bit-aimsl-emp")));
+    }
+
     [TestMethod]
     [DataRow(BitDir.Rtl, "bit-rtl")]
     [DataRow(BitDir.Ltr, null)]

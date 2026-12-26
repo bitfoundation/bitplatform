@@ -59,6 +59,9 @@ public partial class BitFileManager
     {
         if (_path.Count == 0) return null;
 
+        // A result of a search is in a folder of its own.
+        if (_searchShown && item.Id != _folder?.Id) return SearchLocationOf(item);
+
         // The folder shown is in the one before it; an item of the list is in the folder shown.
         var count = item.Id == _folder?.Id ? _path.Count - 1 : _path.Count;
         if (count <= 0) return null;

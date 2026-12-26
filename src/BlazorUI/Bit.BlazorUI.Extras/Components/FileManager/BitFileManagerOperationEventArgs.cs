@@ -24,7 +24,8 @@ public class BitFileManagerOperationEventArgs
 
     /// <summary>
     /// The folder the operation is in: the one a folder is created in, the items are moved or copied into, or files are
-    /// uploaded into; for a rename, a delete or a download, the folder the items are in.
+    /// uploaded into; for a rename, a delete or a download, the folder the items are in, or null when they are in more than
+    /// one, as the results of a search can be: each item's <see cref="BitFileManagerItem.ParentId"/> says which.
     /// </summary>
     public string? FolderId { get; }
 

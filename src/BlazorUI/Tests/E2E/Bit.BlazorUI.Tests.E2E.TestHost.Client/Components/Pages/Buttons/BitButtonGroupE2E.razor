@@ -179,6 +179,15 @@
         <BitButtonGroup Id="grp-scroll" FullWidth Overflow="BitButtonGroupOverflow.Scroll" Items="@(L("grp-scroll", Many))" />
         <BitButtonGroup Id="grp-scrollbar" FullWidth Overflow="BitButtonGroupOverflow.Scrollbar" Items="@(L("grp-scrollbar", Many))" />
     </div>
+    <div style="width: 600px; --bit-ButtonGroup-radius: 12px;">
+        <BitButtonGroup Id="ring-scroll" Overflow="BitButtonGroupOverflow.Scroll" Items="@(L("ring-scroll", Basic))" />
+        <BitButtonGroup Id="ring-scroll-full" FullWidth Overflow="BitButtonGroupOverflow.Scroll" Items="@(L("ring-scroll-full", Basic))" />
+        <BitButtonGroup Id="ring-scroll-full-vertical" FullWidth Vertical Overflow="BitButtonGroupOverflow.Scroll" Items="@(L("ring-scroll-full-vertical", Basic))" />
+        <BitButtonGroup Id="ring-scrollbar" Overflow="BitButtonGroupOverflow.Scrollbar" Items="@(L("ring-scrollbar", Basic))" />
+        <BitButtonGroup Id="ring-scrollbar-full" FullWidth Overflow="BitButtonGroupOverflow.Scrollbar" Items="@(L("ring-scrollbar-full", Basic))" />
+        <BitButtonGroup Id="ring-scrollbar-vertical" Vertical Overflow="BitButtonGroupOverflow.Scrollbar" Items="@(L("ring-scrollbar-vertical", Basic))" />
+        <BitButtonGroup Id="ring-wrap" Overflow="BitButtonGroupOverflow.Wrap" Items="@(L("ring-wrap", Basic))" />
+    </div>
 </E2ESection>
 
 <E2ESection Id="disabled" Title="Disabled">
@@ -215,10 +224,16 @@
     {
         <BitButtonGroup Id="@($"size-{size}")" Size="size" Items="@(L($"size-{size}", Icons))" />
         <BitButtonGroup Id="@($"size-icon-{size}")" Size="size" IconOnly Items="@(L($"size-icon-{size}", Icons))" />
+        <BitButtonGroup Id="@($"size-icon-vertical-{size}")" Size="size" IconOnly Vertical Items="@(L($"size-icon-vertical-{size}", Icons))" />
+        <BitButton Id="@($"size-button-{size}")" Size="size">Button</BitButton>
+        <BitButton Id="@($"size-icon-button-{size}")" Size="size" IconOnly IconName="@BitIconName.Add" AriaLabel="Add" />
     }
+    <BitButtonGroup Id="size-borderless" Style="border: none;" IconOnly Items="@(L("size-borderless", Icons))" />
+    <BitButtonGroup Id="size-borderless-vertical" Style="border: none;" IconOnly Vertical Items="@(L("size-borderless-vertical", Icons))" />
 </E2ESection>
 
 <E2ESection Id="style-class" Title="Style &amp; Class">
+    <BitButtonGroup Id="sc-radius" Rounded Style="border-radius: 12px;" Items="@(L("sc-radius", Basic))" />
     <BitButtonGroup Id="sc-style" Style="margin-left: 13px;" Class="e2e-custom-class" Items="@(L("sc-style", Basic))" />
     <BitButtonGroup Id="sc-styles" ShowSelectionIndicator Toggle DefaultToggleKey="inbox" Items="@(L("sc-styles", Badges))"
                     Styles="@(new() { Root = "outline: 3px dotted rgb(9, 9, 9);", Button = "letter-spacing: 2px;", Badge = "color: rgb(255, 0, 0);", Icon = "color: rgb(0, 128, 0);", SelectionIndicator = "width: 21px;", Text = "text-decoration: underline;", ToggledButton = "background-color: rgb(1, 2, 3);" })" />
@@ -236,6 +251,9 @@
         <BitButtonGroup Id="vars-detached" Detached Items="@(L("vars-detached", Basic))" />
         <BitButtonGroup Id="vars-disabled" Items="@(L("vars-disabled", DisabledItem))" />
     </div>
+    <BitButtonGroup Id="vars-no-border" Style="--bit-ButtonGroup-border-width: 0; --bit-ButtonGroup-min-height: 50px;" Items="@(L("vars-no-border", Basic))" />
+    <BitButtonGroup Id="vars-radius" Style="--bit-ButtonGroup-radius: 12px;" Items="@(L("vars-radius", Basic))" />
+    <BitButtonGroup Id="vars-radius-vertical" Vertical Style="--bit-ButtonGroup-radius: 12px;" Items="@(L("vars-radius-vertical", Basic))" />
     <div style="--bit-ButtonGroup-outline-border-color: rgb(200, 0, 200); --bit-ButtonGroup-text-color: rgb(0, 0, 200);">
         <BitButtonGroup Id="vars-twin-fill" Items="@(L("vars-twin-fill", Basic))" />
         <BitButtonGroup Id="vars-twin-outline" Variant="BitVariant.Outline" Items="@(L("vars-twin-outline", Basic))" />

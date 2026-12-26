@@ -2,6 +2,9 @@
     export class Calendars {
         private static _handlers = new Map<string, AbortController>();
 
+        // The watches on the width standalone pickers have to lay their panes out in (watchWidth), by calendar.
+        private static _widthWatches = new Map<string, () => void>();
+
         // The time input a press of the pointer is giving the focus to, until the press is released.
         private static _pressedTimeInput: HTMLInputElement | null = null;
 
@@ -50,11 +53,155 @@
         }
 
         public static dispose(id: string) {
+            Calendars.unwatchWidth(id);
+
             const controller = Calendars._handlers.get(id);
             if (!controller) return;
 
             controller.abort();
             Calendars._handlers.delete(id);
+        }
+
+        // Tells a standalone picker whether its container is too narrow for its panes side by side: the answer for now is
+        // returned, and every change of it is reported to OnWidthChange. The panes are measured rather than estimated,
+        // since the size of a day, the spacing of a theme and the names of the months all decide how wide they are - so
+        // the watch has to start on a picker that shows them side by side. Without panes to fold it only ends the last one.
+        public static watchWidth(id: string, dotnetObj: DotNetObject, canFold: boolean) {
+            Calendars.unwatchWidth(id);
+
+            const root = document.getElementById(id);
+            const panes = root?.querySelector<HTMLElement>('.bit-dtp-grp, .bit-dtrp-grp');
+            if (!root || !panes || !canFold) return false;
+
+            // The width the panes were last measured to need side by side: a folded picker has none to measure.
+            let needed = Calendars.widthOf(panes);
+            // What the picker is known to have been told, or null while a report to it is on its way or was lost.
+            let known: boolean | null = Calendars.isNarrowerThan(root, needed) ?? false;
+            const initial = known;
+
+            let ended = false;
+            let isReporting = false;
+            let retry: number | undefined;
+
+            const check = async () => {
+                if (ended) return;
+
+                // The picker is gone without its dispose having reached the page, as when its connection was lost.
+                if (!root.isConnected) {
+                    Calendars.unwatchWidth(id);
+                    return;
+                }
+
+                if (isReporting) return;
+
+                if (known === false) needed = Calendars.widthOf(panes);
+
+                const isNarrow = Calendars.isNarrowerThan(root, needed);
+                if (isNarrow === null || isNarrow === known) return;
+
+                known = null;
+                isReporting = true;
+                window.clearTimeout(retry);
+
+                const focused = document.activeElement?.closest('.bit-dtp-mwp, .bit-dtp-twp, .bit-dtrp-mwp, .bit-dtrp-twp');
+                const isDelivered = await Calendars.reportWidth(dotnetObj, isNarrow, !!focused && root.contains(focused));
+
+                isReporting = false;
+                if (ended) return;
+
+                // A report is lost with the connection of a Blazor Server page, so it is made again until it gets through.
+                if (!isDelivered) {
+                    retry = window.setTimeout(check, 2000);
+                    return;
+                }
+
+                // The width may have moved on while the report was on its way.
+                known = isNarrow;
+                check();
+            };
+
+            // Its panes tell what the picker needs. The container alone does not tell the room there is for it: one that
+            // shrinks to fit its content keeps the width of a folded picker however much room there is around it, so
+            // everything it is in is watched, and the window as well.
+            const observer = new ResizeObserver(() => { check(); });
+            observer.observe(panes);
+            for (let element = root.parentElement; element; element = element.parentElement) {
+                observer.observe(element);
+            }
+            window.addEventListener('resize', check);
+
+            Calendars._widthWatches.set(id, () => {
+                ended = true;
+                observer.disconnect();
+                window.clearTimeout(retry);
+                window.removeEventListener('resize', check);
+            });
+
+            return initial;
+        }
+
+        // Whether the report went through. One on its way as the connection drops is never answered, so it counts as lost
+        // after a while.
+        private static async reportWidth(dotnetObj: DotNetObject, isNarrow: boolean, isFocusInSidePane: boolean) {
+            let timeout: number | undefined;
+
+            try {
+                return await Promise.race([
+                    dotnetObj.invokeMethodAsync('OnWidthChange', isNarrow, isFocusInSidePane).then(() => true),
+                    new Promise<boolean>(resolve => timeout = window.setTimeout(() => resolve(false), 10000))
+                ]);
+            } catch {
+                return false;
+            } finally {
+                window.clearTimeout(timeout);
+            }
+        }
+
+        // The width the panes take on a single line, however they are laid out now.
+        private static widthOf(panes: HTMLElement) {
+            const style = panes.style.cssText;
+
+            panes.style.setProperty('width', 'max-content', 'important');
+            panes.style.setProperty('flex-wrap', 'nowrap', 'important');
+            const width = Calendars.layoutWidthOf(panes);
+
+            panes.style.cssText = style;
+
+            return width;
+        }
+
+        // The width of a box with no padding or border, with its fraction and before any transform - or 0 when it has none.
+        private static layoutWidthOf(element: HTMLElement) {
+            return parseFloat(getComputedStyle(element).width) || 0;
+        }
+
+        private static unwatchWidth(id: string) {
+            Calendars._widthWatches.get(id)?.();
+            Calendars._widthWatches.delete(id);
+        }
+
+        // Whether the element cannot grow to the width, or null while it is not laid out at all (a hidden tab). A
+        // calendar is as wide as its content, and so may its container be, so neither says how much room there is: a
+        // content that would take the whole width, and can wrap down to nothing, is laid out in it for the measurement.
+        private static isNarrowerThan(root: HTMLElement, width: number) {
+            if (root.offsetWidth === 0) return null;
+
+            const probe = document.createElement('div');
+            probe.style.cssText = 'display:flex;flex-wrap:wrap;height:0;overflow:hidden;visibility:hidden';
+
+            // A little more than the width, since the widths of the parts are rounded.
+            const parts = 10;
+            for (let i = 0; i < parts; i++) {
+                const part = document.createElement('div');
+                part.style.cssText = `flex:none;width:${(width + 1) / parts}px`;
+                probe.appendChild(part);
+            }
+
+            root.appendChild(probe);
+            const available = Calendars.layoutWidthOf(probe);
+            probe.remove();
+
+            return available < width;
         }
 
         public static focusCell(cellId: string, preventScroll?: boolean) {

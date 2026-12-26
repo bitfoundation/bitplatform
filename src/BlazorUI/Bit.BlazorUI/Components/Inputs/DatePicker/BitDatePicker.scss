@@ -83,7 +83,6 @@
 // the ones they feed (see dtp-size-resolution below), so a size class and a CSS variable never fight over the
 // same property.
 @mixin dtp-size-medium {
-    --bit-dtp-mcell-w: #{spacing(6)};
     --bit-dtp-mcell-h: #{spacing(5)};
     --bit-dtp-tcell-size: #{spacing(3.75)};
     --bit-dtp-pane-min-w: #{spacing(26)};
@@ -155,7 +154,6 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
         .bit-dtp-inp {
             cursor: default;
             color: var(--bit-DatePicker-disabled-color, #{$clr-fg-dis});
-            background: none $clr-bg-dis;
             @include input-placeholder(var(--bit-DatePicker-disabled-color, #{$clr-fg-dis}));
         }
 
@@ -209,7 +207,8 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     box-shadow: none;
     font-weight: $tg-field-label-font-weight;
     box-sizing: border-box;
-    padding: spacing(0.5) 0;
+    padding: spacing(0.625) 0;
+    line-height: field-label-line-height();
     font-size: var(--bit-dtp-lbl-fs);
     overflow-wrap: break-word;
     color: var(--bit-DatePicker-label-color, #{$clr-fg-pri});
@@ -552,6 +551,12 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
 .bit-dtp-dtd {
     font-weight: $tg-fw-semibold;
     border-radius: var(--bit-DatePicker-today-radius, #{$shp-radius-full});
+}
+
+// A day that is both today and the selected one takes the colors of the selection, or picking today would change
+// next to nothing: today says so through its shape and its weight alone there. The qualifier sits in :where(), so the
+// colors weigh no more than the single class an app paints a day with.
+.bit-dtp-dtd:where(:not(.bit-dtp-dbs)) {
     color: var(--bit-dtp-clr-txt, var(--bit-DatePicker-today-color, #{$clr-pri-text}));
     background-color: var(--bit-dtp-sbg, var(--bit-dtp-clr, var(--bit-DatePicker-today-background, #{$clr-pri})));
 
@@ -786,7 +791,6 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
 .bit-dtp-pkr {
     display: flex;
     margin-bottom: spacing(2);
-    justify-content: space-evenly;
 
     &:last-child {
         margin: 0;
@@ -801,8 +805,10 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     position: relative;
     white-space: nowrap;
     outline: transparent;
-    width: var(--bit-dtp-mcell-w);
-    max-width: var(--bit-dtp-mcell-w);
+    // The cells of a row share its width, and none is narrower than its own text: the names of the months are cut in no
+    // culture and in no font.
+    flex: 1 1 0;
+    min-width: max-content;
     line-height: var(--bit-dtp-mcell-h);
     font-size: var(--bit-dtp-cell-fs);
     text-overflow: ellipsis;
@@ -1019,6 +1025,18 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     animation: none;
     position: relative;
     box-shadow: var(--bit-DatePicker-callout-shadow, none);
+
+    // The month and time pickers fold into overlays where they do not fit beside the days (Calendars.watchWidth). The
+    // panes wrap until that is known - before the page is interactive - rather than run out of the container. So do the
+    // months of a MonthCount strip, which are never folded away: each keeps its own padding, as in the calendar, so one
+    // on the next line stands right below the first.
+    > .bit-dtp-cac > .bit-dtp-grp {
+        flex-wrap: wrap;
+
+        > .bit-dtp-dwp {
+            padding: var(--bit-DatePicker-padding, #{spacing(1.5)});
+        }
+    }
 }
 
 .bit-dtp-req {
@@ -1227,7 +1245,6 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     --bit-dtp-lbl-fs-sz: #{$tg-fs-xs};
     --bit-dtp-hdr-fs-sz: #{$tg-fs-xs};
     --bit-dtp-time-fs-sz: #{$tg-fs-md};
-    --bit-dtp-mcell-w: #{spacing(5.25)};
     --bit-dtp-mcell-h: #{spacing(4.5)};
     --bit-dtp-tcell-size: #{spacing(3.25)};
     --bit-dtp-pane-min-w: #{spacing(23)};
@@ -1254,7 +1271,6 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
     --bit-dtp-lbl-fs-sz: #{$tg-fs-md};
     --bit-dtp-hdr-fs-sz: #{$tg-fs-md};
     --bit-dtp-time-fs-sz: #{$tg-fs-xl};
-    --bit-dtp-mcell-w: #{spacing(7)};
     --bit-dtp-mcell-h: #{spacing(6)};
     --bit-dtp-tcell-size: #{spacing(4.5)};
     --bit-dtp-pane-min-w: #{spacing(31)};

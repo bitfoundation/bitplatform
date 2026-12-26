@@ -55,51 +55,55 @@
                                     Styles="@Styles?.Loading" />
             }
 
-            @if (_VersionItems.Count > 1)
-            {
-                <BitDropdown TItem="BitDropdownItem<int>" TValue="int"
-                             Items="_VersionItems"
-                             Value="ViewedVersion"
-                             OnChange="HandleOnVersionChange"
-                             AriaLabel="@Strings.Version"
-                             Disabled="Disabled"
-                             FitWidth
-                             Class="bit-aiatv-ver"
-                             Classes="@Classes?.VersionDropdown"
-                             Styles="@Styles?.VersionDropdown" />
-            }
+            @* The controls are one box, so a header too narrow for them beside the title moves them below it together. *@
+            <div class="bit-aiatv-ctl">
+                @if (_VersionItems.Count > 1)
+                {
+                    <BitDropdown TItem="BitDropdownItem<int>" TValue="int"
+                                 Items="_VersionItems"
+                                 Value="ViewedVersion"
+                                 OnChange="HandleOnVersionChange"
+                                 AriaLabel="@Strings.Version"
+                                 Disabled="Disabled"
+                                 FitWidth
+                                 Class="bit-aiatv-ver"
+                                 Classes="@Classes?.VersionDropdown"
+                                 Styles="@Styles?.VersionDropdown" />
+                }
 
-            @* Copy and download act on text there is: an image shown from its address has none, and both buttons are
-               then off rather than copying nothing or saving an empty file. *@
-            <BitAiCopyButton Content="@_SavableContent"
-                             Disabled="Disabled"
-                             Classes="@Classes?.CopyButton"
-                             Styles="@Styles?.CopyButton" />
+                @* Copy and download act on text there is: an image shown from its address has none, and both buttons are
+                   then off rather than copying nothing or saving an empty file. *@
+                <BitAiCopyButton Content="@_SavableContent"
+                                 Disabled="Disabled"
+                                 Classes="@Classes?.CopyButton"
+                                 Styles="@Styles?.CopyButton" />
 
-            <BitButton IconName="Download"
-                       Variant="BitVariant.Text"
-                       Title="@Strings.Download"
-                       AriaLabel="@Strings.Download"
-                       Disabled="@_DownloadDisabled"
-                       OnClick="DownloadAsync"
-                       Class="bit-aiatv-dlb bit-btn-dft-ter"
-                       Classes="@_DownloadButtonClasses"
-                       Styles="@Styles?.DownloadButton" />
+                <BitButton IconName="Download"
+                           Variant="BitVariant.Text"
+                           Title="@Strings.Download"
+                           AriaLabel="@Strings.Download"
+                           Disabled="@_DownloadDisabled"
+                           OnClick="DownloadAsync"
+                           Class="bit-aiatv-dlb bit-btn-dft-ter"
+                           Classes="@_DownloadButtonClasses"
+                           Styles="@Styles?.DownloadButton" />
 
-            @* The one toggle both ways, which takes the focus each time it turns: into the full-screen panel as it opens -
-               a click does not focus a button in every engine, and an Escape pressed with the focus outside the panel
-               would close the surface around it instead - and back to where the panel sits once it collapses. *@
-            <BitButton @ref="_expandButton"
-                       IconName="@(_expanded ? "BackToWindow" : "FullScreen")"
-                       Variant="BitVariant.Text"
-                       Title="@_ExpandLabel"
-                       AriaLabel="@_ExpandLabel"
-                       aria-pressed="@(_expanded ? "true" : "false")"
-                       Disabled="Disabled"
-                       OnClick="ToggleExpanded"
-                       Class="bit-aiatv-exb bit-btn-dft-ter"
-                       Classes="@_ExpandButtonClasses"
-                       Styles="@Styles?.ExpandButton" />
+                @* The one toggle both ways, which takes the focus each time it turns: into the full-screen panel as it
+                   opens - a click does not focus a button in every engine, and an Escape pressed with the focus outside
+                   the panel would close the surface around it instead - and back to where the panel sits once it
+                   collapses. *@
+                <BitButton @ref="_expandButton"
+                           IconName="@(_expanded ? "BackToWindow" : "FullScreen")"
+                           Variant="BitVariant.Text"
+                           Title="@_ExpandLabel"
+                           AriaLabel="@_ExpandLabel"
+                           aria-pressed="@(_expanded ? "true" : "false")"
+                           Disabled="Disabled"
+                           OnClick="ToggleExpanded"
+                           Class="bit-aiatv-exb bit-btn-dft-ter"
+                           Classes="@_ExpandButtonClasses"
+                           Styles="@Styles?.ExpandButton" />
+            </div>
         </div>
 
         <div style="@Styles?.Body" class="bit-aiatv-bdy @Classes?.Body" aria-busy="@(IsStreaming ? "true" : null)">

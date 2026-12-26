@@ -176,6 +176,36 @@ describe('JS -> .NET call tracking', () => {
         bridge.detach();
     });
 
+    it('leaves the functions the page kept working after the last detach', async () => {
+        installBrowser();
+        class DotNetObject {
+            invokeMethodAsync(method) { return Promise.resolve('object ' + method); }
+            invokeMethod(method) { return 'object ' + method; }
+        }
+        window.DotNet = {
+            DotNetObject,
+            invokeMethodAsync: (assembly, method) => Promise.resolve(assembly + ' ' + method),
+            invokeMethod: (assembly, method) => assembly + ' ' + method,
+        };
+        const bridge = await loadBridge();
+        const own = window.DotNet.invokeMethodAsync;
+        bridge.attach({ invokeMethodAsync: () => Promise.resolve() }, { trackJsToDotNet: true });
+        const reference = new DotNetObject();
+        const kept = {
+            onResize: reference.invokeMethodAsync.bind(reference, 'OnResize'),
+            onResizeSync: reference.invokeMethod.bind(reference, 'OnResize'),
+            staticAsync: window.DotNet.invokeMethodAsync,
+            staticSync: window.DotNet.invokeMethod,
+        };
+        bridge.detach();
+
+        expect(window.DotNet.invokeMethodAsync).toBe(own);
+        expect(await kept.onResize()).toBe('object OnResize');
+        expect(kept.onResizeSync()).toBe('object OnResize');
+        expect(await kept.staticAsync('App', 'Go')).toBe('App Go');
+        expect(kept.staticSync('App', 'Go')).toBe('App Go');
+    });
+
     it("tracks calls on a DotNetObjectReference, but not the bridge's own reference", async () => {
         installBrowser();
         const dispatched = [];

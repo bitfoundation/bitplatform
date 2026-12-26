@@ -206,15 +206,17 @@ public class BitAiJsonViewE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    [DataRow("jsv-ltr", false)]
-    [DataRow("jsv-rtl", true)]
-    [DataRow("jsv-rtl-inherited", true)]
-    public async Task Rtl_TheChevronOfACollapsedContainer_PointsAlongTheReadingDirection(string id, bool rtl)
+    [DataRow("jsv-ltr")]
+    [DataRow("jsv-rtl")]
+    [DataRow("jsv-rtl-inherited")]
+    public async Task Rtl_TheTree_IsLaidOutLeftToRightWithItsChevrons(string id)
     {
         await OpenAsync(Route);
 
+        // #15967: JSON is written left to right whatever the page around it reads.
         if (id == "jsv-rtl") await Expect(Root(id)).ToHaveAttributeAsync("dir", "rtl");
-        await Expect(Root(id)).ToHaveCSSAsync("direction", rtl ? "rtl" : "ltr");
+        await Expect(Root(id)).ToHaveCSSAsync("direction", "ltr");
+        await Expect(Root(id).Locator(".bit-aijsv-grp").First).ToHaveCSSAsync("padding-right", "0px");
 
         var closed = Toggle(id, "closed");
         var chevron = closed.Locator("i.bit-aijsv-tic");
@@ -222,10 +224,10 @@ public class BitAiJsonViewE2ETests : E2ETestBase
         await Expect(chevron).ToHaveClassAsync(HasClass("bit-icon--ChevronRight"));
         await Expect(chevron).ToHaveAttributeAsync("aria-hidden", "true");
 
-        // Collapsed: to the right in a left-to-right tree, turned around to the left in a right-to-left one.
-        await WaitForRotationAsync(chevron, rtl ? 180 : 0);
+        // Collapsed: to the right, whichever way the page reads.
+        await WaitForRotationAsync(chevron, 0);
 
-        // Open: turned down, whichever way the tree reads.
+        // Open: turned down.
         await WaitForRotationAsync(Toggles(id).First.Locator("i.bit-aijsv-tic"), 90);
 
         await closed.ClickAsync();
@@ -234,13 +236,27 @@ public class BitAiJsonViewE2ETests : E2ETestBase
 
         await closed.ClickAsync();
         await Expect(closed).ToHaveAttributeAsync("aria-expanded", "false");
-        await WaitForRotationAsync(chevron, rtl ? 180 : 0);
+        await WaitForRotationAsync(chevron, 0);
 
-        // The chevron sits on the side the row starts from, before the key.
+        // The chevron sits on the left, before the key.
         var icon = await chevron.RectAsync();
         var key = await closed.Locator(".bit-aijsv-key").RectAsync();
-        if (rtl) Assert.IsTrue(icon.Left >= key.Right - 1, "The chevron is to the right of the key.");
-        else Assert.IsTrue(icon.Right <= key.Left + 1, "The chevron is to the left of the key.");
+        Assert.IsTrue(icon.Right <= key.Left + 1, "The chevron is to the left of the key.");
+    }
+
+    // Right-to-left words on both sides of the punctuation would take it, and each other, the other way round.
+    [TestMethod]
+    public async Task Rtl_KeysAndValuesOfRightToLeftWords_KeepTheOrderOfTheJson()
+    {
+        await OpenAsync(Route);
+
+        var root = Root("jsv-rtl-text");
+        var key = await root.Locator(".bit-aijsv-key").First.RectAsync();
+        var value = await root.Locator(".bit-aijsv-str").First.RectAsync();
+        var line = await root.Locator(".bit-aijsv-grp > .bit-aijsv-row").First.RectAsync();
+
+        Assert.IsTrue(key.Right <= value.Left + 1, "The key is to the left of its value.");
+        Assert.AreEqual(line.Left, key.Left, 1.5, "The row starts with its key, at the left.");
     }
 
     [TestMethod]

@@ -81,6 +81,21 @@
     </div>
 </E2ESection>
 
+@* An empty state taller than the list, as the greeting and the suggestions of a chat are on a small phone. *@
+<E2ESection Id="empty" Title="Empty state">
+    <button id="msl-empty-add" @onclick="AddToEmpty">Add messages</button>
+    <button id="msl-empty-clear" @onclick="() => _emptyConversation.Clear()">Clear</button>
+    <button id="msl-empty-shrink" @onclick="() => _emptyHeight = 200">Shrink the list</button>
+    <span id="msl-empty-log">@string.Join(",", _emptyLog)</span>
+    <div style="height:@(_emptyHeight)px;display:flex;flex-direction:column">
+        <BitAiMessageList Id="msl-empty" Conversation="_emptyConversation" OnPinnedChange="pinned => _emptyLog.Add(pinned)">
+            <EmptyTemplate>
+                <div id="msl-empty-state" style="height:600px">How can I help?</div>
+            </EmptyTemplate>
+        </BitAiMessageList>
+    </div>
+</E2ESection>
+
 <E2ESection Id="disabled" Title="Disabled">
     <div style="height:240px;display:flex;flex-direction:column">
         <BitAiMessageList Id="msl-disabled" Conversation="_disabledSession.Conversation" Session="_disabledSession" Disabled />
@@ -122,6 +137,10 @@
 
     private readonly BitAiUiOptions _noAutoScroll = BitAiUiOptions.Default with { AutoScroll = false };
     private readonly BitAiUiOptions _virtualOptions = BitAiUiOptions.Default with { VirtualizeThreshold = 20 };
+
+    private readonly BitAiConversation _emptyConversation = new("empty-conversation");
+    private readonly List<bool> _emptyLog = [];
+    private int _emptyHeight = 240;
 
     private BitAiMessageList? _pinList;
     private bool _pinned = true;
@@ -179,6 +198,16 @@
         message.AddPart(new BitAiTextPart($"Templated message {_templatedCount}"));
         _templatedConversation.AddMessage(message);
         _customConversation.AddMessage(new BitAiMessage(BitAiRole.User, $"cus-add{_templatedCount}")).AddPart(new BitAiTextPart($"Added {_templatedCount}"));
+    }
+
+    private void AddToEmpty()
+    {
+        for (var i = 1; i <= 12; i++)
+        {
+            var message = new BitAiMessage(i % 2 == 1 ? BitAiRole.User : BitAiRole.Assistant);
+            message.AddPart(new BitAiTextPart($"Message {i}"));
+            _emptyConversation.AddMessage(message);
+        }
     }
 
     private void RemoveFirstTemplated()

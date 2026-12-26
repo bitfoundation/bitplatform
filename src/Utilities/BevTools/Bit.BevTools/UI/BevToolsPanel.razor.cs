@@ -14,6 +14,10 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
 {
     private readonly CancellationTokenSource _cts = new();
     private IJSObjectReference? _module;
+
+    // What the hub knows this panel by from the moment it attaches: the target id only comes back with the answer, and a
+    // panel can be removed before that, or never attach.
+    private readonly string _attachKey = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<BevToolsJsBridge>? _bridgeRef;
     private long _lastVersion = -1;
     private long _lastUiVersion = -1;
@@ -152,6 +156,13 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         try
         {
             _module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            if (_cts.IsCancellationRequested)
+            {
+                // Removed while the module was imported: DisposeAsync had nothing to detach, so nothing may attach now.
+                await _module.DisposeAsync();
+                return;
+            }
+
             if (Options.EnableBrowserBridge)
             {
                 _bridgeRef = DotNetObjectReference.Create(new BevToolsJsBridge(
@@ -181,6 +192,7 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
                 });
                 var snapshot = await _module.InvokeAsync<BevToolsBrowserSnapshot>("attach", _bridgeRef, new
                 {
+                    key = _attachKey,
                     shortcut = Options.Ui.ToggleShortcut,
                     trackJsToDotNet = Options.TrackJsInterop,
                     trackTraffic = Options.TrackWebSockets,
@@ -194,6 +206,12 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
                     renderMode = Session.RenderModeName,
                     label = RuntimeLabel(),
                 });
+                if (_cts.IsCancellationRequested)
+                {
+                    // Removed while attaching: DisposeAsync detached it, and the session may have another panel by now.
+                    return;
+                }
+
                 ApplySnapshot(snapshot);
                 Session.Browser.TargetId = snapshot?.TargetId;
                 Session.Browser.BridgeAttached = true;
@@ -1292,6 +1310,19 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
     // While picking, the panel shrinks to its header: what it covers of the page has to be reachable.
     private string PanelClass => $"bev-panel bev-dock-{Ui.Dock.ToString().ToLowerInvariant()} bev-size-{Ui.Size.ToString().ToLowerInvariant()}" + (Ui.Picking ? " bev-picking" : "");
 
+    /// <summary>
+    /// Every runtime on the page has a badge of its own, in the same corner: each one after the first sits a step higher,
+    /// or it would cover the ones before it. Null for the first, which leaves the attribute out.
+    /// </summary>
+    private string? BadgeStyle
+    {
+        get
+        {
+            var slot = Session.Browser.Targets.TakeWhile(t => t.Id != Session.Browser.TargetId).Count();
+            return slot > 0 && slot < Session.Browser.Targets.Count ? FormattableString.Invariant($"--bev-badge-slot: {slot}") : null;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
@@ -1329,8 +1360,8 @@ public partial class BevToolsPanel : ComponentBase, IBevToolsCommandContext, IAs
         {
             try
             {
-                // Only this runtime: the page can hold another one (a Web App's circuit next to its WebAssembly runtime).
-                await _module.InvokeVoidAsync("detach", Session?.Browser.TargetId);
+                // Only this panel: the page can hold another runtime (a Web App's circuit next to its WebAssembly runtime).
+                await _module.InvokeVoidAsync("detach", _attachKey);
                 await _module.DisposeAsync();
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or ObjectDisposedException or OperationCanceledException)

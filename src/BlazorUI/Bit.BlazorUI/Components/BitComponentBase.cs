@@ -946,6 +946,12 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     private protected string? ResolveAriaLabel() => AriaLabel ?? GetSplattedAttribute("aria-label");
 
     /// <summary>
+    /// The direction given to the component itself (on its markup or through a <see cref="BitParams"/>), without the one
+    /// cascaded to it that <see cref="Dir"/> falls back to, which is the direction of the page around it.
+    /// </summary>
+    internal BitDir? OwnDir => _dir;
+
+    /// <summary>
     /// The direction the component knows it is laid out in: true for <see cref="BitDir.Rtl"/>, false for
     /// <see cref="BitDir.Ltr"/>, and null when <see cref="Dir"/> leaves the direction to the page (unset) or to the
     /// content (<see cref="BitDir.Auto"/>), which only the browser knows. A component that knows more than Dir says

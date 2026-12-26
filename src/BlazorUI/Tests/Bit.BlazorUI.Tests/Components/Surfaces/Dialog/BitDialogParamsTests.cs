@@ -195,6 +195,22 @@ public class BitDialogParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDialogCascadedReversedShouldPutTheOkButtonLastUnlessTheDialogSaysOtherwise()
+    {
+        var @params = new BitDialogParams { Reversed = true };
+
+        var component = RenderWithParams(@params, RenderDialog(), RenderDialog(builder =>
+        {
+            builder.AddAttribute(10, nameof(BitDialog.Reversed), false);
+        }));
+
+        var actions = component.FindAll(".bit-dlg-bct");
+
+        Assert.IsTrue(actions[0].LastElementChild!.ClassList.Contains("bit-dlg-okb"));
+        Assert.IsTrue(actions[1].LastElementChild!.ClassList.Contains("bit-dlg-cnb"));
+    }
+
+    [TestMethod]
     public void BitDialogCascadedClassesAndStylesShouldReachTheParts()
     {
         var @params = new BitDialogParams

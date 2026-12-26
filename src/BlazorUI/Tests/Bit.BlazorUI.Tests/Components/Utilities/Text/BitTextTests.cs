@@ -1147,8 +1147,8 @@ public class BitTextTests : BunitTestContext
         Assert.AreEqual("background-image:linear-gradient(red, blue)", element.GetAttribute("style"));
     }
 
-    // The clip is what the class carries and the number of lines is what the clamp writes inline, so the two
-    // truncations and the gradient are three declarations that stand beside each other rather than replacing one.
+    // The clip is what the class carries and the number of lines is what the clamp writes inline, so the alignment,
+    // the gradient and the clamp stand beside each other rather than one replacing another.
     [TestMethod]
     public void BitTextShouldWriteTheGradientBesideTheOtherStylesItBuilds()
     {

@@ -26,6 +26,8 @@ public class BitAiMessageListE2ETests : E2ETestBase
 
     private ILocator PinButton => Page.Locator("#msl-pin-stl");
 
+    private ILocator EmptyLog => Page.Locator("#msl-empty-log");
+
     // ---------- basic ----------
 
     [TestMethod]
@@ -414,6 +416,66 @@ public class BitAiMessageListE2ETests : E2ETestBase
         Assert.AreEqual(200, virtualIds.Max());
         Assert.AreEqual(30, Regex.Matches(html, @"data-message-id=""b\d+""").Count, "Below the threshold every message is prerendered.");
         StringAssert.Contains(html, "role=\"log\"");
+    }
+
+    // ---------- empty state ----------
+
+    // #15967: a list with no messages has no newest one to start at, so its empty state is read from its top.
+    [TestMethod]
+    public async Task Empty_OnOpen_StartsAtTheTopOfTheEmptyStateAndReportsNothing()
+    {
+        await OpenAsync(Route);
+
+        await NextFramesAsync();
+        await Page.WaitForTimeoutAsync(500);
+
+        var state = await List("msl-empty").ScrollStateAsync();
+        Assert.IsTrue(state.Height > state.ClientHeight * 2, "The empty state is taller than its box.");
+        Assert.AreEqual(0, state.Top, 1);
+        await Expect(EmptyLog).ToHaveTextAsync("", new() { Timeout = 1000 });
+    }
+
+    [TestMethod]
+    public async Task Empty_ScrolledByTheReader_StaysWhereItIsAndTheFirstMessagesAreFollowed()
+    {
+        await OpenAsync(Route);
+
+        // Down and part of the way back up: nothing here is away from the newest message, since there is none.
+        await List("msl-empty").EvaluateAsync("e => { e.scrollTop = 300; }");
+        await NextFramesAsync();
+        await List("msl-empty").EvaluateAsync("e => { e.scrollTop = 150; }");
+        await Page.WaitForTimeoutAsync(500);
+
+        // A composer growing under the list leaves the reader where they are in the empty state.
+        await Page.Locator("#msl-empty-shrink").ClickAsync();
+        await Expect(List("msl-empty")).ToHaveCSSAsync("height", "200px");
+        await Page.WaitForTimeoutAsync(500);
+        Assert.AreEqual(150, (await List("msl-empty").ScrollStateAsync()).Top, 1);
+
+        await Page.Locator("#msl-empty-add").ClickAsync();
+        await Expect(Articles("msl-empty")).ToHaveCountAsync(12);
+        await List("msl-empty").WaitForScrolledToBottomAsync();
+        await Expect(EmptyLog).ToHaveTextAsync("", new() { Timeout = 1000 });
+    }
+
+    [TestMethod]
+    public async Task Empty_AClearedConversation_ShowsItsEmptyStateFromTheTop()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#msl-empty-add").ClickAsync();
+        await List("msl-empty").WaitForScrolledToBottomAsync();
+        Assert.IsTrue((await List("msl-empty").ScrollStateAsync()).Top > 50, "The transcript is scrolled to its end.");
+
+        await Page.Locator("#msl-empty-clear").ClickAsync();
+        await Expect(Page.Locator("#msl-empty-state")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(500);
+        Assert.AreEqual(0, (await List("msl-empty").ScrollStateAsync()).Top, 1);
+
+        // The next messages are followed again.
+        await Page.Locator("#msl-empty-add").ClickAsync();
+        await Expect(Articles("msl-empty")).ToHaveCountAsync(12);
+        await List("msl-empty").WaitForScrolledToBottomAsync();
     }
 
     // ---------- templates ----------

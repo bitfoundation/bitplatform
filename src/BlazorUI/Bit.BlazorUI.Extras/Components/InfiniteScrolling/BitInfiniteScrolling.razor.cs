@@ -1,4 +1,6 @@
-﻿using System.Globalization;
+﻿using System.Collections;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
 
@@ -25,6 +27,14 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 {
+    // How long a load waits for the provider call it replaced to end. A provider that passes the token on ends within it,
+    // so the two never overlap (a DbContext they share takes one query at a time); one that ignores the token must not
+    // hold the new page back for as long as the old one takes.
+    private const int CanceledCallGraceMs = 250;
+
+    // How many resets a changed key may bring before the dispatcher is given back (see IsResetLoop).
+    private const int MaxResetsPerTurn = 10;
+
     private List<TItem> _items = [];
 
     // Bumped whenever what the items' template shows may have changed: the page gave the list its parameters again, or
@@ -42,17 +52,36 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     private bool _awaitsTakeOver;
     private int _loadVersion;
     private object? _resetKey;
-    private bool _resetKeyRead;
+    // The parameter pass that belongs to the initialization has not run yet (see OnParametersSetAsync).
+    private bool _awaitsFirstPass;
+    private int _resetsInTurn;
+    private bool _resetLoopReported;
+    // Bumped by each refresh, which is what tells the list a load was started on from the one it returns to.
+    private int _refreshes;
+    // The end of the data was reached and OnEnd has not been told yet.
+    private bool _endPending;
+    // A load was asked for while the list was disabled, so nothing will ask for it again once it is enabled.
+    private bool _loadDeclined;
     private bool _pendingScrollAdjust;
     // A page that landed watches the sentinel again only once it is on the screen (see OnAfterRenderAsync).
     private bool _pendingReobserve;
     private bool _pendingScrollToEnd;
+    // The scroll correction the sentinel must stay unobserved for, from the page that needs it until it is done; zero for
+    // none. A number rather than a flag, so the end of one is not taken for the end of a later one.
+    private int _awaitedScroll;
+    private int _scrollCorrections;
     private bool _initialScrollDone;
     private int _lastLoadedCount;
     private int _loadedPages;
     private int? _pendingFocusIndex;
     private string? _jsSetupKey;
     private CancellationTokenSource? _cts;
+    // Completes with the running load: true once it is over, false when it was dropped for another one (or for none).
+    private TaskCompletionSource<bool>? _landing;
+    // The last call of the items provider, which outlives its load when that was dropped.
+    private Task? _providerCall;
+    // Set for the code that runs as part of a call of the items provider, the renders it asks for included.
+    private readonly AsyncLocal<ProviderCall?> _callScope = new();
     private ElementReference _lastElementRef = default!;
     private BitInfiniteScrollingItemsProvider<TItem>? _itemsProvider;
     private DotNetObjectReference<BitInfiniteScrolling<TItem>>? _dotnetObj;
@@ -60,6 +89,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
 
     private bool _isLoading => _cts is not null;
+
+    private bool _isInsideProvider => _callScope.Value is { Ended: false };
 
     // The cap never goes below zero: a negative one means the very same thing as a cap of zero - nothing may
     // be loaded - while the surplus computed from it would come out positive over an empty list and hand
@@ -362,7 +393,12 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// <remarks>
     /// A provider written as a lambda that captures a filter hands over the same method on every render, so a
     /// changed filter cannot be detected from the delegate itself. Passing the filter (or anything derived
-    /// from it) as this key is what tells the component that its data source now answers differently.
+    /// from it) as this key is what tells the component that its data source now answers differently, so there is
+    /// no need to call RefreshDataAsync as well.
+    /// <br />
+    /// The key is compared with Equals, and an array, a list or a tuple by its elements. Any other object that has no
+    /// equality of its own is a changed key whenever it is another instance, so it must not be created anew on each
+    /// render. A collection that is changed in place is still the same key.
     /// </remarks>
     [Parameter] public object? ResetKey { get; set; }
 
@@ -438,16 +474,34 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
 
     /// <summary>
-    /// Refreshes the items and re-renders them from scratch.
+    /// Refreshes the items and re-renders them from scratch. It completes once the first page is there, even when that
+    /// is the page of a later refresh (a changed ResetKey, for one) that took the place of this one.
     /// </summary>
     public async Task RefreshDataAsync()
     {
-        CancelLoad();
+        if (await RefreshItemsAsync())
+        {
+            await JoinLoadAsync();
+        }
+    }
 
+    // Reports what LoadMoreItemsAsync does.
+    private async Task<bool> RefreshItemsAsync()
+    {
+        // The first page of a reversed list is drawn with the sentinel in view, ahead of the scroll that moves it out,
+        // so a sentinel still observed then would ask for a second page nobody scrolled to. Not awaited before the
+        // load: the calls reach the browser in order, so it is ahead of the render of the new page anyway.
+        var unobserved = Reversed && _canAutoLoad ? UnobserveAsync() : Task.CompletedTask;
+
+        var dropped = DetachLoad();
+
+        _refreshes++;
         _items = [];
         _itemsVersion++;
         _error = null;
+        _retrying = false;
         _hasMore = true;
+        _endPending = false;
         _endedByCap = false;
         _totalCount = null;
         _lastLoadedCount = 0;
@@ -460,14 +514,27 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         StateHasChanged();
 
-        await LoadMoreItemsAsync();
+        var replaced = await LoadMoreItemsAsync(dropped);
+
+        await unobserved;
+
+        return replaced;
     }
 
     /// <summary>
     /// Loads the next page of the items, the same way reaching the end of the list does.
     /// It is the way to load the next page in the manual mode, and to retry a failed load.
     /// </summary>
-    public Task LoadMoreAsync() => LoadMoreItemsAsync();
+    /// <remarks>
+    /// While a page is already being loaded it starts no other one, and completes once that page is there.
+    /// </remarks>
+    public async Task LoadMoreAsync()
+    {
+        if (await LoadMoreItemsAsync())
+        {
+            await JoinLoadAsync();
+        }
+    }
 
     /// <summary>
     /// Appends the provided items to the end of the already loaded items, without calling the items provider.
@@ -530,7 +597,12 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             return;
         }
 
+        var current = _items;
+
         await PrepareScrollAsync();
+
+        // The list was refreshed or replaced in the meantime, and these items belong to what it held before.
+        if (ReferenceEquals(current, _items) is false) return;
 
         _items.InsertRange(0, items);
 
@@ -542,6 +614,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         _initialized = true;
         _pendingScrollAdjust = true;
+        _awaitedScroll = ++_scrollCorrections;
 
         StateHasChanged();
 
@@ -573,7 +646,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         // Everything the list held is being replaced, so a page that is still on its way would land on top of
         // a set it knows nothing about.
-        CancelLoad();
+        var dropped = DetachLoad();
 
         _items = [.. items];
         _itemsVersion++;
@@ -587,6 +660,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         _initialized = true;
 
         StateHasChanged();
+
+        dropped?.Cancel();
 
         await ReobserveAsync();
 
@@ -672,12 +747,14 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         _retrying = _error is not null;
 
         var countBefore = _items.Count;
+        var refreshesBefore = _refreshes;
 
         await LoadMoreItemsAsync();
 
         // The button sits after the items it loaded (before them in the reversed mode), so in a feed the focus is
-        // moved onto the first of them: that is where the reading carries on.
-        if (Feed && _isLoading is false && _items.Count > countBefore)
+        // moved onto the first of them: that is where the reading carries on. Not after a refresh in the meantime: the
+        // items are then not what the click asked for, and the focus is wherever the user went on to (a filter box).
+        if (Feed && _isLoading is false && _refreshes == refreshesBefore && _items.Count > countBefore)
         {
             _pendingFocusIndex = Reversed ? 0 : countBefore;
             StateHasChanged();
@@ -696,7 +773,9 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     [JSInvokable("Load")]
     public async Task _LoadMoreItems()
     {
-        if (IsDisposing) return;
+        // A page that still waits for its scroll correction may have been drawn with the sentinel in view, which is not
+        // the user reaching the end of the list; the sentinel is observed again once the correction is done.
+        if (IsDisposing || _awaitedScroll != 0) return;
 
         await LoadMoreItemsAsync();
     }
@@ -708,7 +787,10 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // Preload below reads the page size and the cap, which a BitParams may be the one to set.
         CascadingParameters?.UpdateParameters(this);
 
+        // What the first load answers to, recorded before it starts: OnParametersSetAsync runs for the first time only
+        // once the Preload below is over, so a change that comes in the meantime would have nothing to be compared with.
         _itemsProvider = ItemsProvider;
+        _resetKey = ResetKey;
 
         _awaitsTakeOver = BitPrerender.IsHandOver(_services, IsStaticRender(_js));
 
@@ -718,6 +800,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         }
 
         await base.OnInitializedAsync();
+
+        _awaitsFirstPass = true;
     }
 
     protected override async Task OnParametersSetAsync()
@@ -736,23 +820,32 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         // That same lambda keeps its method when what it captured changes, which is exactly the case the
         // reset key is for: the data source is the same delegate but it now answers differently.
-        var keyChanged = _resetKeyRead && Equals(ResetKey, _resetKey) is false;
+        // The pass of the initialization itself brings no change - one that came while the Preload ran had a pass of its
+        // own - but it is the first one to see a key that a derived list sets in its OnParametersSet.
+        var keyChanged = _awaitsFirstPass is false && IsSameKey(ResetKey, _resetKey) is false;
 
+        _awaitsFirstPass = false;
         _itemsProvider = ItemsProvider;
         _resetKey = ResetKey;
-        _resetKeyRead = true;
 
-        if (providerChanged || keyChanged)
+        // A provider that renders the page (a busy flag of its own) brings this pass itself. A key that is created anew on
+        // each render would then drop the load it comes from, and so would the next one, without an item ever shown.
+        if ((providerChanged || keyChanged) && _isInsideProvider is false && IsResetLoop() is false)
         {
-            if (_initialized || _items.Count > 0)
+            // A first load that is still running is one of the previous data source, so it is dropped the same way.
+            if (_initialized || _isLoading || _items.Count > 0)
             {
-                await RefreshDataAsync();
+                await RefreshItemsAsync();
             }
             else if (_isManual)
             {
                 // Nothing was loaded yet and there is no observer to fire in the manual mode, so the first
-                // page of the provider that just arrived is fetched the way the first render would have.
-                await LoadMoreItemsAsync();
+                // page of the provider that just arrived is fetched the way the first render would have. Before
+                // that render it is left to it, since a prerender must not call the provider without Preload.
+                if (IsRendered)
+                {
+                    await LoadMoreItemsAsync();
+                }
             }
             else
             {
@@ -762,7 +855,84 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             }
         }
 
+        // The render that follows may not notice that the list was disabled at all, when it was only for a moment, so
+        // the load that was turned down meanwhile is made up for here.
+        if (_loadDeclined && Disabled is false && ItemsProvider is not null)
+        {
+            _loadDeclined = false;
+
+            if (_isManual is false)
+            {
+                _pendingReobserve = true;
+            }
+            else if (IsRendered)
+            {
+                await LoadFirstManualPageAsync();
+            }
+        }
+
         await base.OnParametersSetAsync();
+    }
+
+    // A render that the provider asks for while another one is running is only queued, and runs outside of the provider's
+    // call, so the check above does not see where it comes from. It runs before the dispatcher is given back though, and
+    // nothing the user does can change the key more than once or twice in that time: many resets in one turn are a loop,
+    // which would never end and take the whole app down.
+    private bool IsResetLoop()
+    {
+        if (_resetsInTurn++ == 0)
+        {
+            _ = EndTurnAsync();
+        }
+
+        if (_resetsInTurn <= MaxResetsPerTurn) return false;
+
+        if (_resetLoopReported is false)
+        {
+            _resetLoopReported = true;
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(ResetKey)} (or {nameof(ItemsProvider)}) is a different one on each render, which reloads the list every time; pass a value that is equal to the previous one while nothing has changed.");
+        }
+
+        return true;
+
+        async Task EndTurnAsync()
+        {
+            await Task.Yield();
+            _resetsInTurn = 0;
+        }
+    }
+
+    // A key put together in the markup (new[] { category, sort }) is another instance on each render, so the collections
+    // are compared by what they hold. Only those that hold it: enumerating a query runs it, and a lazy one answers for the
+    // previous key with what it would return now.
+    private static bool IsSameKey(object? key, object? previous)
+    {
+        if (Equals(key, previous)) return true;
+
+        if (key is null || previous is null || key.GetType() != previous.GetType()) return false;
+
+        if (key is ITuple tuple && previous is ITuple previousTuple)
+        {
+            if (tuple.Length != previousTuple.Length) return false;
+
+            for (var i = 0; i < tuple.Length; i++)
+            {
+                if (IsSameKey(tuple[i], previousTuple[i]) is false) return false;
+            }
+
+            return true;
+        }
+
+        if (key is not ICollection items || previous is not ICollection previousItems || items.Count != previousItems.Count) return false;
+
+        var others = previousItems.GetEnumerator();
+
+        foreach (var item in items)
+        {
+            if (others.MoveNext() is false || IsSameKey(item, others.Current) is false) return false;
+        }
+
+        return true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -771,6 +941,11 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // them has to rebuild it rather than silently keep observing with the previous options.
         var setupKey = BuildJsSetupKey();
         var rebuild = firstRender is false && setupKey != _jsSetupKey;
+
+        // Taken before anything is awaited: a page that lands during the interop calls below asks for a watch of its own,
+        // which is for the render of that page to answer.
+        var reobserve = _pendingReobserve;
+        _pendingReobserve = false;
 
         if (firstRender)
         {
@@ -786,26 +961,28 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // rebuild, since the geometry recorded before the insertion lives in the instance a rebuild replaces -
         // and the page that uses up the AutoLoadLimit is one that both inserts items and rebuilds it. A rebuild
         // observes the sentinel itself, so it is not observed twice.
-        if (_pendingScrollToEnd)
+        if (_pendingScrollToEnd || _pendingScrollAdjust)
         {
+            var toEnd = _pendingScrollToEnd;
+            var correction = _awaitedScroll;
+
             _pendingScrollToEnd = false;
             _pendingScrollAdjust = false;
-            await ScrollToBottomAsync();
+
+            await (toEnd ? ScrollToBottomAsync() : RestoreScrollAsync());
+
+            // A later page may have brought a correction of its own by now, which is then the one to wait for.
+            if (_awaitedScroll == correction)
+            {
+                _awaitedScroll = 0;
+            }
+
             if (rebuild is false) await ReobserveAsync();
         }
-        else if (_pendingScrollAdjust)
-        {
-            _pendingScrollAdjust = false;
-            await RestoreScrollAsync();
-            if (rebuild is false) await ReobserveAsync();
-        }
-        else if (_pendingReobserve && rebuild is false)
+        else if (reobserve && rebuild is false)
         {
             await ReobserveAsync();
         }
-
-        // A rebuild observes the sentinel itself, and a scroll correction re-observes after it.
-        _pendingReobserve = false;
 
         if (rebuild)
         {
@@ -858,13 +1035,27 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
 
 
-    private async Task LoadMoreItemsAsync()
+    // Reports whether another load has taken the place of the one this call was made for - the one that was already
+    // running, or the one that dropped it - which is what a caller who needs the page goes on to wait for.
+    // The load a refresh has detached is canceled here, once the state is reset and the new load is in place: the code
+    // that awaits it may resume right inside the cancellation, and has to find the list as it is from now on.
+    private async Task<bool> LoadMoreItemsAsync(CancellationTokenSource? dropped = null)
     {
         // A load that is already running re-observes the sentinel when it finishes, so this call has nothing
-        // left to arrange.
-        if (IsDisposed || _isLoading) return;
+        // left to arrange. IsDisposing rather than IsDisposed: the disposal cancels the running load as it starts, so
+        // one that began while the script is being disposed would have nobody left to cancel it.
+        if (IsDisposing || _isLoading)
+        {
+            dropped?.Cancel();
+            return true;
+        }
 
-        if (ItemsProvider is null || Disabled) return;
+        if (ItemsProvider is null || Disabled)
+        {
+            _loadDeclined = true;
+            dropped?.Cancel();
+            return false;
+        }
 
         if (_hasMore is false || IsMaxItemsReached())
         {
@@ -878,8 +1069,10 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             // empty state of a list that never gets to load anything would never reach the DOM.
             StateHasChanged();
 
+            dropped?.Cancel();
+
             await UnobserveAsync();
-            return;
+            return false;
         }
 
         // Each load carries a version so that a refresh (or a disposal) that happens while the provider is
@@ -887,30 +1080,62 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // clear the state the newer load has already installed.
         var version = ++_loadVersion;
         var cts = new CancellationTokenSource();
+        // Its awaiters go on after the page is rendered, not in the middle of what follows the load here.
+        var landing = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         _cts = cts;
+        _landing = landing;
+        _loadDeclined = false;
         _error = null;
         _lastLoadedCount = 0;
 
         StateHasChanged();
 
         TItem[]? newItems = null;
-
-        // MaxItems narrows the page down to what is still allowed, so the provider is never asked for items
-        // the component would have to throw away.
-        var pageSize = Math.Max(0, PageSize);
-        var requestCount = pageSize;
-        if (_maxItems is int max)
-        {
-            var allowed = max - _items.Count;
-            requestCount = requestCount == 0 ? allowed : Math.Min(requestCount, allowed);
-        }
+        Exception? error = null;
+        Task<IEnumerable<TItem>>? call = null;
+        var scope = new ProviderCall();
 
         try
         {
-            var result = await ItemsProvider(new BitInfiniteScrollingItemsProviderRequest(_items.Count, requestCount, cts.Token));
+            dropped?.Cancel();
 
-            if (version != _loadVersion || cts.IsCancellationRequested || IsDisposed) return;
+            if (_providerCall is { IsCompleted: false } previousCall)
+            {
+                await Task.WhenAny(previousCall, Task.Delay(CanceledCallGraceMs, cts.Token));
+            }
+
+            if (version != _loadVersion || cts.IsCancellationRequested || IsDisposed) return true;
+
+            // MaxItems narrows the page down to what is still allowed, so the provider is never asked for items
+            // the component would have to throw away.
+            var pageSize = Math.Max(0, PageSize);
+            var requestCount = pageSize;
+            if (_maxItems is int max)
+            {
+                var allowed = max - _items.Count;
+                requestCount = requestCount == 0 ? allowed : Math.Min(requestCount, allowed);
+            }
+
+            var request = new BitInfiniteScrollingItemsProviderRequest(_items.Count, requestCount, cts.Token);
+
+            _callScope.Value = scope;
+            try
+            {
+                call = ItemsProvider(request).AsTask();
+            }
+            finally
+            {
+                _callScope.Value = null;
+            }
+
+            _providerCall = call;
+
+            // A dropped load is over at once, even when its provider ignores the token: the script asks for no other page
+            // until the one it asked for is answered.
+            var result = await call.WaitAsync(cts.Token);
+
+            if (version != _loadVersion || cts.IsCancellationRequested || IsDisposed) return true;
 
             // A provider that answers with a BitInfiniteScrollingItemsProviderResult says for itself where the
             // data ends and how much of it there is, which is what a cursor-paged source cannot express
@@ -953,6 +1178,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
                     // the user to scroll up instead of being requested immediately.
                     _initialScrollDone = true;
                     _pendingScrollToEnd = true;
+                    _awaitedScroll = ++_scrollCorrections;
                     _items.InsertRange(0, newItems);
                 }
                 else if (Reversed)
@@ -960,7 +1186,12 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
                     // Record the scroll geometry before the DOM grows at the top, so the correction that runs
                     // after the render can put the viewport back on the item the user was looking at.
                     await PrepareScrollAsync();
+
+                    // The list may have been refreshed during that call, and the page is one of what it held before.
+                    if (version != _loadVersion || IsDisposed) return true;
+
                     _pendingScrollAdjust = true;
+                    _awaitedScroll = ++_scrollCorrections;
                     _items.InsertRange(0, newItems);
                 }
                 else
@@ -979,6 +1210,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
                 _hasMore = false;
                 _endedByCap = true;
             }
+
+            _endPending = _hasMore is false;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -988,24 +1221,32 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         {
             if (version == _loadVersion)
             {
-                _error = ex;
+                _error = error = ex;
             }
         }
         finally
         {
-            if (version == _loadVersion)
+            var landed = version == _loadVersion;
+
+            if (landed)
             {
                 _cts = null;
+                _landing = null;
                 _retrying = false;
                 _initialized = true;
             }
 
-            cts.Dispose();
+            landing.SetResult(landed);
+
+            _ = EndCallAsync(call, scope, cts);
         }
 
-        if (version != _loadVersion || IsDisposed) return;
+        if (version != _loadVersion || IsDisposed) return true;
 
-        if (_error is null && _pendingScrollToEnd is false && _pendingScrollAdjust is false)
+        // Decided before the callbacks below: a page that lands while they run speaks for itself.
+        var ended = _hasMore is false;
+
+        if (error is null && _pendingScrollToEnd is false && _pendingScrollAdjust is false)
         {
             // Not from here: the interop call would reach the browser ahead of the render that puts the page on
             // the screen, and the observer would measure the list as it was - empty right after a refresh, with
@@ -1016,13 +1257,13 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         StateHasChanged();
 
-        if (_error is not null)
+        if (error is not null)
         {
             // A failed page keeps the sentinel unobserved, otherwise a server that is down turns the list
             // into a retry storm; the retry button (or LoadMoreAsync) is what resumes the loading.
             await UnobserveAsync();
-            await OnError.InvokeAsync(_error);
-            return;
+            await OnError.InvokeAsync(error);
+            return false;
         }
 
         if (newItems is { Length: > 0 })
@@ -1030,9 +1271,43 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             await OnItemsLoaded.InvokeAsync(newItems);
         }
 
-        if (_hasMore is false)
+        // Not when the list was refreshed or reopened during the callback above, which took the end back.
+        if (ended && _endPending)
         {
+            _endPending = false;
             await OnEnd.InvokeAsync();
+        }
+
+        return false;
+    }
+
+    // Waits for the running load, and for the one that takes its place when it is dropped.
+    private async Task JoinLoadAsync()
+    {
+        // Called from within the provider, it would wait for a page that only the return of this call can bring.
+        if (_isInsideProvider) return;
+
+        while (_landing is { } landing)
+        {
+            if (await landing.Task) return;
+        }
+    }
+
+    // The token of a dropped load may still be in use inside the provider, and one whose source is disposed throws instead
+    // of reporting the cancellation, so the source goes with the call. What the call of a dropped load ends with is
+    // nobody's concern any more.
+    private static async Task EndCallAsync(Task? call, ProviderCall scope, CancellationTokenSource cts)
+    {
+        try
+        {
+            if (call is not null) await call;
+        }
+        catch { }
+        finally
+        {
+            // What the provider has started and left behind (a timer, a connection) still runs in its scope.
+            scope.Ended = true;
+            cts.Dispose();
         }
     }
 
@@ -1068,6 +1343,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         if (_endedByCap is false || IsMaxItemsReached()) return;
 
         _hasMore = true;
+        _endPending = false;
         _endedByCap = false;
     }
 
@@ -1083,19 +1359,18 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         return true;
     }
 
-    private void CancelLoad()
+    // Takes the running load off the list and hands over its source, for the caller to cancel once the list is in its new
+    // state (see LoadMoreItemsAsync). The load that owns the source is what disposes it.
+    private CancellationTokenSource? DetachLoad()
     {
-        _loadVersion++;
-
-        if (_cts is null) return;
-
         var cts = _cts;
-        _cts = null;
 
-        // The source is deliberately not disposed here: the load that owns it may still be inside the
-        // provider, and a token whose source is already disposed throws instead of reporting a cancellation.
-        // The finally block of that load is what disposes it.
-        cts.Cancel();
+        _loadVersion++;
+        _cts = null;
+        _landing = null;
+        _awaitedScroll = 0;
+
+        return cts;
     }
 
     private void TrimToMaxItems(bool fromStart)
@@ -1117,7 +1392,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
         // A pending scroll correction observes the sentinel itself once the scroll is where it belongs, so the
         // observer must not start out watching a sentinel that is still sitting in the viewport.
-        var autoLoad = _canAutoLoad && _pendingScrollToEnd is false && _pendingScrollAdjust is false;
+        // Neither must it while a page is on its way, which observes the sentinel once it has landed.
+        var autoLoad = _canAutoLoad && _isLoading is false && _awaitedScroll == 0;
 
         await _js.BitInfiniteScrollingSetup(UniqueId, ScrollerSelector, RootElement, _lastElementRef,
                                             Threshold, RootMargin, Horizontal, autoLoad, Feed, _tabStopMode, _dotnetObj);
@@ -1141,6 +1417,9 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             await UnobserveAsync();
             return;
         }
+
+        // A running load, or a scroll correction that is still to come, observes the sentinel itself when it is done.
+        if (_isLoading || _awaitedScroll != 0) return;
 
         await _js.BitInfiniteScrollingReobserve(UniqueId, _lastElementRef);
     }
@@ -1235,12 +1514,19 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        CancelLoad();
+        DetachLoad()?.Cancel();
 
         // The observer still asks for the next page through the reference until it is disconnected.
         await _dotnetObj.DisposeAfterAsync(() => _js.BitInfiniteScrollingDispose(UniqueId));
         _dotnetObj = null;
 
         await base.DisposeAsync(disposing);
+    }
+
+
+
+    private sealed class ProviderCall
+    {
+        public bool Ended { get; set; }
     }
 }

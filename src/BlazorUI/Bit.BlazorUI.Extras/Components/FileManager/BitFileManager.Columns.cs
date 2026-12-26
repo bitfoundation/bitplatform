@@ -11,8 +11,9 @@ public partial class BitFileManager
     // The default track of a column of the app's own.
     private const string DefaultColumnWidth = "minmax(6rem, 10rem)";
 
-    // The columns as drawn: the app's, or the four built-in ones, each with the class of its cells and the gate of a template
-    // that puts components in. The list the app gave last, by its columns, and the version the gated cells are drawn for.
+    // The columns as drawn: the app's, or the four built-in ones - with the location after the names in a search, and never
+    // outside one - each with the class of its cells and the gate of a template that puts components in. The list the app
+    // gave last, by its columns, and the version the gated cells are drawn for.
     private List<ColumnState> _columns = BuildColumnStates(BuiltInColumns);
     private BitFileManagerColumn[]? _columnsGiven;
     private int _columnsVersion;
@@ -40,25 +41,47 @@ public partial class BitFileManager
         if (given is null ? _columnsGiven is null : _columnsGiven is not null && given.AsSpan().SequenceEqual(_columnsGiven)) return false;
 
         _columnsGiven = given;
-        _columns = BuildColumnStates(given ?? BuiltInColumns);
+        ComposeColumns();
+
+        return true;
+    }
+
+    // The columns drawn, of the ones given (the built-in ones, without any): the location after the names in a search, where
+    // the app did not place it, and taken out otherwise. The tracks are the stylesheet's for the four built-in ones alone.
+    private void ComposeColumns()
+    {
+        var columns = new List<BitFileManagerColumn>(_columnsGiven ?? BuiltInColumns);
+
+        if (_searchShown is false)
+        {
+            columns.RemoveAll(c => c.BuiltIn == BitFileManagerSortColumn.Location);
+
+            // No column but the location: the built-in ones stand in, as for none at all.
+            if (columns.Count == 0) columns.AddRange(BuiltInColumns);
+        }
+        else if (columns.Exists(c => c.BuiltIn == BitFileManagerSortColumn.Location) is false)
+        {
+            var name = columns.FindIndex(c => c.BuiltIn == BitFileManagerSortColumn.Name);
+            columns.Insert(name < 0 ? columns.Count : name + 1, BitFileManagerColumn.Location);
+        }
+
+        _columns = BuildColumnStates(columns);
         _renameColumn = null;
 
-        if (given is null)
+        if (columns.SequenceEqual(BuiltInColumns))
         {
             _gridColumns = null;
             _gridNarrowColumns = null;
         }
         else
         {
-            _gridColumns = string.Join(' ', given.Select(TrackOf));
-            var narrow = given.Where(c => c.BuiltIn is not (BitFileManagerSortColumn.Modified or BitFileManagerSortColumn.Type)).Select(TrackOf).ToArray();
+            _gridColumns = string.Join(' ', columns.Select(TrackOf));
+            var narrow = columns.Where(c => c.BuiltIn is not (BitFileManagerSortColumn.Modified or BitFileManagerSortColumn.Type)).Select(TrackOf).ToArray();
             _gridNarrowColumns = narrow.Length > 0 ? string.Join(' ', narrow) : "0";
         }
 
         // A list the app changed in place is the same parameter, which resets nothing by itself.
         StyleBuilder.Reset();
-
-        return true;
     }
 
     private static List<ColumnState> BuildColumnStates(IEnumerable<BitFileManagerColumn> columns) =>
@@ -72,6 +95,7 @@ public partial class BitFileManager
             BitFileManagerSortColumn.Modified => "bit-flm-cel bit-flm-cmd",
             BitFileManagerSortColumn.Type => "bit-flm-cel bit-flm-cty",
             BitFileManagerSortColumn.Size => "bit-flm-cel bit-flm-csz",
+            BitFileManagerSortColumn.Location => "bit-flm-cel bit-flm-clc",
             _ => "bit-flm-cel bit-flm-ccu"
         };
 
@@ -113,6 +137,7 @@ public partial class BitFileManager
         BitFileManagerSortColumn.Modified => Words.Modified,
         BitFileManagerSortColumn.Type => Words.Type,
         BitFileManagerSortColumn.Size => Words.Size,
+        BitFileManagerSortColumn.Location => Words.Location,
         _ => column.Title ?? column.Key ?? string.Empty
     };
 

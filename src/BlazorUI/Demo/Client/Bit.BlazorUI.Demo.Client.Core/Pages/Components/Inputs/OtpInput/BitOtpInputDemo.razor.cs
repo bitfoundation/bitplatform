@@ -438,13 +438,13 @@ public partial class BitOtpInputDemo
         {
             Name = "--bit-OtpInput-font-size",
             DefaultValue = "--bit-tpg-fs-sm",
-            Description = "Size of the code, inherited by the label and the placeholder. The Size parameter wins over it.",
+            Description = "Size of the code, inherited by the placeholder. The Size parameter wins over it.",
         },
         new()
         {
             Name = "--bit-OtpInput-label-font-size",
-            DefaultValue = "--bit-OtpInput-font-size",
-            Description = "Size of the label above the inputs, which follows the size of the code unless it is set on its own.",
+            DefaultValue = "--bit-tpg-fs-sm",
+            Description = "Size of the label above the inputs, whatever the size of the code. The Size parameter wins over it.",
         },
         new()
         {

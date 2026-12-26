@@ -108,6 +108,25 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         Assert.IsEmpty(component.FindAll(".bit-aimdv [dir]:not(.bit-aimdv-cod)"));
     }
 
+    // #15967: a direction cascaded to the view is the page's, so the answer still reads in that of its own text - unless
+    // the view is given a Dir of its own, the same as the cascaded one included.
+    [TestMethod]
+    public void BitAiMarkdownViewShouldLetTheTextReadInItsOwnDirectionUnderACascadingDir()
+    {
+        var document = BitAiMarkdownParser.Parse(MixedDirectionMarkdown);
+        var component = RenderComponent<BitAiMarkdownView>(parameters => parameters
+            .AddCascadingValue<BitDir?>(BitDir.Rtl)
+            .Add(p => p.Document, document));
+
+        Assert.AreEqual("rtl", component.Find(".bit-aimdv").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aimdv > .bit-aimdv-par").GetAttribute("dir"));
+        Assert.AreEqual("ltr", component.Find(".bit-aimdv-tbw").GetAttribute("dir"));
+
+        component.Render(parameters => parameters.Add(p => p.Document, document).Add(p => p.Dir, BitDir.Rtl));
+
+        Assert.IsFalse(component.Find(".bit-aimdv > .bit-aimdv-par").HasAttribute("dir"));
+    }
+
     // The blocks inside an item, a quote or a footnote read in the direction of their own text, so a paragraph in
     // another language than the one before it reads its own way, while the container keeps the direction of its first.
     [TestMethod]

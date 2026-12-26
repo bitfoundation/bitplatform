@@ -11,7 +11,7 @@
         {
             if (Options.Ui.ShowBadge)
             {
-                <button type="button" class="bev-badge" title="Open BevTools (@Options.Ui.ToggleShortcut)" aria-label="Open BevTools" @onclick="Toggle">
+                <button type="button" class="bev-badge" style="@BadgeStyle" title="Open BevTools (@Options.Ui.ToggleShortcut)" aria-label="Open BevTools" @onclick="Toggle">
                     <span>⚙ BevTools</span>
                     @if (!Session.IsCapturing)
                     {

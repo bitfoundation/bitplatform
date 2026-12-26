@@ -1000,6 +1000,31 @@ public class BitMapE2ETests : E2ETestBase
     private Task<string> CoverOpacityAsync(string canvasSelector)
         => Page.Locator(canvasSelector).EvaluateAsync<string>("el => getComputedStyle(el, '::after').opacity");
 
+    // Leaflet's stylesheet loads after the map's own and paints the credit's plate a fixed white, which the theme's light
+    // text cannot be read on in a dark scheme (#15957). Map providers require the credit.
+    [TestMethod]
+    public async Task Attribution_InADarkTheme_IsDrawnInTheThemesColors()
+    {
+        await OpenAsync(Route);
+        await ReadyAsync("map-basic");
+        await Page.EvaluateAsync("() => document.documentElement.setAttribute('bit-theme', 'dark')");
+
+        await AssertAttributionColorsAsync(Page, "#map-basic-canvas .leaflet-control-attribution", "#map-basic-canvas .leaflet-control-attribution", "pri");
+    }
+
+    // The plate is the theme's surface, and the text and the links on it are the theme's too: either half left to the
+    // provider's fixed colors is a credit that cannot be read in the other scheme.
+    internal static async Task AssertAttributionColorsAsync(IPage page, string plate, string text, string linkToken)
+    {
+        var surface = await page.ResolveColorAsync("color-mix(in srgb, var(--bit-clr-bg-pri) 80%, transparent)", plate);
+        var foreground = await page.ResolveColorAsync("var(--bit-clr-fg-sec)", plate);
+        var link = await page.ResolveColorAsync($"var(--bit-clr-{linkToken})", plate);
+
+        await Expect(page.Locator(plate)).ToHaveCSSAsync("background-color", surface);
+        await Expect(page.Locator(text)).ToHaveCSSAsync("color", foreground);
+        await Expect(page.Locator($"{text} a[href*='openstreetmap.org']")).ToHaveCSSAsync("color", link);
+    }
+
     [TestMethod]
     public async Task StyleAndClass_ReachTheRootAndItsParts()
     {
@@ -1189,6 +1214,25 @@ public class BitMapProvidersE2ETests : E2ETestBase
         await canvas.FocusAsync();
         await Page.Keyboard.PressAsync("+");
         await Page.WaitForFunctionAsync("() => parseFloat(document.querySelector('#ol-zoom').textContent) > 14");
+    }
+
+    // OpenLayers colors the list and the links of the credit themselves, so a color on the control never reaches them.
+    [TestMethod]
+    public async Task OpenLayers_AttributionInADarkTheme_IsDrawnInTheThemesColors()
+    {
+        AllowConsoleErrors = true;
+
+        await OpenAsync(Route);
+        await Page.Locator("#btn-load").ClickAsync();
+        await Expect(Page.Locator("#ol-state")).ToHaveTextAsync(new Regex("^(Ready|Failed)$"), new() { Timeout = 60000 });
+        if (await Page.Locator("#ol-state").InnerTextAsync() == "Failed") Assert.Inconclusive("OpenLayers could not be loaded from its CDN.");
+        await Page.EvaluateAsync("() => document.documentElement.setAttribute('bit-theme', 'dark')");
+
+        // The credit is folded behind its button until it is asked for.
+        await Page.Locator("#map-ol-canvas .ol-attribution button").ClickAsync();
+        await Expect(Page.Locator("#map-ol-canvas .ol-attribution ul")).ToBeVisibleAsync();
+
+        await BitMapE2ETests.AssertAttributionColorsAsync(Page, "#map-ol-canvas .ol-attribution", "#map-ol-canvas .ol-attribution ul", "fg-sec");
     }
 
     [TestMethod]

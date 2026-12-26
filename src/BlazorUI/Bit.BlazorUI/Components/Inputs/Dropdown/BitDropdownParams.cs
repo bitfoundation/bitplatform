@@ -36,7 +36,7 @@ public partial class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAc
 
     // What BitParams reads of a params object by reflection is kept by its constructor rather than by the component
     // reading it, so the trimmer keeps it only for the params types an app creates.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitDropdownParams<,>))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(BitDropdownParams<,>))]
     public BitDropdownParams() { }
 
 

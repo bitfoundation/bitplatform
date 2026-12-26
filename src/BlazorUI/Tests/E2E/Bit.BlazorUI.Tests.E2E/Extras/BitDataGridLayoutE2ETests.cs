@@ -3,8 +3,8 @@
 /// <summary>
 /// Where BitDataGrid's parts line up (#15995): an aligned title stands over its values whether or not the column is
 /// sorted, one line parts the last row from the pager and a pinned band from its neighbour, the pager keeps to one row
-/// in a grid as narrow as a phone and names no count before it knows one, and the rows and the
-/// header keep inside the corners (#15974).
+/// in a grid as narrow as a phone and names no count before it knows one, the rows and the
+/// header keep inside the corners (#15974), and the messages of a grid stay in the middle of what is in view of it (#15966).
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -31,6 +31,20 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
             return parseFloat(before.borderInlineEndWidth) + parseFloat(getComputedStyle(cell).borderInlineStartWidth);
         })
         """;
+
+    // How far the middle of what a message row holds is from the middle of the visible part of its viewport.
+    private const string MessageOffsetScript =
+        """
+        el => {
+            const viewport = el.closest('.bit-dtg-viewport');
+            const rects = [...el.firstElementChild.children].map(child => child.getBoundingClientRect());
+            const middle = (Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2;
+            return Math.abs(middle - (viewport.getBoundingClientRect().left + viewport.clientLeft + viewport.clientWidth / 2));
+        }
+        """;
+
+    private Task ExpectMessageInTheMiddleAsync(string id, string message)
+        => UntilAsync(async () => await MessageRow(id).EvaluateAsync<double>(MessageOffsetScript) < 1.5, message);
 
     private Task<double[]> TextEdgesAsync(ILocator locator) => locator.First.EvaluateAsync<double[]>(TextEdgesScript);
 
@@ -347,5 +361,80 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
 
         await Expect(Viewport(id)).ToHaveCSSAsync("border-top-left-radius", "0px");
         await Expect(Viewport(id)).ToHaveCSSAsync("border-top-right-radius", "0px");
+    }
+
+    // The message row spans every column, so a message centered in the row is off the screen of a phone (#15966).
+    [TestMethod]
+    [DataRow("grid-msg-loading", 1, DisplayName = "Loading")]
+    [DataRow("grid-msg-empty", 1, DisplayName = "Empty")]
+    [DataRow("grid-msg-rtl", -1, DisplayName = "Empty, right to left")]
+    [DataRow("grid-msg-error", 1, DisplayName = "A failed read and its Retry button")]
+    public async Task Message_InAGridWiderThanItsRoom_StaysInTheMiddleOfWhatIsInView(string id, int scrollSign)
+    {
+        await OpenAsync(Url);
+        if (id == "grid-msg-error")
+        {
+            await Page.Locator("#btn-failed-read").ClickAsync();
+            await Expect(MessageRow(id).Locator("button.bit-dtg-retry")).ToHaveTextAsync("Retry");
+        }
+
+        Assert.IsTrue(await Viewport(id).EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth * 2"), "The grid does not scroll sideways.");
+        await ExpectMessageInTheMiddleAsync(id, "The message is not in the middle of the visible part of the grid.");
+
+        await Viewport(id).EvaluateAsync("(el, sign) => el.scrollLeft = sign * 200", scrollSign);
+        await ExpectMessageInTheMiddleAsync(id, "The message scrolled away with the columns.");
+
+        await Viewport(id).EvaluateAsync("(el, sign) => el.scrollLeft = sign * el.scrollWidth", scrollSign);
+        await ExpectMessageInTheMiddleAsync(id, "The message scrolled away with the last columns.");
+
+        await Page.Locator("#messages-room").EvaluateAsync("el => el.style.width = '300px'");
+        await ExpectMessageInTheMiddleAsync(id, "The message did not follow the width of the grid.");
+    }
+
+    // Blazor rewrites the style attribute the measures are published in, with nothing changing size.
+    [TestMethod]
+    public async Task Message_AfterTheViewportIsRestyled_StaysInTheMiddleOfWhatIsInView()
+    {
+        const string id = "grid-msg-restyled";
+        const string headerHeight = "el => el.style.getPropertyValue('--bit-dtg-head-h')";
+        await OpenAsync(Url);
+        await ExpectMessageInTheMiddleAsync(id, "The message is not in the middle of the visible part of the grid.");
+        var height = await Viewport(id).EvaluateAsync<string>(headerHeight);
+        Assert.AreNotEqual("", height);
+
+        await Page.Locator("#btn-restyle").ClickAsync();
+        await Expect(Viewport(id)).ToHaveCSSAsync("background-color", "rgb(1, 2, 3)");
+
+        await ExpectMessageInTheMiddleAsync(id, "The message left the middle once the viewport was restyled.");
+        Assert.AreEqual(height, await Viewport(id).EvaluateAsync<string>(headerHeight), "The measured height of the header is lost.");
+    }
+
+    [TestMethod]
+    public async Task Message_AnEllipsizedTemplate_ShrinksToTheRoom()
+    {
+        await OpenAsync(Url);
+
+        Assert.IsTrue(await Page.Locator("#ellipsis-template").EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"), "The text is not ellipsized.");
+        Assert.IsTrue(await Viewport("grid-msg-ellipsis").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), "The template makes the grid scroll sideways.");
+        Assert.IsTrue(await MessageRow("grid-msg-ellipsis").Locator("> .bit-dtg-empty").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"), "The template makes the message scroll sideways.");
+    }
+
+    // What a template cannot lay out in the room is scrolled to in the message, rather than cut off.
+    [TestMethod]
+    public async Task Message_ATemplateWiderThanTheRoom_IsScrolledToItsEnd()
+    {
+        const string id = "grid-msg-template";
+        await OpenAsync(Url);
+
+        var viewport = await BoxAsync(Viewport(id));
+        var template = Page.Locator("#wide-template");
+        await UntilAsync(async () => (await BoxAsync(template)).X >= viewport.X, "The start of the template is out of reach.");
+
+        await MessageRow(id).Locator("> .bit-dtg-empty").EvaluateAsync("el => el.scrollLeft = el.scrollWidth");
+        await UntilAsync(async () =>
+        {
+            var box = await BoxAsync(template);
+            return box.X + box.Width <= viewport.X + viewport.Width;
+        }, "The end of the template is out of reach.");
     }
 }

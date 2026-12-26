@@ -124,6 +124,26 @@ public class BitMessageStylesheetTests
     }
 
     [TestMethod]
+    public void BitMessageCapShouldUseTheStandardLineClampAfterThePrefixedOne()
+    {
+        var cap = SourceFiles.GetScssDeclarations(SourceFiles.StripScssComments(ReadStylesheet()), "\n.bit-msg-clp {");
+
+        // An engine that supports the standard property takes it only where it comes last; left on the prefixed one, it
+        // lays the content out as the legacy box, which counts every flex item and table cell in it as a line. Both read
+        // the same variable, which is the one the overflow observer lifts to tell whether the cap hides anything.
+        StringAssert.Matches(cap, new Regex(@"\s-webkit-line-clamp: var\(--bit-msg-maxlines\);\s+line-clamp: var\(--bit-msg-maxlines\);"));
+    }
+
+    [TestMethod]
+    public void BitMessageOverflowObserverShouldLiftTheVariableTheCapReads()
+    {
+        var script = SourceFiles.Read("Bit.BlazorUI", "Components", "Notifications", "Message", "BitMessage.ts");
+
+        StringAssert.Contains(script, "setProperty('--bit-msg-maxlines', ");
+        Assert.IsFalse(script.Contains(".scrollHeight", StringComparison.Ordinal), "The clip of a cap is read off the scroll height, which the standard line-clamp leaves the hidden lines out of.");
+    }
+
+    [TestMethod]
     public void BitMessageMultilineBodyShouldWrapTheActionsOnlyWhereTheyDoNotFit()
     {
         var stylesheet = ReadStylesheet();
@@ -138,6 +158,21 @@ public class BitMessageStylesheetTests
 
         // On a single line the body draws no box, so the content and the actions are laid out among the buttons.
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-bdy {"), "display: contents;");
+    }
+
+    [TestMethod]
+    public void BitMessageIconShouldBeCenteredInARowAsTallAsTheFirstLineAndItsInset()
+    {
+        var stylesheet = ReadStylesheet();
+        var icon = SourceFiles.GetScssBlock(stylesheet, "\n.bit-msg-ict {");
+
+        // The box and the empty line in it split the very inset of the text, so the two stay in line at every size of the text
+        // and an icon taller than the line keeps the half of the box.
+        const string inset = "var(--bit-msg-margin, #{spacing(1)})";
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-ict {"), $"padding-block: calc({inset} / 2);");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(icon, "&::after {"), $"padding-block: calc({inset} / 2);");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-cnw {"), $"margin: {inset};");
+        StringAssert.Contains(icon, "align-items: center;");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Notifications", "Message", "BitMessage.scss");

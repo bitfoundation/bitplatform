@@ -75,10 +75,11 @@ $flm-pko-private-properties: pbg;
     }
 }
 
-// The toolbar and the path of the folder, side by side.
+// The toolbar, the path of the folder and the search box, side by side; a narrow header puts the box on a line of its own.
 .bit-flm-hed {
     min-width: 0;
     display: flex;
+    flex-wrap: wrap;
     flex-shrink: 0;
     gap: spacing(0.5);
     align-items: center;
@@ -94,7 +95,12 @@ $flm-pko-private-properties: pbg;
 
 .bit-flm-adr {
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 8rem;
+}
+
+.bit-flm-sch {
+    min-width: 8rem;
+    flex: 0 1 14rem;
 }
 
 // Back and Forward point the other way in a layout read right to left. The class reaches them through this file manager's
@@ -165,6 +171,10 @@ $flm-pko-private-properties: pbg;
 @container bit-flm-hed (max-width: 36rem) {
     .bit-flm-dpb {
         display: none;
+    }
+
+    .bit-flm-sch {
+        flex-basis: 100%;
     }
 }
 
@@ -275,7 +285,8 @@ $flm-pko-private-properties: pbg;
 
 .bit-flm-cmd,
 .bit-flm-cty,
-.bit-flm-csz {
+.bit-flm-csz,
+.bit-flm-clc {
     color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
 }
 
@@ -580,8 +591,10 @@ $flm-pko-private-properties: pbg;
     background-color: $clr-pri-text;
 }
 
-// What stands in place of the list: a folder with no items, a folder being read, a folder that could not be read.
+// What stands in place of the list: a folder with no items, a search or a filter that matched none, a folder being read, a
+// folder that could not be read.
 .bit-flm-emp,
+.bit-flm-nor,
 .bit-flm-ldg,
 .bit-flm-err {
     display: flex;

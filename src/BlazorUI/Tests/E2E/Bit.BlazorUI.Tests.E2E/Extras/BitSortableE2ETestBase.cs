@@ -48,6 +48,22 @@ public abstract class BitSortableE2ETestBase : E2ETestBase
         DeviceScaleFactor = 1,
     };
 
+    /// <summary>The theme's color of disabled text, as the page computes it.</summary>
+    protected Task<string> DisabledColorAsync() => ThemeColorAsync("--bit-clr-fg-dis");
+
+    /// <summary>The color a variable of the theme holds, as the page computes it.</summary>
+    protected Task<string> ThemeColorAsync(string variable) => Page.EvaluateAsync<string>(
+        """
+        variable => {
+          const probe = document.body.appendChild(document.createElement('span'));
+          probe.style.color = `var(${variable})`;
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        }
+        """,
+        variable);
+
     // ---- locating items ------------------------------------------------------------------------------
 
     /// <summary>

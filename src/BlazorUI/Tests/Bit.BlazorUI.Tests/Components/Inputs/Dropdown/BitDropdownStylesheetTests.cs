@@ -53,7 +53,7 @@ public class BitDropdownStylesheetTests
         // moved to the body, so the root and the callout each start the values the Color, Size and Transparent
         // classes publish out unset; the classes - declared further down at the same weight - still win on the
         // element that carries them.
-        foreach (var property in new[] { "--bit-drp-sz-fs", "--bit-drp-sz-h", "--bit-drp-sz-lbl-lh", "--bit-drp-sz-itm-h", "--bit-drp-sz-itm-fs",
+        foreach (var property in new[] { "--bit-drp-sz-fs", "--bit-drp-sz-h", "--bit-drp-sz-itm-h", "--bit-drp-sz-itm-fs",
                                          "--bit-drp-sz-ico", "--bit-drp-sz-sel", "--bit-drp-role-main", "--bit-drp-role-fg", "--bit-drp-role-on", "--bit-drp-role-hover",
                                          "--bit-drp-role-focus", "--bit-drp-bg" })
         {

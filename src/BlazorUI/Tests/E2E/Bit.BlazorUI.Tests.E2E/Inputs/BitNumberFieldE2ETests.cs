@@ -1045,8 +1045,8 @@ public class BitNumberFieldE2ETests : E2ETestBase
         Assert.IsTrue((await BoxOfAsync(prefix)).X < input.X);
         Assert.IsTrue((await BoxOfAsync(suffix)).X > input.X + input.Width - 1);
 
-        var prefixId = await prefix.Locator("span").GetAttributeAsync("id");
-        var suffixId = await suffix.Locator("span").GetAttributeAsync("id");
+        var prefixId = await prefix.Locator("> span").GetAttributeAsync("id");
+        var suffixId = await suffix.Locator("> span").GetAttributeAsync("id");
         await Expect(Input("nf-affix")).ToHaveAttributeAsync("aria-describedby", $"{prefixId} {suffixId}");
 
         await prefix.ClickAsync();
@@ -1055,6 +1055,14 @@ public class BitNumberFieldE2ETests : E2ETestBase
 
         await Page.Locator("#nf-affix-disabled .bit-nfl-pre").ClickAsync();
         await Expect(Input("nf-affix-disabled")).Not.ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "nf", "nfl");
     }
 
     [TestMethod]
