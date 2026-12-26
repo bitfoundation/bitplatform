@@ -3150,13 +3150,16 @@ button.bit-bfc-cell-add-hint:focus-visible {
 }
 
 /* The title and the time stay beside the resources' column while the start of their event is scrolled under it. Each is
-   as wide as its text, since a box as wide as the event would have no room to move in it. */
-.bit-bfc-timeline-event-row,
-.bit-bfc-timeline-event-time {
-    position: sticky;
-    inset-inline-start: calc(var(--bit-bfc-tl-resource-width) + #{spacing(1)});
-    align-self: flex-start;
-    max-width: 100%;
+   as wide as its text, since a box as wide as the event would have no room to move in it. Only where the block can clip:
+   one that falls back to hiding is what they would stick to, which pushes them away from its start at any scroll. */
+@supports (overflow: clip) {
+    .bit-bfc-timeline-event-row,
+    .bit-bfc-timeline-event-time {
+        position: sticky;
+        inset-inline-start: calc(var(--bit-bfc-tl-resource-width) + #{spacing(1)});
+        align-self: flex-start;
+        max-width: 100%;
+    }
 }
 
 .bit-bfc-timeline-event-row {
