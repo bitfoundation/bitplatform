@@ -1014,10 +1014,49 @@ public class BitButtonGroupE2ETests : E2ETestBase
         var item = ItemAt($"size-{size}", 0);
 
         await Expect(Group($"size-{size}")).ToHaveClassAsync(HasClass($"bit-btg-{suffix}"));
-        Assert.AreEqual(height, await item.PxAsync("min-height"), "min-height");
+        var border = await Group($"size-{size}").PxAsync("border-top-width");
+        Assert.AreEqual(height, await item.PxAsync("min-height") + 2 * border, 0.01, "min-height, with the group's border");
         Assert.AreEqual(await Page.ResolvePxAsync($"var(--bit-tpg-fs-{font})"), await item.PxAsync("font-size"), "font-size");
         Assert.AreEqual(await Page.ResolvePxAsync($"var(--bit-siz-icon-{suffix})"), await item.Locator(".bit-btg-ico").PxAsync("font-size"), "icon size");
         Assert.AreEqual(height, await ItemAt($"size-icon-{size}", 0).PxAsync("min-width"), "icon-only buttons are at least square");
+    }
+
+    // The border the group draws around its buttons is part of its size, across the axis they are laid out on.
+    [TestMethod]
+    [DataRow("Small")]
+    [DataRow("Medium")]
+    [DataRow("Large")]
+    public async Task Size_EachValue_StandsAsTallAsAButtonOfThatSize(string size)
+    {
+        await OpenAsync(ItemsApi);
+
+        var iconButton = await Page.Locator($"#size-icon-button-{size}").BoxAsync();
+        ButtonsE2EHelpers.AreClose((await Page.Locator($"#size-button-{size}").BoxAsync()).Height, (await Group($"size-{size}").BoxAsync()).Height, 0.5, "the height of a row");
+        ButtonsE2EHelpers.AreClose(iconButton.Height, (await Group($"size-icon-{size}").BoxAsync()).Height, 0.5, "the height of a row of icons");
+        ButtonsE2EHelpers.AreClose(iconButton.Width, (await Group($"size-icon-vertical-{size}").BoxAsync()).Width, 0.5, "the width of a column of icons");
+    }
+
+    [TestMethod]
+    [DataRow("vars-radius", "11px 0px 0px 11px", "0px 11px 11px 0px")]
+    [DataRow("vars-radius-vertical", "11px 11px 0px 0px", "0px 0px 11px 11px")]
+    public async Task Focus_OnTheFirstAndLastButton_DrawsTheRingAlongTheCornersOfTheGroup(string id, string first, string last)
+    {
+        const string corners = "el => { const s = getComputedStyle(el); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' '); }";
+
+        await OpenAsync(ItemsApi);
+        await Page.Keyboard.PressAsync("Tab");
+
+        Assert.AreEqual("0px 0px 0px 0px", await ItemAt(id, 0).EvaluateAsync<string>(corners), "at rest");
+
+        await ItemAt(id, 0).FocusAsync();
+        await Expect(ItemAt(id, 0)).ToHaveCSSAsync("outline-style", "solid");
+        Assert.AreEqual(first, await ItemAt(id, 0).EvaluateAsync<string>(corners), "the first button");
+
+        await ItemAt(id, 1).FocusAsync();
+        Assert.AreEqual("0px 0px 0px 0px", await ItemAt(id, 1).EvaluateAsync<string>(corners), "a button in between");
+
+        await ItemAt(id, 2).FocusAsync();
+        Assert.AreEqual(last, await ItemAt(id, 2).EvaluateAsync<string>(corners), "the last button");
     }
 
     [TestMethod]
@@ -1081,7 +1120,9 @@ public class BitButtonGroupE2ETests : E2ETestBase
         await Expect(toggled).ToHaveCSSAsync("color", "rgb(255, 255, 0)");
         await Expect(group).ToHaveCSSAsync("border-top-left-radius", "0px");
         await Expect(group).ToHaveCSSAsync("border-top-width", "3px");
-        await Expect(plain).ToHaveCSSAsync("min-height", "50px");
+        // 50px with the 3px border of the group on either side, and all of it where a plain 0 takes the border away.
+        await Expect(plain).ToHaveCSSAsync("min-height", "44px");
+        await Expect(ItemAt("vars-no-border", 0)).ToHaveCSSAsync("min-height", "50px");
         await Expect(plain).ToHaveCSSAsync("padding-left", "21px");
         await Expect(plain).ToHaveCSSAsync("font-size", "19px");
         await Expect(plain).ToHaveCSSAsync("font-weight", "700");
@@ -1092,7 +1133,7 @@ public class BitButtonGroupE2ETests : E2ETestBase
         await Expect(plain.Locator(".bit-btg-bdg")).ToHaveCSSAsync("font-size", "9px");
 
         await Expect(ItemAt("vars-color", 0)).ToHaveCSSAsync("background-color", await Token("err"));
-        Assert.AreEqual(await Page.ResolvePxAsync(ButtonsE2EHelpers.ControlHeight("sm")), await ItemAt("vars-size", 0).PxAsync("min-height"));
+        Assert.AreEqual(await Page.ResolvePxAsync(ButtonsE2EHelpers.ControlHeight("sm")) - 6, await ItemAt("vars-size", 0).PxAsync("min-height"));
         await Expect(Group("vars-detached")).ToHaveCSSAsync("column-gap", "17px");
         await Expect(ItemAt("vars-disabled", 1)).ToHaveCSSAsync("background-color", "rgb(77, 77, 77)");
 

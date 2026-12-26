@@ -535,7 +535,7 @@ public partial class BitButtonGroupDemo
         {
             Name = "--bit-ButtonGroup-min-height",
             DefaultValue = "--bit-siz-ctrl-md",
-            Description = "Smallest height of a button, which is what lines a group up with the other controls of its size and keeps the smallest one above the 24px minimum pointer target of WCAG 2.2. It is a floor, not a height: a wrapped label still grows the button. The Size parameter wins over it.",
+            Description = "Smallest height of a row of buttons, the group's own border included, which is what lines a group up with the other controls of its size, and of each button of a Vertical group. It is a floor, not a height: a wrapped label still grows the button. The Size parameter wins over it.",
         },
         new()
         {

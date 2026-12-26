@@ -18,6 +18,15 @@ only in this file.
 
 ## 12.0.0
 
+### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
+
+No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical
+`IconOnly` group as wide as an icon button: the group's border used to be added around that size, which made it 2px larger.
+`--bit-ButtonGroup-min-height` is now the height of the row with that border. A detached and a wrapping group keep their
+size, and so do the buttons of a vertical one along the column. For the height of before, set the variable to 2px more.
+
+The focus ring of the first and the last button follows the corners of the group, unless the group wraps.
+
 ### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
 `BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its

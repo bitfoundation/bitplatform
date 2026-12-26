@@ -215,6 +215,9 @@
     {
         <BitButtonGroup Id="@($"size-{size}")" Size="size" Items="@(L($"size-{size}", Icons))" />
         <BitButtonGroup Id="@($"size-icon-{size}")" Size="size" IconOnly Items="@(L($"size-icon-{size}", Icons))" />
+        <BitButtonGroup Id="@($"size-icon-vertical-{size}")" Size="size" IconOnly Vertical Items="@(L($"size-icon-vertical-{size}", Icons))" />
+        <BitButton Id="@($"size-button-{size}")" Size="size">Button</BitButton>
+        <BitButton Id="@($"size-icon-button-{size}")" Size="size" IconOnly IconName="@BitIconName.Add" AriaLabel="Add" />
     }
 </E2ESection>
 
@@ -236,6 +239,9 @@
         <BitButtonGroup Id="vars-detached" Detached Items="@(L("vars-detached", Basic))" />
         <BitButtonGroup Id="vars-disabled" Items="@(L("vars-disabled", DisabledItem))" />
     </div>
+    <BitButtonGroup Id="vars-no-border" Style="--bit-ButtonGroup-border-width: 0; --bit-ButtonGroup-min-height: 50px;" Items="@(L("vars-no-border", Basic))" />
+    <BitButtonGroup Id="vars-radius" Style="--bit-ButtonGroup-radius: 12px;" Items="@(L("vars-radius", Basic))" />
+    <BitButtonGroup Id="vars-radius-vertical" Vertical Style="--bit-ButtonGroup-radius: 12px;" Items="@(L("vars-radius-vertical", Basic))" />
     <div style="--bit-ButtonGroup-outline-border-color: rgb(200, 0, 200); --bit-ButtonGroup-text-color: rgb(0, 0, 200);">
         <BitButtonGroup Id="vars-twin-fill" Items="@(L("vars-twin-fill", Basic))" />
         <BitButtonGroup Id="vars-twin-outline" Variant="BitVariant.Outline" Items="@(L("vars-twin-outline", Basic))" />
