@@ -787,6 +787,12 @@ public partial class BitTagsInputDemo
         },
         new()
         {
+            Name = "--bit-TagsInput-label-font-size",
+            DefaultValue = "--bit-TagsInput-font-size",
+            Description = "Text size of the label above the field. The Size parameter wins over it.",
+        },
+        new()
+        {
             Name = "--bit-TagsInput-required-color",
             DefaultValue = "--bit-clr-req",
             Description = "Color of the asterisk a Required label carries.",

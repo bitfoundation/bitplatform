@@ -24,6 +24,7 @@
 //   --bit-DatePicker-input-padding           inline padding of the field                    (default: 0 spacing(1))
 //   --bit-DatePicker-icon-color              color of the calendar and clear icons          (default: $clr-fg-sec)
 //   --bit-DatePicker-icon-size               size of the calendar icon in the field         (default: $siz-icon-md)
+//   --bit-DatePicker-clear-button-icon-size  size of the clear icon in the field            (default: $tg-fs-xs)
 //   --bit-DatePicker-focus-color             color of every focus ring the component draws  (default: $clr-pri-focus)
 //   --bit-DatePicker-disabled-color          text color of anything disabled                (default: $clr-fg-dis)
 //   --bit-DatePicker-invalid-color           border of an invalid field, and the error
@@ -289,7 +290,7 @@ $dtp-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, inp-h-s
         width: unset;
         pointer-events: none;
         display: inline-block;
-        font-size: $tg-fs-xs;
+        font-size: var(--bit-DatePicker-clear-button-icon-size, #{$tg-fs-xs});
         color: var(--bit-DatePicker-icon-color, #{$clr-fg-sec});
     }
 

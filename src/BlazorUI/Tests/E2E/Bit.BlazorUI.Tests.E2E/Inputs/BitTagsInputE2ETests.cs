@@ -325,6 +325,35 @@ public class BitTagsInputE2ETests : E2ETestBase
         await Expect(Input("tgi-aria-label")).ToHaveAttributeAsync("aria-label", "Keywords");
     }
 
+    [TestMethod]
+    public async Task Label_EnlargedByItsVariable_GrowsItsLinesWithItsText()
+    {
+        await OpenAsync(Route);
+
+        var label = Page.Locator("#tgi-description .bit-tgi-lbl");
+        await Expect(label).ToHaveCSSAsync("line-height", "20px");
+
+        await label.EvaluateAsync("el => el.parentElement.style.setProperty('--bit-TagsInput-label-font-size', '28px')");
+        await Expect(label).ToHaveCSSAsync("font-size", "28px");
+        await Expect(label).ToHaveCSSAsync("line-height", "35px");
+    }
+
+    [TestMethod]
+    public async Task Label_OfAnExplicitSize_FollowsTheRootRatherThanItsVariable()
+    {
+        await OpenAsync(Route);
+
+        var root = Root("tgi-size-lg");
+        var label = root.Locator(".bit-tgi-lbl");
+        var sized = await CssAsync(root, "font-size");
+
+        await root.EvaluateAsync("el => el.style.setProperty('--bit-TagsInput-label-font-size', '28px')");
+        await Expect(label).ToHaveCSSAsync("font-size", sized);
+
+        await root.EvaluateAsync("el => el.style.fontSize = '23px'");
+        await Expect(label).ToHaveCSSAsync("font-size", "23px");
+    }
+
     // ---------------------------------------------------------------- variants
 
     [TestMethod]

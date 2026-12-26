@@ -14,6 +14,8 @@
 //                                             when Disabled is true                          (default: $clr-bg-dis)
 //   --bit-FileInput-disabled-border-color     border color of the browse button
 //                                             when Disabled is true                          (default: $clr-brd-dis)
+//   --bit-FileInput-label-background          fill of the browse button at rest, and its rule
+//                                             in the Fill variant                             (default: per variant, the role color or transparent)
 //   --bit-FileInput-label-height              smallest height of the browse button             (default: $siz-ctrl-md)
 //   --bit-FileInput-label-padding             padding of the browse button                     (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-md)
 //   --bit-FileInput-label-font-size           text size of the browse button                   (default: $tg-fs-sm)
@@ -56,8 +58,12 @@
 //   --bit-FileInput-remove-button-hover-background  background of a hovered remove button      (default: $clr-bg-sec-hover)
 //   --bit-FileInput-remove-button-active-background background of a pressed remove button      (default: $clr-bg-sec-active)
 //   --bit-FileInput-remove-icon-size          glyph size of the remove button                  (default: $siz-icon-md)
-//                                             The disabled background and border have a twin per variant, read ahead
-//                                             of the shared one, so a theme can set one look apart from the others:
+//                                             The fill of the browse button and the disabled background and border
+//                                             have a twin per variant, read ahead of the shared one, so a theme can
+//                                             set one look apart from the others:
+//   --bit-FileInput-fill-label-background           fill and rule of the browse button, Fill variant  (default: --bit-FileInput-label-background)
+//   --bit-FileInput-outline-label-background        fill of the browse button, Outline variant        (default: --bit-FileInput-label-background)
+//   --bit-FileInput-text-label-background           fill of the browse button, Text variant           (default: --bit-FileInput-label-background)
 //   --bit-FileInput-fill-disabled-background        disabled browse and remove buttons, Fill variant  (default: --bit-FileInput-disabled-background)
 //   --bit-FileInput-fill-disabled-border-color      disabled browse button border, Fill variant       (default: --bit-FileInput-disabled-border-color)
 //   --bit-FileInput-outline-disabled-background     disabled remove buttons, Outline variant          (default: --bit-FileInput-disabled-background)
@@ -65,10 +71,10 @@
 //   --bit-FileInput-text-disabled-background        disabled remove buttons, Text variant             (default: --bit-FileInput-disabled-background)
 //
 // A parameter written on the file input wins over the variable that restyles what it sets: an explicit Color
-// over the color, text, hover, active and focus colors above and over the drop indicator's, and an explicit
-// Size over the browse button's height, padding and text size, the drop zone's height, padding and glyph, the
-// description, file name and file size text, the preview side and the remove button. What a Color leaves alone
-// stays the variables' - the transparent fill of the Outline and Text variants. The variables restyle the
+// over the color, text, hover, active and focus colors above, the fill of a Fill browse button and the drop
+// indicator's colors, and an explicit Size over the browse button's height, padding and text size, the drop
+// zone's height, padding and glyph, the description, file name and file size text, the preview side and the
+// remove button. What a Color leaves alone stays the variables' - the fill of the Outline and Text variants. The variables restyle the
 // default, not a choice - which is why Color and Size publish nothing while they are left unset: a class that
 // always carried the default would be indistinguishable from one that was asked for. The disabled state is
 // read before all of them, as before.
@@ -196,9 +202,10 @@ $fin-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
 }
 
 //The role colors are shared by the three variants, since each of them derives its look from the same role. The
-//disabled background and border are what the variants paint apart, so each variant reads its own tier of them
-//(--bit-FileInput-fill-disabled-*, -outline-*, -text-*) ahead of the shared one, and resolves the background into
-//--bit-fin-dis-bg on its button and on the remove buttons of its file items, which read it as well.
+//fill of the browse button and the disabled background and border are what the variants paint apart, so each
+//variant reads its own tier of them (--bit-FileInput-fill-*, -outline-*, -text-*) ahead of the shared one, and
+//resolves the disabled background into --bit-fin-dis-bg on its button and on the remove buttons of its file items,
+//which read it as well.
 
 //Fill - the default: a solid block of the role color labelled in the role's on-color.
 .bit-fin-fil {
@@ -211,8 +218,10 @@ $fin-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
 
     .bit-fin-lbl {
         color: var(--bit-fin-lbl-sfg, var(--bit-fin-c-txt));
-        border-color: var(--bit-fin-lbl-sbr, var(--bit-fin-c));
-        background-color: var(--bit-fin-lbl-sbg, var(--bit-fin-c));
+        // The fill has a variable of its own, apart from the role color the text of the other two variants reads: a
+        // color dark enough to fill a button is too dark for text on a dark page.
+        border-color: var(--bit-fin-lbl-sbr, var(--bit-fin-clr, var(--bit-FileInput-fill-label-background, var(--bit-FileInput-label-background, var(--bit-fin-c)))));
+        background-color: var(--bit-fin-lbl-sbg, var(--bit-fin-clr, var(--bit-FileInput-fill-label-background, var(--bit-FileInput-label-background, var(--bit-fin-c)))));
 
         @media (hover: hover) {
             &:hover {
@@ -247,7 +256,7 @@ $fin-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     .bit-fin-lbl {
         color: var(--bit-fin-lbl-sfg, var(--bit-fin-c-fg));
         border-color: var(--bit-fin-lbl-sbr, var(--bit-fin-c));
-        background-color: var(--bit-fin-lbl-sbg, transparent);
+        background-color: var(--bit-fin-lbl-sbg, var(--bit-FileInput-outline-label-background, var(--bit-FileInput-label-background, transparent)));
 
         @media (hover: hover) {
             &:hover {
@@ -281,7 +290,7 @@ $fin-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     .bit-fin-lbl {
         color: var(--bit-fin-lbl-sfg, var(--bit-fin-c-fg));
         border-color: var(--bit-fin-lbl-sbr, transparent);
-        background-color: var(--bit-fin-lbl-sbg, transparent);
+        background-color: var(--bit-fin-lbl-sbg, var(--bit-FileInput-text-label-background, var(--bit-FileInput-label-background, transparent)));
 
         @media (hover: hover) {
             &:hover {

@@ -243,5 +243,8 @@ public partial class BitListBoxDemo
     [
         new() { Name = "--bit-ListBox-selected-background", DefaultValue = "var(--bit-clr-bg-pri-active)", Description = "Background of a selected item." },
         new() { Name = "--bit-ListBox-selected-color", DefaultValue = "var(--bit-clr-pri)", Description = "Color of the mark of a selected item: the bar of a single select one, the filled box of a multi select one." },
+        new() { Name = "--bit-ListBox-label-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the label." },
+        new() { Name = "--bit-ListBox-label-font-size", DefaultValue = "var(--bit-tpg-fs-md)", Description = "Text size of the label." },
+        new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
     ];
 }

@@ -74,6 +74,13 @@ public partial class BitNumberFieldStylesheetTests
                               "min-height: var(--bit-nfl-height, var(--bit-NumberField-height, #{$siz-ctrl-md}));");
     }
 
+    [TestMethod]
+    public void BitNumberFieldShouldGrowTheLinesOfItsLabelWithItsText()
+    {
+        // The lines of a label --bit-NumberField-label-font-size enlarges would be drawn over each other at a fixed height.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-nfl-lbl {"), "line-height: field-label-line-height();");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "NumberField", "BitNumberField.scss");
 
     [GeneratedRegex(@"var\(--bit-NumberField-[a-z-]+, (var\(|calc\(var\()--bit-nfl-")]

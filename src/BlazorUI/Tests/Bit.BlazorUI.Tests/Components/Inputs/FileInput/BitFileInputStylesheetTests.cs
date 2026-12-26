@@ -46,6 +46,12 @@ public class BitFileInputStylesheetTests
         StringAssert.Contains(stylesheet, "--bit-fin-c-active: var(--bit-fin-clr-active, var(--bit-FileInput-active-color, #{$clr-pri-active}));");
         StringAssert.Contains(stylesheet, "focus-ring-own(var(--bit-fin-clr-focus, var(--bit-FileInput-focus-color)))");
 
+        // The fill of a Fill browse button has a variable of its own, behind an explicit Color and ahead of the role color,
+        // which the text of the other two variants reads as well.
+        var fill = "var(--bit-fin-clr, var(--bit-FileInput-fill-label-background, var(--bit-FileInput-label-background, var(--bit-fin-c))))";
+        StringAssert.Contains(stylesheet, $"background-color: var(--bit-fin-lbl-sbg, {fill});");
+        StringAssert.Contains(stylesheet, $"border-color: var(--bit-fin-lbl-sbr, {fill});");
+
         // The drop indicator's own variables come after an explicit Color too.
         StringAssert.Contains(stylesheet, "var(--bit-fin-clr-txt, var(--bit-FileInput-drop-color, var(--bit-fin-c-txt)))");
         StringAssert.Contains(stylesheet, "var(--bit-fin-clr-hover, var(--bit-FileInput-drop-background, var(--bit-fin-c-hover)))");
@@ -64,6 +70,9 @@ public class BitFileInputStylesheetTests
     }
 
     [TestMethod,
+        DataRow("fill", ".bit-fin-fil", "label-background"),
+        DataRow("outline", ".bit-fin-otl", "label-background"),
+        DataRow("text", ".bit-fin-txt", "label-background"),
         DataRow("fill", ".bit-fin-fil", "disabled-background"),
         DataRow("fill", ".bit-fin-fil", "disabled-border-color"),
         DataRow("outline", ".bit-fin-otl", "disabled-background"),
@@ -74,7 +83,7 @@ public class BitFileInputStylesheetTests
         var stylesheet = ReadStylesheet();
         var block = SourceFiles.GetScssBlock(stylesheet, $"\n{selector} {{");
 
-        // Each variant reads a tier of its own ahead of the shared disabled colors, so a theme can set one look apart
+        // Each variant reads a tier of its own ahead of the shared fill and disabled colors, so a theme can set one look apart
         // from the others on :root. The role colors stay shared: every variant derives its look from the same role.
         StringAssert.Contains(block, $"var(--bit-FileInput-{variant}-{name}, var(--bit-FileInput-{name}, ",
                               $"{selector} does not read --bit-FileInput-{variant}-{name} ahead of --bit-FileInput-{name}.");

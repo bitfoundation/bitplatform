@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System;
+using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.SearchBox;
@@ -65,6 +66,31 @@ public partial class BitSearchBoxStylesheetTests
         {
             StringAssert.Contains(callout, $"{property}: initial;");
         }
+    }
+
+    [TestMethod,
+        DataRow("\n.bit-srb-erm {"),
+        DataRow("\n.bit-srb-des {")]
+    public void BitSearchBoxShouldSizeTheLinesUnderTheFieldApartFromIt(string selector)
+    {
+        // Like the footer of a text field: smaller than the field, whatever its size.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), selector), "font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});");
+    }
+
+    [TestMethod]
+    public void BitSearchBoxShouldCenterTheGlyphOfItsClearButton()
+    {
+        var stylesheet = ReadStylesheet();
+        var glyph = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-srb-cbg {");
+
+        StringAssert.Contains(glyph, "display: flex;");
+        StringAssert.Contains(glyph, "align-items: center;");
+        StringAssert.Contains(glyph, "justify-content: center;");
+
+        // Only the built-in glyph: a ClearButtonTemplate is laid out inline. The two rules are of the same weight, so the
+        // glyph's has to come second to win.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-srb-cbt {"), "display: inline-block;");
+        Assert.IsTrue(stylesheet.IndexOf("\n.bit-srb-cbt {", StringComparison.Ordinal) < stylesheet.IndexOf("\n.bit-srb-cbg {", StringComparison.Ordinal));
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "SearchBox", "BitSearchBox.scss");

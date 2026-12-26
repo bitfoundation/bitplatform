@@ -149,6 +149,15 @@ public partial class BitMenuButtonStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-mnb-#{$role} {"), "--bit-mnb-clr-fg: #{role-text($role, $tokens)};");
     }
 
+    [TestMethod]
+    public void BitMenuButtonShouldReadItsWeightFromItsPublicVariable_AndLeaveTheItemsTheirs()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb {"), "font-weight: var(--bit-MenuButton-font-weight, #{$tg-font-weight});");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-cal {"), "font-weight: $tg-font-weight;");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "MenuButton", "BitMenuButton.scss");
 
     [GeneratedRegex(@"var\(--bit-MenuButton-[a-z-]+, var\(--bit-mnb-")]

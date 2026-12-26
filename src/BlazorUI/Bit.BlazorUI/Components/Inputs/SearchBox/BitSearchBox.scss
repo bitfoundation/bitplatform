@@ -15,6 +15,7 @@
 //                                               icon and button slots                              (default: $siz-ctrl-md)
 //   --bit-SearchBox-padding                     inline padding of the text input                   (default: spacing(1))
 //   --bit-SearchBox-font-size                   text size of the label, the field and its affixes  (default: $tg-fs-sm)
+//   --bit-SearchBox-footer-font-size            text size of the description and the error message (default: $tg-fs-2xs)
 //   --bit-SearchBox-icon-size                   glyph size of the leading icon and of the buttons  (default: $siz-icon-md)
 //   --bit-SearchBox-icon-color                  color of the leading icon                          (default: $clr-pri)
 //   --bit-SearchBox-hover-border-color          border color while the field is hovered            (default: $clr-brd-pri-hover)
@@ -449,6 +450,15 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     }
 }
 
+// The clear button while it draws its own glyph, which is centered as a flex item: on the baseline of a line of the
+// button's text it sits off the middle. A ClearButtonTemplate keeps the inline layout of the button instead, since as
+// flex items its nodes would lose the spaces between them and the line they wrap on.
+.bit-srb-cbg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 // The default glyph points the other way in a search box laid out right to left, whatever made it so: its Dir, the
 // page's direction or its content's (Auto). See the .bit-rtl rule of .bit-srb for an engine without :dir().
 .bit-srb-sbn i.bit-srb-dsi:dir(rtl) {
@@ -763,7 +773,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     box-sizing: border-box;
     overflow-wrap: break-word;
     color: var(--bit-srb-err-clr);
-    font-size: var(--bit-srb-fontsize);
+    font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});
 }
 
 // The hint under the field: what to type, or what the search covers. Referenced by the input through
@@ -772,7 +782,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     padding-top: spacing(0.5);
     box-sizing: border-box;
     overflow-wrap: break-word;
-    font-size: var(--bit-srb-fontsize);
+    font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});
     color: var(--bit-SearchBox-description-color, #{$clr-fg-sec});
 }
 

@@ -377,6 +377,26 @@ public class BitSearchBoxE2ETests : E2ETestBase
         await Expect(Input("sb-desc-template")).ToHaveAttributeAsync("aria-describedby", ids);
     }
 
+    [TestMethod]
+    public async Task DescriptionAndErrorMessage_AreSmallerThanTheField_AndFollowTheirVariable()
+    {
+        await OpenAsync(Url);
+        await Input("sb-errmsg").PressSequentiallyAsync("ab", Typing);
+
+        var error = Page.Locator("#sb-errmsg .bit-srb-erm");
+        var description = Page.Locator("#sb-errmsg .bit-srb-des");
+        await Expect(error).ToBeVisibleAsync();
+
+        var smallest = await ResolveAsync("font-size", "var(--bit-tpg-fs-2xs)");
+        await Expect(Input("sb-errmsg")).Not.ToHaveCSSAsync("font-size", smallest);
+        await Expect(error).ToHaveCSSAsync("font-size", smallest);
+        await Expect(description).ToHaveCSSAsync("font-size", smallest);
+
+        await Root("sb-errmsg").EvaluateAsync("el => el.parentElement.style.setProperty('--bit-SearchBox-footer-font-size', '19px')");
+        await Expect(error).ToHaveCSSAsync("font-size", "19px");
+        await Expect(description).ToHaveCSSAsync("font-size", "19px");
+    }
+
 
     // ---------- Variants ----------
 
@@ -532,6 +552,34 @@ public class BitSearchBoxE2ETests : E2ETestBase
         await Expect(Input("sb-clear")).ToBeFocusedAsync();
         await Expect(button).ToHaveCountAsync(0);
         await Expect(Root("sb-clear")).Not.ToHaveClassAsync(HasClass("bit-srb-hvl"));
+    }
+
+    [TestMethod]
+    public async Task ClearButton_DrawsItsGlyphInItsMiddle()
+    {
+        await OpenAsync(Url);
+
+        var button = Page.Locator("#sb-clear-aria .bit-srb-cbt");
+        await Expect(button).ToBeVisibleAsync();
+
+        var offsets = await button.EvaluateAsync<double[]>(@"el => {
+            const b = el.getBoundingClientRect(), i = el.querySelector('i').getBoundingClientRect();
+            return [(i.left + i.right - b.left - b.right) / 2, (i.top + i.bottom - b.top - b.bottom) / 2];
+        }");
+        Assert.AreEqual(0, offsets[0], 0.1, "The glyph is off the middle of the button horizontally.");
+        Assert.AreEqual(0, offsets[1], 0.1, "The glyph is off the middle of the button vertically.");
+    }
+
+    [TestMethod]
+    public async Task ClearButtonTemplate_KeepsTheSpacesBetweenItsNodes()
+    {
+        await OpenAsync(Url);
+
+        var button = Page.Locator("#sb-clear-template-inline .bit-srb-cbt");
+        await Expect(button).ToBeVisibleAsync();
+
+        var gap = await button.EvaluateAsync<double>("el => el.querySelector('b').getBoundingClientRect().left - el.querySelector('span').getBoundingClientRect().right");
+        Assert.IsTrue(gap > 1, $"The space between the nodes of the template is gone ({gap}px).");
     }
 
     // An item of a flex row is as wide as its content, so an icon giving its room up under the pointer would shrink the box

@@ -6,6 +6,7 @@
 //   --bit-TagsInput-color                   color of the typed text                           (default: $clr-fg-pri)
 //   --bit-TagsInput-placeholder-color       color of the placeholder                          (default: $clr-fg-sec)
 //   --bit-TagsInput-label-color             color of the label above the field                (default: $clr-fg-pri)
+//   --bit-TagsInput-label-font-size         text size of that label                           (default: --bit-TagsInput-font-size)
 //   --bit-TagsInput-required-color          color of the asterisk a Required label carries    (default: $clr-req)
 //   --bit-TagsInput-description-color       color of the helper text under the field          (default: $clr-fg-sec)
 //   --bit-TagsInput-description-font-size   text size of the helper text and of the counter   (default: $tg-fs-xs)
@@ -99,8 +100,8 @@
 // label, affix and helper colors - stays the variables'. A state the field is in (disabled, invalid, a refused
 // tag) still paints over all of them, as before.
 
-$tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsize, iconsize, helperfontsize, tagfontsize,
-                         minheight, padding, tagminheight, tagpadding;
+$tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsize, lblfontsize, iconsize, helperfontsize,
+                         tagfontsize, minheight, padding, tagminheight, tagpadding;
 
 .bit-tgi {
     font-weight: $tg-fw-regular;
@@ -121,7 +122,9 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 .bit-tgi-lbl {
     display: block;
     font-weight: $tg-field-label-font-weight;
-    font-size: inherit;
+    // An explicit Size publishes 1em here rather than its own size: it outranks the variable and still follows the root,
+    // whose text size the Style of an instance may have set.
+    font-size: var(--bit-tgi-lblfontsize, var(--bit-TagsInput-label-font-size, inherit));
     line-height: field-label-line-height();
     padding: spacing(0.625) 0;
     overflow-wrap: break-word;
@@ -1017,6 +1020,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 .bit-tgi-sm {
     --bit-tgi-gap: #{spacing(0.25)};
     --bit-tgi-fontsize: #{$tg-fs-xs};
+    --bit-tgi-lblfontsize: 1em;
     --bit-tgi-iconsize: #{$siz-icon-sm};
     --bit-tgi-helperfontsize: #{$tg-fs-2xs};
     --bit-tgi-tagfontsize: #{$tg-fs-xs};
@@ -1029,6 +1033,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 .bit-tgi-md {
     --bit-tgi-gap: #{spacing(0.375)};
     --bit-tgi-fontsize: #{$tg-fs-sm};
+    --bit-tgi-lblfontsize: 1em;
     --bit-tgi-iconsize: #{$siz-icon-md};
     --bit-tgi-helperfontsize: #{$tg-fs-xs};
     --bit-tgi-tagfontsize: #{$tg-fs-xs};
@@ -1041,6 +1046,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 .bit-tgi-lg {
     --bit-tgi-gap: #{spacing(0.5)};
     --bit-tgi-fontsize: #{$tg-fs-md};
+    --bit-tgi-lblfontsize: 1em;
     --bit-tgi-iconsize: #{$siz-icon-lg};
     --bit-tgi-helperfontsize: #{$tg-fs-sm};
     --bit-tgi-tagfontsize: #{$tg-fs-sm};
