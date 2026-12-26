@@ -2826,6 +2826,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             catch (JSDisconnectedException) { }
         }
 
+        if (_pagerFocusAfterRender is { } pagerFocusTargets)
+        {
+            _pagerFocusAfterRender = null;
+            try { await JS.InvokeScriptVoidAsync("BitBlazorUI.DataGrid.focusFirst", RootElement, pagerFocusTargets, true); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+        }
+
         if (_focusHeaderColumn is { } movedColumn)
         {
             _focusHeaderColumn = null;
@@ -4711,6 +4719,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // selectors tried in order inside this grid (never a nested one), the first focusable match taking it.
     private string[]? _focusAfterRender;
 
+    // The same for a pager button that is about to be disabled, but only if the focus was indeed lost with it: the user
+    // may have moved on to another control by the time the render is there.
+    private string[]? _pagerFocusAfterRender;
+
     private static string AttributeValue(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     /// <summary>The toolbar's Clear filters button: it disappears with the filters, so the focus moves on to where the
@@ -5419,6 +5431,23 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         Announce(string.Format(Strings.AnnouncementPage, _currentPage, TotalPages));
         await NotifyPageChangeAsync();
         await RefreshAsync(viewRowsKept: true);
+    }
+
+    /// <summary>A button of the pager. The first and the last page disable the buttons that lead there, which drops the
+    /// focus of the one just pressed, so it goes to the button beside them that leads back, in the same pager.</summary>
+    private Task GoToPageFromPagerAsync(int page, bool top)
+    {
+        var back = page < CurrentPage;
+        var navigation = GoToPageAsync(page);
+
+        // Before the navigation is awaited: the button is disabled by the first render, ahead of the rows a server reads.
+        if (back ? PreviousPagesDisabled : NextPagesDisabled)
+        {
+            var pager = top ? ":scope > .bit-dtg-pager:has(~ .bit-dtg-viewport)" : ":scope > .bit-dtg-viewport ~ .bit-dtg-pager";
+            _pagerFocusAfterRender = [$"{pager} .bit-dtg-pager-btn:nth-of-type({(back ? 3 : 2)})"];
+        }
+
+        return navigation;
     }
 
     /// <summary>Changes the page size and resets to the first page. Overrides the <see cref="PageSize"/>

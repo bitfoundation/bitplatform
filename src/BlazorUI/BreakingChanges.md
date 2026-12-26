@@ -18,6 +18,22 @@ only in this file.
 
 ## 12.0.0
 
+### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
+
+No name changes, and most apps have nothing to do. The pager used to wrap onto a second row where its parts did not fit. It
+now leaves parts out instead, by the width the range and the page size leave to its buttons: first the page number, which
+screen readers still read, and then the First page and Last page buttons, which are gone for everyone (`display: none`) and
+no longer a tab stop. On a phone that is usually the case. The range, the page size, Previous page and Next page stay at any
+width, and one of the two buttons that has the focus stays until the focus leaves it.
+
+- A browser test that presses First page or Last page at a phone's width uses Previous page and Next page instead, or a wider
+  viewport. To offer those jumps there, call `GoToPageAsync` from a button of your own.
+- `.bit-dtg-pager` is a grid container rather than a wrapping flex one, so a `flex-wrap` or `justify-content` written on it
+  through `Styles.Pager` or `Classes.Pager` no longer does what it did.
+
+A pager button that disables itself by reaching the first or the last page now hands the focus to Next page or Previous page,
+where it used to drop to the document.
+
 ### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
 
 No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical

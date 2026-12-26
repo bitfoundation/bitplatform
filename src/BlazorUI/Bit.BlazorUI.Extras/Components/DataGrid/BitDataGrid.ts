@@ -364,8 +364,14 @@
         // Moves the focus to the first focusable match of the selectors, tried in order, inside this grid - not inside
         // a grid nested in one of its detail rows. Used when the control that held the focus is about to go away (a
         // clear button that disappears with what it cleared) or to move (a keyed item that follows its column).
-        public static focusFirst(root: HTMLElement, selectors: string[]) {
+        // With onlyIfLost the focus is left alone where the user has already taken it somewhere else in the meantime:
+        // it is lost while nothing holds it, or a control that has been disabled does, which some engines still report.
+        public static focusFirst(root: HTMLElement, selectors: string[], onlyIfLost?: boolean) {
             if (!root) return;
+            if (onlyIfLost) {
+                const active = (root.getRootNode() as Document | ShadowRoot).activeElement;
+                if (active && active !== document.body && active !== document.documentElement && !active.matches(':disabled')) return;
+            }
             for (const selector of selectors ?? []) {
                 let matches: HTMLElement[];
                 try {
