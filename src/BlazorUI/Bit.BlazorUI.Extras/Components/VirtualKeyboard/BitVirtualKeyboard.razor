@@ -57,7 +57,7 @@
                                     disabled="@Disabled"
                                     aria-disabled="@(Disabled ? "true" : null)"
                                     style="@GetKeyStyle(key)"
-                                    class="@GetKeyClass(key)">
+                                    class="@GetKeyClass(key, label)">
                                 @if (KeyTemplate is not null)
                                 {
                                     @KeyTemplate(GetKeyContext(key))
