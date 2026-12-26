@@ -29,14 +29,16 @@ public partial class DemosPage
         new("bitfabric", "bit Fabric", "bitfabric", "bit Fabric itself is built with bit Fabric, on the same foundation as every product on this page.",
             [new("Web", "https://bitfabric.co", null)]),
         new("adminpanel", "Admin panel", "admin", "A back office built on the same template: a live dashboard, products, users and their roles.",
-            [new("Web", Urls.AdminPanelDemo, null), new("Android", Urls.AdminPanelGooglePlay, "google-play"), new("iOS - macOS", Urls.AdminPanelAppleStore, "apple-store"), new("Windows", Urls.AdminPanelWindows, "windows"), new("Linux", Urls.AdminPanelLinux, "linux")]),
+            [new("Web", Urls.AdminPanelDemo, null), new("Android", Urls.AdminPanelGooglePlay, "google-play"), new("iOS - macOS", Urls.AdminPanelAppleStore, "apple-store"), new("Windows", Urls.AdminPanelWindows, "windows"), new("Linux", Urls.AdminPanelLinux, "linux")],
+            "Sign in as willow-user@bitfabric.co, then as summit-user@bitfabric.co, both with the password 12345678: each sees only their own company's products."),
         new("sales", "Sales", "sales", "A shop built on the same template: product pages that open at once, and that Google reads. One app can serve many companies, each under its own name, logo and color: open these two sample stores and compare.",
-            [new("Willow Home", Urls.WillowStoreDemo, null), new("Summit Outdoor", Urls.SummitStoreDemo, null)]),
+            [new("Willow Home", Urls.WillowStoreDemo, null), new("Summit Outdoor", Urls.SummitStoreDemo, null)],
+            "To sign in, use willow-user@bitfabric.co in Willow Home and summit-user@bitfabric.co in Summit Outdoor, both with the password 12345678."),
         new("blazorui", "BlazorUI", "blazorui", "100+ ready-made building blocks, from a data grid, a scheduler and charts to a rich text editor, so an app looks finished on every device.",
             [new("Web", Urls.BlazorUiPwa, null), new("Android", Urls.BlazorUiGooglePlay, "google-play"), new("iOS - macOS", Urls.BlazorUiAppleStore, "apple-store"), new("Windows", Urls.BlazorUiWindows, "windows")]),
     ];
 
-    private sealed record Demo(string Id, string Title, string Image, string Text, DemoLink[] Links);
+    private sealed record Demo(string Id, string Title, string Image, string Text, DemoLink[] Links, string? SignIn = null);
 
     private sealed record DemoLink(string Text, string Url, string? Icon);
 }
