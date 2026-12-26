@@ -187,6 +187,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
     public bool? RestoreFocus { get; set; }
 
     /// <summary>
+    /// Renders the Ok and Cancel buttons in the reverse order, Cancel first and Ok last.
+    /// </summary>
+    public bool? Reversed { get; set; }
+
+    /// <summary>
     /// The CSS selector of the element whose scrolling the dialog holds while it is open.
     /// </summary>
     public string? ScrollerSelector { get; set; }
@@ -379,6 +384,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
         if (RestoreFocus.HasValue)
         {
             bitDialog.TakeFromCascade(nameof(RestoreFocus), RestoreFocus.Value, static d => d.RestoreFocus, static (d, v) => d.RestoreFocus = v);
+        }
+
+        if (Reversed.HasValue)
+        {
+            bitDialog.TakeFromCascade(nameof(Reversed), Reversed.Value, static d => d.Reversed, static (d, v) => d.Reversed = v);
         }
 
         if (ScrollerSelector.HasValue())

@@ -26,6 +26,7 @@ private bool isOpenBasic;";
     <BitButton OnClick=""@(() => isOpenLabels = true)"">Custom labels</BitButton>
     <BitButton OnClick=""@(() => isOpenAcknowledge = true)"">Single action</BitButton>
     <BitButton OnClick=""@(() => { agreed = false; isOpenGated = true; })"">Gated Ok</BitButton>
+    <BitButton OnClick=""@(() => isOpenReversed = true)"">Reversed</BitButton>
 </div>
 
 <BitDialog @bind-IsOpen=""isOpenLabels""
@@ -48,11 +49,19 @@ private bool isOpenBasic;";
     <div class=""dialog-body"">
         <BitCheckbox @bind-Value=""agreed"" Label=""I have read and agree to the terms"" />
     </div>
-</BitDialog>";
+</BitDialog>
+
+<BitDialog Reversed
+           @bind-IsOpen=""isOpenReversed""
+           Title=""Delete category?""
+           Message=""The products in it are kept, without a category.""
+           OkText=""Delete""
+           CancelText=""Cancel"" />";
     private readonly string example2CsharpCode = @"
 private bool isOpenLabels;
 private bool isOpenAcknowledge;
 private bool isOpenGated;
+private bool isOpenReversed;
 private bool agreed;";
 
     private readonly string example3RazorCode = @"

@@ -171,6 +171,61 @@ public class BitDialogTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false, "Ok", "Cancel")]
+    [DataRow(true, "Cancel", "Ok")]
+    public void BitDialogReversedShouldRenderTheOkButtonLast(bool reversed, string first, string last)
+    {
+        var component = RenderComponent<BitDialog>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Reversed, reversed);
+        });
+
+        var buttons = component.FindAll(".bit-dlg-bct button");
+
+        // The order in the document is the order Tab goes through them in.
+        CollectionAssert.AreEqual(new[] { first, last }, buttons.Select(b => b.TextContent.Trim()).ToArray());
+        // Each button keeps the look of its own answer wherever it sits.
+        Assert.IsTrue(buttons[reversed ? 1 : 0].ClassList.Contains("bit-dlg-okb"));
+        Assert.IsTrue(buttons[reversed ? 0 : 1].ClassList.Contains("bit-dlg-cnb"));
+    }
+
+    [TestMethod]
+    [DataRow(true, false, "Ok")]
+    [DataRow(false, true, "Cancel")]
+    public void BitDialogReversedShouldHonorButtonVisibilityFlags(bool showOk, bool showCancel, string expected)
+    {
+        var component = RenderComponent<BitDialog>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Reversed, true);
+            parameters.Add(p => p.ShowOkButton, showOk);
+            parameters.Add(p => p.ShowCancelButton, showCancel);
+        });
+
+        Assert.AreEqual(expected, component.FindAll(".bit-dlg-bct button").Single().TextContent.Trim());
+    }
+
+    [TestMethod]
+    [DataRow(".bit-dlg-okb", BitDialogResult.Ok)]
+    [DataRow(".bit-dlg-cnb", BitDialogResult.Cancel)]
+    public void BitDialogReversedWhileOpenShouldKeepTheAnswerOfEachButton(string selector, BitDialogResult expected)
+    {
+        var component = RenderComponent<BitDialog>(parameters =>
+        {
+            parameters.Add(p => p.DefaultIsOpen, true);
+        });
+
+        component.Render(parameters => parameters.Add(p => p.Reversed, true));
+
+        Assert.IsTrue(component.FindAll(".bit-dlg-bct button")[1].ClassList.Contains("bit-dlg-okb"));
+
+        component.Find(selector).Click();
+
+        Assert.AreEqual(expected, component.Instance.Result);
+    }
+
+    [TestMethod]
     public void BitDialogButtonsShouldBeOfTypeButtonSoTheyNeverSubmitAForm()
     {
         var component = RenderComponent<BitDialog>(parameters =>
