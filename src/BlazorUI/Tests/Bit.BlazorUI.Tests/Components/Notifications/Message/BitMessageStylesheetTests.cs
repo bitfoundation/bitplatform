@@ -140,5 +140,20 @@ public class BitMessageStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-bdy {"), "display: contents;");
     }
 
+    [TestMethod]
+    public void BitMessageIconShouldBeCenteredInARowAsTallAsTheFirstLineAndItsInset()
+    {
+        var stylesheet = ReadStylesheet();
+        var icon = SourceFiles.GetScssBlock(stylesheet, "\n.bit-msg-ict {");
+
+        // The box and the empty line in it split the very inset of the text, so the two stay in line at every size of the text
+        // and an icon taller than the line keeps the half of the box.
+        const string inset = "var(--bit-msg-margin, #{spacing(1)})";
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-ict {"), $"padding-block: calc({inset} / 2);");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(icon, "&::after {"), $"padding-block: calc({inset} / 2);");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-cnw {"), $"margin: {inset};");
+        StringAssert.Contains(icon, "align-items: center;");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Notifications", "Message", "BitMessage.scss");
 }

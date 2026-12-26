@@ -538,6 +538,22 @@ public class BitBreadcrumbE2ETests : E2ETestBase
         await Expect(callout.Locator("[role='menuitem'] i")).ToHaveClassAsync([HasClass("bit-icon--Document")]);
     }
 
+    [TestMethod,
+        DataRow("bc-home"),
+        DataRow("bc-icons"),
+        DataRow("bc-icons-end"),
+        DataRow("bc-options")]
+    public async Task Icons_AnItemWithAnIcon_SitsOnTheLineOfTheOthers(string id)
+    {
+        await OpenAsync(Url);
+
+        // The icon of an item moves its baseline, which must not move the item off the line of the text-only ones.
+        var centers = await Root(id).Locator(".bit-brc-icn > li").EvaluateAllAsync<double[]>(
+            "els => els.map(e => e.getBoundingClientRect()).map(r => (r.top + r.bottom) / 2)");
+        Assert.IsTrue(centers.Length > 2);
+        Assert.AreEqual(centers.Min(), centers.Max(), 0.5, $"The items are off one another's line ({string.Join(", ", centers)}).");
+    }
+
     [TestMethod]
     public async Task IconPlacement_EndPutsTheIconAfterTheText_AndAnItemsOwnPlacementWins()
     {

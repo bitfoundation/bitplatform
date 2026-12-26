@@ -140,14 +140,32 @@ $msg-private-properties:
     flex: 9999 1 auto;
 }
 
+// The icon is centered on the first line of the text whatever the size of either: the empty line after it takes the font
+// and the inset of the text, so the row it centers the icon in is the one the first line sits in the middle of. Half of
+// that inset is the padding of the box, so an icon too tall for the row makes the message taller and still keeps clear of
+// its edges. The empty line comes last so the baseline of the box, which the Baseline alignment lines the text up with,
+// stays the icon's, and a box the Stretch alignment draws taller keeps the row at its top.
 .bit-msg-ict {
-    display: flex;
-    margin: var(--bit-msg-ico-margin, #{spacing(1.2)});
-    margin-inline-end: 0;
+    display: grid;
+    align-items: center;
+    align-content: start;
+    justify-content: start;
+    grid-auto-flow: column;
+    margin-inline-start: var(--bit-msg-ico-margin, #{spacing(1.2)});
+    padding-block: calc(var(--bit-msg-margin, #{spacing(1)}) / 2);
     color: var(--bit-Message-icon-color, currentcolor);
+
+    &::after {
+        width: 0;
+        content: "\200b";
+        padding-block: calc(var(--bit-msg-margin, #{spacing(1)}) / 2);
+    }
 }
 
 .bit-msg-ico {
+    // As tall as its glyph: the normal line of an icon font is taller than that in some engines (Firefox), which would have
+    // an icon that fits beside the line of the text grow the row and sit off its middle.
+    line-height: 1;
     font-size: var(--bit-msg-ico-fontsize, var(--bit-Message-icon-size, #{$siz-icon-md}));
 }
 
