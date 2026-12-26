@@ -73,6 +73,16 @@
     <div>Done: <span id="flm-done">@_done</span></div>
 </E2ESection>
 
+<E2ESection Id="transfers" Title="Uploaded, downloaded and dragged">
+    <BitFileManager Id="flm-xfer"
+                    Provider="_transfer"
+                    Accept=".txt, .md, image/*"
+                    MaxUploadSize="1024"
+                    Style="--bit-FileManager-height: 16rem"
+                    OnOperationCompleted="OnTransferred" />
+    <div>Transferred: <span id="flm-xfer-done">@_transferred</span></div>
+</E2ESection>
+
 <E2ESection Id="dialog" Title="In a form of the app's dialog">
     <button type="button" id="flm-dialog-open" @onclick="() => _dialogOpen = true">Pick a file</button>
     <div>Submitted: <span id="flm-submitted">@_submitted</span></div>
@@ -95,6 +105,7 @@
     private readonly BitFileManagerMemoryProvider _media = new("Media");
     private readonly BitFileManagerMemoryProvider _work = new("Work");
     private readonly BitFileManagerMemoryProvider _picked = new("Picked");
+    private readonly BitFileManagerMemoryProvider _transfer = new("Shared");
 
     private readonly BitFileManagerColumn[] _columns =
     [
@@ -111,10 +122,14 @@
     private string? _opened;
     private bool _fail;
     private string? _done;
+    private string? _transferred;
     private bool _dialogOpen;
     private int _submitted;
 
     private void OnDone(BitFileManagerOperationResult result) => _done = $"{result.Operation} {result.Done.Count}";
+
+    private void OnTransferred(BitFileManagerOperationResult result) =>
+        _transferred = $"{result.Operation} {result.Done.Count}, {result.Failed.Count} failed";
 
     protected override void OnInitialized()
     {
@@ -143,6 +158,11 @@
         {
             _media.AddFile($"file-{i:00}.txt", i, Day.AddMinutes(-i));
         }
+
+        _transfer.AddFolder("Archive");
+        _transfer.AddFile("Inbox/draft.txt", 5, Day);
+        _transfer.AddFile("hello.txt", 5, Day, content: System.Text.Encoding.UTF8.GetBytes("Hello"));
+        _transfer.AddFile("photo.png", 2048, Day, contentUrl: "/samples/fileinput-photo.png");
 
         _work.AddFolder("Archive");
         _work.AddFile("Inbox/draft.txt", 5, Day);

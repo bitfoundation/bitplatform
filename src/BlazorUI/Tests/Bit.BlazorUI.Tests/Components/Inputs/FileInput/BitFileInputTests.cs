@@ -2547,6 +2547,39 @@ public class BitFileInputTests : BunitTestContext
         Assert.AreEqual(false, args[4]);
         Assert.AreEqual(false, args[5]);
         Assert.AreEqual(true, args[6]);
+        Assert.IsNull(args[7]);
+    }
+
+    [TestMethod]
+    public void BitFileInputShouldHandTheDropZoneSelectorToTheScript()
+    {
+        RenderComponent<BitFileInput>(parameters =>
+        {
+            parameters.Add(p => p.DropZoneSelector, "#zone");
+        });
+
+        var args = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.FileInput.setupDragDrop").Arguments;
+
+        // the selector is what makes an element the app owns a drop zone of this component.
+        Assert.AreEqual("#zone", args[7]);
+    }
+
+    [TestMethod]
+    public void BitFileInputShouldTakeTheDropZoneSelectorFromTheCascade()
+    {
+        var paramsList = new List<IBitComponentParams> { new BitFileInputParams { DropZoneSelector = "#zone" } };
+
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, paramsList);
+            parameters.AddChildContent(builder =>
+            {
+                builder.OpenComponent<BitFileInput>(0);
+                builder.CloseComponent();
+            });
+        });
+
+        Assert.AreEqual("#zone", component.FindComponent<BitFileInput>().Instance.DropZoneSelector);
     }
 
     [TestMethod,
@@ -2880,6 +2913,51 @@ public class BitFileInputTests : BunitTestContext
         await component.Instance.DisposeAsync();
 
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.FileInput.clear"].Count);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputDisposedWhileTheDropZoneIsSetUpShouldReleaseItOnceItIs()
+    {
+        var setup = new PendingDropZone();
+        Context.JSInterop.AddInvocationHandler(setup);
+        var component = RenderComponent<BitFileInput>();
+        var zone = new FakeDropZone();
+
+        await component.InvokeAsync(async () => await component.Instance.DisposeAsync());
+        Assert.IsEmpty(zone.Calls);
+
+        setup.Complete(zone);
+        await zone.Released.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        CollectionAssert.AreEqual(new[] { "dispose" }, zone.Calls);
+    }
+
+    private sealed class PendingDropZone() : JSRuntimeInvocationHandlerBase<IJSObjectReference>(i => i.Identifier == "BitBlazorUI.FileInput.setupDragDrop", false)
+    {
+        public void Complete(IJSObjectReference zone) => SetResultBase(zone);
+    }
+
+    private sealed class FakeDropZone : IJSObjectReference
+    {
+        public List<string> Calls { get; } = [];
+
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+
+            return ValueTask.FromResult<TValue>(default!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync()
+        {
+            Released.TrySetResult();
+
+            return ValueTask.CompletedTask;
+        }
     }
 
     [TestMethod]

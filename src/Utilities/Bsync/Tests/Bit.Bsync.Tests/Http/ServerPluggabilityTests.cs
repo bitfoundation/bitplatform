@@ -37,13 +37,11 @@ public sealed class ServerPluggabilityTests
         await using var provider = services.BuildServiceProvider();
         var notes = provider.GetRequiredService<IBsyncCollection<Note>>();
         await notes.SaveAsync(new Note { Id = "n1", Title = "hello" });
-        var session = provider.GetRequiredService<BsyncSession<Note>>();
-        for (var attempt = 0; attempt < 250 && session.Status.Pending > 0; attempt++)
-        {
-            await Task.Delay(20);
-        }
+        // Waits for the upload itself, not for a status that says nothing is pending.
+        var synced = await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(30));
+        Assert.IsTrue(synced.Reached, $"Not synced in time: {synced}");
 
-        return session.Status.Pending;
+        return provider.GetRequiredService<BsyncSession<Note>>().Status.Pending;
     }
 
     [TestMethod(DisplayName = "D3: DecorateAuthority wraps a collection's authority once, for the HTTP endpoints and the container alike")]

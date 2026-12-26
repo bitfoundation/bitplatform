@@ -106,6 +106,13 @@ public partial class BitFileInputParams : BitInputBaseParams<string?>, IBitCompo
     public string? DropZoneIconName { get; set; }
 
     /// <summary>
+    /// A CSS selector of one or more elements outside the component that accept a drop as well. While files are
+    /// dragged over any of them, all of them (the root included) carry the Classes.Dragging class and the
+    /// Styles.Dragging inline style, and a paste made while the focus is inside one of them lands in the component.
+    /// </summary>
+    public string? DropZoneSelector { get; set; }
+
+    /// <summary>
     /// Custom error message displayed when a file is selected again while <see cref="AllowDuplicates"/> is disabled.
     /// </summary>
     public string? DuplicateErrorMessage { get; set; }
@@ -370,6 +377,11 @@ public partial class BitFileInputParams : BitInputBaseParams<string?>, IBitCompo
         if (DropZoneIconName.HasValue())
         {
             bitFileInput.TakeFromCascade(nameof(DropZoneIconName), DropZoneIconName, static f => f.DropZoneIconName, static (f, v) => f.DropZoneIconName = v);
+        }
+
+        if (DropZoneSelector.HasValue())
+        {
+            bitFileInput.TakeFromCascade(nameof(DropZoneSelector), DropZoneSelector, static f => f.DropZoneSelector, static (f, v) => f.DropZoneSelector = v);
         }
 
         if (DuplicateErrorMessage.HasValue())

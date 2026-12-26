@@ -16,6 +16,25 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
+    @* The metadata comes first: the actions keep their room in the row while they are hidden, so after them it would float
+       in the middle of it. *@
+    @if (Options.ShowModelName && _ModelName is { } model)
+    {
+        <span style="@Styles?.Model" class="bit-aimac-mdl @Classes?.Model">@model</span>
+    }
+
+    @if (Options.ShowUsage && Message.Metadata is { } metadata && metadata.Usage.IsEmpty is false)
+    {
+        <BitAiTokenUsageView Usage="metadata.Usage" Metadata="metadata" />
+    }
+
+    @if (Options.ShowTimestamps)
+    {
+        @* The time a reader reads is in the zone of the options in force; the one written for machines is the instant
+           itself, in UTC. *@
+        <time style="@Styles?.Time" class="bit-aimac-tim @Classes?.Time" datetime="@_Instant">@_Time</time>
+    }
+
     @if (Options.ShowMessageActions)
     {
         <div style="@Styles?.Actions" class="bit-aimac-act @Classes?.Actions">
@@ -102,22 +121,5 @@
                   style="@Styles?.ReadAloudStatus"
                   class="bit-aimac-ras @Classes?.ReadAloudStatus">@(reader.HasFailed(Message) ? Strings.ReadAloudFailed(reader.Error ?? string.Empty) : null)</span>
         }
-    }
-
-    @if (Options.ShowModelName && _ModelName is { } model)
-    {
-        <span style="@Styles?.Model" class="bit-aimac-mdl @Classes?.Model">@model</span>
-    }
-
-    @if (Options.ShowUsage && Message.Metadata is { } metadata && metadata.Usage.IsEmpty is false)
-    {
-        <BitAiTokenUsageView Usage="metadata.Usage" Metadata="metadata" />
-    }
-
-    @if (Options.ShowTimestamps)
-    {
-        @* The time a reader reads is in the zone of the options in force; the one written for machines is the instant
-           itself, in UTC. *@
-        <time style="@Styles?.Time" class="bit-aimac-tim @Classes?.Time" datetime="@_Instant">@_Time</time>
     }
 </div>

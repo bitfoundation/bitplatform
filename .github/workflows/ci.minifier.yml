@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
     - 'src/Toolings/Minifier/**'
+    # BitAssembliesTests checks the assembly name of every project of the repository.
+    - 'src/**/Bit.*.csproj'
 
 env:
   DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true

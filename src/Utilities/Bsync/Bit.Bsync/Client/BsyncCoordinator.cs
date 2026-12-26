@@ -514,25 +514,25 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
 
     private void Recompute()
     {
-        var members = Snapshot();
-        var collections = members.ToDictionary(m => m.Coordination.Name, m => m.Session.Status, StringComparer.Ordinal);
-        var state = collections.Count == 0
-            ? BsyncState.Starting
-            : collections.Values.Select(s => s.State).OrderBy(s => Array.IndexOf(Severity, s)).First();
-        var detail = state is BsyncState.AttentionRequired or BsyncState.Offline
-            ? string.Join("; ", collections.Where(kv => kv.Value.State == state).Select(kv => $"{kv.Key}: {kv.Value.Detail ?? state.ToString()}"))
-            : null;
-        var next = new BsyncCoordinatorStatus(
-            state,
-            collections.Values.Sum(s => s.Pending),
-            collections.Values.Sum(s => s.Conflicts),
-            collections.Values.Sum(s => s.Rejected),
-            detail,
-            collections);
-
         bool changed;
+        // The sessions' statuses are read under the gate that guards the result: of two calls at once, the one that stores
+        // its result last also read last, so an older reading never replaces a newer one.
         lock (_gate)
         {
+            var collections = _members.Values.ToDictionary(m => m.Coordination.Name, m => m.Session.Status, StringComparer.Ordinal);
+            var state = collections.Count == 0
+                ? BsyncState.Starting
+                : collections.Values.Select(s => s.State).OrderBy(s => Array.IndexOf(Severity, s)).First();
+            var detail = state is BsyncState.AttentionRequired or BsyncState.Offline
+                ? string.Join("; ", collections.Where(kv => kv.Value.State == state).Select(kv => $"{kv.Key}: {kv.Value.Detail ?? state.ToString()}"))
+                : null;
+            var next = new BsyncCoordinatorStatus(
+                state,
+                collections.Values.Sum(s => s.Pending),
+                collections.Values.Sum(s => s.Conflicts),
+                collections.Values.Sum(s => s.Rejected),
+                detail,
+                collections);
             changed = !_status.SameAs(next);
             _status = next;
         }

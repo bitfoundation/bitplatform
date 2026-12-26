@@ -22,6 +22,7 @@ public class BitDataGridStylesheetTests
         "--bit-DataGrid-input-border-color",
         "--bit-DataGrid-border-radius",
         "--bit-DataGrid-cell-padding",
+        "--bit-DataGrid-value-direction",
         "--bit-DataGrid-header-background",
         "--bit-DataGrid-header-color",
         "--bit-DataGrid-header-font-weight",

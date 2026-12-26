@@ -1129,6 +1129,24 @@ public class BitChartE2ETests : E2ETestBase
         await AssertNoServerErrorsAsync();
     }
 
+    // A chart swapped for another state right after it was drawn, its size still on its way to .NET: the page raises no
+    // unhandled rejection and logs no error (both fail the test in its cleanup).
+    [TestMethod]
+    public async Task Lifecycle_RemovedWhileItRegisters_LeavesNoErrorBehind()
+    {
+        await OpenAsync(Route);
+
+        for (var i = 1; i <= 5; i++)
+        {
+            await Page.Locator("#btn-swap").ClickAsync();
+            await Expect(Page.Locator("#swaps")).ToHaveTextAsync($"{i}");
+            await Expect(Page.Locator("#cht-swap")).ToHaveCountAsync(0);
+        }
+
+        Assert.IsFalse(await IsCircuitDeadAsync());
+        await AssertNoServerErrorsAsync();
+    }
+
     // The plot area of a chart on the screen: the clip rectangle of its data, mapped from the viewBox.
     private Task<double[]> PlotAreaAsync(string id)
     {

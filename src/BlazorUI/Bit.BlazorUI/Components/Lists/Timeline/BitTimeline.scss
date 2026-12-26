@@ -143,6 +143,19 @@
     --bit-tln-scn-flexdir: row;
 }
 
+// The same two in a horizontal timeline, where the contents are the rows above and below the line.
+@mixin timeline-item-horizontal-reversed {
+    --bit-tln-itm-flexdir: column-reverse;
+    --bit-tln-pcn-row: 3;
+    --bit-tln-scn-row: 1;
+}
+
+@mixin timeline-item-horizontal-normal {
+    --bit-tln-itm-flexdir: column;
+    --bit-tln-pcn-row: 1;
+    --bit-tln-scn-row: 3;
+}
+
 $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-sz, fs;
 
 .bit-tln {
@@ -168,6 +181,10 @@ $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-s
     --bit-tln-pcn-flexdir: row-reverse;
     --bit-tln-scn-flexdir: row;
     --bit-tln-cn-overflow: hidden;
+    --bit-tln-ttx-width: max-content;
+    --bit-tln-ttx-wrap: anywhere;
+    // Unset, which leaves the texts to inherit the alignment of the page or of whatever holds them.
+    --bit-tln-ttx-align: initial;
     // Declared on every timeline, so one nested in the template of an item never inherits these from the one around it.
     --bit-tln-align: center;
     --bit-tln-dvd-grow-s: 1;
@@ -279,13 +296,14 @@ $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-s
 
 .bit-tln-ttx {
     display: flex;
-    width: max-content;
+    width: var(--bit-tln-ttx-width);
+    text-align: var(--bit-tln-ttx-align);
     font-size: inherit;
     align-items: center;
-    overflow-wrap: anywhere;
+    overflow-wrap: var(--bit-tln-ttx-wrap);
 
-    // width: max-content keeps a short text from stretching across its half of the item, and this cap
-    // keeps a long one inside that half, where it wraps instead of being clipped by the content's overflow.
+    // The max-content width of a vertical timeline keeps a short text from stretching across its half of the item, and
+    // this cap keeps a long one inside that half, where it wraps instead of being clipped by the content's overflow.
     max-width: 100%;
 }
 
@@ -463,6 +481,17 @@ $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-s
     --bit-tln-flexdir: row;
     --bit-tln-itm-flexdir: column;
     --bit-tln-cn-overflow: unset;
+    // The items share the width of the timeline, and none shrinks below the narrowest its contents can be: max-content
+    // would make that the whole unwrapped text, pushing the items past a narrow container. A text sized by its row is
+    // still only as wide as itself, and wraps once its item is narrower than that.
+    --bit-tln-ttx-width: auto;
+    // The narrowest a text can be is then its longest word: with anywhere it would be a single character, and the items
+    // of a crowded timeline would break every word in the middle.
+    --bit-tln-ttx-wrap: break-word;
+    // The lines of a wrapped text line up with the dot, as the text itself does.
+    --bit-tln-ttx-align: center;
+    --bit-tln-pcn-row: 1;
+    --bit-tln-scn-row: 3;
     --bit-tln-dvd-dir-s: to left;
     --bit-tln-dvd-dir-e: to right;
 
@@ -491,9 +520,13 @@ $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-s
             flex-direction: row;
             padding: var(--bit-Timeline-content-gap, calc(var(--bit-tln-dot-size) / 2)) 0;
 
+            // The least each half keeps is also its min-width, where an item stops shrinking: Firefox and WebKit leave the
+            // flex basis out of the narrowest the divider can be, and would close the dots up on each other. It sits on the
+            // halves rather than on the divider, so it follows whatever box is between them, a small DotTemplate included.
             &::before,
             &::after {
                 width: auto;
+                min-width: calc(var(--bit-tln-pad) + var(--bit-tln-dvd-ovl));
                 height: var(--bit-Timeline-line-width, #{$shp-border-width-thick});
             }
 
@@ -514,19 +547,57 @@ $tln-private-properties: clr, clr-fg, clr-focus, clr-dis-bg, clr-dis-text, dot-s
     }
 
     &.bit-tln-rvs {
-        --bit-tln-itm-flexdir: column-reverse;
+        @include timeline-item-horizontal-reversed;
     }
 
     > .bit-tln-itm.bit-tln-irv {
-        --bit-tln-itm-flexdir: column-reverse;
+        @include timeline-item-horizontal-reversed;
     }
 
     &.bit-tln-alt > .bit-tln-itm:nth-child(even):not(.bit-tln-irv) {
-        --bit-tln-itm-flexdir: column-reverse;
+        @include timeline-item-horizontal-reversed;
     }
 
     &.bit-tln-rvs.bit-tln-alt > .bit-tln-itm:nth-child(even):not(.bit-tln-irv) {
-        --bit-tln-itm-flexdir: column;
+        @include timeline-item-horizontal-normal;
+    }
+
+    &.bit-tln-das {
+        --bit-tln-ttx-align: start;
+    }
+
+    &.bit-tln-dae {
+        --bit-tln-ttx-align: end;
+    }
+}
+
+// The contents above and below a centered line are two equal rows, each as tall as the taller content of the two, so a
+// text that wraps gets the room its lines take instead of running into the dot, while the items, which stretch to the
+// tallest of them, keep every dot on the same line. The root is wrapped in :where, so the display of an item weighs one
+// class, as the one it replaces, and a class the app hands the item can still hide it or lay it out anew.
+:where(.bit-tln-hrz:not(.bit-tln-lps):not(.bit-tln-lpe)) {
+    > .bit-tln-prt,
+    > .bit-tln-itm > .bit-tln-prt {
+        display: grid;
+        align-items: stretch;
+        grid-template-rows: 1fr auto 1fr;
+        // min-content spelled out: an auto minimum would take the min-width of the contents, a percentage, for the narrowest
+        // they can be, and let the item shrink below its longest word.
+        grid-template-columns: minmax(min-content, 1fr);
+        justify-items: var(--bit-tln-align, center);
+
+        > .bit-tln-pcn {
+            grid-row: var(--bit-tln-pcn-row);
+        }
+
+        > .bit-tln-dvd {
+            grid-row: 2;
+            justify-self: stretch;
+        }
+
+        > .bit-tln-scn {
+            grid-row: var(--bit-tln-scn-row);
+        }
     }
 }
 

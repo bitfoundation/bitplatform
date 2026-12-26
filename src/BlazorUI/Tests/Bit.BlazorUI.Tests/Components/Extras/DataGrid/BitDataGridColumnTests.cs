@@ -271,6 +271,39 @@ public class BitDataGridColumnTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow("F-150 Lightning", "bit-dtg-ltx")]
+    [DataRow("EQS 450+", "bit-dtg-ltx")]
+    [DataRow("خودروی برقی", "bit-dtg-rtx")]
+    // Letters of both directions, or of none, read in the direction of the grid.
+    [DataRow("خودروی BMW", null)]
+    [DataRow("1,250.00", null)]
+    [DataRow("", null)]
+    // The mark of direction in the negative sign of a culture (he-IL, fa-IR) is no letter: a negative amount reads as the
+    // positive one does.
+    [DataRow("1,250.00 ₪", null)]
+    [DataRow("\u200E-1,250.00 ₪", null)]
+    [DataRow("ریال۱٬۲۵۰", "bit-dtg-rtx")]
+    [DataRow("\u200E\u2212ریال۱٬۲۵۰", "bit-dtg-rtx")]
+    [DataRow("\u200FEQS 450", "bit-dtg-ltx")]
+    public void BitDataGridColumnShouldReadAValueInItsOwnDirection(string value, string? expectedClass)
+    {
+        Func<object, string?> valueText = _ => value;
+        var component = RenderGrid(Columns(new Col { ["Field"] = "Name", ["ValueText"] = valueText }));
+
+        var texts = component.FindAll(".bit-dtg-body .bit-dtg-cell-text");
+        Assert.AreEqual(3, texts.Count);
+
+        foreach (var text in texts)
+        {
+            Assert.AreEqual(value, text.TextContent);
+            Assert.AreEqual(expectedClass is "bit-dtg-ltx", text.ClassList.Contains("bit-dtg-ltx"));
+            Assert.AreEqual(expectedClass is "bit-dtg-rtx", text.ClassList.Contains("bit-dtg-rtx"));
+            // A dir of its own would take the value away from what a dir="auto" around it reads.
+            Assert.IsFalse(text.HasAttribute("dir"));
+        }
+    }
+
+    [TestMethod]
     public void BitDataGridColumnShouldRenderItsTemplateForEveryRow()
     {
         RenderFragment<Product> template = product => builder =>

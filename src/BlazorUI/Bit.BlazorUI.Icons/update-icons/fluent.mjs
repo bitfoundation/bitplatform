@@ -1,4 +1,4 @@
-// Writes this package's fluent icon set from a release of Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons): the
+﻿// Writes this package's fluent icon set from a release of Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons): the
 // rules that re-draw BitIconName's icons with its glyphs (Styles/fluent.system.icons.scss), the font cut down to those
 // glyphs and the set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //

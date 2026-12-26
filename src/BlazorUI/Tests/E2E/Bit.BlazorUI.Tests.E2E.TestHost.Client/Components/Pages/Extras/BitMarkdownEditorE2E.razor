@@ -233,6 +233,15 @@
     <div dir="rtl">
         <BitMarkdownEditor Id="mde-rtl-inherited" DefaultValue="# سلام" />
     </div>
+    <BitMarkdownEditor Id="mde-rtl-mixed" Dir="BitDir.Rtl" DefaultValue="@MixedDirectionMarkdown" />
+    <BitMarkdownEditor Id="mde-rtl-empty" Dir="BitDir.Rtl" />
+    <BitMarkdownEditor Id="mde-rtl-layout" Dir="BitDir.Rtl" DefaultValue="@DirectionLayoutMarkdown" />
+    <BitMarkdownEditor Id="mde-rtl-template" DefaultValue="سلام دنیا">
+        <PreviewTemplate>
+            <BitMarkdownViewer Dir="BitDir.Rtl" Markdown="@context" />
+        </PreviewTemplate>
+    </BitMarkdownEditor>
+    <BitMarkdownEditor Id="mde-auto" Dir="BitDir.Auto" ShowToolbar="false" DefaultValue="# سلام" />
 </E2ESection>
 
 <E2ESection Id="dialog" Title="Inside a dialog">
@@ -265,6 +274,37 @@
 <E2EStatus />
 
 @code {
+    private const string MixedDirectionMarkdown = @"Write nothing you can't see.
+
+سلام دنیا.
+
+- مورد
+
+> نقل قول
+
+123
+
+| ستون | عدد |
+|---|---|
+| یک | 1 |
+";
+
+    private const string DirectionLayoutMarkdown = @"> [!NOTE]
+> متن
+
+| Name | Price |
+|:--|--:|
+| Apple | 10 |
+| سیب | ده |
+
+1. English
+2. مورد
+
+| ستون |
+|---|
+| -5 |
+";
+
     private const string ModeMarkdown = "# Mode heading\n\nSome **bold** text.";
     private const string PreviewMarkdown = "~~strike~~ and https://bitplatform.dev\n\n| a | b |\n| - | - |\n| 1 | 2 |";
     private const string CountMarkdown = "日本語 and 😀 emoji";

@@ -14,7 +14,12 @@
 //   --bit-AiJsonView-chevron-size     size of the chevron of a toggle                  (default: $tg-fs-2xs)
 // The tree takes no parameter that sets any of them, so each one restyles every tree it reaches.
 
+// JSON is written left to right whatever the page around it reads, so the tree is laid out that way and isolated from the
+// surrounding direction - inherited right to left, the bidirectional algorithm would mirror its braces and move its
+// punctuation to the other end of the row.
 .bit-aijsv {
+    direction: ltr;
+    unicode-bidi: isolate;
     font-family: $tg-font-family-mono;
     font-size: var(--bit-AiJsonView-font-size, #{$tg-fs-sm});
     line-height: var(--bit-AiJsonView-line-height, 1.5);
@@ -61,9 +66,6 @@
     }
 }
 
-// The turn of an open container is the one change of the chevron that animates: it is the transform, and the mirror of
-// a right-to-left tree below is the scale property, which is not transitioned - so a tree changing direction flips its
-// chevrons at once rather than spinning them round.
 .bit-aijsv-tic {
     font-size: var(--bit-AiJsonView-chevron-size, #{$tg-fs-2xs});
     margin-inline-end: spacing(0.5);
@@ -74,22 +76,11 @@
     transform: rotate(90deg);
 }
 
-// The chevron of a collapsed container points along the reading direction: on a right-to-left tree it points left.
-// It is mirrored rather than turned: the scale applies after the transform, so an open chevron, turned down first,
-// still points down once mirrored, and the turn opening a container is the mirror image of the left-to-right one.
-// :dir() rather than the bit-rtl class, which only Dir on the tree itself sets, so a page or an ancestor turned right
-// to left turns it too.
-.bit-aijsv-tic:dir(rtl) {
-    scale: -1 1;
-}
-
-// An engine without :dir() drops the rule above, so it reads the class an explicit Dir renders on the tree instead.
-// Only there: the chevrons are deep inside the tree, so a descendant selector would also turn the chevrons of a tree
-// nested in this one that reads the other way, which :dir() gets right wherever it is supported.
-@supports not selector(:dir(rtl)) {
-    .bit-aijsv.bit-rtl .bit-aijsv-tic {
-        scale: -1 1;
-    }
+// A key and a string are each isolated, so right-to-left words in both do not take the colon between them, and one
+// another, the other way round.
+.bit-aijsv-key,
+.bit-aijsv-str {
+    unicode-bidi: isolate;
 }
 
 .bit-aijsv-key {

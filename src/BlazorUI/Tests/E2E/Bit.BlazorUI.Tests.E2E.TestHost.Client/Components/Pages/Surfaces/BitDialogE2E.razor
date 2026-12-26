@@ -38,6 +38,7 @@
 
 <E2ESection Id="buttons" Title="Buttons: labels, Show*Button, *ButtonDisabled, no header">
     <button id="btn-labels-open" @onclick="() => _labelsOpen = true">Labels</button>
+    <button id="btn-reversed-open" @onclick="() => _reversedOpen = true">Reversed</button>
     <button id="btn-single-open" @onclick="() => _singleOpen = true">Single action</button>
     <button id="btn-nook-open" @onclick="() => _noOkOpen = true">No Ok</button>
     <button id="btn-gated-open" @onclick="() => { _agreed = false; _cancelDisabled = false; _gatedOpen = true; }">Gated</button>
@@ -46,6 +47,9 @@
 
     <BitDialog Id="labels-dialog" @bind-IsOpen="_labelsOpen" Title="Delete this file?"
                Message="This file will be moved to the trash." OkText="Move to trash" CancelText="Keep it" />
+
+    <BitDialog Id="reversed-dialog" @bind-IsOpen="_reversedOpen" Reversed Title="Delete category?"
+               Message="Ok comes last." OkText="Delete" CancelText="Cancel" />
 
     <BitDialog Id="single-dialog" @bind-IsOpen="_singleOpen" ShowCancelButton="false" ShowCloseButton="false"
                Title="Your session expired" Message="Sign in again." OkText="Got it" />
@@ -520,6 +524,7 @@
     private readonly List<string> _basicLog = [];
 
     private bool _labelsOpen;
+    private bool _reversedOpen;
     private bool _singleOpen;
     private bool _noOkOpen;
     private bool _gatedOpen;

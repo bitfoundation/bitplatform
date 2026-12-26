@@ -45,6 +45,7 @@
 @inject Bit.Butil.DataTransfer dataTransfer
 @inject Bit.Butil.WebRtc webRtc
 @inject Bit.Butil.Compression compression
+@inject Bit.Butil.Push push
 @inject Bit.Butil.TrustedTypes trustedTypes
 @inject Bit.Butil.Sanitizer sanitizer
 @inject NavigationManager navManager
@@ -258,6 +259,14 @@
 <section>
     <h3>Compression</h3>
     <button id="compression-limit" @onclick="CompressionOutputLimit">decompress up to a limit</button>
+</section>
+
+<section>
+    @* Subscribing for real prompts and needs a push service, so the tests put a stand-in registration behind
+       navigator.serviceWorker before clicking these. *@
+    <h3>Push</h3>
+    <button id="push-get" @onclick="PushGetSubscription">read the subscription</button>
+    <button id="push-rotate" @onclick="PushRotateKey">subscribe with one key, then another</button>
 </section>
 
 <section>
@@ -1508,6 +1517,40 @@
         var exact = await compression.Decompress(packed, maxLength: zeros.Length);
         var over = await compression.Decompress(packed, maxLength: zeros.Length - 1);
         Set($"compression:limit:{packed.Length < 1024}/{exact?.Length ?? -1}/{exact.AsSpan().SequenceEqual(zeros)}/{over is null}");
+    }
+
+    // ─── Push ───────────────────────────────────────────────────────────────────
+    // Shaped like VAPID public keys - an uncompressed P-256 point, 65 bytes - with a filler that encodes to both
+    // of the characters base64url changes, and a length that would be padded.
+    private static readonly string PushKeyA = System.Buffers.Text.Base64Url.EncodeToString([4, .. Enumerable.Repeat((byte)0xFB, 64)]);
+    private static readonly string PushKeyB = System.Buffers.Text.Base64Url.EncodeToString([4, .. Enumerable.Repeat((byte)0xFE, 64)]);
+
+    private async Task PushGetSubscription()
+    {
+        var sub = await push.GetSubscription();
+        Set($"push:get:{sub.IsActive}/{sub.Endpoint}/{sub.P256dh}/{sub.Auth}/{sub.ApplicationServerKey ?? "null"}");
+    }
+
+    private async Task PushRotateKey()
+    {
+        // Clicked by hand, without the tests' stand-in, this reaches the browser's own registration. A subscription
+        // found there is somebody's, and the Unsubscribe below would remove it for good.
+        if ((await push.GetSubscription()).IsActive)
+        {
+            Set("push:rotate:refused");
+            return;
+        }
+
+        var createdA = await push.Subscribe(PushKeyA);
+        var readA = await push.GetSubscription();
+        var removed = await push.Unsubscribe();
+        var createdB = await push.Subscribe(PushKeyB);
+        var readB = await push.GetSubscription();
+
+        Set($"push:rotate:{KeyName(createdA)}/{KeyName(readA)}/{removed}/{KeyName(createdB)}/{KeyName(readB)}");
+
+        static string KeyName(PushSubscriptionInfo sub)
+            => sub.ApplicationServerKey == PushKeyA ? "A" : sub.ApplicationServerKey == PushKeyB ? "B" : sub.ApplicationServerKey ?? "null";
     }
 
     // ─── Trusted Types ──────────────────────────────────────────────────────────

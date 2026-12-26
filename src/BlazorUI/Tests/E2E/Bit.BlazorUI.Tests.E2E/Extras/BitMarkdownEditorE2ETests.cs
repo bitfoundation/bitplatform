@@ -1671,6 +1671,128 @@ public class BitMarkdownEditorE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Rtl_TheTextReadsInItsOwnDirection()
+    {
+        await OpenAsync(Route);
+
+        // The text starts in English, so the textarea is left to right inside a right-to-left editor.
+        var textArea = Page.Locator("#mde-rtl-mixed .bit-mde-txa");
+        await Expect(textArea).ToHaveCSSAsync("direction", "ltr");
+        await Expect(textArea).ToHaveCSSAsync("unicode-bidi", "plaintext");
+
+        var preview = Page.Locator("#mde-rtl-mixed .bit-mde-ppn");
+        await Expect(preview.Locator("p").Nth(0)).ToHaveCSSAsync("direction", "ltr");
+        await Expect(preview.Locator("p").Nth(1)).ToHaveCSSAsync("direction", "rtl");
+
+        // The blocks of blocks follow their content: the browser reads no direction off one whose blocks have their own.
+        await Expect(preview.Locator("ul")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("blockquote")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("table")).ToHaveCSSAsync("direction", "rtl");
+
+        // A block with no letters in it stays on the side of the editor, or of the table around it.
+        await Expect(preview.GetByText("123", new() { Exact = true })).ToHaveCSSAsync("direction", "rtl");
+        await Expect(preview.Locator("td").Nth(1)).ToHaveCSSAsync("direction", "rtl");
+
+        // So does an empty textarea, until there is a text to read a direction from.
+        var empty = Page.Locator("#mde-rtl-empty .bit-mde-txa");
+        await Expect(empty).ToHaveCSSAsync("direction", "rtl");
+        await empty.PressSequentiallyAsync("# ");
+        await Expect(empty).ToHaveCSSAsync("direction", "rtl");
+        await empty.PressSequentiallyAsync("Hello.");
+        await Expect(empty).ToHaveCSSAsync("direction", "ltr");
+    }
+
+    [TestMethod]
+    public async Task Rtl_ALineWithNoLettersStaysOnTheSideOfTheText()
+    {
+        await OpenAsync(Route);
+
+        // unicode-bidi: plaintext takes such a line for left to right whatever the direction is, so the caret would jump.
+        var textArea = Page.Locator("#mde-rtl-empty .bit-mde-txa");
+        await Expect(textArea).Not.ToHaveCSSAsync("unicode-bidi", "plaintext");
+        await textArea.PressSequentiallyAsync("- ");
+        await Expect(textArea).ToHaveCSSAsync("direction", "rtl");
+        await Expect(textArea).Not.ToHaveCSSAsync("unicode-bidi", "plaintext");
+
+        await textArea.FillAsync("سلام\n\n---");
+        await Expect(textArea).ToHaveAttributeAsync("dir", "rtl");
+        await Expect(textArea).Not.ToHaveCSSAsync("unicode-bidi", "plaintext");
+
+        await textArea.FillAsync("سلام\n\nHello");
+        await Expect(textArea).ToHaveAttributeAsync("dir", "auto");
+        await Expect(textArea).ToHaveCSSAsync("unicode-bidi", "plaintext");
+    }
+
+    [TestMethod]
+    public async Task Rtl_ThePreviewLaysOutMixedDirections()
+    {
+        await OpenAsync(Route);
+
+        var preview = Page.Locator("#mde-rtl-layout .bit-mde-ppn");
+
+        // The word of the alert is beside its bar, on the right.
+        var title = await preview.Locator(".markdown-alert").EvaluateAsync<double[]>(
+            "a => { const i = a.querySelector('svg').getBoundingClientRect(), b = a.getBoundingClientRect(); return [i.left - b.left, b.right - i.right]; }");
+        Assert.IsTrue(title[1] < title[0], $"The title is {title[1]}px from the bar and {title[0]}px from the other side.");
+
+        // A column is aligned to one side, whatever its cells are written in.
+        var cells = preview.Locator("table").First.Locator("tbody tr");
+        for (var row = 0; row < 2; row++)
+        {
+            await Expect(cells.Nth(row).Locator("td").Nth(0)).ToHaveCSSAsync("text-align", "left");
+            await Expect(cells.Nth(row).Locator("td").Nth(1)).ToHaveCSSAsync("text-align", "right");
+        }
+
+        // The markers are drawn on both sides of the list, which has room for them on both.
+        await Expect(preview.Locator("ol")).ToHaveCSSAsync("direction", "ltr");
+        await Expect(preview.Locator("ol > li").Nth(1)).ToHaveCSSAsync("direction", "rtl");
+        var padding = await preview.Locator("ol").EvaluateAsync<double[]>(
+            "l => { const s = getComputedStyle(l); return [parseFloat(s.paddingLeft), parseFloat(s.paddingRight)]; }");
+        Assert.IsTrue(padding[0] > 20);
+        Assert.AreEqual(padding[0], padding[1]);
+
+        // The text of an item is beside its marker.
+        var gaps = await preview.Locator("ol > li").Nth(1).EvaluateAsync<double[]>(
+            """
+            li => {
+                const range = document.createRange();
+                range.selectNodeContents(li);
+                const text = range.getBoundingClientRect(), item = li.getBoundingClientRect();
+                return [text.left - item.left, item.right - text.right];
+            }
+            """);
+        Assert.IsTrue(gaps[1] < gaps[0], $"The text is {gaps[1]}px from its marker and {gaps[0]}px from the other side.");
+
+        // A signed number is on the right of its cell, with the sign before the digit.
+        var number = await preview.Locator("table").Nth(1).Locator("td").EvaluateAsync<double[]>(
+            """
+            td => {
+                const text = td.querySelector('bdi').firstChild, range = document.createRange();
+                const at = i => { range.setStart(text, i); range.setEnd(text, i + 1); return range.getBoundingClientRect(); };
+                const cell = td.getBoundingClientRect();
+                return [at(0).left, at(1).left, at(0).left - cell.left, cell.right - at(1).right];
+            }
+            """);
+        Assert.IsTrue(number[0] < number[1], "The sign is after the digit.");
+        Assert.IsTrue(number[3] < number[2], "The number is not on the right of its cell.");
+    }
+
+    [TestMethod]
+    public async Task Rtl_TheDirectionFollowsThePageAndTheText()
+    {
+        await OpenAsync(Route);
+
+        // A viewer of the page's own keeps the direction it was given.
+        await Expect(Page.Locator("#mde-rtl-template .bit-mdv")).ToHaveCSSAsync("direction", "rtl");
+        await Expect(Page.Locator("#mde-rtl-template")).ToHaveCSSAsync("direction", "ltr");
+
+        // Under Auto the editor is laid out in the direction of its text.
+        await Expect(Page.Locator("#mde-auto")).ToHaveCSSAsync("direction", "rtl");
+        await Page.Locator("#mde-auto .bit-mde-txa").FillAsync("Hello");
+        await Expect(Page.Locator("#mde-auto")).ToHaveCSSAsync("direction", "ltr");
+    }
+
+    [TestMethod]
     public async Task Help_ShortcutsDialogOpensTrapsTheFocusAndClosesOnEscape()
     {
         await OpenAsync(Route);

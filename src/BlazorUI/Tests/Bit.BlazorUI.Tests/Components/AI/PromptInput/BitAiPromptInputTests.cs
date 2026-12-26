@@ -83,6 +83,17 @@ public class BitAiPromptInputTests : BitAiTestBase
         Assert.IsFalse(component.Find("textarea.bit-aipri-inp").HasAttribute("dir"));
     }
 
+    // #15967: a cascaded direction is the page's, not one named for what is typed.
+    [TestMethod]
+    public void BitAiPromptInputShouldLetItsTextReadInItsOwnDirectionUnderACascadingDir()
+    {
+        var component = RenderComponent<BitAiPromptInput>(parameters => parameters
+            .AddCascadingValue<BitDir?>(BitDir.Rtl)
+            .Add(p => p.Value, "Which plan?"));
+
+        Assert.AreEqual("auto", component.Find("textarea.bit-aipri-inp").GetAttribute("dir"));
+    }
+
     [TestMethod]
     public void BitAiPromptInputShouldRespectClassStyleIdAndDir()
     {

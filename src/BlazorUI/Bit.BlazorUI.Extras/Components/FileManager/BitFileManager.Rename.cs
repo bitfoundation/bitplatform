@@ -89,7 +89,7 @@ public partial class BitFileManager
             case "Enter":
                 await CommitRenameAsync(rename, byKey: true);
                 break;
-            case "Escape":
+            case "Escape" when e.ShiftKey is false:
                 EndRename(rename, focusBack: true);
                 break;
         }
@@ -301,7 +301,7 @@ public partial class BitFileManager
 
         var args = new BitFileManagerOperationEventArgs(BitFileManagerOperationKind.CreateFolder, [], parent.Id, name);
         await OnBeforeOperation.InvokeAsync(args);
-        if (args.Cancel || IsDisposed || Ready is false) return false;
+        if (args.Cancel || Ready is false || ReferenceEquals(provider, Provider) is false) return false;
 
         var token = _operationsCts.Token;
         var log = StartLogging();
@@ -344,12 +344,17 @@ public partial class BitFileManager
         if (token.IsCancellationRequested || IsDisposed) return true;
 
         ApplyResult(created, latest, null);
+
+        // The app's callbacks from here on can put another provider in this one's place, which cancels the token: nothing of
+        // the folder is shown then.
         await FlushChangesAsync();
+        if (token.IsCancellationRequested) return true;
 
         if (inTree)
         {
             // The folder's node is expanded, so the new one is drawn under it.
             if (_nodes.TryGetValue(parent.Id, out var node) && node.Expanded is false) await ExpandAsync(node);
+            if (token.IsCancellationRequested) return true;
         }
         else if (_rowsById.ContainsKey(created.Id))
         {
@@ -359,6 +364,7 @@ public partial class BitFileManager
                 _selected.Add(created.Id);
                 _anchorId = created.Id;
                 await NotifySelectionAsync();
+                if (token.IsCancellationRequested) return true;
             }
 
             _focusId = created.Id;
@@ -369,7 +375,7 @@ public partial class BitFileManager
         await OnOperationCompleted.InvokeAsync(new BitFileManagerOperationResult(BitFileManagerOperationKind.CreateFolder, parent.Id, [created], [], [], []));
 
         // Gone again, or moved elsewhere, by the time the provider answered.
-        if (IsDisposed || latest is null || latest.ParentId != parent.Id) return true;
+        if (token.IsCancellationRequested || latest is null || latest.ParentId != parent.Id) return true;
 
         // Renamed at once where it can be; otherwise the focus goes to it.
         if (StartRename(latest, inTree) is false && inTree is false && IndexOf(created.Id) >= 0)

@@ -1184,6 +1184,8 @@ and split panes that never stack (`--bit-MarkdownEditor-pane-min-width:0`).";
 @"# ویرایشگر مارک‌داون
 این یک متن **راست به چپ** برای نمایش قابلیت RTL است.
 
+This English sentence reads left to right.
+
 - پشتیبانی کامل از لیست‌ها
 - میانبرهای صفحه‌کلید";
 

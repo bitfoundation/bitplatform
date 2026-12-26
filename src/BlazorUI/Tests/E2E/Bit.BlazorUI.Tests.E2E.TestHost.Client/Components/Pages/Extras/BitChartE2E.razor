@@ -229,6 +229,12 @@
         <div class="box"><BitChart Id="cht-unmount" Type="BitChartType.Line" Data="_zoomData" Options="ZoomOptions(drag: false)" /></div>
     }
     <span id="mounted">@_mounted</span>
+    <button id="btn-swap" @onclick="() => _swapping = true">Mount and swap</button>
+    @if (_swapping)
+    {
+        <div class="box"><BitChart Id="cht-swap" Type="BitChartType.Line" Data="_zoomData" Options="ZoomOptions(drag: false)" /></div>
+    }
+    <span id="swaps">@_swaps</span>
 </E2ESection>
 
 <style>
@@ -449,6 +455,21 @@
     };
 
     private bool _mounted = true;
+    private bool _swapping;
+    private int _swaps;
+
+    // A chart replaced by another state as soon as it is drawn: gone while its registration with the script is out.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (_swapping is false) return;
+
+        await Task.Yield();
+        _swapping = false;
+        _swaps++;
+        StateHasChanged();
+    }
 
     private void HandleLegendClick(BitChartLegendItemModel item)
     {

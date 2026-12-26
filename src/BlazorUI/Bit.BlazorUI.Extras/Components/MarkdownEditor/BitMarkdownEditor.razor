@@ -6,7 +6,7 @@
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir.ToHtmlDir()">
+     dir="@RootDir">
 
     @if (Label is not null || LabelTemplate is not null)
     {
@@ -177,8 +177,10 @@
                then on - a value Blazor kept in step would be written over the text being typed.
                data-bit-esc claims the Escape the script hands to .NET while that press closes the help or the find
                panel or leaves full-screen (EscapeClaim, see Utils.claimEscape), so a dialog around the editor waits
-               for the next one. *@
+               for the next one.
+               dir comes ahead of the attributes of the page, so a dir among them wins over it. *@
             <textarea @ref="InputElement"
+                      dir="@TextAreaDir"
                       @attributes="InputHtmlAttributes"
                       value="@_seedValue"
                       id="@TextAreaId"
@@ -228,7 +230,8 @@
             }
             else
             {
-                <BitMarkdownViewer Markdown="@_previewValue" Pipeline="@(PreviewPipeline ?? BitMarkdownPipelines.GitHub)" />
+                @* Each block reads in the direction of its own text, whatever the direction of the editor. *@
+                <BitMarkdownViewer Dir="BitDir.Auto" Markdown="@_previewValue" Pipeline="@(PreviewPipeline ?? BitMarkdownPipelines.GitHub)" />
             }
         </div>
     </div>

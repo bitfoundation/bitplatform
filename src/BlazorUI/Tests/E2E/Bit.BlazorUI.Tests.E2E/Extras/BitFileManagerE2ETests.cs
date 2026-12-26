@@ -3,7 +3,7 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitFileManager (BL-56 stages 2 to 4) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
+/// BitFileManager (BL-56 stages 2 to 5) on /e2e/filemanager, in every engine: the rows under their column headers, folders first
 /// and with the folder glyph drawn; opening a folder by a double click and by Enter, the path, Up by Backspace, and Back and
 /// Forward by Alt+Left and Alt+Right, which leave the browser's history alone; the selection by the pointer, the checkboxes
 /// and the keys, which take nothing from the page (Space scrolls nothing, Ctrl+A selects no text); the toolbar and the
@@ -13,8 +13,10 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// previewing text, an image sent as a stream and one at an address; the app's columns; a file manager read right to left
 /// and one too narrow for every column, which leaves its tree out, with its actions in a More menu; renaming in place with the
 /// name selected up to its extension, the context menu opened by a right-click in place of the browser's and by Shift+F10 at
-/// the focused row, deleting after a dialog whose focus starts on Cancel, and cutting and pasting, the cut item dimmed; and
-/// axe over each, a name being typed and the delete dialog included.
+/// the focused row, deleting after a dialog whose focus starts on Cancel, and cutting and pasting, the cut item dimmed; files
+/// uploaded through the browser's dialog, turned away over the limits, and dropped from the desktop onto a folder; an item
+/// dragged onto a folder; files downloaded from a stream and from an address; and axe over each, a name being typed, the
+/// delete dialog and an upload's failures included.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -642,7 +644,7 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "Move to" });
         await Expect(menu).ToBeVisibleAsync();
-        await Expect(menu.Locator("[role=menuitem]")).ToHaveTextAsync(["Open", "Cut", "Copy", "Rename", "Delete", "Move to", "Copy to", "Properties"]);
+        await Expect(menu.Locator("[role=menuitem]")).ToHaveTextAsync(["Open", "Download", "Cut", "Copy", "Rename", "Delete", "Move to", "Copy to", "Properties"]);
         await Expect(row).ToHaveAttributeAsync("aria-selected", "true");
 
         await Page.Keyboard.PressAsync("Escape");
@@ -773,5 +775,118 @@ public class BitFileManagerE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("Escape");
         await Expect(menu).ToBeHiddenAsync();
         await Expect(more).ToHaveAttributeAsync("aria-expanded", "false");
+    }
+
+    [TestMethod]
+    public async Task FilesPickedThroughUploadGoIntoTheFolderShown_AndThoseOverTheLimitsAreTurnedAway()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-xfer")).ToHaveCountAsync(4);
+
+        var upload = Page.Locator("#flm-xfer .bit-flm-ulb");
+        await upload.ClickAsync();
+        var menu = Page.Locator("[role=menu]").Filter(new() { HasText = "Upload files" });
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(upload).ToHaveAttributeAsync("aria-expanded", "true");
+
+        var chooser = await Page.RunAndWaitForFileChooserAsync(() => menu.GetByRole(AriaRole.Menuitem, new() { Name = "Upload files" }).ClickAsync());
+        Assert.IsTrue(chooser.IsMultiple);
+        await chooser.SetFilesAsync([new FilePayload { Name = "new.txt", MimeType = "text/plain", Buffer = "New!"u8.ToArray() }]);
+
+        await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Upload 1, 0 failed");
+        await Expect(Row("flm-xfer", "new.txt")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#flm-xfer .bit-flm-liv")).ToHaveTextAsync(new Regex("^1 item uploaded to Shared"));
+
+        // Larger than MaxUploadSize, and of a type Accept does not name: neither is sent, and each says why.
+        await upload.ClickAsync();
+        chooser = await Page.RunAndWaitForFileChooserAsync(() => menu.GetByRole(AriaRole.Menuitem, new() { Name = "Upload files" }).ClickAsync());
+        await chooser.SetFilesAsync(
+        [
+            new FilePayload { Name = "big.txt", MimeType = "text/plain", Buffer = new byte[2048] },
+            new FilePayload { Name = "song.mp3", MimeType = "audio/mpeg", Buffer = new byte[16] }
+        ]);
+
+        await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Upload 0, 2 failed");
+        await Expect(Page.Locator("#flm-xfer .bit-flm-jfl li")).ToHaveCountAsync(2);
+        await Expect(Row("flm-xfer", "big.txt")).ToHaveCountAsync(0);
+        await AssertNoAxeViolationsAsync("#transfers");
+    }
+
+    [TestMethod]
+    public async Task FilesDroppedFromTheDesktopOntoAFolderGoIntoIt_TheFolderRingedWhileTheyAreOverIt()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-xfer")).ToHaveCountAsync(4);
+
+        var archive = Row("flm-xfer", "Archive");
+        await archive.EvaluateAsync(@"el => {
+            const data = new DataTransfer();
+            data.items.add(new File(['dropped'], 'dropped.txt', { type: 'text/plain' }));
+            el.dispatchEvent(new DragEvent('dragenter', { dataTransfer: data, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+        }");
+        await Expect(archive).ToHaveClassAsync(new Regex("bit-flm-dov"));
+
+        await archive.EvaluateAsync(@"el => {
+            const data = new DataTransfer();
+            data.items.add(new File(['dropped'], 'dropped.txt', { type: 'text/plain' }));
+            el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+        }");
+
+        await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Upload 1, 0 failed");
+        await Expect(archive).Not.ToHaveClassAsync(new Regex("bit-flm-dov"));
+        await Expect(Row("flm-xfer", "dropped.txt")).ToHaveCountAsync(0);
+
+        await archive.ClickAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Names("flm-xfer")).ToHaveTextAsync(["dropped.txt"]);
+    }
+
+    [TestMethod]
+    public async Task AnItemDraggedOntoAFolderMovesThere()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-xfer")).ToHaveCountAsync(4);
+
+        if (IsWebKit)
+        {
+            // WebKit on Windows carries out no drag of the mouse's, so the browser's events are sent as a drag sends them.
+            await Row("flm-xfer", "hello.txt").EvaluateAsync(@"(source, target) => {
+                const data = new DataTransfer();
+                const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+                fire(source, 'dragstart');
+                fire(target, 'dragenter');
+                fire(target, 'dragover');
+                fire(target, 'drop');
+                fire(source, 'dragend');
+            }", await Row("flm-xfer", "Archive").ElementHandleAsync());
+        }
+        else
+        {
+            await Row("flm-xfer", "hello.txt").DragToAsync(Row("flm-xfer", "Archive"));
+        }
+
+        await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Move 1, 0 failed");
+        await Expect(Names("flm-xfer")).ToHaveTextAsync(["Archive", "Inbox", "photo.png"]);
+        await Expect(Page.Locator("#flm-xfer .bit-flm-dov")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task DownloadSavesAFileFromItsStream_AndOneFromItsAddress()
+    {
+        await OpenAsync(Url);
+        await Expect(Names("flm-xfer")).ToHaveCountAsync(4);
+
+        await Row("flm-xfer", "hello.txt").ClickAsync();
+        var download = await Page.RunAndWaitForDownloadAsync(() => Page.Locator("#flm-xfer .bit-flm-dnb").ClickAsync());
+        Assert.AreEqual("hello.txt", download.SuggestedFilename);
+        Assert.AreEqual("Hello", await System.IO.File.ReadAllTextAsync((await download.PathAsync())!));
+
+        await Row("flm-xfer", "photo.png").ClickAsync();
+        download = await Page.RunAndWaitForDownloadAsync(() => Page.Locator("#flm-xfer .bit-flm-dnb").ClickAsync());
+        Assert.AreEqual("photo.png", download.SuggestedFilename);
+        Assert.IsGreaterThan(100, new System.IO.FileInfo((await download.PathAsync())!).Length);
+
+        await Expect(Page.Locator("#flm-xfer-done")).ToHaveTextAsync("Open 1, 0 failed");
     }
 }

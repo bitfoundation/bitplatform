@@ -38,6 +38,9 @@ public partial class BitAiJsonViewE2E
 
     private readonly JsonElement _nested = Parse("""{"open":1,"closed":{"x":1}}""");
 
+    // A key and a value of right-to-left words, and a container under such a key.
+    private readonly JsonElement _persian = Parse("""{"نام":"سارا","تحویل":{"تایید":true}}""");
+
     private int _disabledClicks;
     private int _enabledClicks;
 }

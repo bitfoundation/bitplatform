@@ -24,6 +24,6 @@ public enum BsyncState
     /// <summary>The session was stopped or disposed.</summary>
     Stopped = 6,
 
-    /// <summary>Replication is paused (for example while a native app is in the background); local work continues.</summary>
+    /// <summary>Replication is paused (for example while a native app is in the background) or not enabled; local work continues.</summary>
     Paused = 7,
 }

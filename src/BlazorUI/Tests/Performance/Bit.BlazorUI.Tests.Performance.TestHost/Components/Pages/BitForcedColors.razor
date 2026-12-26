@@ -84,6 +84,8 @@
             <BitCheckbox Label="Background" Color="BitColor.PrimaryBackground" DefaultValue="true" />
             <BitCheckbox Label="Background unchecked" Color="BitColor.PrimaryBackground" UncheckedIconName="@BitIconName.Cancel" />
             <BitCheckbox Label="Disabled" Disabled DefaultValue="true" />
+            <BitCheckbox Label="Disabled mixed" Disabled DefaultIndeterminate="true" />
+            <BitCheckbox Label="Disabled loading" Disabled Loading DefaultValue="true" />
             break;
 
         case "choicegroup":
@@ -92,7 +94,9 @@
             <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Items="_choiceIconItems" DefaultValue="@("b")" Horizontal Color="BitColor.PrimaryBackground" />
             break;
 
+        // The test turns the dials of the second part to their minutes.
         case "circulartimepicker":
+        case "circulartimepicker-minutes":
             <BitCircularTimePicker Standalone ShowNowButton ShowClearButton DefaultValue="_time" />
             <BitCircularTimePicker Standalone ShowNowButton ShowClearButton DefaultValue="_time" Color="BitColor.PrimaryBackground" />
             break;
@@ -111,7 +115,7 @@
             break;
 
         case "dropdown-open":
-            <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Items="_dropdownItems" MultiSelect DefaultValues="_dropdownValues" IsOpen="true" Label="Open" />
+            <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Items="_dropdownStateItems" MultiSelect DefaultValues="_dropdownValues" IsOpen="true" Label="Open" />
             break;
 
         case "fileinput":
@@ -127,6 +131,15 @@
             <BitFileUpload UploadUrl="/upload" Variant="BitVariant.Text" Color="BitColor.SecondaryBackground" />
             <BitFileUpload UploadUrl="/upload" ShowDropArea Color="BitColor.PrimaryBackground" />
             <BitFileUpload UploadUrl="/upload" Disabled />
+            break;
+
+        // A selected item of each kind of list, on its own, disabled, and in a disabled list.
+        case "listbox":
+            <BitListBox TItem="BitListBoxItem<string>" TValue="string" Items="_listBoxItems" DefaultValue="@("a")" Label="Single" />
+            <BitListBox TItem="BitListBoxItem<string>" TValue="string" Items="_listBoxItems" DefaultValue="@("b")" Label="Single disabled item" />
+            <BitListBox TItem="BitListBoxItem<string>" TValue="string" Items="_listBoxItems" DefaultValues="_listBoxValues" Label="Multiple" MultiSelect />
+            <BitListBox TItem="BitListBoxItem<string>" TValue="string" Items="_listBoxItems" DefaultValues="_listBoxValues" Label="Disabled" MultiSelect Disabled />
+            <BitListBox TItem="BitListBoxItem<string>" TValue="string" Items="_listBoxItems" DefaultValue="@("a")" Label="Single disabled" Disabled />
             break;
 
         case "numberfield":
@@ -249,7 +262,8 @@
             break;
 
         // Manual, so the default selection holds: an automatic nav selects by the URL, which none of these items match.
-        // The third one holds its selection in a collapsed branch (.bit-nav-sca), the fourth is the rail.
+        // The third one holds its selection in a branch the test collapses (.bit-nav-sca), the fourth is the rail, and the
+        // fifth keeps that branch expanded.
         case "nav":
             <div style="width: 260px;">
                 <BitNav TItem="BitNavItem" Items="_navItems" Mode="BitNavMode.Manual" Accent="BitColor.Primary" DefaultSelectedItem="_navItems[0]" />
@@ -262,6 +276,9 @@
             </div>
             <div>
                 <BitNav TItem="BitNavItem" Items="_navItems" Mode="BitNavMode.Manual" IconOnly DefaultSelectedItem="_navItems[0]" />
+            </div>
+            <div style="width: 260px;">
+                <BitNav TItem="BitNavItem" Items="_navExpandedItems" Mode="BitNavMode.Manual" DefaultSelectedItem="_navExpandedItems[1].ChildItems[0]" />
             </div>
             break;
 
@@ -331,6 +348,15 @@
             <BitPersona PrimaryText="Edsger Dijkstra" CoinColor="BitColor.SecondaryBackground" CoinVariant="BitVariant.Text" />
             break;
 
+        // Every presence with its glyph, and the bar Dnd draws without one.
+        case "persona-presence":
+            @foreach (var presence in Enum.GetValues<BitPersonaPresence>().Where(p => p is not BitPersonaPresence.None))
+            {
+                <BitPersona PrimaryText="@presence.ToString()" Presence="presence" ShowDefaultPresenceIcons />
+            }
+            <BitPersona PrimaryText="Dnd bar" Presence="BitPersonaPresence.Dnd" />
+            break;
+
         case "snackbar":
             <BitSnackBar @ref="_snackBar" Persistent />
             break;
@@ -379,7 +405,7 @@
 
         case "splitter":
             <div style="width: 400px; height: 160px;">
-                <BitSplitter ShowCollapseButton GutterIconName="@BitIconName.GripperBarVertical">
+                <BitSplitter Collapsible ShowCollapseButton GutterIconName="@BitIconName.GripperBarVertical">
                     <FirstPanel><div>First</div></FirstPanel>
                     <SecondPanel><div>Second</div></SecondPanel>
                 </BitSplitter>
@@ -467,7 +493,7 @@
             break;
 
         case "aipromptinput":
-            @* The send button on the primary fill, and the slash menu's options. *@
+            @* The send button on the primary fill, and the options of the slash menu, which the test opens. *@
             <div style="width: 480px;">
                 <BitAiPromptInput Value="Hello" Commands="_aiCommands" />
             </div>
@@ -564,7 +590,21 @@
         new() { Text = "Banana", Value = "b" },
         new() { Text = "Cherry", Value = "c" },
     ];
+    // Both of the selected ones, the second of them disabled.
+    private readonly List<BitDropdownItem<string>> _dropdownStateItems =
+    [
+        new() { Text = "Apple", Value = "a" },
+        new() { Text = "Banana", Value = "b", IsDisabled = true },
+        new() { Text = "Cherry", Value = "c" },
+    ];
     private readonly ICollection<string?> _dropdownValues = ["a", "b"];
+    private readonly List<BitListBoxItem<string>> _listBoxItems =
+    [
+        new() { Text = "Apple", Value = "a", Description = "A selected one" },
+        new() { Text = "Banana", Value = "b", Description = "A disabled one", IsDisabled = true },
+        new() { Text = "Cherry", Value = "c" },
+    ];
+    private readonly string?[] _listBoxValues = ["a", "b"];
     private readonly ICollection<string> _tags = ["blazor", "forced", "colors"];
     private readonly List<BitTimelineItem> _timelineItems =
     [
@@ -581,6 +621,11 @@
     [
         new() { Text = "Home", IconName = BitIconName.Home, Description = "The start", Url = "#home" },
         new() { Text = "Group", IconName = BitIconName.Folder, ChildItems = [new() { Text = "Child", Url = "#child" }] },
+    ];
+    private readonly List<BitNavItem> _navExpandedItems =
+    [
+        new() { Text = "Home", IconName = BitIconName.Home, Url = "#home" },
+        new() { Text = "Group", IconName = BitIconName.Folder, IsExpanded = true, ChildItems = [new() { Text = "Child", Url = "#child" }] },
     ];
     private readonly List<BitNavBarItem> _navBarItems =
     [

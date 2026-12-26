@@ -110,6 +110,19 @@ time), reads in the direction of the component, as before. Nothing changes in th
 - The text container of a `Combo` dropdown without `Chips` is a flex row: the selected text gives way with an ellipsis,
   and the input takes the rest of the field, never less than half of it.
 
+### `BitDataGrid` shows each value in its own direction ([#15972](https://github.com/bitfoundation/bitplatform/issues/15972))
+
+A value longer than its column in a grid of the other direction lost its beginning, and a sign at its end moved to its
+start ("+EQS 450"). The value a cell writes itself now reads in the direction all its letters agree on, and is cut at its
+own end; a value with letters of both directions, or of none (a price, a date), reads in the direction of the grid, as
+before. The value still lines up with its column, and nothing changes in the API: the `bit-dtg-cell-text` element also
+carries `bit-dtg-ltx` or `bit-dtg-rtx`. A cell drawn by a `Template` is the template's, and is left as it is.
+
+A `direction` set on a cell (`CellClass`, `CellClassSelector`, `CellStyleSelector`, `Styles.Cell`) no longer reaches a
+value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` to `ltr` or `rtl` there instead, or on the
+grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
+`CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
+
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
 Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its
@@ -523,6 +536,20 @@ A row still loading, drawn from the `PlaceholderTemplate`, was an item with no n
 `role`, `aria-setsize`, `aria-posinset` or `tabindex` until its item arrives; the `aria-busy` of the list says it is
 loading. The focus of a list navigated to such a row stays on the list and moves to the item once it is there. CSS or a
 test locator that found a placeholder by its role uses `.bit-vir-itm[aria-busy]`, which is unchanged.
+
+### AI components: an empty chat, JSON, the header of an artifact and the direction of a message ([#15967](https://github.com/bitfoundation/bitplatform/issues/15967))
+
+- **`BitAiMessageList`** (and `BitAiChat`) with no messages shows its empty state from the top instead of scrolling to its
+  end.
+- **`BitAiJsonView`** is laid out left to right in every page, as `BitAiCodeBlockView` lays out its code: its `Dir` and the
+  direction around it no longer turn the tree, its indents or its chevrons.
+- **`BitAiArtifactView`** renders the version dropdown and the buttons of its header in a `.bit-aiatv-ctl` element, which goes
+  below the title where the two do not fit on one row. A selector with a child combinator
+  (`.bit-aiatv-hdr > .bit-aiatv-ver`) has to name it.
+- **A cascaded `BitDir`** (`<CascadingValue Value="BitDir.Rtl">`) no longer sets the direction of the text of a message, of
+  Markdown or of the prompt input: each reads in the direction of its own words, as under a `dir` attribute of the page. The
+  `Dir` of the component itself, on its markup or through `BitParams`, still sets it.
+- **`BitAiMessageActions`** renders the model, the usage and the time before the actions instead of after them.
 
 ## 11.2.0
 

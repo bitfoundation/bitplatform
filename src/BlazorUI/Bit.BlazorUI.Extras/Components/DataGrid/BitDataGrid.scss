@@ -18,6 +18,7 @@
 //   --bit-DataGrid-input-border-color   border of its fields (filters, editors...)  (default: $clr-brd-pri)
 //   --bit-DataGrid-border-radius        corner of the bordered grid                 (default: $shp-radius-surface)
 //   --bit-DataGrid-cell-padding         padding of every cell                       (default: spacing(1) spacing(1.25))
+//   --bit-DataGrid-value-direction      direction the values read in: ltr or rtl    (default: each value's own)
 //   --bit-DataGrid-header-background    background of the header rows              (default: $clr-bg-sec)
 //   --bit-DataGrid-header-color         text color of the header rows              (default: the grid's color)
 //   --bit-DataGrid-header-font-weight   weight of the column titles                 (default: $tg-fw-semibold)
@@ -196,6 +197,14 @@ $dtg-private-properties:
     border-bottom-right-radius: inherit;
 }
 
+/* With nothing drawn above it the viewport starts the grid too, so it takes the top corners the same way: only the
+   status region, which is not seen, or an empty toolbar, which takes no room, comes before it. */
+.bit-dtg-visually-hidden + .bit-dtg-viewport,
+.bit-dtg-toolbar:has(> .bit-dtg-toolbar-start:empty):has(> .bit-dtg-toolbar-end:empty) + .bit-dtg-viewport {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+}
+
 .bit-dtg-table {
     display: block;
     /* fit-content (not max-content) so the table grows to the row grids' min-content width when the
@@ -265,6 +274,22 @@ $dtg-private-properties:
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    direction: var(--bit-DataGrid-value-direction, inherit);
+    /* A value reading in a direction of its own still lines up with its column: the cell places it, and the lines of a
+       wrapped one keep to the side the cell aligns its text to. Chromium knows the prefixed value only and Firefox the
+       standard one only. */
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+}
+
+/* The direction the letters of a value agree on (see CellTextClass). A direction set on the cell does not reach the value
+   past it, so the variable is how an app names one, for a cell, a column or the grid. */
+.bit-dtg-ltx {
+    direction: var(--bit-DataGrid-value-direction, ltr);
+}
+
+.bit-dtg-rtx {
+    direction: var(--bit-DataGrid-value-direction, rtl);
 }
 
 /* Wrapped cells: the value flows over as many lines as it needs and the row - a grid whose items

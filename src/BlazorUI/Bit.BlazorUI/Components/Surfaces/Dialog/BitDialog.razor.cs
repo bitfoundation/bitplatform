@@ -558,6 +558,12 @@ public partial class BitDialog : BitComponentBase
     [Parameter] public bool RestoreFocus { get; set; } = true;
 
     /// <summary>
+    /// Renders the Ok and Cancel buttons in the reverse order, Cancel first and Ok last, which also reverses the
+    /// order the keyboard reaches them in.
+    /// </summary>
+    [Parameter] public bool Reversed { get; set; }
+
+    /// <summary>
     /// Set the element reference for which the Dialog disables its scroll if applicable.
     /// Takes precedence over <see cref="ScrollerSelector"/> when both are set, and over the scroller a
     /// <c>BitAppShell</c> cascades.
@@ -1107,6 +1113,13 @@ public partial class BitDialog : BitComponentBase
         BitDialogButton.Close when ShowCloseButton && IsCloseButtonDisabled is false => _closeButtonRef,
         _ => null
     };
+
+    private static readonly BitDialogButton[] _OkCancelActions = [BitDialogButton.Ok, BitDialogButton.Cancel];
+
+    private static readonly BitDialogButton[] _CancelOkActions = [BitDialogButton.Cancel, BitDialogButton.Ok];
+
+    // The action buttons in the order they are rendered in.
+    private BitDialogButton[] _Actions => Reversed ? _CancelOkActions : _OkCancelActions;
 
     // The Ok button is not disabled while its callback is being awaited, only marked aria-disabled: it is the
     // element the focus is on when it is pressed, and a button that turns disabled drops the focus onto the

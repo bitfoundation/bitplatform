@@ -729,6 +729,25 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
                     opacity: 0;
                     --bit-drp-chm-clr: var(--bit-drp-itm-dis-clr);
                 }
+
+                // The hover shades of a checked and of a mixed box are dropped, leaving each the color it rests at.
+                .bit-drp-chb {
+                    --bit-drp-chb-brd: initial;
+                    --bit-drp-chb-bg: initial;
+
+                    &::after {
+                        --bit-drp-sai-bg: initial;
+                    }
+                }
+
+                // Only the preview is kept away: a selected row still has its fill and its mark to show.
+                &.bit-drp-chd {
+                    --bit-drp-row-bg: var(--bit-drp-itm-sel-bg);
+
+                    .bit-drp-chm {
+                        opacity: 1;
+                    }
+                }
             }
         }
     }
@@ -1402,6 +1421,11 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         .bit-drp-iwr.bit-drp-chd:hover {
             --bit-drp-row-bg: var(--bit-drp-itm-sel-bg);
 
+            .bit-drp-chb {
+                --bit-drp-chb-brd: initial;
+                --bit-drp-chb-bg: initial;
+            }
+
             .bit-drp-chm {
                 opacity: 1;
             }
@@ -1690,7 +1714,14 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         color: GrayText;
     }
 
+    // The box of a checked one gives its Highlight fill up too, which would leave it looking live; the check mark, and the
+    // outline of the row, still say it is selected.
     .bit-drp-iwr.bit-drp-ids .bit-drp-chb {
         border-color: GrayText;
+        background-color: Canvas;
+
+        .bit-drp-chm {
+            color: GrayText;
+        }
     }
 }

@@ -20,7 +20,21 @@ internal static class BitTextDirection
     /// <c>"rtl"</c>, <c>"ltr"</c>, or <c>null</c> when the text has letters of both directions or of none (a price, a time),
     /// which is then best read in the direction of what is around it.
     /// </returns>
-    internal static string? Of(string? text)
+    internal static string? Of(string? text) => Of(text, marks: true);
+
+    /// <summary>
+    /// The direction all the letters of the text agree on, whatever marks of direction are in it.
+    /// </summary>
+    /// <remarks>
+    /// For a formatted value: the negative sign of a culture carries a mark of its own ("\u200E-" in he-IL, "\u200E\u2212"
+    /// in fa-IR), which would make a negative number read in another direction than a positive one.
+    /// </remarks>
+    /// <returns>
+    /// <c>"rtl"</c>, <c>"ltr"</c>, or <c>null</c> when the text has letters of both directions or of none.
+    /// </returns>
+    internal static string? OfLetters(string? text) => Of(text, marks: false);
+
+    private static string? Of(string? text, bool marks)
     {
         if (text is null) return null;
 
@@ -28,6 +42,8 @@ internal static class BitTextDirection
 
         foreach (var rune in text.EnumerateRunes())
         {
+            if (marks is false && rune.Value is 0x200E or 0x200F) continue;
+
             if (Of(rune) is not { } current) continue;
 
             if (direction is not null && direction != current) return null;

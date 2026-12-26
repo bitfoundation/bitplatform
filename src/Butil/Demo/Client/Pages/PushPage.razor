@@ -14,8 +14,9 @@
 
     <Callout Type="warning" Title="Permission prompt and prerequisites">
         Subscribing requires a secure context, an <em>active service worker registration</em> and the user
-        granting the notification permission - the browser shows its permission prompt on the first
-        Subscribe call. If the permission is denied, Subscribe rejects with a NotAllowedError.
+        granting the notification permission. While that permission is undecided, call Subscribe from a click:
+        the browser shows its prompt then, and Safari and Firefox refuse without one. Subscribe does not throw
+        when it is refused or denied - it returns a payload with <code>IsActive</code> set to false, so check that.
     </Callout>
 
     <Callout Type="info" Title="You also need a server">
@@ -38,8 +39,8 @@ var supported = await push.IsSupported();
     </DemoSection>
 
     <DemoSection Title="Prerequisite: register the demo worker"
-                 Api="ServiceWorker.Register"
-                 Description="Push subscriptions belong to a service worker registration. This button registers the demo /sw.js, whose push handler shows a notification with the received payload."
+                 Api="ServiceWorker.Register / Ready"
+                 Description="Push subscriptions belong to a service worker registration, and subscribing needs its worker to be active. This button registers the demo /sw.js, whose push handler shows a notification with the received payload, and waits until it is."
                  Files=@([
 new("Push.razor", """
 @inject Bit.Butil.ServiceWorker serviceWorker
@@ -47,7 +48,14 @@ new("Push.razor", """
 <button @onclick="RegisterWorker">Register /sw.js</button>
 
 @code {
-    private async Task RegisterWorker() => await serviceWorker.Register("/sw.js");
+    private async Task RegisterWorker()
+    {
+        await serviceWorker.Register("/sw.js");
+
+        // Register returns while the worker is still installing, and a Subscribe issued before it has
+        // activated is refused.
+        await serviceWorker.Ready();
+    }
 }
 """),
 new("wwwroot/sw.js", """
@@ -56,22 +64,45 @@ new("wwwroot/sw.js", """
 self.addEventListener('push', event => {
     const text = event.data ? event.data.text() : '(no payload)';
 
-    // Chromium enforces the userVisibleOnly promise the subscription made: a push handler that
-    // shows no notification eventually loses the subscription.
+    // Show a notification for every push, as the subscription's userVisibleOnly promised. Otherwise
+    // Chromium shows a generic one, and Safari and Firefox eventually drop the subscription.
     event.waitUntil(self.registration.showNotification('Bit.Butil push demo', { body: text }));
 });
 
-// The endpoint can be rotated by the push service, which arrives here rather than in the page. The
-// new subscription has to be sent to your server, or it goes on pushing to the old endpoint.
+// The browser or the push service can replace a subscription, which arrives here rather than in the
+// page. The new one has to be sent to your server, or it goes on pushing to the old endpoint. Not every
+// browser fires this for every lost subscription, so the app also has to call GetSubscription() when it
+// starts and send what that returns.
 self.addEventListener('pushsubscriptionchange', event => {
-    event.waitUntil(self.registration.pushManager
-        .subscribe(event.oldSubscription.options)
-        .then(subscription => fetch('/api/push/subscriptions', {
+    event.waitUntil((async () => {
+        // oldSubscription is null or missing in some browsers.
+        const subscription = await self.registration.pushManager.subscribe(event.oldSubscription?.options
+            ?? { userVisibleOnly: true, applicationServerKey: 'BPk3...your public key...' });
+
+        // The same shape as the PushSubscriptionInfo the page posts. toJSON nests the two keys, and leaves
+        // out the VAPID key, which the server needs to know which private key to sign with.
+        const { endpoint, expirationTime, keys } = subscription.toJSON();
+        const key = subscription.options.applicationServerKey;
+
+        await fetch('/api/push/subscriptions', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(subscription)
-        })));
+            body: JSON.stringify({
+                isActive: true,
+                endpoint,
+                expirationTime,
+                p256dh: keys.p256dh,
+                auth: keys.auth,
+                applicationServerKey: key && toBase64Url(key)
+            })
+        });
+    })());
 });
+
+function toBase64Url(buffer) {
+    return btoa(String.fromCharCode(...new Uint8Array(buffer)))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 """),
 ])>
         <div class="controls">
@@ -82,7 +113,7 @@ self.addEventListener('pushsubscriptionchange', event => {
 
     <DemoSection Title="Subscribe"
                  Api="Subscribe"
-                 Description="Creates a push subscription for the active service worker. The applicationServerKey is your VAPID public key (base64-url encoded); generate a key pair once on your machine and keep the private key on your server. userVisibleOnly defaults to true because Chromium requires every push to result in a user-visible notification."
+                 Description="Creates a push subscription for the active service worker. The applicationServerKey is your VAPID public key (base64-url encoded); generate a key pair once on your machine and keep the private key on your server. userVisibleOnly defaults to true because Chromium requires every push to result in a user-visible notification. A subscription created with another key has to be removed with Unsubscribe first: until then Subscribe returns IsActive set to false."
                  Files=@([
 new("keys.sh", """
 # Once per application, not once per user. The public half goes to the browser as the
@@ -91,6 +122,9 @@ npx web-push generate-vapid-keys
 """),
 new("Push.razor", """
 @inject Bit.Butil.Push push
+@inject HttpClient http
+
+<button @onclick="Subscribe">Enable notifications</button>
 
 @code {
     // The public half of the VAPID key pair, base64-url encoded.
@@ -100,10 +134,12 @@ new("Push.razor", """
     {
         var sub = await push.Subscribe(applicationServerKey: ApplicationServerKey);
 
+        // Denied, refused, no active worker, or still subscribed with another key: nothing is thrown.
         if (sub.IsActive is false) return;
 
-        // sub.Endpoint, sub.P256dh and sub.Auth are the three values your server needs to push to
-        // this browser; sub.ExpirationTime is usually null. Nothing on this side can send a push.
+        // sub.Endpoint, sub.P256dh and sub.Auth are what your server needs to push to this browser, and
+        // sub.ApplicationServerKey tells it which private key to sign with, also after you rotate the
+        // pair. sub.ExpirationTime is usually null. Nothing on this side can send a push.
         await http.PostAsJsonAsync("/api/push/subscriptions", sub);
     }
 }
@@ -121,13 +157,29 @@ new("Push.razor", """
 
     <DemoSection Title="Inspect the existing subscription"
                  Api="GetSubscription"
-                 Description="Returns the current subscription for the active service worker, or a payload with IsActive set to false when none exists. Send the Endpoint, P256dh and Auth values to your application server - that is everything it needs to push to this browser."
+                 Description="Returns the current subscription for the active service worker, or a payload with IsActive set to false when none exists. Send the Endpoint, P256dh, Auth and ApplicationServerKey values to your application server. The last one is the VAPID public key the subscription was created with, which after a key rotation is not necessarily the one your app is configured with - and a push has to be signed with the private half of that same key."
                  Code=@("""
 var sub = await push.GetSubscription();
 
+// ApplicationServerKey is always unpadded base64url, while Subscribe also takes padded and standard
+// base64 - so bring the configured key to the same form before comparing.
+var currentKey = currentPublicKey.Trim().TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+if (sub.ApplicationServerKey is { } key && key != currentKey)
+{
+    // Created with an older VAPID key. Moving it to the current one replaces the endpoint, so do it
+    // before persisting. (Or skip this, and keep signing with the older key's private half.)
+    await push.Unsubscribe();
+    sub = await push.Subscribe(currentPublicKey);
+}
+
 if (sub.IsActive)
 {
-    // persist sub.Endpoint, sub.P256dh and sub.Auth on your server
+    // persist sub.Endpoint, sub.P256dh, sub.Auth and sub.ApplicationServerKey on your server
+}
+else
+{
+    // Not subscribed, or the move above failed: offer the Subscribe button again.
 }
 """)>
         <div class="controls">
@@ -153,13 +205,14 @@ var removed = await push.Unsubscribe();
 <ApiTable Title="API reference">
     <ApiMember Name="IsSupported" Signature="ValueTask<bool> IsSupported()" Description="True when the runtime exposes ServiceWorkerRegistration.pushManager." />
     <ApiMember Name="GetSubscription" Signature="ValueTask<PushSubscriptionInfo> GetSubscription()" Description="Returns the existing subscription for the active service worker, or an inactive payload when none exists." />
-    <ApiMember Name="Subscribe" Signature="ValueTask<PushSubscriptionInfo> Subscribe(string applicationServerKey, bool userVisibleOnly = true)" Description="Subscribes the current service worker to push messages using the given VAPID public key." />
+    <ApiMember Name="Subscribe" Signature="ValueTask<PushSubscriptionInfo> Subscribe(string applicationServerKey, bool userVisibleOnly = true)" Description="Subscribes the current service worker to push messages using the given VAPID public key. Returns an inactive payload rather than throwing when the browser refuses." />
     <ApiMember Name="Unsubscribe" Signature="ValueTask<bool> Unsubscribe()" Description="Unsubscribes the active subscription. Returns true if a subscription was removed." />
     <ApiMember Name="PushSubscriptionInfo.IsActive" Signature="bool IsActive { get; set; }" Description="True when a subscription was found or created." />
     <ApiMember Name="PushSubscriptionInfo.Endpoint" Signature="string Endpoint { get; set; }" Description="The endpoint URL the push service expects POSTs at." />
     <ApiMember Name="PushSubscriptionInfo.ExpirationTime" Signature="long? ExpirationTime { get; set; }" Description="Unix-epoch milliseconds expiration time, or null when the subscription doesn't expire." />
     <ApiMember Name="PushSubscriptionInfo.P256dh" Signature="string P256dh { get; set; }" Description="Base64URL-encoded P-256 ECDH public key for payload encryption." />
     <ApiMember Name="PushSubscriptionInfo.Auth" Signature="string Auth { get; set; }" Description="Base64URL-encoded auth secret used by the Web Push protocol." />
+    <ApiMember Name="PushSubscriptionInfo.ApplicationServerKey" Signature="string? ApplicationServerKey { get; set; }" Description="The VAPID public key the subscription was created with, base64url-encoded without padding, or null when the browser reports none." />
 </ApiTable>
 
 @code {
@@ -188,6 +241,20 @@ var removed = await push.Unsubscribe();
         try
         {
             var info = await serviceWorker.Register("/sw.js");
+            if (info.IsRegistered is false)
+            {
+                await workerOutput.Error("The service worker could not be registered.");
+                return;
+            }
+
+            // Subscribing is refused until the worker is active.
+            info = await serviceWorker.Ready();
+            if (info.IsRegistered is false)
+            {
+                await workerOutput.Warn("Registered, but the worker did not become active in time.");
+                return;
+            }
+
             await workerOutput.Success($"Service worker registered. Scope: {info.Scope} | Active: {info.ActiveState ?? "-"}");
         }
         catch (Exception ex)
@@ -215,7 +282,7 @@ var removed = await push.Unsubscribe();
             }
             else
             {
-                await subscribeOutput.Warn("Subscribe returned no active subscription.");
+                await subscribeOutput.Warn("Subscribe returned no active subscription: the permission was denied, no worker is active, the key is invalid, or a subscription with another key has to be removed first.");
             }
         }
         catch (Exception ex)
@@ -270,6 +337,7 @@ var removed = await push.Unsubscribe();
         await output.Log($"Endpoint: {sub.Endpoint}");
         await output.Log($"P256dh: {sub.P256dh}");
         await output.Log($"Auth: {sub.Auth}");
+        await output.Log($"ApplicationServerKey: {sub.ApplicationServerKey ?? "(not reported)"}");
         await output.Log($"ExpirationTime: {(sub.ExpirationTime.HasValue ? sub.ExpirationTime.Value.ToString() : "never")}");
     }
 }

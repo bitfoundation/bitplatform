@@ -630,6 +630,19 @@ $prs-private-properties:
     color: var(--bit-Persona-presence-icon-color, #{$clr-bg-pri});
 }
 
+// The forced palette turns the fills of these dots into CanvasText and leaves their on-colors the theme's own, so the
+// glyph, and the bar of Dnd, would be white on white in a dark contrast theme and black on black in a light one. The dot
+// opts out of the mode (.bit-prs-pre), so no backplate is drawn behind the glyph and Canvas stands out from the fill.
+@media (forced-colors: active) {
+    .bit-prs-onl,
+    .bit-prs-awy,
+    .bit-prs-dnd,
+    .bit-prs-bsy {
+        color: Canvas;
+        background-color: CanvasText;
+    }
+}
+
 .bit-prs-s8 {
     --bit-prs-sz-gap: #{spacing(1)};
 

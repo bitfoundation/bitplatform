@@ -200,13 +200,17 @@ public abstract class BitFileManagerProvider
 
     /// <summary>
     /// Where the browser sends a file straight to the store, or null to have it sent through <see cref="UploadAsync"/>
-    /// instead, which is the default. The <paramref name="upload"/> has no content.
+    /// instead, which is the default. The <paramref name="upload"/> has no content. A target whose file never arrives - the
+    /// upload was canceled, or failed - is never handed to <see cref="CompleteUploadAsync"/>, and a retry asks for a new one:
+    /// what is left of it in the store is the provider's to expire.
     /// </summary>
     public virtual ValueTask<BitFileManagerUploadTarget?> GetUploadTargetAsync(BitFileManagerUpload upload, CancellationToken cancellationToken = default)
         => ValueTask.FromResult<BitFileManagerUploadTarget?>(null);
 
     /// <summary>
-    /// The file the browser has sent to a target <see cref="GetUploadTargetAsync"/> gave, once it is there.
+    /// The file the browser has sent to a target <see cref="GetUploadTargetAsync"/> gave, once it is there. The file manager
+    /// does not cancel it: the store has the file already. When it fails, so does the upload, and what is in the store is the
+    /// provider's to clean up.
     /// </summary>
     public virtual ValueTask<BitFileManagerItem> CompleteUploadAsync(BitFileManagerUploadTarget target, CancellationToken cancellationToken = default)
         => ValueTask.FromException<BitFileManagerItem>(NotSupported(BitFileManagerCapabilities.Upload));

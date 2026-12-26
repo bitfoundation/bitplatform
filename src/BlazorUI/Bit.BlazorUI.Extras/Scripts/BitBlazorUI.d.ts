@@ -23,3 +23,10 @@ declare namespace BitBlazorUI.Utils {
     function removeEscapeGesture(takes: () => boolean): void;
     function escapeClaimer(e: Event): Element | null;
 }
+
+// The core's file input, whose files the file manager sends straight to an upload target itself.
+declare namespace BitBlazorUI {
+    class FileInput {
+        static openReadStream(id: string, fileId: string): File;
+    }
+}

@@ -10,6 +10,15 @@
         // hand it to the selection that the synthesized change event delivers a moment later.
         private static _relativePaths = new WeakMap<File, string>();
 
+        // the key a hosting component marked the drop or the paste of a file with (__bitFilesKey on its event), which
+        // the selection the files are delivered in hands back, however long a dropped folder took to walk.
+        private static _dropKeys = new WeakMap<File, number>();
+
+        // the elements the drag state is painted on. Several file inputs can share a zone, so each element keeps the
+        // one style it had before any of them painted it, and what every one of them paints: one leaving takes only
+        // its own off, and the last one gives the element its own style back.
+        private static _painted = new WeakMap<HTMLElement, { style: string | null, owners: Map<object, { classes: string[], style: string | null }> }>();
+
         public static async setup(
             id: string,
             inputElement: HTMLInputElement,
@@ -31,6 +40,7 @@
                 type: file.type,
                 lastModified: file.lastModified,
                 relativePath: file.webkitRelativePath || FileInput._relativePaths.get(file) || '',
+                dropKey: FileInput._dropKeys.get(file) || 0,
                 previewUrl: (showPreview && file.type.startsWith('image/')) ? URL.createObjectURL(file) : null,
                 fileId: Utils.uuidv4(),
                 file: file,
@@ -63,11 +73,66 @@
             dragStyle: string | null,
             allowDrop: boolean,
             allowPaste: boolean,
-            expandDirectories: boolean) {
+            expandDirectories: boolean,
+            dropZoneSelector: string | null = null) {
 
             let dragCounter = 0;
-            let originalStyle: string | null = null;
             let dragClasses = dragClass.split(' ').filter(c => c.length > 0);
+            // what this file input paints a zone as (see _painted).
+            const owner = {};
+
+            // two file inputs can well be pointed at one shared zone, so a drop or a paste landing in it is
+            // claimed by the first of them to see it rather than handed to every one of them.
+            const handledFlag = '__bitFinHandled';
+
+            // and a drag over it is accepted when any of them accepts it.
+            const acceptedFlag = '__bitFinAccepted';
+
+            function claim(e: Event) {
+                if ((e as any)[handledFlag]) return false;
+
+                (e as any)[handledFlag] = true;
+
+                return true;
+            }
+
+            // the root is always a drop zone; the selector adds whatever else the app nominates. The listeners
+            // sit on the document and ask this rather than being attached to the zones themselves, so an element
+            // rendered after this component - or replaced later on - is a drop zone from the moment it matches.
+            function isInZone(target: EventTarget | null): boolean {
+                if (!(target instanceof Node)) return false;
+
+                if (dropZoneElement.contains(target)) return true;
+
+                if (!dropZoneSelector) return false;
+
+                const element = target instanceof Element ? target : target.parentElement;
+
+                try {
+                    return element?.closest(dropZoneSelector) != null;
+                } catch {
+                    // an invalid selector leaves the component with its own root as the only zone.
+                    return false;
+                }
+            }
+
+            function resolveZones(): HTMLElement[] {
+                const list: HTMLElement[] = [dropZoneElement];
+
+                if (!dropZoneSelector) return list;
+
+                try {
+                    document.querySelectorAll(dropZoneSelector).forEach(e => {
+                        if (e !== dropZoneElement && e instanceof HTMLElement) list.push(e);
+                    });
+                } catch { /* see isInZone */ }
+
+                return list;
+            }
+
+            // the zones the drag state is painted on, captured when it was applied so that it comes off exactly
+            // the elements it went on, whatever the DOM does in between.
+            let zones: HTMLElement[] = [];
 
             function hasFiles(e: DragEvent) {
                 return !!e.dataTransfer && Array.prototype.includes.call(e.dataTransfer.types, 'Files');
@@ -77,29 +142,44 @@
                 return allowDrop && !inputElement.disabled && hasFiles(e);
             }
 
-            function applyDragStyling() {
-                dropZoneElement.classList.add(...dragClasses);
+            function paintZone(zone: HTMLElement) {
+                FileInput.paint(zone, owner, dragClasses, dragStyle);
+            }
 
-                if (!dragStyle) return;
-                originalStyle = dropZoneElement.getAttribute('style');
-                dropZoneElement.setAttribute('style', [originalStyle, dragStyle].filter(s => s).join(';'));
+            function applyDragStyling() {
+                zones = resolveZones();
+
+                zones.forEach(zone => paintZone(zone));
+            }
+
+            // a zone can start matching the selector while the drag is in flight; the ones already painted are
+            // left alone, so the style each had before the drag is remembered once. They are asked by
+            // containment rather than by running the selector again, which costs nothing on a dragover.
+            function isPainted(target: EventTarget | null) {
+                return target instanceof Node && zones.some(zone => zone.contains(target));
+            }
+
+            function syncDragStyling() {
+                resolveZones().forEach(zone => {
+                    if (zones.indexOf(zone) >= 0) return;
+
+                    zones.push(zone);
+                    paintZone(zone);
+                });
             }
 
             function clearDragStyling() {
-                dropZoneElement.classList.remove(...dragClasses);
+                zones.forEach(zone => FileInput.unpaint(zone, owner));
 
-                if (!dragStyle) return;
-                if (originalStyle) {
-                    dropZoneElement.setAttribute('style', originalStyle);
-                } else {
-                    dropZoneElement.removeAttribute('style');
-                }
-                originalStyle = null;
+                zones = [];
             }
 
             function addDragState() {
                 dragCounter++;
-                if (dragCounter > 1) return;
+                if (dragCounter > 1) {
+                    syncDragStyling();
+                    return;
+                }
 
                 applyDragStyling();
             }
@@ -113,7 +193,15 @@
                 clearDragStyling();
             }
 
+            // a drag of something other than files that an element inside a zone has answered already (a list
+            // whose items are dragged to reorder or move them) is that element's: its drop effect is kept.
+            function isAnsweredElsewhere(e: DragEvent) {
+                return e.defaultPrevented && !hasFiles(e);
+            }
+
             function onDragEnter(e: DragEvent) {
+                if (!isInZone(e.target) || isAnsweredElsewhere(e)) return;
+
                 e.preventDefault();
                 if (!canAcceptDrop(e)) return;
 
@@ -121,17 +209,35 @@
             }
 
             function onDragOver(e: DragEvent) {
+                if (!isInZone(e.target) || isAnsweredElsewhere(e)) return;
+
                 // the default must always be prevented, otherwise the browser navigates away
                 // to the dropped file and the app state gets lost.
                 e.preventDefault();
 
                 if (!e.dataTransfer) return;
 
-                // gives the OS the correct drag cursor (a copy badge or a no-drop sign).
-                e.dataTransfer.dropEffect = canAcceptDrop(e) ? 'copy' : 'none';
+                const accepts = canAcceptDrop(e);
+
+                // gives the OS the correct drag cursor (a copy badge or a no-drop sign); another file input of the same
+                // zone that takes the drag is not overruled by this one.
+                if (accepts) {
+                    (e as any)[acceptedFlag] = true;
+                    e.dataTransfer.dropEffect = 'copy';
+                } else if (!(e as any)[acceptedFlag]) {
+                    e.dataTransfer.dropEffect = 'none';
+                }
+
+                // a zone can also come up underneath a pointer that is already over it, which leaves no
+                // dragenter of its own for it to be noticed by.
+                if (accepts && dragCounter > 0 && !isPainted(e.target)) {
+                    syncDragStyling();
+                }
             }
 
             function onDragLeave(e: DragEvent) {
+                if (!isInZone(e.target)) return;
+
                 e.preventDefault();
                 if (!hasFiles(e)) return;
 
@@ -145,9 +251,11 @@
                 removeDragState(true);
             }
 
-            function setFiles(files: File[] | FileList) {
+            function setFiles(files: File[] | FileList, key?: number) {
                 const list = Array.from(files as ArrayLike<File>);
                 if (list.length === 0) return;
+
+                if (key) list.forEach(f => FileInput._dropKeys.set(f, key));
 
                 // a directory input always hands over many files through the dialog,
                 // so a dropped folder must not be trimmed down to a single file either.
@@ -170,13 +278,19 @@
             }
 
             function onDrop(e: DragEvent) {
+                if (!isInZone(e.target) || isAnsweredElsewhere(e)) return;
+
                 e.preventDefault();
                 removeDragState(true);
 
                 if (!allowDrop || inputElement.disabled || !e.dataTransfer) return;
 
+                if (!hasFiles(e) || !claim(e)) return;
+
+                const key = (e as any).__bitFilesKey;
+
                 if (!expandDirectories) {
-                    setFiles(e.dataTransfer.files);
+                    setFiles(e.dataTransfer.files, key);
                     return;
                 }
 
@@ -186,23 +300,26 @@
                 const fallback = Array.from(e.dataTransfer.files);
 
                 FileInput.collectEntries(entries)
-                    .then(files => setFiles(files.length ? files : fallback))
-                    .catch(() => setFiles(fallback));
+                    .then(files => setFiles(files.length ? files : fallback, key))
+                    .catch(() => setFiles(fallback, key));
             }
 
+            // a paste is delivered to whatever holds the focus, so one is taken while the focus is inside a zone.
             function onPaste(e: ClipboardEvent) {
                 if (!allowPaste || inputElement.disabled) return;
+                if (!isInZone(e.target)) return;
                 if (!e.clipboardData || e.clipboardData.files.length === 0) return;
+                if (!claim(e)) return;
 
-                setFiles(e.clipboardData.files);
+                setFiles(e.clipboardData.files, (e as any).__bitFilesKey);
             }
 
-            dropZoneElement.addEventListener("dragenter", onDragEnter);
-            dropZoneElement.addEventListener("dragover", onDragOver);
-            dropZoneElement.addEventListener("dragleave", onDragLeave);
-            dropZoneElement.addEventListener("drop", onDrop);
-            dropZoneElement.addEventListener('paste', onPaste);
-            dropZoneElement.addEventListener('dragend', onDragCancel);
+            document.addEventListener('dragenter', onDragEnter);
+            document.addEventListener('dragover', onDragOver);
+            document.addEventListener('dragleave', onDragLeave);
+            document.addEventListener('drop', onDrop);
+            document.addEventListener('paste', onPaste);
+            document.addEventListener('dragend', onDragCancel);
             // the window listener only cleans the state up, it never prevents the default,
             // so a drop landing anywhere else on the page keeps behaving as it did.
             window.addEventListener('dragend', onDragCancel);
@@ -214,15 +331,16 @@
                     newAllowPaste: boolean,
                     newExpandDirectories: boolean,
                     newDragClass: string,
-                    newDragStyle: string | null) => {
+                    newDragStyle: string | null,
+                    newDropZoneSelector: string | null = null) => {
 
                     allowDrop = newAllowDrop;
                     allowPaste = newAllowPaste;
                     expandDirectories = newExpandDirectories;
 
-                    if (newDragClass !== dragClass || newDragStyle !== dragStyle) {
-                        // an ongoing drag is already showing the old class and style, which have to come off
-                        // before they get replaced, otherwise nothing would ever take them off again.
+                    if (newDragClass !== dragClass || newDragStyle !== dragStyle || newDropZoneSelector !== dropZoneSelector) {
+                        // an ongoing drag is already showing the old class and style on the old zones, which have
+                        // to come off before they get replaced, otherwise nothing would ever take them off again.
                         const isDragging = dragCounter > 0;
                         if (isDragging) {
                             clearDragStyling();
@@ -231,6 +349,7 @@
                         dragClass = newDragClass;
                         dragClasses = dragClass.split(' ').filter(c => c.length > 0);
                         dragStyle = newDragStyle;
+                        dropZoneSelector = newDropZoneSelector;
 
                         if (isDragging) {
                             applyDragStyling();
@@ -242,12 +361,16 @@
                     }
                 },
                 dispose: () => {
-                    dropZoneElement.removeEventListener('dragenter', onDragEnter);
-                    dropZoneElement.removeEventListener('dragover', onDragOver);
-                    dropZoneElement.removeEventListener('dragleave', onDragLeave);
-                    dropZoneElement.removeEventListener("drop", onDrop);
-                    dropZoneElement.removeEventListener('paste', onPaste);
-                    dropZoneElement.removeEventListener('dragend', onDragCancel);
+                    // a zone the app owns outlives this component, so anything painted on it while a drag was still
+                    // in flight has to come off before the listeners that would have done it go.
+                    removeDragState(true);
+
+                    document.removeEventListener('dragenter', onDragEnter);
+                    document.removeEventListener('dragover', onDragOver);
+                    document.removeEventListener('dragleave', onDragLeave);
+                    document.removeEventListener('drop', onDrop);
+                    document.removeEventListener('paste', onPaste);
+                    document.removeEventListener('dragend', onDragCancel);
                     window.removeEventListener('dragend', onDragCancel);
                     window.removeEventListener('drop', onDragCancel);
                 }
@@ -307,6 +430,47 @@
         public static reset(id: string, inputElement: HTMLInputElement) {
             FileInput.clear(id);
             inputElement.value = '';
+        }
+
+        private static paint(zone: HTMLElement, owner: object, classes: string[], style: string | null) {
+            let painted = FileInput._painted.get(zone);
+            if (!painted) {
+                painted = { style: null, owners: new Map() };
+                FileInput._painted.set(zone, painted);
+            }
+
+            const styled = Array.from(painted.owners.values()).some(o => o.style);
+            painted.owners.set(owner, { classes, style });
+            zone.classList.add(...classes);
+
+            if (!style) return;
+            if (!styled) painted.style = zone.getAttribute('style');
+            FileInput.restyle(zone);
+        }
+
+        private static unpaint(zone: HTMLElement, owner: object) {
+            const painted = FileInput._painted.get(zone);
+            const mine = painted?.owners.get(owner);
+            if (!painted || !mine) return;
+
+            painted.owners.delete(owner);
+            const others = Array.from(painted.owners.values());
+            zone.classList.remove(...mine.classes.filter(c => !others.some(o => o.classes.indexOf(c) >= 0)));
+
+            if (mine.style) FileInput.restyle(zone);
+            if (others.length === 0) FileInput._painted.delete(zone);
+        }
+
+        // the element's own style, with what the file inputs that paint it add to it.
+        private static restyle(zone: HTMLElement) {
+            const painted = FileInput._painted.get(zone)!;
+            const style = [painted.style, ...Array.from(painted.owners.values()).map(o => o.style)].filter(s => s).join(';');
+
+            if (style) {
+                zone.setAttribute('style', style);
+            } else {
+                zone.removeAttribute('style');
+            }
         }
 
         private static async readImageSizes(images: { file: File, width: number | null, height: number | null }[]): Promise<void> {

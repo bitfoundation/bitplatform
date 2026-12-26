@@ -15,8 +15,7 @@
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" />
-    <!-- Restore ignores AdditionalProperties, so the platform build compiles the Bsync.Maui sources directly. -->
-    <Compile Include="..\..\..\Bit.Bsync.Maui\*.cs" Link="Maui/%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Maui\Bit.Bsync.Maui.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>

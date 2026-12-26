@@ -178,7 +178,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
         ArgumentNullException.ThrowIfNull(document);
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
         var receipt = await engine.WriteAsync(document, cancellationToken).ConfigureAwait(false);
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(receipt);
     }
 
@@ -206,7 +206,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return new BsyncWriteResult(document.Id, BsyncConfirmation.Conflict, "The document changed since it was read. Reload it and apply the change again.");
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(receipt);
     }
 
@@ -216,7 +216,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
         ArgumentNullException.ThrowIfNull(documents);
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
         var receipts = await engine.WriteGroupAsync(documents, cancellationToken).ConfigureAwait(false);
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return [.. receipts.Select(Saved)];
     }
 
@@ -229,7 +229,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(receipt);
     }
 
@@ -282,7 +282,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(receipt);
     }
 
@@ -312,7 +312,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(resolution);
     }
 
@@ -325,7 +325,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return false;
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return true;
     }
 
@@ -338,7 +338,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return Saved(receipt);
     }
 
@@ -351,7 +351,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
             return false;
         }
 
-        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await _session.NotifyCommittedWriteAsync().ConfigureAwait(false);
         return true;
     }
 

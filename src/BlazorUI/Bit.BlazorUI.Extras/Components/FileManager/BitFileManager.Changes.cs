@@ -145,8 +145,9 @@ public partial class BitFileManager
             }
             catch (Exception)
             {
-                // The operation is done all the same: what the provider last said of the item stands.
-                return changed ? last : latest;
+                // The operation is done all the same: what the provider last said of the item stands, said while it was read
+                // again included.
+                return log.Items.Remove(result.Id, out var newer) ? newer : changed ? last : latest;
             }
         }
     }
@@ -180,6 +181,8 @@ public partial class BitFileManager
         LogChange(item.Id, item);
 
         if (item.IsFolder) TreeUpdate(item, oldFolderId);
+
+        if (item.Id == _root?.Id) _root = item;
 
         // The folder shown, or one it is in: renamed, its path says the new name; moved, its path is read again.
         var at = PathIndex(item.Id);
@@ -441,6 +444,14 @@ public partial class BitFileManager
             foreach (var child in children) Forget(child);
             node.Folders = null;
             node.Children = null;
+
+            // One said to have no folders can have some now: it can be expanded again, to find out.
+            if (node.Item.HasFolders is false)
+            {
+                node.Item = node.Item with { HasFolders = null };
+                if (node.Parent?.Folders is { } siblings && siblings.FindIndex(f => f.Id == node.Item.Id) is >= 0 and var at) siblings[at] = node.Item;
+            }
+
             return;
         }
 

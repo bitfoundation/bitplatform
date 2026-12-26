@@ -83,6 +83,11 @@ public partial class BitAiArtifactViewE2E : IAsyncDisposable
     private readonly BitAiArtifact _revisedForInitial = Revised();
     private readonly BitAiArtifact _revisedForDisabled = Revised();
 
+    private readonly BitAiArtifact _narrowRevised = Revised("restock.ts");
+    private readonly BitAiArtifact _narrowRevisedRtl = Revised("restock.ts");
+    private readonly BitAiArtifact _narrowSingle = Completed(BitAiArtifactKind.Code, "restock.ts", GreeterCode, "typescript");
+    private readonly BitAiArtifact _narrowLong = Revised("the-restocking-rules-of-every-warehouse-in-the-region.ts");
+
     private readonly BitAiArtifact _fullCode = Completed(BitAiArtifactKind.Code, "Full.cs", GreeterCode, "csharp");
     private readonly BitAiArtifact _fullHtml = Completed(BitAiArtifactKind.Html, "Running page", HtmlPage);
     private readonly BitAiArtifact _modalCode = Completed(BitAiArtifactKind.Code, "Modal.cs", GreeterCode, "csharp");
@@ -125,9 +130,9 @@ public partial class BitAiArtifactViewE2E : IAsyncDisposable
     }
 
     // Three versions of one file.
-    private static BitAiArtifact Revised()
+    private static BitAiArtifact Revised(string title = "pricing.ts")
     {
-        var artifact = new BitAiArtifact(null, BitAiArtifactKind.Code, "pricing.ts") { Language = "typescript" };
+        var artifact = new BitAiArtifact(null, BitAiArtifactKind.Code, title) { Language = "typescript" };
 
         artifact.SetContent("export const price = 10;");
         artifact.Complete("First draft");

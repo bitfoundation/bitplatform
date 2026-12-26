@@ -179,7 +179,32 @@ private void HandleOnHiddenListChange(BitFileInputInfo[] files)
               Description=""Any file type, as many as you like."" />
 
 <BitFileInput ShowDropZone Directory DropZoneIconName=""FabricFolder""
-              Label=""Drag a folder here or click to browse"" />";
+              Label=""Drag a folder here or click to browse"" />
+
+
+<style>
+    .drop-card {
+        gap: 1rem;
+        display: flex;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        flex-flow: column nowrap;
+        align-items: flex-start;
+        border: 2px dashed var(--bit-clr-brd-pri);
+    }
+
+    .drop-card.drop-card-dragging {
+        border-color: var(--bit-clr-pri);
+        background-color: var(--bit-clr-bg-sec);
+    }
+</style>
+
+<div id=""fileinput-drop-zone"" class=""drop-card"">
+    <div>Drop files anywhere in this card</div>
+    <BitFileInput Label=""...or browse for them"" Multiple
+                  DropZoneSelector=""#fileinput-drop-zone""
+                  Classes=""@(new() { Dragging = ""drop-card-dragging"" })"" />
+</div>";
     private readonly string example14RazorCode = @"
 <BitFileInput @ref=""eventsFileInput""
               Label=""Select or drag and drop files""

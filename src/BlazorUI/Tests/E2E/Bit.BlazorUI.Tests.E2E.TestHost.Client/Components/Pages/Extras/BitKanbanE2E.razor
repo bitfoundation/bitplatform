@@ -1,7 +1,7 @@
 ﻿@page "/e2e/kanban"
 
 @* A board of three columns whose cards move by SetColumnKey, its order and its last move written out (what .NET holds),
-   and a disabled one. *@
+   a disabled one, and a read-only one. *@
 
 <PageTitle>BitKanban E2E</PageTitle>
 
@@ -29,6 +29,14 @@
                ItemLabel="c => c.Title"
                Disabled />
     <div>Order: <span id="kbn-off-order">@string.Join(",", _disabled.Select(c => $"{c.Title}:{c.Status}"))</span></div>
+</E2ESection>
+
+<E2ESection Id="read-only" Title="A read-only board">
+    <BitKanban Id="kbn-fixed"
+               Items="_readOnly"
+               Columns="_columns"
+               ColumnKey="c => c.Status"
+               ItemLabel="c => c.Title" />
 </E2ESection>
 
 <E2EStatus />
@@ -59,6 +67,7 @@
 
     private IList<Card> _cards = Cards();
     private readonly IList<Card> _disabled = Cards();
+    private readonly IList<Card> _readOnly = Cards().AsReadOnly();
     private string _lastMove = "";
 
     private void Log(BitKanbanMoveEventArgs<Card> e) =>

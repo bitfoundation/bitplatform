@@ -555,6 +555,12 @@ var removed = await serviceWorker.Unregister();
         try
         {
             var info = await serviceWorker.Register("/sw.js");
+            if (info.IsRegistered is false)
+            {
+                await output.Error("The service worker could not be registered.");
+                return;
+            }
+
             await output.Success($"Registered. Scope: {info.Scope}");
             await output.Log($"Active: {info.ActiveState ?? "-"} | Installing: {info.InstallingState ?? "-"} | Waiting: {info.WaitingState ?? "-"} | UpdateViaCache: {info.UpdateViaCache ?? "-"}");
         }

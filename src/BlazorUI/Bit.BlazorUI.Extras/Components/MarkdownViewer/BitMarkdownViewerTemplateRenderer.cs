@@ -40,6 +40,7 @@ internal sealed class BitMarkdownViewerTemplateRenderer : BitMarkdownNodeRendere
             case BitMarkdownCodeBlockNode code:
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "class", TemplateClass);
+                renderer.AddCodeDirection(builder, 9);
                 builder.AddContent(2, _viewer.CodeBlockTemplate, code);
                 builder.CloseElement();
                 break;
