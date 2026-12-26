@@ -66,4 +66,41 @@ public class BitDatePickerStylesheetTests
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n    .bit-dtp-#{$role} {", System.StringComparison.Ordinal), "The role classes come before the callout that resets what they publish.");
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n.bit-dtp-sm {", System.StringComparison.Ordinal), "The size classes come before the callout that resets what they publish.");
     }
+
+    [TestMethod]
+    public void BitDatePickerShouldPaintTodayWithTheSelectionWhileItIsSelected()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The rule every today takes says nothing of its colors, so the ones of the selection hold on a day that is both.
+        var today = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(stylesheet, "\n.bit-dtp-dtd {"));
+        Assert.IsFalse(Regex.IsMatch(today, @"(?<![a-z-])(background-)?color:"), "Today paints its own colors over the selection.");
+        Assert.IsFalse(today.Contains("--bit-dtp-sbg"), "Today hovers in its own colors over the selection.");
+
+        // They are left to a today that is not selected, at the weight of the one class an app paints a day with.
+        var unselected = SourceFiles.GetScssBlock(stylesheet, "\n.bit-dtp-dtd:where(:not(.bit-dtp-dbs)) {");
+        StringAssert.Contains(unselected, "color: var(--bit-dtp-clr-txt, var(--bit-DatePicker-today-color, #{$clr-pri-text}));");
+        StringAssert.Contains(unselected, "&:hover");
+        StringAssert.Contains(unselected, "&:active");
+    }
+
+    [TestMethod]
+    public void BitDatePickerShouldShareTheRowBetweenTheMonthsAndNeverCutTheirNames()
+    {
+        var cell = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-dtp-pkb {");
+
+        StringAssert.Contains(cell, "flex: 1 1 0;");
+        StringAssert.Contains(cell, "min-width: max-content;");
+        Assert.IsFalse(Regex.IsMatch(SourceFiles.StripScssComments(cell), @"(?<![a-z-])(max-)?width:"), "A month cell has a fixed width, which a long month name does not fit in.");
+    }
+
+    [TestMethod]
+    public void BitDatePickerShouldPaintTheDisabledBackgroundOnTheFieldAlone()
+    {
+        // A translucent background painted by the input over the field's own would show as a second, darker shade.
+        var disabled = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(ReadStylesheet(), "&.bit-dis {"));
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(disabled, ".bit-dtp-icn {"), "background: none ");
+        Assert.IsFalse(SourceFiles.GetScssBlock(disabled, ".bit-dtp-inp {").Contains("background"), "The input of a disabled field paints a background of its own.");
+    }
 }

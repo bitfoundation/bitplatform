@@ -93,6 +93,19 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### Today takes the colors of the selection in `BitDatePicker` and `BitCalendar` while it is the selected day ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A day that was both today and the selected one kept today's fill, so picking today changed next to nothing. It now takes
+the selected colors (`--bit-DatePicker-selected-*` / `--bit-Calendar-selected-*`) and keeps today's corner radius and
+weight. A stylesheet that painted that day through `--bit-DatePicker-today-background` / `-today-color` (or the calendar's)
+sets the selected variables, or paints `.bit-dtp-dbs.bit-dtp-dtd` / `.bit-cal-dbs.bit-cal-dtd`.
+
+### A standalone `BitDatePicker` and `BitDateRangePicker` fold their month and time pickers in a narrow container ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A `Standalone` picker whose container is too narrow for its panes side by side shows its month and time pickers as
+overlays, as a callout does on a narrow viewport, and puts them back beside the days once there is room. It used to run
+out of its container instead. `ShowMonthPickerAsOverlay` and `ShowTimePickerAsOverlay` still fold them at every width.
+
 ### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
 
 A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the

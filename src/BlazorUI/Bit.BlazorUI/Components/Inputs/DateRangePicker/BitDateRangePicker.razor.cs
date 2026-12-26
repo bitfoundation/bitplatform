@@ -45,6 +45,10 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private bool _isMonthPickerOverlayOnTop;
     private bool _showTimePickerAsOverlayInternal;
     private bool _showMonthPickerAsOverlayInternal;
+    // Whether the container of a standalone picker is too narrow for its panes side by side, as the script last measured
+    // it against _watchedWidth (WatchWidth).
+    private bool _isTooNarrow;
+    private int _watchedWidth;
     private BitDateRangePickerPreset? _selectedPreset;
     private bool _valueSnapshotTaken;
     private BitDateRangePickerValue? _valueSnapshot;
@@ -1025,6 +1029,10 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// <summary>
     /// Show month picker on top of date range picker when visible.
     /// </summary>
+    /// <remarks>
+    /// The picker does this on its own where the month picker does not fit beside the days: in a callout on a narrow
+    /// viewport, and in a <see cref="Standalone"/> picker whose container is too narrow.
+    /// </remarks>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public bool ShowMonthPickerAsOverlay { get; set; }
@@ -1046,6 +1054,10 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     /// <summary>
     /// Show the time picker as an overlay on top of the date range picker when visible.
     /// </summary>
+    /// <remarks>
+    /// The picker does this on its own where the time picker does not fit beside the days: in a callout on a narrow
+    /// viewport, and in a <see cref="Standalone"/> picker whose container is too narrow.
+    /// </remarks>
     [Parameter]
     [CallOnSet(nameof(OnSetParameters))]
     public bool ShowTimePickerAsOverlay { get; set; }
@@ -1253,6 +1265,17 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     [Parameter] public string YearRangePickerToggleTitle { get; set; } = "{0} - {1}, change month";
 
 
+
+    [JSInvokable("OnWidthChange")]
+    public Task _OnWidthChange(bool isTooNarrow)
+    {
+        // A resize reported before the teardown reaches the script is of a picker that is going away.
+        if (IsDisposing) return Task.CompletedTask;
+
+        SetIsTooNarrow(isTooNarrow);
+
+        return Task.CompletedTask;
+    }
 
     [JSInvokable("CloseCallout")]
     public async Task _CloseCalloutBeforeAnotherCalloutIsOpened()
@@ -1576,6 +1599,8 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
+
+        await WatchWidth();
 
         if (_focusAfterRender)
         {
@@ -2181,23 +2206,6 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         if (Standalone)
         {
             ResetPickersState();
-
-            if (_showMonthPickerAsOverlayInternal)
-            {
-                _isMonthPickerOverlayOnTop = false;
-            }
-
-            if (_showTimePickerAsOverlayInternal)
-            {
-                _isTimePickerOverlayOnTop = false;
-            }
-
-            if (_showMonthPickerAsOverlayInternal is false &&
-                _showTimePickerAsOverlayInternal is false &&
-                ShowTimePicker && ShowMonthPicker)
-            {
-                _showMonthPickerAsOverlayInternal = true;
-            }
 
             if (CurrentValue is not null)
             {
@@ -4462,12 +4470,24 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private void ResetPickersState()
     {
+        // A callout is fitted to the viewport as it opens; a standalone picker folds by the width of its container.
+        var isTooNarrow = Standalone && _isTooNarrow;
+
         _hoveredDate = null;
         _showMonthPicker = true;
         _isMonthPickerOverlayOnTop = false;
-        _showMonthPickerAsOverlayInternal = ShowMonthPicker && ShowMonthPickerAsOverlay;
+        _showMonthPickerAsOverlayInternal = ShowMonthPicker && (ShowMonthPickerAsOverlay || isTooNarrow);
         _isTimePickerOverlayOnTop = false;
-        _showTimePickerAsOverlayInternal = ShowTimePickerAsOverlay;
+        _showTimePickerAsOverlayInternal = ShowTimePickerAsOverlay || isTooNarrow;
+
+        // The month picker always gives way to a time picker shown beside the days of a standalone picker.
+        if (Standalone &&
+            _showMonthPickerAsOverlayInternal is false &&
+            _showTimePickerAsOverlayInternal is false &&
+            ShowTimePicker && ShowMonthPicker)
+        {
+            _showMonthPickerAsOverlayInternal = true;
+        }
     }
 
     private async Task<bool> ToggleCallout()
@@ -4532,6 +4552,49 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         var width = (int)((MAX_WIDTH + (((monthCount ?? _monthCount) - 1) * MONTH_WIDTH)) * scale);
 
         return Presets is not null && Presets.Any() ? width + PRESETS_WIDTH : width;
+    }
+
+    // The width the panes of a standalone picker need side by side, or 0 where there is nothing to fold away: a picker
+    // with a callout is fitted to the viewport as it opens (PrepareCalloutForOpen), and one whose month and time pickers
+    // are overlays already, or are not there, has a single pane.
+    private int GetWidthToWatch()
+    {
+        if (Standalone is false) return 0;
+
+        var canFold = (ShowMonthPicker && ShowMonthPickerAsOverlay is false) ||
+                      (ShowTimePicker && ShowTimePickerAsOverlay is false);
+
+        return canFold ? GetMaxWidth() : 0;
+    }
+
+    // The room a standalone picker has is that of its container, which only the browser knows, so the script watches it
+    // - against the width in force, which moves with the size, the months and the panes of the picker.
+    private async Task WatchWidth()
+    {
+        if (_dotnetObj is null || IsDisposing) return;
+
+        var width = GetWidthToWatch();
+        if (width == _watchedWidth) return;
+
+        _watchedWidth = width;
+
+        try
+        {
+            SetIsTooNarrow(await _js.BitCalendarsWatchWidth(_calloutId, _dotnetObj, width));
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private void SetIsTooNarrow(bool isTooNarrow)
+    {
+        if (IsDisposing || _isTooNarrow == isTooNarrow) return;
+
+        _isTooNarrow = isTooNarrow;
+
+        if (Standalone is false) return;
+
+        ResetPickersState();
+        StateHasChanged();
     }
 
     private string GetCalloutCssClasses()

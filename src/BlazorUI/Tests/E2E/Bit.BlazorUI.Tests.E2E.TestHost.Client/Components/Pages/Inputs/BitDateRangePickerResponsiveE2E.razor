@@ -30,6 +30,13 @@
     <BitDateRangePicker Id="drp-resp-sa" Responsive Standalone ShowMonthPickerAsOverlay Culture="_en" Today="_today" />
 </E2ESection>
 
+@* The month picker of these is folded by the width of their container alone. *@
+<E2ESection Id="r-standalone-narrow" Title="Standalone in a narrow container">
+    <div><BitDateRangePicker Id="drp-sa-block" Standalone Culture="_en" Today="_today" /></div>
+    <div style="width:fit-content"><BitDateRangePicker Id="drp-sa-fit" Standalone Culture="_en" Today="_today" /></div>
+    <div style="width:20rem"><BitDateRangePicker Id="drp-sa-20rem" Standalone Culture="_en" Today="_today" /></div>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
