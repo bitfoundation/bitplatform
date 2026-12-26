@@ -7,8 +7,9 @@
         // decides which ones a surface takes, as it did, and passes the rest as null or false. Drag stays a call of its
         // own: few surfaces are dragged, and naming it here would keep its script in every app that opens one.
 
-        // Opens a surface: watches its Escapes, records the focus it takes over, traps the focus, holds the page or forwards
-        // the gestures that land on it, takes the overflow of the scroller it is laid out in, and focuses its content.
+        // Opens a surface: puts it over the ones already open (Utils.stackSurface), watches its Escapes, records the
+        // focus it takes over, traps the focus, holds the page or forwards the gestures that land on it, takes the
+        // overflow of the scroller it is laid out in, and focuses its content.
         // Returns the scroll offset of that scroller where the overflow was taken (offsetScroller), else 0.
         export function openSurface(
             key: string,
@@ -43,6 +44,8 @@
             // of the focus moving in, so the first press in the surface finds the guard.
             transitionEndId: string | null = null,
             escapeGuardId: string | null = null): number {
+            Utils.stackSurface(key);
+
             if (dotnetObj) {
                 if (transitionEndId) {
                     Utils.setupTransitionEnd(transitionEndId, dotnetObj);
@@ -86,9 +89,10 @@
             return offset;
         }
 
-        // Closes a surface: the steps of openSurface taken back, in the order the component took them back, and the focus
-        // handed back to what had it before - while nothing else holds it (Utils.restoreFocus with onlyWhenLost), a focus
-        // still inside the element named by restoreScopeId counting as lost. Not a teardown: it moves the focus.
+        // Closes a surface: the ones it covered given their layers back (Utils.unstackSurface), the steps of openSurface
+        // taken back, in the order the component took them back, and the focus handed back to what had it before - while
+        // nothing else holds it (Utils.restoreFocus with onlyWhenLost), a focus still inside the element named by
+        // restoreScopeId counting as lost. Not a teardown: it moves the focus.
         export function closeSurface(
             key: string,
             escapeId: string | null,
@@ -99,6 +103,8 @@
             giveOverflowBack: boolean,
             restoreFocus: boolean,
             restoreScopeId: string | null) {
+            Utils.unstackSurface(key);
+
             if (escapeId) {
                 if (surfaceEscape) {
                     Utils.disposeSurfaceEscape(escapeId);

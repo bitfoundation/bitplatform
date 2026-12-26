@@ -518,6 +518,19 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
   work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
   `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
 
+### The panel, dialog or modal opened last is on top ([#16063](https://github.com/bitfoundation/bitplatform/issues/16063))
+
+A `BitDialog` or a `BitModal` opened from a `BitPanel` it was not declared inside came up behind the panel, whose layer
+is above theirs, and two of the same kind were layered by where they are in the page. The one opened last now covers the
+ones already open. It keeps the layer it had, and the ones it covers are lowered under it while it is open, by
+`--bit-zin-modal`, `--bit-zin-overlay` and `--bit-zin-callout` written on the root of each.
+
+- **A workaround is no longer needed**: a `ZIndex` that lifts a panel over another one, or a `--bit-Panel-z-index` that
+  puts the panels under the dialogs, can be removed. One that is kept is still followed, so a dialog still comes up
+  behind a panel given a layer above it.
+- **An element of the app stacked between 1000 and 1300** may paint over a panel while a dialog or another panel is open
+  over that panel.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

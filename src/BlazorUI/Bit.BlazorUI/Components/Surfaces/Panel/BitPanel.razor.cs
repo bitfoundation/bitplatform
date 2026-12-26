@@ -581,11 +581,11 @@ public partial class BitPanel : BitComponentBase
     /// shares. The overlay takes this value and the panel itself sits one above it.
     /// </summary>
     /// <remarks>
-    /// A panel declared inside the content of another one needs none of it: it is stacked inside the panel it
-    /// was opened from, so its overlay already covers that panel. It is what a panel that has to cover
-    /// something it is not nested in needs - another panel declared beside it, or a fixed header of the page
-    /// stacked above the layer the library shares - since the two would otherwise be layered by the order
-    /// they come in the page.
+    /// A panel needs none of it to cover another panel, a dialog or a modal: whichever of them is opened last is
+    /// on top, declared inside the other one or beside it. It is what a panel that has to cover something else of
+    /// the page needs - a fixed header stacked above the layer the library shares. A panel given one keeps it
+    /// whatever is opened over it, so a dialog, which is on a lower layer than the panels, comes up behind a
+    /// panel given a higher one.
     /// </remarks>
     [Parameter, ResetStyleBuilder]
     public int? ZIndex { get; set; }
