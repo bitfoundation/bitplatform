@@ -44,11 +44,16 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Expect(Page.Locator("#basic-ends")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-starts")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-start")).ToHaveTextAsync($"{x},{y}|0,0|00|mouse|False|nodur");
-        await Expect(Page.Locator("#basic-moves")).ToHaveTextAsync("10");
-        await Expect(Page.Locator("#basic-move")).ToHaveTextAsync($"{x},{y}|100,0|+0|mouse|False|dur");
         await Expect(Page.Locator("#basic-end")).ToHaveTextAsync($"{x},{y}|100,0|+0|mouse|False|dur");
         await Expect(Page.Locator("#basic-triggers")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-trigger")).ToHaveTextAsync("Right|100,0|+0|mouse|dur");
+
+        // The moves are read off a swipe that rests before its release. The one above does not, for a release after a rest
+        // has no velocity.
+        await DragAsync(x, y, 90, 0, steps: 10, restsOn: "#basic-move");
+        await Expect(Page.Locator("#basic-ends")).ToHaveTextAsync("2");
+        await Expect(Page.Locator("#basic-move")).ToHaveTextAsync($"{x},{y}|90,0|+0|mouse|False|dur");
+        await AssertMovesAsync("#basic-moves", 20);
     }
 
     [TestMethod]
@@ -287,9 +292,8 @@ public class BitSwipeTrapE2ETests : E2ETestBase
 
         var (x, y) = await StartPointAsync("#stp-lock-Horizontal");
 
-        await DragAsync(x, y, 100, 60);
+        await DragAsync(x, y, 100, 60, restsOn: "#lock-Horizontal-move", restsAt: "100,0");
         await Expect(Page.Locator("#lock-Horizontal-end")).ToHaveTextAsync(new Regex(@"\|100,0\|"));
-        await Expect(Page.Locator("#lock-Horizontal-move")).ToHaveTextAsync(new Regex(@"\|100,0\|"));
         await Expect(Page.Locator("#lock-Horizontal-trigger")).ToHaveTextAsync(new Regex("^Right\\|100,0\\|"));
 
         await DragAsync(x, y, 0, 90);
@@ -379,7 +383,8 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync(x, y);
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync(x + 20, y, new() { Steps = 4 });
-        await Expect(Page.Locator("#threshold-moves")).ToHaveTextAsync("4");
+        await Expect(Page.Locator("#threshold-move")).ToHaveTextAsync(new Regex(@"\|20,0\|"));
+        await AssertMovesAsync("#threshold-moves", 4);
         await Expect(trap).Not.ToHaveClassAsync(HasClass("bit-stp-swp"));
 
         await Page.Mouse.MoveAsync(x + 50, y, new() { Steps = 3 });
@@ -795,11 +800,23 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         return (MathF.Round(fromLeft is null ? box.X + box.Width / 2 : box.X + fromLeft.Value), MathF.Round(box.Y + box.Height / 2));
     }
 
-    private async Task DragAsync(float x, float y, float dx, float dy, int steps = 10)
+    // With restsOn, the element the page writes the last OnMove into, the pointer rests at the end of the drag until the move
+    // there is in it, for a move still waiting to be reported when the button is released is dropped: OnEnd has its position.
+    private async Task DragAsync(float x, float y, float dx, float dy, int steps = 10, string? restsOn = null, string? restsAt = null)
     {
         await Page.Mouse.MoveAsync(x, y);
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync(x + dx, y + dy, new() { Steps = steps });
+        if (restsOn is not null) await Expect(Page.Locator(restsOn)).ToHaveTextAsync(new Regex($@"\|{restsAt ?? $"{dx},{dy}"}\|"));
         await Page.Mouse.UpAsync();
+    }
+
+    // Moves are reported once a frame at most, with the latest position, and how many of them the browser takes in a frame
+    // is its own business: Chromium handles one a frame, WebKit all that have come. So no more calls than moves, and at
+    // least the one of where the pointer rests, which the caller has waited for.
+    private async Task AssertMovesAsync(string selector, int moved)
+    {
+        var moves = int.Parse((await Page.Locator(selector).TextContentAsync())!);
+        Assert.IsTrue(moves >= 1 && moves <= moved, $"{moved} moves were reported {moves} times.");
     }
 }
