@@ -13,7 +13,8 @@ public enum BitDataGridFilterIssueKind
     /// member stands for).</summary>
     MissingOperator,
 
-    /// <summary>The condition's operator is not one its field offers.</summary>
+    /// <summary>The condition's operator is not one its field lists (<see cref="BitDataGridFilterField.Operators"/>), or not
+    /// one the type of its values can be compared by.</summary>
     OperatorNotAllowed,
 
     /// <summary>The operator needs a value and the condition has none: null, blank text, or a range with neither
@@ -38,4 +39,8 @@ public enum BitDataGridFilterIssueKind
     /// <summary>The tree holds more parts than it may (<see cref="BitDataGridFilter.MaxNodes"/>); the parts past the
     /// limit are left out. Reported once, on the first part left out.</summary>
     TooLarge,
+
+    /// <summary>The path of the condition's field names no property of the rows. Only
+    /// <see cref="BitDataGridFilter.Validate{TItem}"/>, which knows their type, reports it.</summary>
+    UnknownProperty,
 }

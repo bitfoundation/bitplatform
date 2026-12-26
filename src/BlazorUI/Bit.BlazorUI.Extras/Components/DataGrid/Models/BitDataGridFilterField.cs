@@ -27,8 +27,9 @@ public sealed class BitDataGridFilterField
     /// <summary>A heading the field is listed under in the field picker.</summary>
     public string? Group { get; set; }
 
-    /// <summary>The operators a condition on the field can use; the data type's when null. An operator the type of the
-    /// property cannot compare by (text operators on a number) is left out of a tree whatever this says.</summary>
+    /// <summary>The only operators a condition on the field can use: one with any other is left out of a tree. When it is
+    /// null, the builder offers the data type's, and a tree can use any the type of the property can compare by. An
+    /// operator that type cannot compare by (text operators on a number) is left out whatever this says.</summary>
     public IReadOnlyList<BitDataGridFilterOperator>? Operators { get; set; }
 
     /// <summary>The values the field takes, when they come from a closed list. An enum field with none lists its
@@ -81,7 +82,15 @@ public sealed class BitDataGridFilterField
     internal bool HasOptions
         => Options is { Count: > 0 } || (ValueType is { } t && (Nullable.GetUnderlyingType(t) ?? t).IsEnum);
 
-    /// <summary>The operators in force: <see cref="Operators"/>, or the defaults of the field's kind.</summary>
+    /// <summary>Whether a row can have no value for the field, as far as the field says: its type can hold null or is not
+    /// known, or its path goes through another property, which can be null.</summary>
+    internal bool ValueCanBeNull
+        => ValueType is not { IsValueType: true } type || Nullable.GetUnderlyingType(type) is not null || (Path ?? Id).Contains('.');
+
+    /// <summary>Whether a condition on the field may use <paramref name="op"/>: any, when the app lists none.</summary>
+    internal bool Allows(BitDataGridFilterOperator op) => Operators is null || Operators.Contains(op);
+
+    /// <summary>The operators to offer: <see cref="Operators"/>, or the defaults of the field's kind.</summary>
     internal IReadOnlyList<BitDataGridFilterOperator> EffectiveOperators => Operators ?? DefaultOperators(this);
 
     /// <summary>The data type a property of <paramref name="type"/> is shown and filtered as.</summary>

@@ -17,7 +17,6 @@ internal sealed class BitDataGridFilterCondition
         Operator = op;
         PropertyType = propertyType;
         Underlying = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
-        CanBeNull = propertyType.IsValueType is false || Nullable.GetUnderlyingType(propertyType) is not null;
     }
 
     public BitDataGridFilterOperator Operator { get; }
@@ -27,9 +26,6 @@ internal sealed class BitDataGridFilterCondition
 
     /// <summary><see cref="PropertyType"/> without its <see cref="Nullable{T}"/>.</summary>
     public Type Underlying { get; }
-
-    /// <summary>Whether the property can hold null (a reference type or a nullable value type).</summary>
-    public bool CanBeNull { get; }
 
     /// <summary>The operand of a single-value operator, of <see cref="Underlying"/>; never null.</summary>
     public object? Value { get; private set; }
@@ -53,11 +49,27 @@ internal sealed class BitDataGridFilterCondition
     public bool ToDay { get; private set; }
 
     /// <summary>
+    /// Reads a condition on <paramref name="field"/>: an operator the field's own list leaves out is refused, whatever
+    /// the property could compare by, and the rest is read against the property. What is applied, validated and described
+    /// all goes through here, so the three agree.
+    /// </summary>
+    public static BitDataGridFilterIssueKind? TryRead(BitDataGridFilterDescriptor descriptor, BitDataGridFilterField field, Type? propertyType, bool canBeNull, out BitDataGridFilterCondition? condition)
+    {
+        condition = null;
+        var op = descriptor.Operator;
+        if (op is BitDataGridFilterOperator.Unspecified || Enum.IsDefined(op) is false) return BitDataGridFilterIssueKind.MissingOperator;
+
+        return field.Allows(op) ? TryRead(descriptor, propertyType, canBeNull, out condition) : BitDataGridFilterIssueKind.OperatorNotAllowed;
+    }
+
+    /// <summary>
     /// Reads a condition against a property of <paramref name="propertyType"/>. Returns null when it can be applied,
     /// with <paramref name="condition"/> set, otherwise what keeps it from being applied. With no type known (a field
     /// whose type is not given), only the shape of the value is checked and no condition comes out.
+    /// <paramref name="canBeNull"/> says whether a row can have no value there, which the type alone does not: a null on
+    /// the way to a nested property is one.
     /// </summary>
-    public static BitDataGridFilterIssueKind? TryRead(BitDataGridFilterDescriptor descriptor, Type? propertyType, out BitDataGridFilterCondition? condition)
+    public static BitDataGridFilterIssueKind? TryRead(BitDataGridFilterDescriptor descriptor, Type? propertyType, bool canBeNull, out BitDataGridFilterCondition? condition)
     {
         condition = null;
         var op = descriptor.Operator;
@@ -81,32 +93,7 @@ internal sealed class BitDataGridFilterCondition
             if (value is null) return BitDataGridFilterIssueKind.MissingValue;
             if (value is string || value is not IEnumerable items) return BitDataGridFilterIssueKind.InvalidValue;
 
-            var members = new List<object?>();
-            var invalid = false;
-            foreach (var item in items)
-            {
-                var member = Unwrap(item);
-                if (IsBlank(member)) continue;
-                if (member is null)
-                {
-                    if (read.CanBeNull) members.Add(null);
-                    continue;
-                }
-
-                if (propertyType is null)
-                {
-                    members.Add(member);
-                }
-                else if (TryCoerce(member, type, out var coerced) && coerced is not null)
-                {
-                    members.Add(coerced);
-                }
-                else
-                {
-                    invalid = true;
-                }
-            }
-
+            var members = ReadSet(items, propertyType, canBeNull, out var invalid);
             if (members.Count == 0) return invalid ? BitDataGridFilterIssueKind.InvalidValue : BitDataGridFilterIssueKind.EmptySet;
             read.Set = [.. members];
             condition = propertyType is null ? null : read;
@@ -150,6 +137,39 @@ internal sealed class BitDataGridFilterCondition
         read.Day = op is BitDataGridFilterOperator.Equals or BitDataGridFilterOperator.NotEquals && IsMidnight(operand);
         condition = read;
         return null;
+    }
+
+    /// <summary>The members of a set operand that are compared with: a blank one, a null one where there is never a null
+    /// to match and one that cannot be of the property's type (<paramref name="invalid"/>) are left out.</summary>
+    public static List<object?> ReadSet(IEnumerable items, Type? propertyType, bool canBeNull, out bool invalid)
+    {
+        invalid = false;
+        var members = new List<object?>();
+        foreach (var item in items)
+        {
+            var member = Unwrap(item);
+            if (IsBlank(member)) continue;
+            if (member is null)
+            {
+                if (canBeNull) members.Add(null);
+                continue;
+            }
+
+            if (propertyType is null)
+            {
+                members.Add(member);
+            }
+            else if (TryCoerce(member, propertyType, out var coerced) && coerced is not null)
+            {
+                members.Add(coerced);
+            }
+            else
+            {
+                invalid = true;
+            }
+        }
+
+        return members;
     }
 
     /// <summary>Whether a property of <paramref name="underlying"/> type can be compared by <paramref name="op"/> in both
@@ -282,9 +302,9 @@ internal sealed class BitDataGridFilterCondition
                 };
             }
             case BitDataGridFilterOperator.Equals:
-                return value is not null && AreEqual(value, Value!, Day);
+                return value is not null && IsSingleEqual(value);
             case BitDataGridFilterOperator.NotEquals:
-                return value is null || AreEqual(value, Value!, Day) is false;
+                return value is null || IsSingleEqual(value) is false;
             case BitDataGridFilterOperator.GreaterThan:
                 return value is not null && Compare(value, Value!) > 0;
             case BitDataGridFilterOperator.GreaterThanOrEqual:
@@ -327,10 +347,14 @@ internal sealed class BitDataGridFilterCondition
 
     private bool InRange(object value)
     {
-        if (From is not null && (FromDay ? DateOf(value).CompareTo(DateOf(From)) : Compare(value, From)) < 0) return false;
-        if (To is not null && (ToDay ? DateOf(value).CompareTo(DateOf(To)) : Compare(value, To)) > 0) return false;
+        if (From is not null && (FromDay ? DateOf(value).CompareTo(DateOf(From)) : Compare(value, From)) >= 0 is false) return false;
+        if (To is not null && (ToDay ? DateOf(value).CompareTo(DateOf(To)) : Compare(value, To)) <= 0 is false) return false;
         return true;
     }
+
+    // NaN equals nothing by ==, which is what the expression compares by; a set goes by Equals, as Enumerable.Contains
+    // does there, and does find it.
+    private bool IsSingleEqual(object value) => IsNaN(value) is false && AreEqual(value, Value!, Day);
 
     private static bool AreEqual(object value, object operand, bool day)
     {
@@ -339,7 +363,12 @@ internal sealed class BitDataGridFilterCondition
         return value.Equals(operand);
     }
 
-    private static int Compare(object value, object operand) => ((IComparable)value).CompareTo(operand);
+    // Null when either is NaN, so that no ordering holds, as with the operators of the expression; CompareTo ranks NaN
+    // below every number.
+    private static int? Compare(object value, object operand)
+        => IsNaN(value) || IsNaN(operand) ? null : ((IComparable)value).CompareTo(operand);
+
+    private static bool IsNaN(object value) => value is double d ? double.IsNaN(d) : value is float f && float.IsNaN(f);
 
     // The calendar day of a date: a DateTimeOffset's in its own offset, as the expression's .Date reads it.
     private static DateTime DateOf(object value)

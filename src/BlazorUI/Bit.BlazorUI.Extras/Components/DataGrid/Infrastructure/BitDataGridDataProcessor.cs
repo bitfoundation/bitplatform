@@ -22,6 +22,7 @@ internal static class BitDataGridDataProcessor
             if (!columns.TryGetValue(filter.ColumnId, out var column) || column.Accessor is null)
                 continue;
             var operand = new BitDataGridFilterOperand(filter);
+            if (operand.IsInvalidRange(column.Accessor.PropertyType)) continue;
             var col = column;
             var text = column.FilterText;
             query = query.Where(item => Matches(col.Accessor!.GetValue(item), operand, text));
@@ -43,6 +44,7 @@ internal static class BitDataGridDataProcessor
         {
             var operand = filters[i];
             if (!columns.TryGetValue(operand.Filter.ColumnId, out var column) || column.Accessor is null) continue;
+            if (operand.IsInvalidRange(column.Accessor.PropertyType)) continue;
             if (!Matches(column.Accessor.GetValue(item), operand, column.FilterText)) return false;
         }
         return true;
@@ -390,8 +392,9 @@ internal static class BitDataGridDataProcessor
             case BitDataGridFilterOperator.Between:
             case BitDataGridFilterOperator.NotBetween:
             {
-                // Two open bounds carry no criterion; otherwise a null value matches neither operator, and a bound that
-                // cannot be the row's type fails closed, as a single comparison does.
+                // Two open bounds carry no criterion; otherwise a null value matches neither operator. A bound that cannot
+                // be the column's type left the filter out before any row was read (IsInvalidRange); one that cannot be
+                // this row's, which only a property typed as an object can meet, matches neither operator.
                 if (criterion.Lower is null && criterion.Upper is null) return true;
                 if (value is null) return false;
                 if (TryCompareBound(value, criterion.Lower, out var low) is false || TryCompareBound(value, criterion.Upper, out var high) is false) return false;

@@ -17,6 +17,9 @@ public class BitFilterBuilderStrings
     /// <summary>A condition of <see cref="BitDataGridFilterOperator.Between"/>.</summary>
     public string BetweenFormat { get; set; } = "{0} is between {1} and {2}";
 
+    /// <summary>The missing (null) value, as one of the values of a list.</summary>
+    public string BlankValue { get; set; } = "blank";
+
     /// <summary>A condition of <see cref="BitDataGridFilterOperator.Contains"/>.</summary>
     public string ContainsFormat { get; set; } = "{0} contains {1}";
 

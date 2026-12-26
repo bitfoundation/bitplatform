@@ -10,6 +10,8 @@ internal sealed class BitDataGridFilterOperand
     private Type? _type;
     private bool _coerced;
     private object? _operand;
+    private Type? _rangeType;
+    private bool _invalidRange;
 
     public BitDataGridFilterOperand(BitDataGridFilterDescriptor filter)
     {
@@ -60,6 +62,25 @@ internal sealed class BitDataGridFilterOperand
 
         operand = _operand;
         return _coerced;
+    }
+
+    /// <summary>
+    /// Whether this is a range with a bound that cannot be a value of a property of <paramref name="propertyType"/>. Such
+    /// a filter is left out whole, before any row is read, as it is over an <see cref="IQueryable{T}"/> source.
+    /// </summary>
+    public bool IsInvalidRange(Type propertyType)
+    {
+        if (Lower is null && Upper is null) return false;
+        if (_rangeType != propertyType)
+        {
+            _invalidRange = IsInvalid(Lower) || IsInvalid(Upper);
+            _rangeType = propertyType;
+        }
+
+        return _invalidRange;
+
+        bool IsInvalid(BitDataGridFilterOperand? bound)
+            => bound is not null && (BitDataGridFilterCondition.TryCoerce(bound.Filter.Value, propertyType, out var value) is false || value is null);
     }
 
     public static List<BitDataGridFilterOperand> From(IReadOnlyList<BitDataGridFilterDescriptor> filters)

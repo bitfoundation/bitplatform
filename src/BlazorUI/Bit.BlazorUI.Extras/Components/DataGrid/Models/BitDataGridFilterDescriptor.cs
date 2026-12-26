@@ -23,6 +23,9 @@ public sealed class BitDataGridFilterDescriptor : BitDataGridFilterNode
     /// <see cref="BitDataGridFilterOperator.IsNotEmpty"/>. For <see cref="BitDataGridFilterOperator.In"/> and
     /// <see cref="BitDataGridFilterOperator.NotIn"/> it is a collection of values (an <c>OnRead</c> consumer
     /// receives a <c>List&lt;object?&gt;</c> from the built-in editor, or whatever a <c>FilterTemplate</c> applied).
+    /// For <see cref="BitDataGridFilterOperator.Between"/> and <see cref="BitDataGridFilterOperator.NotBetween"/> it is a
+    /// collection of the two bounds, a null one open; the filter row sends neither operator, but an <c>OnRead</c> or
+    /// <c>OnLoadMore</c> handler receives them when the app applies one or restores a state that holds one.
     /// <para>
     /// Server-side note for <c>OnRead</c> consumers: when an <see cref="BitDataGridFilterOperator.Equals"/>
     /// (or <see cref="BitDataGridFilterOperator.NotEquals"/>) filter targets a <see cref="System.DateTime"/>

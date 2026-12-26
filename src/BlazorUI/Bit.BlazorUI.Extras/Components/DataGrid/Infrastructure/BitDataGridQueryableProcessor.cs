@@ -198,7 +198,7 @@ internal static class BitDataGridQueryableProcessor
             // A range is written the way a filter tree writes it: both bounds coerced to the member's type, a midnight
             // date bound comparing whole days, a null value never matching either operator.
             BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween
-                => BitDataGridFilterCondition.TryRead(filter, accessor.PropertyType, out var range) is null && range is not null
+                => BitDataGridFilterCondition.TryRead(filter, accessor.PropertyType, accessor.ValueCanBeNull, out var range) is null && range is not null
                     ? BitDataGridFilterExpressions.Condition(range, member)
                     : null,
             _ => BuildComparison(accessor, member, filter),

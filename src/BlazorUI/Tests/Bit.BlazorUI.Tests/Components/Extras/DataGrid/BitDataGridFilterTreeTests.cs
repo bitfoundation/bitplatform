@@ -83,6 +83,10 @@ public class BitDataGridFilterTreeTests
         var inMemory = BitDataGridFilter.Apply(rows, filter, fields).Select(r => r.Id).ToArray();
         var queried = BitDataGridFilter.Apply(rows.AsQueryable(), filter, fields).Select(r => r.Id).ToArray();
         CollectionAssert.AreEqual(inMemory, queried, "the rows in memory and the IQueryable disagree");
+
+        // The form a provider translates keeps the same rows, but for the cultures whose lower case is their own.
+        var translated = BitDataGridFilter.ToExpression<Row>(filter, fields)?.Compile() ?? (static _ => true);
+        CollectionAssert.AreEqual(inMemory, rows.Where(translated).Select(r => r.Id).ToArray(), "the rows in memory and the expression disagree");
         return inMemory;
     }
 
@@ -221,6 +225,8 @@ public class BitDataGridFilterTreeTests
             if (inMemory.Length == 0) emptied++;
             var queried = BitDataGridFilter.Apply(rows.AsQueryable(), tree, Fields).Select(r => r.Id).ToArray();
             CollectionAssert.AreEqual(inMemory, queried, $"tree {i}: {BitDataGridFilter.ToJson(tree)}");
+            var translated = BitDataGridFilter.ToExpression<Row>(tree, Fields)?.Compile() ?? (static _ => true);
+            CollectionAssert.AreEqual(inMemory, rows.Where(translated).Select(r => r.Id).ToArray(), $"tree {i} as an expression");
 
             // And the tree read back from its JSON keeps the same rows.
             var read = BitDataGridFilter.FromJson(BitDataGridFilter.ToJson(tree), Fields);
@@ -295,7 +301,133 @@ public class BitDataGridFilterTreeTests
         return C(random.Next(20) == 0 ? "Secret" : field.Id, op, value);
     }
 
+    public sealed class Reading
+    {
+        public int Id { get; set; }
+        public double Value { get; set; }
+        public float? Ratio { get; set; }
+        public string? Text { get; set; }
+        public Shelf? Shelf { get; set; }
+    }
+
+    public sealed class Shelf
+    {
+        public int Stock { get; set; }
+    }
+
+    // The ids of the readings the filter keeps, in memory and over an AsQueryable(); the two must agree.
+    private static int[] ReadingIds(List<Reading> rows, BitDataGridFilterNode filter, IEnumerable<BitDataGridFilterField> fields)
+    {
+        var inMemory = BitDataGridFilter.Apply(rows, filter, fields).Select(r => r.Id).ToArray();
+        CollectionAssert.AreEqual(inMemory, BitDataGridFilter.Apply(rows.AsQueryable(), filter, fields).Select(r => r.Id).ToArray());
+        return inMemory;
+    }
+
+    [TestMethod]
+    public void NaNComparesAsTheOperatorsDoAndIsFoundInASet()
+    {
+        var fields = BitDataGridFilterField.From<Reading>();
+        List<Reading> rows =
+        [
+            new() { Id = 1, Value = double.NaN, Ratio = float.NaN },
+            new() { Id = 2, Value = 3, Ratio = 3 },
+            new() { Id = 3, Value = 9, Ratio = null },
+        ];
+
+        foreach (var (field, nan) in new (string, object)[] { ("Value", double.NaN), ("Ratio", float.NaN) })
+        {
+            int[] Keep(BitDataGridFilterOperator op, object? value) => ReadingIds(rows, C(field, op, value), fields);
+            var other = field == "Value" ? new[] { 3 } : [];
+
+            // No order holds for NaN, which CompareTo would rank below every number.
+            CollectionAssert.AreEqual(new[] { 2 }, Keep(BitDataGridFilterOperator.LessThan, 5));
+            CollectionAssert.AreEqual(new[] { 2 }, Keep(BitDataGridFilterOperator.LessThanOrEqual, 5));
+            CollectionAssert.AreEqual(Array.Empty<int>(), Keep(BitDataGridFilterOperator.GreaterThanOrEqual, nan));
+            CollectionAssert.AreEqual(new[] { 2 }, Keep(BitDataGridFilterOperator.Between, new object?[] { null, 5 }));
+            CollectionAssert.AreEqual((int[])[1, .. other], Keep(BitDataGridFilterOperator.NotBetween, new object?[] { null, 5 }));
+
+            // NaN is not equal to itself, but a set that holds it finds it.
+            CollectionAssert.AreEqual(Array.Empty<int>(), Keep(BitDataGridFilterOperator.Equals, nan));
+            CollectionAssert.AreEqual(new[] { 1, 2, 3 }, Keep(BitDataGridFilterOperator.NotEquals, nan));
+            CollectionAssert.AreEqual(new[] { 1 }, Keep(BitDataGridFilterOperator.In, new[] { nan }));
+        }
+    }
+
+    [TestMethod]
+    public void TextIgnoresCaseAlikeInEveryCulture()
+    {
+        var fields = BitDataGridFilterField.From<Reading>();
+        List<Reading> rows = [new() { Id = 1, Text = "TITLE" }, new() { Id = 2, Text = "title" }, new() { Id = 3, Text = "other" }];
+        var conditions = new[]
+        {
+            C("Text", BitDataGridFilterOperator.Equals, "Title"),
+            C("Text", BitDataGridFilterOperator.Contains, "IT"),
+            C("Text", BitDataGridFilterOperator.StartsWith, "TI"),
+            C("Text", BitDataGridFilterOperator.EndsWith, "itle"),
+            C("Text", BitDataGridFilterOperator.In, new[] { "TITLE" }),
+        };
+
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            // The lower case of I is a dotless i in Turkish, so a comparison by the culture would lose one of the two.
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            foreach (var condition in conditions)
+            {
+                CollectionAssert.AreEqual(new[] { 1, 2 }, ReadingIds(rows, condition, fields), condition.Operator.ToString());
+            }
+
+            CollectionAssert.AreEqual(new[] { 3 }, ReadingIds(rows, C("Text", BitDataGridFilterOperator.NotEquals, "Title"), fields));
+
+            // Written under one culture and run under another, in both forms: nothing of the first is left in either.
+            var queries = conditions.Select(c => BitDataGridFilter.Apply(rows.AsQueryable(), c, fields)).ToList();
+            var expressions = conditions.Select(c => BitDataGridFilter.ToExpression<Reading>(c, fields)!).ToList();
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            foreach (var query in queries) CollectionAssert.AreEqual(new[] { 1, 2 }, query.Select(r => r.Id).ToArray());
+            foreach (var expression in expressions) CollectionAssert.AreEqual(new[] { 1, 2 }, rows.Where(expression.Compile()).Select(r => r.Id).ToArray());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void ANullOnTheWayToAValueTypeIsMatchedByASetThatHoldsNull()
+    {
+        var fields = new[] { new BitDataGridFilterField { Id = "Stock", Path = "Shelf.Stock", ValueType = typeof(int) } };
+        List<Reading> rows = [new() { Id = 1 }, new() { Id = 2, Shelf = new() { Stock = 5 } }, new() { Id = 3, Shelf = new() { Stock = 7 } }];
+
+        var withNull = C("Stock", BitDataGridFilterOperator.In, new object?[] { null, 5 });
+        CollectionAssert.AreEqual(new[] { 1, 2 }, ReadingIds(rows, withNull, fields));
+        CollectionAssert.AreEqual(new[] { 3 }, ReadingIds(rows, C("Stock", BitDataGridFilterOperator.NotIn, new object?[] { null, 5 }), fields));
+        CollectionAssert.AreEqual(new[] { 1 }, ReadingIds(rows, C("Stock", BitDataGridFilterOperator.In, new object?[] { null }), fields));
+        Assert.AreEqual("Stock is any of blank, 5", BitDataGridFilter.Describe(withNull, fields, culture: CultureInfo.InvariantCulture));
+        Assert.AreEqual(0, BitDataGridFilter.Validate(C("Stock", BitDataGridFilterOperator.In, new object?[] { null }), fields).Count);
+    }
+
     // ------------------------------------------------------------------------------------------------- Allow-list
+
+    [TestMethod]
+    public void AnOperatorTheFieldDoesNotListIsLeftOutEverywhere()
+    {
+        var narrow = new[] { new BitDataGridFilterField { Id = "Stock", ValueType = typeof(int), Operators = [BitDataGridFilterOperator.Equals] } };
+        var refused = C("Stock", BitDataGridFilterOperator.GreaterThan, 4);
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5 }, Ids(refused, narrow));
+        Assert.AreEqual(string.Empty, BitDataGridFilter.Describe(refused, narrow));
+        CollectionAssert.AreEqual(new[] { 3 }, Ids(All(refused, C("Stock", BitDataGridFilterOperator.Equals, 12)), narrow));
+
+        // With no list, whatever the type can be compared by applies, and is reported and described as applied: a set of
+        // days, which the date editors do not offer, and an order on a field that does not say its type.
+        var days = C("Date", BitDataGridFilterOperator.In, new object[] { new DateTime(2024, 1, 31) });
+        CollectionAssert.AreEqual(new[] { 2 }, Ids(days));
+        Assert.AreEqual(0, BitDataGridFilter.Validate(days, Fields).Count);
+        Assert.AreEqual("Date is any of 01/31/2024", BitDataGridFilter.Describe(days, Fields, culture: CultureInfo.InvariantCulture));
+
+        var untyped = new[] { new BitDataGridFilterField { Id = "Stock" } };
+        CollectionAssert.AreEqual(new[] { 1, 3 }, Ids(refused, untyped));
+        Assert.AreEqual(0, BitDataGridFilter.Validate(refused, untyped).Count);
+    }
 
     [TestMethod]
     public void OnlyTheFieldsGivenAreRead()
@@ -520,6 +652,44 @@ public class BitDataGridFilterTreeTests
         Assert.AreEqual(BitDataGridFilterIssueKind.OperatorNotAllowed, BitDataGridFilter.Validate(All(C("Stock", BitDataGridFilterOperator.LessThan, 1)), narrow).Single().Kind);
         Assert.AreEqual(0, BitDataGridFilter.Validate(new BitDataGridFilterGroup(), Fields).Count);
         Assert.AreEqual(0, BitDataGridFilter.Validate(null, Fields).Count);
+
+        // Against the rows, the same parts are reported.
+        CollectionAssert.AreEqual(issues.Select(i => (i.Node, i.Kind)).ToArray(), BitDataGridFilter.Validate<Row>(filter, Fields).Select(i => (i.Node, i.Kind)).ToArray());
+    }
+
+    [TestMethod]
+    public void ValidationAgainstTheRowsReportsExactlyWhatIsLeftOut()
+    {
+        // A property renamed since the filter was saved, one of another type than its field says, and one whose field says none.
+        var fields = new BitDataGridFilterField[]
+        {
+            new() { Id = "Gone", Path = "Removed", ValueType = typeof(int) },
+            new() { Id = "Stock", ValueType = typeof(string) },
+            new() { Id = "Price" },
+        };
+        var gone = C("Gone", BitDataGridFilterOperator.Equals, 1);
+        var mistyped = C("Stock", BitDataGridFilterOperator.Contains, "1");
+        var untyped = C("Price", BitDataGridFilterOperator.Contains, "1");
+        var filter = All(gone, mistyped, untyped, C("Price", BitDataGridFilterOperator.LessThan, 5));
+
+        Assert.AreEqual(0, BitDataGridFilter.Validate(filter, fields).Count, "the fields alone do not tell");
+        CollectionAssert.AreEqual(new (BitDataGridFilterNode, BitDataGridFilterIssueKind)[]
+        {
+            (gone, BitDataGridFilterIssueKind.UnknownProperty),
+            (mistyped, BitDataGridFilterIssueKind.OperatorNotAllowed),
+            (untyped, BitDataGridFilterIssueKind.OperatorNotAllowed),
+        }, BitDataGridFilter.Validate<Row>(filter, fields).Select(i => (i.Node, i.Kind)).ToArray());
+        CollectionAssert.AreEqual(new[] { 3 }, Ids(filter, fields));
+
+        // On every generated condition, no issue means it is applied, and an issue that it is not.
+        var random = new Random(16_104);
+        for (var i = 0; i < 2_000; i++)
+        {
+            var condition = NextCondition(random);
+            var applied = BitDataGridFilter.ToExpression<Row>(condition, Fields) is not null;
+            Assert.AreEqual(applied, BitDataGridFilter.Validate<Row>(condition, Fields).Count == 0, BitDataGridFilter.ToJson(condition));
+            Assert.AreEqual(applied, BitDataGridFilter.Describe(condition, Fields).Length > 0, BitDataGridFilter.ToJson(condition));
+        }
     }
 
     // ------------------------------------------------------------------------------------------------- Describe
@@ -563,6 +733,19 @@ public class BitDataGridFilterTreeTests
         var strings = new BitFilterBuilderStrings { And = "und", EqualsFormat = "{0} ist {1}" };
         Assert.AreEqual("Stock ist 1 und Stock ist 2", BitDataGridFilter.Describe(All(C("Stock", BitDataGridFilterOperator.Equals, 1), C("Stock", BitDataGridFilterOperator.Equals, 2)), Fields, strings));
         Assert.AreEqual(string.Empty, BitDataGridFilter.Describe(All(C("", BitDataGridFilterOperator.Unspecified)), Fields));
+    }
+
+    [TestMethod]
+    public void DescribeListsTheMembersASetComparesWith()
+    {
+        string Describe(string field, BitDataGridFilterOperator op, object value, BitFilterBuilderStrings? strings = null)
+            => BitDataGridFilter.Describe(C(field, op, value), Fields, strings, CultureInfo.InvariantCulture);
+
+        // A null member is said, one that cannot be a value of the field is not, and neither is a null no row can hold.
+        Assert.AreEqual("Price is any of blank, 10", Describe("Price", BitDataGridFilterOperator.In, new object?[] { null, "10", "abc", " " }));
+        Assert.AreEqual("Price is none of blank", Describe("Price", BitDataGridFilterOperator.NotIn, new object?[] { null, "abc" }));
+        Assert.AreEqual("Stock is any of 5", Describe("Stock", BitDataGridFilterOperator.In, new object?[] { null, 5, "many" }));
+        Assert.AreEqual("Price is any of leer, 1", Describe("Price", BitDataGridFilterOperator.In, new object?[] { null, 1 }, new() { BlankValue = "leer" }));
     }
 
     // ------------------------------------------------------------------------------------------------- Clone

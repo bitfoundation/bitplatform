@@ -5310,6 +5310,54 @@ public class BitDataGridTests : BunitTestContext
         CollectionAssert.AreEquivalent(new[] { "Apple", "Banana" }, FirstCellTexts(component).ToArray());
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ARangeWithABoundThatIsNoValueOfTheColumnIsLeftOutWhateverTheSource(bool queryable)
+    {
+        var rows = CreateRows();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, queryable ? rows.AsQueryable() : rows);
+            parameters.Add(p => p.ChildContent, ReleasedColumns());
+        });
+
+        foreach (var op in new[] { BitDataGridFilterOperator.Between, BitDataGridFilterOperator.NotBetween })
+        {
+            // One bad bound leaves out the whole range, the good one included.
+            foreach (var bounds in new[] { new object?[] { "abc", 5 }, [5, "abc"], [null, "abc"] })
+            {
+                await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Price", op, bounds));
+                Assert.AreEqual(5, FirstCellTexts(component).Count(), $"{op} [{bounds[0]}, {bounds[1]}]");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ATreeRowIsMatchedPastARangeThatIsLeftOut()
+    {
+        BitDataGridColumn<TestRow>? price = null;
+        RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows());
+            parameters.Add(p => p.ChildContent, builder =>
+            {
+                builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
+                builder.AddComponentParameter(1, "Field", "Price");
+                builder.AddComponentReferenceCapture(2, c => price = (BitDataGridColumn<TestRow>)c);
+                builder.CloseComponent();
+            });
+        });
+        var columns = new Dictionary<string, BitDataGridColumn<TestRow>> { ["Price"] = price! };
+
+        bool Matches(params object?[] bounds) => BitDataGridDataProcessor.MatchesFilters(new TestRow { Price = 7 },
+            BitDataGridFilterOperand.From([new() { ColumnId = "Price", Operator = BitDataGridFilterOperator.Between, Value = bounds }]), columns);
+
+        Assert.IsTrue(Matches("abc", 5));
+        Assert.IsTrue(Matches(5, 8));
+        Assert.IsFalse(Matches(1, 5));
+    }
+
     private static RenderFragment ReleasedColumns() => builder =>
     {
         builder.OpenComponent<BitDataGridColumn<TestRow>>(0);

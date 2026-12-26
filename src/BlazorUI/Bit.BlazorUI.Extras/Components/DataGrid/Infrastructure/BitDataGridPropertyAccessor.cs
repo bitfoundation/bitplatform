@@ -24,6 +24,12 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
     public bool CanWrite { get; }
 
     /// <summary>
+    /// Whether reading the path can give null: the property itself can hold one, or a property on the way to it can
+    /// (<c>"Address.Stock"</c> of a row with no Address, though Stock is an <c>int</c>).
+    /// </summary>
+    public bool ValueCanBeNull => _nullGuard is not null || CanBeNull(PropertyType);
+
+    /// <summary>
     /// The typed property-access lambda (<c>x =&gt; x.A.B</c>) without the compiled getter's object
     /// boxing. Used to translate filters/sorts into expression trees an <see cref="IQueryable{T}"/>
     /// provider (e.g. EF Core) can execute remotely. Nested paths carry the getter's null handling

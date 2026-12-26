@@ -1,6 +1,6 @@
 ﻿namespace Bit.BlazorUI;
 
-/// <summary>A problem <see cref="BitDataGridFilter.Validate"/> found in a filter tree. Evaluating the tree leaves the
+/// <summary>A problem <see cref="BitDataGridFilter.Validate{TItem}"/> found in a filter tree. Evaluating the tree leaves the
 /// part out, so an issue says why a part does not filter, never that the tree cannot be applied.</summary>
 public sealed class BitDataGridFilterIssue
 {

@@ -10,39 +10,51 @@ namespace Bit.BlazorUI;
 /// </summary>
 internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>
 {
-    /// <summary>Prepares a tree, reading each condition's field through <paramref name="resolve"/>: the property a field
-    /// id stands for, or null for one that is not allowed.</summary>
-    public static BitDataGridFilterTree<TItem>? Prepare(BitDataGridFilterNode? root, Func<string, BitDataGridPropertyAccessor<TItem>?> resolve)
-    {
-        var count = 0;
-        return Prepare(root, resolve, depth: 1, ref count);
-    }
-
-    /// <summary>Prepares a tree whose conditions name the fields given, each read through its path.</summary>
+    /// <summary>Prepares a tree whose conditions name the fields given, each read through its path and by the operators
+    /// it allows.</summary>
     public static BitDataGridFilterTree<TItem>? Prepare(BitDataGridFilterNode? root, IEnumerable<BitDataGridFilterField> fields)
     {
         ArgumentNullException.ThrowIfNull(fields);
 
         var byId = BitDataGridFilterField.ById(fields);
-        var accessors = new Dictionary<string, BitDataGridPropertyAccessor<TItem>?>(StringComparer.Ordinal);
-        return Prepare(root, id =>
-        {
-            if (accessors.TryGetValue(id, out var known)) return known;
-            var accessor = byId.TryGetValue(id, out var field) && BitDataGridPropertyAccessor<TItem>.TryFor(field.Path ?? field.Id, out var a) ? a : null;
-            accessors[id] = accessor;
-            return accessor;
-        });
+        var count = 0;
+        return Prepare(root, byId, new(StringComparer.Ordinal), depth: 1, ref count);
     }
 
-    private static BitDataGridFilterTree<TItem>? Prepare(BitDataGridFilterNode? node, Func<string, BitDataGridPropertyAccessor<TItem>?> resolve, int depth, ref int count)
+    /// <summary>
+    /// Reads a condition against its field and the property the field's path names. Returns null when it can be applied,
+    /// with <paramref name="prepared"/> set, otherwise what keeps it from being applied. <paramref name="accessors"/>
+    /// keeps the properties already resolved, by field id.
+    /// </summary>
+    public static BitDataGridFilterIssueKind? TryPrepare(BitDataGridFilterDescriptor descriptor, Dictionary<string, BitDataGridFilterField> fields,
+        Dictionary<string, BitDataGridPropertyAccessor<TItem>?> accessors, out Condition? prepared)
+    {
+        prepared = null;
+        if (string.IsNullOrWhiteSpace(descriptor.ColumnId)) return BitDataGridFilterIssueKind.MissingField;
+        if (fields.TryGetValue(descriptor.ColumnId, out var field) is false) return BitDataGridFilterIssueKind.UnknownField;
+
+        if (accessors.TryGetValue(field.Id, out var accessor) is false)
+        {
+            BitDataGridPropertyAccessor<TItem>.TryFor(field.Path ?? field.Id, out accessor);
+            accessors[field.Id] = accessor;
+        }
+
+        if (accessor is null) return BitDataGridFilterIssueKind.UnknownProperty;
+
+        var issue = BitDataGridFilterCondition.TryRead(descriptor, field, accessor.PropertyType, accessor.ValueCanBeNull, out var condition);
+        if (condition is not null) prepared = new(accessor, condition);
+        return issue;
+    }
+
+    private static BitDataGridFilterTree<TItem>? Prepare(BitDataGridFilterNode? node, Dictionary<string, BitDataGridFilterField> fields,
+        Dictionary<string, BitDataGridPropertyAccessor<TItem>?> accessors, int depth, ref int count)
     {
         if (node is null || ++count > BitDataGridFilter.MaxNodes) return null;
 
         if (node is BitDataGridFilterDescriptor descriptor)
         {
-            if (string.IsNullOrEmpty(descriptor.ColumnId) || resolve(descriptor.ColumnId) is not { } accessor) return null;
-            BitDataGridFilterCondition.TryRead(descriptor, accessor.PropertyType, out var condition);
-            return condition is null ? null : new Condition(accessor, condition);
+            TryPrepare(descriptor, fields, accessors, out var condition);
+            return condition;
         }
 
         if (node is not BitDataGridFilterGroup group || depth > BitDataGridFilter.MaxDepth || group.Children is not { } children) return null;
@@ -51,7 +63,7 @@ internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(Dynami
         foreach (var child in children)
         {
             if (count >= BitDataGridFilter.MaxNodes) break;
-            if (Prepare(child, resolve, depth + 1, ref count) is { } prepared) (kept ??= []).Add(prepared);
+            if (Prepare(child, fields, accessors, depth + 1, ref count) is { } prepared) (kept ??= []).Add(prepared);
         }
 
         return kept is null ? null : new Group(group.Logic, group.Negated, [.. kept]);

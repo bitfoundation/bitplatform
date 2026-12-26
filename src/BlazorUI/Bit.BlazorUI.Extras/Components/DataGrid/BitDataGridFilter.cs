@@ -16,10 +16,13 @@ namespace Bit.BlazorUI;
 /// from outside - a request, a URL, storage - cannot read a property the app did not list. Nothing in a tree is ever
 /// compiled from text: a path is resolved to properties, an operator is an enum member and a value a constant of the
 /// property's type.</para>
-/// <para>What cannot be applied is left out, never read as false: a condition with no field, an unknown field, no
-/// operator, no value, a value that cannot be of the property's type, an operator the type cannot compare by; a group
-/// with nothing left in it; and the parts past <see cref="MaxDepth"/> or <see cref="MaxNodes"/>. <see cref="Validate"/>
-/// says which and why.</para>
+/// <para>What cannot be applied is left out, never read as false: a condition with no field, an unknown field, a field
+/// whose path names no property, no operator, no value, a value that cannot be of the property's type, an operator the
+/// field does not list or the type cannot compare by; a group with nothing left in it; and the parts past
+/// <see cref="MaxDepth"/> or <see cref="MaxNodes"/>. <see cref="Validate{TItem}"/> says which and why.</para>
+/// <para><b>Text ignores case</b>, by <see cref="StringComparison.OrdinalIgnoreCase"/> wherever the rows are in memory,
+/// an <c>AsQueryable()</c> over them included. A provider has no such comparison to translate: it is given both sides in
+/// lower case, and the database's own lower-casing and collation decide the rest (accents, the Turkish dotless I).</para>
 /// </remarks>
 public static class BitDataGridFilter
 {
@@ -48,11 +51,14 @@ public static class BitDataGridFilter
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        return ToExpression<TItem>(filter, fields) is { } predicate ? source.Where(predicate) : source;
+        var tree = BitDataGridFilterTree<TItem>.Prepare(filter, fields);
+        // LINQ to Objects runs the expression as it is, so there the text is compared exactly as in memory.
+        return BitDataGridFilterExpressions.Build(tree, inMemory: source.Provider is EnumerableQuery) is { } predicate ? source.Where(predicate) : source;
     }
 
     /// <summary>The filter as a predicate expression for a provider to translate, or <c>null</c> when it has nothing to
-    /// apply.</summary>
+    /// apply. It lowers the text of the rows by <see cref="string.ToLower()"/>, the form a provider translates, which
+    /// follows the current culture where the expression is compiled and run here: use <see cref="ToPredicate{TItem}"/> for that.</summary>
     [RequiresDynamicCode(BitDataGridQueryableProcessor.RequiresDynamicCodeMessage)]
     public static Expression<Func<TItem, bool>>? ToExpression<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
         BitDataGridFilterNode? filter, IEnumerable<BitDataGridFilterField> fields)
@@ -60,25 +66,48 @@ public static class BitDataGridFilter
 
     /// <summary>
     /// The filter as a test of one row, prepared once (fields resolved, values coerced) and then run with nothing more
-    /// to work out; a test every row passes when the filter has nothing to apply. It agrees with
-    /// <see cref="ToExpression{TItem}"/> on every row, nulls included.
+    /// to work out; a test every row passes when the filter has nothing to apply. It agrees with both <c>Apply</c>
+    /// overloads on every row in memory, nulls included, in every culture; a provider running
+    /// <see cref="ToExpression{TItem}"/> can differ only in how it compares text.
     /// </summary>
     public static Func<TItem, bool> ToPredicate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
         BitDataGridFilterNode? filter, IEnumerable<BitDataGridFilterField> fields)
         => BitDataGridFilterTree<TItem>.Prepare(filter, fields)?.Compile() ?? (static _ => true);
 
     /// <summary>
-    /// What keeps parts of the filter from being applied, in the order they appear: an empty list when every part can
-    /// be. Never throws over what the tree holds; the parts it reports are the ones the other members leave out.
+    /// What keeps parts of the filter from being applied, in the order they appear, as far as the fields say: an empty list
+    /// when nothing does. Never throws over what the tree holds. It does not know the rows, so a field whose path names no
+    /// property of theirs, or whose <see cref="BitDataGridFilterField.ValueType"/> is not the property's, goes unnoticed;
+    /// <see cref="Validate{TItem}"/> checks those too.
     /// </summary>
     public static IReadOnlyList<BitDataGridFilterIssue> Validate(BitDataGridFilterNode? filter, IEnumerable<BitDataGridFilterField> fields)
     {
         ArgumentNullException.ThrowIfNull(fields);
 
+        var byId = BitDataGridFilterField.ById(fields);
+        return FindIssues(filter, condition => CheckCondition(condition, byId));
+    }
+
+    /// <summary>
+    /// What keeps parts of the filter from being applied over rows of <typeparamref name="TItem"/>, in the order they
+    /// appear: an empty list when every part can be. Never throws over what the tree holds; the parts it reports are
+    /// exactly the ones <c>Apply</c>, <see cref="ToExpression{TItem}"/> and <see cref="ToPredicate{TItem}"/> leave out.
+    /// </summary>
+    public static IReadOnlyList<BitDataGridFilterIssue> Validate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(
+        BitDataGridFilterNode? filter, IEnumerable<BitDataGridFilterField> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+
+        var byId = BitDataGridFilterField.ById(fields);
+        var accessors = new Dictionary<string, BitDataGridPropertyAccessor<TItem>?>(StringComparer.Ordinal);
+        return FindIssues(filter, condition => BitDataGridFilterTree<TItem>.TryPrepare(condition, byId, accessors, out _));
+    }
+
+    private static List<BitDataGridFilterIssue> FindIssues(BitDataGridFilterNode? filter, Func<BitDataGridFilterDescriptor, BitDataGridFilterIssueKind?> check)
+    {
         var issues = new List<BitDataGridFilterIssue>();
         if (filter is null) return issues;
 
-        var byId = BitDataGridFilterField.ById(fields);
         var count = 0;
         var tooLarge = false;
         Visit(filter, 1);
@@ -95,7 +124,7 @@ public static class BitDataGridFilter
 
             if (node is BitDataGridFilterDescriptor condition)
             {
-                if (CheckCondition(condition, byId) is { } kind) issues.Add(new(condition, kind));
+                if (check(condition) is { } kind) issues.Add(new(condition, kind));
                 return;
             }
 
@@ -190,7 +219,7 @@ public static class BitDataGridFilter
     /// <summary>
     /// Reads a filter written by <see cref="ToJson"/>, each value turned into one of its field's
     /// <see cref="BitDataGridFilterField.ValueType"/>. A value that cannot be one is kept as it is, so
-    /// <see cref="Validate"/> reports it, and applying the filter leaves its condition out.
+    /// <see cref="Validate{TItem}"/> reports it, and applying the filter leaves its condition out.
     /// </summary>
     /// <inheritdoc cref="FromJson(string)" path="/exception"/>
     public static BitDataGridFilterGroup FromJson(string json, IEnumerable<BitDataGridFilterField>? fields) => BitDataGridFilterJson.Read(json, fields);
@@ -255,16 +284,13 @@ public static class BitDataGridFilter
         }
     }
 
-    // What keeps one condition from being applied, read against its field: null when it can be.
+    // What keeps one condition from being applied, read against its field alone: null when nothing does.
     private static BitDataGridFilterIssueKind? CheckCondition(BitDataGridFilterDescriptor condition, Dictionary<string, BitDataGridFilterField> fields)
     {
         if (string.IsNullOrWhiteSpace(condition.ColumnId)) return BitDataGridFilterIssueKind.MissingField;
         if (fields.TryGetValue(condition.ColumnId, out var field) is false) return BitDataGridFilterIssueKind.UnknownField;
-        if (condition.Operator is BitDataGridFilterOperator.Unspecified || Enum.IsDefined(condition.Operator) is false)
-            return BitDataGridFilterIssueKind.MissingOperator;
-        if (field.EffectiveOperators.Contains(condition.Operator) is false) return BitDataGridFilterIssueKind.OperatorNotAllowed;
 
-        return BitDataGridFilterCondition.TryRead(condition, field.ValueType, out _);
+        return BitDataGridFilterCondition.TryRead(condition, field, field.ValueType, field.ValueCanBeNull, out _);
     }
 
     private static string? DescribeCondition(BitDataGridFilterDescriptor condition, Dictionary<string, BitDataGridFilterField> fields,
@@ -288,10 +314,11 @@ public static class BitDataGridFilter
             case BitDataGridFilterOperator.IsNotEmpty: return F(strings.IsNotEmptyFormat);
             case BitDataGridFilterOperator.In or BitDataGridFilterOperator.NotIn:
             {
+                // The members the condition compares with, null included, not the ones it leaves out.
                 var members = BitDataGridFilterCondition.Unwrap(value) is System.Collections.IEnumerable items and not string
-                    ? items.Cast<object?>().Where(m => m is not null && (m is not string s || string.IsNullOrWhiteSpace(s) is false)).Select(Text)
+                    ? BitDataGridFilterCondition.ReadSet(items, type, field.ValueCanBeNull, out _)
                     : [];
-                var list = string.Join(strings.ListSeparator, members);
+                var list = string.Join(strings.ListSeparator, members.Select(Text));
                 return F(condition.Operator is BitDataGridFilterOperator.In ? strings.InFormat : strings.NotInFormat, list);
             }
             case BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween:
@@ -322,8 +349,6 @@ public static class BitDataGridFilter
 
     private static string FormatValue(object? value, BitDataGridFilterField field, BitFilterBuilderStrings strings, IFormatProvider culture)
     {
-        if (value is null) return string.Empty;
-
         if (field.Options is { Count: > 0 } options)
         {
             foreach (var option in options)
@@ -334,8 +359,9 @@ public static class BitDataGridFilter
 
         return Plain(value);
 
-        string Plain(object v) => v switch
+        string Plain(object? v) => v switch
         {
+            null => strings.BlankValue,
             string s => string.Format(culture, strings.TextValueFormat, s),
             bool b => b ? strings.True : strings.False,
             Enum e => e.GetDisplayName() ?? e.ToString(),
