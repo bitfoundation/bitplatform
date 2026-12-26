@@ -200,6 +200,15 @@ public sealed partial class BitIconSetsTests
 
     [TestMethod]
     [DynamicData(nameof(SetRows))]
+    public void APhoneShouldNotBeDrawnAsACellPhoneInAnySet(string set)
+    {
+        // Phone is a handset, the icon of a call button, and CellPhone a mobile device - which is what some sets call "phone".
+        var shared = CodepointsOf(set, "Phone").Intersect(CodepointsOf(set, "CellPhone")).Select(c => $"U+{c:X}").ToList();
+        CollectionAssert.AreEqual(Array.Empty<string>(), shared, $"The {set} set draws Phone as the mobile phone of CellPhone.");
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(SetRows))]
     public void EveryFilledGlyphOfASetShouldBeTheIconsOwnInPlane16OrAGlyphOfItsOwn(string set)
     {
         // A set either keeps its filled glyphs in plane 16, at the codepoint of the glyph they fill in, or (Fluent) at their own
