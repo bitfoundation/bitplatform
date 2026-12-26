@@ -84,9 +84,9 @@ public sealed class WebAssemblyTrimmingTests
     {
         Published.AssertSucceeded();
 
-        // The app cascades the params of three components it renders none of, as a design system setting the defaults of
+        // The app cascades the params of four components it renders none of, as a design system setting the defaults of
         // many does. Each params object keeps what BitParams reads of it, and neither its component nor its assets.
-        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Extras, "BitImageViewer") })
+        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Extras, "BitImageViewer"), (Extras, "BitPdfViewer") })
         {
             var trimmed = Published.ReadTrimmedAssembly(package);
 
@@ -96,7 +96,12 @@ public sealed class WebAssemblyTrimmingTests
                                            $"{component}Params, which the app creates, lost properties BitParams reads by reflection.");
             CollectionAssert.DoesNotContain(parameters.Methods, "UpdateParameters", $"{component}Params keeps the UpdateParameters only its component calls.");
 
-            Assert.IsNull(trimmed.FindType($"Bit.BlazorUI.{component}"), $"{component}, which the app never renders, is kept by its params object.");
+            // The type of a template handed the component (BitPdfViewerParams.ToolbarStartTemplate) names it, which leaves
+            // a class of that name nothing can create behind; any other component is gone altogether.
+            var kept = trimmed.FindType($"Bit.BlazorUI.{component}");
+            if (component == "BitPdfViewer") CollectionAssert.DoesNotContain(kept?.Methods ?? [], ".ctor", $"{component}, which the app never renders, can still be created.");
+            else Assert.IsNull(kept, $"{component}, which the app never renders, is kept by its params object.");
+
             CollectionAssert.DoesNotContain(Published.KeptStyles(package), component);
             CollectionAssert.DoesNotContain(Published.KeptScripts(package), component);
         }

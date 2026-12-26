@@ -258,6 +258,12 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         app that injects a service - <code>@@inject BitModalService</code> - names it, and that keeps what
                         the service renders.
                     </BitText>
+                    <BitText Element="p">
+                        Nor does setting a component's defaults keep the component where ILLink trims the publish: a
+                        <code>BitParams</code> holding a <code>BitSwiperParams</code> keeps that object alone, unless the app
+                        renders a <code>BitSwiper</code>. The scan cannot tell the two apart, and keeps the component of
+                        every params object the app names.
+                    </BitText>
                 </DocSection>
 
                 <DocSection Level="3" Id="app-files" Title="What your own files say">
