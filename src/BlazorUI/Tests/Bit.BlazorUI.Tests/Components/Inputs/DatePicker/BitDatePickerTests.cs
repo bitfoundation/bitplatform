@@ -9,6 +9,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.DatePicker;
@@ -6180,6 +6181,32 @@ public class BitDatePickerTests : BunitTestContext
         // The watch ends once there is nothing left to fold.
         component.Render(parameters => parameters.Add(p => p.ShowMonthPickerAsOverlay, true));
         Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Last().Arguments[2]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BitDatePickerStandaloneShouldWatchTheWidthAgainAfterTheCallIsLost(bool isDisconnected)
+    {
+        int Watches() => Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Count;
+
+        // The connection is down, or the call is not answered in time.
+        Exception lost = isDisconnected ? new JSDisconnectedException("offline") : new TaskCanceledException();
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetException(lost);
+
+        var component = RenderComponent<BitDatePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        Assert.AreEqual(1, Watches());
+        Assert.AreEqual(1, component.FindAll(".bit-dtp-mwp").Count);
+
+        // The connection is back, and the layout is still the one the lost call was made for.
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetResult(true);
+        component.Render();
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtp-mwp").Count));
+        Assert.AreEqual(2, Watches());
+
+        // The call that got through is not made again.
+        component.Render();
+        Assert.AreEqual(2, Watches());
     }
 
     [TestMethod]

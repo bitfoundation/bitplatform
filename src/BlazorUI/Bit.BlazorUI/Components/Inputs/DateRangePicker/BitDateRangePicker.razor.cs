@@ -49,6 +49,8 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     // them in the layout below (WatchWidth).
     private bool _isTooNarrow;
     private (BitSize?, BitTimeFormat, string, int, bool, bool, bool, bool)? _watchedLayout;
+    // Whether the call that starts or ends the watch was lost, so the next render makes it again.
+    private bool _isWatchLost;
     private BitDateRangePickerPreset? _selectedPreset;
     private bool _valueSnapshotTaken;
     private BitDateRangePickerValue? _valueSnapshot;
@@ -4587,7 +4589,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         if (_dotnetObj is null || IsDisposing) return;
 
         var layout = GetLayoutToWatch();
-        if (layout == _watchedLayout) return;
+        if (layout == _watchedLayout && _isWatchLost is false) return;
 
         // The panes are measured side by side, so a folded picker of a new layout is laid out that way first, and the
         // render of it comes back here.
@@ -4598,12 +4600,17 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         }
 
         _watchedLayout = layout;
+        _isWatchLost = false;
 
         try
         {
             SetIsTooNarrow(await _js.BitCalendarsWatchWidth(_calloutId, _dotnetObj, layout is not null));
         }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The connection dropped, or the call was not answered in time: the script may or may not have got it.
+            _isWatchLost = true;
+        }
     }
 
     private void SetIsTooNarrow(bool isTooNarrow, bool isFocusInSidePane = false)

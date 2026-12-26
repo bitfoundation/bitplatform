@@ -84,7 +84,15 @@
             let retry: number | undefined;
 
             const check = async () => {
-                if (ended || isReporting) return;
+                if (ended) return;
+
+                // The picker is gone without its dispose having reached the page, as when its connection was lost.
+                if (!root.isConnected) {
+                    Calendars.unwatchWidth(id);
+                    return;
+                }
+
+                if (isReporting) return;
 
                 if (known === false) needed = Calendars.widthOf(panes);
 

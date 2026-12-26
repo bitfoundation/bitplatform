@@ -163,4 +163,31 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
         await Page.WaitForFunctionAsync("() => window.widthReports.length === 2");
         Assert.AreEqual("true,true", await Page.EvaluateAsync<string>("() => window.widthReports.join()"));
     }
+
+    [TestMethod]
+    public async Task TheWatchOfAPickerThatLeftThePageWithoutBeingDisposedEnds()
+    {
+        await OpenAsync(Route);
+
+        // A calendar of the test's own, since one Blazor renders cannot be taken away from under it.
+        await Page.EvaluateAsync(@"() => {
+            window.endedListeners = [];
+            const remove = window.removeEventListener;
+            window.removeEventListener = function (type, ...rest) {
+                window.endedListeners.push(type);
+                return remove.call(this, type, ...rest);
+            };
+
+            const calendar = document.createElement('div');
+            calendar.id = 'left-calendar';
+            calendar.innerHTML = '<div class=""bit-dtp-grp"" style=""width:200px;height:20px""></div>';
+            document.body.prepend(calendar);
+            BitBlazorUI.Calendars.watchWidth(calendar.id, { invokeMethodAsync: () => Promise.resolve() }, true);
+        }");
+        await CatchUpWithThePageAsync();
+        Assert.IsFalse(await Page.EvaluateAsync<bool>("() => window.endedListeners.includes('resize')"));
+
+        await Page.EvaluateAsync("() => document.getElementById('left-calendar').remove()");
+        await Page.WaitForFunctionAsync("() => window.endedListeners.includes('resize')");
+    }
 }

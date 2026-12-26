@@ -5893,6 +5893,33 @@ public class BitDateRangePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BitDateRangePickerStandaloneShouldWatchTheWidthAgainAfterTheCallIsLost(bool isDisconnected)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        int Watches() => Context.JSInterop.Invocations["BitBlazorUI.Calendars.watchWidth"].Count;
+
+        // The connection is down, or the call is not answered in time.
+        Exception lost = isDisconnected ? new JSDisconnectedException("offline") : new TaskCanceledException();
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetException(lost);
+
+        var component = RenderComponent<BitDateRangePicker>(parameters => parameters.Add(p => p.Standalone, true));
+        Assert.AreEqual(1, Watches());
+        Assert.AreEqual(1, component.FindAll(".bit-dtrp-mwp").Count);
+
+        // The connection is back, and the layout is still the one the lost call was made for.
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Calendars.watchWidth", _ => true).SetResult(true);
+        component.Render();
+        component.WaitForAssertion(() => Assert.AreEqual(0, component.FindAll(".bit-dtrp-mwp").Count));
+        Assert.AreEqual(2, Watches());
+
+        // The call that got through is not made again.
+        component.Render();
+        Assert.AreEqual(2, Watches());
+    }
+
+    [TestMethod]
     public void BitDateRangePickerStandaloneShouldMeasureItsPanesSideBySideWhenTheirLayoutChangesWhileFolded()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
