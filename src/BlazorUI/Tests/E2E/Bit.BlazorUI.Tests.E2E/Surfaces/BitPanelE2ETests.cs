@@ -124,7 +124,9 @@ public class BitPanelE2ETests : E2ETestBase
     // swipe rightly hands such a drag back to the selection (see Swipe_AMouseDragThatSelectsText_IsGivenBackToTheSelection).
     private ILocator DragHandle => Page.Locator("#swipe-noselect");
 
-    private async Task MouseSwipeAsync(ILocator from, double dx, double dy)
+    // With rests, the pointer rests at the end of the swipe until that has run: OnSwipeMove is raised once a frame at most, and
+    // a move still waiting for its frame when the button is released is dropped.
+    private async Task MouseSwipeAsync(ILocator from, double dx, double dy, Func<Task>? rests = null)
     {
         var box = await BoxAsync(from);
         var x = dx > 0 ? box.X + 12 : dx < 0 ? box.X + box.Width - 12 : box.X + box.Width / 2;
@@ -136,6 +138,7 @@ public class BitPanelE2ETests : E2ETestBase
         {
             await Page.Mouse.MoveAsync((float)(x + dx * i / 10), (float)(y + dy * i / 10));
         }
+        if (rests is not null) await rests();
         await Page.Mouse.UpAsync();
     }
 
@@ -783,12 +786,12 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenSwipeAsync();
 
-        await MouseSwipeAsync(DragHandle, 200, 0);
+        // OnSwipeMove is raised while dragging.
+        await MouseSwipeAsync(DragHandle, 200, 0, rests: () => Expect(Page.Locator("#swipe-moves")).Not.ToHaveTextAsync("0"));
 
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("False");
         await Expect(Page.Locator("#swipe-log")).ToHaveTextAsync("OnSwipeStart,OnDismissing:Swipe,OnSwipeEnd");
         Assert.AreEqual(200, double.Parse(await Page.Locator("#swipe-end").TextContentAsync() ?? "0", System.Globalization.CultureInfo.InvariantCulture), 2);
-        Assert.IsTrue(int.Parse((await Page.Locator("#swipe-moves").TextContentAsync())!) > 0, "OnSwipeMove is raised while dragging.");
         Assert.IsTrue(double.Parse((await Page.Locator("#swipe-start").TextContentAsync())!, System.Globalization.CultureInfo.InvariantCulture) > 0);
     }
 

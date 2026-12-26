@@ -77,6 +77,11 @@ public partial class BitSwipeTrap : BitComponentBase
     /// <summary>
     /// The event callback for when the swipe action moves on the container of the swipe trap.
     /// </summary>
+    /// <remarks>
+    /// It is raised once an animation frame at most, or once per <see cref="Throttle"/> milliseconds, with the latest
+    /// position, and a move still waiting when the gesture ends is dropped: a quick swipe may raise it only a few times,
+    /// or never. <see cref="OnEnd"/> always carries the final position.
+    /// </remarks>
     [Parameter] public EventCallback<BitSwipeTrapEventArgs> OnMove { get; set; }
 
     /// <summary>
@@ -115,11 +120,12 @@ public partial class BitSwipeTrap : BitComponentBase
     [Parameter] public decimal? Threshold { get; set; }
 
     /// <summary>
-    /// The throttle time in milliseconds to apply a delay between periodic calls to raise the OnMove event (default is 0, meaning no throttling).
+    /// The throttle time in milliseconds to apply a delay between periodic calls to raise the OnMove event (default is 0, meaning once an animation frame at most).
     /// </summary>
     /// <remarks>
-    /// The latest move of each window is still delivered when the window closes, so a pointer that comes to rest is
-    /// reported where it rests. A move still held when the gesture ends is dropped: OnEnd carries the final position.
+    /// The latest move of each window, or of each frame without a throttle, is still delivered when it closes, so a pointer
+    /// that comes to rest is reported where it rests. Without a throttle a move also waits for the OnMove call before it to
+    /// return. A move still held when the gesture ends is dropped: OnEnd carries the final position.
     /// </remarks>
     [Parameter] public int? Throttle { get; set; }
 
