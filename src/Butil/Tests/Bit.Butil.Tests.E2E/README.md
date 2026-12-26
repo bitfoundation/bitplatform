@@ -150,7 +150,8 @@ Two deterministic pages live in `Samples/Core/Pages`:
   and hand each other their ICE candidates directly: a real loopback connection, a data channel round
   trip, and `getStats`, with no network and nothing to prompt for. Push (the VAPID key a subscription reports,
   across a rotation and when the browser has none) - against a stand-in `pushManager` the tests install, since
-  a real one prompts and needs a push service.
+  a real one prompts and needs a push service. WebAssembly (which features the browser has, asked one by one,
+  together and from a script, and `Validate`).
 * `/e2e-observers` - PerformanceObserver, performance mark/measure/getEntries/clearMarks, StorageManager, NetworkInformation, IntersectionObserver, ResizeObserver, MutationObserver, BroadcastChannel, IndexedDB, CacheStorage, Web Locks, Object URLs, CookieStore, navigator/userAgent/screen platform getters.
 
 Both expose stable element ids and funnel results through a single `#status` element so test selectors stay simple.
