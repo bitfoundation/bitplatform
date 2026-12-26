@@ -209,7 +209,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         {
             return await RetryDeadlockAsync(() => PullCoreAsync(context, request, others, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
-        catch (SqlException error) when (IsTransient(error))
+        catch (Exception error) when (IsTransient(error))
         {
             throw Unavailable(error);
         }
@@ -1361,7 +1361,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         {
             permitted = _options.CanWrite is not { } canWrite || canWrite(write.Context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -1386,7 +1386,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         {
             invalid = _options.Validator?.Invoke(write.Context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -1414,7 +1414,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                 decision = await handler.HandleAsync(new BsyncWriteContext<TDocument>(write.Context, offered, copy, write.Connection, write.Transaction), cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The write handler returned no decision.");
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 // A3: undo whatever the handler wrote, and reject this operation only.
                 write.Transaction.Rollback(OperationSavepoint);
@@ -1461,7 +1461,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             {
                 readers = compute(accepted).ToList();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure) && !IsTransient(failure))
             {
                 if (_options.WriteHandler is not null)
                 {
@@ -2118,7 +2118,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }
-        catch (SqlException error) when (IsTransient(error))
+        catch (Exception error) when (IsTransient(error))
         {
             // Nothing was committed; the client resends the same operations.
             throw Unavailable(error);
@@ -2281,12 +2281,12 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         return position;
     }
 
-    // Deadlock victim, lock or command timeout, connection loss, and Azure SQL throttling or failover.
-    private static bool IsTransient(SqlException error) =>
-        error.Errors.Cast<SqlError>().Any(e => e.Number is 1205 or 1222 or -2 or 53 or 64 or 233 or 10053 or 10054 or 10060
-            or 4060 or 40143 or 40197 or 40501 or 40613 or 49918 or 49919 or 49920 or 10928 or 10929);
+    private static bool IsTransient(Exception error) => BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
 
-    private static BsyncTransportException Unavailable(SqlException error) =>
+    private static bool IsTransientDatabaseError(DbException error) =>
+        error.IsTransient || (error is SqlException sql && sql.Errors.Cast<SqlError>().Any(e => BsyncOperationFailures.IsTransientSqlServerError(e.Number)));
+
+    private static BsyncTransportException Unavailable(Exception error) =>
         new(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1), innerException: error);
 
     private sealed record StoredJson(bool Deleted, string Json);

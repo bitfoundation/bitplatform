@@ -68,6 +68,21 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
         Assert.AreEqual(0L, (long)(await command.ExecuteScalarAsync())!, "The handler's insert committed although the operation was rejected.");
     }
 
+    [TestMethod(DisplayName = "D9 A3: SQLITE_BUSY and SQLITE_LOCKED while the write handler saves are transient, though the provider does not say so")]
+    [DataRow(5)]
+    [DataRow(6)]
+    public async Task BusyDatabaseWhileTheHandlerSavesIsRetryable(int code)
+    {
+        var fault = new FailingInsert(new SqliteException("database is locked", code));
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(fault).Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+        var document = new Note { Id = "d", UpdatedAt = new BsyncHlcTimestamp(1000, 0, "n") };
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op", "d", null, document)])));
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+    }
+
     /// <summary>Writes a marker row in the authority's transaction and accepts a canonical document with another title.</summary>
     private sealed class MarkerHandler : IBsyncWriteHandler<Note>
     {
