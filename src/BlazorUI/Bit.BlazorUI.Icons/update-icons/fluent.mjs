@@ -85,7 +85,7 @@ const named = {
     MobileSelected: 'phone_checkmark', NavigateForward: 'arrow_right', OpenInNewTab: 'window_new',
     OpenPane: 'panel_right_expand', OpenPaneMirrored: 'panel_left_expand', Org: 'organization', Package: 'box',
     PageLock: 'document_lock', PartlyCloudyDay: 'weather_partly_cloudy_day', PasswordField: 'password',
-    PaymentCard: 'payment', PDF: 'document_pdf', Permissions: 'person_key', PhotoCollection: 'image_multiple',
+    PaymentCard: 'payment', PDF: 'document_pdf', Permissions: 'person_key', Phone: 'call', PhotoCollection: 'image_multiple',
     Pinned: 'pin', Plug: 'plug_connected', PowerButton: 'power', Processing: 'arrow_sync_circle',
     ProcessingRun: 'play_circle', Product: 'cube', ProductCatalog: 'book_open', ProgressRingDots: 'spinner_ios',
     Puzzle: 'puzzle_piece', RainShowersDay: 'weather_rain_showers_day', ReadingMode: 'immersive_reader',
