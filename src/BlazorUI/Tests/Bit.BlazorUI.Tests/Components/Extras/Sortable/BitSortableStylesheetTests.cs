@@ -9,6 +9,17 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Sortable;
 [TestClass]
 public class BitSortableStylesheetTests
 {
+    // The lists of a read-only BitKanban and of a BitTileLayout whose tiles cannot be moved are disabled ones, so a
+    // disabled list's items inherit the disabled color: a rule giving it to them would outrank the cards' and the tiles' own.
+    [TestMethod]
+    public void BitSortableShouldLetTheItemsOfADisabledListInheritTheDisabledColor()
+    {
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "Sortable", "BitSortable.scss");
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-srt {"), "color: $clr-fg-dis;");
+        Assert.IsFalse(Regex.IsMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-srt.bit-dis > .bit-srt-itm {"), @"(^|[\s;{])color\s*:"));
+    }
+
     // A selected item and the swap target lay the primary's tint over the item's own background rather than fill it: the
     // item keeps its surface (a BitKanban card's, an app's Classes.Item) and its text the colors it reads in there, which
     // hold on the tint in every palette (BitThemePaletteContrastTests).

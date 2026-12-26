@@ -144,6 +144,23 @@ public class BitTileLayoutE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    [DataRow(".bit-tly-til")]
+    [DataRow(".bit-tly-ttl")]
+    public async Task ADisabledLayout_ShowsItsTextInTheDisabledColor_AndAFixedOneDoesNot(string part)
+    {
+        await OpenAsync(Url);
+
+        var disabled = await DisabledColorAsync();
+        var enabled = await ComputedStyleAsync($"#tly {part}", "color");
+        Assert.AreNotEqual(disabled, enabled);
+        Assert.AreEqual(disabled, await ComputedStyleAsync($"#tly-off {part}", "color"));
+
+        // The list of a layout whose tiles cannot be moved is disabled, but the layout is not.
+        await Expect(Page.Locator("#tly-fixed-list")).ToHaveClassAsync(HasClass("bit-dis"));
+        Assert.AreEqual(enabled, await ComputedStyleAsync($"#tly-fixed {part}", "color"));
+    }
+
+    [TestMethod]
     public async Task ADisabledLayout_MovesNoTile()
     {
         await OpenAsync(Url);

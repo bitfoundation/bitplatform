@@ -200,6 +200,19 @@ public class BitSortableE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task Disabled_AList_ShowsItsItemsInTheDisabledColor()
+    {
+        await OpenAsync(Url);
+
+        var disabled = await DisabledColorAsync();
+        Assert.AreEqual(disabled, await ComputedStyleAsync("#disabled-plain-off > [data-bit-srt-item]", "color"));
+        Assert.AreNotEqual(disabled, await ComputedStyleAsync("#disabled-plain-on > [data-bit-srt-item]", "color"));
+
+        // Items the app gives a color of their own (Classes.Item) keep it.
+        Assert.AreEqual("rgb(26, 26, 26)", await ComputedStyleAsync("#disabled-archive > [data-bit-srt-item]", "color"));
+    }
+
+    [TestMethod]
     public async Task Disabled_AList_TakesPartInNoDrag()
     {
         await OpenAsync(Url);

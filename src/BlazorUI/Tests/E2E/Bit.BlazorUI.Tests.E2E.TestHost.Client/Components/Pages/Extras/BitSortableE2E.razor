@@ -87,6 +87,15 @@
     <p class="demo-order">Desk: <span id="disabled-desk-order">@string.Join(", ", _desk)</span></p>
 </E2ESection>
 
+<E2ESection Id="disabled-plain" Title="Disabled, with items of no look of their own">
+    <BitSortable Items="_plain" TItem="string" Id="disabled-plain-off" AriaLabel="Disabled, plain" Disabled>
+        <ItemTemplate Context="item">@item</ItemTemplate>
+    </BitSortable>
+    <BitSortable Items="_plain" TItem="string" Id="disabled-plain-on" AriaLabel="Enabled, plain">
+        <ItemTemplate Context="item">@item</ItemTemplate>
+    </BitSortable>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -119,6 +128,7 @@
 
     private IList<string> _archive = new List<string> { "2023 report", "2024 report" };
     private IList<string> _desk = new List<string> { "Draft", "Notes" };
+    private readonly IList<string> _plain = new List<string> { "Plain" };
 
     private void OnAnimationChanged(ChangeEventArgs e)
     {

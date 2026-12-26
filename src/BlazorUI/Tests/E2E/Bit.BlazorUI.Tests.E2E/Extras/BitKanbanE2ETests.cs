@@ -78,6 +78,24 @@ public class BitKanbanE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    [DataRow(".bit-kbn-itm")]
+    [DataRow(".bit-kbn-ttl")]
+    [DataRow(".bit-kbn-cnt")]
+    public async Task ADisabledBoard_ShowsItsTextInTheDisabledColor_AndAReadOnlyOneDoesNot(string part)
+    {
+        await OpenAsync(Url);
+
+        var disabled = await DisabledColorAsync();
+        var enabled = await ComputedStyleAsync($"#kbn {part}", "color");
+        Assert.AreNotEqual(disabled, enabled);
+        Assert.AreEqual(disabled, await ComputedStyleAsync($"#kbn-off {part}", "color"));
+
+        // The lists of a read-only board are disabled, but the board is not.
+        await Expect(Page.Locator("#kbn-fixed .bit-kbn-lst").First).ToHaveClassAsync(HasClass("bit-dis"));
+        Assert.AreEqual(enabled, await ComputedStyleAsync($"#kbn-fixed {part}", "color"));
+    }
+
+    [TestMethod]
     public async Task ADisabledBoard_MovesNoCard()
     {
         await OpenAsync(Url);
@@ -98,7 +116,9 @@ public class BitKanbanE2ETests : BitSortableE2ETestBase
         await OpenAsync(Url);
 
         await AssertNoAxeViolationsAsync("#board");
-        await AssertNoAxeViolationsAsync("#disabled");
+        // WCAG 1.4.3 asks no contrast of the text of a disabled component, which axe only knows from disabled or aria-disabled.
+        await AssertNoAxeViolationsAsync("#disabled",
+            AxeSuppression.Fixture("color-contrast", "#kbn-off", "The text of a disabled component is in the disabled color."));
 
         await Item("kbn-c1", "B").FocusAsync();
         await PressKeyAsync(" ");

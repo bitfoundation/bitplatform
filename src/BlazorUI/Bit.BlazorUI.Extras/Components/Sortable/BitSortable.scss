@@ -26,6 +26,13 @@
 
 .bit-srt {
     position: relative;
+
+    // The items of a disabled list inherit the disabled color, rather than being given it: the cards of a read-only
+    // BitKanban and the tiles of a BitTileLayout that cannot be moved are items of a disabled list too, and keep the color
+    // their own component gives them.
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
 }
 
 .bit-srt-itm {
@@ -168,6 +175,10 @@
 
 // Windows high contrast and other forced colors: the states are drawn with system colors instead of tints.
 @media (forced-colors: active) {
+    .bit-srt.bit-dis {
+        color: GrayText;
+    }
+
     .bit-srt-chs,
     .bit-srt-sel,
     .bit-srt-swp {
