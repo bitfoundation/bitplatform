@@ -180,6 +180,7 @@ public partial class BitDataGridDemo
         new() { Name = "--bit-DataGrid-input-border-color", DefaultValue = "--bit-clr-brd-pri", Description = "Border of the search box, the filter fields, the cell editors and the page size list." },
         new() { Name = "--bit-DataGrid-border-radius", DefaultValue = "--bit-shp-radius-surface", Description = "Corner radius of the grid." },
         new() { Name = "--bit-DataGrid-cell-padding", DefaultValue = "spacing(1) spacing(1.25)", Description = "Padding of the cells." },
+        new() { Name = "--bit-DataGrid-value-direction", DefaultValue = "Each value's own", Description = "Direction the values read in, ltr or rtl. Set on the grid, or on the cells of a column through CellClass or CellStyleSelector." },
         new() { Name = "--bit-DataGrid-header-background", DefaultValue = "--bit-clr-bg-sec", Description = "Background of the header rows and the column chooser." },
         new() { Name = "--bit-DataGrid-header-color", DefaultValue = "The grid's color", Description = "Text color of the header rows." },
         new() { Name = "--bit-DataGrid-header-font-weight", DefaultValue = "--bit-tpg-fw-semibold", Description = "Font weight of the column titles." },

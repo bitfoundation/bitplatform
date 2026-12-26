@@ -110,6 +110,19 @@ time), reads in the direction of the component, as before. Nothing changes in th
 - The text container of a `Combo` dropdown without `Chips` is a flex row: the selected text gives way with an ellipsis,
   and the input takes the rest of the field, never less than half of it.
 
+### `BitDataGrid` shows each value in its own direction ([#15972](https://github.com/bitfoundation/bitplatform/issues/15972))
+
+A value longer than its column in a grid of the other direction lost its beginning, and a sign at its end moved to its
+start ("+EQS 450"). The value a cell writes itself now reads in the direction all its letters agree on, and is cut at its
+own end; a value with letters of both directions, or of none (a price, a date), reads in the direction of the grid, as
+before. The value still lines up with its column, and nothing changes in the API: the `bit-dtg-cell-text` element also
+carries `bit-dtg-ltx` or `bit-dtg-rtx`. A cell drawn by a `Template` is the template's, and is left as it is.
+
+A `direction` set on a cell (`CellClass`, `CellClassSelector`, `CellStyleSelector`, `Styles.Cell`) no longer reaches a
+value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` to `ltr` or `rtl` there instead, or on the
+grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
+`CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
+
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
 Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its

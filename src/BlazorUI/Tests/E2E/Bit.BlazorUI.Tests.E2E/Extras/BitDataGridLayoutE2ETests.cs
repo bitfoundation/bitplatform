@@ -163,6 +163,129 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         Assert.AreEqual(before.Height, (await BoxAsync(pager)).Height, 0.5, "The pager grows as its first page comes in.");
     }
 
+    // How far each line of the value of a cell is from the left and the right edge of the room the cell gives it.
+    private const string LineOffsetsScript =
+        """
+        el => {
+            const cell = el.closest('.bit-dtg-cell');
+            const style = getComputedStyle(cell);
+            const box = cell.getBoundingClientRect();
+            const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+            const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            // A line read in the other direction is drawn in several pieces.
+            const lines = [];
+            for (const rect of range.getClientRects()) {
+                const line = lines.find(l => Math.abs(l.top - rect.top) < rect.height / 2);
+                if (line) {
+                    line.left = Math.min(line.left, rect.left);
+                    line.right = Math.max(line.right, rect.right);
+                } else {
+                    lines.push({ top: rect.top, left: rect.left, right: rect.right });
+                }
+            }
+            return lines.map(line => [line.left - left, right - line.right]);
+        }
+        """;
+
+    // Where the first and the last character of the value of a cell are drawn.
+    private const string FirstAndLastCharacterScript =
+        """
+        el => {
+            const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+            return [0, text.length - 1].map(index => {
+                const range = document.createRange();
+                range.setStart(text, index);
+                range.setEnd(text, index + 1);
+                return range.getBoundingClientRect().left;
+            });
+        }
+        """;
+
+    private ILocator Value(string id, int row, int ariaColIndex) => Cell(id, row, ariaColIndex).Locator(".bit-dtg-cell-text");
+
+    // A value longer than its column is cut at its own end, whichever way the grid reads and the column is aligned (#15972).
+    [TestMethod]
+    [DataRow("grid-dir-rtl", DisplayName = "Right to left")]
+    [DataRow("grid-dir-inherited", DisplayName = "Right to left by the page")]
+    [DataRow("grid-dir-ltr", DisplayName = "Left to right")]
+    public async Task Value_LongerThanItsColumn_KeepsItsBeginning(string id)
+    {
+        await OpenAsync(Url);
+
+        foreach (var column in new[] { 1, 2 })
+        {
+            var ltr = (await Value(id, 0, column).EvaluateAsync<double[][]>(LineOffsetsScript)).Single();
+            Assert.AreEqual(0, ltr[0], 1, $"The beginning of the left-to-right value of column {column} is cut.");
+            Assert.IsTrue(ltr[1] < -1, $"The left-to-right value of column {column} is not longer than its column.");
+
+            var rtl = (await Value(id, 2, column).EvaluateAsync<double[][]>(LineOffsetsScript)).Single();
+            Assert.AreEqual(0, rtl[1], 1, $"The beginning of the right-to-left value of column {column} is cut.");
+            Assert.IsTrue(rtl[0] < -1, $"The right-to-left value of column {column} is not longer than its column.");
+        }
+    }
+
+    // A value lines up with its column, not with the direction it reads in, on one line and on several.
+    [TestMethod]
+    [DataRow("grid-dir-rtl", true, DisplayName = "Right to left")]
+    [DataRow("grid-dir-inherited", true, DisplayName = "Right to left by the page")]
+    [DataRow("grid-dir-ltr", false, DisplayName = "Left to right")]
+    public async Task Value_ReadingInItsOwnDirection_LinesUpWithItsColumn(string id, bool rtl)
+    {
+        await OpenAsync(Url);
+
+        foreach (var (column, wrapped, atTheRight) in new[] { (1, false, rtl), (2, false, !rtl), (3, true, rtl), (4, true, !rtl) })
+        {
+            // The long values (rows 0 and 2) fill a column that does not wrap them.
+            foreach (var row in wrapped ? new[] { 0, 1, 2, 3 } : [1, 3])
+            {
+                var lines = await Value(id, row, column).EvaluateAsync<double[][]>(LineOffsetsScript);
+                Assert.AreEqual(row is 0 or 2, lines.Length > 1, $"Row {row} of column {column} takes {lines.Length} line(s).");
+
+                foreach (var line in lines)
+                {
+                    Assert.AreEqual(0, line[atTheRight ? 1 : 0], 1, $"Row {row} of column {column} does not line up with its column.");
+                }
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("grid-dir-rtl", DisplayName = "Right to left")]
+    [DataRow("grid-dir-inherited", DisplayName = "Right to left by the page")]
+    [DataRow("grid-dir-ltr", DisplayName = "Left to right")]
+    public async Task Value_EndingWithASign_KeepsItAtItsOwnEnd(string id)
+    {
+        await OpenAsync(Url);
+
+        var ltr = await Value(id, 1, 1).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+        Assert.IsTrue(ltr[1] > ltr[0], "The left-to-right value reads with its sign first.");
+
+        var rtl = await Value(id, 3, 1).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+        Assert.IsTrue(rtl[1] < rtl[0], "The right-to-left value reads with its sign first.");
+    }
+
+    // The direction an app names for the cells of a column wins over the one the letters of a value agree on, and the value
+    // still lines up with its column.
+    [TestMethod]
+    public async Task Value_OfACellNamingADirection_ReadsInIt()
+    {
+        await OpenAsync(Url);
+
+        foreach (var row in new[] { 0, 1 })
+        {
+            var own = await Value("grid-dir-named", row, 1).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+            Assert.IsTrue(own[1] < own[0], $"The value of row {row} does not read right to left in a right-to-left grid.");
+
+            var named = await Value("grid-dir-named", row, 2).EvaluateAsync<double[]>(FirstAndLastCharacterScript);
+            Assert.IsTrue(named[1] > named[0], $"The value of row {row} does not read in the direction its cell names.");
+
+            var line = (await Value("grid-dir-named", row, 2).EvaluateAsync<double[][]>(LineOffsetsScript)).Single();
+            Assert.AreEqual(0, line[1], 1, $"The value of row {row} does not line up with its column.");
+        }
+    }
+
     // A point a few pixels into the corner of the grid's box is outside its rounding of 24px, so nothing of it is there.
     // WebKit draws the rows clipped to the corner as well, but still finds them there by the point.
     [TestMethod]
