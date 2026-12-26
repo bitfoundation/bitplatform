@@ -173,6 +173,9 @@ public sealed class BsyncAttachments : IAsyncDisposable
     /// <see cref="BsyncAttachmentOptions.DownloadBudget"/>. Throws <see cref="IOException"/> when it did not finish; the
     /// durable job and the partial bytes stay, so a later call continues.
     /// </summary>
+    /// <exception cref="BsyncBlobCapacityException">
+    /// The file is larger than this device can keep: than the budget, or than the files encrypted attachments hold.
+    /// </exception>
     public async Task EnsureLocalAsync(BsyncBlobReference attachment, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(attachment);
@@ -190,7 +193,13 @@ public sealed class BsyncAttachments : IAsyncDisposable
         }
 
         await Jobs.DrainAsync(_options.DownloadBudget, cancellationToken).ConfigureAwait(false);
-        if ((await Jobs.GetAsync(attachment.Sha256, BsyncBlobTransferDirection.Download, cancellationToken).ConfigureAwait(false))?.State != BsyncBlobTransferState.Complete)
+        var finished = await Jobs.GetAsync(attachment.Sha256, BsyncBlobTransferDirection.Download, cancellationToken).ConfigureAwait(false);
+        if (finished is { State: BsyncBlobTransferState.Failed, ErrorCode: "capacity-required" })
+        {
+            throw new BsyncBlobCapacityException();
+        }
+
+        if (finished?.State != BsyncBlobTransferState.Complete)
         {
             throw new IOException("The download did not finish; its durable job and partial content are kept for the next attempt.");
         }
@@ -361,7 +370,15 @@ public sealed class BsyncAttachments : IAsyncDisposable
     }
 
     /// <inheritdoc />
-    public ValueTask DisposeAsync() => _owned?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        if (_owned is not null)
+        {
+            // Running transfers use what is disposed here; interrupted, they continue when the attachments open again.
+            await Jobs.StopAsync().ConfigureAwait(false);
+            await _owned.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     private sealed class PinResolver(Func<string, CancellationToken, ValueTask<BsyncBlobOwnerResolution>> resolve) : IBsyncBlobOwnerResolver
     {

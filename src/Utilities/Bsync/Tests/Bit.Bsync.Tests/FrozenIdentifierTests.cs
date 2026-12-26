@@ -27,10 +27,13 @@ public sealed class FrozenIdentifierTests
         { "\"bsync-protected/1\"", 1 },
         { "\"bsync-protected/1:\"", 1 },
         { "\"bsync-protected/\"", 1 },
+        { "\"Bsync.attachments/1/key\"", 1 },
+        { "\"Bsync.attachments/1/id\"", 1 },
 
         // Stored keys.
         { "\"Bsync.ReadModel.Generation\"", 1 },
         { "\"bsync-rules:\"", 1 },
+        { "\"attachments-encryption\"", 1 },
 
         // Wire protocol headers.
         { "\"Bsync-Protocol\"", 10 },
@@ -40,6 +43,7 @@ public sealed class FrozenIdentifierTests
         // The SQL Server schema default, also on the connection-factory overloads and storage factories.
         { "\"bsync\"", 10 },
         { "$\"bsync-blobs-{", 1 },
+        { "\"encrypted-\"", 1 },
         { "$\"bsync-{account}\"", 2 },
         { "$\"bsync-{account}-{collection}\"", 1 },
         { "$\"bsync~{account.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}~{account}~{collection}\"", 1 },
@@ -73,6 +77,9 @@ public sealed class FrozenIdentifierTests
         { "bsync_meta", 4 },
         { "bsync_orchestration", 4 },
         { "\"bsync-blazedb-\"", 1 },
+        { "\"bsync-key.blz\"", 1 },
+        { "\"bsync-rekey.blz\"", 1 },
+        { "\"bsync-staged-\"", 1 },
 
         // Telemetry, logger and diagnostic names (decision Q3).
         { "\"Bsync\"", 7 }, // the telemetry source, and the generator's diagnostic category once per diagnostic

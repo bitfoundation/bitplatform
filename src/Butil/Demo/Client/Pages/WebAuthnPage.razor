@@ -73,6 +73,36 @@ var credentialId = assertion.GetProperty("id").ToString();
         <DemoConsole @ref="assertionOutput" Title="assertion output" />
     </DemoSection>
 
+    <DemoSection Title="Derive an encryption key"
+                 Api="GetPrfSecret"
+                 Description="The PRF extension makes a passkey derive a 32-byte secret from a salt: the same passkey and salt always give the same bytes, so they can encrypt data on the device and open it again offline. Create the passkey with the prf extension and remember its id, as every passkey derives a different secret. Returns null when the authenticator doesn't support PRF, and throws when the user cancels the prompt."
+                 Code=@("""
+var passkey = await webAuthn.CreateCredential(new
+{
+    challenge = "testChallenge",
+    rp = new { name = "testRp" },
+    user = new { id = "prfUserId", name = "prfUser", displayName = "prfUser" },
+    authenticatorSelection = new { residentKey = "required", userVerification = "required" },
+    pubKeyCredParams = new object[]
+    {
+        new { alg = -7, type = "public-key" },   // ES256
+        new { alg = -257, type = "public-key" }  // RS256
+    },
+    extensions = new { prf = new { } }
+});
+
+var passkeyId = passkey.GetProperty("rawId").GetString();
+
+// later, with or without a connection:
+byte[]? key = await webAuthn.GetPrfSecret("my-app/offline-data/v1"u8.ToArray(), passkeyId);
+""")>
+        <div class="controls">
+            <button @onclick="CreateForPrf">Create a PRF passkey</button>
+            <button @onclick="GetPrfSecret">GetPrfSecret</button>
+        </div>
+        <DemoConsole @ref="prfOutput" Title="prf output" />
+    </DemoSection>
+
     <DemoSection Title="One-line user verification"
                  Api="Verify"
                  Description="A convenience wrapper for the common re-authentication gesture: on first call it creates a Butil-managed credential and remembers its rawId in LocalStorage; on later calls it requests an assertion for that credential. Returns true when the user completes the native verification, false otherwise. Pass forceCreate to discard the remembered credential and register a fresh one."
@@ -97,6 +127,13 @@ var reRegistered = await webAuthn.Verify(forceCreate: true);
     completed a local gesture - it does not authenticate anyone to your backend.
 </Callout>
 
+<Callout Type="warning" Title="Keep the PRF secret on the device">
+    <code>GetPrfSecret</code> returns the secret apart from the credential, so it isn't posted to your server with a
+    sign-in. <code>GetCredential</code> accepts the <code>prf</code> extension too, and then its
+    <code>clientExtensionResults.prf.results</code> carries the secret as base64url: remove it before sending the
+    result anywhere. Data encrypted with the secret can't be read once the passkey is deleted.
+</Callout>
+
 <Callout Type="info" Title="Secure context and user activation">
     WebAuthn only works on https origins (or localhost) and the browser may require a recent user interaction
     before showing the passkey prompt. If a call is rejected, the promise fails with a NotAllowedError which
@@ -111,6 +148,7 @@ var reRegistered = await webAuthn.Verify(forceCreate: true);
     <ApiMember Name="GetCredential" Signature="Task<JsonElement> GetCredential(object options)" Description="Retrieves an assertion for an existing credential from an arbitrary serializable options object." />
     <ApiMember Name="GetCredential" Signature="Task<JsonElement> GetCredential(JsonElement options)" Description="Retrieves an assertion from a JsonElement options payload." />
     <ApiMember Name="GetCredential<TValue, TResult>" Signature="Task<TResult> GetCredential<TValue, TResult>(TValue options)" Description="Typed overload: serializes TValue options and deserializes the assertion into TResult." />
+    <ApiMember Name="GetPrfSecret" Signature="Task<byte[]?> GetPrfSecret(byte[] salt, string? credentialId = null, string? rpId = null)" Description="Asks a passkey for the 32-byte secret it derives from the salt with the PRF extension, for example to encrypt data on the device. Null when PRF isn't supported; a JSException when the user cancels." />
     <ApiMember Name="Verify" Signature="Task<bool> Verify(bool forceCreate = false)" Description="Tries to get a valid credential using the minimum required options to expose a native verification feature. forceCreate registers a new credential instead of asserting the remembered one." />
 </ApiTable>
 
@@ -118,9 +156,11 @@ var reRegistered = await webAuthn.Verify(forceCreate: true);
     private DemoConsole availabilityOutput = default!;
     private DemoConsole createOutput = default!;
     private DemoConsole assertionOutput = default!;
+    private DemoConsole prfOutput = default!;
     private DemoConsole verifyOutput = default!;
     private string? createdId;
     private string? createdRawId;
+    private string? prfRawId;
 
     private async Task CheckAvailability()
     {
@@ -177,6 +217,46 @@ var reRegistered = await webAuthn.Verify(forceCreate: true);
         catch (Exception ex)
         {
             await assertionOutput.Error("GetCredential failed →", ex.Message);
+        }
+    }
+
+    private async Task CreateForPrf()
+    {
+        try
+        {
+            var passkey = await webAuthn.CreateCredential(new
+            {
+                challenge = "testChallenge",
+                rp = new { name = "testRp" },
+                user = new { id = "prfUserId", name = "prfUser", displayName = "prfUser" },
+                authenticatorSelection = new { residentKey = "required", userVerification = "required" },
+                pubKeyCredParams = new object[]
+                {
+                    new { alg = -7, type = "public-key" },
+                    new { alg = -257, type = "public-key" }
+                },
+                extensions = new { prf = new { } }
+            });
+
+            prfRawId = passkey.GetProperty("rawId").GetString();
+            await prfOutput.Success("Created, extension results →", passkey.GetProperty("clientExtensionResults").ToString());
+        }
+        catch (Exception ex)
+        {
+            await prfOutput.Error("CreateCredential failed →", ex.Message);
+        }
+    }
+
+    private async Task GetPrfSecret()
+    {
+        try
+        {
+            var secret = await webAuthn.GetPrfSecret("butil-demo/prf/v1"u8.ToArray(), prfRawId);
+            await prfOutput.Success("GetPrfSecret →", secret is null ? "null (PRF isn't supported)" : $"{secret.Length} bytes");
+        }
+        catch (Exception ex)
+        {
+            await prfOutput.Error("GetPrfSecret failed →", ex.Message);
         }
     }
 

@@ -5,7 +5,8 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
         isSupported() { return !!window.PublicKeyCredential; },
         isAvailable() { return !!window.PublicKeyCredential; },
         createCredential,
-        getCredential
+        getCredential,
+        getPrfSecret
     };
 
     async function createCredential(options: PublicKeyCredentialCreationOptions) {
@@ -25,6 +26,8 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             options.rp.id = undefined;
         }
 
+        decodePrfInputs(options.extensions);
+
         const credential = await navigator.credentials.create({ publicKey: options }) as PublicKeyCredential;
 
         const response = credential.response as AuthenticatorAttestationResponse;
@@ -38,7 +41,7 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             id: credential.id,
             rawId: toBase64Url(rawId),
             type: credential.type,
-            clientExtensionResults: credential.getClientExtensionResults(),
+            clientExtensionResults: encodeExtensionResults(credential.getClientExtensionResults()),
             response: {
                 attestationObject: toBase64Url(attestationObject),
                 clientDataJSON: toBase64Url(clientDataJSON),
@@ -56,6 +59,8 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             cred.id = toArrayBuffer(cred.id, 'cred.id');
         });
 
+        decodePrfInputs(options.extensions);
+
         const credential = await navigator.credentials.get({ publicKey: options }) as PublicKeyCredential;
 
         const response = credential.response as AuthenticatorAssertionResponse;
@@ -71,7 +76,7 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             id: credential.id,
             rawId: toBase64Url(rawId),
             type: credential.type,
-            clientExtensionResults: credential.getClientExtensionResults(),
+            clientExtensionResults: encodeExtensionResults(credential.getClientExtensionResults()),
             response: {
                 authenticatorData: toBase64Url(authenticatorData),
                 clientDataJSON: toBase64Url(clientDataJSON),
@@ -82,6 +87,61 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
         return result;
     }
 
+    async function getPrfSecret(salt: Uint8Array, credentialId: string | null, rpId: string | null) {
+        const options: any = {
+            // Nobody verifies this assertion - only the PRF output is used - so the challenge needs no server.
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            // An authenticator keeps one secret for verified users and another for the rest, so leaving this to
+            // its preference could answer the same salt with two different keys.
+            userVerification: 'required',
+            extensions: { prf: { eval: { first: salt } } }
+        };
+        if (rpId) options.rpId = rpId;
+        if (credentialId) options.allowCredentials = [{ id: toArrayBuffer(credentialId, 'credentialId'), type: 'public-key' }];
+
+        const credential = await navigator.credentials.get({ publicKey: options }) as PublicKeyCredential;
+        const secret = (credential?.getClientExtensionResults() as any)?.prf?.results?.first;
+
+        return secret ? new Uint8Array(secret) : null;
+    }
+
+
+    // The PRF extension takes its salts as buffers. A null comes from a .NET options class that leaves a member
+    // unset, and the browser rejects it where it accepts an absent one.
+    function decodePrfInputs(extensions: any) {
+        const prf = extensions?.prf;
+        if (!prf) return;
+
+        if (prf.eval) decodePrfValues(prf.eval, 'prf.eval');
+        else delete prf.eval;
+
+        if (prf.evalByCredential) {
+            for (const id of Object.keys(prf.evalByCredential)) {
+                decodePrfValues(prf.evalByCredential[id], 'prf.evalByCredential');
+            }
+        }
+        else delete prf.evalByCredential;
+    }
+
+    function decodePrfValues(values: any, name: string) {
+        values.first = toArrayBuffer(values.first, name + '.first');
+
+        // An empty salt is a salt: only an absent one is dropped.
+        if (values.second != null) values.second = toArrayBuffer(values.second, name + '.second');
+        else delete values.second;
+    }
+
+    // The PRF outputs are ArrayBuffers, which JSON writes as {}.
+    function encodeExtensionResults(results: any) {
+        const values = results?.prf?.results;
+        if (!values) return results;
+
+        const encoded: any = {};
+        if (values.first) encoded.first = toBase64Url(values.first);
+        if (values.second) encoded.second = toBase64Url(values.second);
+
+        return { ...results, prf: { ...results.prf, results: encoded } };
+    }
 
     function toBase64Url(value: any): string {
         // Array or ArrayBuffer to Uint8Array
@@ -135,9 +195,9 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             value = new Uint8Array(value);
         }
 
-        // Uint8Array to ArrayBuffer
+        // Uint8Array to ArrayBuffer: a copy, as a byte[] from .NET may be a view into a larger buffer
         if (value instanceof Uint8Array) {
-            value = value.buffer;
+            value = value.slice().buffer;
         }
 
         // error if none of the above worked

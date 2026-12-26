@@ -76,6 +76,7 @@ record Bit.Bsync.BsyncAccountScope
   virtual System.String ToString()
 record Bit.Bsync.BsyncAuthorityCommit
   System.Boolean Equals(Bit.Bsync.BsyncAuthorityCommit? other)
+  System.Boolean IsRemote { get; init; }
   System.Collections.Generic.IReadOnlyCollection<System.String>? Principals { get; init; }
   System.Collections.Generic.IReadOnlyList<System.String> Ids { get; init; }
   System.String Scope { get; init; }
@@ -162,6 +163,7 @@ sealed class Bit.Bsync.BsyncClientBuilder
   Bit.Bsync.IBsyncClientStorage? Storage { get; }
   Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
   System.Collections.Generic.IReadOnlyList<Bit.Bsync.IBsyncSessionFeature> SessionFeatures { get; }
+  System.Collections.Generic.IReadOnlyList<System.String> CollectionNames { get; }
   System.Uri? Server { get; }
   static System.String DefaultSchemaId(System.String name)
 sealed class Bit.Bsync.BsyncClientWinsConflictHandler<TDocument> : Bit.Bsync.IBsyncConflictHandler<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
@@ -242,6 +244,7 @@ sealed class Bit.Bsync.BsyncCoordinator : System.IAsyncDisposable
   System.Collections.Generic.IReadOnlyCollection<System.String> Collections { get; }
   System.Threading.Tasks.Task CloseAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task DeleteReplicasAsync(System.String account, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task LockAsync(System.Action forgetKey, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task ResumeAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task SuspendAccountAsync(System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncAccountOpenResult> OpenAccountAsync(Bit.Bsync.BsyncAccountScope account, System.Boolean enableReplication = false, System.Threading.CancellationToken cancellationToken = default)
@@ -1266,6 +1269,7 @@ abstract class Bit.Bsync.BsyncReplicaStorage : Bit.Bsync.IBsyncClientStorage
   protected virtual System.Boolean CanDeleteReplica { get; }
   protected virtual System.Threading.Tasks.Task DeleteReplicaAsync<TDocument>(System.IServiceProvider services, System.String account, Bit.Bsync.BsyncCollection<TDocument> collection, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
   protected virtual System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalReplica<TDocument>> CreateReplicaAsync<TDocument>(System.IServiceProvider services, System.String account, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.IBsyncReplicaStore<TDocument> store, Bit.Bsync.BsyncReplicaIdentity identity, System.Threading.CancellationToken cancellationToken) where TDocument : class, Bit.Bsync.IBsyncEntity
+  protected virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<System.String>> DeleteReplicasAsync(System.IServiceProvider services, System.String account, System.Collections.Generic.IReadOnlyCollection<System.String> collections, System.Threading.CancellationToken cancellationToken)
 static class Bit.Bsync.BsyncResetReasons
   const System.String Epoch = "epoch"
   const System.String Expired = "expired"
@@ -1397,6 +1401,7 @@ record Bit.Bsync.BsyncSessionOptions<TDocument> where TDocument : class, Bit.Bsy
   System.Double StorageWarningFraction { get; init; }
   System.Func<Bit.Bsync.BsyncSession<TDocument>, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.IAsyncDisposable?>>? AttachLifecycle { get; init; }
   System.Func<System.String, Bit.Bsync.IBsyncTransport<TDocument>> CreateTransport { get; init; }
+  System.Func<System.String, System.Collections.Generic.IReadOnlyCollection<System.String>, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<System.String>>>? DeleteReplicas { get; init; }
   System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncCredentialRenewal>>? RenewCredentials { get; init; }
   System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalReplica<TDocument>>> OpenReplica { get; init; }
   System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.IBsyncPeerChannel?>>? OpenPeerChannel { get; init; }
@@ -1443,6 +1448,7 @@ sealed class Bit.Bsync.BsyncStaleWriteException : System.InvalidOperationExcepti
 enum Bit.Bsync.BsyncState
   AttentionRequired = 5
   Follower = 4
+  Locked = 8
   Offline = 3
   Paused = 7
   Starting = 0
@@ -1652,6 +1658,9 @@ interface Bit.Bsync.IBsyncCommitNotifier
   virtual System.Boolean HintsBypassReadFilter { get; }
   virtual System.Collections.Generic.IReadOnlyCollection<System.String>? HintPrincipals(Bit.Bsync.BsyncCallContext caller, System.Collections.Generic.IReadOnlyCollection<Bit.Bsync.BsyncSubscription> subscriptions)
   virtual System.String? HintPrincipal(Bit.Bsync.BsyncCallContext caller)
+interface Bit.Bsync.IBsyncCommitRelay
+  abstract System.IDisposable Subscribe(System.String collection, System.Action<System.String> committed)
+  abstract System.Void Publish(System.String collection, System.String scope)
 interface Bit.Bsync.IBsyncConflictHandler<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   abstract Bit.Bsync.BsyncConflictResolution<TDocument> Resolve(Bit.Bsync.BsyncConflictContext<TDocument> context)
 interface Bit.Bsync.IBsyncDocumentReader<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity

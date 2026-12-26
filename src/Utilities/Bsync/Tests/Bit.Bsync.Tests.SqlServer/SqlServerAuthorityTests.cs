@@ -1,5 +1,6 @@
 ﻿using System.Security.Claims;
 using Bit.Bsync.Tests.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.Bsync.Tests.SqlServer;
@@ -23,6 +24,24 @@ public sealed class SqlServerAuthorityTests
 
     private static TestReplica Replica(IBsyncAuthority<Note> authority, string node, IBsyncConflictHandler<Note>? handler = null, BsyncCallContext? context = null, BsyncOptions<Note>? options = null) =>
         new(InMemorySyncServerRef.Create(), node, handler, options, BsyncSystemPhysicalClock.Instance, transport: _ => new BsyncInProcessTransport<Note>(authority, context));
+
+    [TestMethod(DisplayName = "D3: UseSqlServer gives the authority the container's logger; configure changes single options with a with expression, and printing the options shows no connection string")]
+    public async Task UseSqlServerPassesTheLogger()
+    {
+        BsyncSqlServerSyncAuthorityOptions<Note>? configured = null;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBitBsyncServerServices(bsync => bsync
+            .UseSqlServer(_database.ConnectionString, configure: options => configured = (BsyncSqlServerSyncAuthorityOptions<Note>)options with { CommitPollInterval = TimeSpan.Zero })
+            .AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var provider = services.BuildServiceProvider();
+
+        await ((IBsyncPublisher<Note>)provider.GetRequiredService<IBsyncAuthority<Note>>()).UpsertAsync("tenant", Stamped("n1"));
+
+        Assert.IsNotNull(configured?.Logger);
+        Assert.AreEqual(("notes", TimeSpan.Zero), (configured.Collection, configured.CommitPollInterval));
+        Assert.AreEqual("BsyncSqlServerSyncAuthorityOptions { Collection = notes, Schema = bsync }", configured.ToString());
+    }
 
     [TestMethod(DisplayName = "H: replica acknowledgements are stored per replica in order; a repeated checkpoint is stored once")]
     public async Task ReplicaAudit()

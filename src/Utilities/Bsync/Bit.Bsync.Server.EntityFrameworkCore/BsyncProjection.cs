@@ -24,8 +24,11 @@ public abstract class BsyncProjection
         return new Typed<TDocument, TEntity>(set, publisher);
     }
 
-    /// <summary>Notes the pending changes before saving; the returned steps publish them after saving.</summary>
-    internal abstract List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context);
+    /// <summary>
+    /// Notes the pending changes before saving; the returned steps publish them after saving, and note in
+    /// <paramref name="published"/> what they changed.
+    /// </summary>
+    internal abstract List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published);
 
     private sealed class Typed<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TDocument,
@@ -34,7 +37,7 @@ public abstract class BsyncProjection
         where TDocument : class, IBsyncEntity, new()
         where TEntity : class, new()
     {
-        internal override List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context)
+        internal override List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published)
         {
             var mapping = set.Map(context.Model);
             var steps = new List<Func<DbContext, DbTransaction, CancellationToken, Task>>();
@@ -46,7 +49,8 @@ public abstract class BsyncProjection
                     case EntityState.Deleted:
                         // The row leaves the scope it was stored in, also when the application changed its scope column first.
                         var (scope, id) = (StoredScope(entry), mapping.IdOf(entity));
-                        steps.Add((_, transaction, cancellationToken) => publisher.DeleteAsync(scope, id, transaction, cancellationToken));
+                        steps.Add(async (_, transaction, cancellationToken) =>
+                            published.Add(publisher, scope, await publisher.DeleteAsync(scope, id, transaction, cancellationToken).ConfigureAwait(false)));
                         break;
                     case EntityState.Modified:
                         // A row moved to another scope leaves the old one: its replicas get a tombstone instead of keeping a
@@ -54,19 +58,26 @@ public abstract class BsyncProjection
                         var (stored, moved) = (StoredScope(entry), mapping.IdOf(entity));
                         if (!string.Equals(stored, set.ScopeOf(entity), StringComparison.Ordinal))
                         {
-                            steps.Add((_, transaction, cancellationToken) => publisher.DeleteAsync(stored, moved, transaction, cancellationToken));
+                            steps.Add(async (_, transaction, cancellationToken) =>
+                                published.Add(publisher, stored, await publisher.DeleteAsync(stored, moved, transaction, cancellationToken).ConfigureAwait(false)));
                         }
 
-                        steps.Add((db, transaction, cancellationToken) => publisher.UpsertAsync(set.ScopeOf(entity), set.Document(db, entity), transaction, cancellationToken));
+                        steps.Add((db, transaction, cancellationToken) => UpsertAsync(db, entity, transaction, cancellationToken));
                         break;
                     case EntityState.Added:
                         // Read after saving, so store-generated values are included.
-                        steps.Add((db, transaction, cancellationToken) => publisher.UpsertAsync(set.ScopeOf(entity), set.Document(db, entity), transaction, cancellationToken));
+                        steps.Add((db, transaction, cancellationToken) => UpsertAsync(db, entity, transaction, cancellationToken));
                         break;
                 }
             }
 
             return steps;
+
+            async Task UpsertAsync(DbContext db, TEntity entity, DbTransaction transaction, CancellationToken cancellationToken)
+            {
+                var scope = set.ScopeOf(entity);
+                published.Add(publisher, scope, await publisher.UpsertAsync(scope, set.Document(db, entity), transaction, cancellationToken).ConfigureAwait(false));
+            }
         }
 
         /// <summary>

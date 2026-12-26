@@ -5,7 +5,7 @@ namespace Bit.Bsync;
 
 /// <summary>Configuration for <see cref="BsyncPostgreSqlSyncAuthority{TDocument}"/>.</summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed class BsyncPostgreSqlSyncAuthorityOptions<TDocument>
+public sealed record BsyncPostgreSqlSyncAuthorityOptions<TDocument>
     where TDocument : class, IBsyncEntity
 {
     /// <summary>The data source (connection pool). Share one per database in the process.</summary>
@@ -114,7 +114,7 @@ public sealed class BsyncPostgreSqlSyncAuthorityOptions<TDocument>
     /// </summary>
     public TimeSpan StatementTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Receives warnings, for example when the commit listener fails and reconnects (P7). Optional.</summary>
+    /// <summary>Receives warnings, for example when the commit listener fails and reconnects (P7). Optional; <c>UsePostgreSql</c> sets the container's.</summary>
     public Microsoft.Extensions.Logging.ILogger? Logger { get; init; }
 
     /// <summary>

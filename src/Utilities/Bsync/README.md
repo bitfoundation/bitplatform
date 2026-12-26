@@ -154,6 +154,21 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
     .AddCollection<TodoItemDto>("todos", AppJsonContext.Default));
 ```
 
+Commits of other server processes are found by polling (`CommitPollInterval`, 5 seconds). On PostgreSQL
+`UsePostgreSqlCommitHints` of `Bit.Bsync.Server.PostgreSql` announces them at once with `LISTEN`/`NOTIFY`, and the poll
+stays beside it for a notification that is lost. It needs no table, only a connection that is not behind a
+transaction-mode pooler. PostgreSQL has no permission for `LISTEN`: every role that can connect to the database can read the
+notifications, which name the collection and scope of each commit (never a document), whatever the channel is called. And a
+notification wakes all of the scope's clients on the other servers, so with `Readers` or `Rules` a user may learn that
+something they cannot read changed, and when. Rely on the poll alone where either matters:
+
+```csharp
+builder.Services.AddBitBsyncServerServices(bsync => bsync
+    .UseEntityFrameworkCore<AppDbContext>()
+    .UsePostgreSqlCommitHints(NpgsqlDataSource.Create(connectionString))
+    .AddCollection<TodoItemDto>("todos", AppJsonContext.Default));
+```
+
 Its tables have their own layout: never point it at a database schema the PostgreSQL or SQL Server authority uses. It
 finds collections, scopes, document ids, operation ids and principal keys by their UTF-16 bytes (the binary
 `collection_key`, `scope_key`, `id_key`, `operation_key` and `principal_key` columns), so they stay ordinal on a case-insensitive collation such as SQL Server's or MySQL's default; the text columns

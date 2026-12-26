@@ -252,7 +252,7 @@ builder.Services.AddBrowserSyncCollection<Note>("notes", AppJson.Default.Note,
 ```
 
 `Capabilities` says what the host can do (offline writes, server-confirmed writes, live updates),
-`Status` reports `Synced`, `Syncing`, `Offline`, `Follower`, `Paused`, `AttentionRequired` and so on, and
+`Status` reports `Synced`, `Syncing`, `Offline`, `Follower`, `Paused`, `Locked`, `AttentionRequired` and so on, and
 `GetItemStatusAsync(id)` tells whether one document is still pending, rejected or conflicted.
 `GetConflictsAsync`, `ResolveConflictAsync` and `DiscardConflictAsync` expose kept conflicts to components
 (the samples' `NotesPanel` offers "Keep mine" / "Keep theirs"). See `Samples/Auto` for all
@@ -317,13 +317,16 @@ The browser recipe asks for persistent storage when it opens a replica and repor
 ### Signing out on a shared device
 
 ```csharp
-if (session.Status.Pending > 0) { /* warn: unsynced changes will be lost */ }
+if (session.Account != account || session.Status.Pending > 0) { /* warn: unsynced changes will be lost, or may be */ }
 await coordinator.DeleteReplicasAsync(account);   // or session.DeleteReplicaAsync(account) for one collection
 ```
 
 Replication of the account stops, its replicas are closed, and `BsyncSessionOptions.DeleteReplica` removes the files
 (the browser recipe deletes the account's IndexedDB database; native apps call `BsyncSqliteStorePool.DeleteDatabaseAsync`
 and delete their own blob files). Nothing is deleted on the server.
+
+`Status.Pending` counts the open replica (`session.Account`). While the replica is not open, because its key is locked, say,
+it is 0 whatever was left in it, so ask the user then too.
 
 ### Encryption at rest
 
@@ -452,9 +455,71 @@ builder.Services.AddBitBsyncServices(bsync => bsync
   by what it reads from them, so a field one version lacks and the other leaves null is the same row; a write carrying a
   value in a field the writer does not know fails at once with `blocked` and says why (reload every tab).
 - **Encryption at rest.** `EncryptionKey` wraps the database in BlazeDb's AES-GCM storage (WebCrypto in the browser). A
-  database is created encrypted or plain and stays so; opening it with another key, or without one, fails with
-  `BsyncLocalStoreUnavailableException` (`error`) and changes nothing.
+  plain database opened with a key is encrypted in place first; from then on it opens only with that key. Another key, or
+  none, fails with `BsyncLocalStoreUnavailableException` (`key`), a damaged database with `error`, and neither changes
+  anything. See [encrypting with a passkey](#encrypting-with-a-passkey).
 - **Tests.** `o.Backend = BsyncBlazeDbBackend.InMemory` keeps the databases in memory for the life of the service provider.
+
+### Encrypting with a passkey
+
+A passkey can derive a secret (the WebAuthn PRF extension) that never leaves the authenticator unasked, works offline, and
+is the same each time for the same passkey and salt. That makes it a key for the replica the device does not store.
+`Samples/Passkey` is a complete PWA that does this; the parts are:
+
+```csharp
+builder.Services.AddBitButilServices();          // Bit.Butil: WebAuthn.GetPrfSecret
+builder.Services.AddSingleton<ReplicaKey>();     // your class: holds the key while the app is unlocked
+builder.Services.AddBitBsyncServices(bsync => bsync
+    .UseHttp(new Uri(builder.HostEnvironment.BaseAddress))
+    .UseBlazeDb(o =>
+    {
+        o.MultiTab = true;
+        o.ShareEncryptionKey = true;             // one prompt for all tabs
+        o.EncryptionKey = (services, _, _) => Task.FromResult<byte[]?>(services.GetRequiredService<ReplicaKey>().Get());
+        o.EncryptionKeyReceived = (services, _, key) => services.GetRequiredService<ReplicaKey>().Set(key);
+    })
+    .AddCollection<Note>("notes", NotesJson.Default));
+
+// ReplicaKey.Get: the key, or
+throw new BsyncReplicaKeyUnavailableException(locked: true);
+
+// The Unlock button:
+if (await webAuthn.GetPrfSecret(salt, passkeyId) is { } secret)   // null: this passkey has no PRF
+{
+    replicaKey.Set(secret);
+    await notes.QueryAsync(new BsyncQuery<Note> { Limit = 1 });   // opens the replica
+}
+```
+
+- **Never prompt in `EncryptionKey`.** Any operation on a collection may open the database, the first render included, and
+  browsers refuse a passkey prompt without a user gesture. Throw `BsyncReplicaKeyUnavailableException(locked: true)`
+  instead: the session reports `BsyncState.Locked`, the page shows a button, and the next operation after it asks again.
+- **A cancelled prompt** throws a `JSException` (`NotAllowedError`), and so does a passkey the device does not have:
+  browsers do not tell the two apart. The replica stays `Locked` and nothing is lost.
+- **Keep the salt and the passkey's id.** The salt is no secret, but another one gives another key. The id says which
+  passkey to ask; another passkey fails with `BsyncLocalStoreUnavailableException` (`key`).
+- **The passkey is gone.** `coordinator.DeleteReplicasAsync(account)` deletes an encrypted database without its key when every
+  collection it holds is coordinated, and the next open downloads the data again. Bsync keeps their names unencrypted beside
+  the database (`bsync-collections.blz`), so it also stays when it holds a collection the app no longer registers: its
+  changes may not have reached the server. Without a coordinator call
+  `session.DeleteReplicaAsync(account)` for each collection: the last call deletes the database, and those before it throw
+  `BsyncReplicaKeyUnavailableException`. Changes that never reached the server are lost, and nobody can count them, so ask
+  first. (`coordinator.DeleteAccountAsync` counts them, so it needs the key.)
+- **Another passkey.** Close the account's replicas in every tab, then
+  `services.RotateBlazeDbKeyAsync(account, currentKey, newKey)` encrypts them again in place and keeps unsynced changes. It
+  fails with `blocked` while a tab has them open. If it is interrupted, one of the two keys opens the database: keep both
+  until it returned, and call it again. Once it returned, and before anything opens the replicas again, make `EncryptionKey`
+  return the new key (here `replicaKey.Set(newKey)`, and store the new passkey's id): the old one fails with `key`.
+- **One prompt for all tabs.** With `ShareEncryptionKey` a new tab gets the key from a tab that is unlocked, over the
+  tabs' `BroadcastChannel`, and `EncryptionKeyReceived` hands it to your class too. Any script of the origin can listen to the
+  channel, but such a script could read the open database too. Locking one tab does not lock the account while another is
+  unlocked.
+- **Locking.** `coordinator.LockAsync(replicaKey.Clear)` closes every collection and then forgets the key, and lets none open
+  in between. A list on the page reloads when its collection closes, and would otherwise open the database again while
+  another collection still has it. Without a coordinator, forget the key first, remove the components that read the
+  collections, then call `session.StopAsync()` for each.
+- **Files.** Give the same key to [`BsyncBrowserAttachments.OpenEncryptedAsync`](guide.md#device-setup-d7); it derives a
+  separate one from it.
 
 Without dependency injection, or to keep the replicas in a BlazeDb database the app already opens, register Bsync's
 tables there and open the store on it:
@@ -501,7 +566,18 @@ app.MapBitBsyncCollection("notes", authority, json, endpointOptions).RequireAuth
 - Any number of server processes may share the database; commit hints reach clients of every process through
   `LISTEN`/`NOTIFY` on the `bsync_commits` channel. Give deployments sharing a database their own `NotifyChannel`, or
   turn it off with `CrossInstanceHints = false` where another bus carries the hints or `NOTIFY` is unavailable (a pooler
-  in transaction mode); clients of other processes then sync on their interval.
+  in transaction mode); clients of other processes then sync on their interval. The listening connection asks the server
+  for an answer when it heard nothing for 10 seconds, so one a NAT dropped without closing is replaced (with a warning in
+  the log); hints sent meanwhile are lost, and clients catch up on their interval.
+- With the builder, `configure` changes a collection's options: they are a record, so return a copy with what differs.
+  Its `Logger` is already the container's.
+
+  ```csharp
+  bsync.UsePostgreSql(dataSource, options => options is BsyncPostgreSqlSyncAuthorityOptions<Note> notes
+      ? notes with { NotifyChannel = "notes_commits" }
+      : options);
+  ```
+
 - After restoring a backup, call `BeginNewEpochAsync(versionFloor)`. For retention, use `PurgeTombstonesAsync`
   and `PurgeReceiptsAsync`.
 - Tests: `BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests.PostgreSql`.
@@ -557,10 +633,14 @@ await transaction.CommitAsync();
 authority.NotifyCommitted(new BsyncAuthorityCommit(tenant, [price.Id]));   // optional: prompt hint
 ```
 
+With the EF Core authority, `SaveChangesAndPublishAsync` and `BsyncPublishingInterceptor` announce the commit themselves,
+unless they save in a transaction you commit: then call `NotifyCommitted` after it, as here.
+
 `ReplaceScopeAsync(scope, documents)` rebuilds a projection: unchanged documents keep their version (a rebuild of
 10,000 unchanged documents adds no feed entry) and documents no longer listed become tombstones. Commits by other
 server processes are announced by polling the feed heads (`CommitPollInterval`, default 5 s) or by calling
-`NotifyCommitted` from your own message bus. After a restore call `BeginNewEpochAsync(versionFloor)`.
+`NotifyCommitted` from your own message bus, with `IsRemote = true` on the commit. (The EF Core authority on
+PostgreSQL has `UsePostgreSqlCommitHints`, see [the README](../README.md#entity-framework-core).) After a restore call `BeginNewEpochAsync(versionFloor)`.
 A complete example with EF Core, bearer tokens and two kinds of clients: `Samples/Tasks`.
 Actions that must run exactly once (complete, approve, send) are modeled as immutable intents executed by a write
 handler; see [the intents pattern](guide.md#intents-and-recoverable-work), which the Tasks sample implements. Files attached to
@@ -749,7 +829,8 @@ dotnet test --project Tests/PackageConsumers/Bit.Bsync.PackageConsumer.Tests -c 
 ```
 
 Run the notes sample: `dotnet run --project Samples/Wasm/Bit.Bsync.Samples.Wasm` (the offline service worker is
-active only in a published build).
+active only in a published build). `Samples/Passkey/Bit.Bsync.Samples.Passkey` is the same with the notes encrypted by a
+passkey; open it on `localhost`, since a passkey cannot belong to an IP address.
 
 Test display names carry invariant (`I04`) and catalogue (`T11`) ids, for example:
 
@@ -791,6 +872,8 @@ Samples/Core/                           Razor class library: the Note model and 
                                         host renders
 Samples/Wasm/                           Offline-capable notes PWA: ASP.NET Core server (Bit.Bsync.Samples.Wasm) and
                                         WebAssembly client (Bit.Bsync.Samples.Wasm.Client)
+Samples/Passkey/                        Notes PWA on Bit.BlazeDb, encrypted with a key from the user's passkey
+                                        (WebAuthn PRF): unlocks offline, locks, starts again when the passkey is gone
 Samples/Auto/                           Blazor Web App: one component in static SSR, Server, WebAssembly and Auto
 Samples/Server/                         Interactive Server app on the server-connected collection
 Samples/Wpf/                            WPF Blazor Hybrid app: SQLite replica, same NotesPanel

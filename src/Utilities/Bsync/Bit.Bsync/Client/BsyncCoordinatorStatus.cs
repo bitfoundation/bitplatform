@@ -6,7 +6,7 @@ namespace Bit.Bsync;
 /// <param name="Pending">Local changes not yet accepted, in all collections.</param>
 /// <param name="Conflicts">Kept conflicts, in all collections.</param>
 /// <param name="Rejected">Parked rejections, in all collections.</param>
-/// <param name="Detail">For <see cref="BsyncState.AttentionRequired"/> or <see cref="BsyncState.Offline"/>: which collections and why.</param>
+/// <param name="Detail">For <see cref="BsyncState.AttentionRequired"/>, <see cref="BsyncState.Locked"/> or <see cref="BsyncState.Offline"/>: which collections and why.</param>
 /// <param name="Collections">Each collection's own status.</param>
 public sealed record BsyncCoordinatorStatus(BsyncState State, int Pending, int Conflicts, int Rejected, string? Detail, IReadOnlyDictionary<string, BsyncStatus> Collections)
 {

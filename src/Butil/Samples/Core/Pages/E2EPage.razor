@@ -4,6 +4,7 @@
 @inject Bit.Butil.SessionStorage sessionStorage
 @inject Bit.Butil.Cookie cookie
 @inject Bit.Butil.Crypto crypto
+@inject Bit.Butil.WebAuthn webAuthn
 @inject Bit.Butil.Performance performance
 @inject Bit.Butil.Document document
 @inject Bit.Butil.Window window
@@ -100,6 +101,12 @@
     <button id="crypto-ecdh" @onclick="CryptoEcdh">ECDH agreement</button>
     <button id="crypto-hkdf" @onclick="CryptoHkdf">HKDF derive</button>
     <button id="crypto-wrap" @onclick="CryptoWrapUnwrap">AES-KW wrap + unwrap</button>
+</section>
+
+<section>
+    <h3>WebAuthn</h3>
+    <button id="webauthn-prf" @onclick="WebAuthnPrf">passkey PRF secret</button>
+    <button id="webauthn-prf-missing" @onclick="WebAuthnPrfMissing">PRF secret of an unknown passkey</button>
 </section>
 
 <section>
@@ -653,6 +660,65 @@
         // AES-KW adds an 8-byte integrity check, so the wrapped form is never the key itself.
         Set($"crypto:wrap:{wrapped.Length}/{recovered.SequenceEqual(keyToProtect)}");
     }
+
+    // ─── WebAuthn ──────────────────────────────────────────────────────────────
+    private async Task WebAuthnPrf()
+    {
+        var created = await webAuthn.CreateCredential(new
+        {
+            challenge = "testChallenge",
+            rp = new { name = "testRp" },
+            user = new { id = "userId", name = "testUser", displayName = "testUser" },
+            authenticatorSelection = new { residentKey = "required", userVerification = "required" },
+            pubKeyCredParams = new object[] { new { alg = -7, type = "public-key" } },
+            extensions = new { prf = new { eval = (object?)null } }
+        });
+        var id = created.GetProperty("rawId").GetString()!;
+        var prf = created.GetProperty("clientExtensionResults").GetProperty("prf");
+        var enabled = prf.TryGetProperty("enabled", out var flag) && flag.GetBoolean();
+
+        var secret = await webAuthn.GetPrfSecret("salt-1"u8.ToArray(), id);
+        var again = await webAuthn.GetPrfSecret("salt-1"u8.ToArray(), id);
+        var other = await webAuthn.GetPrfSecret("salt-2"u8.ToArray(), id);
+
+        // The same salts through GetCredential, as base64url strings: both ways in, and the secrets out as base64url.
+        var byEval = await PrfResults(id, new { eval = new { first = Base64Url("salt-1"), second = Base64Url("salt-2") } });
+        var byCredential = await PrfResults(id, new { evalByCredential = new Dictionary<string, object> { [id] = new { first = Base64Url("salt-2") } } });
+
+        Set($"webauthn:prf:{enabled}/{secret?.Length}/{again!.SequenceEqual(secret!)}/{other!.SequenceEqual(secret!)}" +
+            $"/{byEval.GetProperty("first").GetString() == Base64Url(secret!)}/{byEval.GetProperty("second").GetString() == Base64Url(other!)}" +
+            $"/{byCredential.GetProperty("first").GetString() == Base64Url(other!)}");
+    }
+
+    private async Task WebAuthnPrfMissing()
+    {
+        try
+        {
+            var secret = await webAuthn.GetPrfSecret("salt-1"u8.ToArray(), Base64Url("no such passkey"));
+            Set($"webauthn:prf-missing:returned {(secret is null ? "null" : "a secret")}");
+        }
+        catch (JSException)
+        {
+            Set("webauthn:prf-missing:threw");
+        }
+    }
+
+    private async Task<System.Text.Json.JsonElement> PrfResults(string id, object prf)
+    {
+        var assertion = await webAuthn.GetCredential(new
+        {
+            challenge = "test",
+            userVerification = "required",
+            allowCredentials = new object[] { new { id, type = "public-key" } },
+            extensions = new { prf }
+        });
+
+        return assertion.GetProperty("clientExtensionResults").GetProperty("prf").GetProperty("results");
+    }
+
+    private static string Base64Url(string text) => Base64Url(System.Text.Encoding.UTF8.GetBytes(text));
+
+    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     // ─── Misc ──────────────────────────────────────────────────────────────────
     private async Task PerfNow()

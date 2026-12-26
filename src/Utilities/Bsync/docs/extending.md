@@ -65,7 +65,12 @@ builder.Services.AddBitBsyncServices(bsync => bsync
     .AddCollection<Note>("notes", NotesJson.Default));
 ```
 
-Two more hooks are optional. `CreateReplicaAsync` builds the replica from the store and its identity; override it to report
+Three more hooks are optional. `DeleteReplicasAsync` deletes several collections of an account at once without reading
+them, for a storage that keeps them in one encrypted database: it lets an account be deleted without its key. Return the
+names it deleted, and delete the database only when it holds no other collection: an earlier version of the app may have
+registered one, so record their names where they can be read without the key. `DeleteReplicaAsync` does not run for those
+names, unless the application changed the session's `DeleteReplica`, and must then find nothing to delete without needing the
+key. `CreateReplicaAsync` builds the replica from the store and its identity; override it to report
 `PersistentStorage`, `EstimateStorage` or `RequestPersistence` (status E3), as the browser stores do. `ConfigureSession`
 adds what a host needs beyond the replica: when several instances (tabs, processes) can open the same replica, a
 replication lease (`AcquireLease`) so one of them replicates, a peer channel (`OpenPeerChannel`) so the others hear of
@@ -123,8 +128,8 @@ the database with another one and check the neighbour is untouched (`BsqliteAcco
   and not by UTF-8 bytes; the index suite has a case for it.
 - **Accounts stay apart.** A replica must never read another account's rows, and deleting one account's replica must not
   touch another's.
-- **Say why it failed.** Throw `BsyncLocalStoreUnavailableException` with `quota`, `blocked`, `outdated`, `closed` or
-  `error` so the session can report `AttentionRequired` with a reason, and refuse a layout written by a newer version
+- **Say why it failed.** Throw `BsyncLocalStoreUnavailableException` with `quota`, `blocked`, `outdated`, `closed`, `key`
+  (another key encrypted it) or `error` so the session can report `AttentionRequired` with a reason, and refuse a layout written by a newer version
   (`outdated`) without changing it.
 - **Several instances.** If two tabs or processes can open the same replica, either serialize their writes (SQLite's
   `BEGIN IMMEDIATE`), or give one of them the replica and refuse the others (BlazeDb), and set a lease when only one of
@@ -204,6 +209,15 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
 
 The authority must honour everything `BsyncServerCollection<T>` carries: `CanRead`, `CanWrite`, `Validator`, `Readers`,
 `Rules`, `WriteHandler` and the scope of each `BsyncCallContext`.
+
+**Hints between servers.** The EF Core authority finds the commits of other server processes by polling. Register an
+`IBsyncCommitRelay` over your own message bus and it announces them at once; `UsePostgreSqlCommitHints`
+(`Bit.Bsync.Server.PostgreSql`) registers one on `LISTEN`/`NOTIFY`. A relay carries hints only: it may lose, repeat or delay
+one, `Publish` returns at once and never throws for a failed delivery, and a process does not get its own back. Commits of a
+transaction the application owns reach it through `NotifyCommitted`, with the changed ids or without; pass a commit another
+process reported to you with `IsRemote = true`, so it is not sent on. A hint names a collection and a scope, not whose
+documents changed: on the other processes it wakes every stream of the scope, also for users who cannot read the changed
+document, and whoever can listen on your bus sees those names and when commits happen.
 
 **Per collection, and around the authority.** A collection may keep its feeds somewhere else than the builder's storage,
 and its authority may be wrapped once for every caller (HTTP endpoints, administration, retention, the container):

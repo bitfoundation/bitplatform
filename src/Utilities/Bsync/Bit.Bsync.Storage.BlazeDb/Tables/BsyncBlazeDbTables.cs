@@ -96,6 +96,10 @@ internal sealed class BsyncBlazeDbTables
         Meta.DeleteMany(Meta.Lookup(BsyncBlazeDbMetaRow.Indexes.Collection, collection).Select(r => r.Key).ToList());
     }
 
+    /// <summary>The collections with a replica here: each has its identity among the meta rows from its first opening on.</summary>
+    public IEnumerable<string> Collections() =>
+        Meta.Scan().Select(r => r.Collection).Where(collection => collection.Length > 0).Distinct(StringComparer.Ordinal);
+
     /// <summary>Whether any collection still has rows (the empty collection's schema row does not count).</summary>
     public bool HoldsReplicas() =>
         Records.Count > 0 || Index.Count > 0 || Meta.Scan().Any(r => r.Collection.Length > 0);

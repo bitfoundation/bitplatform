@@ -41,9 +41,10 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
 
     private readonly IBsyncBlazeDbTabEnvironment _environment;
     private readonly string _account;
-    private readonly Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> _wrap;
+    private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> _wrap;
     private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> _open;
     private readonly IBsyncBlazeDbTabChannel _channel;
+    private readonly IAsyncDisposable _hold;
     private readonly SemaphoreSlim _mode = new(1, 1);
     private readonly ConcurrentDictionary<string, PendingRequest> _requests = new(StringComparer.Ordinal);
     private readonly string _tab = Guid.NewGuid().ToString("N");
@@ -54,9 +55,10 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     private BsyncBlazeDbTabHub(
         IBsyncBlazeDbTabEnvironment environment,
         string account,
-        Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> wrap,
+        Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> wrap,
         Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
         IBsyncBlazeDbTabChannel channel,
+        IAsyncDisposable hold,
         BlazeDbDatabase database,
         IBlazeDbStorage storage)
     {
@@ -65,6 +67,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         _wrap = wrap;
         _open = open;
         _channel = channel;
+        _hold = hold;
         Database = database;
         Storage = storage;
         _channel.Received += OnReceived;
@@ -82,8 +85,71 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// <summary>Changes when this tab becomes the writer, so the stores open again on the writer's database.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
+    /// <summary>Whether this tab answers the tabs that ask for the database's key (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>).</summary>
+    public bool SharesKey { get; init; }
+
+    /// <summary>The key it answers with; null when the account has none, which it says too, so nobody waits for one.</summary>
+    public byte[]? SharedKey { get; init; }
+
+    /// <summary>Called by the writer with the collections of another tab's write before it applies it (<see cref="BsyncBlazeDbCollectionRoster"/>).</summary>
+    public Func<IEnumerable<string>, Task>? Applying { get; init; }
+
     /// <summary>A peer signal of another tab's session, for this tab's sessions of the collection.</summary>
     public event Action<string, BsyncPeerMessage>? PeerReceived;
+
+    /// <summary>
+    /// How long a tab that opens the database waits for the tab that has it open to answer with its key
+    /// (<see cref="BsyncBlazeDbOptions.ShareEncryptionKey"/>) before it checks whether there still is one, and asks again.
+    /// </summary>
+    internal static TimeSpan KeyTimeout { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The key of a tab that has the account's database open and shares it, or null when that tab has none, or none answers: as
+    /// soon as no tab has the database open, otherwise after <paramref name="busyTimeout"/> more, for a tab too busy to answer
+    /// sooner. The request is repeated, for a tab that was still opening the database when it was first made.
+    /// </summary>
+    public static async Task<byte[]?> AskForKeyAsync(IBsyncBlazeDbTabEnvironment environment, string account, TimeSpan busyTimeout, CancellationToken cancellationToken)
+    {
+        await using var channel = await environment.OpenChannelAsync(account, cancellationToken).ConfigureAwait(false);
+        var tab = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        channel.Received += message =>
+        {
+            if (message.Kind == BsyncBlazeDbTabMessage.KeyAnswer && message.To == tab && message.Key is null or { Length: 32 })
+            {
+                answer.TrySetResult(message.Key);
+            }
+        };
+        var deadline = DateTime.UtcNow + KeyTimeout + busyTimeout;
+
+        // Asked again each time: a tab that is still opening the database does not listen yet, and one that was only taking
+        // this same look at whether there is a tab, or that just closed, must not be waited for.
+        while (await IsOpenAsync(environment, account, cancellationToken).ConfigureAwait(false) && DateTime.UtcNow < deadline)
+        {
+            channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyRequest, tab));
+            try
+            {
+                return await answer.Task.WaitAsync(KeyTimeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+
+        return answer.Task.IsCompletedSuccessfully ? await answer.Task.ConfigureAwait(false) : null;
+    }
+
+    /// <summary>Whether a tab has the account's database open: then nobody else can hold it alone.</summary>
+    private static async Task<bool> IsOpenAsync(IBsyncBlazeDbTabEnvironment environment, string account, CancellationToken cancellationToken)
+    {
+        if (await environment.TryHoldAsync(account, exclusive: true, cancellationToken).ConfigureAwait(false) is not { } alone)
+        {
+            return true;
+        }
+
+        await alone.DisposeAsync().ConfigureAwait(false);
+        return false;
+    }
 
     /// <summary>
     /// Opens the account's database as the writer when no other tab holds it, otherwise as a follower, waiting up to
@@ -93,30 +159,58 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         IBsyncBlazeDbTabEnvironment environment,
         string account,
         TimeSpan lockTimeout,
-        Func<IBlazeDbStorage, CancellationToken, Task<IBlazeDbStorage>> wrap,
+        Func<IBlazeDbStorage, bool, CancellationToken, Task<IBlazeDbStorage>> wrap,
         Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> open,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool sharesKey = false,
+        byte[]? sharedKey = null,
+        Func<IEnumerable<string>, Task>? applying = null)
     {
         var channel = await environment.OpenChannelAsync(account, cancellationToken).ConfigureAwait(false);
+        IAsyncDisposable? hold = null;
         try
         {
             var deadline = DateTime.UtcNow + lockTimeout;
+
+            // Kept while this tab has the database open, as the writer or not: its key does not change meanwhile.
+            while ((hold = await environment.TryHoldAsync(account, exclusive: false, cancellationToken).ConfigureAwait(false)) is null)
+            {
+                if (DateTime.UtcNow >= deadline)
+                {
+                    throw new BsyncLocalStoreUnavailableException("blocked", "Another tab is changing the key of this account's BlazeDb replica; try again in a moment.");
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+
+            BsyncLocalStoreUnavailableException? busy = null;
             while (true)
             {
                 if (await TryOpenAsync(async () => await environment.CreateWriterStorageAsync(account, cancellationToken).ConfigureAwait(false), writer: true).ConfigureAwait(false) is { } writer)
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, writer.Database, writer.Storage);
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, writer.Database, writer.Storage) { SharesKey = sharesKey, SharedKey = sharedKey, Applying = applying };
                 }
 
-                if (await TryOpenAsync(() => environment.CreateReadOnlyStorageAsync(account, cancellationToken), writer: false).ConfigureAwait(false) is { } follower)
+                (BlazeDbDatabase Database, IBlazeDbStorage Storage)? opened = null;
+                try
                 {
-                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, follower.Database, follower.Storage);
+                    opened = await TryOpenAsync(() => environment.CreateReadOnlyStorageAsync(account, cancellationToken), writer: false).ConfigureAwait(false);
+                }
+                catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "blocked")
+                {
+                    // The writer tab is encrypting the database, or changing its key.
+                    busy = error;
+                }
+
+                if (opened is { } follower)
+                {
+                    return new BsyncBlazeDbTabHub(environment, account, wrap, open, channel, hold, follower.Database, follower.Storage) { SharesKey = sharesKey, SharedKey = sharedKey, Applying = applying };
                 }
 
                 // Another tab holds the lock but has not created the database yet.
                 if (DateTime.UtcNow >= deadline)
                 {
-                    throw new BsyncLocalStoreUnavailableException("blocked", "Another tab is creating this account's BlazeDb replica; try again in a moment.");
+                    throw busy ?? new BsyncLocalStoreUnavailableException("blocked", "Another tab is creating this account's BlazeDb replica; try again in a moment.");
                 }
 
                 await Task.Delay(100, cancellationToken).ConfigureAwait(false);
@@ -124,6 +218,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
         catch
         {
+            if (hold is not null)
+            {
+                await hold.DisposeAsync().ConfigureAwait(false);
+            }
+
             await channel.DisposeAsync().ConfigureAwait(false);
             throw;
         }
@@ -148,7 +247,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             IBlazeDbStorage? storage = null;
             try
             {
-                storage = await wrap(inner, cancellationToken).ConfigureAwait(false);
+                storage = await wrap(inner, !writer, cancellationToken).ConfigureAwait(false);
                 return (await open(storage, !writer, cancellationToken).ConfigureAwait(false), storage);
             }
             catch
@@ -198,7 +297,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             BlazeDbDatabase writer;
             try
             {
-                storage = await _wrap(inner, cancellationToken).ConfigureAwait(false);
+                storage = await _wrap(inner, false, cancellationToken).ConfigureAwait(false);
                 writer = await _open(storage, false, cancellationToken).ConfigureAwait(false);
             }
             catch
@@ -510,6 +609,9 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                 }
 
                 break;
+            case BsyncBlazeDbTabMessage.KeyRequest when SharesKey:
+                _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.KeyAnswer, _tab) { To = message.From, Key = SharedKey });
+                break;
             case BsyncBlazeDbTabMessage.Changed:
                 _stale = true;
                 foreach (var collection in message.Collections ?? [])
@@ -564,6 +666,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                     {
                         _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Accepted, _tab) { To = request.From, Id = request.Id });
                     }
+                }
+
+                if (Applying is { } applying)
+                {
+                    await applying(request.Changes!.Collections()).ConfigureAwait(false);
                 }
 
                 var tables = BsyncBlazeDbTables.Of(database);
@@ -715,6 +822,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             finally
             {
                 (Storage as IDisposable)?.Dispose();
+                await _hold.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
