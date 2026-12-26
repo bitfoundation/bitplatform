@@ -136,6 +136,66 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         Assert.IsTrue((await BoxAsync(Pagers("grid-edges").Locator(".bit-dtg-pager-current"))).Width > 40, "A wide pager does not show its page.");
     }
 
+    // Whatever the range, and with the 40px controls of Material as with the 32px ones (#16036): a phone's grid is narrower
+    // than its screen by the page's margins, and the range is longer on the pages after the first.
+    [TestMethod]
+    [DataRow("grid-phone", 32, "11–20 of 95", DisplayName = "Tens of rows")]
+    [DataRow("grid-phone", 40, "11–20 of 95", DisplayName = "Tens of rows, large controls")]
+    [DataRow("grid-phone-many", 32, "1221–1230 of 1234", DisplayName = "Thousands of rows")]
+    [DataRow("grid-phone-many", 40, "1221–1230 of 1234", DisplayName = "Thousands of rows, large controls")]
+    public async Task Pager_FromAPhonesWidthUp_KeepsToOneRowOnEveryPage(string id, int control, string range)
+    {
+        await OpenAsync(Url);
+
+        var pager = Pagers(id);
+        await Grid(id).EvaluateAsync("(el, size) => el.parentElement.style.cssText = `width: 600px; --bit-siz-ctrl-md: ${size}px`", control);
+        if (id == "grid-phone")
+        {
+            await pager.GetByRole(AriaRole.Button, new() { Name = "Next page" }).ClickAsync();
+        }
+        else
+        {
+            await pager.GetByRole(AriaRole.Button, new() { Name = "Last page" }).ClickAsync();
+            await pager.GetByRole(AriaRole.Button, new() { Name = "Previous page" }).ClickAsync();
+        }
+        await Expect(pager.Locator(".bit-dtg-pager-info > span")).ToHaveTextAsync(range);
+
+        // The widths on both sides of each step are among them: the pager is 18px narrower inside its padding and the border.
+        foreach (var width in new[] { 288, 328, 343, 358, 360, 377, 379, 398, 420, 457, 459, 480, 497 })
+        {
+            await Grid(id).EvaluateAsync("(el, width) => el.parentElement.style.width = `${width}px`", width);
+
+            var info = await BoxAsync(pager.Locator(".bit-dtg-pager-info"));
+            var buttons = await BoxAsync(pager.Locator(".bit-dtg-pager-buttons"));
+            Assert.IsTrue(buttons.Y < info.Y + info.Height && info.X + info.Width <= buttons.X, $"The pager wraps at {width}px.");
+            Assert.AreEqual(control + 17, (await BoxAsync(pager)).Height, 0.5, $"The pager is not one row high at {width}px.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Pager_AsItNarrows_GivesUpTheFirstAndLastPageButtonsAndThenThePageSize()
+    {
+        await OpenAsync(Url);
+
+        var pager = Pagers("grid-phone");
+        var ends = new[] { "First page", "Last page" }.Select(label => pager.Locator($"button[aria-label='{label}']")).ToArray();
+        var size = pager.Locator("select.bit-dtg-page-size");
+
+        foreach (var (width, showsEnds, showsSize) in new[] { (459, true, true), (457, false, true), (379, false, true), (377, false, false) })
+        {
+            await Grid("grid-phone").EvaluateAsync("(el, width) => el.parentElement.style.width = `${width}px`", width);
+
+            foreach (var end in ends) await Expect(end).ToBeVisibleAsync(new() { Visible = showsEnds });
+            await Expect(size).ToBeVisibleAsync(new() { Visible = showsSize });
+        }
+
+        // The range and the two buttons that reach every page stay.
+        await pager.GetByRole(AriaRole.Button, new() { Name = "Next page" }).ClickAsync();
+        await Expect(pager.Locator(".bit-dtg-pager-info > span")).ToHaveTextAsync("11–20 of 95");
+        await pager.GetByRole(AriaRole.Button, new() { Name = "Previous page" }).ClickAsync();
+        await Expect(pager.Locator(".bit-dtg-pager-info > span")).ToHaveTextAsync("1–10 of 95");
+    }
+
     // The columns are 200px wide together, so the pager alone gives the grid the width it shows all its parts at.
     [TestMethod]
     public async Task Pager_InAGridAsWideAsItsContent_KeepsToOneRowWithItsPage()
