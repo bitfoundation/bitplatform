@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentIcons } from './component-icons.mjs';
+import { writeFont } from './fonts.mjs';
 import { writeNotice } from './notices.mjs';
 
 const tag = process.argv[2];
@@ -334,11 +335,7 @@ json.dumps({'lowest': lowest, 'highest': highest})
 const cutFont = Buffer.from(pyodide.FS.readFile('cut.woff2'));
 removeWork();
 
-const fontsDir = path.join(packageDir, 'wwwroot', 'fonts');
-fs.mkdirSync(fontsDir, { recursive: true });
-for (const old of fs.readdirSync(fontsDir).filter(f => f.startsWith('FAFree'))) fs.rmSync(path.join(fontsDir, old));
-const fontFile = `FAFree.${tag}.woff2`;
-fs.writeFileSync(path.join(fontsDir, fontFile), cutFont);
+const fontFile = writeFont(packageDir, 'FAFree', tag, cutFont);
 
 const hex = codepoint => `"\\${codepoint.toString(16).toUpperCase()}"`;
 const scope = '[bit-icons="fontawesome"]';

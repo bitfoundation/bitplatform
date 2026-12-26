@@ -119,7 +119,7 @@ public sealed class BitFontAwesomeIconsTests
     [TestMethod]
     public void TheFontShouldBeStaticTrueTypeAndHoldExactlyTheGlyphsTheRulesDraw()
     {
-        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/FAFree\.\d+\.\d+\.\d+\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
+        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/FAFree\.\d+\.\d+\.\d+\.[\da-f]{8}\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
 
         var unused = new[] { "CFF ", "CFF2", "fvar", "gvar", "avar", "HVAR", "MVAR", "STAT", "GSUB", "GPOS" }.Where(Font.Value.Tables.ContainsKey).ToList();
         CollectionAssert.AreEqual(Array.Empty<string>(), unused, "The font keeps tables a static TrueType font cut by codepoint has no use for.");

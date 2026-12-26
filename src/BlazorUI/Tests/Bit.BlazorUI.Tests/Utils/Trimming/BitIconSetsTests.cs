@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Bit.BlazorUI.Build;
@@ -261,6 +262,17 @@ public sealed partial class BitIconSetsTests
         {
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
         }
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(SetRows))]
+    public void TheFontOfEverySetShouldBeNamedByItsContent(string set)
+    {
+        // A font re-cut under the URL of the last one is not fetched again by a browser that cached it, which then draws nothing for the glyphs added since.
+        var font = BitIconStylesheets.Set(BitIconStylesheets.Of(set)).Font!;
+        var bytes = File.ReadAllBytes(SourceFiles.GetPath(BitIconStylesheets.Package, "wwwroot", font.Replace('/', Path.DirectorySeparatorChar)));
+        var revision = Convert.ToHexString(SHA256.HashData(bytes))[..8].ToLowerInvariant();
+        StringAssert.EndsWith(font, $".{revision}.woff2", $"The font changed and its name did not: write it with update-icons/{set}.mjs.");
     }
 
     [TestMethod]
