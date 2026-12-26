@@ -82,6 +82,9 @@ public sealed class BitDataGridFilterField
     internal bool HasOptions
         => Options is { Count: > 0 } || (ValueType is { } t && (Nullable.GetUnderlyingType(t) ?? t).IsEnum);
 
+    /// <summary>Whether the field's values are dates, whose order is worded as coming before and after.</summary>
+    internal bool IsDate => EffectiveDataType is BitDataGridColumnDataType.Date or BitDataGridColumnDataType.DateTime or BitDataGridColumnDataType.DateTimeOffset;
+
     /// <summary>Whether a row can have no value for the field, as far as the field says: its type can hold null or is not
     /// known, or its path goes through another property, which can be null.</summary>
     internal bool ValueCanBeNull

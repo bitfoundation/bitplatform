@@ -1,0 +1,201 @@
+﻿@page "/components/filterbuilder"
+@page "/components/filter-builder"
+
+<PageOutlet Url="components/filterbuilder"
+            Title="FilterBuilder"
+            Description="BitFilterBuilder is a query builder: a person puts a filter together out of conditions and groups of them." />
+
+<DemoPage Name="FilterBuilder"
+          SecondaryNames="@(["QueryBuilder", "ConditionBuilder"])"
+          Description="BitFilterBuilder lets a person put a filter together out of conditions - a field, an operator, a value - and nested groups of them that match all or any of their parts. The filter is a plain model that can be applied to a list or an IQueryable, checked, described in words and stored as JSON, with or without the builder."
+          Parameters="componentParameters"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          PublicMembers="componentPublicMembers"
+          GitHubExtrasUrl="FilterBuilder/BitFilterBuilder.razor"
+          GitHubDemoUrl="Extras/FilterBuilder/BitFilterBuilderDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The filter's conditions are the DataGrid's own (<b>BitDataGridFilterDescriptor</b>), so a condition means the same
+            in both. On a server, apply a filter that came from a browser with a list of fields of the server's own: those are the
+            only properties it can read.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Hand the builder its <b>Fields</b> - <b>BitDataGridFilterField.From</b> lists the properties of a type - and bind its
+                filter with <b>@@bind-Value</b>. Each condition is a field, an operator the field has and a value; <b>Add group</b>
+                nests a group that matches all or any of its own conditions. <b>BitDataGridFilter.Describe</b> writes the filter
+                as a sentence.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="basicFilter" Fields="fields" />
+                <br />
+                <div>@BitDataGridFilter.Describe(basicFilter, fields)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Applying the filter" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>BitDataGridFilter.Apply</b> filters a list, or an IQueryable on a server, by the filter. A condition still being
+                filled in is left out rather than matching nothing, so the list can follow every change; only the fields given
+                can be read, whatever a filter names.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="appliedFilter" Fields="fields" />
+                <ul>
+                    @foreach (var product in BitDataGridFilter.Apply(products, appliedFilter, fields))
+                    {
+                        <li>@product.Name (@product.Category, @product.Price.ToString("C0"))</li>
+                    }
+                </ul>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Fields" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                A field written by hand has its own <b>Title</b>, a <b>Group</b> it is listed under, the <b>Options</b> its values are
+                picked from and the only <b>Operators</b> it can use. Its <b>Path</b> is the property it reads, which may be of
+                another object. The picker gets a search box once there are more than ten fields.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="fieldsFilter" Fields="orderFields" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Value editors" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                The type of a field picks the editor of its values. <b>ValueEditors</b> registers editors of your own by key: a field
+                whose <b>Editor</b> names the key uses it, and a built-in key (<b>text</b>, <b>number</b>, <b>date</b>, ...) is
+                replaced everywhere. An editor shows the context's <b>Value</b> and hands a new one to <b>SetValueAsync</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="editorsFilter" Fields="ratedFields" ValueEditors="valueEditors" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Depth" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>MaxDepth</b> is how deep groups can nest, the outermost one being the first: 3 by default, and 1 for a plain list of
+                conditions.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" DefaultValue="flatFilter" MaxDepth="1" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Validation" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                What is wrong with a condition is shown once the focus leaves it. <b>ValidateAsync</b> shows every problem at once,
+                moves the focus to the first and answers whether there was none.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @ref="validatedBuilder" @bind-Value="validatedFilter" Fields="fields" />
+                <br />
+                <BitButton OnClick="Validate">Validate</BitButton>
+                <div>@validationMessage</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Saving the filter" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>BitDataGridFilter.ToJson</b> writes the filter as JSON to store or to send to a server, and <b>TryFromJson</b> reads it
+                back against the fields, answering false to what is not a filter. Nothing in it is ever run as code.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="savedFilter" Fields="fields" />
+                <br />
+                <BitButton OnClick="Save">Save</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="Load">Load</BitButton>
+                <br />
+                <BitTextField Label="Filter JSON" Multiline Rows="4" @bind-Value="json" />
+                <div>@loadMessage</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                A builder with no conditions says so: <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" EmptyText="No conditions yet: every product is shown." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                A disabled builder shows its filter, and nothing in it can be changed.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" DefaultValue="flatFilter" Disabled />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                Restyle the builder with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields"
+                                  DefaultValue="styledFilter"
+                                  Style="--bit-FilterBuilder-guide-color: var(--bit-clr-pri); --bit-FilterBuilder-nested-group-background: var(--bit-clr-pri-light);" />
+                <br />
+                <BitFilterBuilder Fields="fields"
+                                  DefaultValue="styledFilter"
+                                  Classes="@(new() { Group = "custom-group", Logic = "custom-logic" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                Use BitFilterBuilder in right-to-left (RTL), with its words translated through <b>Strings</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="rtlFields" DefaultValue="rtlFilter" Strings="persianStrings" Dir="BitDir.Rtl" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>
+
+@code {
+    private Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> valueEditors = [];
+
+    protected override void OnInitialized()
+    {
+        valueEditors = new()
+        {
+            ["stars"] = context =>
+                @<BitRating Max="5"
+                            AllowZeroStars
+                            AriaLabel="@context.AriaLabel"
+                            Disabled="context.Disabled"
+                            Value="@Convert.ToDouble(context.Value)"
+                            ValueChanged="(double stars) => context.SetValueAsync(stars == 0 ? null : (int)stars)" />,
+        };
+    }
+}

@@ -1,0 +1,111 @@
+﻿@page "/e2e/filterbuilder"
+
+@* A builder bound to a filter of two conditions and a group, in a pane a test narrows, its filter written out as a sentence
+   with how many times it changed; one that starts empty; one with an editor of the app's own; a right-to-left one; and a
+   disabled one. The buttons are the test's own controls, outside the section the axe scans read. *@
+
+<PageTitle>BitFilterBuilder E2E</PageTitle>
+
+<h1>BitFilterBuilder</h1>
+
+<E2ESection Id="bound" Title="A bound builder">
+    <div id="flb-pane" style="max-width: 60rem">
+        <BitFilterBuilder @ref="_builder" Id="flb" Value="_filter" ValueChanged="HandleChange" Fields="_fields" />
+    </div>
+    <div>Filter: <span id="flb-said">@BitDataGridFilter.Describe(_filter, _fields)</span></div>
+    <div>Changes: <span id="flb-changes">@_changes</span></div>
+</E2ESection>
+
+<E2ESection Id="controls" Title="Its controls">
+    <button type="button" id="flb-validate" @onclick="async () => _valid = await _builder.ValidateAsync()">Validate</button>
+    <button type="button" id="flb-clear" @onclick="() => _builder.ClearAsync()">Clear</button>
+    <button type="button" id="flb-set" @onclick="() => _filter = Quantities()">Set</button>
+    <button type="button" id="flb-focus" @onclick="async () => await _builder.FocusAsync()">Focus</button>
+    <div>Valid: <span id="flb-valid">@_valid</span></div>
+</E2ESection>
+
+<E2ESection Id="empty" Title="A builder that starts empty">
+    <BitFilterBuilder Id="flb-empty" @bind-Value="_none" Fields="_fields" EmptyText="Everything is shown." />
+    <div>Filter: <span id="flb-empty-said">@BitDataGridFilter.Describe(_none, _fields)</span></div>
+</E2ESection>
+
+<E2ESection Id="editor" Title="An editor of the app's own">
+    <BitFilterBuilder Id="flb-editor" @bind-Value="_edited" Fields="_editorFields" ValueEditors="_editors" />
+    <div>Filter: <span id="flb-editor-said">@BitDataGridFilter.Describe(_edited, _editorFields)</span></div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left">
+    <BitFilterBuilder Id="flb-rtl" DefaultValue="_shown" Fields="_fields" Dir="BitDir.Rtl" />
+</E2ESection>
+
+<E2ESection Id="disabled" Title="Disabled">
+    <BitFilterBuilder Id="flb-disabled" DefaultValue="_shown" Fields="_fields" Disabled />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly BitDataGridFilterField[] _fields =
+    [
+        new() { Id = "Name", ValueType = typeof(string) },
+        new() { Id = "Quantity", ValueType = typeof(int) },
+        new() { Id = "Price", ValueType = typeof(decimal) },
+        new() { Id = "Created", ValueType = typeof(DateOnly) },
+        new() { Id = "Active", ValueType = typeof(bool) },
+        new()
+        {
+            Id = "State", ValueType = typeof(string),
+            Options = [new() { Text = "Open", Value = "o" }, new() { Text = "Closed", Value = "c" }, new() { Text = "Waiting", Value = "w" }],
+        },
+    ];
+
+    private static readonly BitDataGridFilterField[] _editorFields = [new() { Id = "Rating", ValueType = typeof(int), Editor = "range" }];
+
+    private Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> _editors = [];
+
+    protected override void OnInitialized()
+    {
+        _editors = new()
+        {
+            ["range"] = context =>
+                @<input type="range" min="0" max="5"
+                        aria-label="@context.AriaLabel"
+                        value="@(context.Value ?? 0)"
+                        @onchange="e => context.SetValueAsync(int.Parse((string)e.Value!, System.Globalization.CultureInfo.InvariantCulture))" />,
+        };
+    }
+
+    private readonly BitDataGridFilterGroup _shown = Lamps();
+
+    private BitFilterBuilder _builder = default!;
+    private BitDataGridFilterGroup? _filter = Lamps();
+    private BitDataGridFilterGroup? _none;
+    private BitDataGridFilterGroup? _edited = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = "Rating", Operator = BitDataGridFilterOperator.Equals, Value = 2 }] };
+    private int _changes;
+    private bool? _valid;
+
+    private static BitDataGridFilterGroup Lamps() => new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Name", Operator = BitDataGridFilterOperator.Contains, Value = "lamp" },
+            new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.LessThan, Value = 100m },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children = [new BitDataGridFilterDescriptor { ColumnId = "Active", Operator = BitDataGridFilterOperator.Equals, Value = true }],
+            },
+        ],
+    };
+
+    private static BitDataGridFilterGroup Quantities() => new()
+    {
+        Children = [new BitDataGridFilterDescriptor { ColumnId = "Quantity", Operator = BitDataGridFilterOperator.GreaterThan, Value = 7 }],
+    };
+
+    private void HandleChange(BitDataGridFilterGroup? filter)
+    {
+        _filter = filter;
+        _changes++;
+    }
+}
