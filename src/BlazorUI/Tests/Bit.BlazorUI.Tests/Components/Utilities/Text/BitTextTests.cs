@@ -945,7 +945,7 @@ public class BitTextTests : BunitTestContext
         var element = component.Find("div");
 
         StringAssert.Contains(element.GetAttribute("class"), "bit-txt-clp");
-        Assert.AreEqual($"-webkit-line-clamp:{lineClamp};line-clamp:{lineClamp}", element.GetAttribute("style"));
+        Assert.AreEqual($"-webkit-line-clamp:{lineClamp}", element.GetAttribute("style"));
     }
 
     // Only whole lines can be clamped, so a value that names none of them is a value the component leaves the text
@@ -980,7 +980,7 @@ public class BitTextTests : BunitTestContext
         var element = component.Find("div");
 
         StringAssert.Contains(element.GetAttribute("class"), "bit-txt-clp");
-        Assert.AreEqual("-webkit-line-clamp:3;line-clamp:3", element.GetAttribute("style"));
+        Assert.AreEqual("-webkit-line-clamp:3", element.GetAttribute("style"));
 
         component.Render(parameters =>
         {
@@ -1159,7 +1159,7 @@ public class BitTextTests : BunitTestContext
             parameters.Add(p => p.LineClamp, 2);
         });
 
-        Assert.AreEqual("text-align:center;background-image:linear-gradient(red, blue);-webkit-line-clamp:2;line-clamp:2",
+        Assert.AreEqual("text-align:center;background-image:linear-gradient(red, blue);-webkit-line-clamp:2",
                         component.Find("div").GetAttribute("style"));
     }
 
@@ -1230,7 +1230,7 @@ public class BitTextTests : BunitTestContext
             parameters.Add(p => p.Style, "color:red");
         });
 
-        Assert.AreEqual("-webkit-line-clamp:2;line-clamp:2;color:red", component.Find("div").GetAttribute("style"));
+        Assert.AreEqual("-webkit-line-clamp:2;color:red", component.Find("div").GetAttribute("style"));
     }
 
 

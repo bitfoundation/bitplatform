@@ -124,6 +124,17 @@ public class BitMessageStylesheetTests
     }
 
     [TestMethod]
+    public void BitMessageCapShouldNotUseTheStandardLineClamp()
+    {
+        var cap = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-msg-clp {");
+
+        // An engine that supports the standard property leaves the lines past the cap out of the scroll height, which
+        // is what the overflow observer decides by whether the button that unfolds the message is offered.
+        StringAssert.Contains(cap, "-webkit-line-clamp: var(--bit-msg-maxlines);");
+        Assert.IsFalse(Regex.IsMatch(cap, @"(?<![\w-])line-clamp\s*:"), "The cap writes the standard line-clamp.");
+    }
+
+    [TestMethod]
     public void BitMessageMultilineBodyShouldWrapTheActionsOnlyWhereTheyDoNotFit()
     {
         var stylesheet = ReadStylesheet();

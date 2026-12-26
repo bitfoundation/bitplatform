@@ -687,12 +687,13 @@ public partial class BitText : BitComponentBase
         }
 
         // The number of lines is the one thing about a clamp that is not a fixed declaration, so it is the one thing
-        // written inline while the class carries the rest of it. Both the prefixed property every engine ships today
-        // and the standard one they are implementing are written, so the standard one takes over of its own accord.
+        // written inline while the class carries the rest of it. Only the prefixed property is written, which every
+        // engine understands: the standard one leaves the clipped lines out of the scroll height where it is supported,
+        // so nothing could tell a clamped text from one that fits.
         if (LineClamp > 0)
         {
             var lines = LineClamp.Value.ToString(CultureInfo.InvariantCulture);
-            parts.Add($"-webkit-line-clamp:{lines};line-clamp:{lines}");
+            parts.Add($"-webkit-line-clamp:{lines}");
         }
     }
 
