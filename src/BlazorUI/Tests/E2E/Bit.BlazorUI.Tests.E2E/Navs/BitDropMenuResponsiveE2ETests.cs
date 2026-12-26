@@ -4,7 +4,9 @@
 /// Drives a Responsive BitDropMenu whose content is taller than the screen (/e2e/drop-menu/responsive), with no
 /// ScrollContainerId: on a phone the panel runs from one edge of the screen to the other and scrolls, by the wheel and by
 /// a finger, without the scroll dismissing it, while a swipe still does once there is nothing left to scroll that way; on
-/// a wider screen, where it is an ordinary callout, it is kept inside the window and scrolls there.
+/// a wider screen, where it is an ordinary callout, it is kept inside the window and scrolls there. It stays where it was
+/// scrolled to when the visible part of the screen changes, a scroll past its end does not go on to the page, and its
+/// scrollbar scrolls it rather than dragging the panel.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -100,14 +102,118 @@ public class BitDropMenuResponsiveE2ETests : E2ETestBase
         await Expect(Page.Locator("#res-dismissed")).ToHaveTextAsync("1");
     }
 
+    // What the on-screen keyboard does to an open panel: the visual viewport changes, and the callout is laid out again.
+    [TestMethod]
+    [DataRow("End", false)]
+    [DataRow("Top", false)]
+    [DataRow("Bottom", false)]
+    [DataRow("Bottom", true)]
+    public async Task Panel_LaidOutAgain_StaysWhereItWasScrolledTo(string placement, bool capped)
+    {
+        await OpenMenuAsync($"?panel={placement}&capped={capped.ToString().ToLowerInvariant()}");
+        await Callout.EvaluateAsync("el => el.scrollTop = 300");
+
+        // Twice in a row, as the keyboard sliding in reports it, the second before the first has settled.
+        await Page.EvaluateAsync("() => { for (let i = 0; i < 2; i++) BitBlazorUI.Callouts.reposition(); }");
+        await NextFramesAsync();
+
+        Assert.AreEqual(300, await Callout.EvaluateAsync<double>("el => el.scrollTop"), 1);
+        await Expect(Button).ToHaveAttributeAsync("aria-expanded", "true");
+    }
+
+    [TestMethod]
+    [DataRow(1280, 600, false)]
+    [DataRow(1280, 600, true)]
+    [DataRow(390, Height, false)]
+    public async Task ScrollPastTheLastRow_DoesNotMoveThePage(int width, int height, bool capped)
+    {
+        if (await Page.EvaluateAsync<bool>("() => CSS.supports('overscroll-behavior', 'contain')") is false)
+        {
+            Assert.Inconclusive("This engine does not implement overscroll-behavior.");
+        }
+
+        await Page.SetViewportSizeAsync(width, height);
+        await OpenMenuAsync($"?capped={capped.ToString().ToLowerInvariant()}", tallPage: true);
+        await AssertTheWheelReachesTheLastRowAsync(height);
+
+        // A wheel turned right after another goes on scrolling what that one scrolled, so a new one is waited for.
+        await Page.WaitForTimeoutAsync(1000);
+        await Page.Mouse.WheelAsync(0, 300);
+        await Page.WaitForTimeoutAsync(500);
+
+        Assert.AreEqual(0, await Page.EvaluateAsync<double>("() => window.scrollY"), "The page was scrolled.");
+        await Expect(Button).ToHaveAttributeAsync("aria-expanded", "true");
+    }
+
+    [TestMethod]
+    public async Task MouseMovingWithNothingPressed_DoesNotDragThePanel()
+    {
+        await OpenMenuAsync("?panel=Start");
+
+        // The press whose release never reached the page, and the mouse moved across the panel after it.
+        var transform = await Callout.EvaluateAsync<string>(@"async el => {
+            const box = el.getBoundingClientRect();
+            const fire = (type, x, buttons) => el.dispatchEvent(new PointerEvent(type,
+                { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: type !== 'pointerleave', cancelable: true, clientX: x, clientY: 300, buttons }));
+            const right = box.right - 20;
+            fire('pointerdown', right, 1);
+            fire('pointermove', right - box.width * 0.5, 0);
+            const dragged = el.style.transform;
+            fire('pointerleave', right - box.width * 0.6, 0);
+            return dragged;
+        }");
+        await CatchUpWithThePageAsync();
+
+        Assert.IsFalse(transform.Contains('-'), $"The panel followed the mouse: {transform}");
+        await Expect(Button).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(Page.Locator("#res-dismissed")).ToHaveTextAsync("0");
+    }
+
+    [TestMethod]
+    public async Task Scrollbar_DraggedWithAMouse_ScrollsThePanel_WithoutDraggingIt()
+    {
+        if (BrowserName != "chromium") Assert.Inconclusive("Only Chromium is launched here with the scrollbars a headless browser hides.");
+
+        await using var browser = await Page.Context.Browser!.BrowserType.LaunchAsync(new() { IgnoreDefaultArgs = ["--hide-scrollbars"] });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 390, Height = Height } });
+        await page.GotoAsync($"{BaseUrl}{Url}?panel=Start");
+        await Expect(page.Locator("#status")).ToHaveTextAsync("Ready");
+        var button = page.Locator("#res > .bit-drm-btn");
+        var callout = page.Locator(".bit-drm-cal");
+        await button.ClickAsync();
+        await Expect(callout).ToHaveCSSAsync("transform", new System.Text.RegularExpressions.Regex(@"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"));
+
+        var box = await BoxAsync(callout);
+        var scrollbar = await callout.EvaluateAsync<double>("el => el.offsetWidth - el.clientWidth");
+        Assert.IsTrue(scrollbar > 0, "The panel has no scrollbar to drag.");
+
+        var x = (float)(box.X + box.Width - scrollbar / 2);
+        await page.Mouse.MoveAsync(x, 60);
+        await page.Mouse.DownAsync();
+        // Down the scrollbar, and sideways off it, the way a hand drags one.
+        await page.Mouse.MoveAsync(x, 200, new() { Steps = 5 });
+        await page.Mouse.MoveAsync((float)(box.X + box.Width * 0.4), 260, new() { Steps = 5 });
+        Assert.AreEqual(0, (await BoxAsync(callout)).X, 1, "The panel was dragged by its scrollbar.");
+        await page.Mouse.UpAsync();
+        await page.Mouse.MoveAsync((float)(box.X + box.Width * 0.1), 300, new() { Steps = 5 });
+        await page.Mouse.MoveAsync((float)(box.X + box.Width + 30), 300, new() { Steps = 5 });
+        await page.EvaluateAsync("() => new Promise(resolve => setTimeout(resolve, 100))");
+
+        Assert.IsTrue(await callout.EvaluateAsync<double>("el => el.scrollTop") > 0, "The scrollbar did not scroll the panel.");
+        Assert.AreEqual(0, (await BoxAsync(callout)).X, 1, "The panel followed the mouse once the scrollbar was let go.");
+        await Expect(button).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(page.Locator("#res-dismissed")).ToHaveTextAsync("0");
+    }
+
     private static void SkipWithoutRealTouches()
     {
         if (IsChromium is false) Assert.Inconclusive("Only Chromium's protocol sends the touches a browser scrolls by.");
     }
 
-    private async Task OpenMenuAsync(string query)
+    private async Task OpenMenuAsync(string query, bool tallPage = false)
     {
         await OpenAsync(Url + query);
+        if (tallPage) await Page.EvaluateAsync("() => { document.body.style.minHeight = '4000px'; }");
         await Button.TapAsync();
 
         await Expect(Button).ToHaveAttributeAsync("aria-expanded", "true");

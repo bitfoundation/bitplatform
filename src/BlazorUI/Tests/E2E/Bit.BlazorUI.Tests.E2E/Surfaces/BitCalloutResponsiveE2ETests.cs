@@ -21,7 +21,7 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         HasTouch = true,
     };
 
-    private ILocator Callout => Page.Locator(".bit-clo-cal:has(> #res-body)");
+    private ILocator Callout => Page.Locator(".bit-clo-cal:has(#res-body)");
 
     [TestMethod]
     public async Task Panel_ByDefault_SlidesInFullHeightFromTheEndEdge()
@@ -141,6 +141,29 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         Assert.IsTrue(box.Y >= 0 && box.Y + box.Height <= 600, $"The callout runs from {box.Y} to {box.Y + box.Height} in a window 600px tall.");
 
         await AssertTheLastRowIsReachedByTheWheelAsync(600);
+    }
+
+    // What the on-screen keyboard does to an open panel. With a header it is the body between the parts that scrolls.
+    [TestMethod]
+    [DataRow("Panel", false)]
+    [DataRow("Top", false)]
+    [DataRow("Bottom", false)]
+    [DataRow("Panel", true)]
+    [DataRow("Bottom", true)]
+    public async Task AScrolledPanel_LaidOutAgain_StaysWhereItWasScrolledTo(string mode, bool header)
+    {
+        await OpenAsync($"{Url}?mode={mode}&long=true&header={header.ToString().ToLowerInvariant()}");
+        await OpenPanelAsync();
+        await NextFramesAsync();
+
+        var scroller = header ? Page.Locator(".bit-clo-bdy:has(> #res-body)") : Callout;
+        await scroller.EvaluateAsync("el => el.scrollTop = 300");
+        Near(300, await scroller.EvaluateAsync<double>("el => el.scrollTop"), "scrolled");
+
+        await Page.EvaluateAsync("() => { for (let i = 0; i < 2; i++) BitBlazorUI.Callouts.reposition(); }");
+        await NextFramesAsync();
+
+        Near(300, await scroller.EvaluateAsync<double>("el => el.scrollTop"), "still scrolled");
     }
 
     [TestMethod]

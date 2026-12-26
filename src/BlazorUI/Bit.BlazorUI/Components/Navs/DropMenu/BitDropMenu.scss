@@ -409,6 +409,9 @@ $drm-cal-private-properties: cal-bg, cal-brd;
 
     &.bit-drm-mxh {
         overflow: hidden auto;
+        // The scrolling stops at the callout: carried on into the page behind it, it would move the page under the
+        // callout, which dismisses it.
+        overscroll-behavior: contain;
         // The cap the consumer asked for, itself kept within the screen: a callout capped taller than the
         // shortest screen it is shown on would otherwise run off the bottom of it, where a fixed-positioned
         // element is out of reach of the page's own scrolling. Whatever the cap resolves to is what the
@@ -423,6 +426,7 @@ $drm-cal-private-properties: cal-bg, cal-brd;
     // cap into content the user can still reach rather than content that is simply cut off.
     &.bit-drm-fit {
         overflow: hidden auto;
+        overscroll-behavior: contain;
     }
 
     &.bit-drm-nsh {

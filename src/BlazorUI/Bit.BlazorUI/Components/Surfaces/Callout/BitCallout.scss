@@ -183,6 +183,9 @@ $clo-cal-private-properties: wid, mnw, mnw-def, mxw, mxh;
 
     &.bit-clo-mxh {
         overflow: hidden auto;
+        // The scrolling stops at the callout: carried on into the page behind it, it would move the page under the
+        // callout, which dismisses it.
+        overscroll-behavior: contain;
 
         // The cap the consumer asked for, itself kept within the screen: a callout capped taller than the
         // shortest screen it is shown on would otherwise run off the bottom of it, where a fixed-positioned
@@ -198,6 +201,7 @@ $clo-cal-private-properties: wid, mnw, mnw-def, mxw, mxh;
     // cap into content the user can still reach rather than content that is simply cut off.
     &.bit-clo-fit {
         overflow: hidden auto;
+        overscroll-behavior: contain;
     }
 
     &.bit-clo-nsh {
@@ -252,6 +256,8 @@ $clo-cal-private-properties: wid, mnw, mnw-def, mxw, mxh;
 // content the user can still reach rather than content that is simply cut off.
 .bit-clo-bdy {
     overflow: hidden auto;
+    // The scrolling stops here for the reason it stops at a callout that scrolls as a whole (.bit-clo-mxh).
+    overscroll-behavior: contain;
     padding: var(--bit-Callout-padding, 0);
 }
 

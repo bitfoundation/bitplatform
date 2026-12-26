@@ -152,6 +152,10 @@
             const onMove = async (e: TouchEvent | PointerEvent): Promise<void> => {
                 if (startX === -1 || startY === -1) return;
 
+                // A mouse or a pen that moves with nothing pressed was let go where the surface did not hear of it - over
+                // another window, or in a gesture the browser kept to itself - so there is no drag left to follow.
+                if (isTouch(e) === false && e.buttons === 0) return abort();
+
                 // A mouse dragged across text is selecting it, which is what a mouse drag inside a surface
                 // nearly always means: the drag is given back to the selection before it can throw the
                 // surface away with the text the user was about to copy.
@@ -448,6 +452,27 @@
                 return Swipes._swipes.some(s => s.element !== element && element.contains(s.element) && s.element.contains(target));
             };
 
+            // Whether a press landed on the scrollbar of what it hit rather than on its content. The browser scrolls by it,
+            // and what it tells the page of the moves and the release that follow is up to the engine (Chromium reports the
+            // release right after the press), so none of it is a drag of the surface. The box is measured
+            // rather than offsetX read, which counts from the other side of a scrollbar on the left. An inline element has no
+            // client box, and no scrollbar.
+            const isOnScrollbar = (e: PointerEvent) => {
+                const target = e.target;
+                if (!(target instanceof HTMLElement) || target.clientWidth === 0) return false;
+
+                const style = getComputedStyle(target);
+                const size = (value: string) => parseFloat(value) || 0;
+                const vertical = target.offsetWidth - target.clientWidth - size(style.borderLeftWidth) - size(style.borderRightWidth);
+                const horizontal = target.offsetHeight - target.clientHeight - size(style.borderTopWidth) - size(style.borderBottomWidth);
+
+                const box = target.getBoundingClientRect();
+                const x = e.clientX - box.left - target.clientLeft;
+                const y = e.clientY - box.top - target.clientTop;
+
+                return (vertical >= 1 && (x < 0 || x >= target.clientWidth)) || (horizontal >= 1 && (y < 0 || y >= target.clientHeight));
+            };
+
             const isSelectingText = () => {
                 const selection = window.getSelection();
                 if (!selection || selection.isCollapsed || !selection.anchorNode) return false;
@@ -519,6 +544,7 @@
             };
             const onPointerStart = (e: PointerEvent) => {
                 if (e.pointerType === 'touch' || (gestureSource === 'touch' && startX !== -1)) return;
+                if (isOnScrollbar(e)) return;
 
                 void onStart(e);
 

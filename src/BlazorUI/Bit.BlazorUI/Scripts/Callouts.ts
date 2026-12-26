@@ -352,6 +352,12 @@
 
             callout.style.display = 'block';
 
+            // Measured without its caps an open callout is as tall as its content, with nothing left to scroll, so the
+            // browser takes it back to its first row; where the user had scrolled it to is put back once it is capped
+            // again. One that is only opening starts from wherever it is.
+            const restoreScroll = Callouts.keepScroll(isEntering ? []
+                : scrollContainerId ? [callout, scrollContainer as HTMLElement] : [callout]);
+
             //clear last style
             callout.style.top = '';
             callout.style.left = '';
@@ -464,6 +470,8 @@
                 // hides with the part of the page it was opened from, as every other callout does.
                 callout.style.visibility = 'inherit';
 
+                restoreScroll();
+
                 // A callout shown as a panel is sized against the screen rather than placed against the
                 // component, so there is nothing left for an arrow to point at.
                 if (arrow) {
@@ -489,6 +497,9 @@
                     // has only raised the keyboard by now.
                     const bottomGap = Math.max(10, bottomSafeArea());
                     scrollContainer.style.maxHeight = cap(Math.max(0, rawBottom - top - footerHeight - bottomGap)) + 'px';
+
+                    // A list inside the panel only has its cap, and so something to scroll, from here on.
+                    restoreScroll();
                 });
 
                 return true;
@@ -674,6 +685,8 @@
                 Callouts.keepInBand(callout, scrollContainer, placement, fixedRect, visibleTop, visibleBottom, padY);
             }
 
+            restoreScroll();
+
             // Decided along with the band above, because the placement has to know whether the component
             // fell out of it only because the keyboard shrank it.
             callout.style.visibility = detached ? 'hidden' : '';
@@ -700,6 +713,27 @@
             }
 
             return (calloutWidth + calloutLeft) > document.body.offsetWidth;
+        }
+
+        // Reads how far each of the elements is scrolled, and returns what scrolls them back there. It can be called again
+        // as more of the layout is settled: an element scrolled since the last call - by the user, or by the browser
+        // bringing the focused field into view - is left where it is. The scroll is an instant one whatever the
+        // scroll-behavior of the element, since it only takes back a jump nobody asked for.
+        export function keepScroll(elements: HTMLElement[]) {
+            const scrolled = elements
+                .map(element => ({ element, top: element.scrollTop, last: null as number | null }))
+                .filter(entry => entry.top > 0);
+
+            return () => {
+                for (const entry of scrolled) {
+                    if (entry.last !== null && entry.element.scrollTop !== entry.last) continue;
+
+                    if (entry.element.scrollTop !== entry.top) {
+                        entry.element.scrollTo({ top: entry.top, behavior: 'instant' });
+                    }
+                    entry.last = entry.element.scrollTop;
+                }
+            };
         }
 
         // How much of the padding a callout gives up on each of the two sides it is kept away from: nothing while
