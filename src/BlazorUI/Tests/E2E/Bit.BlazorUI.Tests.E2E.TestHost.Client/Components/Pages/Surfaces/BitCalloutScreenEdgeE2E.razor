@@ -25,6 +25,9 @@
     <div style="@At(610)">
         <BitDateRangePicker Id="dtrp" Style="width: 120px;" />
     </div>
+    <div style="@At(660)">
+        <BitDropdown Id="ddl" Style="width: 120px;" Items="_dropdownItems" TItem="BitDropdownItem<string>" TValue="string" />
+    </div>
     <div style="@At(260)">
         <BitCallout Id="clo">
             <Anchor><button id="clo-trigger" type="button">Callout</button></Anchor>
@@ -104,6 +107,12 @@
     [
         new() { Text = "Move to another area", Key = "move" },
         new() { Text = "Rename", Key = "rename" }
+    ];
+
+    private readonly List<BitDropdownItem<string>> _dropdownItems =
+    [
+        new() { Text = "Everything in the whole area", Value = "all" },
+        new() { Text = "Nothing", Value = "none" }
     ];
 
     private string At(int top) => FormattableString.Invariant($"position: fixed; top: {top}px; {(Edge == "right" ? "right" : "left")}: 0;");
