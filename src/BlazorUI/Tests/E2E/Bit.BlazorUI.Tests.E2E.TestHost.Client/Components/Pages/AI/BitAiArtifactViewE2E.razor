@@ -21,6 +21,15 @@
     <BitAiArtifactView Id="atv-initial" Artifact="_revisedForInitial" InitialVersion="2" />
 </E2ESection>
 
+<E2ESection Id="narrow" Title="As narrow as in a chat on a phone">
+    <div style="width: 288px">
+        <BitAiArtifactView Id="atv-narrow" Artifact="_narrowRevised" />
+        <BitAiArtifactView Id="atv-narrow-single" Artifact="_narrowSingle" />
+        <BitAiArtifactView Id="atv-narrow-long" Artifact="_narrowLong" />
+        <BitAiArtifactView Id="atv-narrow-rtl" Dir="BitDir.Rtl" Artifact="_narrowRevisedRtl" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="stream" Title="Streamed through a session">
     <button id="btn-stream-write" @onclick="WriteAsync">Write</button>
     <button id="btn-stream-revise" @onclick="ReviseAsync">Revise</button>

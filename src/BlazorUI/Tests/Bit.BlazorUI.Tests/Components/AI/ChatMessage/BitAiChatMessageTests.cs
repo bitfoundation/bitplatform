@@ -454,6 +454,29 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.IsFalse(component.Find(".bit-aicms-edt textarea").HasAttribute("dir"));
     }
 
+    // #15967: a direction cascaded to the message is the page's, not one named for its text, which still reads in the
+    // direction it was typed in.
+    [TestMethod,
+        DataRow(BitDir.Ltr),
+        DataRow(BitDir.Rtl)]
+    public void TheTextOfAUserMessageReadsInItsOwnDirectionUnderACascadingDir(BitDir dir)
+    {
+        var session = new BitAiChatSession(new SilentTransport(), options: new BitAiChatSessionOptions { Pacing = null });
+        var message = session.Conversation.AddMessage(BitAiRole.User, "Which plan?");
+
+        var component = RenderComponent<BitAiChatMessage>(p => p
+            .AddCascadingValue<BitDir?>(dir)
+            .Add(c => c.Message, message)
+            .Add(c => c.Session, session));
+
+        Assert.AreEqual(dir.ToString().ToLowerInvariant(), component.Find(".bit-aicms").GetAttribute("dir"));
+        Assert.AreEqual("auto", component.Find(".bit-aicms-btx").GetAttribute("dir"));
+
+        component.Find("button[title='Edit']").Click();
+
+        Assert.AreEqual("auto", component.Find(".bit-aicms-edt textarea").GetAttribute("dir"));
+    }
+
     [TestMethod]
     public async Task AUserMessageIsEditedInPlaceAndResent()
     {

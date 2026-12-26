@@ -41,9 +41,11 @@
     background-color: var(--bit-AiArtifactView-background, #{$clr-bg-pri});
 }
 
+// The controls go below the title where the two do not fit on one row, as in a chat on a phone.
 .bit-aiatv-hdr {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--bit-AiArtifactView-header-gap, #{spacing(1)});
     padding: var(--bit-AiArtifactView-header-padding, #{spacing(1) spacing(1.5)});
@@ -57,14 +59,26 @@
     color: var(--bit-AiArtifactView-icon-color, #{$clr-fg-sec});
 }
 
+// The basis is the room a title is left before the controls move below it. It is a width of its own rather than that of
+// the text, so a long title is cut with an ellipsis on the row it shares rather than taking a row from the controls.
 .bit-aiatv-ttl {
-    flex: 1 1 auto;
+    flex: 1 1 spacing(12);
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: var(--bit-AiArtifactView-title-font-size, #{$tg-fs-sm});
     font-weight: var(--bit-AiArtifactView-title-font-weight, #{$tg-fw-semibold});
+}
+
+// At the end of the row, whether it is the title's or one of its own.
+.bit-aiatv-ctl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline-start: auto;
+    justify-content: flex-end;
+    gap: var(--bit-AiArtifactView-header-gap, #{spacing(1)});
 }
 
 .bit-aiatv-ldg,

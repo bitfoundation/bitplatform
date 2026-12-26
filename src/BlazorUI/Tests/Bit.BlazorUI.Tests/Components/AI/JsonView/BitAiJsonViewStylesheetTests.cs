@@ -7,11 +7,27 @@ namespace Bit.BlazorUI.Tests.Components.AI.JsonView;
 [TestClass]
 public class BitAiJsonViewStylesheetTests
 {
-    // Only the turn of an open container animates: it is the transform, and the mirror of a right-to-left tree is the
-    // scale property, which is not transitioned - so a tree changing direction flips its chevrons at once. The scale
-    // applies after the transform, so an open chevron turned down still points down once mirrored.
+    // #15967: JSON is written left to right, so the tree is laid out that way in every page, a key and a string each
+    // isolated from the punctuation around them, and its chevrons are never mirrored.
     [TestMethod]
-    public void TheChevronTransitionsItsTurnAndMirrorsARightToLeftTreeWithoutATransition()
+    public void TheTreeIsLaidOutLeftToRightWhateverThePageReads()
+    {
+        var rules = SourceFiles.GetScssRules(Read());
+
+        var root = rules.Single(rule => rule.Ancestors.Count == 0 && rule.Header == ".bit-aijsv");
+        CollectionAssert.Contains(root.Declarations.ToArray(), "direction: ltr");
+        CollectionAssert.Contains(root.Declarations.ToArray(), "unicode-bidi: isolate");
+
+        foreach (var part in new[] { ".bit-aijsv-key", ".bit-aijsv-str" })
+        {
+            Assert.IsTrue(rules.Any(rule => Selectors(rule).Contains(part) && rule.Declarations.Contains("unicode-bidi: isolate")), part);
+        }
+
+        Assert.IsFalse(rules.SelectMany(Selectors).Any(s => s.Contains(":dir(") || s.Contains(".bit-rtl")));
+    }
+
+    [TestMethod]
+    public void TheChevronTransitionsItsTurn()
     {
         var rules = SourceFiles.GetScssRules(Read());
 
@@ -20,16 +36,6 @@ public class BitAiJsonViewStylesheetTests
 
         var open = rules.Single(rule => rule.Ancestors.Count == 0 && rule.Header == ".bit-aijsv-top");
         CollectionAssert.AreEqual(new[] { "transform: rotate(90deg)" }, open.Declarations.ToArray());
-
-        var mirrors = rules.Where(rule => Selectors(rule).Any(s => s.Contains(".bit-aijsv-tic") && (s.Contains(":dir(rtl)") || s.Contains(".bit-rtl"))))
-                           .ToArray();
-
-        Assert.HasCount(2, mirrors, "The :dir() rule and its fallback for an engine without it.");
-
-        foreach (var mirror in mirrors)
-        {
-            CollectionAssert.AreEqual(new[] { "scale: -1 1" }, mirror.Declarations.ToArray(), mirror.Header);
-        }
     }
 
     private static string Read() => SourceFiles.Read("Bit.BlazorUI.AI", "Components", "JsonView", "BitAiJsonView.scss");

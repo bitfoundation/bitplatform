@@ -276,6 +276,65 @@ public class BitAiArtifactViewE2ETests : E2ETestBase
         await Expect(Body("atv-versions").Locator("code")).ToContainTextAsync("quantity >= 10");
     }
 
+    // #15967: only the title of the header gives way, so with a list of versions a phone left it next to no width.
+    [TestMethod]
+    [DataRow("atv-narrow")]
+    [DataRow("atv-narrow-rtl")]
+    public async Task Narrow_WithVersions_TheTitleIsShownWholeAndTheControlsGoBelowIt(string id)
+    {
+        await OpenAsync(Route);
+
+        var title = Panel(id).Locator(".bit-aiatv-ttl");
+        await Expect(title).ToHaveTextAsync("restock.ts");
+        Assert.IsTrue(await title.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth"), "The title is not cut.");
+
+        var panel = await Panel(id).RectAsync();
+        var icon = await Panel(id).Locator(".bit-aiatv-ico").RectAsync();
+        var name = await title.RectAsync();
+        var versions = await VersionDropdown(id).RectAsync();
+        var download = await DownloadButton(id).RectAsync();
+        var expand = await ExpandButton(id).RectAsync();
+
+        // The glyph stays beside the title, and the controls share the row under them, at its end.
+        Assert.IsTrue(icon.Top < name.Bottom && icon.Bottom > name.Top, "The glyph is beside the title.");
+        Assert.IsTrue(versions.Top >= name.Bottom - 1, "The versions are below the title.");
+        Assert.IsTrue(download.Top < versions.Bottom && expand.Top < versions.Bottom, "The controls share one row.");
+        Assert.IsTrue(expand.Left >= panel.Left && expand.Right <= panel.Right && versions.Left >= panel.Left && versions.Right <= panel.Right,
+                      "The controls are inside the panel.");
+        if (id == "atv-narrow") Assert.IsTrue(panel.Right - expand.Right < versions.Left - panel.Left, "The controls are at the end of their row.");
+        else Assert.IsTrue(expand.Left - panel.Left < panel.Right - versions.Right, "The controls are at the end of their row.");
+    }
+
+    [TestMethod]
+    public async Task Narrow_ALongTitle_IsCutWithAnEllipsisOnItsOwnRow()
+    {
+        await OpenAsync(Route);
+
+        var title = Panel("atv-narrow-long").Locator(".bit-aiatv-ttl");
+        await Expect(title).ToHaveCSSAsync("text-overflow", "ellipsis");
+        Assert.IsTrue(await title.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth"), "The title is longer than its row.");
+
+        var panel = await Panel("atv-narrow-long").RectAsync();
+        var name = await title.RectAsync();
+        Assert.IsTrue(name.Right <= panel.Right, "The title stays inside the panel.");
+        Assert.IsTrue(name.Right - name.Left > (panel.Right - panel.Left) * 0.7, "The title takes the row it has to itself.");
+    }
+
+    [TestMethod]
+    [DataRow("atv-versions")]
+    [DataRow("atv-narrow-single")]
+    public async Task Header_WithRoomForItsParts_IsOneRow(string id)
+    {
+        await OpenAsync(Route);
+
+        var title = Panel(id).Locator(".bit-aiatv-ttl");
+        Assert.IsTrue(await title.EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth"), "The title is not cut.");
+
+        var name = await title.RectAsync();
+        var expand = await ExpandButton(id).RectAsync();
+        Assert.IsTrue(expand.Top < name.Bottom && expand.Left >= name.Right - 1, "The controls follow the title on its row.");
+    }
+
     [TestMethod]
     public async Task Versions_InitialVersion_OpensAtThatVersion()
     {
