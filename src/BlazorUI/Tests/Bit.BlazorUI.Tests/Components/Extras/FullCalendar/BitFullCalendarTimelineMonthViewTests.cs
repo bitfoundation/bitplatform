@@ -101,6 +101,16 @@ public class BitFullCalendarTimelineMonthViewTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitFullCalendarTimelineShouldTellItsRowsTheWidthOfTheResourceColumn()
+    {
+        var component = RenderTimelineMonth();
+
+        // what the title and the time of an event scrolled under the column stick beside
+        StringAssert.Contains(component.Find(".bit-bfc-tl-grid").GetAttribute("style"), "--bit-bfc-tl-resource-width:200px;");
+        StringAssert.Contains(component.Find(".bit-bfc-tl-resource-cell").GetAttribute("style"), "width:200px;");
+    }
+
+    [TestMethod]
     public void BitFullCalendarTimelineMonthShouldRenderOneRowPerResource()
     {
         var component = RenderTimelineMonth();
