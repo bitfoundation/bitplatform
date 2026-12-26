@@ -197,6 +197,14 @@ $dtg-private-properties:
     border-bottom-right-radius: inherit;
 }
 
+/* With nothing drawn above it the viewport starts the grid too, so it takes the top corners the same way: only the
+   status region, which is not seen, or an empty toolbar, which takes no room, comes before it. */
+.bit-dtg-visually-hidden + .bit-dtg-viewport,
+.bit-dtg-toolbar:has(> .bit-dtg-toolbar-start:empty):has(> .bit-dtg-toolbar-end:empty) + .bit-dtg-viewport {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+}
+
 .bit-dtg-table {
     display: block;
     /* fit-content (not max-content) so the table grows to the row grids' min-content width when the

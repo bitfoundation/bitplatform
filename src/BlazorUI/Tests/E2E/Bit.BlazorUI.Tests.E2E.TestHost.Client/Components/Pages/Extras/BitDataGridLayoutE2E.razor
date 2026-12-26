@@ -1,7 +1,7 @@
 ﻿@page "/e2e/data-grid/layout"
 
 @* Where BitDataGrid's parts line up: a title with the values under it, the last row with the pager, the pinned bands
-   with their neighbours, the pager in a narrow grid and before the first page is in, and the bottom corners. *@
+   with their neighbours, the pager in a narrow grid and before the first page is in, and the corners. *@
 
 <PageTitle>BitDataGrid layout E2E</PageTitle>
 
@@ -70,8 +70,20 @@
     }
 </E2ESection>
 
-<E2ESection Id="corners" Title="The bottom corners">
+<E2ESection Id="corners" Title="The corners">
     <BitDataGrid TItem="Item" Id="grid-corners" Items="@_items5" Style="--bit-DataGrid-border-radius: 24px" AriaLabel="Corners">
+        <BitDataGridColumn Property="i => i.Id" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-corners-empty-toolbar" Items="@_items5" ShowToolbar="true" Style="--bit-DataGrid-border-radius: 24px" AriaLabel="Corners under an empty toolbar">
+        <BitDataGridColumn Property="i => i.Id" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-corners-toolbar" Items="@_items5" ShowColumnChooser="true" Style="--bit-DataGrid-border-radius: 24px" AriaLabel="Corners under a toolbar">
+        <BitDataGridColumn Property="i => i.Id" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-corners-pager" Items="@_items5" Pageable="true" PagerPlacement="BitPlacement.Top" Style="--bit-DataGrid-border-radius: 24px" AriaLabel="Corners under a pager">
         <BitDataGridColumn Property="i => i.Id" />
         <BitDataGridColumn Property="i => i.Name" />
     </BitDataGrid>
