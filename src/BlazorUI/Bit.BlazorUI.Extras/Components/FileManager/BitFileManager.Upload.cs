@@ -17,9 +17,15 @@ public partial class BitFileManager
     // How often an upload's progress is drawn while none of its files ends.
     private static readonly TimeSpan UploadDrawInterval = TimeSpan.FromMilliseconds(250);
 
-    // The folder the files the inputs hand over next go into: the one they were dropped onto, the folder of the tree the focus
-    // is on for a paste, or the one the picker was opened for; the folder shown, without one.
+    // The folder the picker was opened for, which the files picked go into; the folder shown, without one.
     private BitFileManagerItem? _uploadTarget;
+
+    // The folders the files dropped or pasted go into, by the key of their drop: a folder dropped is read for as long as it
+    // takes, and another drop, or the picker, can come before its files do.
+    private readonly Dictionary<int, BitFileManagerItem> _drops = [];
+
+    // Whether the app is being asked about an upload (OnBeforeOperation), which runs next.
+    private bool _uploadAsked;
 
     // The files on their way straight from the browser to an upload target, by the key the script reports them by.
     private readonly Dictionary<int, (_BitFileManagerUpload Upload, TaskCompletionSource<int> Done)> _sends = [];
@@ -107,6 +113,9 @@ public partial class BitFileManager
 
 
 
+    // Whether the inputs take no files: an upload reads the ones they hold, whose place another selection would take.
+    private bool InputsBusy => _uploadAsked || _job is { Running: true, Kind: BitFileManagerOperationKind.Upload };
+
     private bool OffersUpload => Offers(BitFileManagerCapabilities.Upload, BitFileManagerActions.Upload);
 
     private bool OffersDownload => Offers(BitFileManagerCapabilities.Download, BitFileManagerActions.Download);
@@ -126,6 +135,7 @@ public partial class BitFileManager
         builder.AddComponentParameter(2, nameof(_BitFileManagerInputs.Accept), Accept);
         builder.AddComponentParameter(3, nameof(_BitFileManagerInputs.Drops), drops);
         builder.AddComponentParameter(4, nameof(_BitFileManagerInputs.Zone), UploadZone);
+        builder.AddComponentParameter(5, nameof(_BitFileManagerInputs.Busy), InputsBusy);
         builder.CloseComponent();
         builder.CloseRegion();
     }
@@ -145,7 +155,7 @@ public partial class BitFileManager
     // Opens the picker of files or of a folder, for the files to go into a folder.
     private async Task<bool> BrowseAsync(BitFileManagerItem? folder, bool directory)
     {
-        if (IsDisposed || CanUploadInto(folder) is false || (directory ? FolderInput : FilesInput) is not { } input) return false;
+        if (IsDisposed || _uploadAsked || CanUploadInto(folder) is false || (directory ? FolderInput : FilesInput) is not { } input) return false;
 
         _uploadTarget = folder;
         try
@@ -163,12 +173,21 @@ public partial class BitFileManager
     // The files an input hands over: picked, dropped or pasted, into the folder they were meant for.
     internal async Task OnFilesPickedAsync(bool folder, BitFileInputInfo[]? files)
     {
-        var target = _uploadTarget ?? _folder;
-        _uploadTarget = null;
-
         if (IsDisposing || files is not { Length: > 0 } || (folder ? FolderInput : FilesInput) is not { } input) return;
 
-        if (Working)
+        BitFileManagerItem? target;
+        if (files[0].DropKey is > 0 and var key)
+        {
+            // Dropped onto another provider's folder, or while an upload ran, which was said then.
+            if (_drops.Remove(key, out target) is false) return;
+        }
+        else
+        {
+            target = _uploadTarget ?? _folder;
+            _uploadTarget = null;
+        }
+
+        if (Working || _uploadAsked)
         {
             Announce(Words.JobRunning);
             StateHasChanged();
@@ -231,18 +250,17 @@ public partial class BitFileManager
         }
     }
 
-    // Whether a file is of a type an accept attribute names: an extension (.pdf), a media type (application/pdf), or one with
-    // a wildcard subtype (image/*); a null or empty one names every type.
+    // Whether a file is of a type an accept attribute names: an extension (.pdf, .tar.gz), a media type (application/pdf), or
+    // one with a wildcard subtype (image/*); a null or empty one names every type.
     internal static bool Accepts(string? accept, string name, string? contentType)
     {
         if (accept.HasNoValue()) return true;
 
-        var extension = Path.GetExtension(name);
         foreach (var part in accept!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (part.StartsWith('.'))
             {
-                if (extension.Equals(part, StringComparison.OrdinalIgnoreCase)) return true;
+                if (name.EndsWith(part, StringComparison.OrdinalIgnoreCase)) return true;
             }
             else if (part.EndsWith("/*", StringComparison.Ordinal))
             {
@@ -286,21 +304,26 @@ public partial class BitFileManager
                     RefuseUnaccepted(upload.Info);
 
                     var folder = await FolderOfAsync(provider, job.Target!, folders, upload.Folders, token);
-                    if (IsDisposed) return;
+                    if (Owns(job) is false) return;
 
                     await UploadOneAsync(provider, job, upload, folder, token);
-                    if (IsDisposed) return;
+                    if (Owns(job) is false) return;
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     job.Canceled.Add(upload.Item);
                     continue;
                 }
-                catch (Exception ex) when (IsDisposed is false)
+                catch (Exception) when (Owns(job) is false)
+                {
+                    return;
+                }
+                catch (Exception ex)
                 {
                     var message = MessageOf(ex);
                     job.Failed.Add(new BitFileManagerOperationFailure(upload.Item, ex, message));
                     await OnError.InvokeAsync(new BitFileManagerErrorEventArgs(BitFileManagerOperationKind.Upload, upload.Item.ParentId, ex, message));
+                    if (Owns(job) is false) return;
                 }
 
                 job.Processed++;
@@ -407,7 +430,7 @@ public partial class BitFileManager
                 var latest = await LatestAsync(provider, result, log, token);
 
                 // Another provider took this one's place, or the file manager is gone.
-                if (ReferenceEquals(_job, job) is false) throw new OperationCanceledException(token);
+                if (Owns(job) is false) throw new OperationCanceledException(token);
 
                 if (conflict == BitFileManagerConflict.Replace && existing is not null && existing.Id != result.Id) ApplyRemoved(existing.Id, existing.ParentId);
 
@@ -449,14 +472,34 @@ public partial class BitFileManager
                     return;
                 }
 
-                conflict = answer.Value;
                 existing = ex.Existing;
+
+                // A Replace names the one item it may replace. A target's refusal (409, 412) names none, so it is looked for;
+                // where none is found, nothing is replaced and the conflict stands.
+                if (answer == BitFileManagerConflict.Replace)
+                {
+                    existing ??= await FindFileAsync(provider, folder, upload.Info.Name, token);
+                    if (existing is null) throw;
+                }
+
+                conflict = answer.Value;
             }
             finally
             {
                 StopLogging(log);
             }
         }
+    }
+
+    // The file of a name in a folder, as the provider lists it; null where there is none.
+    private static async Task<BitFileManagerItem?> FindFileAsync(BitFileManagerProvider provider, BitFileManagerItem folder, string name, CancellationToken token)
+    {
+        await foreach (var item in provider.ListAsync(folder.Id, token))
+        {
+            if (item is { IsFolder: false } && provider.NameComparer.Equals(item.Name, name)) return item;
+        }
+
+        return null;
     }
 
     // A file sent to where the provider says: straight from the browser to a target it gives, or through it, read off the
@@ -474,7 +517,9 @@ public partial class BitFileManager
         if (target is not null)
         {
             await SendToTargetAsync(upload, target, token);
-            return await provider.CompleteUploadAsync(target, token);
+
+            // The store has the file: a cancel from here on would leave it there with nothing to say what it is.
+            return await provider.CompleteUploadAsync(target, CancellationToken.None);
         }
 
         var stream = await upload.Input.OpenReadStreamAsync(info, info.Size, token)
@@ -547,9 +592,10 @@ public partial class BitFileManager
                 status = await done.Task;
             }
 
-            token.ThrowIfCancellationRequested();
-
+            // Taken by the store, even where a cancel came right after.
             if (status is >= 200 and < 300) return;
+
+            token.ThrowIfCancellationRequested();
 
             throw new BitFileManagerException(status switch
             {
@@ -576,7 +622,8 @@ public partial class BitFileManager
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException) { }
     }
 
-    // A file downloaded: the browser saves it from the address, or from the stream, the provider gives.
+    // A file downloaded: the browser saves it from the address, or from the stream, the provider gives. An address is handed to
+    // the browser, which says nothing of what comes of it.
     private async Task DownloadOneAsync(BitFileManagerProvider provider, BitFileManagerItem item, CancellationToken token)
     {
         var content = await provider.OpenAsync(item.Id, token) ?? throw new BitFileManagerException(BitFileManagerErrorKind.Other);

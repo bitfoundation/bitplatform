@@ -70,18 +70,23 @@ public class BitFileManagerTransferTests : BunitTestContext
 
     private static IElement FolderInput(IRenderedComponent<BitFileManager> manager) => manager.FindAll("input.bit-fin-fi")[1];
 
-    // Files the browser hands over, each with its bytes.
-    private void SetupFiles(params (string Path, byte[] Bytes, string? Type)[] files)
+    // Files the browser hands over, each with its bytes; the ones of a drop with the key the drop was told by.
+    private void SetupFiles(params (string Path, byte[] Bytes, string? Type)[] files) => SetupDrop(0, files);
+
+    private void SetupDrop(int key, params (string Path, byte[] Bytes, string? Type)[] files)
     {
-        var infos = files.Select((f, i) => new BitFileInputInfo
+        // Read off JSON, as the script's answer is, which is the only way the key gets in.
+        var infos = files.Select((f, i) =>
         {
-            Name = f.Path[(f.Path.LastIndexOf('/') + 1)..],
-            RelativePath = f.Path.Contains('/') ? f.Path : string.Empty,
-            Size = f.Bytes.Length,
-            ContentType = f.Type ?? string.Empty,
-            FileId = $"f{i}",
-            Index = i,
-            LastModified = When.ToUnixTimeMilliseconds()
+            var info = System.Text.Json.JsonSerializer.Deserialize<BitFileInputInfo>($"{{\"dropKey\":{key}}}")!;
+            info.Name = f.Path[(f.Path.LastIndexOf('/') + 1)..];
+            info.RelativePath = f.Path.Contains('/') ? f.Path : string.Empty;
+            info.Size = f.Bytes.Length;
+            info.ContentType = f.Type ?? string.Empty;
+            info.FileId = $"f{i}";
+            info.Index = i;
+            info.LastModified = When.ToUnixTimeMilliseconds();
+            return info;
         }).ToArray();
 
         Context.JSInterop.Setup<BitFileInputInfo[]>("BitBlazorUI.FileInput.setup", _ => true).SetResult(infos);
@@ -228,8 +233,8 @@ public class BitFileManagerTransferTests : BunitTestContext
         Assert.AreEqual("true", Row(manager, "Pictures").GetAttribute("data-bit-flm-fld"), "A folder takes a drop.");
         Assert.IsNull(Row(manager, "readme.md").GetAttribute("data-bit-flm-fld"));
 
-        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "Pictures"))).Wait();
-        SetupFiles(("dog.png", [1, 2], "image/png"));
+        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "Pictures"), 1)).Wait();
+        SetupDrop(1, ("dog.png", [1, 2], "image/png"));
         FolderInput(manager).Change(string.Empty);
 
         manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
@@ -240,8 +245,8 @@ public class BitFileManagerTransferTests : BunitTestContext
 
         // A file dropped onto a file goes into the folder shown, as one dropped onto the list does.
         result = null;
-        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "readme.md"))).Wait();
-        SetupFiles(("cat.txt", [1], null));
+        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "readme.md"), 2)).Wait();
+        SetupDrop(2, ("cat.txt", [1], null));
         FolderInput(manager).Change(string.Empty);
 
         manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
@@ -255,12 +260,117 @@ public class BitFileManagerTransferTests : BunitTestContext
         BitFileManagerOperationResult? result = null;
         var manager = RenderManager(provider, p => p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r));
 
-        manager.InvokeAsync(() => manager.Instance._FileDrop("tree", TreeRowOf(manager, "Documents"))).Wait();
-        SetupFiles(("pasted.png", [1], null));
+        manager.InvokeAsync(() => manager.Instance._FileDrop("tree", TreeRowOf(manager, "Documents"), 1)).Wait();
+        SetupDrop(1, ("pasted.png", [1], null));
         FolderInput(manager).Change(string.Empty);
 
         manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
         Assert.IsNotNull(provider.Find("Documents/pasted.png"));
+    }
+
+    [TestMethod]
+    public void FilesOfTwoDropsGoWhereEachWasDropped_WhicheverIsReadFirst()
+    {
+        var provider = Seed();
+        var results = new List<BitFileManagerOperationResult>();
+        var manager = RenderManager(provider, p => p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => results.Add(r)));
+
+        // A folder dropped onto Pictures is still read when a file is dropped onto Documents.
+        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "Pictures"), 1)).Wait();
+        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "Documents"), 2)).Wait();
+
+        SetupDrop(2, ("quick.txt", [1], null));
+        FolderInput(manager).Change(string.Empty);
+        manager.WaitForAssertion(() => Assert.HasCount(1, results), Wait);
+
+        SetupDrop(1, ("Trip/slow.txt", [1], null));
+        FolderInput(manager).Change(string.Empty);
+        manager.WaitForAssertion(() => Assert.HasCount(2, results), Wait);
+
+        Assert.IsNotNull(provider.Find("Documents/quick.txt"));
+        Assert.IsNotNull(provider.Find("Pictures/Trip/slow.txt"));
+    }
+
+    [TestMethod]
+    public void FilesDroppedOntoAnotherProvidersFolderGoNowhere()
+    {
+        var second = Seed();
+        var manager = RenderManager(Seed());
+
+        manager.InvokeAsync(() => manager.Instance._FileDrop("item", IndexOf(manager, "Pictures"), 1)).Wait();
+        manager.Render(p => p.Add(c => c.Provider, second));
+        SetupDrop(1, ("late.txt", [1], null));
+        FolderInput(manager).Change(string.Empty);
+
+        Assert.IsNull(manager.Instance.JobSummary);
+        Assert.IsNull(second.Find("late.txt"));
+        Assert.IsNull(second.Find("Pictures/late.txt"));
+    }
+
+    [TestMethod]
+    public void TheInputsTakeNoOtherFiles_FromWhenAnUploadIsAskedAboutUntilItIsOver()
+    {
+        var provider = Seed();
+        var asked = new TaskCompletionSource();
+        BitFileManagerOperationResult? result = null;
+        var manager = RenderManager(provider, p =>
+        {
+            p.Add(c => c.OnBeforeOperation, (BitFileManagerOperationEventArgs _) => asked.Task);
+            p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r);
+        });
+
+        SetupFiles(("a.txt", [1], null));
+        FilesInput(manager).Change(string.Empty);
+        manager.WaitForAssertion(() => Assert.IsTrue(FilesInput(manager).HasAttribute("disabled")), Wait);
+        Assert.IsTrue(FolderInput(manager).HasAttribute("disabled"));
+
+        // A selection that gets there all the same does not reach the files the upload holds.
+        var setups = Context.JSInterop.Invocations["BitBlazorUI.FileInput.setup"].Count;
+        FilesInput(manager).Change(string.Empty);
+        Assert.HasCount(setups, Context.JSInterop.Invocations["BitBlazorUI.FileInput.setup"]);
+
+        manager.InvokeAsync(() => manager.Instance._FileDrop("list", -1, 1)).Wait();
+        Assert.AreEqual("Wait for the operation under way to end, then try again.", manager.Instance.Announcement);
+
+        manager.InvokeAsync(asked.SetResult).Wait();
+        manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
+        Assert.IsNotNull(provider.Find("a.txt"));
+        manager.WaitForAssertion(() => Assert.IsFalse(FilesInput(manager).HasAttribute("disabled")), Wait);
+        Assert.IsFalse(FolderInput(manager).HasAttribute("disabled"));
+    }
+
+    [TestMethod]
+    public void AReplaceOfAFileATargetRefuses_NamesTheFileInTheWay_AndReplacesNothingWhereThereIsNone()
+    {
+        var provider = new TargetProvider();
+        provider.AddFile("movie.mp4");
+        BitFileManagerOperationResult? result = null;
+        var manager = RenderManager(provider, p =>
+        {
+            p.Add(c => c.ConflictBehavior, BitFileManagerConflict.Replace);
+            p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r);
+        });
+
+        Context.JSInterop.Setup<bool>("BitBlazorUI.FileManager.send", _ => true).SetResult(true);
+        SetupFiles(("movie.mp4", [1, 2, 3, 4], null), ("ghost.mp4", [1], null));
+        FilesInput(manager).Change(string.Empty);
+
+        IReadOnlyList<JSRuntimeInvocation> Sends() => [.. Context.JSInterop.Invocations["BitBlazorUI.FileManager.send"]];
+        void End(JSRuntimeInvocation send, int status) => manager.InvokeAsync(() => manager.Instance._UploadDone((int)send.Arguments[2]!, status)).Wait();
+
+        manager.WaitForAssertion(() => Assert.HasCount(2, Sends()), Wait);
+        foreach (var send in Sends()) End(send, 409);
+
+        manager.WaitForAssertion(() => Assert.HasCount(3, Sends()), Wait);
+        End(Sends()[2], 201);
+        manager.WaitForAssertion(() => Assert.IsNotNull(result), Wait);
+
+        Assert.AreEqual("movie.mp4", result!.Done.Single().Name);
+        Assert.AreEqual("ghost.mp4", result.Failed.Single().Item.Name);
+        var replace = provider.Asked.Single(u => u.Conflict == BitFileManagerConflict.Replace);
+        Assert.AreEqual("movie.mp4", replace.Existing?.Name);
+        Assert.AreEqual(4, provider.Find("movie.mp4")!.Size);
+        Assert.IsFalse(provider.CompletedWith.CanBeCanceled, "The store has the file: a cancel does not leave it there unfinished.");
     }
 
     [TestMethod]
@@ -547,6 +657,8 @@ public class BitFileManagerTransferTests : BunitTestContext
         DataRow("", "a.exe", null, true),
         DataRow(".pdf, .TXT", "notes.txt", null, true),
         DataRow(".pdf", "notes.txt", "text/plain", false),
+        DataRow(".tar.gz", "backup.TAR.gz", null, true),
+        DataRow(".tar.gz", "backup.gz", null, false),
         DataRow("image/*", "photo", "image/webp", true),
         DataRow("image/*", "photo.png", null, false),
         DataRow("application/pdf", "x", "application/PDF", true)
@@ -577,6 +689,12 @@ public class BitFileManagerTransferTests : BunitTestContext
 
         public override BitFileManagerCapabilities Capabilities => _store.Capabilities;
 
+        public List<BitFileManagerUpload> Asked { get; } = [];
+
+        public CancellationToken CompletedWith { get; private set; }
+
+        public void AddFile(string path) => _store.AddFile(path, 1);
+
         public BitFileManagerItem? Find(string path) => _store.Find(path);
 
         public override ValueTask<BitFileManagerItem> GetRootAsync(CancellationToken cancellationToken = default) => _store.GetRootAsync(cancellationToken);
@@ -585,22 +703,28 @@ public class BitFileManagerTransferTests : BunitTestContext
 
         public override IAsyncEnumerable<BitFileManagerItem> ListAsync(string folderId, CancellationToken cancellationToken = default) => _store.ListAsync(folderId, cancellationToken);
 
-        public override ValueTask<BitFileManagerUploadTarget?> GetUploadTargetAsync(BitFileManagerUpload upload, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<BitFileManagerUploadTarget?>(new BitFileManagerUploadTarget
+        public override ValueTask<BitFileManagerUploadTarget?> GetUploadTargetAsync(BitFileManagerUpload upload, CancellationToken cancellationToken = default)
+        {
+            Asked.Add(upload);
+            return ValueTask.FromResult<BitFileManagerUploadTarget?>(new BitFileManagerUploadTarget
             {
                 Url = $"https://store.example.com/up/{upload.Name}",
                 Headers = new Dictionary<string, string> { ["x-ms-blob-type"] = "BlockBlob" },
                 State = upload
             });
+        }
 
         public override ValueTask<BitFileManagerItem> CompleteUploadAsync(BitFileManagerUploadTarget target, CancellationToken cancellationToken = default)
         {
+            CompletedWith = cancellationToken;
             var upload = (BitFileManagerUpload)target.State!;
             return _store.UploadAsync(new BitFileManagerUpload
             {
                 FolderId = upload.FolderId,
                 Name = upload.Name,
                 Size = upload.Size,
+                Conflict = upload.Conflict,
+                Existing = upload.Existing,
                 Content = new MemoryStream(new byte[upload.Size])
             }, cancellationToken);
         }

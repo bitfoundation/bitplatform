@@ -25,6 +25,9 @@ public partial class BitFileManager
     private bool _menuFromToolbar;
     private bool _menuFromUpload;
 
+    // Moves with every menu asked for, so one still waiting for the browser or the app when another is asked for never opens.
+    private int _menuOpening;
+
     // The commands the app last gave, and the list they were given in.
     private IReadOnlyList<BitFileManagerCommand> _commands = [];
     private IEnumerable<BitFileManagerCommand>? _commandsGiven;
@@ -87,6 +90,7 @@ public partial class BitFileManager
     // Another provider: a menu open on the old one's items closes, and lets them go.
     private void ResetMenu()
     {
+        _menuOpening++;
         _menuProvider = null;
         _menuTargets = [];
         _menuFolder = null;
@@ -123,13 +127,14 @@ public partial class BitFileManager
     {
         if (IsDisposing || Disabled || _interactive is false) return;
 
+        var opening = ++_menuOpening;
+        if (await ToolbarMenuPointAsync("bit-flm-ovf") is not { } point || opening != _menuOpening || Disabled) return;
+
+        // What it acts on is what is selected as it opens, not as the button was pressed.
         var targets = Targets();
         SetMenuContext(targets, _folder, _folder, inTree: false);
-        var items = OverflowItems(targets);
 
-        if (await ToolbarMenuPointAsync("bit-flm-ovf") is not { } point) return;
-
-        await OpenMenuAsync(items, point[0], point[1], fromToolbar: true);
+        await OpenMenuAsync(OverflowItems(targets), point[0], point[1], fromToolbar: true);
     }
 
     // The toolbar's Upload button: files or a folder, in the menu under the button.
@@ -137,13 +142,13 @@ public partial class BitFileManager
     {
         if (IsDisposing || Disabled || _interactive is false) return;
 
+        var opening = ++_menuOpening;
+        if (await ToolbarMenuPointAsync("bit-flm-ulb") is not { } point || opening != _menuOpening || Disabled) return;
+
         SetMenuContext([], _folder, _folder, inTree: false);
         _menuCommands.Clear();
-        var items = UploadItems(_folder);
 
-        if (await ToolbarMenuPointAsync("bit-flm-ulb") is not { } point) return;
-
-        await OpenMenuAsync(items, point[0], point[1], fromUpload: true);
+        await OpenMenuAsync(UploadItems(_folder), point[0], point[1], fromUpload: true);
     }
 
     // Where a menu of a toolbar's button opens: under it, at its start.
@@ -188,7 +193,7 @@ public partial class BitFileManager
     {
         if (index < 0 || index >= _rows.Count) return null;
 
-        var provider = Provider;
+        var opening = ++_menuOpening;
         var row = _rows[index];
         if (SelectionMode != BitSelectionMode.None && _selected.Contains(row.Item.Id) is false) await SelectOnlyAsync(row);
 
@@ -196,8 +201,9 @@ public partial class BitFileManager
         _focusSent = null;
         if (_list is not null) await _list.ActivateIndexAsync(row.Index, focus: false);
 
-        // The app, told of the selection, can have put another provider in this one's place.
-        if (ReferenceEquals(provider, Provider) is false) return null;
+        // The app, told of the selection, can have put another provider in this one's place, and the user can have asked for
+        // another menu.
+        if (opening != _menuOpening) return null;
 
         var targets = SelectionMode == BitSelectionMode.None ? [row.Item] : Targets();
         if (targets.Count == 0) targets = [row.Item];
@@ -212,7 +218,9 @@ public partial class BitFileManager
     {
         if (_folder is null) return null;
 
+        var opening = ++_menuOpening;
         await ClearSelectionAsync();
+        if (opening != _menuOpening) return null;
 
         SetMenuContext([], _folder, _folder, inTree: false);
 
@@ -252,6 +260,7 @@ public partial class BitFileManager
         var node = rows[index];
         _treeFocusId = node.Item.Id;
         _treeFocusSent = null;
+        _menuOpening++;
 
         SetMenuContext([node.Item], node.Item, node.Item, inTree: true);
 

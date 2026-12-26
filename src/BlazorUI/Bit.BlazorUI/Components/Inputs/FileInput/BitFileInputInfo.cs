@@ -101,6 +101,10 @@ public class BitFileInputInfo
         return index <= 0 || index == name.Length - 1 ? string.Empty : name[index..];
     }
 
+    // The key the drop or the paste the file came with was marked with, by a component that hosts the file input and says
+    // where the files go (BitFileManager); 0 for any other file.
+    [JsonInclude, JsonPropertyName("dropKey")] internal int DropKey { get; set; }
+
     // Tracks whether the file was invalidated by a list level rule (a duplicate, MaxCount or MaxTotalSize),
     // so it can become valid again once removals free up room or drop the original of a duplicate.
     [JsonIgnore] internal bool ListValidationFailed { get; set; }

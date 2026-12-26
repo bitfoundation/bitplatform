@@ -30,6 +30,14 @@
     <button id="btn-toggle-paste" @onclick="() => _allowPaste = !_allowPaste">Toggle paste</button>
     <BitFileInput Id="fin-drop-single" Label="Single" OnFilesChange="f => _dropSingleFiles = Names(f)" />
     <span id="drop-single-files">@_dropSingleFiles</span>
+    <div id="shared-zone" style="color: rgb(4, 5, 6); padding: 8px;">One zone of three file inputs</div>
+    <BitFileInput Id="fin-shared-a" Label="Shared A" DropZoneSelector="#shared-zone" OnFilesChange="f => _sharedFiles = Names(f)"
+                  Styles="@(new() { Dragging = "outline: 3px solid rgb(1, 2, 3);" })" Classes="@(new() { Dragging = "dragging-a" })" />
+    <BitFileInput Id="fin-shared-b" Label="Shared B" DropZoneSelector="#shared-zone" AllowDrop="_sharedDrop"
+                  Styles="@(new() { Dragging = "opacity: 0.5;" })" Classes="@(new() { Dragging = "dragging-b" })" />
+    <BitFileInput Id="fin-shared-c" Label="Shared C" DropZoneSelector="#shared-zone" AllowDrop="false" />
+    <span id="shared-files">@_sharedFiles</span>
+    <button id="btn-shared-drop" @onclick="() => _sharedDrop = !_sharedDrop">Toggle the second one's drop</button>
 </E2ESection>
 
 <E2ESection Id="description" Title="Description">
@@ -315,6 +323,8 @@
     private bool _allowPaste = true;
     private string _dropFiles = "";
     private string _dropSingleFiles = "";
+    private string _sharedFiles = "";
+    private bool _sharedDrop = true;
     private string _multipleFiles = "";
     private string _directoryFiles = "";
     private string? _removable;

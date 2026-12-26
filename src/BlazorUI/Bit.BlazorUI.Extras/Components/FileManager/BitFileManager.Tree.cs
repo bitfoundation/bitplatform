@@ -190,6 +190,7 @@ public partial class BitFileManager
 
         var token = _treeCts.Token;
         var revision = node.Revision;
+        var version = ++node.ListingVersion;
         node.Loading = true;
         StateHasChanged();
 
@@ -228,8 +229,11 @@ public partial class BitFileManager
         finally
         {
             StopLogging(log);
-            node.Loading = false;
-            node.Listing = null;
+            if (node.ListingVersion == version)
+            {
+                node.Loading = false;
+                node.Listing = null;
+            }
             _treeDirty = true;
             if (IsDisposed is false) StateHasChanged();
         }

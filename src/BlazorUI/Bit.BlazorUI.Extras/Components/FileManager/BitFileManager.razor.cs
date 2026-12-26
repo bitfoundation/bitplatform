@@ -1017,6 +1017,9 @@ public partial class BitFileManager : BitComponentBase
             _retry = null;
             Done(cts);
 
+            // The folder as it is now: a change that came while it was listed has renamed it, say.
+            if (_folder?.Id == folder.Id) folder = _folder;
+
             // The tree's folder takes its subfolders from the listing, which is newer than any listing of the tree's own.
             TakeFoldersFromListing(folder);
 

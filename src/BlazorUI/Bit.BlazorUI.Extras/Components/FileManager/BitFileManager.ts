@@ -53,6 +53,15 @@
         // How long after Shift+F10 or the Menu key a contextmenu event is taken for the one the browser sends for that key.
         private static readonly MENU_KEY_MS = 1000;
 
+        // The key of the last drop or paste of files, whichever file manager of the page it was on.
+        private static _filesKey = 0;
+
+        // Marks a drop or a paste of files with a key of its own, which the file input that takes it hands over with the files
+        // (BitFileInput.ts): however long it takes to read a folder, .NET knows which drop they came from.
+        private static keyFiles(e: Event): number {
+            return (e as any).__bitFilesKey = ++FileManager._filesKey;
+        }
+
         public static setup(id: string, root: HTMLElement, dotnetObj: DotNetObject) {
             FileManager.dispose(id);
             if (!root) return;
@@ -378,7 +387,7 @@
 
                 mark(null);
                 const target = dropTarget(e.target);
-                if (target) Utils.notifyDotNet(dotnetObj, 'FileDrop', target.area, target.index);
+                if (target) Utils.notifyDotNet(dotnetObj, 'FileDrop', target.area, target.index, FileManager.keyFiles(e));
             };
 
             // Items let go of onto a folder.
@@ -406,7 +415,7 @@
                 if (!zone || zone.closest('.bit-flm') !== root) return;
 
                 const node = own(target, 'bit-flm-tni') && target.hasAttribute('data-bit-flm-fld') ? Number(target.getAttribute('data-bit-flm-tix')) : NaN;
-                Utils.notifyDotNet(dotnetObj, 'FileDrop', Number.isInteger(node) ? 'tree' : 'list', Number.isInteger(node) ? node : -1);
+                Utils.notifyDotNet(dotnetObj, 'FileDrop', Number.isInteger(node) ? 'tree' : 'list', Number.isInteger(node) ? node : -1, FileManager.keyFiles(e));
             };
 
             root.addEventListener('keydown', onKeyDown, true);

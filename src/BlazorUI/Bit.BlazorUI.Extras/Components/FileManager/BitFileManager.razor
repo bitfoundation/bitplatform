@@ -524,13 +524,14 @@
                 {
                     <BitCheckbox Label="@(conflict.Remaining == 1 ? Words.ConflictApplyToNextOne : Format(Words.ConflictApplyToNext, conflict.Remaining))"
                                  Value="conflict.ApplyToNext"
+                                 Disabled="Disabled"
                                  ValueChanged="OnConflictApplyToNextChanged"
                                  Class="bit-flm-cfn" />
                 }
                 <div class="bit-flm-cfa">
-                    <BitButton Variant="BitVariant.Fill" OnClick="() => AnswerConflict(BitFileManagerConflict.Replace)" Class="bit-flm-cfr">@Words.Replace</BitButton>
-                    <BitButton Variant="BitVariant.Outline" OnClick="() => AnswerConflict(BitFileManagerConflict.KeepBoth)" Class="bit-flm-cfk">@Words.KeepBoth</BitButton>
-                    <BitButton Variant="BitVariant.Outline" OnClick="() => AnswerConflict(BitFileManagerConflict.Skip)" Class="bit-flm-cfs">@Words.Skip</BitButton>
+                    <BitButton Variant="BitVariant.Fill" Disabled="Disabled" OnClick="() => AnswerConflict(BitFileManagerConflict.Replace)" Class="bit-flm-cfr">@Words.Replace</BitButton>
+                    <BitButton Variant="BitVariant.Outline" Disabled="Disabled" OnClick="() => AnswerConflict(BitFileManagerConflict.KeepBoth)" Class="bit-flm-cfk">@Words.KeepBoth</BitButton>
+                    <BitButton Variant="BitVariant.Outline" Disabled="Disabled" OnClick="() => AnswerConflict(BitFileManagerConflict.Skip)" Class="bit-flm-cfs">@Words.Skip</BitButton>
                 </div>
             </Body>
         </BitDialog>
@@ -629,7 +630,7 @@
                                Variant="BitVariant.Text"
                                Title="@($"{Words.Up} (Backspace)")"
                                AriaLabel="@Words.Up"
-                               Disabled="@(picker.Path.Count < 2)"
+                               Disabled="@(Disabled || picker.Path.Count < 2)"
                                OnClick="PickerUpAsync"
                                Class="bit-flm-pku" />
                     <span class="bit-flm-pkp">@string.Join(" / ", picker.Path.Select(p => p.Name))</span>
@@ -640,6 +641,7 @@
                      aria-label="@picker.Folder.Name"
                      aria-activedescendant="@(picker.Active >= 0 ? PickerOptionId(picker.Active) : null)"
                      aria-busy="@(folders is null ? "true" : null)"
+                     aria-disabled="@(Disabled ? "true" : null)"
                      aria-describedby="@(status is null ? null : PickerStatusId)"
                      class="bit-flm-pkl"
                      @onkeydown="OnPickerKeyDownAsync">

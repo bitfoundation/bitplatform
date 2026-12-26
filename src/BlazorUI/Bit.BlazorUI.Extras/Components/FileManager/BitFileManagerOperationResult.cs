@@ -32,7 +32,8 @@ public class BitFileManagerOperationResult
     /// <summary>
     /// What the operation made, as the provider returned it: the folder created, the item renamed, the items as they are
     /// after a move, the copies, the files uploaded; for a delete or a download, the items deleted or downloaded, as they
-    /// were.
+    /// were. A file downloaded from an address (<see cref="BitFileManagerContent.Url"/>) is done once the browser is handed the
+    /// address: the browser does not say whether it could save it.
     /// </summary>
     public IReadOnlyList<BitFileManagerItem> Done { get; }
 

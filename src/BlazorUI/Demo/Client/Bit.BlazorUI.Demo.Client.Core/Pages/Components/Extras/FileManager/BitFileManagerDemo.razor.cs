@@ -375,7 +375,7 @@ public partial class BitFileManagerDemo
                 new() { Name = "OpenAsync", Type = "Func<string, CancellationToken, ValueTask<BitFileManagerContent>>", DefaultValue = "", Description = "A file's content, an address or a stream, which the file manager downloads and the details pane previews (under the Download capability).", LinkType = LinkType.Link, Href = "#file-manager-content" },
                 new() { Name = "UploadAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "Stores a file the browser sends through the app, read off its Content (under the Upload capability).", LinkType = LinkType.Link, Href = "#file-manager-upload" },
                 new() { Name = "GetUploadTargetAsync", Type = "Func<BitFileManagerUpload, CancellationToken, ValueTask<BitFileManagerUploadTarget?>>", DefaultValue = "", Description = "Where the browser sends a file straight to the store (a presigned S3 or Azure SAS address, an endpoint of the app's), or null - the default - to send it through UploadAsync. A large file on Blazor Server goes much faster this way, as it does not cross the circuit.", LinkType = LinkType.Link, Href = "#file-manager-upload-target" },
-                new() { Name = "CompleteUploadAsync", Type = "Func<BitFileManagerUploadTarget, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "The file the browser sent to a target GetUploadTargetAsync gave, once it is there." },
+                new() { Name = "CompleteUploadAsync", Type = "Func<BitFileManagerUploadTarget, CancellationToken, ValueTask<BitFileManagerItem>>", DefaultValue = "", Description = "The file the browser sent to a target GetUploadTargetAsync gave, once it is there; never canceled, as the store has the file already. A target whose file never arrives is not handed back: what is left of it is the provider's to expire." },
                 new() { Name = "Changed", Type = "event Action<BitFileManagerChange>?", DefaultValue = "", Description = "Raised by a provider with the Changes capability, through OnChanged." },
             ],
         },
@@ -508,9 +508,9 @@ public partial class BitFileManagerDemo
             Description = "What an operation did, once it is over (OnOperationCompleted).",
             Parameters =
             [
-                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move or Copy.", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
+                new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
                 new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in." },
-                new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete, the items deleted, as they were." },
+                new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete or a download, the items deleted or downloaded, as they were. A file downloaded from an address is done once the browser is handed the address: it does not say whether it could save it." },
                 new() { Name = "Failed", Type = "IReadOnlyList<BitFileManagerOperationFailure>", DefaultValue = "", Description = "The items it failed for, each with why.", LinkType = LinkType.Link, Href = "#file-manager-operation-failure" },
                 new() { Name = "Skipped", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items left where they were over a conflict." },
                 new() { Name = "Canceled", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items it did not get to, because it was canceled." },

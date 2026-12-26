@@ -10,6 +10,7 @@ internal sealed class _BitFileManagerInputs : ComponentBase
 {
     private string? _accept;
     private string? _zone;
+    private bool _busy;
     private bool _drops;
     private bool _drawn;
 
@@ -24,6 +25,9 @@ internal sealed class _BitFileManagerInputs : ComponentBase
 
     // The types the files' picker offers.
     [Parameter] public string? Accept { get; set; }
+
+    // Whether the inputs take no files (read-only): an upload reads the ones they hold, which another selection would replace.
+    [Parameter] public bool Busy { get; set; }
 
     // Whether files dropped or pasted onto the zone are taken.
     [Parameter] public bool Drops { get; set; }
@@ -45,13 +49,14 @@ internal sealed class _BitFileManagerInputs : ComponentBase
     }
 
     protected override bool ShouldRender() =>
-        _drawn is false || _accept != Accept || _zone != Zone || _drops != Drops;
+        _drawn is false || _accept != Accept || _zone != Zone || _busy != Busy || _drops != Drops;
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         _drawn = true;
         _accept = Accept;
         _zone = Zone;
+        _busy = Busy;
         _drops = Drops;
 
         if (Manager is not { } manager) return;
@@ -65,20 +70,22 @@ internal sealed class _BitFileManagerInputs : ComponentBase
         builder.AddComponentParameter(6, nameof(BitFileInput.HideFileList), true);
         builder.AddComponentParameter(7, nameof(BitFileInput.Styles), _hidden);
         builder.AddComponentParameter(8, nameof(BitFileInput.OnFilesChange), _onFiles);
-        builder.AddComponentReferenceCapture(9, input => manager.FilesInput = (BitFileInput)input);
+        builder.AddComponentParameter(9, nameof(BitFileInput.ReadOnly), Busy);
+        builder.AddComponentReferenceCapture(10, input => manager.FilesInput = (BitFileInput)input);
         builder.CloseComponent();
 
-        builder.OpenComponent<BitFileInput>(10);
-        builder.AddComponentParameter(11, nameof(BitFileInput.Multiple), true);
-        builder.AddComponentParameter(12, nameof(BitFileInput.Directory), true);
-        builder.AddComponentParameter(13, nameof(BitFileInput.AllowDrop), Drops);
-        builder.AddComponentParameter(14, nameof(BitFileInput.AllowPaste), Drops);
-        builder.AddComponentParameter(15, nameof(BitFileInput.DropZoneSelector), Zone);
-        builder.AddComponentParameter(16, nameof(BitFileInput.HideLabel), true);
-        builder.AddComponentParameter(17, nameof(BitFileInput.HideFileList), true);
-        builder.AddComponentParameter(18, nameof(BitFileInput.Styles), _hidden);
-        builder.AddComponentParameter(19, nameof(BitFileInput.OnFilesChange), _onFolder);
-        builder.AddComponentReferenceCapture(20, input => manager.FolderInput = (BitFileInput)input);
+        builder.OpenComponent<BitFileInput>(11);
+        builder.AddComponentParameter(12, nameof(BitFileInput.Multiple), true);
+        builder.AddComponentParameter(13, nameof(BitFileInput.Directory), true);
+        builder.AddComponentParameter(14, nameof(BitFileInput.AllowDrop), Drops);
+        builder.AddComponentParameter(15, nameof(BitFileInput.AllowPaste), Drops);
+        builder.AddComponentParameter(16, nameof(BitFileInput.DropZoneSelector), Zone);
+        builder.AddComponentParameter(17, nameof(BitFileInput.HideLabel), true);
+        builder.AddComponentParameter(18, nameof(BitFileInput.HideFileList), true);
+        builder.AddComponentParameter(19, nameof(BitFileInput.Styles), _hidden);
+        builder.AddComponentParameter(20, nameof(BitFileInput.OnFilesChange), _onFolder);
+        builder.AddComponentParameter(21, nameof(BitFileInput.ReadOnly), Busy);
+        builder.AddComponentReferenceCapture(22, input => manager.FolderInput = (BitFileInput)input);
         builder.CloseComponent();
     }
 }

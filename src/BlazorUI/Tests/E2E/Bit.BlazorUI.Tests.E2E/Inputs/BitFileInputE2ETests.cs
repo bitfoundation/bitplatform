@@ -338,6 +338,47 @@ public class BitFileInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Drop_AZoneSharedByFileInputsIsAcceptedByAnyOfThemAndGetsItsOwnStyleBack()
+    {
+        await OpenAsync(Route);
+
+        var zone = Page.Locator("#shared-zone");
+        // The dropEffect of a DataTransfer a script makes cannot be set, so a plain property stands in for it.
+        const string Fire = @"(el, type) => {
+            const data = new DataTransfer();
+            Object.defineProperty(data, 'dropEffect', { value: 'unset', writable: true });
+            data.items.add(new File(['x'], 'x.txt', { type: 'text/plain' }));
+            const e = new DragEvent(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'dataTransfer', { value: data });
+            el.dispatchEvent(e);
+            return data.dropEffect;
+        }";
+        var style = await zone.GetAttributeAsync("style");
+
+        // Both that take drops paint it; the third, which takes none, does not refuse the drag for them.
+        await zone.EvaluateAsync(Fire, "dragenter");
+        await Expect(zone).ToHaveClassAsync(HasClass("dragging-a"));
+        await Expect(zone).ToHaveClassAsync(HasClass("dragging-b"));
+        await Expect(zone).ToHaveCSSAsync("outline-color", "rgb(1, 2, 3)");
+        await Expect(zone).ToHaveCSSAsync("opacity", "0.5");
+        Assert.AreEqual("copy", await zone.EvaluateAsync<string>(Fire, "dragover"));
+
+        // One of them stops taking drops while the drag is over the zone: only what it painted goes.
+        await Page.EvaluateAsync("() => document.getElementById('btn-shared-drop').click()");
+        await Expect(zone).Not.ToHaveClassAsync(HasClass("dragging-b"));
+        await Expect(zone).ToHaveCSSAsync("opacity", "1");
+        await Expect(zone).ToHaveClassAsync(HasClass("dragging-a"));
+        await Expect(zone).ToHaveClassAsync(HasClass("bit-fin-drg"));
+        await Expect(zone).ToHaveCSSAsync("outline-color", "rgb(1, 2, 3)");
+
+        await zone.EvaluateAsync(Fire, "drop");
+        await ExpectTextAsync("shared-files", "x.txt");
+        await Expect(zone).Not.ToHaveClassAsync(HasClass("dragging-a"));
+        await Expect(zone).Not.ToHaveClassAsync(HasClass("bit-fin-drg"));
+        Assert.AreEqual(style, await zone.GetAttributeAsync("style"));
+    }
+
+    [TestMethod]
     public async Task Paste_PastedFilesAreTakenUnlessAllowPasteIsOff()
     {
         await OpenAsync(Route);

@@ -266,9 +266,9 @@ private static string Describe(BitFileManagerOperationResult result)
 
 private string? commandMessage;
 
-private readonly BitFileManagerCommand[] commands;
+private BitFileManagerCommand[] commands = [];
 
-public MyPage()
+protected override void OnInitialized()
 {
     commands =
     [

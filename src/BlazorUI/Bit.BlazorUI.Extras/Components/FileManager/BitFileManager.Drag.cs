@@ -87,12 +87,23 @@ public partial class BitFileManager
 
     /// <summary>
     /// Files from the desktop let go of, or pasted, onto the file manager: where they go, before the input that takes them
-    /// hands them over - a folder of the list (by its index) or of the tree (by its row), or the folder shown.
+    /// hands them over - a folder of the list (by its index) or of the tree (by its row), or the folder shown. The files
+    /// come with the same <paramref name="key"/>, however long the input takes to read a folder of them.
     /// </summary>
     [JSInvokable("FileDrop")]
-    public void _FileDrop(string area, int index)
+    public void _FileDrop(string area, int index, int key)
     {
-        _uploadTarget = IsDisposing ? null : DropFolderAt(area, index);
+        if (IsDisposing) return;
+
+        // The inputs take nothing while an upload reads the files they hold.
+        if (InputsBusy)
+        {
+            Announce(Words.JobRunning);
+            StateHasChanged();
+            return;
+        }
+
+        if ((DropFolderAt(area, index) ?? _folder) is { } folder) _drops[key] = folder;
     }
 
     /// <summary>

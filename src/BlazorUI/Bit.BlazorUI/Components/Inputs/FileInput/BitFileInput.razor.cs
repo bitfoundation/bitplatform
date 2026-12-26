@@ -920,7 +920,15 @@ public partial class BitFileInput : BitInputBase<string?>
         _dropZoneRef = await _js.BitFileInputSetupDragDrop(RootElement, _inputRef, _dragClass, _dragStyle,
                                                            _allowDrop, _allowPaste, _expandDirectories, _dropZoneSelector);
 
-        if (IsDisposed) return;
+        if (IsDisposed)
+        {
+            // disposed while the setup was awaited, which found no drop zone to let go of yet: its listeners sit on the
+            // document, and would outlive the component.
+            await DisposeDropZoneAsync();
+
+            return;
+        }
+
         if (_dropZoneRef is null) return;
 
         // a parameter change that arrived while the setup was still awaiting found no drop zone to update yet,
@@ -1377,26 +1385,32 @@ public partial class BitFileInput : BitInputBase<string?>
 
         await base.DisposeAsync(disposing);
 
-        if (_dropZoneRef is not null)
-        {
-            try
-            {
-                await _dropZoneRef.InvokeVoidAsync("dispose");
-                await _dropZoneRef.DisposeAsync();
-            }
-            catch (JSDisconnectedException) { } // we can ignore this exception here
-            catch (JSException ex)
-            {
-                // it seems it's safe to just ignore this exception here.
-                // otherwise it will blow up the MAUI app in a page refresh for example.
-                Console.WriteLine(ex.Message);
-            }
-        }
+        await DisposeDropZoneAsync();
 
         try
         {
             await _js.BitFileInputClear(UniqueId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private async Task DisposeDropZoneAsync()
+    {
+        if (_dropZoneRef is not { } dropZoneRef) return;
+
+        _dropZoneRef = null;
+
+        try
+        {
+            await dropZoneRef.InvokeVoidAsync("dispose");
+            await dropZoneRef.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+        catch (JSException ex)
+        {
+            // it seems it's safe to just ignore this exception here.
+            // otherwise it will blow up the MAUI app in a page refresh for example.
+            Console.WriteLine(ex.Message);
+        }
     }
 }

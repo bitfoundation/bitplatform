@@ -2916,6 +2916,51 @@ public class BitFileInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitFileInputDisposedWhileTheDropZoneIsSetUpShouldReleaseItOnceItIs()
+    {
+        var setup = new PendingDropZone();
+        Context.JSInterop.AddInvocationHandler(setup);
+        var component = RenderComponent<BitFileInput>();
+        var zone = new FakeDropZone();
+
+        await component.InvokeAsync(async () => await component.Instance.DisposeAsync());
+        Assert.IsEmpty(zone.Calls);
+
+        setup.Complete(zone);
+        await zone.Released.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        CollectionAssert.AreEqual(new[] { "dispose" }, zone.Calls);
+    }
+
+    private sealed class PendingDropZone() : JSRuntimeInvocationHandlerBase<IJSObjectReference>(i => i.Identifier == "BitBlazorUI.FileInput.setupDragDrop", false)
+    {
+        public void Complete(IJSObjectReference zone) => SetResultBase(zone);
+    }
+
+    private sealed class FakeDropZone : IJSObjectReference
+    {
+        public List<string> Calls { get; } = [];
+
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+
+            return ValueTask.FromResult<TValue>(default!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync()
+        {
+            Released.TrySetResult();
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [TestMethod]
     public void BitFileInputClassesAndStylesShouldReachEveryPart()
     {
         SetupFiles([new() { Name = "a.png", Size = 10, FileId = "1", ContentType = "image/png", PreviewUrl = "blob:a" },

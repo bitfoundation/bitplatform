@@ -1,4 +1,4 @@
-// Every BitIconName bit BlazorUI's components draw on their own, with nothing an app names: their default icon
+﻿// Every BitIconName bit BlazorUI's components draw on their own, with nothing an app names: their default icon
 // parameters (BitIconInfo.From(XIcon, XIconName ?? "Cancel")), the icons they choose by state (a persona's presence, a
 // file's type, a message's color, a step's state) and the glyph classes they write (bit-icon--CheckMark). Each icon set's
 // update script fails on one it does not draw, so an app on bit-icons="<set>" never sees a Fabric MDL2 glyph among the

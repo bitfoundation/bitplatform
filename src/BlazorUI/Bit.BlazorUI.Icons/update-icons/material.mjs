@@ -1,4 +1,4 @@
-// Writes this package's material icon set from a commit of Material Symbols (https://github.com/google/material-design-icons): the rules that
+﻿// Writes this package's material icon set from a commit of Material Symbols (https://github.com/google/material-design-icons): the rules that
 // re-draw BitIconName's icons with its glyphs (Styles/material.symbols.scss), the font cut down to those glyphs and the
 // set's license notice (its section of THIRD-PARTY-NOTICES.txt).
 //

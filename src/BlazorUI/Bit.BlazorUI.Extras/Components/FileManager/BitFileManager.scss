@@ -343,7 +343,7 @@ $flm-pko-private-properties: pbg;
     min-width: 0;
     flex: 1 1 auto;
     font: inherit;
-    height: 1.75rem;
+    height: $siz-ctrl-sm;
     box-sizing: border-box;
     padding: 0 spacing(0.5);
     border-radius: $shp-radius-sm;
@@ -388,8 +388,8 @@ $flm-pko-private-properties: pbg;
 // a tile's corner.
 .bit-flm-mor {
     opacity: 0;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: $siz-ctrl-sm;
+    height: $siz-ctrl-sm;
     flex-shrink: 0;
     cursor: pointer;
     display: inline-flex;
@@ -632,7 +632,7 @@ $flm-pko-private-properties: pbg;
 
 .bit-flm-jpb {
     width: 8rem;
-    height: 4px;
+    height: $siz-track-md;
     overflow: hidden;
     border-radius: $shp-radius-progress;
     background-color: var(--bit-FileManager-border-color, #{$clr-brd-sec});
@@ -1004,7 +1004,7 @@ $flm-pko-private-properties: pbg;
 
     display: flex;
     cursor: pointer;
-    min-height: 2rem;
+    min-height: $siz-item-md;
     gap: spacing(1);
     user-select: none;
     align-items: center;
