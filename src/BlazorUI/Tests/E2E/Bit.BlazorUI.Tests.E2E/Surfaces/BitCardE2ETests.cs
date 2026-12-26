@@ -104,9 +104,13 @@ public class BitCardE2ETests : E2ETestBase
         Assert.IsTrue(title.X + title.Width <= edit.X, "The title runs under the actions.");
         Assert.IsTrue(remove.X + remove.Width <= card.X + card.Width, "The actions run past the card.");
 
-        // The cap only holds a card back: a short one is still as wide as its content, and MaxWidth lifts it.
+        // Nothing else is held back: a short card is still as wide as its content, a Width is taken as given, and the
+        // surface reaches around a content that cannot shrink.
         Assert.IsTrue((await BoxAsync(El("crd-narrow-short"))).Width < box.Width / 2, "A short card fills its container.");
-        Near(400, (await BoxAsync(El("crd-narrow-free"))).Width, "MaxWidth none");
+        Near(400, (await BoxAsync(El("crd-narrow-free"))).Width, "An explicit Width");
+        var wide = await BoxAsync(El("crd-narrow-wide"));
+        var content = await BoxAsync(El("crd-narrow-wide-content"));
+        Assert.IsTrue(content.X >= wide.X && content.X + content.Width <= wide.X + wide.Width, "The content spills out of the card.");
     }
 
     [TestMethod]

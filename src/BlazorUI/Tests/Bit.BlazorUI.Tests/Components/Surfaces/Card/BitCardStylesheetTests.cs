@@ -36,14 +36,19 @@ public partial class BitCardStylesheetTests
     }
 
     [TestMethod]
-    public void BitCardShouldFitItsContentButNeverPastItsContainer()
+    public void BitCardShouldLetTheTitleGiveWayToTheActionsRatherThanCapItsWidth()
     {
-        var root = Block(ReadStylesheet(), ".bit-crd");
+        var stylesheet = ReadStylesheet();
+        var root = Block(stylesheet, ".bit-crd");
 
-        // fit-content alone is never narrower than the narrowest its content can be, which a header with actions makes
-        // wider than a phone's column.
+        // A cap on the card would also hold back a Width asked for, and cut the surface short of a body that cannot shrink.
         StringAssert.Contains(root, "width: fit-content;");
-        StringAssert.Contains(root, "max-width: 100%;");
+        Assert.IsFalse(root.Contains("max-width:", System.StringComparison.Ordinal), "The card caps its own width.");
+
+        // Beside the actions, the longest word of the title no longer counts in how narrow the card can get.
+        var texts = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hdr:has(> .bit-crd-act) > .bit-crd-htx) > .bit-crd-ttl,");
+        StringAssert.Contains(texts, "> .bit-crd-sub {");
+        StringAssert.Contains(texts, "overflow-wrap: anywhere;");
     }
 
     [TestMethod]

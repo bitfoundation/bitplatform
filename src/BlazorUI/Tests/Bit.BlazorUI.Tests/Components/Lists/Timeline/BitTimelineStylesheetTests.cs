@@ -84,8 +84,24 @@ public class BitTimelineStylesheetTests : BunitTestContext
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-ttx {"), "width: var(--bit-tln-ttx-width);");
 
         // The contents on both sides of the line get the room of the taller one, so a wrapped text never meets the dot.
-        var centered = SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-hrz:not(.bit-tln-lps):not(.bit-tln-lpe) {");
+        var centered = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-tln-hrz:not(.bit-tln-lps):not(.bit-tln-lpe)) {");
         StringAssert.Contains(centered, "grid-template-rows: 1fr auto 1fr;");
+
+        // An item stops shrinking at its longest word: anywhere would make that a single character, and an auto column the
+        // percentage min-width of the contents.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln {"), "--bit-tln-ttx-wrap: anywhere;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-hrz {"), "--bit-tln-ttx-wrap: break-word;");
+        StringAssert.Contains(centered, "grid-template-columns: minmax(min-content, 1fr);");
+    }
+
+    [TestMethod]
+    public void BitTimelineShouldLeaveTheTextsOfAVerticalOneToInheritTheirAlignment()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Unset, the variable makes the text-align reading it inherit, so what the page aligns still reaches the texts.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln {"), "--bit-tln-ttx-align: initial;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tln-hrz {"), "--bit-tln-ttx-align: center;");
     }
 
     [TestMethod]

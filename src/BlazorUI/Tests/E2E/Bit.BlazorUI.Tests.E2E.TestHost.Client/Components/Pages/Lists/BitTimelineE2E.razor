@@ -10,6 +10,9 @@
     .tl-host { width: 600px; }
     .tl-hhost { width: 600px; height: 160px; }
     .tl-narrow { width: 304px; min-height: 240px; }
+    .tl-scroll { width: 304px; min-height: 160px; overflow-x: auto; }
+    .tl-end { width: 200px; text-align: end; }
+    .tl-hidden { display: none; }
     .tl-custom-root { outline: 2px solid rgb(1, 1, 1); }
     .tl-item-class { letter-spacing: 1px; }
     .tl-pcn-class { letter-spacing: 2px; }
@@ -51,6 +54,11 @@
         <div class="tl-narrow">@Tl(api, "narrow-h-alternate", Steps, P(("Horizontal", true), ("Alternate", true)))</div>
         <div class="tl-narrow">@Tl(api, "narrow-h-line-start", Steps, P(("Horizontal", true), ("LinePlacement", BitPlacement.Start)))</div>
         <div class="tl-narrow">@Tl(api, "narrow-h-rtl", Steps, P(("Horizontal", true), ("Dir", BitDir.Rtl)))</div>
+
+        <div class="tl-scroll">@Tl(api, "crowded-h", Crowded, P(("Horizontal", true)))</div>
+        <div class="tl-hhost">@Tl(api, "small-dots-h", SmallDots, P(("Horizontal", true)))</div>
+        <div class="tl-hhost">@Tl(api, "hidden-item-h", HiddenItem, P(("Horizontal", true)))</div>
+        <div class="tl-end">@Tl(api, "aligned", Steps)</div>
 
         <div class="tl-host">@Tl(api, "truncate-none", Basic3)</div>
         <div class="tl-host">@Tl(api, "truncate-start", Basic3, P(("TruncateLine", BitTimelineTruncateLine.Start)))</div>
@@ -238,6 +246,9 @@
 
     private static readonly List<Entry> Basic3 = [new("P1"), new("P2", "S2"), new("P3")];
     private static readonly List<Entry> Steps = [new("Order placed"), new("Payment confirmed by the bank", "Tuesday") { Clickable = true }, new("Out for delivery")];
+    private static readonly List<Entry> Crowded = [.. Enumerable.Range(0, 6).Select(i => new Entry("Payment confirmed") { Key = $"crowded-{i}", Clickable = i % 2 == 1 })];
+    private static readonly List<Entry> SmallDots = [.. Enumerable.Range(0, 12).Select(i => new Entry("") { Key = $"dot-{i}", DotTemplate = true })];
+    private static readonly List<Entry> HiddenItem = [new("P1"), new("P2") { Class = "tl-hidden" }, new("P3")];
     private static readonly List<Entry> DisabledItems = [new("P1"), new("P2", "S2") { IsDisabled = true }, new("P3")];
     private static readonly List<Entry> Icons = [new("P1") { IconName = "Accept" }, new("P2", "S2") { IconName = "Edit" }, new("P3") { IconName = "Delete" }];
     private static readonly List<Entry> TwoSided = [new("A1", "B1"), new("A2", "B2"), new("A3", "B3"), new("A4", "B4")];
