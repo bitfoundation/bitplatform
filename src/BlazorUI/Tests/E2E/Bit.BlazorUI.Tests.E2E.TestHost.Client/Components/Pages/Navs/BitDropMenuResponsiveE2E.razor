@@ -1,0 +1,30 @@
+﻿@page "/e2e/drop-menu/responsive"
+
+<PageTitle>BitDropMenu responsive E2E</PageTitle>
+
+@* A responsive drop menu whose content is taller than any screen it is opened on, with no part of that content named as
+   the one that scrolls, configured through the query string (?panel=End&capped=true). On a page of its own, no wider
+   than a phone, so the panel is laid out against the screen a finger touches rather than against a wider page. *@
+<E2ESection Id="responsive" Title="Responsive, taller than the screen">
+    <BitDropMenu Id="res" Text="Menu" Responsive
+                 PanelPlacement="ParsePlacement(Panel)"
+                 MaxHeight="@(Capped ? "200px" : null)"
+                 OnDismiss="() => _dismissed++">
+        @for (var i = 1; i <= 40; i++)
+        {
+            <div style="padding:8px">Row @i</div>
+        }
+    </BitDropMenu>
+    <span id="res-dismissed">@_dismissed</span>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    [SupplyParameterFromQuery(Name = "panel")] public string? Panel { get; set; }
+    [SupplyParameterFromQuery(Name = "capped")] public bool Capped { get; set; }
+
+    private int _dismissed;
+
+    private static BitPlacement? ParsePlacement(string? value) => Enum.TryParse<BitPlacement>(value, out var placement) ? placement : null;
+}

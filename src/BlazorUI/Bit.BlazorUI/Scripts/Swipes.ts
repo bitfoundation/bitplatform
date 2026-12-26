@@ -64,6 +64,10 @@
             // its content is scrolled to, and whose click a drag ends in is not a press of it.
             let fromHandle = false;
             let moved = false;
+            // Whether the finger of the gesture under way scrolls the content of the surface (see scrollsItsContent). The
+            // browser goes on scrolling for the rest of that gesture, so the surface stays where it is until the next one:
+            // a sheet scrolled back to its top is not thrown away by the same drag.
+            let scrolling = false;
             // The frame a reported move waits for (see reportMove): the moves of a frame go to .NET as one call, with
             // the last offsets, rather than one call each.
             let moveFrame = 0;
@@ -113,6 +117,7 @@
                 startHeight = bcr.height;
                 fromHandle = e.target instanceof Element && e.target.closest('[data-bit-swipe-handle]') !== null;
                 moved = false;
+                scrolling = false;
 
                 element.style.transitionDuration = '0s';
                 originalTransform = element.style.transform;
@@ -179,7 +184,8 @@
                     }
                 } else if (orientationLock === BitSwipeOrientation.Vertical) {
                     if (orientation === BitSwipeOrientation.Vertical) {
-                        cancel();
+                        scrolling = scrolling || scrollsItsContent();
+                        if (scrolling === false) cancel();
                         diffX = 0;
                     } else {
                         diffY = 0;
@@ -249,12 +255,31 @@
                 // gesture the finger is already making. The surfaces whose content scrolls in an element of
                 // their own never scroll themselves, so this leaves them where they were.
                 function canScrollAway() {
+                    if (scrolling) return true;
+
                     const scrollable = element!.scrollHeight - element!.clientHeight;
                     if (scrollable <= 1) return false;
 
                     return position === 'bottom'
                         ? element!.scrollTop > 1
                         : element!.scrollTop < scrollable - 1;
+                }
+
+                // Whether the move is the finger scrolling the content of a surface that scrolls it itself, along the axis
+                // the surface is dragged on: preventing it, as a drag of the surface is, would leave that content out of
+                // the finger's reach. A sheet with snap points follows the finger both ways instead, and a mouse or a pen
+                // heard through the pointer events scrolls nothing by a drag.
+                function scrollsItsContent() {
+                    if (isPointerGesture || snaps) return false;
+
+                    const scrollable = element!.scrollHeight - element!.clientHeight;
+                    if (scrollable <= 1) return false;
+
+                    const hasRoom = diffY > 0 ? element!.scrollTop > 1 : element!.scrollTop < scrollable - 1;
+                    if (hasRoom === false) return false;
+
+                    const overflow = getComputedStyle(element!).overflowY;
+                    return overflow === 'auto' || overflow === 'scroll';
                 }
 
                 function cancel() {
@@ -352,9 +377,9 @@
                     // itself was checked against, so a gesture that only scrolled the surface never ends by
                     // throwing it away.
                     const scrollable = element.scrollHeight - element.clientHeight;
-                    const scrolled = scrollable > 1 && (position === 'bottom'
+                    const scrolled = scrolling || (scrollable > 1 && (position === 'bottom'
                         ? element.scrollTop > 1
-                        : element.scrollTop < scrollable - 1);
+                        : element.scrollTop < scrollable - 1));
 
                     if (position === 'top' && diffY < 0 && !scrolled) {
                         if ((Math.abs(diffY) / bcr.height) > trigger) {

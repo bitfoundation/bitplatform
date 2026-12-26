@@ -1658,6 +1658,22 @@ public class BitCalloutTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(BitResponsiveMode.Panel)]
+    [DataRow(BitResponsiveMode.Top)]
+    [DataRow(BitResponsiveMode.Bottom)]
+    public void BitCalloutShouldCapItselfToTheViewportWhenResponsiveToo(BitResponsiveMode mode)
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.ResponsiveMode, mode);
+        });
+
+        // On the wider screens it is an ordinary callout, and on the small ones a panel no taller than the screen, so
+        // the content that does not fit has to scroll in either.
+        Assert.IsTrue(component.Find(".bit-clo-cal").ClassList.Contains("bit-clo-fit"));
+    }
+
+    [TestMethod]
     public void BitCalloutShouldLeaveTheCappingToTheNamedScrollContainer()
     {
         var component = RenderComponent<BitCallout>(parameters =>

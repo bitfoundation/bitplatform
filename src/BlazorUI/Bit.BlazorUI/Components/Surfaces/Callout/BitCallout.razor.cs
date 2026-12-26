@@ -1572,11 +1572,11 @@ public partial class BitCallout : BitComponentBase
     private bool HasSections => Header is not null || Footer is not null;
 
     // Whether the callout is the one that has to be kept within the viewport. A named scroll container is
-    // the consumer taking that over, a header or a footer hands it to the body between them, a max height
-    // is the consumer capping it by hand, and a responsive callout is a panel sized against the screen on
-    // exactly the screens where the callout would not fit.
-    private bool FitsToViewport => IsResponsive is false
-                                && HasSections is false
+    // the consumer taking that over, a header or a footer hands it to the body between them, and a max height
+    // is the consumer capping it by hand. A responsive callout is no exception: it is an ordinary one on the
+    // wider screens, and the panel it is on the small ones is as tall as the screen at most, whatever the
+    // height of its content.
+    private bool FitsToViewport => HasSections is false
                                 && MaxHeight.HasValue() is false
                                 && ScrollContainerId.HasValue() is false;
 
