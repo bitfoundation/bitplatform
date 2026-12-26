@@ -108,7 +108,7 @@
         {
             <div style="@Styles?.PrefixContainer" class="bit-nfl-pre @Classes?.PrefixContainer">
                 <span id="@_PrefixId" style="@Styles?.Prefix" class="@Classes?.Prefix">
-                    @Prefix
+                    <span class="@BitTextDirection.GetAffixClass("nfl", Prefix)">@Prefix</span>
                 </span>
             </div>
         }
@@ -395,7 +395,7 @@
         {
             <div style="@Styles?.SuffixContainer" class="bit-nfl-suf @Classes?.SuffixContainer">
                 <span id="@_SuffixId" style="@Styles?.Suffix" class="@Classes?.Suffix">
-                    @Suffix
+                    <span class="@BitTextDirection.GetAffixClass("nfl", Suffix)">@Suffix</span>
                 </span>
             </div>
         }

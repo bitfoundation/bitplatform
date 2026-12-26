@@ -619,11 +619,14 @@ $nfl-private-properties: height, fontsize, label-fontsize, icon-size, btn-width,
     background: var(--bit-NumberField-affix-background, #{$clr-bg-sec});
     transition: color $mot-duration-short $mot-easing;
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-nfl-afx)) {
         padding-bottom: spacing(0.125);
         font-size: var(--bit-nfl-fontsize, var(--bit-NumberField-font-size, #{$tg-fs-sm}));
     }
 }
+
+@include own-direction-affix(nfl);
 
 // The prefix and the suffix carry a fill of their own and sit flush against the ends of the field, so
 // without a corner they draw a square block over its rounded end - barely visible at the Fluent radius,

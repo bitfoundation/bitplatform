@@ -160,6 +160,20 @@ value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` t
 grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
 `CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
 
+### The prefix and the suffix of the inputs read in their own direction ([#15963](https://github.com/bitfoundation/bitplatform/issues/15963))
+
+The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
+`BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
+"//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
+neither letters nor directional marks ("+98"). One with letters of both directions ("GB باقی") still reads in the
+direction of the field. They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
+`SuffixTemplate` is left as it is.
+
+- The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
+  `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
+  read its text instead, and one that finds the affix with `.bit-nfl-pre span` should use `.bit-nfl-pre > span`.
+- For an affix that has to follow the field, set `direction: inherit` on that `span`.
+
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
 Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its

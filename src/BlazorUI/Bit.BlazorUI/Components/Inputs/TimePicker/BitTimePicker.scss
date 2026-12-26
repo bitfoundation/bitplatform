@@ -246,10 +246,13 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
     white-space: nowrap;
     padding: 0 spacing(1.25);
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-tpc-afx)) {
         font-size: var(--bit-tpc-inp-fs, var(--bit-TimePicker-font-size, #{$tg-fs-sm}));
     }
 }
+
+@include own-direction-affix(tpc);
 
 .bit-tpc-pre {
     margin-inline-end: var(--bit-tpc-pad);

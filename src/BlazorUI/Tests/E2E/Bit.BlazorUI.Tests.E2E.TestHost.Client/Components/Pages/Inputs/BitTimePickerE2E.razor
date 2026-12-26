@@ -672,6 +672,12 @@
 
 @* ---------------------------------------------------------------- RTL *@
 
+<E2ESection Id="affix-direction" Title="Affixes reading in their own direction">
+    <BitTimePicker Id="tp-affix-rtl" Dir="BitDir.Rtl" Label="Affixes" Culture="_en" Prefix="https://" Suffix="+98" />
+    <BitTimePicker Id="tp-affix-ltr" Label="Affixes" Culture="_en" Prefix="تومان:" Suffix="تومان." />
+    <BitTimePicker Id="tp-affix-mix" Dir="BitDir.Rtl" Label="Affixes" Culture="_en" Prefix="https://" Suffix="GB باقی" Styles="@(new() { Prefix = "min-width:10rem;font-size:20px" })" />
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div id="rtl-standalone">
         <BitTimePicker Dir="BitDir.Rtl" Standalone Label="زمان" TimeFormat="BitTimeFormat.TwelveHours" DefaultValue="new(10, 24, 0)" Culture="_en" />
