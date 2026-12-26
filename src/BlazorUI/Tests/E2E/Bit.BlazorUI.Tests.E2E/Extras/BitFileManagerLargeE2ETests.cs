@@ -11,8 +11,9 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// </summary>
 /// <remarks>
 /// The times are taken in the page: from the click, heard in the capture phase before Blazor hears it, to the DOM that shows
-/// the result, so the round trips to the server are counted, as a user waits for them too. Long tasks are read through the
-/// Long Tasks API, which only Chromium has.
+/// the result, so the round trips to the server are counted, as a user waits for them too. The frames that paint it are not:
+/// the targets are of what the file manager does, and how long a frame lasts is the browser's (two of them are some 60 ms in
+/// a headless Edge, more than a sort takes). Long tasks are read through the Long Tasks API, which only Chromium has.
 /// </remarks>
 [TestClass]
 [E2ERetry]

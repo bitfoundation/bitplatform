@@ -257,8 +257,10 @@ public partial class BitFileManager
     {
         if (Provider is not { } provider || items.Count == 0 || Ready is false) return false;
 
-        // A delete and a download are of the folder the items are in.
-        var folderId = kind is BitFileManagerOperationKind.Delete or BitFileManagerOperationKind.Open ? items[0].ParentId : target?.Id;
+        // A delete and a download are of the folder the items are in: none, for results of a search from more than one.
+        var folderId = kind is BitFileManagerOperationKind.Delete or BitFileManagerOperationKind.Open
+            ? items.TrueForAll(i => i.ParentId == items[0].ParentId) ? items[0].ParentId : null
+            : target?.Id;
         var args = new BitFileManagerOperationEventArgs(kind, items.AsReadOnly(), folderId, null);
 
         // While the app is asked about an upload, the inputs that hold its files take no others in their place.

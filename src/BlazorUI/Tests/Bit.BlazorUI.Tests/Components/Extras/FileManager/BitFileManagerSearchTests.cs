@@ -165,6 +165,205 @@ public class BitFileManagerSearchTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ASearchThatIgnoresItsCancellation_DoesNotReplaceTheResultsOfTheOneAfterIt()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        var held = provider.HoldNextResults();
+        Search(manager, "notes");
+        manager.WaitForAssertion(() => Assert.HasCount(1, provider.Tokens), Wait);
+
+        Search(manager, "report");
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "annual report.pdf", "report2.pdf" }, Names(manager)), Wait);
+        manager.WaitForAssertion(() => Assert.AreEqual("3 items found in Files", manager.Instance.Announcement), Wait);
+        Assert.IsTrue(provider.Tokens[0].IsCancellationRequested);
+        Assert.AreEqual(1, provider.EndedSearches, "The search before is still held.");
+
+        held.SetResult();
+        Eventually(() => provider.EndedSearches == 2);
+
+        Assert.AreEqual(2, provider.EndedSearches);
+        manager.Render();
+        CollectionAssert.AreEqual(new[] { "Reports", "annual report.pdf", "report2.pdf" }, Names(manager));
+        Assert.AreEqual("3 items found in Files", manager.Instance.Announcement);
+        Assert.IsEmpty(manager.FindAll(".bit-flm-erm"));
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(30)]
+    public void ATextSetAlongWithAnotherFolder_IsSearchedForThere(int latency)
+    {
+        var provider = Seed();
+        var bound = new List<string?>();
+        var manager = RenderManager(provider, p => p.Add(c => c.SearchTextChanged, (string? text) => bound.Add(text)));
+        Search(manager, "report");
+        manager.WaitForAssertion(() => Assert.HasCount(3, Names(manager)), Wait);
+
+        provider.Latency = TimeSpan.FromMilliseconds(latency);
+        manager.Render(p => p.Add(c => c.FolderId, provider.Find("Documents")!.Id).Add(c => c.SearchText, "notes"));
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "notes.txt" }, Names(manager)), Wait);
+        Assert.AreEqual("Documents", manager.Instance.Folder!.Name);
+        Assert.AreEqual("notes", provider.LastSearch);
+        Assert.AreEqual("notes", manager.Find(".bit-flm-sch input").GetAttribute("value"));
+        Assert.IsEmpty(bound, "The app's own text is not taken back from it.");
+    }
+
+    [TestMethod]
+    public void AResultDeletedWhileTheLocationsAreRead_GoesAlone()
+    {
+        var provider = Seed();
+        provider.AddFile("Documents/Reports/annual plan.pdf", 1, When);
+        var manager = RenderManager(provider);
+
+        var held = provider.HoldNextAncestors();
+        Search(manager, "annual");
+        manager.WaitForAssertion(() => Assert.HasCount(2, Names(manager)), Wait);
+        manager.WaitForAssertion(() => Assert.AreEqual(1, provider.AncestorReads), Wait);
+
+        manager.InvokeAsync(async () => await provider.DeleteAsync(provider.Find("Documents/Reports/annual plan.pdf")!.Id)).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "annual report.pdf" }, Names(manager)), Wait);
+        held.SetResult();
+
+        manager.WaitForAssertion(() => Assert.AreEqual("1 item found in Files", manager.Instance.Announcement), Wait);
+        Assert.IsEmpty(manager.FindAll(".bit-flm-erm"), "A result that goes is no failure of the search.");
+        CollectionAssert.AreEqual(new[] { "annual report.pdf" }, Names(manager));
+        Assert.AreEqual("Files / Documents / Reports", Row(manager, "annual report.pdf").QuerySelector(".bit-flm-clc")!.TextContent);
+        Assert.AreEqual(1, provider.Searches);
+    }
+
+    [TestMethod]
+    public void AFolderRenamedWhileTheLocationsAreRead_IsWrittenByItsNewName()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        // The path is read before the folder, which is no result, is renamed, and comes after.
+        var held = provider.HoldNextAncestors();
+        Search(manager, "annual");
+        manager.WaitForAssertion(() => Assert.AreEqual(1, provider.AncestorReads), Wait);
+
+        manager.InvokeAsync(async () => await provider.RenameAsync(provider.Find("Documents/Reports")!.Id, "Archive")).Wait();
+        held.SetResult();
+
+        manager.WaitForAssertion(() => Assert.AreEqual("Files / Documents / Archive", Row(manager, "annual report.pdf").QuerySelector(".bit-flm-clc")!.TextContent), Wait);
+    }
+
+    [TestMethod]
+    public void AFolderDeleted_TakesTheResultsInItAndTheirSelection()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+        Search(manager, "re");
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Pictures", "Reports", "annual report.pdf", "readme.md", "report2.pdf", "Résumé.docx" }, Names(manager)), Wait);
+        Row(manager, "annual report.pdf").Click();
+        Assert.HasCount(1, manager.Instance.Selection);
+
+        // The folder is no result, and the provider says nothing of what was in it.
+        manager.InvokeAsync(async () => await provider.DeleteAsync(provider.Find("Documents")!.Id)).Wait();
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Pictures", "readme.md", "Résumé.docx" }, Names(manager)), Wait);
+        Assert.IsEmpty(manager.Instance.Selection);
+        Assert.AreEqual(1, provider.Searches, "The folders of the results are known: nothing is searched again.");
+    }
+
+    [TestMethod]
+    public void AFolderDeletedWhileASearchRuns_TakesTheResultsInItThatComeAfter_ButNotOneMovedOutOfIt()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        var held = provider.HoldNextResults();
+        Search(manager, "report");
+        manager.WaitForAssertion(() => Assert.HasCount(1, provider.Tokens), Wait);
+
+        manager.InvokeAsync(async () =>
+        {
+            await provider.MoveAsync(provider.Find("Documents/report2.pdf")!.Id, provider.Find("Pictures")!.Id, BitFileManagerConflict.Fail);
+            await provider.DeleteAsync(provider.Find("Documents")!.Id);
+        }).Wait();
+        held.SetResult();
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "report2.pdf" }, Names(manager)), Wait);
+        Assert.AreEqual("Files / Pictures", Row(manager, "report2.pdf").QuerySelector(".bit-flm-clc")!.TextContent);
+        Assert.AreEqual(1, provider.Searches);
+    }
+
+    [TestMethod]
+    public void AFolderDeleted_ThatTheResultsMayBeIn_IsSearchedAgain()
+    {
+        var provider = Seed();
+        provider.AddFile("Documents/Reports/Old/plan.txt", 1, When);
+        provider.FailAncestors = true;
+        var manager = RenderManager(provider);
+        Search(manager, "plan");
+        manager.WaitForAssertion(() => Assert.AreEqual("1 item found in Files", manager.Instance.Announcement), Wait);
+
+        manager.InvokeAsync(async () => await provider.DeleteAsync(provider.Find("Documents/Reports")!.Id)).Wait();
+
+        manager.WaitForAssertion(() => Assert.HasCount(1, manager.FindAll(".bit-flm-nor")), Wait);
+        Assert.AreEqual(2, provider.Searches);
+    }
+
+    [TestMethod]
+    public void AResetOfAFolderTheSearchLooksIn_SearchesAgain()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.FolderId, provider.Find("Documents")!.Id));
+        Search(manager, "report");
+        manager.WaitForAssertion(() => Assert.HasCount(3, Names(manager)), Wait);
+
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset(provider.Find("Pictures")!.Id))).Wait();
+        Assert.AreEqual(1, provider.Searches, "A folder beside the one searched is none of the search's.");
+
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset(provider.Find("Documents/Reports")!.Id))).Wait();
+        manager.WaitForAssertion(() => Assert.AreEqual(2, provider.Searches), Wait);
+
+        // One that comes while it searches has it search again once it is over.
+        var held = provider.HoldNextResults();
+        var refresh = manager.InvokeAsync(manager.Instance.RefreshAsync);
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Reset(provider.Find("Documents/Reports")!.Id))).Wait();
+        Assert.AreEqual(3, provider.Searches);
+        held.SetResult();
+        Assert.IsTrue(refresh.WaitAsync(Wait).Result);
+        manager.WaitForAssertion(() => Assert.AreEqual(4, provider.Searches), Wait);
+        manager.WaitForAssertion(() => Assert.HasCount(3, Names(manager)), Wait);
+    }
+
+    [TestMethod]
+    public void ADeleteOfResultsFromMoreThanOneFolder_IsOfNoOneFolder()
+    {
+        var provider = Seed();
+        var asked = new List<BitFileManagerOperationEventArgs>();
+        var done = new List<BitFileManagerOperationResult>();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false)
+                                                    .Add(c => c.OnBeforeOperation, (BitFileManagerOperationEventArgs e) => asked.Add(e))
+                                                    .Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => done.Add(r)));
+        var documents = provider.Find("Documents")!.Id;
+        Search(manager, "t");
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "notes.txt"), Wait);
+
+        // Two of one folder, then two of two.
+        Row(manager, "notes.txt").Click();
+        Row(manager, "report2.pdf").Click(new MouseEventArgs { CtrlKey = true });
+        Row(manager, "report2.pdf").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.HasCount(1, done), Wait);
+        Assert.AreEqual(documents, asked[0].FolderId);
+        Assert.AreEqual(documents, done[0].FolderId);
+
+        Row(manager, "cat.png").Click();
+        Row(manager, "annual report.pdf").Click(new MouseEventArgs { CtrlKey = true });
+        Row(manager, "annual report.pdf").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.HasCount(2, done), Wait);
+        Assert.HasCount(2, asked[1].Items);
+        Assert.IsNull(asked[1].FolderId);
+        Assert.IsNull(done[1].FolderId);
+        Assert.AreEqual(1, provider.Searches, "Files that go need no search again.");
+    }
+
+    [TestMethod]
     public void ClearingTheTextShowsTheFolderAgain_WithoutTheLocation()
     {
         var manager = RenderManager(Seed());
@@ -397,20 +596,34 @@ public class BitFileManagerSearchTests : BunitTestContext
 
 
 
-    // The in-memory provider, counting its searches and its reads of paths, and holding a search back until its gate opens.
+    // The in-memory provider, counting its searches and its reads of paths, and holding a search back until its gate opens -
+    // or what a search or a read of a path found, whatever is asked of it or changes meanwhile.
     private sealed class CountingProvider : BitFileManagerMemoryProvider
     {
+        private TaskCompletionSource? _results;
+        private TaskCompletionSource? _ancestors;
+
         public CountingProvider() : base("Files") { }
 
         public int Searches { get; private set; }
 
         public string? LastSearch { get; private set; }
 
+        public int EndedSearches { get; private set; }
+
         public int AncestorReads { get; private set; }
+
+        public bool FailAncestors { get; set; }
 
         public TaskCompletionSource? Gate { get; set; }
 
         public List<CancellationToken> Tokens { get; } = [];
+
+        public TaskCompletionSource HoldNextResults() => _results = new();
+
+        public TaskCompletionSource HoldNextAncestors() => _ancestors = new();
+
+        public void Raise(BitFileManagerChange change) => OnChanged(change);
 
         public override async IAsyncEnumerable<BitFileManagerItem> SearchAsync(string folderId, BitFileManagerSearch search, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
@@ -420,13 +633,30 @@ public class BitFileManagerSearchTests : BunitTestContext
 
             if (Gate is { } gate) await gate.Task.WaitAsync(cancellationToken);
 
-            await foreach (var item in base.SearchAsync(folderId, search, cancellationToken)) yield return item;
+            var hold = Interlocked.Exchange(ref _results, null);
+            var items = new List<BitFileManagerItem>();
+            await foreach (var item in base.SearchAsync(folderId, search, hold is null ? cancellationToken : CancellationToken.None)) items.Add(item);
+
+            try
+            {
+                if (hold is not null) await hold.Task;
+                foreach (var item in items) yield return item;
+            }
+            finally
+            {
+                EndedSearches++;
+            }
         }
 
-        public override ValueTask<IReadOnlyList<BitFileManagerItem>> GetAncestorsAsync(string id, CancellationToken cancellationToken = default)
+        public override async ValueTask<IReadOnlyList<BitFileManagerItem>> GetAncestorsAsync(string id, CancellationToken cancellationToken = default)
         {
             AncestorReads++;
-            return base.GetAncestorsAsync(id, cancellationToken);
+            if (FailAncestors) throw new BitFileManagerException(BitFileManagerErrorKind.Unavailable);
+
+            var hold = Interlocked.Exchange(ref _ancestors, null);
+            var ancestors = await base.GetAncestorsAsync(id, cancellationToken);
+            if (hold is not null) await hold.Task;
+            return ancestors;
         }
     }
 

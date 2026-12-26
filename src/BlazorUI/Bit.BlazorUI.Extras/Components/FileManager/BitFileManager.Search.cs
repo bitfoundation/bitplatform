@@ -33,6 +33,9 @@ public partial class BitFileManager
     private readonly Dictionary<string, BitFileManagerItem> _knownFolders = new(StringComparer.Ordinal);
     private int _locationsVersion;
 
+    // The files among the results that went, by id: nothing was in them.
+    private readonly HashSet<string> _goneFiles = new(StringComparer.Ordinal);
+
 
 
     // Whether the header shows the search box: the app offers it, and there is a storage to search.
@@ -165,10 +168,11 @@ public partial class BitFileManager
         return (_searchShown ? _scopeEmpty : _keptCount == 0) ? EmptyText ?? BitStrings.Current.NoItemsFound : NoResultsText ?? BitStrings.Current.NoResultsFound;
     }
 
-    // Leaves what the search box did: its text, the results and the filter. The binding hears it from the caller.
-    private void ClearSearch()
+    // Leaves what the search box did: the results, the filter, and its text unless it is a newer one, still to be applied.
+    // The binding hears it from the caller.
+    private void ClearSearch(bool clearText)
     {
-        _searchText = null;
+        if (clearText) _searchText = null;
         _searchApplied = null;
         _quickFilter = null;
     }
@@ -187,7 +191,11 @@ public partial class BitFileManager
         if (shown == _searchShown) return;
 
         _searchShown = shown;
-        if (shown is false) _knownFolders.Clear();
+        if (shown is false)
+        {
+            _knownFolders.Clear();
+            _goneFiles.Clear();
+        }
 
         ComposeColumns();
     }
@@ -217,6 +225,22 @@ public partial class BitFileManager
 
         _knownFolders[folder.Id] = folder;
         _locationsVersion++;
+    }
+
+    // Whether a folder is one of the given ones, or in one of them, as far as the search knows the folders it is in: null
+    // where one it does not know comes first.
+    private bool? IsInAny(string? id, HashSet<string> folders)
+    {
+        // A store whose folders loop is read as far as the loop.
+        for (var depth = 0; id is not null && depth < 256; depth++)
+        {
+            if (folders.Contains(id)) return true;
+            if (_knownFolders.TryGetValue(id, out var folder) is false) return null;
+
+            id = folder.ParentId;
+        }
+
+        return false;
     }
 
     // Where an item a search found is: the names of the folders from the root down to the one it is in, as the details pane
@@ -257,7 +281,8 @@ public partial class BitFileManager
         var asked = new HashSet<string>(StringComparer.Ordinal);
         var reads = 0;
 
-        foreach (var item in _items)
+        // The results as they are now: a change that comes while a path is read replaces them, or takes them out.
+        foreach (var item in _items.ToArray())
         {
             if (reads >= MaxLocationReads) break;
             if (item.ParentId is not { } parentId || SearchLocationOf(item) is not null || asked.Add(parentId) is false) continue;

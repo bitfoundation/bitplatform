@@ -1085,11 +1085,12 @@ public partial class BitFileManager : BitComponentBase
                 if (IsCurrent(cts) is false) return false;
             }
 
-            TakeLoggedChanges(log, folder);
+            var again = TakeLoggedChanges(log, folder);
             BuildRows();
 
-            // A reset of the folder, or of one it is in, has it listed again below: from here on, one does so by itself.
-            var reset = log.Resets.Exists(id => id is null || PathIndex(id) >= 0);
+            // A reset that reaches the list, or a folder gone that the results may be in, has it listed again below: from here
+            // on, one does so by itself.
+            again = again || log.Resets.Exists(ResetReachesList);
             StopLogging(log);
 
             _loading = false;
@@ -1133,7 +1134,7 @@ public partial class BitFileManager : BitComponentBase
 
             if (pruned) await NotifySelectionAsync();
 
-            if (reset && IsDisposed is false && _navigation is null && _folder?.Id == folder.Id)
+            if (again && IsDisposed is false && _navigation is null && _folder?.Id == folder.Id)
             {
                 Start(NavigateCoreAsync(folder.Id, searching ? _BitFileManagerMove.Search : _BitFileManagerMove.Refresh, _focusId, focusList: _pendingFocus, search));
             }
@@ -1178,8 +1179,9 @@ public partial class BitFileManager : BitComponentBase
         var changed = _folder is not null && _folder.Id != folder.Id;
 
         var searchEnds = search is null && _searchApplied is not null && (SearchesProvider || changed);
-        var textCleared = searchEnds && _searchText is not null;
-        if (searchEnds) ClearSearch();
+        // A text the app set since, along with the folder say, is left for the folder gone to (ApplyPendingSearch).
+        var textCleared = searchEnds && SearchTerm(_searchText) == _searchApplied;
+        if (searchEnds) ClearSearch(textCleared);
 
         // Whether the folder searched has items of its own is read off the rows before they go.
         SetSearchShown(search is not null);
@@ -1243,7 +1245,9 @@ public partial class BitFileManager : BitComponentBase
 
         if (selectionCleared) await NotifySelectionAsync();
 
-        if (textCleared && _boundSearchText is not null)
+        // Unless the app set another one: in the callbacks above, or along with the folder and not taken yet
+        // (TakeBoundSearchText, which follows the navigation the parameters start).
+        if (textCleared && _searchText is null && _boundSearchText is not null && SearchText == _boundSearchText)
         {
             _boundSearchText = null;
             await AssignSearchText(null);

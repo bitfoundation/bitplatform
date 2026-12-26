@@ -196,6 +196,7 @@ public class BitFileManagerAccessibilityE2ETests : E2ETestBase
         await OpenAsync(Route);
         await Expect(Rows("flm-basic")).ToHaveCountAsync(4);
         await Row("flm-basic", "readme.md").ClickAsync();
+        await Expect(Row("flm-basic", "readme.md")).ToHaveAttributeAsync("aria-selected", "true");
 
         var (tree, grid) = await NodeAsync("#flm-basic [role=grid]");
         Assert.AreEqual("grid", grid.Role);

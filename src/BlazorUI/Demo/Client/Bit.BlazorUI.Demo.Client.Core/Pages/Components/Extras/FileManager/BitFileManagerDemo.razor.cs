@@ -526,7 +526,7 @@ public partial class BitFileManagerDemo
             [
                 new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
                 new() { Name = "Items", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items it is about; none for a folder created." },
-                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it is in: the one created in, or moved or copied into; for a rename or a delete, the items' folder." },
+                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it is in: the one created in, or moved or copied into; for a rename, a delete or a download, the items' folder, or null when they are in more than one, as the results of a search can be." },
                 new() { Name = "Name", Type = "string?", DefaultValue = "null", Description = "The name of a folder created, or the new name of an item renamed." },
                 new() { Name = "Cancel", Type = "bool", DefaultValue = "false", Description = "Set it to true to call the operation off." },
             ]
@@ -539,7 +539,7 @@ public partial class BitFileManagerDemo
             Parameters =
             [
                 new() { Name = "Operation", Type = "BitFileManagerOperationKind", DefaultValue = "", Description = "CreateFolder, Rename, Delete, Move, Copy, Upload or Open (a download).", LinkType = LinkType.Link, Href = "#file-manager-operation-kind-enum" },
-                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in." },
+                new() { Name = "FolderId", Type = "string?", DefaultValue = "null", Description = "The folder it was in; null for a delete or a download of items in more than one, as the results of a search can be." },
                 new() { Name = "Done", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "What it made, as the provider returned it; for a delete or a download, the items deleted or downloaded, as they were. A file downloaded from an address is done once the browser is handed the address: it does not say whether it could save it." },
                 new() { Name = "Failed", Type = "IReadOnlyList<BitFileManagerOperationFailure>", DefaultValue = "", Description = "The items it failed for, each with why.", LinkType = LinkType.Link, Href = "#file-manager-operation-failure" },
                 new() { Name = "Skipped", Type = "IReadOnlyList<BitFileManagerItem>", DefaultValue = "", Description = "The items left where they were over a conflict." },
