@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
 
+@{ RecordOpening(); }
+
 @* The Escape key is handled on the root rather than on the container so that it is caught wherever the
    keyboard actually is while the panel is open - inside the content, or on the overlay that took the click.
    No key stops here, so the keyboard shortcuts of the page around the panel keep working while it is open. A

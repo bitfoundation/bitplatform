@@ -343,7 +343,7 @@ public partial class BitPanelDemo
             Name = "ZIndex",
             Type = "int?",
             DefaultValue = "null",
-            Description = "The layer of the overlay; the panel sits one above it. A panel declared inside another needs none; this lifts one over a sibling panel or page chrome.",
+            Description = "The layer of the overlay; the panel sits one above it. Not needed over another panel, a dialog or a modal, where the last one opened is on top; this lifts the panel over other page chrome, and is kept whatever opens over it.",
         },
     ];
 

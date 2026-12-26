@@ -1479,6 +1479,8 @@
             }
             holder.appendChild(callout);
             document.body.appendChild(wrapper);
+
+            Callouts._relocationHooks.forEach(hook => hook(parent, holder));
         }
 
         // A link is created as the element it stands for when that is one of the plain structural elements, so a

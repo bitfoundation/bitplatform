@@ -20,6 +20,12 @@ namespace Bit.BlazorUI;
 public partial class BitPanel : BitComponentBase
 {
     private bool _internalIsOpen;
+    // How many times the panel has been rendered open after being closed, and the one of them that was handled. On a
+    // circuit a panel closed and opened again within one round trip is open at both of the renders that are reported, and
+    // comparing IsOpen alone would miss that it was closed in between.
+    private int _openings;
+    private int _handledOpening;
+    private bool _renderedOpen;
     private bool _contentRendered;
     private bool _focusTrapped;
     private bool _scrollLocked;
@@ -581,11 +587,13 @@ public partial class BitPanel : BitComponentBase
     /// shares. The overlay takes this value and the panel itself sits one above it.
     /// </summary>
     /// <remarks>
-    /// A panel declared inside the content of another one needs none of it: it is stacked inside the panel it
-    /// was opened from, so its overlay already covers that panel. It is what a panel that has to cover
-    /// something it is not nested in needs - another panel declared beside it, or a fixed header of the page
-    /// stacked above the layer the library shares - since the two would otherwise be layered by the order
-    /// they come in the page.
+    /// A panel needs none of it to cover another panel, a dialog or a modal: whichever of them is opened last is
+    /// on top, declared inside the other one or beside it. It is what a panel that has to cover something else of
+    /// the page needs - a fixed header stacked above the layer the library shares. A panel given one keeps it
+    /// whatever is opened over it, so a dialog, which is on a lower layer than the panels, comes up behind a
+    /// panel given a higher one. The order they are opened in decides between surfaces the page itself stacks: one
+    /// declared inside an element with a stacking context of its own (a pinned header, a transformed box) stays on
+    /// the layer of that element, under a panel that is over it.
     /// </remarks>
     [Parameter, ResetStyleBuilder]
     public int? ZIndex { get; set; }
@@ -836,16 +844,22 @@ public partial class BitPanel : BitComponentBase
 
         await RegisterGrabberKeys();
 
-        if (_internalIsOpen == IsOpen) return;
+        // Opened, but not in the page yet: the render that puts it there is still to come.
+        if (IsOpen && _renderedOpen is false) return;
+
+        var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
+
+        if (_internalIsOpen == IsOpen && reopened is false) return;
 
         _internalIsOpen = IsOpen;
+        _handledOpening = _openings;
 
         var notified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _stateChangeNotified = notified.Task;
 
         try
         {
-            await OnStateChangedAsync();
+            await OnStateChangedAsync(reopened);
         }
         finally
         {
@@ -853,12 +867,29 @@ public partial class BitPanel : BitComponentBase
         }
     }
 
-    private async Task OnStateChangedAsync()
+    // Called by the markup, so that what is counted is what was put in the page.
+    private void RecordOpening()
+    {
+        if (_renderedOpen == IsOpen) return;
+
+        _renderedOpen = IsOpen;
+
+        if (IsOpen) _openings++;
+    }
+
+    private async Task OnStateChangedAsync(bool reopened)
     {
         // Every way the panel can be opened or closed - the overlay, the Escape key, a swipe, the Open, Close
         // and Toggle methods, and the IsOpen parameter being set from the outside - ends up here, on the
         // render that has already put the new state in the page. So the keyboard, the page scrolling and the
         // consumer's callbacks are all dealt with once, in one place, and against a DOM that is up to date.
+        if (reopened)
+        {
+            await OnClosedAsync();
+            // Closed once more in the meantime, which a render of its own reports.
+            if (IsOpen is false) return;
+        }
+
         if (IsOpen)
         {
             var firstOpen = _prepared is false;
@@ -890,15 +921,20 @@ public partial class BitPanel : BitComponentBase
         }
         else
         {
-            await CloseSurface();
-
-            var args = _dismissArgs ?? new();
-            _dismissArgs = null;
-
-            await OnToggle.InvokeAsync(false);
-
-            await OnDismiss.InvokeAsync(args);
+            await OnClosedAsync();
         }
+    }
+
+    private async Task OnClosedAsync()
+    {
+        await CloseSurface();
+
+        var args = _dismissArgs ?? new();
+        _dismissArgs = null;
+
+        await OnToggle.InvokeAsync(false);
+
+        await OnDismiss.InvokeAsync(args);
     }
 
 

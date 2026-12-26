@@ -21,6 +21,12 @@ public partial class BitDialog : BitComponentBase
     private bool _isLoading;
     private float _offsetTop;
     private bool _internalIsOpen;
+    // How many times the Dialog has been rendered open after being closed, and the one of them that was handled. On a
+    // circuit a Dialog closed and opened again within one round trip is open at both of the renders that are reported, and
+    // comparing IsOpen alone would miss that it was closed in between.
+    private int _openings;
+    private int _handledOpening;
+    private bool _renderedOpen;
     private bool _isDismissing;
     private bool _hasBeenOpened;
     private string _ContainerId => field ??= $"BitDialog-{UniqueId}-container";
@@ -813,9 +819,15 @@ public partial class BitDialog : BitComponentBase
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_internalIsOpen != IsOpen)
+        // Opened, but not in the page yet: the render that puts it there is still to come.
+        if (IsOpen && _renderedOpen is false) return;
+
+        var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
+
+        if (_internalIsOpen != IsOpen || reopened)
         {
             _internalIsOpen = IsOpen;
+            _handledOpening = _openings;
 
             // Each opening and each closing is a run of its own. An opening reaches the browser several
             // times over, and on a circuit every one of those waits: a closing that lands while an opening
@@ -824,6 +836,12 @@ public partial class BitDialog : BitComponentBase
             // scroller - on a Dialog that is no longer on the screen, where nothing takes them away again
             // until it has been opened and closed a second time.
             var generation = ++_lifecycle;
+
+            if (reopened)
+            {
+                await HandleClosed(generation);
+                if (_lifecycle != generation) return;
+            }
 
             if (IsOpen)
             {
@@ -851,6 +869,16 @@ public partial class BitDialog : BitComponentBase
     }
 
 
+
+    // Called by the markup, so that what is counted is what was put in the page.
+    private void RecordOpening()
+    {
+        if (_renderedOpen == IsOpen) return;
+
+        _renderedOpen = IsOpen;
+
+        if (IsOpen) _openings++;
+    }
 
     private async Task HandleOpened(int generation)
     {

@@ -16,6 +16,12 @@ namespace Bit.BlazorUI;
 public partial class BitModal : BitComponentBase
 {
     private bool _internalIsOpen;
+    // How many times the Modal has been rendered open after being closed, and the one of them that was handled. On a
+    // circuit a Modal closed and opened again within one round trip is open at both of the renders that are reported, and
+    // comparing IsOpen alone would miss that it was closed in between.
+    private int _openings;
+    private int _handledOpening;
+    private bool _renderedOpen;
     private bool _focusTrapped;
     private bool _focusStored;
     // Which opening or closing is the current one, so that a run still waiting on the browser can tell it
@@ -859,7 +865,12 @@ public partial class BitModal : BitComponentBase
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_internalIsOpen == IsOpen)
+        // Opened, but not in the page yet: the render that puts it there is still to come.
+        if (IsOpen && _renderedOpen is false) return;
+
+        var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
+
+        if (_internalIsOpen == IsOpen && reopened is false)
         {
             ReportLeft();
             return;
@@ -870,6 +881,7 @@ public partial class BitModal : BitComponentBase
         _leaving = IsOpen is false && IsShown && IsDisposed is false;
 
         _internalIsOpen = IsOpen;
+        _handledOpening = _openings;
 
         // Each open and each close is a run of its own. Opening reaches the browser several times over, and
         // on a circuit every one of those waits: a close that lands while an open is still waiting would
@@ -877,6 +889,12 @@ public partial class BitModal : BitComponentBase
         // back - the focus trap, the hold on the page, the drag handlers - on a Modal that is no longer on
         // the screen, where nothing takes them away again until it is opened and closed a second time.
         var generation = ++_lifecycle;
+
+        if (reopened)
+        {
+            await HandleOnClosed();
+            if (_lifecycle != generation) return;
+        }
 
         if (IsOpen)
         {
@@ -896,6 +914,16 @@ public partial class BitModal : BitComponentBase
     }
 
 
+
+    // Called by the markup, so that what is counted is what was put in the page.
+    private void RecordOpening()
+    {
+        if (_renderedOpen == IsOpen) return;
+
+        _renderedOpen = IsOpen;
+
+        if (IsOpen) _openings++;
+    }
 
     private async Task HandleOnOpened(int generation)
     {
