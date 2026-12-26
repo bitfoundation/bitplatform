@@ -65,6 +65,25 @@
     <div style="width:320px">
         <BitMessageBox Id="msb-long-title" Title="A title that is too long to fit on one line of the box" Body="The title wraps." IconName="@BitIconName.Lightbulb" />
     </div>
+    <div style="--bit-Button-min-height:1.5rem;--bit-Button-padding:0">
+        <BitMessageBox Id="msb-short-button" Title="A short close button" Body="Shorter than the title's line." IconName="@BitIconName.Lightbulb" />
+    </div>
+    <div style="--bit-Button-min-height:3rem">
+        <BitMessageBox Id="msb-tall-button" Title="A tall close button" Body="Taller than its size." IconName="@BitIconName.Lightbulb" />
+    </div>
+    <div style="width:320px;--bit-Button-padding:0.75rem 1.5rem">
+        <BitMessageBox Id="msb-padded-button" Title="A close button that is made taller by its padding" Body="The title wraps." IconName="@BitIconName.Lightbulb" />
+    </div>
+    <div style="--bit-MessageBox-icon-size:2rem">
+        <BitMessageBox Id="msb-large-icon" Title="A large icon" Body="Taller than the title's line." IconName="@BitIconName.Lightbulb" />
+    </div>
+    <div style="width:320px;--bit-MessageBox-icon-size:4rem">
+        <BitMessageBox Id="msb-huge-icon" Title="An icon that is taller than the close button" Body="The title wraps." IconName="@BitIconName.Lightbulb"
+                       Styles="@(new() { Header = "gap: 24px" })" />
+    </div>
+    <div style="--bit-MessageBox-icon-size:4rem">
+        <BitMessageBox Id="msb-untitled-icon" Body="An icon without a title." IconName="@BitIconName.Lightbulb" />
+    </div>
     <BitMessageBox Id="msb-icon-template" Title="IconTemplate" Body="Any markup.">
         <IconTemplate>
             <span id="msb-icon-emoji">🎉</span>

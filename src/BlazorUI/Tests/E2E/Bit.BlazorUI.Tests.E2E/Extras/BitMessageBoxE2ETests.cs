@@ -399,6 +399,11 @@ public class BitMessageBoxE2ETests : E2ETestBase
     [DataRow("msb-long-title")]
     [DataRow("msb-size-small")]
     [DataRow("msb-size-large")]
+    [DataRow("msb-short-button")]
+    [DataRow("msb-tall-button")]
+    [DataRow("msb-padded-button")]
+    [DataRow("msb-large-icon")]
+    [DataRow("msb-huge-icon")]
     public async Task CloseButton_TheTitlesFirstLineAndTheIcon_ShareTheirMiddleWithIt(string id)
     {
         await OpenAsync(Route);
@@ -413,6 +418,36 @@ public class BitMessageBoxE2ETests : E2ETestBase
 
         Assert.AreEqual(middle, await title.FirstLineMiddleAsync(), 1, "The title is not level with the button.");
         Assert.AreEqual(middle, await Box(id).Locator(".bit-msb-ico").MiddleAsync(), 1, "The icon is not level with the button.");
+    }
+
+    [TestMethod]
+    public async Task CloseButton_WithoutATitle_SharesItsMiddleWithTheIcon()
+    {
+        await OpenAsync(Route);
+
+        Assert.AreEqual(await CloseButton("msb-untitled-icon").MiddleAsync(), await Box("msb-untitled-icon").Locator(".bit-msb-ico").MiddleAsync(), 1);
+    }
+
+    [TestMethod]
+    [DataRow("msb-icon-name", 16)]
+    [DataRow("msb-huge-icon", 24)]
+    public async Task Header_ItsParts_AreAGapApartAndFillIt(string id, int gap)
+    {
+        await OpenAsync(Route);
+
+        var header = (await Box(id).Locator(".bit-msb-hdr").BoundingBoxAsync())!;
+        var icon = (await Box(id).Locator(".bit-msb-ict").BoundingBoxAsync())!;
+        var title = (await Box(id).Locator(".bit-msb-ttl").BoundingBoxAsync())!;
+        var close = (await CloseButton(id).BoundingBoxAsync())!;
+
+        Assert.AreEqual(header.X, icon.X, 1);
+        Assert.AreEqual(icon.X + icon.Width + gap, title.X, 1);
+        Assert.AreEqual(title.X + title.Width + gap, close.X, 1);
+        Assert.AreEqual(header.X + header.Width, close.X + close.Width, 1);
+
+        // The gap is not opened between the rows the parts are lined up on.
+        var bottom = new[] { icon.Y + icon.Height, title.Y + title.Height, close.Y + close.Height }.Max();
+        Assert.AreEqual(bottom, header.Y + header.Height, 1);
     }
 
     [TestMethod]

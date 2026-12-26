@@ -161,11 +161,15 @@ public partial class BitMessageBoxStylesheetTests
     [TestMethod]
     public void BitMessageBoxTitleAndIconShouldShareTheMiddleOfTheFirstLineWithTheCloseButton()
     {
-        var stylesheet = ReadStylesheet();
+        var block = SourceFiles.GetScssBlock(ReadStylesheet(), "\n@supports selector(:has(*)) {");
 
-        StringAssert.Contains(stylesheet, "$msb-first-line-drop: max(0px, calc((var(--bit-msb-cls-size, #{$siz-ctrl-md}) - var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) / 2));");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ict {"), "margin-block-start: $msb-first-line-drop;");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ttl {"), "padding-block-start: $msb-first-line-drop;");
+        // The rows around the first line share what the button and the glyph need beyond it, so neither height is assumed.
+        StringAssert.Contains(block, "grid-template-rows: auto calc(var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) auto 1fr;");
+        StringAssert.Contains(block, "row-gap: 0 !important;");
+        StringAssert.Contains(block, "grid-row: 2 / -1;");
+        StringAssert.Contains(block, "grid-row: 1 / 4;");
+        StringAssert.Contains(block, "align-self: center;");
+        Assert.IsFalse(block.Contains("$siz-ctrl"), "The height of the close button is assumed rather than left to the layout.");
     }
 
     [TestMethod]

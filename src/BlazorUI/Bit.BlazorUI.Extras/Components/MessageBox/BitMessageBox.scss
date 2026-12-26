@@ -127,18 +127,36 @@ $msb-private-properties: pad, min-width, fontsize, ttl-fontsize, ico-fontsize, c
     font-weight: var(--bit-MessageBox-title-font-weight, #{$tg-dialog-title-font-weight});
 }
 
-// A line of the title is shorter than the close button beside it and both start at the top of the header, so the title and
-// the glyph centered on its line are dropped by half of the difference: the first line shares its middle with the button,
-// however many lines follow it. At the weight of one class, so an app's own class for either part still wins over it.
-// The title takes it as padding, since the margin of a heading stays reset.
-$msb-first-line-drop: max(0px, calc((var(--bit-msb-cls-size, #{$siz-ctrl-md}) - var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) / 2));
+// The first line of the title shares its middle with the close button and the leading glyph, however many lines follow it
+// and however tall the button and the glyph are: both are sized by variables and templates of the app's, so their heights
+// are left to the grid rather than worked out here. The second row is that first line. The button and the glyph are centered
+// over the first three rows, and what they are taller than the line by is shared equally by the first and the third, while
+// the title starts on the second and grows into the last. A browser without :has() leaves all of them at the top. At the
+// weight of one class, so an app's own class for a part still wins over it.
+@supports selector(:has(*)) {
+    .bit-msb-hdr:where(:has(> .bit-msb-ttl ~ .bit-btn)) {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto calc(var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) auto 1fr;
+        // A gap the app writes on the header is the room between its parts, which must not open between the rows as well.
+        row-gap: 0 !important;
+    }
 
-:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ict {
-    margin-block-start: $msb-first-line-drop;
-}
+    .bit-msb-hdr:where(:has(> .bit-msb-ict ~ .bit-msb-ttl ~ .bit-btn)) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
 
-:where(.bit-msb-hdr:has(> .bit-btn)) > .bit-msb-ttl {
-    padding-block-start: $msb-first-line-drop;
+    .bit-msb-ttl:where(:has(~ .bit-btn)) {
+        grid-row: 2 / -1;
+    }
+
+    // Without a title the header stays a row, which the two are centered in just the same.
+    .bit-msb-ict:where(:has(~ .bit-btn)),
+    .bit-msb-spc ~ :where(.bit-btn) {
+        grid-row: 1 / 4;
+        align-self: center;
+    }
 }
 
 // The title grows to fill the header itself - which is what lets a centered one (Cupertino) sit in the
