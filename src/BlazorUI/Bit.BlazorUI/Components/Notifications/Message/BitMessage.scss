@@ -248,14 +248,17 @@ $msg-private-properties:
 
 // The cap on how many lines a wrapping message may spend. It replaces the single-line ellipsis of the rule
 // above with the one the line box itself ends on, so the clip reads the same way at any number of lines.
-// Only the prefixed recipe is written, which every engine understands: an engine implementing the standard
-// line-clamp leaves the lines past the cap out of the scroll height, which is what the overflow observer
-// measures the clip by, so the message would never offer the button that unfolds it.
+// The prefixed pair is the recipe every engine already understands, and the standard property is written
+// after it so an engine implementing it lays the content out as the plain block it is instead of being left on
+// the legacy box, which takes every flex item, grid cell and table cell in the content for a line of its own.
+// Such an engine leaves the lines past the cap out of the scroll height, so the overflow observer never reads
+// the clip off that: it lifts --bit-msg-maxlines for one read instead (see BitMessage.ts).
 .bit-msg-clp {
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--bit-msg-maxlines);
+    line-clamp: var(--bit-msg-maxlines);
     // Room below the last line would show the top of the first line past the cap.
     padding-block-end: 0;
     margin-block-end: 0;

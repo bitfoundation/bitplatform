@@ -57,11 +57,13 @@ public partial class BitMessage : BitComponentBase
     // null while nothing is watched.
     private bool? _isClipped;
     private bool? _observedReflow;
+    private string? _observedElementId;
     private DotNetObjectReference<BitMessage>? _dotnetObj;
 
     // Whether the browser is telling the message which Escapes are its own (see SyncEscapeWatch), and what it answered
     // for the Escape Blazor is about to hand the key handler (see _OnEscapeVerdict).
     private bool _escapeWatched;
+    private string? _escapeWatchedElementId;
     private readonly BitEscapeVerdict _escapeVerdict = new();
 
     // Held as fields so re-registering them on every parameter set keeps handing the renderer the same
@@ -836,14 +838,18 @@ public partial class BitMessage : BitComponentBase
     // Whether the single line is clipped is something only the browser can tell, so a message that can fold or
     // reflow asks it to watch, and stops asking once it can do neither or is off the page. A message that comes
     // back is a new element, and one that went from folding to reflowing is watched for something else, so both
-    // are watched afresh.
+    // are watched afresh. The element is compared as well as the mode: over a circuit the message can be dismissed and
+    // shown again before the browser has confirmed the first of the two renders, and then it is never seen off the page.
     private async Task SyncOverflowObserver()
     {
         bool? observe = (_CanFold || _CanReflow) && Dismissed is false && IsDisposed is false ? _CanReflow : null;
 
-        if (observe == _observedReflow) return;
+        var elementId = observe is null ? null : RootElement.Id;
+
+        if (observe == _observedReflow && elementId == _observedElementId) return;
 
         _observedReflow = observe;
+        _observedElementId = elementId;
         _isClipped = null;
 
         if (observe is null)
@@ -870,14 +876,17 @@ public partial class BitMessage : BitComponentBase
 
     // The key handler hears every Escape pressed inside the message, the ones a component or a surface inside it took
     // first included, so the browser tells it which are its own (Utils.watchEscapeClaim) for as long as it claims the
-    // key at all. A message that comes back is a new element, so it is watched afresh.
+    // key at all. A message that comes back is a new element, so it is watched afresh (see SyncOverflowObserver).
     private async Task SyncEscapeWatch()
     {
         var watch = _EscapeClaim is not null && Dismissed is false && IsDisposed is false;
 
-        if (watch == _escapeWatched) return;
+        var elementId = watch ? RootElement.Id : null;
+
+        if (watch == _escapeWatched && elementId == _escapeWatchedElementId) return;
 
         _escapeWatched = watch;
+        _escapeWatchedElementId = elementId;
         _escapeVerdict.Reset();
 
         try

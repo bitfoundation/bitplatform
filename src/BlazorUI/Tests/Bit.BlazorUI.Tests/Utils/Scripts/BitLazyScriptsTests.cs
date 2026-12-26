@@ -264,6 +264,45 @@ public sealed class BitLazyScriptsTests
         Assert.IsNotNull(tag.Find(".bit-tag"));
     }
 
+    [TestMethod]
+    public async Task ACallWhoseComponentIsGoneOnceItsScriptHasLoadedShouldBeDropped()
+    {
+        BitBlazorUIScripts.UseLazyScripts();
+
+        Func<IJSRuntime, object, Task>[] calls =
+        [
+            (js, reference) => js.InvokeVoid("BitBlazorUI.Callouts.toggle", reference).AsTask(),
+            (js, reference) => js.InvokeVoid("BitBlazorUI.Callouts.toggle", TimeSpan.FromMinutes(1), reference).AsTask(),
+            (js, reference) => js.InvokeVoid("BitBlazorUI.Callouts.toggle", CancellationToken.None, reference).AsTask(),
+            (js, reference) => js.Invoke<bool>("BitBlazorUI.Callouts.toggle", reference).AsTask(),
+            (js, reference) => js.Invoke<bool>("BitBlazorUI.Callouts.toggle", TimeSpan.FromMinutes(1), reference).AsTask(),
+            (js, reference) => js.Invoke<bool>("BitBlazorUI.Callouts.toggle", CancellationToken.None, reference).AsTask(),
+        ];
+
+        // In process the call is made another way, by the fast one alone, which falls back to the ones above elsewhere.
+        Func<IJSRuntime, object, Task>[] fastCalls =
+        [
+            (js, reference) => js.FastInvokeVoid("BitBlazorUI.Callouts.toggle", reference).AsTask(),
+            (js, reference) => js.FastInvoke<bool>("BitBlazorUI.Callouts.toggle", reference).AsTask(),
+        ];
+
+        foreach (var (call, js) in calls.Select(call => (call, new RecordingJsRuntime { Import = new() }))
+                                        .Concat(fastCalls.Select(call => (call, (RecordingJsRuntime)new RecordingInProcessJsRuntime { Import = new() }))))
+        {
+            var reference = DotNetObjectReference.Create(this);
+
+            var pending = call(js, reference);
+            reference.Dispose();
+            js.Import!.SetResult();
+            await pending;
+
+            Assert.IsFalse(js.Calls.Any(c => c.EndsWith("BitBlazorUI.Callouts.toggle", StringComparison.Ordinal)), string.Join(", ", js.Calls));
+
+            // Nothing to wait for any more, so a disposed argument is the caller's mistake again.
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await call(js, reference));
+        }
+    }
+
     private static bool Imported(BunitContext context, string script)
         => context.JSInterop.Invocations.Any(i => i.Identifier == "import" && Equals(i.Arguments[0], $"./_content/Bit.BlazorUI/scripts/modules/{script}.js"));
 
@@ -287,6 +326,9 @@ public sealed class BitLazyScriptsTests
 
         public int FailImports { get; set; }
 
+        /// <summary>What an import waits for; none completes at once.</summary>
+        public TaskCompletionSource? Import { get; init; }
+
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
@@ -300,13 +342,28 @@ public sealed class BitLazyScriptsTests
                 }
 
                 Calls.Add($"import {args![0]}");
+
+                if (Import is not null) return ImportLater<TValue>(Import.Task);
             }
             else
             {
+                ThrowIfDisposed(args);
                 Calls.Add(identifier);
             }
 
             return new(default(TValue)!);
+        }
+
+        // What serializing a disposed reference does in a real runtime.
+        protected static void ThrowIfDisposed(object?[]? args)
+        {
+            foreach (var reference in (args ?? []).OfType<DotNetObjectReference<BitLazyScriptsTests>>()) _ = reference.Value;
+        }
+
+        private static async ValueTask<TValue> ImportLater<TValue>(Task import)
+        {
+            await import;
+            return default!;
         }
     }
 
@@ -314,6 +371,7 @@ public sealed class BitLazyScriptsTests
     {
         public TResult Invoke<TResult>(string identifier, params object?[]? args)
         {
+            ThrowIfDisposed(args);
             Calls.Add($"sync {identifier}");
             return typeof(TResult) == typeof(bool) ? (TResult)(object)true : default!;
         }

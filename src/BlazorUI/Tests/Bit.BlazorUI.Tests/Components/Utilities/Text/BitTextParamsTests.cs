@@ -193,7 +193,7 @@ public class BitTextParamsTests : BunitTestContext
 
         Assert.IsTrue(root.ClassList.Contains("bit-txt-grd"));
         Assert.IsTrue(root.ClassList.Contains("bit-txt-clp"));
-        Assert.AreEqual("text-align:justify;background-image:linear-gradient(red, blue);-webkit-line-clamp:3", root.GetAttribute("style"));
+        Assert.AreEqual("text-align:justify;background-image:linear-gradient(red, blue);-webkit-line-clamp:3;line-clamp:3", root.GetAttribute("style"));
     }
 
     [TestMethod]
@@ -252,7 +252,7 @@ public class BitTextParamsTests : BunitTestContext
         Assert.IsFalse(classList.Contains("bit-txt-tru"));
         Assert.IsTrue(classList.Contains("bit-txt-wpr"));
         Assert.IsFalse(classList.Contains("bit-txt-wbl"));
-        Assert.AreEqual("-webkit-line-clamp:1", root.GetAttribute("style"));
+        Assert.AreEqual("-webkit-line-clamp:1;line-clamp:1", root.GetAttribute("style"));
         Assert.AreEqual("5", root.GetAttribute("aria-level"));
 
         // ...while what it did not set is still filled in from them.

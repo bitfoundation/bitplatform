@@ -449,11 +449,15 @@ $bit-txt-narrower: (display: (), text-transform: ());
 
 // The clamp is a layout of its own, so it is declared after the display above and before the visually hidden
 // below. The number of lines is written inline by the component; everything else about it is here. The legacy
-// box is what every engine implements; the standard property is left out on purpose, see the component.
+// box is what every engine implements - the standard property is written beside it and takes over where
+// it is supported, at which point the display below stops being read.
 .bit-txt-clp {
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
+    // The legacy box still paints the lines past the clamp, right below its ellipsis, wherever it is taller than the
+    // lines it keeps. A flex or a grid row stretches its items by default, which this keeps the text out of.
+    height: fit-content;
     // A clamp counts lines, so the text has to be allowed to break into them even inside a container that says
     // otherwise; without this a nowrap inherited from an ancestor would leave the whole text on one line. Only the
     // mode of the wrapping is written here: the "text-wrap" and the "white-space" shorthands each carry a second

@@ -7,6 +7,7 @@
 <style>
     .msg-box { width: 420px; display: flex; flex-direction: column; gap: 8px; }
     .msg-narrow { width: 260px; }
+    .msg-gone { display: none; }
     .msg-half { box-sizing: border-box; width: 50%; flex: 0 1 auto; }
 </style>
 
@@ -58,6 +59,27 @@
         <BitMessage Id="tr-short" Truncate>Fits on its line.</BitMessage>
         <BitMessage Id="tr-max" Multiline Truncate MaxLines="2">@LongText</BitMessage>
         <BitMessage Id="tr-labels" Truncate ExpandAriaLabel="Show more" CollapseAriaLabel="Show less">@LongText</BitMessage>
+    </div>
+</E2ESection>
+
+@* What each engine counts as cut off differs most around these: the button is there exactly where text is hidden. *@
+<E2ESection Id="clip" Title="Clip">
+    <div class="msg-box">
+        <BitMessage Id="clip-paragraph" Multiline Truncate MaxLines="2"><p>@LongText</p></BitMessage>
+        <BitMessage Id="clip-margin" Multiline Truncate MaxLines="2"><p style="margin: 0 0 24px;">One<br />Two<br />Three</p></BitMessage>
+        <BitMessage Id="clip-transition" Multiline Truncate MaxLines="2" Styles="@(new() { Content = "transition: all 0.2s;" })">@LongText</BitMessage>
+        <BitMessage Id="clip-margin-fits" Multiline Truncate MaxLines="2"><p style="margin: 0 0 24px;">One<br />Two</p></BitMessage>
+        <BitMessage Id="clip-padding-fits" Multiline Truncate MaxLines="2"><div style="padding-bottom: 8px;">One<br />Two</div></BitMessage>
+        <BitMessage Id="clip-kbd-fits" Multiline Truncate MaxLines="2">Press <kbd style="padding: 4px 8px; font-size: 0.875em;">Ctrl</kbd> to save.</BitMessage>
+        <BitMessage Id="clip-hidden" Truncate>Failed. <span hidden="@(_clipDetails is false)">@LongText</span></BitMessage>
+        <BitMessage Id="clip-class" Multiline Truncate MaxLines="2">Failed. <span class="@(_clipDetails ? null : "msg-gone")">@LongText</span></BitMessage>
+        <button id="btn-clip-details" @onclick="() => _clipDetails = !_clipDetails">Details</button>
+        <BitMessage Id="clip-image" Multiline Truncate MaxLines="3">One<br />Two<br />Three<img id="clip-img" alt="" style="display: block;" /></BitMessage>
+        <BitMessage Id="clip-queue" Truncate @bind-Dismissed="_queueDismissed" OnDismiss="ShowNextNotice" AutoDismissTime="_queueTime">@_queueText</BitMessage>
+        <button id="btn-clip-queue" @onclick="() => _queueTime = TimeSpan.FromMilliseconds(200)">Queue</button>
+    </div>
+    <div style="writing-mode: vertical-rl; height: 220px;">
+        <BitMessage Id="clip-vertical" Multiline Truncate MaxLines="2">@LongText</BitMessage>
     </div>
 </E2ESection>
 
@@ -358,6 +380,11 @@
     private BitMessage? _truncatedMessage;
     private int _elevation = 0;
 
+    private bool _clipDetails;
+    private bool _queueDismissed;
+    private TimeSpan? _queueTime;
+    private string _queueText = "Saved.";
+
     private bool _selfDismissed;
     private int _selfDismissCount;
     private int _reportCount;
@@ -419,6 +446,14 @@
     [
         new() { Variant = BitVariant.Outline, Square = true, Truncate = true }
     ];
+
+    // A notice that replaces the last one the moment that is dismissed.
+    private void ShowNextNotice()
+    {
+        _queueText = LongText;
+        _queueTime = null;
+        _queueDismissed = false;
+    }
 
     private void HandleDismissing(BitMessageDismissArgs args)
     {

@@ -124,14 +124,23 @@ public class BitMessageStylesheetTests
     }
 
     [TestMethod]
-    public void BitMessageCapShouldNotUseTheStandardLineClamp()
+    public void BitMessageCapShouldUseTheStandardLineClampAfterThePrefixedOne()
     {
-        var cap = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-msg-clp {");
+        var cap = SourceFiles.GetScssDeclarations(SourceFiles.StripScssComments(ReadStylesheet()), "\n.bit-msg-clp {");
 
-        // An engine that supports the standard property leaves the lines past the cap out of the scroll height, which
-        // is what the overflow observer decides by whether the button that unfolds the message is offered.
-        StringAssert.Contains(cap, "-webkit-line-clamp: var(--bit-msg-maxlines);");
-        Assert.IsFalse(Regex.IsMatch(cap, @"(?<![\w-])line-clamp\s*:"), "The cap writes the standard line-clamp.");
+        // An engine that supports the standard property takes it only where it comes last; left on the prefixed one, it
+        // lays the content out as the legacy box, which counts every flex item and table cell in it as a line. Both read
+        // the same variable, which is the one the overflow observer lifts to tell whether the cap hides anything.
+        StringAssert.Matches(cap, new Regex(@"\s-webkit-line-clamp: var\(--bit-msg-maxlines\);\s+line-clamp: var\(--bit-msg-maxlines\);"));
+    }
+
+    [TestMethod]
+    public void BitMessageOverflowObserverShouldLiftTheVariableTheCapReads()
+    {
+        var script = SourceFiles.Read("Bit.BlazorUI", "Components", "Notifications", "Message", "BitMessage.ts");
+
+        StringAssert.Contains(script, "setProperty('--bit-msg-maxlines', ");
+        Assert.IsFalse(script.Contains(".scrollHeight", StringComparison.Ordinal), "The clip of a cap is read off the scroll height, which the standard line-clamp leaves the hidden lines out of.");
     }
 
     [TestMethod]
