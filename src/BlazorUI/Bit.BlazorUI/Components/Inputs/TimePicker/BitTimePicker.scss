@@ -143,7 +143,6 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
         .bit-tpc-inp {
             cursor: default;
             color: var(--bit-TimePicker-disabled-color, #{$clr-fg-dis});
-            background: none var(--bit-TimePicker-disabled-background, #{$clr-bg-dis});
             @include input-placeholder(var(--bit-TimePicker-disabled-color, #{$clr-fg-dis}));
         }
     }

@@ -56,4 +56,38 @@ public class BitCalendarStylesheetTests
         Assert.IsTrue(stylesheet.IndexOf("\n.bit-cal {", System.StringComparison.Ordinal) < stylesheet.IndexOf("\n.bit-cal-sm {", System.StringComparison.Ordinal),
                       "The root that resets what the size classes publish comes before them, so they still win on the root that carries them.");
     }
+
+    [TestMethod]
+    public void BitCalendarShouldPaintTodayWithTheSelectionWhileItIsSelected()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The rule every today takes says nothing of its colors, so the ones of the selection hold on a day that is both.
+        var today = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(stylesheet, "\n.bit-cal-dtd {"));
+        Assert.IsFalse(Regex.IsMatch(today, @"(?<![a-z-])(background-)?color:"), "Today paints its own colors over the selection.");
+        Assert.IsFalse(today.Contains("--bit-cal-sbg"), "Today hovers in its own colors over the selection.");
+
+        // They are left to a today that is not selected, at the weight of the one class an app paints a day with.
+        var unselected = SourceFiles.GetScssBlock(stylesheet, "\n.bit-cal-dtd:where(:not(.bit-cal-dbs)) {");
+        StringAssert.Contains(unselected, "color: var(--bit-cal-clr-txt, var(--bit-Calendar-today-color, #{$clr-pri-text}));");
+        StringAssert.Contains(unselected, "&:hover");
+        StringAssert.Contains(unselected, "&:active");
+    }
+
+    [TestMethod]
+    public void BitCalendarShouldShareTheRowBetweenTheMonthsAndNeverCutTheirNames()
+    {
+        var cell = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-cal-pkb {");
+
+        StringAssert.Contains(cell, "flex: 1 1 0;");
+        StringAssert.Contains(cell, "min-width: max-content;");
+        Assert.IsFalse(Regex.IsMatch(SourceFiles.StripScssComments(cell), @"(?<![a-z-])(max-)?width:"), "A month cell has a fixed width, which a long month name does not fit in.");
+    }
+
+    [TestMethod]
+    public void BitCalendarShouldDrawTheEventsOfASelectedTodayInTheColorOfAnyOtherDay()
+    {
+        // The dot takes the color that reads against today's fill, which a selected today is not painted with.
+        StringAssert.Contains(ReadStylesheet(), "\n.bit-cal-dtd:where(:not(.bit-cal-dbs)) .bit-cal-evi {");
+    }
 }
