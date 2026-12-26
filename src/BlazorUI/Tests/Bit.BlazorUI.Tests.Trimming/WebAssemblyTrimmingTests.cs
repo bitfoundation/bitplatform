@@ -80,6 +80,29 @@ public sealed class WebAssemblyTrimmingTests
     }
 
     [TestMethod]
+    public void AParamsObjectShouldNotKeepAComponentTheAppNeverRenders()
+    {
+        Published.AssertSucceeded();
+
+        // The app cascades the params of three components it renders none of, as a design system setting the defaults of
+        // many does. Each params object keeps what BitParams reads of it, and neither its component nor its assets.
+        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Extras, "BitImageViewer") })
+        {
+            var trimmed = Published.ReadTrimmedAssembly(package);
+
+            var parameters = trimmed.FindType($"Bit.BlazorUI.{component}Params");
+            Assert.IsNotNull(parameters, $"{component}Params, which the app creates, was trimmed away.");
+            CollectionAssert.AreEquivalent(PublishResult.ReadUntrimmedAssembly(package).FindType($"Bit.BlazorUI.{component}Params")!.Properties, parameters.Properties,
+                                           $"{component}Params, which the app creates, lost properties BitParams reads by reflection.");
+            CollectionAssert.DoesNotContain(parameters.Methods, "UpdateParameters", $"{component}Params keeps the UpdateParameters only its component calls.");
+
+            Assert.IsNull(trimmed.FindType($"Bit.BlazorUI.{component}"), $"{component}, which the app never renders, is kept by its params object.");
+            CollectionAssert.DoesNotContain(Published.KeptStyles(package), component);
+            CollectionAssert.DoesNotContain(Published.KeptScripts(package), component);
+        }
+    }
+
+    [TestMethod]
     public void ADeferredParamsObjectShouldReadItsNameOffItsTypeInATrimmedApp()
     {
         Published.AssertSucceeded();
