@@ -8,8 +8,9 @@
 //   --bit-Persona-primary-font-weight      weight of the primary row                    (default: $tg-fw-regular)
 //   --bit-Persona-secondary-color          text of the secondary, tertiary and optional rows (default: $clr-fg-sec)
 //   --bit-Persona-disabled-color           text of every row when disabled              (default: $clr-fg-dis)
-//   --bit-Persona-coin-background          fill of the coin, and the color of its active ring (default: $clr-inf)
-//   --bit-Persona-coin-color               initials and coin icon                       (default: $clr-inf-text)
+//   --bit-Persona-coin-background          fill of the coin, the edge of an Outline one, and the color of its active ring (default: $clr-inf)
+//   --bit-Persona-coin-color               initials and coin icon of a Fill coin        (default: $clr-inf-text)
+//   --bit-Persona-coin-foreground          initials and coin icon of an Outline or a Text coin (default: $clr-inf-fg)
 //   --bit-Persona-coin-radius              corner radius of the coin and its overlay    (default: 50%)
 //   --bit-Persona-overlay-background       fill of the overlay a clickable coin reveals (default: the coin background)
 //   --bit-Persona-overlay-color            text of that overlay                         (default: the coin color)
@@ -37,9 +38,9 @@
 //
 // A parameter written on the persona wins over the variable that restyles what it sets: an explicit CoinColor -
 // or the color AutoCoinColor picks, which the persona was asked for just as explicitly - over the coin background,
-// the coin color and the ring color, and an explicit Shape (or Squared) over the coin radius. The variables restyle
-// the default, not a choice - which is why CoinColor and Shape publish nothing while they are left unset: a class
-// that always carried the default would be indistinguishable from one that was asked for. The overlay a clickable
+// the coin color, the coin foreground and the ring color, and an explicit Shape (or Squared) over the coin radius.
+// The variables restyle the default, not a choice - which is why CoinColor and Shape publish nothing while they are
+// left unset: a class that always carried the default would be indistinguishable from one that was asked for. The overlay a clickable
 // coin reveals is not the coin: its two variables still win over whatever color the coin was given. An explicit
 // Size wins over the gap and the active ring's gap and width; an unset one is laid out as Size48, whose values
 // those three variables restyle (see .bit-prs-ssz).
@@ -984,11 +985,12 @@ $prs-private-properties:
 // the var() reading one falls through to the variables. So an explicit color wins over them and an unset one leaves
 // them in charge. The initials of an Outline or a Text coin are read on the page rather than over the fill, so they
 // take the role's text color (coin-fg, the role-text of color-role-maps.scss) - a secondary or a warning fill falls
-// under the 4.5:1 of body text on white - while the ring keeps the fill.
+// under the 4.5:1 of body text on white - while the ring keeps the fill. The public variable of that text is its own
+// for the same reason: a theme's light coin background would be unreadable as text.
 .bit-prs {
     --bit-prs-coin-bg: var(--bit-prs-coin-clr-bg, var(--bit-Persona-coin-background, #{$clr-inf}));
     --bit-prs-coin-clr: var(--bit-prs-coin-clr-txt, var(--bit-Persona-coin-color, #{$clr-inf-text}));
-    --bit-prs-coin-fg: var(--bit-prs-coin-clr-fg, var(--bit-Persona-coin-background, #{$clr-inf-fg}));
+    --bit-prs-coin-fg: var(--bit-prs-coin-clr-fg, var(--bit-Persona-coin-foreground, #{$clr-inf-fg}));
 }
 
 .bit-prs-fil {

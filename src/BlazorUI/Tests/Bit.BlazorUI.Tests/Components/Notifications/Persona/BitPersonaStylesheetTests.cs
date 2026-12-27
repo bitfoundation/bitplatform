@@ -22,6 +22,7 @@ public class BitPersonaStylesheetTests
         "--bit-Persona-disabled-color",
         "--bit-Persona-coin-background",
         "--bit-Persona-coin-color",
+        "--bit-Persona-coin-foreground",
         "--bit-Persona-coin-radius",
         "--bit-Persona-overlay-background",
         "--bit-Persona-overlay-color",
@@ -229,7 +230,7 @@ public class BitPersonaStylesheetTests
         StringAssert.Contains(explicitSize, "--bit-prs-ring-width: var(--bit-prs-sz-ring-width);");
         Assert.IsFalse(Regex.IsMatch(GetRule(rules, "s48"), @"--bit-prs-(gap|ring-gap|ring-width):"), "A size class hands its gap over as a choice.");
 
-        Assert.IsFalse(Regex.IsMatch(rules, @"var\(--bit-Persona-[a-z-]+, var\(--bit-prs-(coin-clr-bg|coin-clr-txt|coin-radius|gap|ring-gap|ring-width)\)"), "A public variable is read before the parameter it restyles the default of.");
+        Assert.IsFalse(Regex.IsMatch(rules, @"var\(--bit-Persona-[a-z-]+, var\(--bit-prs-(coin-clr-bg|coin-clr-txt|coin-clr-fg|coin-radius|gap|ring-gap|ring-width)\)"), "A public variable is read before the parameter it restyles the default of.");
     }
 
     [TestMethod]
@@ -275,8 +276,9 @@ public class BitPersonaStylesheetTests
 
         // The initials of an Outline or Text coin sit on the page rather than on the coin's fill, so they are drawn in the
         // role's text color (role-text): a secondary or a warning fill is under 3:1 as text on white, and a background role's
-        // fill is the page itself. The ring keeps the fill; an unset CoinColor stands for Info.
-        StringAssert.Contains(rules, "\n    --bit-prs-coin-fg: var(--bit-prs-coin-clr-fg, var(--bit-Persona-coin-background, #{$clr-inf-fg}));");
+        // fill is the page itself. The ring keeps the fill; an unset CoinColor stands for Info. The variable that restyles
+        // them is their own, never the coin background: a light fill would leave them unreadable on the page.
+        StringAssert.Contains(rules, "\n    --bit-prs-coin-fg: var(--bit-prs-coin-clr-fg, var(--bit-Persona-coin-foreground, #{$clr-inf-fg}));");
         StringAssert.Contains(GetRule(rules, "otl"), "color: var(--bit-prs-coin-fg);");
         StringAssert.Contains(GetRule(rules, "otl"), "border-color: var(--bit-prs-coin-bg);");
         StringAssert.Contains(GetRule(rules, "txt"), "color: var(--bit-prs-coin-fg);");

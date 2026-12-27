@@ -93,9 +93,9 @@ public partial class BitPersona : BitComponentBase
     /// <see cref="ImageInitials"/> or <see cref="PrimaryText"/>, so the same person always gets the same color.
     /// <br />
     /// The picked color counts as a choice, the same as an explicit <see cref="CoinColor"/>: it wins over the
-    /// <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c> and <c>--bit-Persona-ring-color</c>
-    /// variables, since telling people apart by color is what turning this on asked for and one variable set on
-    /// <c>:root</c> would otherwise paint every one of them the same.
+    /// <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c>, <c>--bit-Persona-coin-foreground</c>
+    /// and <c>--bit-Persona-ring-color</c> variables, since telling people apart by color is what
+    /// turning this on asked for and one variable set on <c>:root</c> would otherwise paint every one of them the same.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool AutoCoinColor { get; set; }
@@ -120,9 +120,9 @@ public partial class BitPersona : BitComponentBase
     /// The background color when the user's initials are displayed.
     /// </summary>
     /// <remarks>
-    /// An explicit value wins over the <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c> and
-    /// <c>--bit-Persona-ring-color</c> variables; left unset (and with <see cref="AutoCoinColor"/> off), the coin is
-    /// Info unless those variables say otherwise.
+    /// An explicit value wins over the <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c>,
+    /// <c>--bit-Persona-coin-foreground</c> and <c>--bit-Persona-ring-color</c> variables; left unset (and with
+    /// <see cref="AutoCoinColor"/> off), the coin is Info unless those variables say otherwise.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitColor? CoinColor { get; set; }

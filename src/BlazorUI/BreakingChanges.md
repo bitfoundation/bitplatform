@@ -18,6 +18,15 @@ only in this file.
 
 ## 12.0.0
 
+### `--bit-Persona-coin-background` no longer colors the initials of an unfilled coin ([#15841](https://github.com/bitfoundation/bitplatform/issues/15841))
+
+No name changes. The initials and the icon of a `BitPersona` coin with `CoinVariant="BitVariant.Outline"` or
+`BitVariant.Text` used to be drawn in `--bit-Persona-coin-background`, so a theme with a light coin made them unreadable on
+the page. They now read the new `--bit-Persona-coin-foreground`, which defaults to `--bit-clr-inf-fg`, and the coin
+background is only the fill, the edge of an Outline coin and the ring of an active one. An app that sets
+`--bit-Persona-coin-background` and wants the initials of its outlined and text coins to follow it sets both variables. A
+persona with a `CoinColor` or `AutoCoinColor` looks the same as before.
+
 ### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
 
 No name changes, and most apps have nothing to do. The pager used to wrap onto a second row where its parts did not fit. It
