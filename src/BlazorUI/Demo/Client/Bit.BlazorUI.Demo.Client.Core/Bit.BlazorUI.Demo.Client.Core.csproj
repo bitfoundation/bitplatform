@@ -1,5 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <!-- -p:IncludeWasm=true is a global (command-line) property, so it flows into this project too.
@@ -20,14 +24,6 @@
         <Content Remove="appsettings.json" />
         <EmbeddedResource Include="appsettings.json" />
 
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
@@ -73,6 +69,8 @@
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Legacy\Bit.BlazorUI.Legacy.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Demo.Shared\Bit.BlazorUI.Demo.Shared.csproj" />
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>

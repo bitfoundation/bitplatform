@@ -25,22 +25,16 @@ The TypeScript project responsible for generating `blazor.web.js`, `blazor.webas
 - macOS (Monterey) 13.3+
 - Android 8+ & [WebView](https://play.google.com/store/apps/details?id=com.google.android.webview) 94+
 
-Therefore, we decided to generate an `ES2019`-based output from the `aspnetcore` repository using the following script:
+Therefore, this package ships the same scripts converted to `ES2019`. Its build takes them from the official NuGet packages of ASP.NET Core
+(`Microsoft.AspNetCore.App.Internal.Assets`, `Microsoft.AspNetCore.Components.WebAssembly` and `Microsoft.AspNetCore.Components.WebView`)
+and runs each through [esbuild](https://esbuild.github.io/):
 
 ```shell
-git clone https://github.com/dotnet/aspnetcore.git
-cd aspnetcore
-git switch release/10.0
-git submodule update --init --recursive
-sed -i 's/"target": "ES2024"/"target": "ES2019"/' src/Components/Shared.JS/tsconfig.json
-npm install
-npm run-script build
-cd src/Components/Web.JS
-npm install
-npm run-script build:production
+esbuild blazor.web.js --minify --target=es2019 --outfile=bit.blazor.web.es2019.js
 ```
 
-We're running the above script in [pre-release](https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/cd.prerelease.nuget.packages.yml) and [release ](https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/cd.nuget.packages.yml)nuget packages pipelines so you can use these assets published in [nuget.org](https://www.nuget.org/packages/Bit.BlazorES2019/)
+The ASP.NET Core releases it converts are set in [Bit.BlazorES2019.csproj](https://github.com/bitfoundation/bitplatform/blob/develop/src/Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj),
+and any `dotnet build` of the project generates the scripts. They are published in [nuget.org](https://www.nuget.org/packages/Bit.BlazorES2019/).
 
 To ensure compatibility with older browsers in Blazor WebAssembly, add the following configuration to your client web project:
 

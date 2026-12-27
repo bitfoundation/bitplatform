@@ -56,6 +56,10 @@
     <Project Path="Tests/Bit.Bsync.Tests/Bit.Bsync.Tests.csproj" />
     <Project Path="Tests/Bit.Bsync.Tests.Mcp/Bit.Bsync.Tests.Mcp.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bsync/Bit.Bsync.csproj" />
   <Project Path="Bit.Bsync.Attachments/Bit.Bsync.Attachments.csproj" />
   <Project Path="Bit.Bsync.Attachments.Browser/Bit.Bsync.Attachments.Browser.csproj" />

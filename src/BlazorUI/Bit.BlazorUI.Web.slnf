@@ -2,6 +2,12 @@
   "solution": {
     "path": "Bit.BlazorUI.slnx",
     "projects": [
+      "..\\Bswup\\Bit.Bswup\\Bit.Bswup.csproj",
+      "..\\Toolings\\BlazorES2019\\Bit.BlazorES2019\\Bit.BlazorES2019.csproj",
+      "..\\Toolings\\CodeAnalyzers\\Bit.CodeAnalyzers\\Bit.CodeAnalyzers.csproj",
+      "..\\Toolings\\Minifier\\Bit.Minifier\\Bit.Minifier.csproj",
+      "..\\Toolings\\SourceGenerators\\Bit.SourceGenerators\\Bit.SourceGenerators.csproj",
+      "..\\Utilities\\Belemetry\\Bit.Belemetry\\Bit.Belemetry.csproj",
       "Bit.BlazorUI\\Bit.BlazorUI.csproj",
       "Bit.BlazorUI.Analyzers\\Bit.BlazorUI.Analyzers.csproj",
       "Bit.BlazorUI.Assets\\Bit.BlazorUI.Assets.csproj",

@@ -16,7 +16,10 @@
              sites' tests cover both. -->
         <Compile Include="$(MSBuildThisFileDirectory)..\..\..\..\Websites\Telemetry\SiteTelemetryHealthProbe.cs" Link="Telemetry\SiteTelemetryHealthProbe.cs" />
         <EmbeddedResource Include="$(MSBuildThisFileDirectory)AppTelemetry.json" LogicalName="Bit.BlazorUI.Demo.Client.Telemetry.AppTelemetry.json" Link="Telemetry\AppTelemetry.json" />
-        <PackageReference Include="Bit.Belemetry" Version="12.0.0-pre-02" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\..\..\Utilities\Belemetry\Bit.Belemetry\Bit.Belemetry.csproj" />
     </ItemGroup>
+
+    <!-- What NuGet would import from the Bit.Belemetry package, were it not a project here. -->
+    <Import Project="$(MSBuildThisFileDirectory)..\..\..\..\Utilities\Belemetry\Bit.Belemetry\buildTransitive\Bit.Belemetry.props" />
 
 </Project>

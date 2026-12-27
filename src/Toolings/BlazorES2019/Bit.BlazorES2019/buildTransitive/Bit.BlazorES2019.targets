@@ -1,17 +1,19 @@
 <Project>
     <PropertyGroup>
+        <_BitBlazorES2019Framework Condition="$(TargetFramework.Contains('net10.0'))">net10.0</_BitBlazorES2019Framework>
+        <_BitBlazorES2019Framework Condition="$(TargetFramework.Contains('net11.0'))">net11.0</_BitBlazorES2019Framework>
         <!-- Resolved relative to this file, so the path does not carry the package version. -->
-        <_BitBlazorES2019ContentFilesDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'contentFiles', 'any'))</_BitBlazorES2019ContentFilesDir>
+        <_BitBlazorES2019ScriptsDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'contentFiles', 'any', '$(_BitBlazorES2019Framework)', 'wwwroot', '_framework'))</_BitBlazorES2019ScriptsDir>
     </PropertyGroup>
-    <ItemGroup>
-        <Content Remove="$(_BitBlazorES2019ContentFilesDir)net10.0/wwwroot/_framework/*.js" Condition="$(TargetFramework.Contains('net10.0'))" />
-        <Content Include="$(_BitBlazorES2019ContentFilesDir)net10.0/wwwroot/_framework/*.js" Condition="$(TargetFramework.Contains('net10.0'))">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-            <Link>wwwroot\_framework\%(Filename)%(Extension)</Link>
-        </Content>
-        <Content Remove="$(_BitBlazorES2019ContentFilesDir)net11.0/wwwroot/_framework/*.js" Condition="$(TargetFramework.Contains('net11.0'))" />
-        <Content Include="$(_BitBlazorES2019ContentFilesDir)net11.0/wwwroot/_framework/*.js" Condition="$(TargetFramework.Contains('net11.0'))">
+    <!-- Named one by one, and not by a wildcard: for a reference to the project instead of the package, the build
+         generates them only after this is evaluated. -->
+    <ItemGroup Condition=" '$(_BitBlazorES2019Framework)' != '' ">
+        <_BitBlazorES2019Script Include="$(_BitBlazorES2019ScriptsDir)bit.blazor.server.es2019.js" />
+        <_BitBlazorES2019Script Include="$(_BitBlazorES2019ScriptsDir)bit.blazor.web.es2019.js" />
+        <_BitBlazorES2019Script Include="$(_BitBlazorES2019ScriptsDir)bit.blazor.webassembly.es2019.js" />
+        <_BitBlazorES2019Script Include="$(_BitBlazorES2019ScriptsDir)bit.blazor.webview.es2019.js" />
+        <Content Remove="@(_BitBlazorES2019Script)" />
+        <Content Include="@(_BitBlazorES2019Script)">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
             <Link>wwwroot\_framework\%(Filename)%(Extension)</Link>

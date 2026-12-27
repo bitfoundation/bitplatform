@@ -19,7 +19,6 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
         <!-- The browser runs no EF Core (only the demo server does), so the client is minified like every other demo's. -->
-        <PackageReference Include="Bit.Minifier" Version="12.0.0-pre-02" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
@@ -27,10 +26,15 @@
         <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
         <!-- The IndexedDB replica the live page keeps in this browser. -->
         <ProjectReference Include="..\..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" />
+        <!-- Only built, for the targets imported below to run it on publish: nothing of it is referenced. -->
+        <ProjectReference Include="..\..\..\..\Toolings\Minifier\Bit.Minifier\Bit.Minifier.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
         <Using Include="Bit.Bsync" />
     </ItemGroup>
+
+    <!-- What NuGet would import from the Bit.Minifier package, were it not a project here: the minifying of a publish. -->
+    <Import Project="..\..\..\..\Toolings\Minifier\Bit.Minifier\buildTransitive\Bit.Minifier.targets" />
 
 </Project>

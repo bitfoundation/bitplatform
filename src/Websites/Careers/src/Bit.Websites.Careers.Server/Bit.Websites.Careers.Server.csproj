@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         
@@ -12,16 +16,10 @@
     <ItemGroup>
         <ProjectReference Include="..\Bit.Websites.Careers.Shared\Bit.Websites.Careers.Shared.csproj" />
         <ProjectReference Include="..\Bit.Websites.Careers.Client\Bit.Websites.Careers.Client.csproj" />
-		<PackageReference Include="Bit.Belemetry" Version="12.0.0-pre-02" />
-        <PackageReference Include="Bit.BlazorES2019" Version="12.0.0-pre-02" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
+        <ProjectReference Include="..\..\..\..\Utilities\Belemetry\Bit.Belemetry\Bit.Belemetry.csproj" />
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\Bit.BlazorES2019.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
         <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
@@ -51,5 +49,12 @@
 
     <!-- bitplatform's own telemetry, which the deployed site sends to Application Insights. -->
     <Import Project="..\..\..\Telemetry\Bit.Websites.Telemetry.targets" />
+
+    <!-- What NuGet would import from the packages, were they not projects here: the publish-time trimming. -->
+    <Import Project="..\..\..\..\BlazorUI\Bit.BlazorUI\buildTransitive\Bit.BlazorUI.targets" />
+    <Import Project="..\..\..\..\BlazorUI\Bit.BlazorUI.Icons\buildTransitive\Bit.BlazorUI.Icons.targets" />
+
+    <!-- Blazor's scripts for older browsers, which NuGet would add from the package, were it not a project here. -->
+    <Import Project="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\buildTransitive\Bit.BlazorES2019.targets" />
 
 </Project>
