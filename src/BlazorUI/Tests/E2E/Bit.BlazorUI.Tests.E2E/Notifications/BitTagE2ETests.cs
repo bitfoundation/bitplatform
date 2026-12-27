@@ -867,6 +867,24 @@ public class BitTagE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("fill")]
+    [DataRow("outline")]
+    [DataRow("text")]
+    public async Task CssVariables_ASelectedHoverPair_StaysAPairUnderThePress(string variant)
+    {
+        await OpenAsync("/e2e/tag");
+
+        // The theme sets no selected press, so neither half of the shared one may slip in beside the selected hover.
+        var content = Content($"cv-sel-pair-{variant}");
+        await content.HoverAsync();
+        await Page.Mouse.DownAsync();
+        await Expect(Root($"cv-sel-pair-{variant}")).ToHaveCSSAsync("border-top-color", "rgb(3, 3, 3)");
+        await Expect(content).ToHaveCSSAsync("background-color", "rgb(0, 70, 130)");
+        await Expect(content).ToHaveCSSAsync("color", "rgb(255, 255, 255)");
+        await Page.Mouse.UpAsync();
+    }
+
+    [TestMethod]
     public async Task BaseParameters_VisibilityTitleAndHtmlAttributes_LandOnTheRoot()
     {
         await OpenAsync("/e2e/tag");

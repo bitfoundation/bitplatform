@@ -124,7 +124,7 @@ public class BitTagStylesheetTests
         const string press = "var(--bit-tag-clr-txt, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg))))))";
         // A selected tag reads the variables of its own hover and press ahead of the shared ones, the overlay's text included.
         const string selectedHover = "var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg))))))";
-        const string selectedPress = "var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg))))))))))";
+        const string selectedPress = "var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg))))))))))";
         var supports = stylesheet.IndexOf("@supports (color: rgb(from red r g b))", System.StringComparison.Ordinal);
         Assert.IsTrue(supports >= 0, "The inverted overlay is not behind @supports.");
         var block = SourceFiles.GetScssBlock(stylesheet[supports..], "@supports (color: rgb(from red r g b)) {");
@@ -133,14 +133,14 @@ public class BitTagStylesheetTests
         StringAssert.Contains(block, $"--bit-tag-v-active-bg: var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, rgb(from {press} calc(255 - r) calc(255 - g) calc(255 - b) / 20%)));");
 
         StringAssert.Contains(block, $"--bit-tag-v-sel-hover-bg: var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, rgb(from {selectedHover} calc(255 - r) calc(255 - g) calc(255 - b) / 12%)))));");
-        StringAssert.Contains(block, $"--bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, rgb(from {selectedPress} calc(255 - r) calc(255 - g) calc(255 - b) / 20%)))));");
+        StringAssert.Contains(block, $"--bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, rgb(from {selectedPress} calc(255 - r) calc(255 - g) calc(255 - b) / 20%)))))));");
 
         // An engine without relative colors lays the text the part shows over the fill instead.
         var parts = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-tag-fil > .bit-tag-int,\n.bit-tag-fil > .bit-tag-cls {");
         StringAssert.Contains(parts, $"--bit-tag-v-hover-bg: var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, #{{translucent({hover}, 12%)}}));");
         StringAssert.Contains(parts, $"--bit-tag-v-active-bg: var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, #{{translucent({press}, 20%)}}));");
         StringAssert.Contains(parts, $"--bit-tag-v-sel-hover-bg: var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, #{{translucent({selectedHover}, 12%)}}))));");
-        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, #{{translucent({selectedPress}, 20%)}}))));");
+        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, #{{translucent({selectedPress}, 20%)}}))))));");
     }
 
     [TestMethod]
@@ -385,7 +385,7 @@ public class BitTagStylesheetTests
         StringAssert.Contains(parts, $"--bit-tag-v-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-{variant}-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{{translucent($clr-pri, 16%)}}))));");
         StringAssert.DoesNotMatch(stylesheet, new Regex(@"clr-[a-z-]*light|\(\$tokens, light"));
         StringAssert.Contains(parts, $"--bit-tag-v-sel-hover-bg: var(--bit-tag-clr-tint, var(--bit-Tag-{variant}-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-{variant}-hover-background, var(--bit-Tag-hover-background, var(--bit-tag-dft-clr-tint, #{{$clr-pri-tint}}))))));");
-        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-{variant}-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-{variant}-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{{translucent($clr-pri, 16%)}}))))));");
+        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-{variant}-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-{variant}-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-{variant}-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{{translucent($clr-pri, 16%)}}))))))));");
 
         // Under the pointer the text sits on a wash too, so it reads that fg as well, the primary role's included: its main,
         // which the text keeps at rest, drops under 4.5:1 there. On a selected chip the pointer's wash is laid over the
@@ -394,7 +394,7 @@ public class BitTagStylesheetTests
         StringAssert.Contains(parts, $"--bit-tag-v-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-{variant}-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-{variant}-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{{$clr-pri-fg}}))))));");
         StringAssert.Contains(parts, $"--bit-tag-v-sel-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-{variant}-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-{variant}-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-{variant}-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-{variant}-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{{deep-wash-text($clr-pri-fg)}}))))))))));");
         StringAssert.Contains(parts, $"--bit-tag-v-active-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-{variant}-active-color, var(--bit-Tag-active-color, var(--bit-Tag-{variant}-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-{variant}-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{{$clr-pri-fg}}))))))));");
-        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-{variant}-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-{variant}-active-color, var(--bit-Tag-active-color, var(--bit-Tag-{variant}-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-{variant}-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-{variant}-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-{variant}-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{{deep-wash-text($clr-pri-fg)}}))))))))))))));");
+        StringAssert.Contains(parts, $"--bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-{variant}-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-{variant}-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-{variant}-active-color, var(--bit-Tag-active-color, var(--bit-Tag-{variant}-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-{variant}-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-{variant}-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{{deep-wash-text($clr-pri-fg)}}))))))))))))));");
 
         // Resolved on the content and the dismiss button that paint them, never on the root, so a variable set on
         // Styles.Content or Styles.DismissButton reaches the part it was set on; a selected tag hands them its own.
@@ -479,7 +479,7 @@ public class BitTagStylesheetTests
         StringAssert.Contains(fill, "--bit-tag-v-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)));");
         StringAssert.Contains(fill, "--bit-tag-v-sel-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))));");
         StringAssert.Contains(fill, "--bit-tag-v-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))));");
-        StringAssert.Contains(fill, "--bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))))))));");
+        StringAssert.Contains(fill, "--bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))))))));");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, ".bit-tag-#{$role} {"), "--bit-tag-clr-fil-wash-fg: currentcolor;");
         Assert.IsFalse(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tag-fil {").Contains("wash-fg"), "A Fill tag resolves its pointer text on the root.");
     }
@@ -507,7 +507,7 @@ public class BitTagStylesheetTests
         StringAssert.Contains(block, $"--bit-tag-v-hover-brd: {Chain(role, rest, [.. Tier("hover-border-color"), .. Tier("border-color")])};");
         StringAssert.Contains(block, $"--bit-tag-v-sel-hover-brd: {Chain(selectedRole, selectedRest, [.. Tier("selected-hover-border-color"), .. Tier("hover-border-color"), .. Tier("selected-border-color")])};");
         StringAssert.Contains(block, $"--bit-tag-v-active-brd: {Chain(role, rest, [.. Tier("active-border-color"), .. Tier("hover-border-color"), .. Tier("border-color")])};");
-        StringAssert.Contains(block, $"--bit-tag-v-sel-active-brd: {Chain(selectedRole, selectedRest, [.. Tier("selected-active-border-color"), .. Tier("active-border-color"), .. Tier("selected-hover-border-color"), .. Tier("hover-border-color"), .. Tier("selected-border-color")])};");
+        StringAssert.Contains(block, $"--bit-tag-v-sel-active-brd: {Chain(selectedRole, selectedRest, [.. Tier("selected-active-border-color"), .. Tier("selected-hover-border-color"), .. Tier("active-border-color"), .. Tier("hover-border-color"), .. Tier("selected-border-color")])};");
 
         // The rule is the root's, so the states of its parts move it through a variable the root paints from - reset on
         // every root, so a tag in another one's template never inherits it - and never paint it themselves.

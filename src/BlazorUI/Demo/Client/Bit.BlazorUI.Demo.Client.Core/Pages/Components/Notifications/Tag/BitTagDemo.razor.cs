@@ -624,19 +624,19 @@ public partial class BitTagDemo
         new()
         {
             Name = "--bit-Tag-selected-active-color",
-            DefaultValue = "--bit-Tag-active-color, then --bit-Tag-selected-hover-color",
+            DefaultValue = "--bit-Tag-selected-hover-color, then --bit-Tag-active-color",
             Description = "Text and glyphs of a pressed clickable content or dismiss button of a selected tag, read ahead of --bit-Tag-active-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it. Shared by the three variants: --bit-Tag-fill-selected-active-color, --bit-Tag-outline-selected-active-color and --bit-Tag-text-selected-active-color are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
         },
         new()
         {
             Name = "--bit-Tag-selected-active-background",
-            DefaultValue = "--bit-Tag-active-background",
+            DefaultValue = "--bit-Tag-selected-hover-background, then --bit-Tag-active-background",
             Description = "Background of a pressed clickable content or dismiss button of a selected tag, laid over the selected background, read ahead of --bit-Tag-active-background so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it in Outline and Text; the overlay of a Fill tag is its alone. Shared by the three variants: --bit-Tag-fill-selected-active-background, --bit-Tag-outline-selected-active-background and --bit-Tag-text-selected-active-background are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
         },
         new()
         {
             Name = "--bit-Tag-selected-active-border-color",
-            DefaultValue = "--bit-Tag-active-border-color, then --bit-Tag-selected-hover-border-color",
+            DefaultValue = "--bit-Tag-selected-hover-border-color, then --bit-Tag-active-border-color",
             Description = "Rule of a selected tag while its clickable content or dismiss button is pressed, read ahead of --bit-Tag-active-border-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it, except over the transparent rule of Text. Shared by the three variants: --bit-Tag-fill-selected-active-border-color, --bit-Tag-outline-selected-active-border-color and --bit-Tag-text-selected-active-border-color are read ahead of it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
         },
         new()
