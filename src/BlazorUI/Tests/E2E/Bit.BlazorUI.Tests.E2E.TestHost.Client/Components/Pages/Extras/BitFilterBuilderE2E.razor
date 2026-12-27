@@ -1,8 +1,8 @@
 ﻿@page "/e2e/filterbuilder"
 
 @* A builder bound to a filter of two conditions and a group, in a pane a test narrows, its filter written out as a sentence
-   with how many times it changed; one that starts empty; one with an editor of the app's own; a right-to-left one; and a
-   disabled one. The buttons are the test's own controls, outside the section the axe scans read. *@
+   with how many times it changed; one that starts empty; one with an editor of the app's own; one with presets, groups
+   that can be negated and its sentence under it; a right-to-left one; a read-only one; and a disabled one. The buttons are the test's own controls, outside the section the axe scans read. *@
 
 <PageTitle>BitFilterBuilder E2E</PageTitle>
 
@@ -34,8 +34,16 @@
     <div>Filter: <span id="flb-editor-said">@BitDataGridFilter.Describe(_edited, _editorFields)</span></div>
 </E2ESection>
 
+<E2ESection Id="presets" Title="Presets, negation and a summary">
+    <BitFilterBuilder Id="flb-presets" @bind-Value="_picked" Fields="_fields" Presets="_presets" ShowNegate ShowSummary />
+</E2ESection>
+
 <E2ESection Id="rtl" Title="Right to left">
     <BitFilterBuilder Id="flb-rtl" DefaultValue="_shown" Fields="_fields" Dir="BitDir.Rtl" />
+</E2ESection>
+
+<E2ESection Id="readonly" Title="Read-only">
+    <BitFilterBuilder Id="flb-readonly" DefaultValue="_shown" Fields="_fields" Presets="_presets" ReadOnly />
 </E2ESection>
 
 <E2ESection Id="disabled" Title="Disabled">
@@ -81,6 +89,8 @@
     private BitDataGridFilterGroup? _filter = Lamps();
     private BitDataGridFilterGroup? _none;
     private BitDataGridFilterGroup? _edited = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = "Rating", Operator = BitDataGridFilterOperator.Equals, Value = 2 }] };
+    private BitDataGridFilterGroup? _picked = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = "Name", Operator = BitDataGridFilterOperator.Contains, Value = "desk" }] };
+    private readonly BitFilterBuilderPreset[] _presets = [new() { Name = "Everything" }, new() { Name = "Lamps", Filter = Lamps() }, new() { Name = "Quantities", Filter = Quantities() }];
     private int _changes;
     private bool? _valid;
 

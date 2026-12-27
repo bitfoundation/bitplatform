@@ -56,6 +56,36 @@ public partial class BitFilterBuilderDemo
         },
         new()
         {
+            Name = "Presets",
+            Type = "IEnumerable<BitFilterBuilderPreset>?",
+            DefaultValue = "null",
+            Description = "Ready-made filters, listed in a menu in the header of the outermost group: picking one replaces the whole filter with a copy of it.",
+            LinkType = LinkType.Link,
+            Href = "#preset",
+        },
+        new()
+        {
+            Name = "ReadOnly",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the filter can be read and not changed: its controls are read-only, and there are no buttons to add or remove anything, nor Presets. Unlike in a disabled builder, the controls can still be focused and read.",
+        },
+        new()
+        {
+            Name = "ShowNegate",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether every group can be negated: its picker offers None and Not all besides All and Any. A group that is negated already offers them either way.",
+        },
+        new()
+        {
+            Name = "ShowSummary",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Whether the filter is written out as a sentence under the builder, as BitDataGridFilter.Describe writes it. Screen readers are given the sentence either way.",
+        },
+        new()
+        {
             Name = "Strings",
             Type = "BitFilterBuilderStrings?",
             DefaultValue = "null",
@@ -103,8 +133,8 @@ public partial class BitFilterBuilderDemo
 
     private readonly List<ComponentParameter> componentPublicMembers =
     [
-        new() { Name = "AddConditionAsync", Type = "Task", DefaultValue = "", Description = "Adds a condition at the end of the outermost group and moves the focus to its field picker." },
-        new() { Name = "ClearAsync", Type = "Task", DefaultValue = "", Description = "Removes every condition and group, leaving an empty filter." },
+        new() { Name = "AddConditionAsync", Type = "Task", DefaultValue = "", Description = "Adds a condition at the end of the outermost group and moves the focus to its field picker. It does nothing while the builder is disabled or read-only." },
+        new() { Name = "ClearAsync", Type = "Task", DefaultValue = "", Description = "Removes every condition and group, leaving an empty filter. It does nothing while the builder is disabled or read-only." },
         new() { Name = "FocusAsync", Type = "ValueTask", DefaultValue = "", Description = "Moves the focus to the first condition's field picker, or to the button that adds one when there is none." },
         new() { Name = "ValidateAsync", Type = "Task<bool>", DefaultValue = "", Description = "Shows everything that is wrong with the filter, the conditions still being filled in included, and moves the focus to the first of them. Answers true when nothing is wrong as far as the fields say. BitDataGridFilter.Validate lists what is wrong, and BitDataGridFilter.Validate<TItem> also checks the fields against the rows, which the builder does not know." },
     ];
@@ -173,6 +203,17 @@ public partial class BitFilterBuilderDemo
         },
         new()
         {
+            Id = "preset",
+            Title = "BitFilterBuilderPreset",
+            Description = "A ready-made filter the builder offers.",
+            Parameters =
+            [
+                new() { Name = "Filter", Type = "BitDataGridFilterGroup?", DefaultValue = "null", Description = "The filter the builder shows a copy of once the preset is picked; null for one with no conditions, which matches everything.", LinkType = LinkType.Link, Href = "#filter-group" },
+                new() { Name = "Name", Type = "string?", DefaultValue = "null", Description = "What the preset is listed by. One without a name is not listed." },
+            ]
+        },
+        new()
+        {
             Id = "value-context",
             Title = "BitFilterBuilderValueContext",
             Description = "What a value editor of the builder is given. For In and NotIn the value is the list of all of them; for Between and NotBetween the editor is drawn once for each bound.",
@@ -183,6 +224,7 @@ public partial class BitFilterBuilderDemo
                 new() { Name = "Field", Type = "BitDataGridFilterField", DefaultValue = "", Description = "The field the condition is about.", LinkType = LinkType.Link, Href = "#filter-field" },
                 new() { Name = "Issue", Type = "string?", DefaultValue = "null", Description = "The message of what is wrong with the value, once the builder shows it." },
                 new() { Name = "Operator", Type = "BitDataGridFilterOperator", DefaultValue = "", Description = "The operator of the condition.", LinkType = LinkType.Link, Href = "#filter-operator-enum" },
+                new() { Name = "ReadOnly", Type = "bool", DefaultValue = "false", Description = "Whether the builder is read-only, and the editor with it: a value it sets is not taken." },
                 new() { Name = "Value", Type = "object?", DefaultValue = "null", Description = "The value to show, or null when there is none yet." },
                 new() { Name = "SetValueAsync", Type = "Task", DefaultValue = "", Description = "SetValueAsync(value) - sets the value, which is turned into one of the field's type; null leaves the condition without one." },
             ]
@@ -276,6 +318,8 @@ public partial class BitFilterBuilderDemo
                 new() { Name = "OperatorPlaceholder", Type = "string", DefaultValue = "\"Choose an operator\"", Description = "The operator picker of a condition that has no operator yet." },
                 new() { Name = "OperatorStartsWith", Type = "string", DefaultValue = "\"starts with\"", Description = "StartsWith, as a choice of the operator picker." },
                 new() { Name = "Or", Type = "string", DefaultValue = "\"or\"", Description = "The word that joins the parts of a group that matches any of them." },
+                new() { Name = "PresetAppliedFormat", Type = "string", DefaultValue = "\"{0} applied\"", Description = "Said when a preset ({0}, its name) replaced the filter." },
+                new() { Name = "Presets", Type = "string", DefaultValue = "\"Presets\"", Description = "The button that opens the menu of the ready-made filters." },
                 new() { Name = "ProblemsFormat", Type = "string", DefaultValue = "\"{0} problems\"", Description = "Said when the filter was checked and several things ({0}) are wrong with it." },
                 new() { Name = "ProblemText", Type = "string", DefaultValue = "\"1 problem\"", Description = "Said when the filter was checked and one thing is wrong with it." },
                 new() { Name = "RangeSeparator", Type = "string", DefaultValue = "\"and\"", Description = "The word between the two bounds of a range." },
@@ -299,6 +343,7 @@ public partial class BitFilterBuilderDemo
                 new() { Name = "Group", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every group of the BitFilterBuilder, the outermost one included." },
                 new() { Name = "GroupHeader", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every group of the BitFilterBuilder: its logic picker and its buttons." },
                 new() { Name = "Logic", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the picker of whether a group matches all or any of its parts, with the words around it." },
+                new() { Name = "Presets", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the button of the BitFilterBuilder that opens the menu of its presets." },
                 new() { Name = "Condition", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every condition of the BitFilterBuilder." },
                 new() { Name = "Field", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the field picker of every condition of the BitFilterBuilder." },
                 new() { Name = "Operator", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the operator picker of every condition of the BitFilterBuilder." },
@@ -306,6 +351,7 @@ public partial class BitFilterBuilderDemo
                 new() { Name = "AddButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the buttons of the BitFilterBuilder that add a condition or a group." },
                 new() { Name = "RemoveButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the buttons of the BitFilterBuilder that remove a condition or a group." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what a BitFilterBuilder with no conditions shows." },
+                new() { Name = "Summary", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the sentence of the filter under the BitFilterBuilder." },
                 new() { Name = "Issue", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the message of a problem of the BitFilterBuilder." },
             ]
         },
@@ -361,6 +407,7 @@ public partial class BitFilterBuilderDemo
         new() { Name = "--bit-FilterBuilder-guide-color", DefaultValue = "--bit-clr-brd-pri", Description = "The line at the start of a group inside another." },
         new() { Name = "--bit-FilterBuilder-issue-color", DefaultValue = "--bit-clr-err", Description = "The message of a problem." },
         new() { Name = "--bit-FilterBuilder-nested-group-background", DefaultValue = "--bit-clr-bg-sec", Description = "The background of a group inside another." },
+        new() { Name = "--bit-FilterBuilder-summary-color", DefaultValue = "--bit-clr-fg-sec", Description = "The sentence under the builder." },
     ];
 
 
@@ -460,6 +507,80 @@ public partial class BitFilterBuilderDemo
     private readonly BitDataGridFilterGroup flatFilter = new()
     {
         Children = [new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = "Seating" }],
+    };
+
+    private readonly BitDataGridFilterGroup negatedFilter = new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.LessThan, Value = 200m },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Negated = true,
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = "Storage" },
+                    new BitDataGridFilterDescriptor { ColumnId = "Rating", Operator = BitDataGridFilterOperator.IsEmpty },
+                ],
+            },
+        ],
+    };
+
+    private BitDataGridFilterGroup? presetFilter;
+    private string? presetName;
+
+    private List<BitFilterBuilderPreset> presets =
+    [
+        new() { Name = "Every product" },
+        new()
+        {
+            Name = "Featured under 100",
+            Filter = new()
+            {
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Featured", Operator = BitDataGridFilterOperator.Equals, Value = true },
+                    new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.LessThan, Value = 100m },
+                ],
+            },
+        },
+        new()
+        {
+            Name = "Lamps or well rated",
+            Filter = new()
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Name", Operator = BitDataGridFilterOperator.Contains, Value = "lamp" },
+                    new BitDataGridFilterDescriptor { ColumnId = "Rating", Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = 4 },
+                ],
+            },
+        },
+    ];
+
+    private void SavePreset()
+    {
+        presets = [.. presets, new() { Name = presetName, Filter = BitDataGridFilter.Clone(presetFilter) }];
+        presetName = null;
+    }
+
+    private readonly BitDataGridFilterGroup summaryFilter = new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Released", Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = new DateOnly(2025, 1, 1) },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Availability", Operator = BitDataGridFilterOperator.In, Value = new[] { Availability.InStock, Availability.OnOrder } },
+                    new BitDataGridFilterDescriptor { ColumnId = "Featured", Operator = BitDataGridFilterOperator.Equals, Value = true },
+                ],
+            },
+        ],
     };
 
     private BitFilterBuilder validatedBuilder = default!;

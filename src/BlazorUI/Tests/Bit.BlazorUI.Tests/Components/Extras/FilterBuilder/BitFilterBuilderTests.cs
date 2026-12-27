@@ -17,7 +17,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.FilterBuilder;
 /// shares nothing with the one given; the field and operator pickers, what a value keeps as they change; the editor of
 /// every type of value and the app's own; binding, one-way and in the middle of a slow callback; the problems shown once a
 /// condition is left or asked for; the empty state, the limits, Disabled, the words, the names screen readers hear, and
-/// what is drawn again.
+/// what is drawn again. And its stage 3: the presets, a read-only builder, the sentence under it, groups that can be
+/// negated, and the ends of MaxDepth.
 /// </summary>
 [TestClass]
 public class BitFilterBuilderTests : BunitTestContext
@@ -834,6 +835,242 @@ public class BitFilterBuilderTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(1, 0)]
+    [DataRow(-5, 0)]
+    [DataRow(BitDataGridFilter.MaxDepth, BitDataGridFilter.MaxDepth - 1)]
+    [DataRow(int.MaxValue, BitDataGridFilter.MaxDepth - 1)]
+    public void MaxDepth_StaysWithinWhatAFilterMayHave(int maxDepth, int groupsTakingAGroup)
+    {
+        var deepest = All(Where("Name", BitDataGridFilterOperator.IsEmpty));
+        for (var depth = 1; depth < BitDataGridFilter.MaxDepth; depth++) deepest = All(deepest);
+
+        var builder = RenderBuilder(deepest, p => p.Add(c => c.MaxDepth, maxDepth));
+
+        Assert.AreEqual(BitDataGridFilter.MaxDepth, builder.FindAll(".bit-flb-grp").Count);
+        Assert.AreEqual(groupsTakingAGroup, builder.FindAll(".bit-flb-adg").Count);
+        // A condition can be added to every group there is, however deep.
+        Assert.AreEqual(BitDataGridFilter.MaxDepth, builder.FindAll(".bit-flb-adc").Count);
+    }
+
+    [TestMethod]
+    public async Task MaxDepthRaised_LetsGroupsNestDeeper()
+    {
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.IsEmpty)), p => p.Add(c => c.MaxDepth, 1));
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-adg").Count);
+
+        builder.Render(p => p.Add(c => c.MaxDepth, 2));
+        await ClickAsync(builder.Find(".bit-flb-adg"));
+
+        Assert.AreEqual(1, builder.FindAll(".bit-flb-nst").Count);
+        // The group just added is as deep as one may be.
+        Assert.AreEqual(1, builder.FindAll(".bit-flb-adg").Count);
+    }
+
+    // ------------------------------------------------------------------------------------------------ Negation
+
+    [TestMethod]
+    public async Task ShowNegate_OffersNoneAndNotAllToEveryGroup()
+    {
+        var builder = RenderBuilder(All(Any(Where("Name", BitDataGridFilterOperator.IsEmpty))), p => p.Add(c => c.ShowNegate, true));
+
+        CollectionAssert.AreEqual(new[] { "All", "Any", "None", "Not all" }, Texts(Picker(builder, "Match")));
+        CollectionAssert.AreEqual(new[] { "All", "Any", "None", "Not all" }, Texts(Picker(builder, "Match", 1)));
+
+        await PickAsync(builder, "Match", "none");
+        Assert.IsTrue(Last.Negated);
+        Assert.AreEqual(BitDataGridFilterLogic.Or, Last.Logic);
+        Assert.AreEqual("None of the following conditions", builder.Find(".bit-flb-otm").GetAttribute("aria-label"));
+        await PickAsync(builder, "Match", "all");
+        Assert.IsFalse(Last.Negated);
+
+        // Turned off, only a group that is negated still offers them.
+        await PickAsync(builder, "Match", "notall", 1);
+        builder.Render(p => p.Add(c => c.ShowNegate, false));
+        CollectionAssert.AreEqual(new[] { "All", "Any" }, Texts(Picker(builder, "Match")));
+        CollectionAssert.AreEqual(new[] { "All", "Any", "None", "Not all" }, Texts(Picker(builder, "Match", 1)));
+    }
+
+    // ------------------------------------------------------------------------------------------------ Presets
+
+    private static Task PickPresetAsync(IRenderedComponent<BitFilterBuilder> builder, int index)
+    {
+        var menu = builder.FindComponent<BitMenuButton<BitMenuButtonItem>>().Instance;
+        return builder.InvokeAsync(() => menu.OnClick.InvokeAsync(menu.Items.ElementAt(index)));
+    }
+
+    [TestMethod]
+    public async Task APresetPicked_ReplacesTheWholeFilterWithACopyOfIt()
+    {
+        var cheap = Any(Where("Price", BitDataGridFilterOperator.LessThan, 100m), All(Where("Name", BitDataGridFilterOperator.Contains, "a")));
+        cheap.Negated = true;
+        BitFilterBuilderPreset[] presets = [new() { Name = "Cheap", Filter = cheap }, null!, new() { Filter = cheap }, new() { Name = "Everything" }];
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.IsEmpty)), p => p.Add(c => c.Presets, presets));
+
+        var menu = builder.FindComponent<BitMenuButton<BitMenuButtonItem>>();
+        // One that is not there and one without a name are not listed.
+        CollectionAssert.AreEqual(new[] { "Cheap", "Everything" }, menu.Instance.Items.Select(i => i.Text).ToArray());
+
+        await PickPresetAsync(builder, 0);
+        Assert.AreEqual(1, _raised.Count);
+        Assert.AreNotSame(cheap, Last);
+        Assert.AreEqual(BitDataGridFilter.ToJson(cheap), BitDataGridFilter.ToJson(Last));
+        Assert.AreEqual(2, builder.FindAll(".bit-flb-cnd").Count);
+        Assert.AreEqual("Cheap applied", builder.Find(".bit-flb-liv").TextContent.Trim('\u00A0'));
+        // The menu is the one it was, which the focus goes back to.
+        Assert.AreSame(menu.Instance, builder.FindComponent<BitMenuButton<BitMenuButtonItem>>().Instance);
+
+        // What is changed from there on is the filter, never the preset.
+        await PickAsync(builder, "Operator", "Equals");
+        Assert.AreEqual(BitDataGridFilterOperator.LessThan, Leaf(cheap).Operator);
+        Assert.AreEqual(BitDataGridFilterOperator.Equals, Leaf(Last).Operator);
+
+        await PickPresetAsync(builder, 1);
+        Assert.AreEqual(0, Last.Children.Count);
+        Assert.IsFalse(Last.Negated);
+        Assert.AreEqual(BitDataGridFilterLogic.And, Last.Logic);
+        Assert.AreEqual(1, builder.FindAll(".bit-flb-emp").Count);
+    }
+
+    [TestMethod]
+    public async Task ThePresets_AreReadAsTheyArePicked_AndDrawnAgainOnlyWhenTheirNamesChange()
+    {
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a")), p => p.Add(c => c.Presets, Of("One", 1m)));
+        var text = builder.FindComponent<BitTextField>();
+        var drawn = text.RenderCount;
+
+        // A list written inline is a new one each time the page renders.
+        builder.Render(p => p.Add(c => c.Presets, Of("One", 2m)));
+        Assert.AreEqual(drawn, text.RenderCount);
+        await PickPresetAsync(builder, 0);
+        Assert.AreEqual(2m, Leaf(Last).Value);
+
+        builder.Render(p => p.Add(c => c.Presets, Of("Two", 2m)));
+        Assert.AreEqual("Two", builder.FindComponent<BitMenuButton<BitMenuButtonItem>>().Instance.Items.Single().Text);
+        builder.Render(p => p.Add(c => c.Presets, []));
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-prs").Count);
+
+        static BitFilterBuilderPreset[] Of(string name, decimal price) => [new() { Name = name, Filter = All(Where("Price", BitDataGridFilterOperator.Equals, price)) }];
+    }
+
+    [TestMethod]
+    public async Task APresetPicked_IsTakenBackWhereThePageKeepsItsValue_AndTheRoomLeftFollowsIt()
+    {
+        var full = All([.. Enumerable.Range(0, BitDataGridFilter.MaxNodes - 1).Select(_ => Where("Name", BitDataGridFilterOperator.IsEmpty))]);
+        BitFilterBuilderPreset[] presets = [new() { Name = "None" }, new() { Name = "Full", Filter = full }];
+
+        var kept = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, Fields).Add(c => c.Presets, presets).Add(c => c.Value, All(Where("Name", BitDataGridFilterOperator.IsEmpty))));
+        await PickPresetAsync(kept, 0);
+        Assert.AreEqual(1, kept.FindAll(".bit-flb-cnd").Count);
+
+        var builder = RenderBuilder(null, p => p.Add(c => c.Presets, presets));
+        await PickPresetAsync(builder, 1);
+        Assert.AreEqual("true", builder.Find(".bit-flb-adc").GetAttribute("aria-disabled"));
+        await PickPresetAsync(builder, 0);
+        Assert.IsNull(builder.Find(".bit-flb-adc").GetAttribute("aria-disabled"));
+    }
+
+    [TestMethod]
+    public void TheButtonOfThePresets_IsInTheHeaderOfTheOutermostGroupAlone_AndNeutral()
+    {
+        var builder = RenderBuilder(All(Any(Where("Name", BitDataGridFilterOperator.IsEmpty))), p => p
+            .Add(c => c.Presets, [new() { Name = "Everything" }])
+            .Add(c => c.Strings, new BitFilterBuilderStrings { Presets = "Filtres" })
+            .Add(c => c.Classes, new BitFilterBuilderClassStyles { Presets = "mine" }));
+
+        var button = builder.FindAll(".bit-flb-prs").Single();
+        Assert.IsNotNull(builder.Find(".bit-flb-otm > .bit-flb-ghd .bit-flb-prs.mine.bit-mnb-dft-ter"));
+        StringAssert.Contains(button.TextContent, "Filtres");
+        // Never a Color, which would win over the app's own variables of BitMenuButton.
+        Assert.IsNull(builder.FindComponent<BitMenuButton<BitMenuButtonItem>>().Instance.Color);
+    }
+
+    // ------------------------------------------------------------------------------------------------ Read-only, the summary
+
+    [TestMethod]
+    public async Task AReadOnlyBuilder_ShowsTheFilter_AndChangesNothing()
+    {
+        BitDataGridFilterGroup filter = All(
+            Where("Name", BitDataGridFilterOperator.Contains, "a"), Where("Price", BitDataGridFilterOperator.Equals, 1m), Where("Stock", BitDataGridFilterOperator.Equals, 1), Where("Rate", BitDataGridFilterOperator.Equals, 1d),
+            Where("Created", BitDataGridFilterOperator.Between, new DateTime?[] { new(2026, 1, 2), null }), Where("Opens", BitDataGridFilterOperator.Equals, new TimeOnly(8, 0)), Where("Active", BitDataGridFilterOperator.Equals, true),
+            Where("Level", BitDataGridFilterOperator.Equals, Level.Low), Where("Level", BitDataGridFilterOperator.In, new[] { Level.Low }), Where("Price", BitDataGridFilterOperator.In, new[] { 1m }), Any(Where("Name", BitDataGridFilterOperator.IsEmpty)));
+        var builder = RenderBuilder(filter, p => p.Add(c => c.ReadOnly, true).Add(c => c.Presets, [new() { Name = "Everything" }]));
+
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-adc, .bit-flb-adg, .bit-flb-rem, .bit-flb-prs, .bit-flb-act").Count);
+        // Every control of every kind of editor says so, and none of them is disabled.
+        Assert.IsTrue(builder.FindComponents<BitDropdown<BitDropdownItem<string>, string>>().All(c => c.Instance is { ReadOnly: true, Disabled: false }));
+        Assert.IsTrue(builder.FindComponents<BitTextField>().All(c => c.Instance.ReadOnly));
+        Assert.IsTrue(builder.FindComponent<BitNumberField<decimal?>>().Instance.ReadOnly);
+        Assert.IsTrue(builder.FindComponent<BitNumberField<long?>>().Instance.ReadOnly);
+        Assert.IsTrue(builder.FindComponent<BitNumberField<double?>>().Instance.ReadOnly);
+        Assert.IsTrue(builder.FindComponents<BitDatePicker>().All(c => c.Instance is { ReadOnly: true, ShowClearButton: false }));
+        Assert.AreEqual(3, builder.FindComponents<BitTimePicker>().Count(c => c.Instance.ReadOnly));
+        Assert.IsTrue(builder.FindComponent<BitTagsInput>().Instance.ReadOnly);
+
+        // What a control still sends, one of the app's own or a value typed just before, is not taken.
+        await PickAsync(builder, "Field", "Price");
+        await PickAsync(builder, "Operator", "IsEmpty");
+        await PickAsync(builder, "Match", "any");
+        await builder.InvokeAsync(() => builder.FindComponent<BitTextField>().Instance.ValueChanged.InvokeAsync("b"));
+        await builder.Instance.AddConditionAsync();
+        await builder.Instance.ClearAsync();
+        Assert.AreEqual(0, _raised.Count);
+
+        builder.Render(p => p.Add(c => c.ReadOnly, false));
+        Assert.AreEqual(1, builder.FindAll(".bit-flb-prs").Count);
+        Assert.IsFalse(builder.FindComponent<BitTextField>().Instance.ReadOnly);
+    }
+
+    [TestMethod]
+    public async Task AReadOnlyBuilder_ShowsWhatIsWrongOnlyWhenAsked_AndFocusesWhatItHas()
+    {
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains)), p => p.Add(c => c.ReadOnly, true));
+
+        await Condition(builder).FocusOutAsync(new());
+        await Task.Delay(400);
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-iss").Count);
+        Assert.IsFalse(await builder.Instance.ValidateAsync());
+        Assert.AreEqual(1, builder.FindAll(".bit-flb-iss").Count);
+
+        // With no condition and no button that adds one, the focus goes to how the group matches.
+        var empty = RenderBuilder(null, p => p.Add(c => c.ReadOnly, true));
+        await empty.InvokeAsync(async () => await empty.Instance.FocusAsync());
+        var focused = (ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0]!;
+        Assert.AreEqual(Picker(empty, "Match").Instance.InputElement.Id, focused.Id);
+    }
+
+    [TestMethod]
+    public void AnEditorOfTheApp_IsToldTheBuilderIsReadOnly()
+    {
+        BitFilterBuilderValueContext? given = null;
+        var editors = new Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> { ["text"] = context => _ => given = context };
+
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a")), p => p.Add(c => c.ValueEditors, editors));
+        Assert.IsFalse(given!.ReadOnly);
+        builder.Render(p => p.Add(c => c.ReadOnly, true));
+        Assert.IsTrue(given.ReadOnly);
+    }
+
+    [TestMethod]
+    public async Task ShowSummary_WritesTheFilterOutUnderTheBuilder_AndStillDescribesIt()
+    {
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a")), p => p.Add(c => c.Id, "flb").Add(c => c.Classes, new BitFilterBuilderClassStyles { Summary = "mine" }));
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-sum").Count);
+        Assert.IsNull(builder.Find(".bit-flb-dsc").ClassList.FirstOrDefault(c => c == "mine"));
+
+        builder.Render(p => p.Add(c => c.ShowSummary, true));
+        // One sentence, seen and heard: the same element describes the outermost group.
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-dsc").Count);
+        var summary = builder.Find(".bit-flb-sum.mine");
+        Assert.AreEqual(summary.Id, builder.Find(".bit-flb-otm").GetAttribute("aria-describedby"));
+        Assert.AreEqual("Name contains \u201Ca\u201D", summary.TextContent);
+
+        await builder.InvokeAsync(() => builder.FindComponent<BitTextField>().Instance.ValueChanged.InvokeAsync("b"));
+        Assert.AreEqual("Name contains \u201Cb\u201D", builder.Find(".bit-flb-sum").TextContent);
+        await builder.Instance.ClearAsync();
+        Assert.AreEqual(0, builder.FindAll(".bit-flb-sum").Count);
+    }
+
+    [TestMethod]
     public async Task AFilterOfAsManyPartsAsItMayHave_TakesNoMore()
     {
         var full = All([.. Enumerable.Range(0, BitDataGridFilter.MaxNodes - 1).Select(_ => Where("Name", BitDataGridFilterOperator.IsEmpty))]);
@@ -878,7 +1115,7 @@ public class BitFilterBuilderTests : BunitTestContext
     [TestMethod]
     public async Task ADisabledBuilder_DisablesEveryControl_AndItsMethodsDoNothing()
     {
-        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a"), Any(Where("Created", BitDataGridFilterOperator.Equals))), p => p.Add(c => c.Disabled, true));
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a"), Any(Where("Created", BitDataGridFilterOperator.Equals))), p => p.Add(c => c.Disabled, true).Add(c => c.Presets, [new() { Name = "Everything" }]));
 
         Assert.IsTrue(builder.FindAll("button").All(b => b.GetAttribute("aria-disabled") == "true"));
         // The search box is in the field picker's closed list, which a disabled picker never opens.
@@ -887,6 +1124,7 @@ public class BitFilterBuilderTests : BunitTestContext
 
         await builder.Instance.AddConditionAsync();
         await builder.Instance.ClearAsync();
+        await PickPresetAsync(builder, 0);
         Assert.AreEqual(0, _raised.Count);
     }
 

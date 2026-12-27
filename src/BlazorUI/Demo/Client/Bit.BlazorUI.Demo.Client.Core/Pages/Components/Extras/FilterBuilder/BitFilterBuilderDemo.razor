@@ -104,7 +104,46 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Validation" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="Negation" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>ShowNegate</b> lets a group keep the rows that do not match it: its picker offers <b>None</b> and <b>Not all</b>
+                besides <b>All</b> and <b>Any</b>. It is off by default, since a negated group is easily misread; a filter that has
+                one shows it either way.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" DefaultValue="negatedFilter" ShowNegate />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Presets" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>Presets</b> are ready-made filters, listed in a menu: picking one replaces the whole filter with a copy of it, and
+                one with no <b>Filter</b> clears it. Where the filters people save are kept is up to the app, which adds them to the
+                list.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="presetFilter" Fields="fields" Presets="presets" />
+                <br />
+                <BitTextField Label="Preset name" @bind-Value="presetName" Immediate />
+                <br />
+                <BitButton OnClick="SavePreset" Disabled="string.IsNullOrWhiteSpace(presetName)">Save as a preset</BitButton>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Summary" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>ShowSummary</b> writes the filter out under the builder, in the sentence <b>BitDataGridFilter.Describe</b> makes of
+                it. Conditions still missing something are left out of it, as they are when the filter is applied.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" DefaultValue="summaryFilter" ShowSummary />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Validation" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 What is wrong with a condition is shown once the focus leaves it. <b>ValidateAsync</b> shows every problem at once,
                 moves the focus to the first and answers whether there was none.
@@ -118,7 +157,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Saving the filter" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Saving the filter" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 <b>BitDataGridFilter.ToJson</b> writes the filter as JSON to store or to send to a server, and <b>TryFromJson</b> reads it
                 back against the fields, answering false to what is not a filter. Nothing in it is ever run as code.
@@ -135,7 +174,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Empty" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 A builder with no conditions says so: <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
             </div>
@@ -145,7 +184,18 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Read-only" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                <b>ReadOnly</b> shows a filter without letting it be changed: there are no buttons to add or remove anything, and its
+                controls can still be focused and read. An editor of your own is told through the context's <b>ReadOnly</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder Fields="fields" DefaultValue="summaryFilter" ReadOnly ShowSummary />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 A disabled builder shows its filter, and nothing in it can be changed.
             </div>
@@ -155,7 +205,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Style & Class" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 Restyle the builder with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
             </div>
@@ -171,7 +221,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 Use BitFilterBuilder in right-to-left (RTL), with its words translated through <b>Strings</b>.
             </div>
@@ -194,6 +244,7 @@
                 @<BitRating Max="5"
                             AllowZeroStars
                             AriaLabel="@context.AriaLabel"
+                            ReadOnly="context.ReadOnly"
                             Disabled="context.Disabled"
                             Value="@Convert.ToDouble(context.Value)"
                             ValueChanged="(double stars) => context.SetValueAsync(stars == 0 ? null : (int)stars)" />,

@@ -33,6 +33,10 @@ public partial class BitFilterBuilder : BitComponentBase
     private List<BitDataGridFilterField> _fields = [];
     private Dictionary<string, BitDataGridFilterField> _fieldsById = new(StringComparer.Ordinal);
 
+    // The presets that can be picked, and the menu items they are listed as, each known by its place among them.
+    private List<BitFilterBuilderPreset> _presets = [];
+    private List<BitMenuButtonItem> _presetItems = [];
+
     // What the parts are drawn with, besides their own state: raised when any of it changes, which draws them all again.
     private long _renderKey;
     private RenderOptions? _options;
@@ -86,6 +90,32 @@ public partial class BitFilterBuilder : BitComponentBase
     [Parameter] public int MaxDepth { get; set; } = 3;
 
     /// <summary>
+    /// Ready-made filters, listed in a menu in the header of the outermost group: picking one replaces the whole filter with
+    /// a copy of it. Saving the filter being shown as another one is the app's to do, which has it and its JSON
+    /// (<see cref="BitDataGridFilter.ToJson"/>).
+    /// </summary>
+    [Parameter] public IEnumerable<BitFilterBuilderPreset>? Presets { get; set; }
+
+    /// <summary>
+    /// Whether the filter can be read and not changed: its controls are read-only, and there are no buttons to add or remove
+    /// anything, nor <see cref="Presets"/>. Unlike in a disabled builder, the controls can still be focused and read.
+    /// </summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>
+    /// Whether every group can be negated: its picker offers <i>None</i> and <i>Not all</i> besides <i>All</i> and <i>Any</i>.
+    /// A group that is negated already offers them either way.
+    /// </summary>
+    [Parameter] public bool ShowNegate { get; set; }
+
+    /// <summary>
+    /// Whether the filter is written out as a sentence under the builder, as <see cref="BitDataGridFilter.Describe"/> writes
+    /// it: the conditions still missing something are left out, and there is no sentence when none is left. Screen readers
+    /// are given the sentence either way, as the description of the outermost group.
+    /// </summary>
+    [Parameter] public bool ShowSummary { get; set; }
+
+    /// <summary>
     /// The words of the builder, to translate or reword them. To change them on a builder already shown, give it another
     /// instance.
     /// </summary>
@@ -114,18 +144,18 @@ public partial class BitFilterBuilder : BitComponentBase
 
     /// <summary>
     /// Adds a condition at the end of the outermost group and moves the focus to its field picker, as the group's own button
-    /// does. It does nothing while the builder is disabled or once the filter holds as many parts as one may
+    /// does. It does nothing while the builder is disabled or read-only, or once the filter holds as many parts as one may
     /// (<see cref="BitDataGridFilter.MaxNodes"/>).
     /// </summary>
     public Task AddConditionAsync() => InvokeAsync(() => AddConditionAsync(_root));
 
     /// <summary>
     /// Removes every condition and group, leaving an empty filter that matches all of its parts. It does nothing while the
-    /// builder is disabled or there is nothing to remove.
+    /// builder is disabled or read-only, or there is nothing to remove.
     /// </summary>
     public Task ClearAsync() => InvokeAsync(async () =>
     {
-        if (Disabled || (_root.Children.Count == 0 && _root is { Logic: BitDataGridFilterLogic.And, Negated: false })) return;
+        if (Locked || (_root.Children.Count == 0 && _root is { Logic: BitDataGridFilterLogic.And, Negated: false })) return;
 
         foreach (var child in _root.Children) child.Parent = null;
         _root.Children.Clear();
@@ -136,7 +166,8 @@ public partial class BitFilterBuilder : BitComponentBase
     });
 
     /// <summary>
-    /// Moves the focus to the first condition's field picker, or to the button that adds one when there is none.
+    /// Moves the focus to the first condition's field picker, or to the button that adds one when there is none (in a
+    /// read-only builder, which has no such button, to the picker of how the outermost group matches).
     /// </summary>
     public ValueTask FocusAsync()
         => FocusSafelyAsync(_root.All().OfType<_BitFilterBuilderCondition>().FirstOrDefault() is { } first
@@ -231,9 +262,12 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private int EffectiveMaxDepth => Math.Clamp(MaxDepth, 1, BitDataGridFilter.MaxDepth);
 
-    private bool CanAdd => Disabled is false && _count < BitDataGridFilter.MaxNodes;
+    /// <summary>Whether nothing can be changed by the person using the builder.</summary>
+    private bool Locked => Disabled || ReadOnly;
 
-    private bool CanAddGroup => Disabled is false && _count < BitDataGridFilter.MaxNodes - 1;
+    private bool CanAdd => Locked is false && _count < BitDataGridFilter.MaxNodes;
+
+    private bool CanAddGroup => Locked is false && _count < BitDataGridFilter.MaxNodes - 1;
 
     private string Description
     {
@@ -270,7 +304,10 @@ public partial class BitFilterBuilder : BitComponentBase
     private void ReadOptions()
     {
         var fields = Fields?.Where(f => f?.Id is { Length: > 0 }).ToList() ?? [];
-        var options = new RenderOptions(_Id, Classes, Styles, Strings, ValueEditors, Disabled, MaxDepth, EmptyTemplate is null ? EmptyText ?? Words.EmptyText : null, CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture,
+        // The filter of a preset is read as it is picked, so only what the menu shows of one is compared.
+        _presets = Presets?.Where(p => string.IsNullOrWhiteSpace(p?.Name) is false).ToList() ?? [];
+        var options = new RenderOptions(_Id, Classes, Styles, Strings, ValueEditors, (Disabled, ReadOnly, ShowNegate), MaxDepth, EmptyTemplate is null ? EmptyText ?? Words.EmptyText : null, CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture,
+            [.. _presets.Select(p => p.Name!)],
             [.. fields.Select(f => new FieldState(f.Id, f.DataType, f.Editor, f.Group, f.Operators, f.Options, f.Path, f.Title, f.ValueType))]);
 
         // An editor or an empty state of the app's own may show anything of the page, so there each of the page's renders is
@@ -281,6 +318,7 @@ public partial class BitFilterBuilder : BitComponentBase
         _options = options;
         _fields = fields;
         _fieldsById = BitDataGridFilterField.ById(fields);
+        _presetItems = [.. _presets.Select((p, i) => new BitMenuButtonItem { Key = i.ToString(CultureInfo.InvariantCulture), Text = p.Name })];
         foreach (var condition in _root.All().OfType<_BitFilterBuilderCondition>()) TypeValue(condition);
         _renderKey++;
     }
@@ -289,15 +327,16 @@ public partial class BitFilterBuilder : BitComponentBase
         IReadOnlyList<BitDataGridFilterOperator>? Operators, IReadOnlyList<BitDataGridFilterOption>? Options, string? Path, string? Title, Type? ValueType);
 
     private sealed class RenderOptions(string id, BitFilterBuilderClassStyles? classes, BitFilterBuilderClassStyles? styles, BitFilterBuilderStrings? strings,
-        object? editors, bool disabled, int maxDepth, string? emptyText, CultureInfo culture, CultureInfo uiCulture, FieldState[] fields)
+        object? editors, (bool Disabled, bool ReadOnly, bool ShowNegate) flags, int maxDepth, string? emptyText, CultureInfo culture, CultureInfo uiCulture, string[] presets, FieldState[] fields)
     {
         private readonly object?[] _parts = [classes, styles, strings, editors, culture, uiCulture];
+        private readonly string[] _presets = presets;
         private readonly FieldState[] _fields = fields;
-        private readonly (string, bool, int, string?) _values = (id, disabled, maxDepth, emptyText);
+        private readonly (string, (bool, bool, bool), int, string?) _values = (id, flags, maxDepth, emptyText);
 
         public bool IsSame(RenderOptions? other)
         {
-            if (other is null || _values != other._values || _fields.AsSpan().SequenceEqual(other._fields) is false) return false;
+            if (other is null || _values != other._values || _fields.AsSpan().SequenceEqual(other._fields) is false || _presets.AsSpan().SequenceEqual(other._presets) is false) return false;
 
             for (var i = 0; i < _parts.Length; i++)
             {
@@ -356,24 +395,31 @@ public partial class BitFilterBuilder : BitComponentBase
     private void Load(BitDataGridFilterGroup? filter)
     {
         _current = filter;
-        _count = 0;
-        _root = Read(filter, 1);
+        _root = ReadTree(filter);
+        _count = _root.All().Count();
+    }
+
+    /// <summary>The filter as a tree of new parts that share nothing with it.</summary>
+    private _BitFilterBuilderGroup ReadTree(BitDataGridFilterGroup? filter)
+    {
+        var count = 0;
+        return Read(filter, 1);
 
         _BitFilterBuilderGroup Read(BitDataGridFilterGroup? group, int depth)
         {
-            _count++;
+            count++;
             var read = new _BitFilterBuilderGroup { Logic = group?.Logic ?? BitDataGridFilterLogic.And, Negated = group?.Negated ?? false };
             foreach (var child in group?.Children ?? [])
             {
                 // Past the limits a filter may have nothing is applied, stored or copied, so nothing is shown there either.
-                if (_count >= BitDataGridFilter.MaxNodes) break;
+                if (count >= BitDataGridFilter.MaxNodes) break;
                 switch (child)
                 {
                     case BitDataGridFilterGroup g when depth < BitDataGridFilter.MaxDepth:
                         read.Add(Read(g, depth + 1));
                         break;
                     case BitDataGridFilterDescriptor d:
-                        _count++;
+                        count++;
                         var condition = new _BitFilterBuilderCondition
                         {
                             FieldId = d.ColumnId ?? string.Empty,
@@ -494,9 +540,26 @@ public partial class BitFilterBuilder : BitComponentBase
         await CommitAsync(parent);
     }
 
+    /// <summary>Replaces the whole filter with a copy of the picked preset's. The outermost group stays the one it is, and
+    /// the menu in its header with it, which has the focus.</summary>
+    private async Task ApplyPresetAsync(BitMenuButtonItem? item)
+    {
+        if (Locked || int.TryParse(item?.Key, NumberStyles.None, CultureInfo.InvariantCulture, out var index) is false || index >= _presets.Count) return;
+
+        var preset = _presets[index];
+        var read = ReadTree(preset.Filter);
+        foreach (var child in _root.Children) child.Parent = null;
+        _root.Children.Clear();
+        foreach (var child in read.Children) _root.Add(child);
+        _root.Logic = read.Logic;
+        _root.Negated = read.Negated;
+        Announce(Format(Words.PresetAppliedFormat, preset.Name));
+        await CommitAsync(_root);
+    }
+
     private async Task RemoveAsync(_BitFilterBuilderNode node)
     {
-        if (Disabled || node.Parent is not { } parent) return;
+        if (Locked || node.Parent is not { } parent) return;
 
         var index = parent.Children.IndexOf(node);
         if (index < 0) return;
@@ -521,7 +584,7 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private async Task SetLogicAsync(_BitFilterBuilderGroup group, string? value)
     {
-        if (Disabled || value is null || value == LogicOf(group)) return;
+        if (Locked || value is null || value == LogicOf(group)) return;
 
         group.Logic = value is LogicAny or LogicNone ? BitDataGridFilterLogic.Or : BitDataGridFilterLogic.And;
         group.Negated = value is LogicNone or LogicNotAll;
@@ -530,7 +593,7 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private async Task SetFieldAsync(_BitFilterBuilderCondition condition, string? id)
     {
-        if (Disabled || string.IsNullOrEmpty(id) || id == condition.FieldId || _fieldsById.TryGetValue(id, out var field) is false) return;
+        if (Locked || string.IsNullOrEmpty(id) || id == condition.FieldId || _fieldsById.TryGetValue(id, out var field) is false) return;
 
         condition.FieldId = id;
         // The operator stays when the new field has it too, and the value when it can be one of the new field's.
@@ -544,7 +607,7 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private async Task SetOperatorAsync(_BitFilterBuilderCondition condition, string? name)
     {
-        if (Disabled || Enum.TryParse<BitDataGridFilterOperator>(name, out var op) is false || op == condition.Operator) return;
+        if (Locked || Enum.TryParse<BitDataGridFilterOperator>(name, out var op) is false || op == condition.Operator) return;
 
         condition.Value = Reshape(condition.Value, condition.Operator, op);
         condition.Operator = op;
@@ -559,7 +622,7 @@ public partial class BitFilterBuilder : BitComponentBase
     /// </summary>
     private async Task SetValueAsync(_BitFilterBuilderCondition condition, _BitFilterBuilderEditor[] editors, object? value)
     {
-        if (Disabled || ReferenceEquals(editors, condition.Editors) is false || ReferenceEquals(condition.Root, _root) is false) return;
+        if (Locked || ReferenceEquals(editors, condition.Editors) is false || ReferenceEquals(condition.Root, _root) is false) return;
 
         var field = FieldOf(condition);
         value = value is System.Collections.IEnumerable items and not string
@@ -621,11 +684,12 @@ public partial class BitFilterBuilder : BitComponentBase
 
     /// <summary>
     /// Shows what is wrong with a condition once the focus is gone from it, never while it goes from one of its controls to
-    /// the next or sits in the list one of them opened, which is outside the condition in the page.
+    /// the next or sits in the list one of them opened, which is outside the condition in the page. Whoever only reads the
+    /// filter has nothing to put right, so there only ValidateAsync shows it.
     /// </summary>
     private async Task CheckLeftAsync(_BitFilterBuilderCondition condition)
     {
-        if (condition.ShowIssue) return;
+        if (ReadOnly || condition.ShowIssue) return;
 
         var token = ++condition.FocusToken;
         await Task.Delay(LeaveDelay);
@@ -634,7 +698,7 @@ public partial class BitFilterBuilder : BitComponentBase
         {
             await InvokeAsync(() =>
             {
-                if (token != condition.FocusToken || condition.PopupOpen || condition.ShowIssue || IsDisposed) return;
+                if (token != condition.FocusToken || condition.PopupOpen || condition.ShowIssue || ReadOnly || IsDisposed) return;
 
                 condition.ShowIssue = true;
                 condition.Changed();
@@ -650,7 +714,9 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private static ValueTask FocusFieldAsync(_BitFilterBuilderCondition condition) => condition.FieldPicker?.FocusAsync() ?? ValueTask.CompletedTask;
 
-    private static ValueTask FocusAddButtonAsync(_BitFilterBuilderGroup group) => group.AddButton?.FocusAsync() ?? ValueTask.CompletedTask;
+    // A read-only builder has no buttons that add: how the group matches is what is left of its header.
+    private ValueTask FocusAddButtonAsync(_BitFilterBuilderGroup group)
+        => (ReadOnly ? group.LogicPicker?.FocusAsync() : group.AddButton?.FocusAsync()) ?? ValueTask.CompletedTask;
 
     private ValueTask FocusIssueAsync(_BitFilterBuilderNode node)
     {

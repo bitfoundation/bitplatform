@@ -4,8 +4,9 @@
 // Every private variable the mixin below starts out unset, so an instance never inherits one from an instance
 // it is nested in. A private variable added to the component goes in this list.
 $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, clr-dark-hover, clr-dark-active,
-                         clr-focus, clr-dis, clr-dis-text, font-size, min-height, icon-size, item-height, pad-y, padding,
-                         item-padding;
+                         clr-focus, clr-dis, clr-dis-text, dft-clr, dft-clr-fg, dft-clr-txt, dft-clr-hover, dft-clr-active,
+                         dft-clr-dark, dft-clr-dark-hover, dft-clr-dark-active, dft-clr-focus, dft-clr-dis, dft-clr-dis-text,
+                         font-size, min-height, icon-size, item-height, pad-y, padding, item-padding;
 
 // The values the Color and Size classes publish, started out unset on each element those classes land on - the
 // root, and the callout that repeats them (see .bit-mnb-cal) - so a menu button placed inside another one's
@@ -160,7 +161,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     border-width: var(--bit-MenuButton-border-width, #{$shp-border-width});
     border-radius: var(--bit-MenuButton-radius, #{$shp-radius-button});
     // The one name every state resolves the disabled foreground through, so the public variable is read once.
-    --bit-mnb-dis-clr: var(--bit-mnb-clr-dis-text, var(--bit-MenuButton-disabled-color, #{$clr-pri-dis-text}));
+    --bit-mnb-dis-clr: var(--bit-mnb-clr-dis-text, var(--bit-MenuButton-disabled-color, var(--bit-mnb-dft-clr-dis-text, #{$clr-pri-dis-text})));
     // The control height of the size class, as a floor rather than a height, so the button still grows with a
     // taller icon or a wrapped label. It is what lines a menu button up with the other controls of its size in
     // a toolbar, and what keeps the smallest one clear of the 24px minimum pointer target of WCAG 2.2 (SC 2.5.8).
@@ -170,7 +171,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 
     &:focus-visible,
     &:has(:focus-visible) {
-        @include focus-ring-own(var(--bit-mnb-clr-focus, var(--bit-MenuButton-focus-color)));
+        @include focus-ring-own(var(--bit-mnb-clr-focus, var(--bit-MenuButton-focus-color, var(--bit-mnb-dft-clr-focus))));
     }
 
     &.bit-dis {
@@ -331,19 +332,19 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 // own, and a class an app hands the header still paints it while it is toggled.
 :where(.bit-mnb-tgl) {
     > .bit-mnb-opb {
-        color: var(--bit-mnb-hlf-sfg, var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, #{$clr-pri-text})));
-        background-color: var(--bit-mnb-hlf-sbg, var(--bit-mnb-clr-dark, var(--bit-MenuButton-toggled-background, #{$clr-pri-dark})));
+        color: var(--bit-mnb-hlf-sfg, var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+        background-color: var(--bit-mnb-hlf-sbg, var(--bit-mnb-clr-dark, var(--bit-MenuButton-toggled-background, var(--bit-mnb-dft-clr-dark, #{$clr-pri-dark}))));
 
         @media (hover: hover) {
             &:hover {
-                --bit-mnb-hlf-sfg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, #{$clr-pri-text}));
-                --bit-mnb-hlf-sbg: var(--bit-mnb-clr-dark-hover, var(--bit-MenuButton-toggled-hover-background, #{$clr-pri-dark-hover}));
+                --bit-mnb-hlf-sfg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text})));
+                --bit-mnb-hlf-sbg: var(--bit-mnb-clr-dark-hover, var(--bit-MenuButton-toggled-hover-background, var(--bit-mnb-dft-clr-dark-hover, #{$clr-pri-dark-hover})));
             }
         }
 
         &:active {
-            --bit-mnb-hlf-sfg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, #{$clr-pri-text}));
-            --bit-mnb-hlf-sbg: var(--bit-mnb-clr-dark-active, var(--bit-MenuButton-toggled-active-background, #{$clr-pri-dark-active}));
+            --bit-mnb-hlf-sfg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-toggled-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text})));
+            --bit-mnb-hlf-sbg: var(--bit-mnb-clr-dark-active, var(--bit-MenuButton-toggled-active-background, var(--bit-mnb-dft-clr-dark-active, #{$clr-pri-dark-active})));
         }
     }
 }
@@ -734,10 +735,10 @@ $mnb-cal-private-properties: cal-bg;
 // Styles.OperatorButton or Styles.ChevronDownButton still reaches the half it was set on; the toggled header and the
 // callout are one appearance across the variants, so their variables have one tier.
 .bit-mnb-fil {
-    color: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, #{$clr-pri-text})));
-    border-color: var(--bit-mnb-sbr, var(--bit-mnb-clr, var(--bit-MenuButton-fill-border-color, var(--bit-MenuButton-border-color, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, #{$clr-pri}))))));
-    background-color: var(--bit-mnb-clr, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, #{$clr-pri})));
-    --bit-mnb-clr-spb: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, #{$clr-pri-text})))));
+    color: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    border-color: var(--bit-mnb-sbr, var(--bit-mnb-clr, var(--bit-MenuButton-fill-border-color, var(--bit-MenuButton-border-color, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, var(--bit-mnb-dft-clr, #{$clr-pri})))))));
+    background-color: var(--bit-mnb-clr, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, var(--bit-mnb-dft-clr, #{$clr-pri}))));
+    --bit-mnb-clr-spb: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))))));
 
     // Like the halves', the states move the variable the border is painted from rather than the border itself.
     @media (hover: hover) {
@@ -752,25 +753,25 @@ $mnb-cal-private-properties: cal-bg;
 
     &.bit-dis {
         color: var(--bit-mnb-dis-clr);
-        border-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-fill-disabled-border-color, var(--bit-MenuButton-disabled-border-color, var(--bit-MenuButton-fill-disabled-background, var(--bit-MenuButton-disabled-background, #{$clr-pri-dis})))));
-        background-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-fill-disabled-background, var(--bit-MenuButton-disabled-background, #{$clr-pri-dis})));
+        border-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-fill-disabled-border-color, var(--bit-MenuButton-disabled-border-color, var(--bit-MenuButton-fill-disabled-background, var(--bit-MenuButton-disabled-background, var(--bit-mnb-dft-clr-dis, #{$clr-pri-dis}))))));
+        background-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-fill-disabled-background, var(--bit-MenuButton-disabled-background, var(--bit-mnb-dft-clr-dis, #{$clr-pri-dis}))));
     }
 }
 
 .bit-mnb-fil,
 .bit-mnb-fil > .bit-mnb-opb,
 .bit-mnb-fil > .bit-mnb-chb {
-    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-hover-color, var(--bit-MenuButton-hover-color, #{$clr-pri-text})));
-    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-fill-hover-background, var(--bit-MenuButton-hover-background, #{$clr-pri-hover})));
-    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-active-color, var(--bit-MenuButton-active-color, #{$clr-pri-text})));
-    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-fill-active-background, var(--bit-MenuButton-active-background, #{$clr-pri-active})));
+    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-hover-color, var(--bit-MenuButton-hover-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-fill-hover-background, var(--bit-MenuButton-hover-background, var(--bit-mnb-dft-clr-hover, #{$clr-pri-hover}))));
+    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-active-color, var(--bit-MenuButton-active-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-fill-active-background, var(--bit-MenuButton-active-background, var(--bit-mnb-dft-clr-active, #{$clr-pri-active}))));
 }
 
 .bit-mnb-otl {
-    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-outline-color, var(--bit-MenuButton-color, #{$clr-pri})));
-    border-color: var(--bit-mnb-sbr, var(--bit-mnb-clr, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, #{$clr-pri}))));
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-outline-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-fg, #{$clr-pri}))));
+    border-color: var(--bit-mnb-sbr, var(--bit-mnb-clr, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, var(--bit-mnb-dft-clr, #{$clr-pri})))));
     background-color: var(--bit-MenuButton-outline-background, var(--bit-MenuButton-background, transparent));
-    --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-outline-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, #{$clr-pri})))));
+    --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-outline-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-outline-border-color, var(--bit-MenuButton-border-color, var(--bit-mnb-dft-clr, #{$clr-pri}))))));
 
     @media (hover: hover) {
         &:hover {
@@ -784,7 +785,7 @@ $mnb-cal-private-properties: cal-bg;
 
     &.bit-dis {
         color: var(--bit-mnb-dis-clr);
-        border-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-outline-disabled-border-color, var(--bit-MenuButton-disabled-border-color, #{$clr-pri-dis})));
+        border-color: var(--bit-mnb-clr-dis, var(--bit-MenuButton-outline-disabled-border-color, var(--bit-MenuButton-disabled-border-color, var(--bit-mnb-dft-clr-dis, #{$clr-pri-dis}))));
         background-color: var(--bit-MenuButton-outline-disabled-background, var(--bit-MenuButton-disabled-background, transparent));
     }
 }
@@ -792,17 +793,17 @@ $mnb-cal-private-properties: cal-bg;
 .bit-mnb-otl,
 .bit-mnb-otl > .bit-mnb-opb,
 .bit-mnb-otl > .bit-mnb-chb {
-    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-outline-hover-color, var(--bit-MenuButton-hover-color, #{$clr-pri-text})));
-    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-outline-hover-background, var(--bit-MenuButton-hover-background, #{$clr-pri-hover})));
-    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-outline-active-color, var(--bit-MenuButton-active-color, #{$clr-pri-text})));
-    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-outline-active-background, var(--bit-MenuButton-active-background, #{$clr-pri-active})));
+    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-outline-hover-color, var(--bit-MenuButton-hover-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-outline-hover-background, var(--bit-MenuButton-hover-background, var(--bit-mnb-dft-clr-hover, #{$clr-pri-hover}))));
+    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-outline-active-color, var(--bit-MenuButton-active-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-outline-active-background, var(--bit-MenuButton-active-background, var(--bit-mnb-dft-clr-active, #{$clr-pri-active}))));
 }
 
 .bit-mnb-txt {
-    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-text-color, var(--bit-MenuButton-color, #{$clr-pri})));
+    color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-text-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-fg, #{$clr-pri}))));
     border-color: var(--bit-MenuButton-text-border-color, var(--bit-MenuButton-border-color, transparent));
     background-color: var(--bit-MenuButton-text-background, var(--bit-MenuButton-background, transparent));
-    --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-text-divider-color, var(--bit-MenuButton-divider-color, #{$clr-pri})));
+    --bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-text-divider-color, var(--bit-MenuButton-divider-color, var(--bit-mnb-dft-clr, #{$clr-pri}))));
 
     &.bit-dis {
         color: var(--bit-mnb-dis-clr);
@@ -814,10 +815,10 @@ $mnb-cal-private-properties: cal-bg;
 .bit-mnb-txt,
 .bit-mnb-txt > .bit-mnb-opb,
 .bit-mnb-txt > .bit-mnb-chb {
-    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-text-hover-color, var(--bit-MenuButton-hover-color, #{$clr-pri-text})));
-    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-text-hover-background, var(--bit-MenuButton-hover-background, #{$clr-pri-hover})));
-    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-text-active-color, var(--bit-MenuButton-active-color, #{$clr-pri-text})));
-    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-text-active-background, var(--bit-MenuButton-active-background, #{$clr-pri-active})));
+    --bit-mnb-hov-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-text-hover-color, var(--bit-MenuButton-hover-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-text-hover-background, var(--bit-MenuButton-hover-background, var(--bit-mnb-dft-clr-hover, #{$clr-pri-hover}))));
+    --bit-mnb-act-fg: var(--bit-mnb-clr-txt, var(--bit-MenuButton-text-active-color, var(--bit-MenuButton-active-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));
+    --bit-mnb-act-bg: var(--bit-mnb-clr-active, var(--bit-MenuButton-text-active-background, var(--bit-MenuButton-active-background, var(--bit-mnb-dft-clr-active, #{$clr-pri-active}))));
 }
 
 // Role classes are generated from the shared $bit-color-roles map (see color-role-maps.scss). They are
@@ -841,6 +842,28 @@ $mnb-cal-private-properties: cal-bg;
         --bit-mnb-clr-focus: #{role($tokens, focus)};
         --bit-mnb-clr-dis: #{role($tokens, dis)};
         --bit-mnb-clr-dis-text: #{role($tokens, dis-text)};
+    }
+}
+
+// The default a component of the library gives a menu button it renders in place of the primary role, for the same
+// role names (bit-mnb-dft-ter is a Tertiary default), as BitButton's bit-btn-dft-*. Unlike the role classes above
+// these are read after the public variables, so an app's --bit-MenuButton-* restyle still reaches the button its host
+// left without a Color, and an explicit Color still wins over both. Never rendered by a Color of its own; a host adds
+// the class (BitFilterBuilder, for its presets). It is the button's alone: the callout, whose items it does not
+// reach, keeps its own defaults.
+@each $role, $tokens in $bit-color-roles {
+    .bit-mnb-dft-#{$role} {
+        --bit-mnb-dft-clr: #{role($tokens, main)};
+        --bit-mnb-dft-clr-fg: #{role-text($role, $tokens)};
+        --bit-mnb-dft-clr-txt: #{role($tokens, on)};
+        --bit-mnb-dft-clr-hover: #{role($tokens, hover)};
+        --bit-mnb-dft-clr-active: #{role($tokens, active)};
+        --bit-mnb-dft-clr-dark: #{role($tokens, dark)};
+        --bit-mnb-dft-clr-dark-hover: #{role($tokens, dark-hover)};
+        --bit-mnb-dft-clr-dark-active: #{role($tokens, dark-active)};
+        --bit-mnb-dft-clr-focus: #{role($tokens, focus)};
+        --bit-mnb-dft-clr-dis: #{role($tokens, dis)};
+        --bit-mnb-dft-clr-dis-text: #{role($tokens, dis-text)};
     }
 }
 

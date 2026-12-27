@@ -114,13 +114,13 @@ public partial class BitFilterBuilder
 
     private List<BitDropdownItem<string>> LogicItems(_BitFilterBuilderGroup group)
     {
-        // A negated group says so whoever made it: a filter that keeps the opposite of what it seems to is worse than one
-        // more choice in the list.
+        // A negated group says so even where groups cannot be negated: a filter that keeps the opposite of what it seems to
+        // is worse than one more choice in the list.
         var key = FormattableString.Invariant($"{_renderKey}|{group.Negated}");
         if (group.LogicItems is { } cached && cached.Key == key) return cached.Items;
 
         List<BitDropdownItem<string>> items = [new() { Text = Words.All, Value = LogicAll }, new() { Text = Words.Any, Value = LogicAny }];
-        if (group.Negated)
+        if (ShowNegate || group.Negated)
         {
             items.Add(new() { Text = Words.None, Value = LogicNone });
             items.Add(new() { Text = Words.NotAll, Value = LogicNotAll });

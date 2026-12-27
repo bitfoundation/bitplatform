@@ -33,6 +33,9 @@ public sealed class BitFilterBuilderValueContext
     /// <summary>The operator of the condition.</summary>
     public BitDataGridFilterOperator Operator { get; init; }
 
+    /// <summary>Whether the builder is read-only, and the editor with it: a value it sets is not taken.</summary>
+    public bool ReadOnly { get; init; }
+
     /// <summary>The value to show: one of the field's type, a list of them (see the remarks), or null when there is none
     /// yet. A value that could not be turned into the field's type is given as it is.</summary>
     public object? Value { get; init; }

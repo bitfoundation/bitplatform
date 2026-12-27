@@ -23,6 +23,11 @@ public class BitFilterBuilderClassStyles
     public string? Logic { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the button of the BitFilterBuilder that opens the menu of its presets.
+    /// </summary>
+    public string? Presets { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for every condition of the BitFilterBuilder.
     /// </summary>
     public string? Condition { get; set; }
@@ -56,6 +61,11 @@ public class BitFilterBuilderClassStyles
     /// Custom CSS classes/styles for what a BitFilterBuilder with no conditions shows.
     /// </summary>
     public string? Empty { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the sentence of the filter under the BitFilterBuilder.
+    /// </summary>
+    public string? Summary { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for the message of a problem of the BitFilterBuilder.

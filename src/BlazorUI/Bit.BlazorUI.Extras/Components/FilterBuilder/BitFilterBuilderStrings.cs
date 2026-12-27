@@ -277,6 +277,12 @@ public class BitFilterBuilderStrings
     /// <summary>The word that joins the parts of a group that matches any of them.</summary>
     public string Or { get; set; } = "or";
 
+    /// <summary>Said when a preset ({0}, its name) replaced the filter.</summary>
+    public string PresetAppliedFormat { get; set; } = "{0} applied";
+
+    /// <summary>The button that opens the menu of the ready-made filters.</summary>
+    public string Presets { get; set; } = "Presets";
+
     /// <summary>Said when the filter was checked and several things ({0}) are wrong with it.</summary>
     public string ProblemsFormat { get; set; } = "{0} problems";
 
