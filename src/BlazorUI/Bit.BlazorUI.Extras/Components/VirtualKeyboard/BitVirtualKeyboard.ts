@@ -92,6 +92,16 @@
         popup: boolean;
     }
 
+    // A press the key press handler was asked about: the input it goes to, the key table it was made against, and what ends
+    // once it has acted or was dropped.
+    interface BitVirtualKeyboardPendingPress {
+        target: BitVirtualKeyboardTarget | null;
+        secure: boolean;
+        password: boolean;
+        keysVersion: number;
+        settled: Promise<void>;
+    }
+
     // The DOM side of a BitVirtualKeyboard: which layer shows, the modifiers and the pending dead key, the gestures of the
     // keys (repeat, long press, multitap), and the typing itself, into the input the keyboard is attached to or into its
     // own Value. Everything a key does happens here, so typing never waits for .NET; .NET is told what changed. The pure
@@ -129,6 +139,8 @@
         private pendingDead: string | null = null;
         // The last tap of a multitap key: the item it typed (empty when nothing was), and the input, the text and the caret
         // it left, in which the next tap replaces that item only while they are still as it left them.
+        // The presses that wait for the key press handler, or for the ones before them, in the order they were made.
+        private readonly pendingPresses = new Set<BitVirtualKeyboardPendingPress>();
         private multiTap: { key: number, item: number, time: number, typed: string, target: BitVirtualKeyboardTarget | null, value: string, caret: number } | null = null;
 
         private target: BitVirtualKeyboardTarget | null = null;
@@ -246,7 +258,12 @@
         }
 
         private get secure(): boolean {
-            return this.opts.secure || (this.target instanceof HTMLInputElement && this.target.type === 'password');
+            return this.opts.secure || this.intoPassword;
+        }
+
+        // Read off the input itself: the secure of the options also stands for the last input, until .NET has heard of this one.
+        private get intoPassword(): boolean {
+            return this.target instanceof HTMLInputElement && this.target.type === 'password';
         }
 
         private hasLayer(id: string | null | undefined): boolean {
@@ -524,27 +541,60 @@
 
             if (this.opts.hasKeyPressHandler && source !== 'repeat') {
                 // what the press was made against, which the handler may outlive
-                const target = this.target;
-                const keysVersion = this.opts.keysVersion;
+                let settle = () => { };
+                const settled = new Promise<void>(resolve => settle = resolve);
+                const press: BitVirtualKeyboardPendingPress = { target: this.target, secure: this.secure, password: this.intoPassword, keysVersion: this.opts.keysVersion, settled };
                 // secure, nothing the handler is given tells the character: a key typing one goes without its id (a digit's
                 // id is the digit)
-                const id = this.secure && (key.a === 'Character' || key.a === 'DeadKey') ? '' : key.id;
+                const id = press.secure && (key.a === 'Character' || key.a === 'DeadKey') ? '' : key.id;
 
+                this.pendingPresses.add(press);
                 try {
-                    const result = await Utils.invokeDotNet<BitVirtualKeyboardKeyPressResult>(this.dotnet, 'OnKeyPress', id, key.a, this.secure ? null : typed, key.ly);
-                    if (result?.cancel) return false;
-                    if (result && this.secure === false && result.text !== undefined && result.text !== typed) typed = result.text ?? '';
-                } catch { /* a handler that failed leaves the key to act */ }
+                    let replacement: string | null | undefined;
+                    try {
+                        const result = await Utils.invokeDotNet<BitVirtualKeyboardKeyPressResult>(this.dotnet, 'OnKeyPress', id, key.a, press.secure ? null : typed, key.ly);
+                        if (result?.cancel) return false;
+                        replacement = result?.text;
+                    } catch { /* a handler that failed leaves the key to act */ }
 
-                // the keyboard moved on to another input or another key table, or was disabled, while the handler ran
-                if (this.disposed || this.opts.disabled || this.target !== target || this.opts.keysVersion !== keysVersion) return false;
+                    await this.earlierPressesSettled(press);
+
+                    // the keyboard moved on to another input (but by a key pressed before this one, see followTarget) or another
+                    // key table, or was disabled, while the handler ran
+                    if (this.disposed || this.opts.disabled || this.target !== press.target || this.opts.keysVersion !== press.keysVersion) return false;
+
+                    // read only now: the input may have become a password one while the earlier presses were waited for
+                    if (replacement !== undefined && replacement !== typed && press.secure === false && this.secure === false) typed = replacement ?? '';
+
+                    this.perform(key, index, typed, source === 'popup');
+                    return true;
+                } finally {
+                    this.pendingPresses.delete(press);
+                    settle();
+                }
             }
 
+            this.perform(key, index, typed, source === 'popup');
+            return true;
+        }
+
+        // An asynchronous handler may answer a later press first, and the keys still act in the order they were pressed. Only
+        // the presses into the same input are waited for: a handler may be waiting for what is typed into another one. Nor is
+        // one made against a key table that is gone, which is dropped whatever its handler answers.
+        private async earlierPressesSettled(press: BitVirtualKeyboardPendingPress) {
+            for (const earlier of [...this.pendingPresses]) {
+                if (earlier === press) return;
+                if (earlier.target === press.target && earlier.keysVersion === this.opts.keysVersion) await earlier.settled;
+            }
+        }
+
+        private perform(key: BitVirtualKeyboardKeyOptions, index: number, typed: string | null, alternate: boolean) {
             this.feedback();
 
+            const actedOn = this.target;
             switch (key.a) {
                 case 'Character':
-                    this.typeCharacter(key, index, typed ?? '', source === 'popup');
+                    this.typeCharacter(key, index, typed ?? '', alternate);
                     break;
                 case 'Space':
                     if (this.pendingDead !== null) {
@@ -628,8 +678,18 @@
                     Utils.notifyDotNet(this.dotnet, 'OnCommand', key.c ?? '', key.id);
                     break;
             }
+            this.followTarget(actedOn);
+        }
 
-            return true;
+        // A key that moved the focus on as it acted (typed into a box of a BitOtpInput, a Tab) takes the keys pressed behind it
+        // along to the input it leads to, as it would had their handler answered at once. Not into a password input, though,
+        // from one that is not: the handler has been told their text. Nor out of one into a plain input, which would show it.
+        private followTarget(from: BitVirtualKeyboardTarget | null) {
+            if (!from || !this.target || this.target === from) return;
+
+            for (const press of this.pendingPresses) {
+                if (press.target === from && (press.secure || this.secure === false) && (press.password === false || this.intoPassword)) press.target = this.target;
+            }
         }
 
         // A tap of the multitap key tapped last, in time, with the input, its text and its caret as that tap left them: anything
@@ -673,11 +733,16 @@
             if (key.mt && key.mt.length > 0 && alternate === false) {
                 const previous = this.multiTapCycling(index) ? this.multiTap! : null;
                 const item = previous ? BitVirtualKeyboardEngine.nextMultiTap(key.mt.length, previous.item) : 0;
+                const target = this.target;
                 // the next item replaces the one the last tap typed in one edit, which the input takes or refuses as a whole:
                 // refused, the last item stays
                 const typed = this.insert(text, previous ? previous.typed.length : 0) ?? (previous ? previous.typed : '');
                 const now = this.caretState();
-                this.multiTap = { key: index, item, time: Date.now(), typed, target: this.target, value: now.value, caret: now.end };
+                // an input that moves the focus on as it is typed into (a box of a BitOtpInput) leaves the keyboard on
+                // another one, which holds nothing of this tap to replace: the next tap types there anew
+                this.multiTap = this.target === target
+                    ? { key: index, item, time: Date.now(), typed, target, value: now.value, caret: now.end }
+                    : null;
             } else {
                 this.multiTap = null;
                 this.pendingDead = null;
@@ -925,8 +990,11 @@
             const t = this.target;
             if (!t) return;
 
+            // read before the event too: a listener of it may move the focus on from a password input to a plain one, which
+            // is then the target, and the text typed is still the password's
+            const secure = this.secure;
             t.dispatchEvent(new InputEvent('input', { inputType, data, bubbles: true }));
-            if (this.opts.hasInputHandler && this.secure === false) Utils.notifyDotNet(this.dotnet, 'OnTargetValue', t.value);
+            if (this.opts.hasInputHandler && secure === false && this.secure === false) Utils.notifyDotNet(this.dotnet, 'OnTargetValue', t.value);
         }
 
         // A key the page may handle itself (Enter, Tab, Escape, the arrows, Backspace, Delete) is first sent to the input

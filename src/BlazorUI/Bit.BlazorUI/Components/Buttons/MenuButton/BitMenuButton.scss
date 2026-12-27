@@ -28,28 +28,32 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 // Styles.Root like any inherited value.
 //   --bit-MenuButton-color                     text and icon color at rest                     (default: per variant, $clr-pri-text or $clr-pri)
 //   --bit-MenuButton-background                background of the button at rest                (default: per variant, $clr-pri or transparent)
-//   --bit-MenuButton-border-color              border color of the button                      (default: the background, or transparent)
+//   --bit-MenuButton-border-color              border color of the button                      (default: per variant, the background, $clr-pri or
+//                                                                                              transparent)
 //   --bit-MenuButton-border-width              border thickness of the button                  (default: $shp-border-width)
 //   --bit-MenuButton-radius                    corner radius of the button and its focus ring  (default: $shp-radius-button)
 //   --bit-MenuButton-hover-color               text and icon color on hover                    (default: $clr-pri-text)
 //   --bit-MenuButton-hover-background          background of the hovered half                  (default: $clr-pri-hover)
-//   --bit-MenuButton-active-color              text and icon color while pressed or with the
-//                                              menu open                                       (default: $clr-pri-text)
-//   --bit-MenuButton-active-background         background while pressed or with the menu open  (default: $clr-pri-active)
+//   --bit-MenuButton-active-color              text and icon color of the pressed half, and,
+//                                              while the menu is open, of the chevron half of
+//                                              a split button or of the whole of a plain one   (default: $clr-pri-text)
+//   --bit-MenuButton-active-background         background of the same parts                    (default: $clr-pri-active)
 //   --bit-MenuButton-toggled-color             text and icon color of the toggled header       (default: $clr-pri-text)
 //   --bit-MenuButton-toggled-background        background of the toggled header                (default: $clr-pri-dark)
 //   --bit-MenuButton-toggled-hover-background  background of the toggled header on hover       (default: $clr-pri-dark-hover)
 //   --bit-MenuButton-toggled-active-background background of the toggled header while pressed  (default: $clr-pri-dark-active)
 //   --bit-MenuButton-disabled-color            text and icon color when disabled               (default: $clr-pri-dis-text)
 //   --bit-MenuButton-disabled-background       background when disabled                        (default: per variant, $clr-pri-dis or transparent)
-//   --bit-MenuButton-disabled-border-color     border color when disabled                      (default: the disabled background)
+//   --bit-MenuButton-disabled-border-color     border color when disabled                      (default: per variant, the disabled background,
+//                                                                                              $clr-pri-dis or transparent)
 //   --bit-MenuButton-focus-color               focus ring color                                (default: $clr-pri-focus)
 //   --bit-MenuButton-min-height                smallest height of the button, and the width of
 //                                              the chevron half and of an IconOnly header       (default: $siz-ctrl-md)
 //   --bit-MenuButton-min-width                 smallest width of the button; 0 lets a row
 //                                              shrink it past its icon and chevron             (default: min-content, the icon, the chevron
 //                                                                                              and the padding, the label ellipsized away)
-//   --bit-MenuButton-padding                   padding of each half of the button              (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-sm,
+//   --bit-MenuButton-padding                   padding of each half of the button; a value set
+//                                              here is taken whole by the square halves too    (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-sm,
 //                                                                                              $siz-ctrl-pad-y-md on a square half)
 //   --bit-MenuButton-gap                       room between the icon, the text and the chevron (default: spacing(1))
 //   --bit-MenuButton-font-size                 text size of the button and of the items        (default: $tg-fs-sm)
@@ -104,6 +108,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 //   --bit-MenuButton-callout-padding           padding around the list of items inside the
 //                                              callout                                        (default: 0)
 //   --bit-MenuButton-item-color                text and icon color of an item                 (default: $clr-fg-pri)
+//   --bit-MenuButton-item-font-weight          text weight of an item                         (default: $tg-fw-regular)
 //   --bit-MenuButton-item-min-height           smallest height of an item                     (default: $siz-item-md)
 //   --bit-MenuButton-item-padding              padding of an item                             (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-sm)
 //   --bit-MenuButton-item-gap                  room between an item's icon, text and trailings(default: spacing(1))
@@ -111,6 +116,8 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 //                                              whose submenu is open                          (default: $clr-bg-pri-hover)
 //   --bit-MenuButton-item-active-background    background of a pressed item                   (default: $clr-bg-pri-active)
 //   --bit-MenuButton-item-checked-background   background of a checked item                   (default: $clr-bg-sec)
+//                                              An explicit Background but the transparent one
+//                                              brings the three shades that show on it
 //   --bit-MenuButton-item-checked-color        the mark of a checked item: a check mark, or a
 //                                              bullet on a single-choice one                  (default: $clr-pri)
 //   --bit-MenuButton-item-disabled-color       text and icon color of a disabled item         (default: $clr-fg-dis)
@@ -127,7 +134,8 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 // over every color above that the role paints - the button's resting, hovered, pressed, open, toggled, disabled
 // and focus colors, its divider, and the focus ring, check mark and current color of the items - an explicit Size over the
 // min-height, padding, font size, icon size and chevron width of the button and the min-height and padding of
-// the items, and an explicit Background over the callout background. The variables keep what a Color leaves
+// the items, and an explicit Background over the callout background and, but for the transparent one, over the
+// hovered, pressed and checked backgrounds of the items that show on it. The variables keep what a Color leaves
 // alone: the transparent background of the Outline and Text variants and the transparent border of Text. The
 // variables restyle the default, not a choice - which is why Color, Size and Background publish nothing while
 // they are left unset: a class that always carried the default would be indistinguishable from one that was
@@ -179,7 +187,6 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
         pointer-events: none;
         color: var(--bit-mnb-dis-clr);
         --bit-mnb-clr-spb: var(--bit-mnb-dis-clr);
-        --bit-mnb-clr-txt: var(--bit-mnb-dis-clr);
         --bit-mnb-clr-opb-txt: var(--bit-mnb-dis-clr);
         --bit-mnb-clr-chb-txt: var(--bit-mnb-dis-clr);
 
@@ -190,6 +197,11 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
         &:has(:focus-visible) {
             @include focus-ring(var(--bit-mnb-dis-clr));
         }
+    }
+
+    // A toggled header keeps the foreground its own fill is paired with and is dimmed instead (see .bit-mnb-tgl).
+    &.bit-dis:not(.bit-mnb-tgl) {
+        --bit-mnb-clr-txt: var(--bit-mnb-dis-clr);
     }
 }
 
@@ -244,12 +256,15 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     color: inherit;
     cursor: pointer;
     // A button element's UA style is the `font` shorthand, which resets the family and the weight rather than
-    // inheriting them - so the type of the root (and of the theme's family token through it) has to be asked
-    // for by name here, or the label of every menu button would be drawn in the browser's own button font.
+    // inheriting them, along with the letter spacing and the casing - so the type of the root (and of the theme's
+    // tokens through it) has to be asked for by name here, or the label of every menu button would be drawn in the
+    // browser's own button type.
     font-size: inherit;
     font-family: inherit;
     font-weight: inherit;
     align-items: center;
+    letter-spacing: inherit;
+    text-transform: inherit;
     text-decoration: none;
     box-sizing: border-box;
     justify-content: center;
@@ -351,6 +366,12 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     }
 }
 
+// Disabled, the toggled header still has to say that it is on, so its colors are dimmed rather than repainted, the way
+// a checked BitToggleButton is: painted like the other half, "on" and "off" would look the same.
+:where(.bit-mnb-tgl.bit-dis) > .bit-mnb-opb {
+    opacity: $opa-dis;
+}
+
 .bit-mnb-nsp {
     --bit-mnb-clr-opb-txt-nsp: var(--bit-mnb-act-fg);
     --bit-mnb-clr-opb-bg-nsp: var(--bit-mnb-act-bg);
@@ -413,7 +434,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     background-color: transparent;
 }
 
-$mnb-cal-private-properties: cal-bg;
+$mnb-cal-private-properties: cal-bg, itm-hov-bg, itm-act-bg, itm-chk-bg;
 
 .bit-mnb-cal {
     // The callout carries the Color and Size classes of its menu button (and the Background class of its own), so
@@ -436,7 +457,9 @@ $mnb-cal-private-properties: cal-bg;
     // is a callout opened from inside another, so it has to paint above the menu it belongs to.
     z-index: calc(#{$zindex-callout} + var(--bit-clo-lvl, 0) * (#{$zindex-callout} - #{$zindex-overlay} + 1));
     font-family: $tg-font-family;
-    font-weight: $tg-font-weight;
+    // The items are the rows of a list, drawn at the body weight like those of a BitDropdown, rather than at
+    // $tg-font-weight - the weight of a control's own label, which is the button's.
+    font-weight: $tg-fw-regular;
     letter-spacing: $tg-ctrl-letter-spacing;
     overscroll-behavior: contain;
     opacity: var(--bit-mnb-cal-opa);
@@ -562,6 +585,8 @@ $mnb-cal-private-properties: cal-bg;
 // navigation (which only ever visits .bit-mnb-itm) steps straight over it.
 .bit-mnb-ihd {
     list-style: none;
+    // Aligned with the items under it, whatever the text alignment of the content the menu carries over to the body.
+    text-align: start;
     font-weight: $tg-fw-semibold;
     font-size: max(#{$tg-fs-2xs}, 0.85em);
     color: var(--bit-MenuButton-item-header-color, #{$clr-fg-sec});
@@ -577,11 +602,13 @@ $mnb-cal-private-properties: cal-bg;
     // An item is a button or an anchor, and only the anchor inherits its type: without these a menu of links
     // and commands would draw the two halves of the same list in two different fonts.
     font-size: inherit;
+    font-style: inherit;
     font-family: inherit;
-    font-weight: inherit;
+    font-weight: var(--bit-MenuButton-item-font-weight, inherit);
     align-items: center;
     line-height: inherit;
     letter-spacing: inherit;
+    text-transform: inherit;
     box-sizing: border-box;
     text-decoration: none;
     // The background the hover and press states below move, unset at rest so an item never inherits it from an
@@ -616,19 +643,19 @@ $mnb-cal-private-properties: cal-bg;
     // foreground it already had, so the contrast of an item never depends on the color role of the button.
     @media (hover: hover) {
         &:hover:not([disabled]):not([aria-disabled="true"]) {
-            --bit-mnb-itm-sbg: var(--bit-MenuButton-item-hover-background, #{$clr-bg-pri-hover});
+            --bit-mnb-itm-sbg: var(--bit-mnb-itm-hov-bg, var(--bit-MenuButton-item-hover-background, #{$clr-bg-pri-hover}));
         }
     }
 
     &:active:not([disabled]):not([aria-disabled="true"]) {
-        --bit-mnb-itm-sbg: var(--bit-MenuButton-item-active-background, #{$clr-bg-pri-active});
+        --bit-mnb-itm-sbg: var(--bit-mnb-itm-act-bg, var(--bit-MenuButton-item-active-background, #{$clr-bg-pri-active}));
     }
 }
 
 // A checked item keeps a tinted row even while the pointer is elsewhere, so the state can be read without
 // hovering every row to compare them.
 .bit-mnb-chk {
-    background-color: var(--bit-mnb-itm-sbg, var(--bit-MenuButton-item-checked-background, #{$clr-bg-sec}));
+    background-color: var(--bit-mnb-itm-sbg, var(--bit-mnb-itm-chk-bg, var(--bit-MenuButton-item-checked-background, #{$clr-bg-sec})));
 }
 
 .bit-mnb-iic {
@@ -690,7 +717,7 @@ $mnb-cal-private-properties: cal-bg;
 // The row a submenu is open beside keeps the background it had under the pointer, so the path into the
 // open submenu can be read off the menu once the pointer has travelled on into it.
 .bit-mnb-itm.bit-mnb-osb:not([disabled]):not([aria-disabled="true"]) {
-    background-color: var(--bit-MenuButton-item-hover-background, #{$clr-bg-pri-hover});
+    background-color: var(--bit-mnb-itm-hov-bg, var(--bit-MenuButton-item-hover-background, #{$clr-bg-pri-hover}));
 }
 
 // The trailing text of an item - a keyboard shortcut, a count. It is pushed to the far end and never gives
@@ -720,6 +747,16 @@ $mnb-cal-private-properties: cal-bg;
     text-overflow: ellipsis;
     font-size: max(#{$tg-fs-2xs}, 0.85em);
     color: var(--bit-MenuButton-item-description-color, #{$clr-fg-sec});
+}
+
+// The parts of an item with a color of their own give it up while the item is disabled, so the whole row greys out
+// rather than its label alone. Declared after them, and held in :where() so a class an app hands a part still paints it.
+:where(.bit-mnb-itm[disabled], .bit-mnb-itm[aria-disabled="true"]) {
+    > .bit-mnb-ick,
+    > .bit-mnb-isc,
+    > .bit-mnb-ilb > .bit-mnb-ids {
+        color: inherit;
+    }
 }
 
 // The item pointing at the current page, and the row of the submenu that holds it, are drawn in the color of the
@@ -913,19 +950,31 @@ $mnb-cal-private-properties: cal-bg;
 
 
 // Published only by an explicit Background; an unset one leaves the callout to its public variable, then to the
-// primary background.
+// primary background. The shades of the hovered, pressed and checked rows travel with the fill, since those of the
+// primary background are the secondary and tertiary fills themselves in some themes and would not show on them.
 .bit-mnb-bpg {
     --bit-mnb-cal-bg: #{$clr-bg-pri};
+    --bit-mnb-itm-chk-bg: #{$clr-bg-sec};
+    --bit-mnb-itm-hov-bg: #{$clr-bg-pri-hover};
+    --bit-mnb-itm-act-bg: #{$clr-bg-pri-active};
 }
 
 .bit-mnb-bsg {
     --bit-mnb-cal-bg: #{$clr-bg-sec};
+    --bit-mnb-itm-chk-bg: #{$clr-bg-ter};
+    --bit-mnb-itm-hov-bg: #{$clr-bg-sec-hover};
+    --bit-mnb-itm-act-bg: #{$clr-bg-sec-active};
 }
 
+// There is no fill past the tertiary one, so a checked row takes its hover shade.
 .bit-mnb-btg {
     --bit-mnb-cal-bg: #{$clr-bg-ter};
+    --bit-mnb-itm-chk-bg: #{$clr-bg-ter-hover};
+    --bit-mnb-itm-hov-bg: #{$clr-bg-ter-hover};
+    --bit-mnb-itm-act-bg: #{$clr-bg-ter-active};
 }
 
+// Whatever is under a transparent callout is not known here, so its rows keep the shades of the public variables.
 .bit-mnb-brg {
     --bit-mnb-cal-bg: transparent;
 }
@@ -1030,5 +1079,12 @@ $mnb-cal-private-properties: cal-bg;
             color: GrayText;
             background-color: Canvas;
         }
+    }
+
+    // A disabled toggled header has two facts to carry, and GrayText over a Highlight fill is a pairing no contrast is
+    // promised for: the fill goes back to the canvas and the state moves onto a frame, with the dimming turned off.
+    .bit-mnb-tgl.bit-dis > .bit-mnb-opb {
+        opacity: 1;
+        box-shadow: inset 0 0 0 $shp-border-width-thick Highlight;
     }
 }

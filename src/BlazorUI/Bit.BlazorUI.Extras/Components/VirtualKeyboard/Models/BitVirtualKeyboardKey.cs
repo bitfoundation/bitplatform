@@ -112,7 +112,9 @@ public sealed record BitVirtualKeyboardKey
     public string? LongPressDefault { get; init; }
 
     /// <summary>
-    /// The texts repeated taps of the key cycle through.
+    /// The texts repeated taps of the key cycle through. An input that moves the focus on with each character, like a box of
+    /// a BitOtpInput, ends the cycle with the first tap: there the other texts are picked from the long-press popup of the
+    /// key, which offers them unless <see cref="LongPress"/> says otherwise.
     /// </summary>
     public List<string>? MultiTap { get; init; }
 

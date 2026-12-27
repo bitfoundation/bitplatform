@@ -212,6 +212,42 @@ public class BitOtpInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Typing_ACodeFastOnABusyPage_KeepsEveryCharacterInItsBox()
+    {
+        await SlowDownTheConnectionAsync();
+
+        // A busy page runs a timer that is due only after the keys typed meanwhile: every timer with no delay of its own
+        // is held back for longer than two keys are apart, so a focus moved on in one gets there late every time (#15921).
+        await Page.Context.AddInitScriptAsync($$"""
+            (() => {
+                const setTimer = window.setTimeout;
+                window.setTimeout = (handler, delay, ...args) => setTimer(handler, delay || {{FastTypingDelay * 3}}, ...args);
+            })();
+            """);
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-basic");
+        await TypeFastAsync(Box("otp-basic", 0), "12345");
+
+        await Expect(Text("basic-value")).ToHaveTextAsync("[12345]");
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4", "5" }, await ValuesAsync("otp-basic"));
+    }
+
+    [TestMethod]
+    public async Task Typing_ACodeFastOnAPageThatStopsTheInputEventOnDocument_KeepsEveryCharacterInItsBox()
+    {
+        await SlowDownTheConnectionAsync();
+        await OpenAsync(Url);
+        await Page.EvaluateAsync("() => document.addEventListener('input', e => e.stopPropagation())");
+
+        await StartTypingAsync("otp-basic");
+        await TypeFastAsync(Box("otp-basic", 0), "12345");
+
+        await Expect(Text("basic-value")).ToHaveTextAsync("[12345]");
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4", "5" }, await ValuesAsync("otp-basic"));
+    }
+
+    [TestMethod]
     public async Task Backspace_ClearsTheBoxItIsPressedIn_OnAnEmptyBoxTheOneBeforeIt()
     {
         await OpenAsync(Url);
@@ -606,6 +642,23 @@ public class BitOtpInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Pattern_ARefusedKeyOnWebAssembly_NeverMovesTheFocus()
+    {
+        if (IsWasm is false) Assert.Inconclusive("On Blazor Server the refusal comes a round trip after the focus has moved on.");
+
+        await OpenAsync(Url);
+        await StartTypingAsync("otp-hex");
+        await Page.EvaluateAsync("() => { window.otpFocusMoves = 0; document.getElementById('otp-hex').addEventListener('focusout', () => window.otpFocusMoves++); }");
+
+        await Page.Keyboard.TypeAsync("g");
+        await Expect(Text("hex-invalid")).ToHaveTextAsync("[g@0]");
+        await Page.WaitForTimeoutAsync(300);
+
+        await Expect(Box("otp-hex", 0)).ToBeFocusedAsync();
+        Assert.AreEqual(0, await Page.EvaluateAsync<int>("() => window.otpFocusMoves"));
+    }
+
+    [TestMethod]
     public async Task Pattern_ARefusedKeyOverAFilledCodeOverASlowConnection_LeavesTheFocusOnItsBox()
     {
         await SlowDownTheConnectionAsync();
@@ -623,6 +676,88 @@ public class BitOtpInputE2ETests : E2ETestBase
 
         await Page.Keyboard.TypeAsync("a");
         await Expect(Text("hex-value")).ToHaveTextAsync("[a23456]");
+    }
+
+    // Held back for 30 ms, the answer to a key arrives while the keys after it are still being typed; for 250 ms, only once
+    // all of them are.
+    private Task HoldBackTheConnectionAsync(int delay) => Page.Context.AddInitScriptAsync($$"""
+        (() => {
+            const send = WebSocket.prototype.send;
+            WebSocket.prototype.send = function (data) { setTimeout(() => send.call(this, data), {{delay}}); };
+        })();
+        """);
+
+    [TestMethod,
+        DataRow("1x2345", 30), DataRow("1x2345", 250),
+        DataRow("1xy2345", 30), DataRow("1xy2345", 250),
+        DataRow("x12345", 30), DataRow("x12345", 250),
+        DataRow("1x23y45", 30), DataRow("1x23y45", 250),
+        DataRow("1234x5", 30), DataRow("1234x5", 250),
+        DataRow("1 x2345", 30), DataRow("1 x2345", 250)
+    ]
+    public async Task Type_KeysRefusedInACodeTypedFastOverASlowConnection_LeaveNoHoleInIt(string typed, int delay)
+    {
+        await HoldBackTheConnectionAsync(delay);
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-refuse");
+        await TypeFastAsync(Box("otp-refuse", 0), typed);
+
+        await Expect(Text("refuse-value")).ToHaveTextAsync("[12345]");
+        Assert.AreEqual("1,2,3,4,5", string.Join(",", await ValuesAsync("otp-refuse")));
+        await Expect(Text("refuse-fill-count")).ToHaveTextAsync("1");
+    }
+
+    [TestMethod, DataRow(30), DataRow(250)]
+    public async Task Type_AKeyRefusedInASequentialCodeTypedFastOverASlowConnection_LeavesNoHoleInIt(int delay)
+    {
+        await HoldBackTheConnectionAsync(delay);
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-refuse-sequential");
+        await TypeFastAsync(Box("otp-refuse-sequential", 0), "1x2345");
+
+        await Expect(Text("refuse-sequential-value")).ToHaveTextAsync("[12345]");
+        Assert.AreEqual("1,2,3,4,5", string.Join(",", await ValuesAsync("otp-refuse-sequential")));
+    }
+
+    [TestMethod, DataRow(30), DataRow(250)]
+    public async Task Type_AKeyRefusedOverAFilledCodeTypedFastOverASlowConnection_LeavesTheRestOfItAndTheFocusOnTheNextBox(int delay)
+    {
+        await HoldBackTheConnectionAsync(delay);
+        await OpenAsync(Url);
+
+        // The boxes the keys were typed past get back what they held, and the typing goes on from the right one.
+        await StartTypingAsync("otp-refuse-filled");
+        await TypeFastAsync(Box("otp-refuse-filled", 0), "1x2");
+        Assert.AreEqual("1,2,7,6,5", string.Join(",", await ValuesAsync("otp-refuse-filled")));
+        await Expect(Box("otp-refuse-filled", 2)).ToBeFocusedAsync();
+
+        await Page.Keyboard.TypeAsync("3");
+        await Expect(Box("otp-refuse-filled", 3)).ToBeFocusedAsync();
+        Assert.AreEqual("1,2,3,6,5", string.Join(",", await ValuesAsync("otp-refuse-filled")));
+    }
+
+    [TestMethod,
+        DataRow(0, "1,8,7,6,5"),
+        DataRow(1, "9,1,7,6,5"),
+        DataRow(3, "9,8,7,1,5")
+    ]
+    public async Task Type_AKeyTypedIntoAClickedBoxBeforeARefusalIsAnswered_StaysInThatBox(int clicked, string expected)
+    {
+        await HoldBackTheConnectionAsync(1000);
+        await OpenAsync(Url);
+
+        // The answer to the refused key arrives after the click, and after the key typed into the box clicked.
+        await StartTypingAsync("otp-refuse-filled");
+        await Page.Keyboard.TypeAsync("x");
+        await Box("otp-refuse-filled", clicked).ClickAsync();
+        await Page.Keyboard.TypeAsync("1");
+
+        // every answer is in by then
+        await Page.WaitForTimeoutAsync(2500);
+        Assert.AreEqual(expected, string.Join(",", await ValuesAsync("otp-refuse-filled")));
+        await Expect(Box("otp-refuse-filled", clicked + 1)).ToBeFocusedAsync();
     }
 
     [TestMethod]
@@ -920,6 +1055,8 @@ public class BitOtpInputE2ETests : E2ETestBase
         await Page.Keyboard.TypeAsync("9");
         await Expect(Text("oneway-value")).ToHaveTextAsync("[11111]");
         await Expect(Box("otp-oneway", 2)).ToHaveValueAsync("1");
+        await Page.WaitForTimeoutAsync(300);
+        await Expect(Box("otp-oneway", 2)).ToBeFocusedAsync();
 
         await Page.ClickAsync("#btn-set-oneway");
         await Expect(Box("otp-oneway", 4)).ToHaveValueAsync("5");

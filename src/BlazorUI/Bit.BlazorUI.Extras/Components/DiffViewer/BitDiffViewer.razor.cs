@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Bit.BlazorUI;
@@ -11,7 +12,9 @@ namespace Bit.BlazorUI;
 /// The comparison is <see cref="BitDiff.Compare"/>'s, made in .NET, and so are the highlighting and the rows. Two long
 /// texts (over 100,000 characters together) are compared and highlighted away from the render by an interactive viewer -
 /// on a thread of the pool on a server or in a Hybrid app, in slices the browser paints between on WebAssembly - which says
-/// "Comparing..." meanwhile, and keeps drawing the comparison before; newer texts cancel the comparison of older ones.
+/// "Comparing..." meanwhile, and keeps drawing the comparison before; newer texts cancel the comparison of older ones. On
+/// WebAssembly the comparison is drawn with only its first lines highlighted, and the lines after them get their colors as
+/// they are found, in slices of a few milliseconds.
 /// An interactive viewer virtualizes its lines (a <see cref="BitVirtualize{TItem}"/> of one row per line of the
 /// comparison), so a long text draws only the rows in view - a prerendered one shows its first rows, and the rest as it
 /// turns interactive and is scrolled; each row is one line high (<see cref="LineHeight"/>), and each side scrolls sideways
@@ -29,6 +32,20 @@ public partial class BitDiffViewer : BitComponentBase
     // The length of the two texts together past which an interactive viewer compares and highlights them away from the
     // render (about 2,500 lines of 40 characters): below it, the work takes a few milliseconds even on WebAssembly.
     internal const int AwayLength = 100_000;
+
+    // On WebAssembly, the lines of each side highlighted with the comparison, so its top is drawn in color (rows of later
+    // lines, as folded runs may bring up, get theirs a little after), and the most characters of them, which only very long
+    // lines have more of; how long each slice of the rest of the highlighting runs after it is drawn; how long after a
+    // redraw the next one waits while only some of the lines drawn without their colors have them, as each draws every row
+    // in view again; and how long the slices wait after a step to a change, a fold opened or a row focused, so they don't
+    // hold up what the user asked for - but no longer than the limit in all, so a user stepping on and on gets the colors
+    // too.
+    private const int FirstScreenLines = 100;
+    private const int FirstScreenLength = 20_000;
+    private static readonly TimeSpan WorkSlice = TimeSpan.FromMilliseconds(8);
+    private static readonly TimeSpan PartialRedrawPause = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan WorkPauseAfterAction = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan WorkPauseLimit = TimeSpan.FromSeconds(1);
 
     // How many of a fold's lines a step down or up shows; a fold hiding no more than this shows them all at once.
     internal const int ExpandStep = 20;
@@ -67,10 +84,17 @@ public partial class BitDiffViewer : BitComponentBase
     private int _highlightedMax;
 
     // The work done away from the render for long texts - a comparison and the highlighting of its sides, or the
-    // highlighting alone - which newer work cancels, the task doing it, and whether it compares; none while null.
+    // highlighting alone - which newer work cancels, whether it compares, the language and the limit it highlights with,
+    // and the signal that its comparison is drawn (or that it ended before), which the highlighting after it doesn't hold
+    // up; none while null.
     private CancellationTokenSource? _away;
-    private Task? _awayTask;
     private bool _awayCompares;
+    private string? _awayLanguage;
+    private int _awayMax;
+    private TaskCompletionSource? _awayDrawn;
+
+    // When the user last stepped to a change, opened a fold or focused a row (a Stopwatch timestamp).
+    private long _lastAction;
 
     // The rows of the comparison in the View and the folding they were laid out for, the folds among them, and the first
     // row of each change.
@@ -261,7 +285,8 @@ public partial class BitDiffViewer : BitComponentBase
 
     /// <summary>
     /// The callback raised after the viewer has drawn a new comparison - its texts or its options changed - with the
-    /// comparison: its changes and the counts of the added and removed lines, for a summary of the app's own.
+    /// comparison: its changes and the counts of the added and removed lines, for a summary of the app's own. On
+    /// WebAssembly, the lines of long texts past the first ones may still get their colors after it.
     /// </summary>
     [Parameter] public EventCallback<BitDiffResult> OnChangesComputed { get; set; }
 
@@ -402,6 +427,7 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (IsDisposing) return;
 
+        _lastAction = Stopwatch.GetTimestamp();
         _focusPending = -1;
 
         if (row >= 0 && row < _rows.Count)
@@ -616,6 +642,9 @@ public partial class BitDiffViewer : BitComponentBase
         _comparedModified = modified;
         _unreported = result;
 
+        // A move to a change asked for meanwhile said they were still being compared, which is over.
+        if (Announcement == Words.Comparing) _announcement = null;
+
         // The gutter is as wide as the longest line number of either text.
         ClassBuilder.Reset();
         StyleBuilder.Reset();
@@ -624,13 +653,19 @@ public partial class BitDiffViewer : BitComponentBase
     // Each side is highlighted whole, once per comparison, language and limit, so a comment opened on one line still colors
     // the lines after it; the spans are then cut at the line ends as the rows are drawn. Long texts are highlighted away
     // from the render by an interactive viewer, which draws them as they were meanwhile; a comparison under way highlights
-    // what it compares, and highlights it again if the language or the limit changed before it was done.
+    // what it compares, and highlights it again if the language or the limit changed before it was drawn.
     private void Highlight()
     {
-        if (_away is not null) return;
-
         var max = MaxHighlightLength;
-        if (ReferenceEquals(_original.Result, _result) && string.Equals(_highlightedLanguage, Language, StringComparison.Ordinal) &&
+        if (_away is not null)
+        {
+            if (_awayCompares || (string.Equals(_awayLanguage, Language, StringComparison.Ordinal) && _awayMax == max)) return;
+
+            // What is left of the work is highlighting for an older language or limit.
+            CancelAway();
+        }
+
+        if (ReferenceEquals(_original.Result, _result) && _original.Pending is false && _modified.Pending is false && string.Equals(_highlightedLanguage, Language, StringComparison.Ordinal) &&
             _highlightedMax == max) return;
 
         if (IsLong(_comparedOriginal, _comparedModified))
@@ -641,8 +676,8 @@ public partial class BitDiffViewer : BitComponentBase
 
         _highlightedLanguage = Language;
         _highlightedMax = max;
-        _original = _BitDiffViewerSide.Create(_result, _result.OriginalLines, _result.OriginalEndsWithNewline, Language, max, original: true);
-        _modified = _BitDiffViewerSide.Create(_result, _result.ModifiedLines, _result.ModifiedEndsWithNewline, Language, max, original: false);
+        _original = _BitDiffViewerSide.Create(_result, _result.OriginalLines, _result.OriginalEndsWithNewline, Language, max, original: true, text: _comparedOriginal);
+        _modified = _BitDiffViewerSide.Create(_result, _result.ModifiedLines, _result.ModifiedEndsWithNewline, Language, max, original: false, text: _comparedModified);
     }
 
     // Whether the texts are long enough to be worked on away from the render, which only an interactive viewer does.
@@ -652,30 +687,51 @@ public partial class BitDiffViewer : BitComponentBase
     private void StartAway(bool compare, string? original, string? modified, BitDiffOptions? options)
     {
         var cts = new CancellationTokenSource();
+        // Its continuations run inline, so an action ends in the turn that draws its comparison: a key pressed as that shows
+        // comes after it. Whatever else ends the wait does so through Release.
+        var drawn = new TaskCompletionSource();
         _away = cts;
         _awayCompares = compare;
-        _awayTask = WorkAwayAsync(compare ? null : _result, original, modified, options, Language, MaxHighlightLength, cts);
+        _awayLanguage = Language;
+        _awayMax = MaxHighlightLength;
+        _awayDrawn = drawn;
+        _ = WorkAwayAsync(compare ? null : _result, original, modified, options, Language, MaxHighlightLength, cts, drawn);
     }
 
     private void CancelAway()
     {
         if (_away is not { } cts) return;
 
+        var drawn = _awayDrawn;
         _away = null;
-        _awayTask = null;
+        _awayDrawn = null;
         cts.Cancel();
         cts.Dispose();
+        Release(drawn);
+    }
+
+    // Ends the wait for work that will not be drawn, in a turn of its own: the action waiting would otherwise go on in the
+    // middle of what canceled the work.
+    private static void Release(TaskCompletionSource? drawn)
+    {
+        if (drawn is null || drawn.Task.IsCompleted) return;
+
+        ThreadPool.QueueUserWorkItem(static drawn => drawn.TrySetResult(), drawn, preferLocal: false);
     }
 
     // Compares long texts (unless the comparison is given) and highlights their sides away from the render: on a thread of
-    // the pool where there is one, and on WebAssembly, which has one thread, in slices - the comparison, then each side's
-    // highlighting - with a pause before each, in which the browser paints. The comparison of the lines is the longest
-    // slice, and the MaxCost bounds it. Only the latest work is drawn: newer work cancels this, and what it finds after
-    // being canceled is dropped.
+    // the pool where there is one, and on WebAssembly, which has one thread, in slices with a pause before each, in which
+    // the browser paints and takes input - the comparison, with the first screen of each side highlighted; then, once it is
+    // drawn, the widths of the lines and the rest of the highlighting, a side at a time from the first line on, the lines
+    // drawn plain or in their older colors meanwhile drawn again once theirs is done. The comparison of the lines is the
+    // longest slice, and the MaxCost bounds it. Only the latest work is drawn: newer work cancels this, and what it finds
+    // after being canceled is dropped.
     private async Task WorkAwayAsync(BitDiffResult? given, string? original, string? modified, BitDiffOptions? options,
-                                     string? language, int max, CancellationTokenSource cts)
+                                     string? language, int max, CancellationTokenSource cts, TaskCompletionSource drawn)
     {
         var token = cts.Token;
+        // The sides drawn until this work is, from which it takes over what is still so.
+        var (originalBefore, modifiedBefore) = (_original, _modified);
 
         try
         {
@@ -688,10 +744,12 @@ public partial class BitDiffViewer : BitComponentBase
                 result = given ?? BitDiff.Compare(original, modified, options, token);
 
                 await Task.Delay(1, token);
-                originalSide = _BitDiffViewerSide.Create(result, result.OriginalLines, result.OriginalEndsWithNewline, language, max, original: true);
+                originalSide = _BitDiffViewerSide.Create(result, result.OriginalLines, result.OriginalEndsWithNewline, language, max, original: true,
+                                                         highlightedLines: FirstScreenLines, text: original, before: originalBefore, highlightedLength: FirstScreenLength);
 
                 await Task.Delay(1, token);
-                modifiedSide = _BitDiffViewerSide.Create(result, result.ModifiedLines, result.ModifiedEndsWithNewline, language, max, original: false);
+                modifiedSide = _BitDiffViewerSide.Create(result, result.ModifiedLines, result.ModifiedEndsWithNewline, language, max, original: false,
+                                                         highlightedLines: FirstScreenLines, text: modified, before: modifiedBefore, highlightedLength: FirstScreenLength);
             }
             else
             {
@@ -699,36 +757,97 @@ public partial class BitDiffViewer : BitComponentBase
                 {
                     var r = given ?? BitDiff.Compare(original, modified, options, token);
                     token.ThrowIfCancellationRequested();
-                    var o = _BitDiffViewerSide.Create(r, r.OriginalLines, r.OriginalEndsWithNewline, language, max, original: true);
+                    var o = _BitDiffViewerSide.Create(r, r.OriginalLines, r.OriginalEndsWithNewline, language, max, original: true, text: original, before: originalBefore);
                     token.ThrowIfCancellationRequested();
-                    var m = _BitDiffViewerSide.Create(r, r.ModifiedLines, r.ModifiedEndsWithNewline, language, max, original: false);
+                    var m = _BitDiffViewerSide.Create(r, r.ModifiedLines, r.ModifiedEndsWithNewline, language, max, original: false, text: modified, before: modifiedBefore);
                     return (r, o, m);
                 }, token);
             }
 
+            var current = false;
             await InvokeAsync(() =>
             {
                 if (token.IsCancellationRequested || ReferenceEquals(_away, cts) is false || IsDisposed) return;
 
-                _away = null;
-                _awayTask = null;
-                cts.Dispose();
+                current = true;
 
                 if (given is null)
                 {
                     Draw(result, original, modified);
                 }
 
+                // The comparison is drawn: what may be left is the widths of the lines and the highlighting.
+                _awayCompares = false;
                 _original = originalSide;
                 _modified = modifiedSide;
+                originalSide.Drawn();
+                modifiedSide.Drawn();
                 _highlightedLanguage = language;
                 _highlightedMax = max;
 
-                // The language or the limit changed while the work was being done: the sides are highlighted again.
-                Highlight();
+                if (originalSide.Pending is false && modifiedSide.Pending is false)
+                {
+                    FinishAway(cts);
+                }
+                else
+                {
+                    // Newer work takes the place of what is left, if the language or the limit changed meanwhile.
+                    Highlight();
+                }
+
                 LayOutRows();
                 StateHasChanged();
+                drawn.TrySetResult();
             });
+
+            var paused = TimeSpan.Zero;
+            var redrawn = Stopwatch.GetTimestamp();
+            while (current && (originalSide.Pending || modifiedSide.Pending))
+            {
+                await Task.Delay(1, token);
+
+                // Only the highlighting waits: before the lines are measured, the ends of long ones cannot be scrolled to.
+                var sinceAction = Stopwatch.GetElapsedTime(_lastAction);
+                if (sinceAction < WorkPauseAfterAction && paused < WorkPauseLimit &&
+                    originalSide.WidthPending is false && modifiedSide.WidthPending is false)
+                {
+                    var pause = WorkPauseAfterAction - sinceAction;
+                    paused += pause;
+                    await Task.Delay(pause, token);
+                    continue;
+                }
+
+                await InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || ReferenceEquals(_away, cts) is false || IsDisposed)
+                    {
+                        current = false;
+                        return;
+                    }
+
+                    // A side's width changed, or lines drawn before their spans were found have them now: they are drawn
+                    // again, in a slice of their own.
+                    var widths = WordWrap is false;
+                    var partial = Stopwatch.GetElapsedTime(redrawn) >= PartialRedrawPause;
+                    if (originalSide.TakeRedraw(widths, partial) | modifiedSide.TakeRedraw(widths, partial))
+                    {
+                        StateHasChanged();
+                        redrawn = Stopwatch.GetTimestamp();
+                        return;
+                    }
+
+                    _BitDiffViewerSide.Next(originalSide, modifiedSide).WorkFor(WorkSlice);
+
+                    if (originalSide.Pending || modifiedSide.Pending) return;
+
+                    FinishAway(cts);
+
+                    if (originalSide.TakeRedraw(widths) | modifiedSide.TakeRedraw(widths))
+                    {
+                        StateHasChanged();
+                    }
+                });
+            }
         }
         catch (OperationCanceledException) { } // newer work took its place, or the viewer is gone
         catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
@@ -742,12 +861,27 @@ public partial class BitDiffViewer : BitComponentBase
                 if (ReferenceEquals(_away, cts) is false) return;
 
                 _away = null;
-                _awayTask = null;
+                _awayDrawn = null;
                 cts.Dispose();
             });
 
             await DispatchExceptionAsync(ex);
         }
+        finally
+        {
+            Release(drawn);
+        }
+    }
+
+    // The work away from the render is done and drawn. The language or the limit may have changed while it was being done,
+    // and then the sides are highlighted again.
+    private void FinishAway(CancellationTokenSource cts)
+    {
+        _away = null;
+        _awayDrawn = null;
+        cts.Dispose();
+
+        Highlight();
     }
 
     // One row per line of the comparison. Side by side, a change's lines are paired, a removed line opposite an added one,
@@ -904,10 +1038,13 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (_static || IsDisposed) return;
 
+        _lastAction = Stopwatch.GetTimestamp();
+
         var count = _changeRows.Length;
         if (count == 0)
         {
-            Announce(NoChangesText ?? Words.NoChanges);
+            // The first texts, or ones after two equal ones, may still be being compared: they may well differ.
+            Announce(Comparing ? Words.Comparing : NoChangesText ?? Words.NoChanges);
             StateHasChanged();
             return;
         }
@@ -978,6 +1115,8 @@ public partial class BitDiffViewer : BitComponentBase
     private void Expand(int index, _BitDiffViewerExpansion how)
     {
         if (_static || index < 0 || index >= _folds.Count) return;
+
+        _lastAction = Stopwatch.GetTimestamp();
 
         var fold = _folds[index];
         var end = fold.Original + fold.Count;
@@ -1071,19 +1210,20 @@ public partial class BitDiffViewer : BitComponentBase
             var assigned = revert ? await AssignModified(text) : await AssignOriginal(text);
             if (assigned is false) return false;
 
-            // The text has been handed out, and stays changed: a viewer gone meanwhile only has nothing left to draw it in.
-            if (IsDisposed) return true;
+            // The text has been handed out, and stays changed: a viewer gone (or going) meanwhile only has nothing left to
+            // draw it in, and would start work nothing cancels.
+            if (IsDisposing) return true;
 
             // A bound text has been handed back by now, and compared; an unset one is compared here.
             Compare();
 
             // Long texts are compared away from the render: the action is done once the comparison that is drawn is -
             // its own, which keeps what was shown of the folds too, or that of newer texts the app handed in meanwhile,
-            // which canceled it.
-            while (_awayTask is { } away)
+            // which canceled it - while its highlighting may go on.
+            while (_awayDrawn?.Task is { IsCompleted: false } drawn)
             {
-                await away;
-                if (IsDisposed) return true;
+                await drawn;
+                if (IsDisposing) return true;
             }
 
             Highlight();
@@ -1398,8 +1538,13 @@ public partial class BitDiffViewer : BitComponentBase
     private static void BuildCode(RenderTreeBuilder builder, _BitDiffViewerSide side, int line, bool inserted)
     {
         var text = side.Lines[line];
-        var next = side.FirstToken[line];
         var position = 0;
+
+        // A line whose spans are not all found yet is drawn with those of the side before, or plain, and again once they are.
+        var (colors, colorsLine) = side.ColorsOf(line) ?? (_BitDiffViewerSide.Empty, 0);
+        var tokens = colors.Tokens;
+        var start = tokens.Count > 0 ? colors.Starts[colorsLine] : 0;
+        var next = colors.FirstToken[colorsLine];
 
         for (var r = side.FirstRange[line]; r < side.FirstRange[line + 1]; r++)
         {
@@ -1410,12 +1555,12 @@ public partial class BitDiffViewer : BitComponentBase
 
             if (from > position)
             {
-                BuildTokens(builder, side, line, position, from, ref next);
+                BuildTokens(builder, text, tokens, start, position, from, ref next);
             }
 
             builder.OpenElement(30, inserted ? "ins" : "del");
             builder.AddAttribute(31, "class", "bit-dfv-wrd");
-            BuildTokens(builder, side, line, from, to, ref next);
+            BuildTokens(builder, text, tokens, start, from, to, ref next);
             builder.CloseElement();
 
             position = to;
@@ -1423,17 +1568,14 @@ public partial class BitDiffViewer : BitComponentBase
 
         if (position < text.Length)
         {
-            BuildTokens(builder, side, line, position, text.Length, ref next);
+            BuildTokens(builder, text, tokens, start, position, text.Length, ref next);
         }
     }
 
     // Draws the line's text from from to to: the highlighted spans that fall in it, cut at its edges, and the plain text
-    // between them. next is the first span not yet drawn in full.
-    private static void BuildTokens(RenderTreeBuilder builder, _BitDiffViewerSide side, int line, int from, int to, ref int next)
+    // between them. start is where the line starts in the text of the spans, and next the first span not yet drawn in full.
+    private static void BuildTokens(RenderTreeBuilder builder, string text, List<BitCodeToken> tokens, int start, int from, int to, ref int next)
     {
-        var text = side.Lines[line];
-        var start = side.Starts[line];
-        var tokens = side.Tokens;
         var position = from;
 
         while (next < tokens.Count && tokens[next].Start < start + to)

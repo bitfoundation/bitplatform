@@ -32,6 +32,8 @@ public class BitAccentColorService : IDisposable
     private Task? _initialization;
     private BitAccentColorFirstPaintStrategy _firstPaintStrategy = BitAccentColorFirstPaintStrategy.None;
     private BitAccentColorPersistence _persistence = BitAccentColorPersistence.None;
+    private Func<string, bool, IReadOnlyDictionary<string, string>>? _deriveTokens;
+    private string? _deriveTokensVersion;
     private IReadOnlyList<BitAccentColorItem> _accents = BitAccentColorSwitcher.DefaultAccents;
 
     /// <summary>
@@ -55,6 +57,9 @@ public class BitAccentColorService : IDisposable
         _customStore = customStore;
         _themeManager = themeManager;
         _registeredConfig = registeredConfig;
+        // Ahead of InitializeAsync, so an app that only ever calls ApplyAsync (a color picker of its own, no
+        // switcher on the page) gets its own tokens rather than the generated palette.
+        _deriveTokens = registeredConfig?.DeriveTokens;
         _themeNotifications = themeNotifications;
         _logger = loggerFactory?.CreateLogger<BitAccentColorService>();
     }
@@ -131,6 +136,8 @@ public class BitAccentColorService : IDisposable
         if (config?.Accents is not null) _accents = config.Accents;
         _firstPaintStrategy = config?.FirstPaintStrategy ?? BitAccentColorFirstPaintStrategy.None;
         _persistence = config?.Persistence ?? BitAccentColorPersistence.None;
+        _deriveTokens = config?.DeriveTokens;
+        _deriveTokensVersion = config?.DeriveTokensVersion;
 
         // Prerendering / disconnected circuit: nothing is restored and nothing is remembered, so the
         // next call - the interactive one - runs this from the top again.
@@ -236,7 +243,10 @@ public class BitAccentColorService : IDisposable
     /// relies on. Values outside the configured accents (or
     /// <see cref="BitAccentColorSwitcher.DefaultAccents"/>) are re-validated as plain hex, so an app
     /// can programmatically apply an accent it never offers as a swatch; anything that is not a
-    /// valid <c>#RGB</c>/<c>#RRGGBB</c> hex is ignored.
+    /// valid <c>#RGB</c>/<c>#RRGGBB</c> hex is ignored. The tokens come from the
+    /// <see cref="BitAccentColorConfig.DeriveTokens"/> of that configuration - before the first
+    /// <see cref="InitializeAsync"/> call, of the one registered in DI - and from
+    /// <see cref="BitThemeFactory"/> without one.
     /// </summary>
     /// <param name="accentColor">The accent color to apply.</param>
     public async Task ApplyAsync(string accentColor)
@@ -287,8 +297,8 @@ public class BitAccentColorService : IDisposable
             // CSS strategy is dropped, as is any store the persistence flags disable, so switching
             // configurations self-heals.
             var setAttribute = firstPaintStrategy is not BitAccentColorFirstPaintStrategy.None;
-            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent) : null;
-            await _js.BitAccentColorApply(BitAccentColorSsr.NormalizeToken(accent)!, snapshotCss, BitAccentColorSsr.Version, setAttribute, persistence);
+            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent, _deriveTokens) : null;
+            await _js.BitAccentColorApply(BitAccentColorSsr.NormalizeToken(accent)!, snapshotCss, BitAccentColorSsr.GetCssVersion(_deriveTokensVersion), setAttribute, persistence);
 
             await PersistToCustomStoreAsync(accent);
         }
@@ -331,16 +341,12 @@ public class BitAccentColorService : IDisposable
 
     private async Task ApplyForThemeAsync(string accent, string? themeName)
     {
-        // The whole-theme factory rather than the accent-only one: the point of the switcher is to
-        // show what a single brand color does to an entire product, so the surfaces, text, strokes
-        // and status colors all move with it instead of an accent changing under a fixed gray page.
         // "Ends with dark" (ordinal) is the same classification the generated first-paint CSS
         // applies through its [bit-theme$=dark] selectors (see BitAccentColorSsr.BuildSnapshotCss) -
         // diverging from it would paint one scheme pre-hydration and the other after, the exact
         // flash the first-paint strategies exist to prevent.
         var isDark = themeName?.EndsWith("dark", StringComparison.Ordinal) is true;
-        var theme = isDark ? BitThemeFactory.CreateDarkThemeFromSeed(accent) : BitThemeFactory.CreateLightThemeFromSeed(accent);
-        await _themeManager.ApplyBitThemeAsync(theme);
+        await _themeManager.ApplyCssVariablesAsync(BitAccentColorSsr.DeriveCssVariables(accent, isDark, _deriveTokens));
     }
 
     /// <summary>
@@ -404,7 +410,12 @@ public class BitAccentColorService : IDisposable
             await _transitionGate.WaitAsync();
             try
             {
-                await ApplyForThemeAsync(ActiveAccent, themeName);
+                // Read once, and tested again: a pick of the neutral accent may have landed while this waited.
+                // It has nothing to re-derive, and clears the overlay itself.
+                var accent = ActiveAccent;
+                if (IsNeutral(accent)) return;
+
+                await ApplyForThemeAsync(accent, themeName);
             }
             finally
             {

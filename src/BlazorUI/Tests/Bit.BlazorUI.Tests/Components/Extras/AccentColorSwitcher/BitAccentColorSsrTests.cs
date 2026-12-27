@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -253,6 +254,151 @@ public sealed class BitAccentColorSsrTests
         Assert.IsNotNull(BitAccentColorSsr.BuildPrerenderCss("dc143c", accents));
         Assert.IsNull(BitAccentColorSsr.BuildPrerenderCss(BitAccentColorPresets.Purple, accents),
             "With a custom accent list, the defaults are not offered and must not validate.");
+    }
+
+    [TestMethod]
+    public void BuildStaticCssCarriesTheTokensTheAppDerives()
+    {
+        var css = BitAccentColorSsr.BuildStaticCss(
+            [new BitAccentColorItem { Name = "Crimson", Color = "DC143C" }],
+            static (seed, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = seed, ["--bit-clr-sec"] = isDark ? "#111111" : "#eeeeee" });
+
+        Assert.AreEqual(
+            $":root:root[{BitAccentColorNames.Attribute}=\"dc143c\"][{BitThemeAttributeNames.Theme}$=dark]{{--bit-clr-pri:#dc143c;--bit-clr-sec:#111111;}}" +
+            $":root:root[{BitAccentColorNames.Attribute}=\"dc143c\"]:not([{BitThemeAttributeNames.Theme}$=dark]){{--bit-clr-pri:#dc143c;--bit-clr-sec:#eeeeee;}}",
+            css);
+    }
+
+    [TestMethod]
+    public void TheCssOfEachDerivationIsCachedApart()
+    {
+        // One accent, three derivations: a cache keyed by the accent alone would hand the first one's CSS to all.
+        var factory = BitAccentColorSsr.BuildStaticCss();
+        var first = BitAccentColorSsr.BuildStaticCss(null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" });
+        var second = BitAccentColorSsr.BuildStaticCss(null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#020202" });
+
+        StringAssert.Contains(first, "{--bit-clr-pri:#010101;}", StringComparison.Ordinal);
+        StringAssert.Contains(second, "{--bit-clr-pri:#020202;}", StringComparison.Ordinal);
+        Assert.AreEqual(factory, BitAccentColorSsr.BuildStaticCss());
+
+        var prerender = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#030303" });
+        StringAssert.Contains(prerender!, "{--bit-clr-pri:#030303;}", StringComparison.Ordinal);
+        Assert.AreNotEqual(prerender, BitAccentColorSsr.BuildPrerenderCss(PurpleToken));
+    }
+
+    [TestMethod]
+    public void ADerivationRunsOncePerAccentAndScheme()
+    {
+        var calls = 0;
+        Func<string, bool, IReadOnlyDictionary<string, string>> derive = (_, _) =>
+        {
+            calls++;
+            return new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" };
+        };
+
+        BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, derive);
+        BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, derive);
+
+        Assert.AreEqual(2, calls, "Rendered per response, so the dark and the light derivation are kept.");
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void OnlyABoundedNumberOfDerivationsIsCached()
+    {
+        // A delegate per tenant, each kept alive by its config, would otherwise pin a stylesheet for every one of them.
+        BitAccentColorSsr.ClearCache(null);
+
+        var calls = 0;
+        var tenants = Enumerable.Range(0, 40).Select(i => (Func<string, bool, IReadOnlyDictionary<string, string>>)((_, _) =>
+        {
+            calls++;
+            return new Dictionary<string, string> { ["--bit-clr-pri"] = $"#0000{i:00}" };
+        })).ToArray();
+
+        try
+        {
+            foreach (var tenant in tenants) BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, tenant);
+            Assert.AreEqual(80, calls);
+
+            for (var i = 0; i < tenants.Length; i++)
+            {
+                StringAssert.Contains(BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, tenants[i])!, $"{{--bit-clr-pri:#0000{i:00};}}", StringComparison.Ordinal);
+            }
+
+            Assert.AreEqual(80 + (8 * 2), calls, "The first 32 are cached; the 8 past the cap derive on every call.");
+        }
+        finally
+        {
+            BitAccentColorSsr.ClearCache(null);
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void AHotReloadDropsTheCssOfADerivation()
+    {
+        // Hot reload swaps the body of the method behind the same delegate, which the closure stands in for.
+        var color = "#111111";
+        Func<string, bool, IReadOnlyDictionary<string, string>> derive = (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = color };
+
+        BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, derive);
+        color = "#222222";
+        BitAccentColorSsr.ClearCache([typeof(BitAccentColorSsrTests)]);
+
+        StringAssert.Contains(BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, derive)!, "#222222", StringComparison.Ordinal);
+        Assert.IsTrue(typeof(BitAccentColorSsr).Assembly.GetCustomAttributes(typeof(System.Reflection.Metadata.MetadataUpdateHandlerAttribute), false)
+            .Cast<System.Reflection.Metadata.MetadataUpdateHandlerAttribute>().Any(a => a.HandlerType == typeof(BitAccentColorSsr)));
+    }
+
+    [TestMethod]
+    [DataRow("#65558f !important", "#65558f")]
+    [DataRow("#65558f!IMPORTANT ", "#65558f")]
+    [DataRow("#65558f ! important", "#65558f")]
+    [DataRow("important", "important")]
+    public void ATrailingImportantIsRemovedFromADerivedToken(string value, string expected)
+    {
+        // The runtime writes the tokens through style.setProperty, which ignores a value carrying one.
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = value });
+
+        StringAssert.Contains(css!, $"{{--bit-clr-pri:{expected};}}", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void TheInlineHeadScriptOnlyPaintsASnapshotOfTheNamedDerivation()
+    {
+        var plain = BitAccentColorSsr.BuildInlineHeadScriptBody(BitAccentColorPersistence.All);
+
+        StringAssert.Contains(plain, $"o.v==='{BitAccentColorSsr.Version}'", StringComparison.Ordinal);
+        Assert.AreEqual(plain, BitAccentColorSsr.BuildInlineHeadScriptBody(BitAccentColorPersistence.All, null));
+        Assert.AreEqual(plain.Replace($"o.v==='{BitAccentColorSsr.Version}'", $"o.v==='{BitAccentColorSsr.Version}\\u002Bshop'"),
+            BitAccentColorSsr.BuildInlineHeadScriptBody(BitAccentColorPersistence.All, "shop"));
+
+        var tampered = BitAccentColorSsr.BuildInlineHeadScript("n", BitAccentColorPersistence.All, "x'</script>");
+        Assert.IsFalse(tampered.Contains("x'", StringComparison.Ordinal), "The name is the app's own text, so it cannot end the string literal.");
+        Assert.AreEqual(tampered.Length - "</script>".Length, tampered.IndexOf("</script>", StringComparison.Ordinal));
+        Assert.AreEqual(string.Empty, BitAccentColorSsr.BuildInlineHeadScript("n", BitAccentColorPersistence.None, "shop"));
+    }
+
+    [TestMethod]
+    public void DerivedTokensThatCouldEscapeTheirDeclarationAreDropped()
+    {
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static (_, _) => new Dictionary<string, string>
+        {
+            ["--bit-clr-pri"] = "#010101",
+            ["--bit-clr-sec"] = "red;}</style><script>",
+            ["--bit-clr-ter"] = " ",
+            ["--bit-clr-inf"] = null!,
+            // Left open, it would swallow every rule after it, the other accents' included.
+            ["--bit-clr-suc"] = "color-mix(in srgb, #65558f 60%, #fff",
+            ["--bit-clr-wrn"] = "!important",
+            ["--x:red;}body{color"] = "red",
+            ["color"] = "red",
+            ["--"] = "red",
+            ["--größe"] = "1rem",
+        });
+
+        Assert.AreEqual(
+            $":root:root[{BitThemeAttributeNames.Theme}$=dark]{{--bit-clr-pri:#010101;--größe:1rem;}}:root:root:not([{BitThemeAttributeNames.Theme}$=dark]){{--bit-clr-pri:#010101;--größe:1rem;}}",
+            css);
     }
 
     [TestMethod]

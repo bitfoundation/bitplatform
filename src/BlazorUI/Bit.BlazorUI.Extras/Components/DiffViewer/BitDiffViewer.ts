@@ -10,7 +10,8 @@
     // to is told to the viewer, so a move to a change starts from the row the user is on, however they got there.
     //
     // And the parts of acting on a change (BL-55 §7): the Revert and Take buttons of a change join the tab order while the
-    // focus is on their row, and a selection started on one side's text keeps to that side.
+    // focus is on their row, and a selection started on one side's text keeps to that side. A selection is also kept where a
+    // render draws its lines again, as it does once the colors of a long text are found.
     export class DiffViewer {
         private static _viewers = new Map<string, { root: HTMLElement, stop: () => void }>();
 
@@ -81,7 +82,80 @@
                 setActions(actionRow, focused);
                 if (!focused) actionRow = null;
             };
-            const observer = new MutationObserver(onRowsChanged);
+
+            // The selection, while an end of it is in a line of the viewer. A line drawn again in other colors has new text
+            // nodes, which would leave the selection empty, so an end in a line is noted by its row, its side and how many
+            // characters into the text it is. An end elsewhere stays where it is.
+            type End = { node: Node, offset: number, line: { row: string, side: string, text: string, at: number } | null };
+            let selected: { anchor: End, focus: End } | null = null;
+
+            const endOf = (node: Node, offset: number): End => {
+                const el = (node instanceof Element ? node : node.parentElement);
+                const code = el ? el.closest('.bit-dfv-cod') : null;
+                const cell = code ? code.closest('[data-bit-dfv-side]') : null;
+                const row = rowOf(code);
+                if (!code || !cell || !row) return { node, offset, line: null };
+
+                const range = document.createRange();
+                range.selectNodeContents(code);
+                range.setEnd(node, offset);
+                return {
+                    node, offset, line: {
+                        row: row.getAttribute('aria-rowindex') || '',
+                        side: cell.getAttribute('data-bit-dfv-side') || '',
+                        text: code.textContent || '',
+                        at: range.toString().length
+                    }
+                };
+            };
+
+            const onSelectionChange = () => {
+                selected = null;
+                const selection = document.getSelection();
+                if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode) return;
+                if (!root.contains(selection.anchorNode) && !root.contains(selection.focusNode)) return;
+
+                const anchor = endOf(selection.anchorNode, selection.anchorOffset);
+                const focus = endOf(selection.focusNode, selection.focusOffset);
+                if (anchor.line || focus.line) selected = { anchor, focus };
+            };
+
+            // Where an end is now: at the same character of its line, if the row still shows that line.
+            const placeOf = (end: End): [Node, number] | null => {
+                const line = end.line;
+                if (!line) return end.node.isConnected ? [end.node, end.offset] : null;
+
+                const code = root.querySelector(`.bit-dfv-lst [aria-rowindex="${line.row}"] [data-bit-dfv-side="${line.side}"] .bit-dfv-cod`);
+                if (!code || code.textContent !== line.text) return null;
+
+                const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+                let left = line.at;
+                for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+                    const length = (text.nodeValue || '').length;
+                    if (left <= length) return [text, left];
+                    left -= length;
+                }
+                return [code, 0];
+            };
+
+            const keepSelection = () => {
+                if (!selected) return;
+                const { anchor, focus } = selected;
+                const selection = document.getSelection();
+                if (!selection || (selection.anchorNode === anchor.node && selection.anchorOffset === anchor.offset &&
+                                   selection.focusNode === focus.node && selection.focusOffset === focus.offset)) return;
+
+                const from = placeOf(anchor);
+                const to = placeOf(focus);
+                // The selection set here is heard as any other, which notes its new ends.
+                if (from && to) selection.setBaseAndExtent(from[0], from[1], to[0], to[1]);
+                selected = null;
+            };
+
+            const observer = new MutationObserver(() => {
+                onRowsChanged();
+                keepSelection();
+            });
             observer.observe(root, { childList: true, subtree: true });
 
             // A scroll does not bubble, so the bars are heard in the capture phase, all of them through the root, which
@@ -162,10 +236,12 @@
             root.addEventListener('keydown', onKeyDown);
             root.addEventListener('focusin', onFocusIn);
             root.addEventListener('focusout', onFocusOut);
+            document.addEventListener('selectionchange', onSelectionChange);
 
             DiffViewer._viewers.set(id, {
                 root,
                 stop: () => {
+                    document.removeEventListener('selectionchange', onSelectionChange);
                     root.removeEventListener('keydown', onKeyDown);
                     root.removeEventListener('focusin', onFocusIn);
                     root.removeEventListener('focusout', onFocusOut);
@@ -178,6 +254,7 @@
                     observer.disconnect();
                     drag = null;
                     actionRow = null;
+                    selected = null;
                 }
             });
         }

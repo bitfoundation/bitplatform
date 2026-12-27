@@ -90,6 +90,12 @@
     <BitOtpInput Id="otp-hex" Length="6" Pattern="^[a-fA-F0-9]$" @bind-Value="_hexValue" OnInvalid="@(a => _hexInvalid = $"{a.Value}@{a.Index}")" />
     <span id="hex-value">[@_hexValue]</span>
     <span id="hex-invalid">[@_hexInvalid]</span>
+    <BitOtpInput Id="otp-refuse" Type="BitInputType.Number" @bind-Value="_refuseValue" OnFill="v => _refuseFillCount++" />
+    <span id="refuse-value">[@_refuseValue]</span>
+    <span id="refuse-fill-count">@_refuseFillCount</span>
+    <BitOtpInput Id="otp-refuse-sequential" Type="BitInputType.Number" Sequential @bind-Value="_refuseSequentialValue" />
+    <span id="refuse-sequential-value">[@_refuseSequentialValue]</span>
+    <BitOtpInput Id="otp-refuse-filled" Type="BitInputType.Number" DefaultValue="98765" />
     <BitOtpInput Id="otp-upper-strict" Length="4" Pattern="^[A-Z]$" @bind-Value="_upperStrictValue" />
     <span id="upper-strict-value">[@_upperStrictValue]</span>
     <BitOtpInput Id="otp-upper" Length="4" Pattern="^[A-Z]$" Uppercase @bind-Value="_upperValue" />
@@ -369,6 +375,9 @@
     private string? _maskValue;
     private string? _hexValue;
     private string? _hexInvalid;
+    private string? _refuseValue;
+    private int _refuseFillCount;
+    private string? _refuseSequentialValue;
     private string? _upperStrictValue;
     private string? _upperValue;
     private string? _lowerValue;
