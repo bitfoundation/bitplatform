@@ -785,10 +785,15 @@ public class BitButtonGroupE2ETests : E2ETestBase
         await OpenAsync(ItemsApi);
 
         var natural = await WidthsAsync("grp-uneven");
-        var narrow = await WidthsAsync("grp-fullwidth-narrow");
         var longest = natural.IndexOf(natural.Max());
 
-        Assert.IsTrue(natural[longest] > 121, $"The long label needs more than a third of the row ({natural[longest]}px).");
+        // How wide a label is depends on the fonts of the machine, and so does the room the other two need to be equal: the
+        // row is made as wide as leaves each of them a little more than the wider one's label takes.
+        var row = Math.Ceiling(natural[longest] + 2 * natural.Where((_, i) => i != longest).Max()) + 16;
+        Assert.IsTrue(natural[longest] > row / 3 + 1, $"The long label needs more than a third of the row ({natural[longest]}px of {row}px).");
+        await Group("grp-fullwidth-narrow").EvaluateAsync("(el, width) => el.parentElement.style.width = `${width}px`", row);
+
+        var narrow = await WidthsAsync("grp-fullwidth-narrow");
         ButtonsE2EHelpers.AreClose(natural[longest], narrow[longest], 1.5, "the button of the long label");
 
         var others = narrow.Where((_, i) => i != longest).ToList();

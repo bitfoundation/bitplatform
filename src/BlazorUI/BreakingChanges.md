@@ -78,6 +78,16 @@ The focus ring of the first and the last button follows the corners of the group
 included, wherever the button reaches them. The buttons of a wrapping group, and one wrapped in an element of its own, stay
 square.
 
+### `BitSwipeTrap` raises `OnMove` once a frame at most ([#1552](https://github.com/bitfoundation/bitplatform/issues/1552))
+
+No name changes, and a handler that draws the latest position has nothing to change. Without a `Throttle`, every move of the
+pointer used to raise `OnMove`, a round trip each on Blazor Server. It is now raised once an animation frame at most, with the
+latest position, and not again before the call before it has returned. A move still waiting when the swipe ends is dropped, as
+it is with a `Throttle`: a swipe over within a frame or two may raise no `OnMove` at all.
+
+Code that takes the final position of a swipe from its last `OnMove` reads it from `OnEnd` instead, which always carries it,
+and code that counts the moves or adds them up works from `DiffX` and `DiffY`, which are measured from where the swipe began.
+
 ### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
 `BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its

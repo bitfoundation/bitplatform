@@ -32,7 +32,7 @@ public partial class BitSwipeTrapDemo
             Name = "OnMove",
             Type = "EventCallback<BitSwipeTrapEventArgs>",
             DefaultValue = "",
-            Description = "Raised while a swipe moves, at most once per Throttle milliseconds.",
+            Description = "Raised while a swipe moves, at most once per Throttle milliseconds, or once an animation frame without a Throttle. A move still waiting when the swipe ends is dropped; OnEnd carries the final position.",
             LinkType = LinkType.Link,
             Href = "#swipetrap-event-args",
         },
@@ -82,7 +82,7 @@ public partial class BitSwipeTrapDemo
             Name = "Throttle",
             Type = "int?",
             DefaultValue = "null",
-            Description = "The least time in milliseconds between two OnMove events; the latest move of a window still arrives when it closes. Defaults to 0 (no throttling)."
+            Description = "The least time in milliseconds between two OnMove events; the latest move of a window still arrives when it closes, unless the swipe ends first. Defaults to 0 (once an animation frame at most)."
         },
         new()
         {

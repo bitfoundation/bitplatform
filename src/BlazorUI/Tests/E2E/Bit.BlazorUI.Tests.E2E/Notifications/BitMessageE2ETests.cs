@@ -374,7 +374,22 @@ public class BitMessageE2ETests : E2ETestBase
     {
         await OpenAsync("/e2e/message");
 
-        // The room beside a short content is the title's, however much of the line that is.
+        // The room beside a short content is the title's, however much of the line that is. How wide the two texts are depends
+        // on the fonts of the machine, so the message is made a little wider than they need together: each is measured out of the
+        // line, for a line that shares its room wrongly may ask for more of it.
+        await Page.Locator("#ttl-long").EvaluateAsync(@"el => {
+            const line = el.querySelector('.bit-msg-cnw');
+            el.style.width = 'max-content';
+            const around = el.getBoundingClientRect().width - line.getBoundingClientRect().width;
+            const texts = ['.bit-msg-ttl', '.bit-msg-cnt'].map(part => {
+                const text = el.querySelector(part);
+                text.style.cssText = 'position: absolute; width: max-content;';
+                const width = text.getBoundingClientRect().width;
+                text.style.cssText = '';
+                return width;
+            });
+            el.style.width = `${Math.ceil(around + texts[0] + texts[1]) + 12}px`;
+        }");
         Assert.IsFalse(await IsCutAsync("ttl-long", "bit-msg-ttl"), "A long title is read whole beside a short content.");
         Assert.IsFalse(await IsCutAsync("ttl-long", "bit-msg-cnt"), "And so is the content.");
         var line = await Page.BoxAsync("#ttl-long .bit-msg-cnw");

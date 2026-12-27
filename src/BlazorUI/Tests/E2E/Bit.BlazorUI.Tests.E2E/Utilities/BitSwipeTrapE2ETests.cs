@@ -7,11 +7,12 @@ namespace Bit.BlazorUI.Tests.E2E.Utilities;
 /// OnTrigger with their arguments (start point, distances, velocity, pointer type, duration, IsCanceled), every
 /// direction, the swiping class, the click of a swipe swallowed while a tap still clicks, Escape and leaving the
 /// trap cancelling a swipe, Trigger as a fraction and in pixels (and changed at runtime), TriggerVelocity flicks,
-/// every OrientationLock (classes, touch-action, the zeroed axis, Auto, changed at runtime), Threshold, Throttle with
-/// its trailing move, TouchOnly, SkipSelector, Disabled, KeyboardTrigger (tab stop, role, aria-keyshortcuts, the four
-/// arrows, a lock limiting them, modifiers, a held key, a descendant's keys, TabIndex), Escape inside an open
-/// Overlay, the BitParams cascade, Id / Style / Class / Visibility / attributes / Dir, the --bit-SwipeTrap-*
-/// variables, the prerendered markup and a trap removed mid-gesture. Touch is in BitSwipeTrapTouchE2ETests.
+/// every OrientationLock (classes, touch-action, the zeroed axis, Auto, changed at runtime), Threshold, OnMove once a
+/// frame without a Throttle, Throttle with its trailing move, TouchOnly, SkipSelector, Disabled, KeyboardTrigger
+/// (tab stop, role, aria-keyshortcuts, the four arrows, a lock limiting them, modifiers, a held key, a descendant's
+/// keys, TabIndex), Escape inside an open Overlay, the BitParams cascade, Id / Style / Class / Visibility /
+/// attributes / Dir, the --bit-SwipeTrap-* variables, the prerendered markup and a trap removed mid-gesture. Touch
+/// is in BitSwipeTrapTouchE2ETests.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -37,6 +38,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
     public async Task MouseSwipe_Right_ReportsEveryEventWithItsArguments()
     {
         await OpenAsync(Route);
+        await Page.StampPointerEventsAsync();
 
         var (x, y) = await StartPointAsync("#stp-basic");
         await DragAsync(x, y, 100, 0, steps: 10);
@@ -44,11 +46,77 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Expect(Page.Locator("#basic-ends")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-starts")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-start")).ToHaveTextAsync($"{x},{y}|0,0|00|mouse|False|nodur");
-        await Expect(Page.Locator("#basic-moves")).ToHaveTextAsync("10");
-        await Expect(Page.Locator("#basic-move")).ToHaveTextAsync($"{x},{y}|100,0|+0|mouse|False|dur");
         await Expect(Page.Locator("#basic-end")).ToHaveTextAsync($"{x},{y}|100,0|+0|mouse|False|dur");
         await Expect(Page.Locator("#basic-triggers")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#basic-trigger")).ToHaveTextAsync("Right|100,0|+0|mouse|dur");
+
+        // The moves are read off a swipe that rests before its release, for the last one of the swipe above may be dropped by
+        // its release. It rests at 95px, where none of the ten steps of the one above was: the text that one left behind
+        // cannot be taken for this one's.
+        await DragAsync(x, y, 95, 0, steps: 10, restsOn: "#basic-move");
+        await Expect(Page.Locator("#basic-ends")).ToHaveTextAsync("2");
+        await Expect(Page.Locator("#basic-move")).ToHaveTextAsync($"{x},{y}|95,0|+0|mouse|False|dur");
+    }
+
+    // How many moves the browser takes in a frame is its own business (Chromium handles one a frame, WebKit all that have
+    // come), so the moves are raised from the page, where the frames are known, and the calls are counted as they leave it.
+    [TestMethod]
+    public async Task Move_WithoutAThrottle_IsReportedEveryFrame_AndOnceForAllTheMovesOfOne()
+    {
+        await OpenAsync(Route);
+
+        var (x, y) = await StartPointAsync("#stp-basic");
+        await Page.Locator("#stp-basic").EvaluateAsync(@"el => {
+            window.__e2ePointer = -1;
+            el.addEventListener('pointerdown', e => window.__e2ePointer = e.pointerId, { capture: true, once: true });
+        }");
+        await Page.Mouse.MoveAsync(x, y);
+        await Page.Mouse.DownAsync();
+        await Expect(Page.Locator("#basic-starts")).ToHaveTextAsync("1");
+
+        var reported = await Page.Locator("#stp-basic").EvaluateAsync<double[][]>(@"async (el, [x, y]) => {
+            const pointerId = window.__e2ePointer;
+            if (pointerId < 0) throw new Error('The trap heard no press.');
+
+            // The calls of OnMove are answered here, at once, so that no round trip holds the next one back.
+            const dotnetObj = BitBlazorUI.SwipeTrap._swipeTraps.find(t => t.element === el).dotnetObj;
+            const invoke = dotnetObj.invokeMethodAsync;
+            let calls = [];
+            dotnetObj.invokeMethodAsync = function (method, ...args) {
+                if (method !== 'OnMove') return invoke.call(this, method, ...args);
+                calls.push(args[2]);
+                return Promise.resolve();
+            };
+
+            const move = dx => el.dispatchEvent(new PointerEvent('pointermove', {
+                pointerId, pointerType: 'mouse', isPrimary: true, buttons: 1,
+                clientX: x + dx, clientY: y, bubbles: true, cancelable: true, composed: true
+            }));
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+            try {
+                await frame();
+                for (let i = 1; i <= 10; i++) {
+                    move(i);
+                    await frame();
+                }
+                const oneAFrame = calls;
+
+                calls = [];
+                for (let i = 11; i <= 20; i++) move(i);
+                await frame();
+                await frame();
+                return [oneAFrame, calls];
+            } finally {
+                dotnetObj.invokeMethodAsync = invoke;
+            }
+        }", new object[] { (double)x, (double)y });
+
+        Assert.AreEqual("1, 2, 3, 4, 5, 6, 7, 8, 9, 10", string.Join(", ", reported[0]), "A move a frame is reported every frame.");
+        Assert.AreEqual("20", string.Join(", ", reported[1]), "Ten moves within a frame are reported once, with the last position.");
+
+        await Page.Mouse.UpAsync();
+        await Expect(Page.Locator("#basic-ends")).ToHaveTextAsync("1");
     }
 
     [TestMethod]
@@ -205,6 +273,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
     public async Task Trigger_InPixels_IsAnAbsoluteDistance()
     {
         await OpenAsync(Route);
+        await Page.StampPointerEventsAsync();
 
         var (x, y) = await StartPointAsync("#stp-pixels");
 
@@ -238,7 +307,8 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Expect(Page.Locator("#flick-ends")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#flick-triggers")).ToHaveTextAsync("0");
 
-        // Fast: the same 40px at once.
+        // Fast: the same 40px in 20ms.
+        await Page.StampPointerEventsAsync();
         await DragAsync(x, y, 40, 0, steps: 2);
         await Expect(Page.Locator("#flick-ends")).ToHaveTextAsync("2");
         await Expect(Page.Locator("#flick-triggers")).ToHaveTextAsync("1");
@@ -287,9 +357,8 @@ public class BitSwipeTrapE2ETests : E2ETestBase
 
         var (x, y) = await StartPointAsync("#stp-lock-Horizontal");
 
-        await DragAsync(x, y, 100, 60);
+        await DragAsync(x, y, 100, 60, restsOn: "#lock-Horizontal-move", restsAt: "100,0");
         await Expect(Page.Locator("#lock-Horizontal-end")).ToHaveTextAsync(new Regex(@"\|100,0\|"));
-        await Expect(Page.Locator("#lock-Horizontal-move")).ToHaveTextAsync(new Regex(@"\|100,0\|"));
         await Expect(Page.Locator("#lock-Horizontal-trigger")).ToHaveTextAsync(new Regex("^Right\\|100,0\\|"));
 
         await DragAsync(x, y, 0, 90);
@@ -356,7 +425,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Expect(Page.Locator("#lock-runtime-ends")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#lock-runtime-triggers")).ToHaveTextAsync("0");
 
-        await Page.ClickAsync("#btn-lock-runtime");
+        await ClickAndWaitForSetupAsync("#btn-lock-runtime", "stp-lock-runtime");
         await Expect(Page.Locator("#runtime-lock")).ToHaveTextAsync("Vertical");
         await Expect(trap).ToHaveClassAsync(HasClass("bit-stp-vrt"));
         await Expect(trap).ToHaveCSSAsync("touch-action", "pan-x pinch-zoom");
@@ -379,7 +448,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync(x, y);
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync(x + 20, y, new() { Steps = 4 });
-        await Expect(Page.Locator("#threshold-moves")).ToHaveTextAsync("4");
+        await Expect(Page.Locator("#threshold-move")).ToHaveTextAsync(new Regex(@"\|20,0\|"));
         await Expect(trap).Not.ToHaveClassAsync(HasClass("bit-stp-swp"));
 
         await Page.Mouse.MoveAsync(x + 50, y, new() { Steps = 3 });
@@ -676,7 +745,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await DragAsync(x, y, 60, 0);
         await Expect(Page.Locator("#cascade-triggers")).ToHaveTextAsync("1");
 
-        await Page.ClickAsync("#btn-cascade-change");
+        await ClickAndWaitForSetupAsync("#btn-cascade-change", "stp-cascade");
 
         await Expect(cascaded).ToHaveClassAsync(HasClass("bit-stp-lck"));
         await Expect(own).ToHaveClassAsync(HasClass("bit-stp-vrt"));
@@ -775,7 +844,7 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync(x + 120, y, new() { Steps = 2 });
         await Page.Mouse.UpAsync();
 
-        await Page.ClickAsync("#btn-unmount");
+        await ClickAndWaitForSetupAsync("#btn-unmount", "stp-unmount");
         await Expect(Page.Locator("#stp-unmount")).ToHaveCountAsync(1);
         (x, y) = await StartPointAsync("#stp-unmount");
         await DragAsync(x, y, 100, 0);
@@ -795,11 +864,23 @@ public class BitSwipeTrapE2ETests : E2ETestBase
         return (MathF.Round(fromLeft is null ? box.X + box.Width / 2 : box.X + fromLeft.Value), MathF.Round(box.Y + box.Height / 2));
     }
 
-    private async Task DragAsync(float x, float y, float dx, float dy, int steps = 10)
+    // Clicks a button that has .NET set the trap up again, and waits until it has: that is after the render that shows the
+    // change, and a swipe begun before it ends with the old setup, unreported.
+    private async Task ClickAndWaitForSetupAsync(string button, string trapId)
+    {
+        await Page.EvaluateAsync("id => BitBlazorUI.SwipeTrap._swipeTraps.filter(t => t.element.id === id).forEach(t => t.__e2eOld = true)", trapId);
+        await Page.ClickAsync(button);
+        await Page.WaitForFunctionAsync("id => BitBlazorUI.SwipeTrap._swipeTraps.some(t => t.element.id === id && !t.__e2eOld)", trapId);
+    }
+
+    // With restsOn, the element the page writes the last OnMove into, the pointer rests at the end of the drag until the move
+    // there is in it, for a move still waiting to be reported when the button is released is dropped: OnEnd has its position.
+    private async Task DragAsync(float x, float y, float dx, float dy, int steps = 10, string? restsOn = null, string? restsAt = null)
     {
         await Page.Mouse.MoveAsync(x, y);
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync(x + dx, y + dy, new() { Steps = steps });
+        if (restsOn is not null) await Expect(Page.Locator(restsOn)).ToHaveTextAsync(new Regex($@"\|{restsAt ?? $"{dx},{dy}"}\|"));
         await Page.Mouse.UpAsync();
     }
 }

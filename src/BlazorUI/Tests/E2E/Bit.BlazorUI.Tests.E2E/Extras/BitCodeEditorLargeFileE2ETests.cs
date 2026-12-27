@@ -6,7 +6,8 @@
 /// keystroke in a 10,000-line C# file repainting within a frame (16 ms), the first screen of a 1 MB file highlighted
 /// within 100 ms, and scrolling a 100,000-line file with no task over 50 ms; F8-like jumps far down the text drawing
 /// their line; the lines tokenized in slices after a jump; and 500 wrapped lines, each number as tall as its line through
-/// a resize and a line growing as it is typed, measured within a frame.
+/// a resize and a line growing as it is typed, measured within a frame - or, on a machine where laying their text out once
+/// in plain elements takes more than a tenth of a frame, within ten times that.
 /// </summary>
 /// <remarks>
 /// The times are the script's own work, measured in the page around the events or the call that do it, so neither the
@@ -163,14 +164,37 @@ public class BitCodeEditorLargeFileE2ETests : E2ETestBase
         // The editor's measure of every line after each resize, timed around the call its resize observer makes; the
         // browser's own layout of the rewrapped text before it is left out. Reading each line's height between writes of
         // the gutter's laid the page out again per line (76 ms a resize, against 3.5 ms).
-        var times = await Page.Locator("#cde-wrapped").EvaluateAsync<double[]>(@"async root => {
+        //
+        // The measure rewraps the drawn lines itself, once, and on a slow machine that layout alone takes more than a frame.
+        // So what the machine takes to lay such lines out is timed as well, after each measure: the same text at the same
+        // width in plain elements of its own, not the editor's, whose lines getting slower would raise their own limit.
+        var times = await Page.Locator("#cde-wrapped").EvaluateAsync<double[][]>(@"async root => {
             const editor = window.BitBlazorUI.CodeEditor;
             const measure = editor.measure;
             const times = [];
+            const layouts = [];
+            const layer = root.querySelector('.bit-cde-lay');
+            const { fontFamily, fontSize, lineHeight, tabSize } = getComputedStyle(layer);
+            const plain = document.createElement('div');
+            Object.assign(plain.style, {
+                position: 'absolute', top: '0', left: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+                fontFamily, fontSize, lineHeight, tabSize
+            });
+            for (const line of layer.children) plain.appendChild(document.createElement('div')).textContent = line.textContent;
+            document.body.appendChild(plain);
+            const layout = width => {
+                plain.style.width = (width + 40) + 'px';
+                plain.lastElementChild.offsetHeight;
+                const start = performance.now();
+                plain.style.width = width + 'px';
+                plain.lastElementChild.offsetHeight;
+                return performance.now() - start;
+            };
             editor.measure = function (...args) {
                 const start = performance.now();
                 const result = measure.apply(this, args);
                 times.push(performance.now() - start);
+                layouts.push(layout(parseFloat(args[0].layer.style.width)));
                 return result;
             };
             try {
@@ -180,18 +204,26 @@ public class BitCodeEditorLargeFileE2ETests : E2ETestBase
                 }
             } finally {
                 editor.measure = measure;
+                plain.remove();
             }
-            return times;
+            return [times, layouts];
         }");
-        Assert.AreEqual(10, times.Length, string.Join(", ", times));
-        var sorted = times.OrderBy(t => t).ToArray();
+        Assert.AreEqual(10, times[0].Length, string.Join(", ", times[0]));
+        var sorted = times[0].OrderBy(t => t).ToArray();
         var median = sorted[sorted.Length / 2];
-        Assert.IsTrue(median < 16, $"A resize took {median:0.0} ms (median of {string.Join(", ", sorted.Select(t => t.ToString("0.0")))}).");
+        var layout = times[1].OrderBy(t => t).ElementAt(times[1].Length / 2);
+
+        // A frame, or on a slow machine ten of the plain layouts: a resize takes 2 to 6 of them, and laying the page out per
+        // line from about 15 (Firefox) to about 100 (WebKit).
+        var target = Math.Max(16, 10 * layout);
+        Assert.IsTrue(median < target, $"A resize took {median:0.0} ms (median of {string.Join(", ", sorted.Select(t => t.ToString("0.0")))}; the target is {target:0.0} ms, and one layout of the same text in plain elements took {layout:0.0} ms).");
 
         // Back at 24rem, and once more at 9rem: every number as tall as its line, the wrapped ones too.
         Assert.AreEqual("", await WrappedMismatchAsync());
+        // The width alone changes no line yet: the resize observer hears of it in the next frame, and until then the numbers
+        // still match the lines of before.
         await Page.Locator("#cde-wrapped").EvaluateAsync("root => root.style.width = '9rem'");
-        await Page.WaitForFunctionAsync($"() => ({WrappedMismatch})(document.getElementById('cde-wrapped')) === ''");
+        await NextFramesAsync();
         Assert.AreEqual("", await WrappedMismatchAsync());
     }
 

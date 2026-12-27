@@ -27,6 +27,7 @@ public class BitSwipeTrapTouchE2ETests : E2ETestBase
     {
         RequireChromium();
         await OpenAsync(Route);
+        await Page.StampPointerEventsAsync();
 
         var (x, y) = await StartPointAsync("#stp-basic");
         await TouchDragAsync(x, y, 100, 0);

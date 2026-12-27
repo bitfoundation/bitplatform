@@ -55,7 +55,7 @@ public partial class BitSwipeTrapParams : BitComponentBaseParams, IBitComponentP
     public decimal? Threshold { get; set; }
 
     /// <summary>
-    /// The throttle time in milliseconds between two calls of the OnMove event.
+    /// The throttle time in milliseconds between two calls of the OnMove event (0 means once an animation frame at most).
     /// </summary>
     public int? Throttle { get; set; }
 
