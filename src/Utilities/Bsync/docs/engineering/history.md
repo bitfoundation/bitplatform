@@ -366,6 +366,40 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Fixed: a write handler's own writes survived a failed readers computation.** The EF Core, PostgreSQL and SQL Server
   authorities now roll back what a write handler wrote when computing the readers of its canonical document fails;
   PostgreSQL and SQL Server reject only that operation.
+- **Fixed: the EF Core authority failed every write with a retrying execution strategy.** With `EnableRetryOnFailure` on
+  its contexts every push and publication was answered `503` (an `ObjectDisposedException` in the log), because the
+  authority disposed the context its strategy was created from before running it.
+- **Fixed: a transient database error in an EF Core write handler rejected the change.** A deadlock, lock timeout or lost
+  connection in the handler's `SaveChangesAsync` arrives wrapped (`DbUpdateException`), and the EF Core, PostgreSQL and
+  SQL Server authorities rejected the operation with `server-error`. They now answer a retryable `unavailable`, and the
+  replica sends the change again; a constraint violation still rejects the operation. The EF Core authority also
+  recognizes SQL Server's transient errors, SQLite's busy and locked errors and PostgreSQL's `statement_timeout`, which
+  those providers do not mark.
+- **Fixed: more failures of application code are told apart as lasting or passing (A3).** Every hook (`CanWrite`,
+  `Validator`, `Readers`, `CanChangeReaders`, sync rules, the write handler) now follows the same rules on every authority.
+  Retryable (`unavailable`) instead of `server-error`: a wrapped cancellation (the hook's own time limit), an exhausted
+  SqlClient connection pool, and more SQL Server errors (952, 1204, 3960, 8645, 8651, 10936, 413xx). Rejected with
+  `server-error` instead of blocking the replica's uploads with a `503` forever: a constraint violated by a plain command
+  (ADO.NET, Dapper, `ExecuteSqlAsync`), a regular expression that times out, and PostgreSQL's `55000`.
+- **Fixed: a trigger that fails in a write handler blocked the replica's uploads on SQL Server.** It ends the whole
+  transaction, so the push failed every time. The SQL Server and EF Core authorities now run the push again without that
+  handler call and reject only its operation.
+- **Fixed: the EF Core write handler and the application's own writes.** `BsyncEntityFrameworkWriteHandler` accepts a
+  context with `EnableRetryOnFailure` on every authority (each push was rejected), and answers `RetryLater` when the
+  application changed or deleted the row meanwhile (`DbUpdateConcurrencyException`), instead of rejecting the change. A
+  retrying context of the EF Core authority also works in a caller's transaction.
+- **Fixed: the EF Core authority under a retrying strategy and at start.** A write takes one context (and connection) unless
+  it is retried; a write whose commit answer was lost still reports what it wrote and raises its commit hint; and an
+  unreachable database fails the start as itself instead of as `BsyncEntityFrameworkSchemaException`.
+- **Fixed: outages hid their cause.** The endpoints log the exception inside an authority's `unavailable` as
+  `SyncAuthorityFailed`, the PostgreSQL authority keeps it as the inner exception and also answers a pull on a lost
+  connection with `unavailable`, and `bsync.authority.operation_failures` counts an operation once however often its push
+  was retried.
+- **Fixed: a sync requested after an outage waited for the whole backoff.** `RequestSync`, new edits and a returning network
+  were ignored for the rest of the session's backoff (up to `MaxBackoff`) when the server had sent a `Retry-After`. They
+  are ignored only until that has passed.
+- **Fixed: the in-memory server announced nothing when a hook aborted a push.** The operations it had applied before raise
+  `Committed` now.
 - **Fixed: a write handler could not publish into its own push's feed.** On PostgreSQL, SQL Server and EF Core a handler
   that published another document of its scope through the authority's publisher in the push's transaction
   (`write.Transaction`) took the same feed versions the push was about to write, so the push failed on the feed's unique

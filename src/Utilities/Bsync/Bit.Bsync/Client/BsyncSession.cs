@@ -1100,7 +1100,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 await PublishSafelyAsync(active, BsyncState.Paused, null).ConfigureAwait(false);
                 try
                 {
-                    await WaitAsync(Timeout.InfiniteTimeSpan, honourTriggers: true, stopping).ConfigureAwait(false);
+                    await WaitAsync(Timeout.InfiniteTimeSpan, stopping).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1111,7 +1111,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             }
 
             TimeSpan wait;
-            var honourTriggers = true;
+            TimeSpan? hold = null;
             long? waitFrom = null;
             try
             {
@@ -1258,7 +1258,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             {
                 failures++;
                 wait = Backoff(failures, error.RetryAfter);
-                honourTriggers = error.RetryAfter is null; // the server asked us to wait
+                hold = error.RetryAfter; // the server asked us to wait this long, whatever is requested meanwhile
                 waitFrom = _options.TimeProvider.GetTimestamp(); // Retry-After counts from the answer, not from the status update below
                 await PublishSafelyAsync(active, BsyncState.Offline, "The server is unreachable; changes are kept on this device.").ConfigureAwait(false);
             }
@@ -1322,7 +1322,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
             try
             {
-                await WaitAsync(wait, honourTriggers, stopping, waitFrom).ConfigureAwait(false);
+                await WaitAsync(wait, stopping, waitFrom, hold).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -1400,13 +1400,20 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
     }
 
-    private async Task WaitAsync(TimeSpan wait, bool honourTriggers, CancellationToken stopping, long? from = null)
+    /// <summary>
+    /// Waits for <paramref name="wait"/>, or until a sync is requested. Requests made during the first
+    /// <paramref name="hold"/> (a server's Retry-After, never longer than the wait) end the wait only once it has passed: the
+    /// rest is the session's own backoff, which must not outlast an outage the user knows is over.
+    /// </summary>
+    private async Task WaitAsync(TimeSpan wait, CancellationToken stopping, long? from = null, TimeSpan? hold = null)
     {
         if (from is { } start && wait != Timeout.InfiniteTimeSpan)
         {
             // The time spent since the wait began (publishing the status reads the local store) is already waited. Measured
             // on the monotonic timestamp: a wall clock set back or forward must neither stall nor skip the retry.
-            wait -= _options.TimeProvider.GetElapsedTime(start);
+            var elapsed = _options.TimeProvider.GetElapsedTime(start);
+            wait -= elapsed;
+            hold -= elapsed;
         }
 
         if (wait <= TimeSpan.Zero && wait != Timeout.InfiniteTimeSpan)
@@ -1414,10 +1421,16 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             return;
         }
 
-        if (!honourTriggers)
+        if (hold is { } held && held > TimeSpan.Zero)
         {
-            await Task.Delay(wait, _options.TimeProvider, stopping).ConfigureAwait(false);
-            return;
+            // The delay may end late (a suspended device, a throttled tab): all the time that passed is waited.
+            var holdStarted = _options.TimeProvider.GetTimestamp();
+            await Task.Delay(held, _options.TimeProvider, stopping).ConfigureAwait(false);
+            wait -= _options.TimeProvider.GetElapsedTime(holdStarted);
+            if (wait <= TimeSpan.Zero)
+            {
+                return;
+            }
         }
 
         // Cancel whichever wait loses, so no orphaned trigger waiter can swallow a later RequestSync.

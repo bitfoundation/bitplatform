@@ -7,15 +7,18 @@
 /// </summary>
 /// <remarks>
 /// <para>
-/// Called once per operation that passed the protocol checks (clock skew, retention, <c>CanWrite</c>, <c>Validator</c>,
-/// base version). Never called for a replayed operation: the stored outcome is returned instead (I04, I11).
+/// Called for each operation that passed the protocol checks (clock skew, retention, <c>CanWrite</c>, <c>Validator</c>,
+/// base version), and again when the push's transaction is retried or resent: everything it writes through
+/// <see cref="BsyncWriteContext{TDocument}.Transaction"/> was undone then, anything else it did was not. Never called for a
+/// replayed operation: the stored outcome is returned instead (I04, I11).
 /// </para>
 /// <para>
 /// Do not commit, roll back or close <see cref="BsyncWriteContext{TDocument}.Transaction"/>, and do not hold it across
 /// network calls: the feed is locked for the whole request. Return <see cref="BsyncWriteDecision{TDocument}.RetryLater"/>
-/// instead. A database, I/O or timeout exception fails the whole request, which the client retries with the same
-/// operation ids; any other exception rejects only this operation with <c>server-error</c> and undoes the handler's
-/// writes (A3).
+/// instead. A database, I/O, timeout or cancellation exception fails the whole request, which the client retries with the
+/// same operation ids. So does a transient one wrapped in another exception, as EF Core throws it. Any other exception
+/// rejects only this operation with <c>server-error</c> and undoes the handler's writes (A3), and so does a database error
+/// that is the same on every retry: a violated constraint, or a wrapped error that is not transient.
 /// </para>
 /// <para>
 /// The SQL Server, PostgreSQL and EF Core authorities (D8) run every handler of a request first and write their own feed

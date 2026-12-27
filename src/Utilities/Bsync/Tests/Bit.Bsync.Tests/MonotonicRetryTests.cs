@@ -1,4 +1,5 @@
 ﻿using Bit.Bsync.Tests.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.Bsync.Tests;
@@ -54,6 +55,39 @@ public sealed class MonotonicRetryTests
         }
 
         Assert.IsGreaterThanOrEqualTo(2, Volatile.Read(ref transport.Pulls));
+    }
+
+    [TestMethod(DisplayName = "I08: a Retry-After that ends late (a suspended device) counts all the time that passed against the rest of the backoff")]
+    public async Task LateRetryAfterCountsAgainstTheBackoff()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var transport = new RetryAfterOnce(new BsyncInProcessTransport<Note>(server.Server), TimeSpan.FromSeconds(1));
+        var time = new FakeTimeProvider();
+        await using var session = new BsyncSession<Note>(new()
+        {
+            OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), "node")),
+            CreateTransport = _ => transport,
+            Cloner = NoteJson.Clone,
+            Interval = TimeSpan.FromHours(1),
+            MinBackoff = TimeSpan.FromMinutes(1),
+            MaxBackoff = TimeSpan.FromMinutes(1),
+            TimeProvider = time,
+        });
+
+        await session.GetEngineAsync("account");
+        for (var attempt = 0; attempt < 250 && session.Status.State != BsyncState.Offline; attempt++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Task.Delay(100); // the session is waiting now
+        time.Advance(TimeSpan.FromMinutes(2)); // past the Retry-After and the whole backoff at once
+        for (var attempt = 0; attempt < 250 && Volatile.Read(ref transport.Pulls) < 2; attempt++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.AreEqual(2, Volatile.Read(ref transport.Pulls));
     }
 
     [TestMethod(DisplayName = "C3: the coordinator's shared backoff ends after its duration even when the wall clock went back")]

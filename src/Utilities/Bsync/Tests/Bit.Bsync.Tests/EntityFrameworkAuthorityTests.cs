@@ -4,6 +4,8 @@ using System.Security.Claims;
 using Bit.Bsync.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -107,6 +109,247 @@ public sealed class EntityFrameworkAuthorityTests
         Assert.IsTrue(versions.All(v => v.Kind == BsyncPushOutcomeKind.Accepted));
         Assert.AreSequenceEqual(Enumerable.Range(1, 40).Select(v => (long?)v).ToList(), versions.Select(v => v.Version).Order().ToList());
         Assert.AreEqual(40L, await authority.GetHighestVersionAsync("team"));
+    }
+
+    /// <summary>A retrying strategy as <c>EnableRetryOnFailure</c> sets on other providers; SQLite has none of its own.</summary>
+    private sealed class RetryingStrategy(ExecutionStrategyDependencies dependencies) : ExecutionStrategy(dependencies, maxRetryCount: 2, maxRetryDelay: TimeSpan.FromMilliseconds(1))
+    {
+        protected override bool ShouldRetryOn(Exception exception) => exception is SqliteException { SqliteErrorCode: 5 };
+    }
+
+    [TestMethod(DisplayName = "O1: with a retrying execution strategy pushes and publishes commit, and a transient error is retried in the authority until the retries run out")]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(3)]
+    public async Task RetryingExecutionStrategy(int failures)
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var fault = new FailingInsert(null);
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>()
+            .UseSqlite(file.ConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingStrategy(dependencies)))
+            .AddInterceptors(fault).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+        });
+        await authority.UpsertAsync("team", NoteOf("p1"));
+        fault.Error = new SqliteException("database is locked", 5);
+        fault.Remaining = failures;
+
+        if (failures > 2)
+        {
+            var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(Team, Write("o1", "n1")));
+            Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+            Assert.IsInstanceOfType<RetryLimitExceededException>(error.InnerException);
+        }
+
+        var pushed = (await authority.PushAsync(Team, Write("o1", "n1"))).Outcomes.Single();
+        var pulled = await authority.PullAsync(Team, new BsyncPullRequest(BsyncCheckpoint.Start, 10));
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, 2L, false), (pushed.Kind, pushed.Version, pushed.IsDuplicate));
+        Assert.AreSequenceEqual(["p1", "n1"], pulled.Changes.Select(c => c.Document.Id).ToList());
+    }
+
+    [TestMethod(DisplayName = "A3: a transient database error in any application hook fails the push as retryable, a lasting one rejects the operation")]
+    [DynamicData(nameof(FailingHooks.All), typeof(FailingHooks))]
+    public async Task FailingHook(string hook)
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var hooks = new FailingHooks(hook);
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = file.Create,
+            DocumentType = NoteJsonContext.Default.Note,
+            CanWrite = hooks.CanWrite,
+            Validator = hooks.Validate,
+            Readers = hooks.Readers,
+            PrincipalKey = hooks.PrincipalKey,
+            CanChangeReaders = hooks.CanChangeReaders,
+            Rules = hooks.Rules,
+        });
+
+        await hooks.VerifyAsync(authority, () => new SqliteException("database is locked", 5));
+    }
+
+    /// <summary>Loses the answer to a commit: the transaction committed, and the caller sees a transient error.</summary>
+    private sealed class LostCommit : DbTransactionInterceptor
+    {
+        public int Remaining { get; set; }
+
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default) =>
+            Remaining-- > 0 ? throw new SqliteException("the connection was lost", 5) : Task.CompletedTask;
+    }
+
+    [TestMethod(DisplayName = "O1: when the answer to a commit is lost and the strategy runs the write again, the caller and the hints still learn what was written")]
+    public async Task LostCommitAnswerIsSettled()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var lost = new LostCommit();
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>()
+            .UseSqlite(file.ConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingStrategy(dependencies)))
+            .AddInterceptors(lost).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+            Readers = _ => ["alice"],
+            PrincipalKey = _ => "alice",
+        });
+        var commits = new List<BsyncAuthorityCommit>();
+        authority.Committed += commits.Add;
+
+        lost.Remaining = 1;
+        var pushed = (await authority.PushAsync(Team, Write("o1", "n1"))).Outcomes.Single();
+        lost.Remaining = 1;
+        var published = await authority.UpsertAsync("team", NoteOf("n2"));
+        var resent = (await authority.PushAsync(Team, Write("o1", "n1"))).Outcomes.Single();
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, 1L, false), (pushed.Kind, pushed.Version, pushed.IsDuplicate));
+        Assert.AreEqual(1, published.Written);
+        Assert.AreEqual(2L, await authority.GetHighestVersionAsync("team"));
+        Assert.HasCount(2, commits);
+        Assert.AreSequenceEqual(["n1"], commits[0].Ids.ToList());
+        Assert.AreSequenceEqual(["alice"], commits[0].Principals!.ToList());
+    }
+
+    [TestMethod(DisplayName = "O1: a write uses one context, and a retried one a new context for each retry")]
+    [DataRow(0, 1)]
+    [DataRow(2, 3)]
+    public async Task ContextsOfAWrite(int failures, int expected)
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var fault = new FailingInsert(null);
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>()
+            .UseSqlite(file.ConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingStrategy(dependencies)))
+            .AddInterceptors(fault).Options;
+        var created = 0;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () =>
+            {
+                created++;
+                return new BsyncTablesDb(options);
+            },
+            DocumentType = NoteJsonContext.Default.Note,
+        });
+        await authority.UpsertAsync("team", NoteOf("p1"));
+        (fault.Error, fault.Remaining) = (new SqliteException("database is locked", 5), failures);
+
+        created = 0;
+        await authority.PushAsync(Team, Write("o1", "n1"));
+
+        Assert.AreEqual(expected, created);
+    }
+
+    [TestMethod(DisplayName = "O1: a context with a retrying strategy writes in a caller's transaction")]
+    public async Task RetryingStrategyInACallersTransaction()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlite(file.ConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingStrategy(dependencies))).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+        });
+        await using var connection = new SqliteConnection(file.ConnectionString);
+        await connection.OpenAsync();
+        await using (var transaction = await connection.BeginTransactionAsync())
+        {
+            await authority.PushAsync(Team, Write("o1", "n1"), transaction);
+            await transaction.CommitAsync();
+        }
+
+        Assert.IsNotNull(await authority.GetAsync(Team, "n1"));
+    }
+
+    [TestMethod(DisplayName = "O1: an operation rejected in a write that is retried counts as one failure")]
+    public async Task RetriedRejectionIsCountedOnce()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var fault = new FailingInsert(null);
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>()
+            .UseSqlite(file.ConnectionString, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryingStrategy(dependencies)))
+            .AddInterceptors(fault).Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+            Validator = (_, _, _) => throw new InvalidOperationException("a bug"),
+        });
+        await authority.UpsertAsync("team", NoteOf("p1"));
+
+        // The counter has no tag of its own to tell concurrent tests apart; its measurements arrive in this async flow.
+        var here = new AsyncLocal<bool>();
+        var counted = 0;
+        using var listener = new System.Diagnostics.Metrics.MeterListener
+        {
+            InstrumentPublished = static (instrument, l) =>
+            {
+                if (instrument.Name == "bsync.authority.operation_failures")
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => counted += here.Value ? (int)value : 0);
+        listener.Start();
+        here.Value = true;
+        (fault.Error, fault.Remaining) = (new SqliteException("database is locked", 5), 2);
+
+        var outcome = (await authority.PushAsync(Team, Write("o1", "n1"))).Outcomes.Single();
+        await authority.PushAsync(Team, Write("o1", "n1"));
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, 0), (outcome.Kind, fault.Remaining));
+        Assert.AreEqual(1, counted);
+    }
+
+    [TestMethod(DisplayName = "O2: a database that cannot be opened when the authority starts fails as itself, not as one without the Bsync tables")]
+    public async Task UnreachableDatabaseAtStart()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlite($"{file.ConnectionString};Mode=ReadWrite").Options;
+
+        var error = await Assert.ThrowsExactlyAsync<SqliteException>(() => BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+        }));
+
+        Assert.AreEqual(14, error.SqliteErrorCode); // SQLITE_CANTOPEN
+    }
+
+    [TestMethod(DisplayName = "O1: a push that finds the SQLite database locked for longer than its timeout is answered unavailable, and works once it is free")]
+    public async Task LockedDatabaseIsUnavailable()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        var options = new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlite($"{file.ConnectionString};Default Timeout=1;Pooling=False").Options;
+        await using var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = () => new BsyncTablesDb(options),
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+        });
+        await using var connection = new SqliteConnection(file.ConnectionString);
+        await connection.OpenAsync();
+        BsyncTransportException error;
+        await using (await connection.BeginTransactionAsync())
+        {
+            error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(Team, Write("o1", "n1")));
+        }
+
+        var pushed = (await authority.PushAsync(Team, Write("o1", "n1"))).Outcomes.Single();
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, pushed.Kind);
     }
 
     [TestMethod(DisplayName = "Feed ids are 64-bit: a feed whose id is above 2^31 is created, written, read and listed")]

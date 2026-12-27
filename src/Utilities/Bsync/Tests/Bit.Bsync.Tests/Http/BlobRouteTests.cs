@@ -23,13 +23,14 @@ namespace Bit.Bsync.Tests.Http;
 [DoNotParallelize]
 public sealed class BlobRouteTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "bsync-blobs-" + Guid.NewGuid().ToString("N"));
+    // Its parent is the test's own folder too, so a file that leaves the root is found without searching the shared temp folder.
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "bsync-blobs-" + Guid.NewGuid().ToString("N"), "root");
 
     public void Dispose()
     {
         try
         {
-            Directory.Delete(_root, recursive: true);
+            Directory.Delete(Path.GetDirectoryName(_root)!, recursive: true);
         }
         catch (IOException)
         {
@@ -791,9 +792,7 @@ public sealed class BlobRouteTests : IDisposable
             Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, response.RequestMessage?.RequestUri?.ToString());
         }
 
-        var written = Directory.EnumerateFiles(Path.GetDirectoryName(_root)!, "*escape*", SearchOption.TopDirectoryOnly)
-            .Concat(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
-        Assert.IsEmpty(written);
+        Assert.IsEmpty(Directory.EnumerateFiles(Path.GetDirectoryName(_root)!, "*", SearchOption.AllDirectories));
     }
 
     [TestMethod(DisplayName = "CodeQL 489/490: the file store refuses hashes and upload keys that could leave its directory")]

@@ -1051,14 +1051,15 @@ of the quota (E3). Show them, and sync and free space before the quota runs out.
 |---|---|---|
 | Rejected change | `GetRejectedAsync`, `BsyncItemState.Rejected` | Fix the cause, then `RetryRejectedAsync` / `RetryAsync`, or `RevertAsync`. |
 | Kept conflict | `GetConflictsAsync`, `BsyncItemState.Conflicted` | `ResolveConflictAsync` (e.g. `BsyncThreeWayMerge`) or `DiscardConflictAsync`. A conflict's `Earlier` lists undecided local changes of earlier conflicts the decision also settles. |
-| Transient failures | `BsyncStatus.State` `Offline` | Nothing; the session backs off and honors `Retry-After`. |
+| Transient failures | `BsyncStatus.State` `Offline` | Nothing; the session backs off and honors `Retry-After`. Once that has passed, `RequestSync` (or an edit, or the network returning) retries at once. |
 | `upgrade-required` | `BsyncStatus.State` `AttentionRequired` | Ship the app update; local work is kept. |
 | Held by `ReadyToPush` | Item stays `Pending` | Check transfer jobs and credentials. |
 | Moving work to a new store | `ExportLocalChangesAsync` | `ImportLocalChangesAsync`, then sync. |
 
 A deterministic server failure (such as a throwing validator or write handler) rejects that operation with
-`server-error` (A3): the change is parked as rejected; fix the server, then `RetryRejectedAsync`. Infrastructure failures
-(a database that is unreachable or times out) stay a retryable 503; look for repeated `SyncAuthorityFailed` logs. A new
+`server-error` (A3): the change is parked as rejected; fix the server, then `RetryRejectedAsync`. So does a constraint the
+handler violates. Infrastructure failures (a database that is unreachable or times out) stay a retryable 503; look for
+repeated `SyncAuthorityFailed` logs, which carry the cause. A new
 document parked with `outcome-unknown` was sent before an answer was lost, and the server's history moved past it since
 (a reset, or a tombstone purge): it may have been created and deleted meanwhile, so let the user choose between
 `RetryRejectedAsync` (create it again) and `RevertAsync` (discard it). Editing or deleting it meanwhile keeps it parked.
@@ -1574,8 +1575,9 @@ experimental.
   call `CanWrite` (in-memory also `Validator`) first. To restrict who may grant or revoke read access, set
   `CanChangeReaders`; without it, every current reader may change a document's readers.
 - **Throwing hooks reject one operation** (A3): a `Validator`, `CanWrite` or write handler that throws now rejects its
-  operation with `server-error` instead of failing the request with 503. To make the replica retry, throw a database or
-  I/O exception or return `BsyncWriteDecision.RetryLater`.
+  operation with `server-error` instead of failing the request with 503. To make the replica retry, throw a timeout or
+  I/O exception or return `BsyncWriteDecision.RetryLater`. A transient database error is retried too, a violated
+  constraint is not.
 - **Custom `IBsyncLocalStore` implementations** get three members with default implementations: `CountLiveAsync` (pages
   through the documents), `GetStaleAsync(generation, limit, afterId)` (reads every stale record) and
   `PrepareIndexAsync` (false: no stored index keys). Override them with a database count, a keyset continuation and,

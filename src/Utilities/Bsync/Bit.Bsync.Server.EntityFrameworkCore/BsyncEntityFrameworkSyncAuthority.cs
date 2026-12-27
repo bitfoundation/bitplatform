@@ -2,6 +2,7 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -152,6 +153,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 $"{typeof(TContext).Name}'s model has no {string.Join(", ", missing)}: call modelBuilder.AddBitBsync() in OnModelCreating, then add and apply a migration.");
         }
 
+        // Opened apart from the reads, and a transient failure of a read is not caught: a database that cannot be reached must
+        // not be reported as one without the tables.
+        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             // Reads every mapped column of every table: a missing table or column fails here, not on the first push.
@@ -162,12 +166,16 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             await db.Set<BsyncHeadSampleRow>().AsNoTracking().Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
             await db.Set<BsyncMetaRow>().AsNoTracking().Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is DbException or InvalidCastException)
+        catch (Exception error) when (error is DbException or InvalidCastException && !IsTransient(error))
         {
             // A column of an older model (an int feed_id before 0.6.0) fails to read as the type the model now maps.
             throw new BsyncEntityFrameworkSchemaException(
                 $"The database of {typeof(TContext).Name} lacks the Bsync tables or columns (bs_feeds, bs_documents, bs_receipts, bs_document_access, bs_head_samples, bs_meta), or has the column types of an older version. Add a migration after modelBuilder.AddBitBsync() and apply it (Database.MigrateAsync); the authority never creates tables.",
                 error);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
 
         if (await ReadMetaAsync(db, EpochKey, cancellationToken).ConfigureAwait(false) is { } epoch)
@@ -181,7 +189,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             await SaveAsync(db, cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException failure) when (!IsTransient(failure))
         {
             db.ChangeTracker.Clear();
         }
@@ -286,7 +294,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 RetentionHorizon = purgedThrough,
             };
         }
-        catch (Exception error) when (IsTransient(error))
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && IsTransient(error))
         {
             throw Unavailable(error);
         }
@@ -482,10 +490,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         HashSet<string>? principals = null;
-        var outcomes = await InTransactionAsync(
+        var outcomes = await BsyncOperationFailures.PushAsync<TDocument, List<BsyncPushOutcome<TDocument>>>(transaction is not null, ended => InTransactionAsync(
             transaction,
-            db => PushCoreAsync(db, context, request.Operations, request.AcceptsHidden, touched => principals = touched, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
+            db => PushCoreAsync(db, context, request.Operations, request.AcceptsHidden, Touch, ended, cancellationToken),
+            cancellationToken,
+            Settle)).ConfigureAwait(false);
 
         var committed = request.Operations
             .Zip(outcomes)
@@ -497,7 +506,21 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             Announce(new BsyncAuthorityCommit(context.Scope, committed) { Principals = principals });
         }
 
+        BsyncOperationFailures.Report(outcomes);
         return new BsyncPushResult<TDocument>(outcomes);
+
+        // Added up over the attempts of a retrying strategy: the last one may only replay what an earlier one committed.
+        void Touch(HashSet<string>? touched)
+        {
+            if (touched is not null)
+            {
+                (principals ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(touched);
+            }
+        }
+
+        // A write that is a duplicate only because an earlier attempt of this very push had committed it is new to the caller.
+        static List<BsyncPushOutcome<TDocument>> Settle(List<BsyncPushOutcome<TDocument>> earlier, List<BsyncPushOutcome<TDocument>> now) =>
+            [.. now.Select((outcome, i) => outcome.IsDuplicate && !earlier[i].IsDuplicate ? earlier[i] : outcome)];
     }
 
     private async Task<List<BsyncPushOutcome<TDocument>>> PushCoreAsync(
@@ -506,6 +529,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         IReadOnlyList<BsyncPushOperation<TDocument>> operations,
         bool acceptsHidden,
         Action<HashSet<string>?> touched,
+        IReadOnlyDictionary<string, BsyncTransactionEndedException<TDocument>> ended,
         CancellationToken cancellationToken)
     {
         var outcomes = new BsyncPushOutcome<TDocument>[operations.Count];
@@ -560,6 +584,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         // 2. Lock the feed and load every receipt, document and access row the request needs.
         var prepared = slots.Where(s => s is not null).Select(s => s!).ToList();
         var state = await LoadAsync(db, context.Scope, prepared, cancellationToken).ConfigureAwait(false);
+        state.Ended = ended;
         var batch = new WriteBatch(state.Head.Sequence);
         var transaction = db.Database.CurrentTransaction!;
 
@@ -825,7 +850,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             permitted = _options.CanWrite is not { } canWrite || canWrite(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (IsDeterministic(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -835,12 +860,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return BsyncPushOutcome<TDocument>.Rejected(opId, BsyncPushErrorCodes.Forbidden);
         }
 
-        if (_options.Rules?.CheckWrite(context, operation) is { } outside)
+        if (_options.Rules?.CheckWrite(context, operation, IsDeterministic) is { } outside)
         {
             return outside;
         }
 
-        if (BsyncReaderChanges.Check(context, operation, current?.Document, granted, _readers, _options.CanChangeReaders) is { } refused)
+        if (BsyncReaderChanges.Check(context, operation, current?.Document, granted, _readers, _options.CanChangeReaders, IsDeterministic) is { } refused)
         {
             return refused;
         }
@@ -850,7 +875,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             invalid = _options.Validator?.Invoke(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (IsDeterministic(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -876,14 +901,27 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             var offered = operation with { Document = Deserialize(slot.Json) };
             var copy = current is null ? null : new BsyncStoredDocument<TDocument>(Deserialize(stored!.Document), current.Version);
             BsyncWriteDecision<TDocument>? decision;
-            try
+            if (state.Ended?.TryGetValue(opId, out var ended) == true)
+            {
+                decision = ended.Decision;
+                if (decision is null)
+                {
+                    return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, ended.Failure);
+                }
+            }
+            else try
             {
                 decision = await handler.HandleAsync(new BsyncWriteContext<TDocument>(context, offered, copy, db.Database.GetDbConnection(), transaction.GetDbTransaction()), cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The write handler returned no decision.");
+                if (decision.Kind == BsyncWriteDecisionKind.Accept && transaction.GetDbTransaction().Connection is null)
+                {
+                    // Otherwise the next operation would be blamed for it.
+                    throw new InvalidOperationException("The write handler accepted a write whose transaction had ended.");
+                }
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (IsDeterministic(failure) || IsConstraintViolation(failure))
             {
-                await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                await UndoAsync(db, transaction, opId, failure, null, cancellationToken).ConfigureAwait(false);
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
             }
 
@@ -892,8 +930,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 case BsyncWriteDecisionKind.Accept:
                     if (!string.Equals(decision.Document!.Id, operation.DocumentId, StringComparison.Ordinal))
                     {
-                        await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
-                        return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, new InvalidOperationException("The write handler accepted a document with a different id."));
+                        var different = new InvalidOperationException("The write handler accepted a document with a different id.");
+                        await UndoAsync(db, transaction, opId, different, null, cancellationToken).ConfigureAwait(false);
+                        return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, different);
                     }
 
                     // The savepoint stays until the write is finally accepted: computing the canonical document's readers
@@ -903,7 +942,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                     break;
 
                 case BsyncWriteDecisionKind.Conflict:
-                    await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                    await UndoAsync(db, transaction, opId, new InvalidOperationException("The write handler's work ended the push's transaction."), decision, cancellationToken).ConfigureAwait(false);
                     if (current is null)
                     {
                         return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, new InvalidOperationException("The write handler answered a conflict for a document that does not exist."));
@@ -913,11 +952,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                     return BsyncPushOutcome<TDocument>.Conflict(opId, current.Version, current.Document);
 
                 case BsyncWriteDecisionKind.Reject:
-                    await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                    await UndoAsync(db, transaction, opId, new InvalidOperationException("The write handler's work ended the push's transaction."), decision, cancellationToken).ConfigureAwait(false);
                     return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments });
 
                 default:
-                    await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                    await UndoAsync(db, transaction, opId, new InvalidOperationException("The write handler's work ended the push's transaction."), decision, cancellationToken).ConfigureAwait(false);
                     return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message));
             }
         }
@@ -930,11 +969,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             {
                 readers = compute(accepted).ToList();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (IsDeterministic(failure))
             {
                 if (savepoint is not null)
                 {
-                    await savepoint.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                    await UndoAsync(db, savepoint, opId, failure, null, cancellationToken).ConfigureAwait(false);
                 }
 
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure); // A3
@@ -959,6 +998,26 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         return BsyncPushOutcome<TDocument>.Accepted(opId, version, accepted);
+    }
+
+    /// <summary>
+    /// Undoes what the operation's write handler wrote. Some errors end the whole transaction (in SQL Server one raised in a
+    /// trigger, or any with XACT_ABORT): then there is no savepoint left, and the push runs again without this handler call
+    /// (<see cref="BsyncOperationFailures.PushAsync"/>). With the connection gone, everything is resent.
+    /// </summary>
+    private static async Task UndoAsync(TContext db, IDbContextTransaction transaction, string operationId, Exception failure, BsyncWriteDecision<TDocument>? decision, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception undo) when (undo is InvalidOperationException or DbException)
+        {
+            cancellationToken.ThrowIfCancellationRequested(); // the caller's cancellation is no outage
+            throw db.Database.GetDbConnection().State != ConnectionState.Open || IsTransient(undo)
+                ? Unavailable(failure)
+                : new BsyncTransactionEndedException<TDocument>(operationId, failure, decision);
+        }
     }
 
     private BsyncReceiptRow Receipt(Slot slot, BsyncPushOutcome<TDocument> outcome) =>
@@ -1165,12 +1224,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             throw new ArgumentException("Every scope must be a valid identifier.", nameof(scopes));
         }
 
-        var changed = new List<string>();
+        var changed = new HashSet<string>(StringComparer.Ordinal);
         var total = await InTransactionAsync(
             transaction,
             async db =>
             {
-                changed.Clear();
+                // Kept over the attempts of a retrying strategy: the last one may find an earlier one's commit unchanged.
                 var result = BsyncPublishResult.None;
                 foreach (var scope in ordered)
                 {
@@ -1200,7 +1259,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
                 return result;
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            static (earlier, now) => now.Written + now.Deleted < earlier.Written + earlier.Deleted ? earlier : now).ConfigureAwait(false);
 
         if (transaction is null)
         {
@@ -1970,8 +2030,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         return db;
     }
 
-    /// <summary>Runs <paramref name="work"/> in the caller's transaction, or in an own one that is committed after it.</summary>
-    private async Task<T> InTransactionAsync<T>(DbTransaction? caller, Func<TContext, Task<T>> work, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs <paramref name="work"/> in the caller's transaction, or in an own one that is committed after it. When the answer
+    /// to a commit was lost and a retrying strategy runs the work again, <paramref name="settle"/> gets the results of the
+    /// attempt that may have committed and of the one after it, and gives the one to return.
+    /// </summary>
+    private async Task<T> InTransactionAsync<T>(DbTransaction? caller, Func<TContext, Task<T>> work, CancellationToken cancellationToken, Func<T, T, T>? settle = null)
     {
         if (caller is not null)
         {
@@ -1995,7 +2059,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 try
                 {
                     await db.Database.UseTransactionAsync(caller, cancellationToken).ConfigureAwait(false);
-                    return await work(db).ConfigureAwait(false);
+
+                    // The transaction is the caller's to retry: a retrying strategy of this context would refuse it.
+                    return await new BsyncEnlistedExecutionStrategy(db).ExecuteAsync(_ => UnwrappedAsync(work, db), cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -2022,27 +2088,62 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         try
         {
-            IExecutionStrategy strategy;
-            await using (var probe = NewContext())
-            {
-                strategy = probe.Database.CreateExecutionStrategy();
-            }
-
-            return await strategy.ExecuteAsync(
+            // A retrying strategy uses the context it was created from when it runs, so that context lives until it ends. The
+            // first attempt runs on it too: a second context would take a second connection from the pool for every write
+            // when the factory opens them. A retry gets a new one, prepared by the factory as the first was.
+            await using var owner = NewContext();
+            var attempts = 0;
+            (bool Lost, T Result) commit = default;
+            return await owner.Database.CreateExecutionStrategy().ExecuteAsync(
                 async ct =>
                 {
+                    if (attempts++ == 0)
+                    {
+                        return await AttemptAsync(owner, ct).ConfigureAwait(false);
+                    }
+
+                    await owner.Database.CloseConnectionAsync().ConfigureAwait(false);
                     await using var db = NewContext();
-                    await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
-                    var result = await work(db).ConfigureAwait(false);
-                    await transaction.CommitAsync(ct).ConfigureAwait(false);
-                    return result;
+                    return await AttemptAsync(db, ct).ConfigureAwait(false);
                 },
                 cancellationToken).ConfigureAwait(false);
+
+            async Task<T> AttemptAsync(TContext db, CancellationToken ct)
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+                var result = await UnwrappedAsync(work, db).ConfigureAwait(false);
+                if (commit.Lost && settle is not null)
+                {
+                    result = settle(commit.Result, result);
+                }
+
+                commit = (true, result);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                return result;
+            }
         }
-        catch (Exception error) when (IsTransient(error))
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && IsTransient(error))
         {
             // Nothing was committed; the client resends the same operations.
             throw Unavailable(error);
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/>, taking a transient error out of the <see cref="InvalidOperationException"/> that EF
+    /// Core's SQL Server provider wraps it in for a context without a retrying strategy (a write handler's, say): the
+    /// strategy around the transaction would not recognize it there.
+    /// </summary>
+    private static async Task<T> UnwrappedAsync<T>(Func<TContext, Task<T>> work, TContext db)
+    {
+        try
+        {
+            return await work(db).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException error) when (error.InnerException is DbException or DbUpdateException or TimeoutException && IsTransient(error))
+        {
+            ExceptionDispatchInfo.Throw(error.InnerException);
+            throw;
         }
     }
 
@@ -2065,18 +2166,32 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         };
     }
 
-    private static bool IsTransient(Exception error) => error switch
+    private static bool IsTransient(Exception error) =>
+        error is RetryLimitExceededException || BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
+
+    /// <summary>Whether an operation's failure is lasting, so it rejects the operation (A3).</summary>
+    private static bool IsDeterministic(Exception error) => BsyncOperationFailures.IsDeterministic(error, IsTransient);
+
+    // Microsoft.Data.Sqlite does not mark SQLITE_BUSY (5) and SQLITE_LOCKED (6) as transient, SqlClient no error, and Npgsql
+    // not a statement cut off by the server's statement_timeout (57014).
+    private static bool IsTransientDatabaseError(DbException error) => error.IsTransient || error.SqlState == "57014"
+        || HasProviderError(error, static code => code is 5 or 6, BsyncOperationFailures.IsTransientSqlServerError);
+
+    private static bool IsConstraintViolation(Exception error) =>
+        BsyncOperationFailures.IsConstraintViolation(error)
+        || (error is DbException database && !IsTransient(error) && HasProviderError(database, static code => code == 19, BsyncOperationFailures.IsSqlServerConstraintError));
+
+    // The package references neither provider, so their own error codes (DbException.ErrorCode is only the HRESULT) are read
+    // by name. A SqlException lists every error of its batch, and any of them may tell what happened.
+    private static bool HasProviderError(DbException error, Func<int, bool> sqlite, Func<int, bool> sqlServer) => error.GetType().FullName switch
     {
-        DbUpdateException { InnerException: { } inner } => IsTransient(inner),
-        RetryLimitExceededException => true,
-        DbException database => database.IsTransient || IsSqliteBusy(database),
-        TimeoutException => true,
+        "Microsoft.Data.Sqlite.SqliteException" => Read(error, "SqliteErrorCode") is int code && sqlite(code),
+        "Microsoft.Data.SqlClient.SqlException" => Read(error, "Errors") is System.Collections.IEnumerable errors
+            && errors.Cast<object>().Any(e => Read(e, "Class") is byte severity && severity >= BsyncOperationFailures.MinSqlServerErrorClass && Read(e, "Number") is int number && sqlServer(number)),
         _ => false,
     };
 
-    // Microsoft.Data.Sqlite does not mark SQLITE_BUSY (5) and SQLITE_LOCKED (6) as transient; the package does not reference it.
-    private static bool IsSqliteBusy(DbException error) =>
-        error.GetType().FullName == "Microsoft.Data.Sqlite.SqliteException" && error.ErrorCode is 5 or 6;
+    private static object? Read(object error, string property) => error.GetType().GetProperty(property)?.GetValue(error);
 
     private static BsyncTransportException Unavailable(Exception error) =>
         new(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1), innerException: error);
@@ -2135,7 +2250,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 await transaction.ReleaseSavepointAsync(FeedSavepoint, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException failure) when (!IsTransient(failure))
         {
             if (savepoint)
             {
@@ -2316,6 +2431,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         /// <summary>The tracked access rows of the request's documents, by document and principal.</summary>
         public Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> Access { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The push's operations whose write handler ended an earlier transaction of it: they are not handled again.</summary>
+        public IReadOnlyDictionary<string, BsyncTransactionEndedException<TDocument>>? Ended { get; set; }
     }
 
     /// <summary>Rows decided so far, written together at the end; a failed dependency group truncates them.</summary>
