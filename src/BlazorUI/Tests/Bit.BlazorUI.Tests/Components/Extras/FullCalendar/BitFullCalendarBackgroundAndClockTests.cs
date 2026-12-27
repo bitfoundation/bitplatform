@@ -96,6 +96,25 @@ public class BitFullCalendarBackgroundAndClockTests : BunitTestContext
         Assert.AreEqual(Anchor, component.Instance.State.SelectedDate);
     }
 
+    // The stylesheet hides the label of the nearest hour by this distance, in hours below the current-time line.
+    [TestMethod]
+    [DataRow(10, 55, "en-US", "0.0833")]
+    [DataRow(11, 0, "en-US", "0.0000")]
+    [DataRow(11, 3, "en-US", "-0.0500")]
+    [DataRow(11, 3, "fa-IR", "-0.0500")]
+    public void BitFullCalendarNowIndicatorShouldTellHowFarTheNearestHourIs(int hour, int minute, string culture, string expected)
+    {
+        var component = RenderComponent<BitFullCalendar>(p =>
+        {
+            p.Add(x => x.CultureName, culture);
+            p.Add(x => x.DefaultView, BitFullCalendarView.Day);
+            p.Add(x => x.TimeProvider, new FixedTimeProvider(Anchor.AddHours(hour).AddMinutes(minute)));
+        });
+
+        StringAssert.Contains(component.Find(".bit-bfc-timeline").GetAttribute("style"),
+            $"--bit-bfc-now-hour-gap:calc(var(--bit-bfc-hour-height, 96px) * {expected})");
+    }
+
     #endregion
 
     #region Background events

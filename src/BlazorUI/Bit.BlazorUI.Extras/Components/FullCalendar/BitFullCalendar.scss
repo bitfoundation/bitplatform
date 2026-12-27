@@ -35,7 +35,7 @@
 // --bit-FullCalendar-month-cell-min-height    minimum height of a month-grid day
 // --bit-FullCalendar-dialog-max-width         maximum width of the built-in dialogs
 
-$bfc-private-properties: evt-color;
+$bfc-private-properties: evt-color, now-hour-gap;
 
 /* ===== CSS Variables =====
    The calendar maps its internal --bit-bfc-* custom properties onto the Bit BlazorUI theme tokens
@@ -1039,6 +1039,24 @@ $bfc-private-properties: evt-color;
     pointer-events: none;
     display: flex;
     align-items: center;
+}
+
+/* Covers the hour label the current time is drawn over, as a whole: its height is all or nothing, so the label is never
+   left cut in half. --bit-bfc-now-hour-gap is how far below the line the nearest hour is (negative above it), and the
+   4px are how much lower than an hour label, from the time each stands for, the current time is drawn. */
+.bit-bfc-timeline::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(var(--bit-bfc-now-hour-gap) - 8px);
+    inset-inline-end: 100%;
+    margin-inline-end: $shp-border-width;
+    width: calc(var(--bit-bfc-time-gutter) - #{$shp-border-width});
+    height: clamp(0px, (1.2em - max(var(--bit-bfc-now-hour-gap) - 4px, 4px - var(--bit-bfc-now-hour-gap))) * 999, 1.5em);
+    font-size: $tg-fs-xs;
+    background: var(--bit-bfc-bg);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
 }
 
 .bit-bfc-timeline-dot {
