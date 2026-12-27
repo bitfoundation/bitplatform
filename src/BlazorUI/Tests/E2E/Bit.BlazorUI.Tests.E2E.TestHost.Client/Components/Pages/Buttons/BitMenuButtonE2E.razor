@@ -234,6 +234,17 @@
     <span id="disabled-clicks">@_disabledClicks</span>
     <span id="disabled-page-events">@_disabledPageEvents</span>
     <BitMenuButton Id="mnb-disabled-focusable" Disabled DisabledInteractive Text="Disabled, focusable" Items="@(L("disabled-focusable"))" />
+    <BitMenuButton Id="mnb-disabled-toggled" Disabled Split Toggle DefaultToggled="true" Text="Disabled, on" Items="@(L("disabled-toggled"))" />
+    <BitMenuButton Id="mnb-disabled-parts" Text="Disabled item" Items="_disabledParts" />
+</E2ESection>
+
+<E2ESection Id="page-text" Title="Text styles of the page">
+    <div style="text-align: center; font-style: italic; text-transform: uppercase;">
+        <BitMenuButton Id="mnb-page-text" Text="In styled content" Items="_pageText" />
+    </div>
+    <div style="--bit-tpg-ctrl-letter-spacing: 3px; --bit-tpg-ctrl-text-transform: uppercase;">
+        <BitMenuButton Id="mnb-ctrl-type" Split Text="Control type" Items="@(L("ctrl-type"))" />
+    </div>
 </E2ESection>
 
 <E2ESection Id="params" Title="Cascading parameters">
@@ -424,6 +435,17 @@
         new() { Key = "a", Text = "First" },
         new() { Key = "b", Text = "Disabled", IsDisabled = true },
         new() { Key = "c", Text = "Last" }
+    ];
+    private readonly List<BitMenuButtonItem> _disabledParts =
+    [
+        new() { Key = "on", Text = "Enabled", SecondaryText = "Ctrl+E", Description = "It runs", Checkable = true, IsChecked = true },
+        new() { Key = "off", Text = "Disabled", SecondaryText = "Ctrl+D", Description = "It does not", Checkable = true, IsChecked = true, IsDisabled = true }
+    ];
+    private readonly List<BitMenuButtonItem> _pageText =
+    [
+        new() { IsHeader = true, Text = "A group" },
+        new() { Key = "command", Text = "A command that is wider than the header" },
+        new() { Key = "link", Text = "A link", Href = "/" }
     ];
     private readonly List<BitMenuButtonItem> _links = Links();
     private readonly List<BitMenuButtonItem> _linksHint = Links();

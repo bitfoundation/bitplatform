@@ -48,6 +48,15 @@ public class BitDropMenuStylesheetTests
     }
 
     [TestMethod]
+    public void BitDropMenuShouldGiveItsContentTheWeightOfThePageRatherThanThatOfItsButton()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drm {"), "font-weight: var(--bit-DropMenu-font-weight, #{$tg-font-weight});");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-drm-cal {"), "font-weight: $tg-fw-regular;");
+    }
+
+    [TestMethod]
     public void BitDropMenuShouldLetAParameterWinOverItsPublicVariable()
     {
         var stylesheet = ReadStylesheet();

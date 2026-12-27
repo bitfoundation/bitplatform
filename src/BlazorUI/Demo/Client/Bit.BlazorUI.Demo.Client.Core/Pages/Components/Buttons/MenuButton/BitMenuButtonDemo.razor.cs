@@ -505,7 +505,7 @@ public partial class BitMenuButtonDemo
         new()
         {
             Name = "--bit-MenuButton-border-color",
-            DefaultValue = "The background, or transparent for the Text variant",
+            DefaultValue = "The background (Fill), --bit-clr-pri (Outline), transparent (Text)",
             Description = "Border color of the button. The Color parameter wins over it, except over the transparent border of Text. Shared by the three variants: --bit-MenuButton-fill-border-color, --bit-MenuButton-outline-border-color and --bit-MenuButton-text-border-color are read ahead of it.",
         },
         new()
@@ -536,13 +536,13 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-active-color",
             DefaultValue = "--bit-clr-pri-text",
-            Description = "Text and icon color of the pressed half, and of the chevron while the menu is open. The Color parameter wins over it. Shared by the three variants: --bit-MenuButton-fill-active-color, --bit-MenuButton-outline-active-color and --bit-MenuButton-text-active-color are read ahead of it.",
+            Description = "Text and icon color of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one. The Color parameter wins over it. Shared by the three variants: --bit-MenuButton-fill-active-color, --bit-MenuButton-outline-active-color and --bit-MenuButton-text-active-color are read ahead of it.",
         },
         new()
         {
             Name = "--bit-MenuButton-active-background",
             DefaultValue = "--bit-clr-pri-active",
-            Description = "Background of the pressed half, and of the chevron while the menu is open. The Color parameter wins over it. Shared by the three variants: --bit-MenuButton-fill-active-background, --bit-MenuButton-outline-active-background and --bit-MenuButton-text-active-background are read ahead of it.",
+            Description = "Background of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one. The Color parameter wins over it. Shared by the three variants: --bit-MenuButton-fill-active-background, --bit-MenuButton-outline-active-background and --bit-MenuButton-text-active-background are read ahead of it.",
         },
         new()
         {
@@ -583,7 +583,7 @@ public partial class BitMenuButtonDemo
         new()
         {
             Name = "--bit-MenuButton-disabled-border-color",
-            DefaultValue = "The disabled background",
+            DefaultValue = "The disabled background (Fill), --bit-clr-pri-dis (Outline), transparent (Text)",
             Description = "Border color when the menu button is disabled. The Color parameter wins over it, except over the transparent border of Text. Shared by the three variants: --bit-MenuButton-fill-disabled-border-color, --bit-MenuButton-outline-disabled-border-color and --bit-MenuButton-text-disabled-border-color are read ahead of it.",
         },
         new()
@@ -620,13 +620,13 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-fill-active-color",
             DefaultValue = "--bit-MenuButton-active-color",
-            Description = "Text and icon color of a pressed half, and of the chevron while the menu is open, of a Fill menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Text and icon color of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of a Fill menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
             Name = "--bit-MenuButton-fill-active-background",
             DefaultValue = "--bit-MenuButton-active-background",
-            Description = "Background of a pressed half, and of the chevron while the menu is open, of a Fill menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Background of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of a Fill menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
@@ -674,13 +674,13 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-outline-active-color",
             DefaultValue = "--bit-MenuButton-active-color",
-            Description = "Text and icon color of a pressed half, and of the chevron while the menu is open, of an Outline menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Text and icon color of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of an Outline menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
             Name = "--bit-MenuButton-outline-active-background",
             DefaultValue = "--bit-MenuButton-active-background",
-            Description = "Background of a pressed half, and of the chevron while the menu is open, of an Outline menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Background of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of an Outline menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
@@ -728,13 +728,13 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-text-active-color",
             DefaultValue = "--bit-MenuButton-active-color",
-            Description = "Text and icon color of a pressed half, and of the chevron while the menu is open, of a Text menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Text and icon color of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of a Text menu button alone, read ahead of --bit-MenuButton-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
             Name = "--bit-MenuButton-text-active-background",
             DefaultValue = "--bit-MenuButton-active-background",
-            Description = "Background of a pressed half, and of the chevron while the menu is open, of a Text menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Background of the pressed half, and while the menu is open, of the chevron half of a split button or the whole of a plain one, of a Text menu button alone, read ahead of --bit-MenuButton-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
@@ -770,7 +770,7 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-padding",
             DefaultValue = "--bit-siz-ctrl-pad-y-md --bit-siz-ctrl-pad-x-sm",
-            Description = "Padding of each half of the button. The chevron half drops the side padding, since it is a square. The Size parameter wins over it.",
+            Description = "Padding of each half of the button. The chevron half and an IconOnly header are squares, which default to the vertical padding on all sides; a value set here is taken as given by them too. The Size parameter wins over it.",
         },
         new()
         {
@@ -902,19 +902,19 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-item-hover-background",
             DefaultValue = "--bit-clr-bg-pri-hover",
-            Description = "Background of a hovered item, and of the row whose submenu is open. The items are neutral surfaces, so the label keeps its own color.",
+            Description = "Background of a hovered item, and of the row whose submenu is open. The items are neutral surfaces, so the label keeps its own color. The Background parameter wins over it, except the transparent one.",
         },
         new()
         {
             Name = "--bit-MenuButton-item-active-background",
             DefaultValue = "--bit-clr-bg-pri-active",
-            Description = "Background of a pressed item.",
+            Description = "Background of a pressed item. The Background parameter wins over it, except the transparent one.",
         },
         new()
         {
             Name = "--bit-MenuButton-item-checked-background",
             DefaultValue = "--bit-clr-bg-sec",
-            Description = "Background of a checked item, kept while the pointer is elsewhere.",
+            Description = "Background of a checked item, kept while the pointer is elsewhere. The Background parameter wins over it, except the transparent one.",
         },
         new()
         {
@@ -926,7 +926,7 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-item-disabled-color",
             DefaultValue = "--bit-clr-fg-dis",
-            Description = "Text and icon color of a disabled item.",
+            Description = "Text and icon color of a disabled item, its secondary text, description and check mark included.",
         },
         new()
         {

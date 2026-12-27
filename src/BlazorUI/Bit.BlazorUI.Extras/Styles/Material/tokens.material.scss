@@ -241,6 +241,8 @@ $material-names: "material", "material-light", "material-dark";
     --bit-tpg-font-family-mono: "Roboto Mono", "DejaVu Sans Mono", "Liberation Mono", Consolas, "Courier New", monospace;
     // Roboto ships 400/500/700; M3 uses medium (500) where Fluent used semibold.
     --bit-tpg-fw-semibold: 500;
+    // The label of a control is M3's label-large, set in medium too.
+    --bit-tpg-font-weight: 500;
     // Control labels: M3 label-large tracks at 0.1px; no uppercase in M3.
     --bit-tpg-ctrl-letter-spacing: 0.00625rem;
     --bit-tpg-ctrl-text-transform: none;
