@@ -218,6 +218,8 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     line-height: 1;
     flex-shrink: 0;
     font-size: var(--bit-btn-icn-size, var(--bit-Button-icon-size, #{$siz-icon-md}));
+
+    @include icon-glyph-box;
 }
 
 .bit-btn-icnu {

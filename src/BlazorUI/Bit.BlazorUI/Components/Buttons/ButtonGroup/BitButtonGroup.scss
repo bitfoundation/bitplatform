@@ -468,6 +468,8 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     flex: none;
     line-height: 1;
     font-size: var(--bit-btg-itm-ics);
+
+    @include icon-glyph-box;
 }
 
 .bit-btg-bdg {

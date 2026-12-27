@@ -139,6 +139,10 @@ $acb-private-properties: clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text,
     transition: color $mot-duration-short $mot-easing;
 }
 
+.bit-acb-ico {
+    @include icon-glyph-box;
+}
+
 .bit-acb-ict {
     display: inline-flex;
     align-items: center;

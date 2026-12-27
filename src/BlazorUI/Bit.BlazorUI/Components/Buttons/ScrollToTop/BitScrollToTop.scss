@@ -105,6 +105,8 @@ $stt-private-properties: flo,
     line-height: 1;
     flex-shrink: 0;
     font-size: var(--bit-ScrollToTop-icon-size, #{$siz-icon-md});
+
+    @include icon-glyph-box;
 }
 
 .bit-stt-txt {

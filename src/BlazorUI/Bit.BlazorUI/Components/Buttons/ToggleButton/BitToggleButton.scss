@@ -180,6 +180,8 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
     line-height: 1;
     text-align: center;
     font-size: var(--bit-tgb-ico);
+
+    @include icon-glyph-box;
 }
 
 .bit-tgb-btx {
@@ -191,6 +193,8 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
     line-height: 1;
     text-align: center;
     font-size: var(--bit-tgb-ico);
+
+    @include icon-glyph-box;
 }
 
 // keeps the check mark's space reserved so toggling does not shift the content

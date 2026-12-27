@@ -219,6 +219,8 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     line-height: 1;
     flex-shrink: 0;
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
+
+    @include icon-glyph-box;
 }
 
 // The chevron turns over while the menu is open, so the state of the button can be read off it rather than
@@ -633,6 +635,8 @@ $mnb-cal-private-properties: cal-bg;
     flex-shrink: 0;
     color: inherit;
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
+
+    @include icon-glyph-box;
 }
 
 // The check column of a checkable item. It is reserved on every item of a menu that has one, so the labels of
@@ -644,6 +648,8 @@ $mnb-cal-private-properties: cal-bg;
     color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-item-checked-color, #{$clr-pri}));
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
     width: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
+
+    @include icon-glyph-box;
 }
 
 .bit-mnb-chk > .bit-mnb-ick {
@@ -659,6 +665,8 @@ $mnb-cal-private-properties: cal-bg;
     color: inherit;
     margin-inline-start: auto;
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
+
+    @include icon-glyph-box;
 }
 
 .bit-mnb-isc + .bit-mnb-sch {

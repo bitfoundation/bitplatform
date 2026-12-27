@@ -120,16 +120,17 @@ public class BitFileManagerSearchTests : BunitTestContext
     }
 
     [TestMethod]
-    public void TypingSearchesOnceTheTypingRests_AndEnterSearchesAtOnce()
+    public async Task TypingSearchesOnceTheTypingRests_AndEnterSearchesAtOnce()
     {
         var provider = Seed();
         string? bound = null;
         var manager = RenderManager(provider, p => p.Add(c => c.SearchTextChanged, (string? text) => bound = text));
-        var input = manager.Find(".bit-flm-sch input");
 
-        input.Input("r");
-        input.Input("re");
-        input.Input("rep");
+        // The listing, and a search once its rows are in, render on their own: the box is found and typed in on the dispatcher,
+        // where no render between the two can replace the handler found.
+        await manager.InvokeAsync(() => manager.Find(".bit-flm-sch input").Input("r"));
+        await manager.InvokeAsync(() => manager.Find(".bit-flm-sch input").Input("re"));
+        await manager.InvokeAsync(() => manager.Find(".bit-flm-sch input").Input("rep"));
 
         manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "annual report.pdf", "report2.pdf" }, Names(manager)), Wait);
         Assert.AreEqual(1, provider.Searches, "A burst of keys is one search.");
@@ -137,8 +138,8 @@ public class BitFileManagerSearchTests : BunitTestContext
 
         // Enter reads what the field holds and searches without waiting.
         Context.JSInterop.Setup<string>("BitBlazorUI.Utils.getProperty", _ => true).SetResult("notes");
-        manager.Find(".bit-flm-sch input").Input("notes");
-        manager.Find(".bit-flm-sch input").KeyDown(Key.Enter);
+        await manager.InvokeAsync(() => manager.Find(".bit-flm-sch input").Input("notes"));
+        await manager.InvokeAsync(() => manager.Find(".bit-flm-sch input").KeyDown(Key.Enter));
 
         manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "notes.txt" }, Names(manager)), TimeSpan.FromMilliseconds(250));
         Thread.Sleep(450);
