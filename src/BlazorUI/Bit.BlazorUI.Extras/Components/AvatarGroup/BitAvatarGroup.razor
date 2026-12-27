@@ -39,8 +39,14 @@
 
     @if (hidden.Count > 0)
     {
+        @* The coin shows the count in the colors of the group: a coin icon or a color cascaded to the personas of the page
+           would take the place of either, so both are pinned to unset here. *@
         <BitPersona @key="OverflowKey"
                     HidePersonaDetails
+                    CoinIcon="null"
+                    CoinColor="null"
+                    CoinIconName="@null"
+                    AutoCoinColor="false"
                     ImageOverlayText=""
                     title="@GetOverflowTitle(hidden)"
                     Size="CoinSize"

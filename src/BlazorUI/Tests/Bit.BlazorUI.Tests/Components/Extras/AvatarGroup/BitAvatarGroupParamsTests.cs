@@ -46,6 +46,44 @@ public class BitAvatarGroupParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheOverflowCoinShouldKeepItsCountAndColorsUnderTheParamsOfThePersonas()
+    {
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, new List<IBitComponentParams>
+            {
+                new BitPersonaParams { CoinIconName = "Contact", CoinIcon = BitIconInfo.Css("fa fa-user"), CoinColor = BitColor.Error, AutoCoinColor = true, CoinVariant = BitVariant.Outline },
+            });
+            parameters.AddChildContent(builder =>
+            {
+                builder.OpenComponent<BitAvatarGroup>(0);
+                builder.AddComponentParameter(1, nameof(BitAvatarGroup.MaxDisplayed), 1);
+                builder.AddComponentParameter(2, nameof(BitAvatarGroup.Items), new List<BitAvatarGroupItem>
+                {
+                    new() { Text = "Annie Lindqvist" },
+                    new() { Text = "Aaron Reid" },
+                    new() { Text = "Alex Lundberg" },
+                });
+                builder.CloseComponent();
+            });
+        });
+
+        var overflow = component.Find(".bit-avg-ovf");
+
+        Assert.AreEqual("+2", overflow.QuerySelector(".bit-prs-ini")!.TextContent);
+        Assert.IsNull(overflow.QuerySelector(".bit-prs-cic"));
+        Assert.IsFalse(overflow.ClassList.Contains("bit-prs-err"));
+
+        // No color class at all, which is what leaves the coin to the variables of the group.
+        var persona = component.FindComponents<BitPersona>().Single(p => p.Instance.ImageInitials == "+2").Instance;
+        Assert.IsNull(persona.CoinColor);
+        Assert.IsFalse(persona.AutoCoinColor);
+
+        // The look of the coins is the page's to choose, for the overflow one as well.
+        Assert.IsNotNull(overflow.QuerySelector(".bit-prs-otl"));
+    }
+
+    [TestMethod]
     public void BitAvatarGroupParamsShouldHaveCorrectParamName()
     {
         Assert.AreEqual("BitParams.BitAvatarGroup", BitAvatarGroupParams.ParamName);

@@ -230,7 +230,7 @@ public class BitPersonaStylesheetTests
         StringAssert.Contains(explicitSize, "--bit-prs-ring-width: var(--bit-prs-sz-ring-width);");
         Assert.IsFalse(Regex.IsMatch(GetRule(rules, "s48"), @"--bit-prs-(gap|ring-gap|ring-width):"), "A size class hands its gap over as a choice.");
 
-        Assert.IsFalse(Regex.IsMatch(rules, @"var\(--bit-Persona-[a-z-]+, var\(--bit-prs-(coin-clr-bg|coin-clr-txt|coin-clr-fg|coin-radius|gap|ring-gap|ring-width)\)"), "A public variable is read before the parameter it restyles the default of.");
+        Assert.IsFalse(Regex.IsMatch(rules, @"var\(--bit-Persona-[a-z-]+, var\(--bit-prs-(coin-clr-bg|coin-clr-txt|coin-clr-fg|coin-radius|gap|ring-gap|ring-width)[,)]"), "A public variable is read before the parameter it restyles the default of.");
     }
 
     [TestMethod]
@@ -290,5 +290,31 @@ public class BitPersonaStylesheetTests
         {
             StringAssert.Contains(GetRule(rules, role), $"--bit-prs-coin-clr-fg: #{{$clr-{text}}};");
         }
+    }
+
+    [TestMethod]
+    public void BitPersonaShouldDrawTheInitialsOfAFilledCoinInTheOnColorOfItsRole()
+    {
+        var rules = GetRules(ReadStylesheet());
+
+        // The on slots of color-role-maps.scss: a primary border is a mid tone only the page's own color reads on, while
+        // the secondary and the tertiary one are light enough to need the primary foreground.
+        foreach (var (role, text) in new[] { ("pbg", "fg-pri"), ("sbg", "fg-pri"), ("tbg", "fg-pri"), ("pfg", "bg-pri"), ("sfg", "bg-pri"), ("tfg", "bg-pri"),
+                                             ("pbr", "bg-pri"), ("sbr", "fg-pri"), ("tbr", "fg-pri") })
+        {
+            StringAssert.Contains(GetRule(rules, role), $"--bit-prs-coin-clr-txt: #{{$clr-{text}}};");
+        }
+    }
+
+    [TestMethod]
+    public void BitPersonaShouldKeepTheVariablesOffAnUnfilledCoinInForcedColors()
+    {
+        var rules = GetRules(ReadStylesheet());
+        var forced = rules[rules.LastIndexOf("\n@media (forced-colors: active) {")..];
+
+        // A variable set to a background token is Canvas there, which would draw the ring or the initials in the page's
+        // own color.
+        StringAssert.Contains(forced, "    .bit-prs-otl {\n        color: var(--bit-prs-coin-clr-fg, CanvasText);\n        border-color: var(--bit-prs-coin-clr-bg, CanvasText);\n    }");
+        StringAssert.Contains(forced, "    .bit-prs-txt {\n        color: var(--bit-prs-coin-clr-fg, CanvasText);\n    }");
     }
 }

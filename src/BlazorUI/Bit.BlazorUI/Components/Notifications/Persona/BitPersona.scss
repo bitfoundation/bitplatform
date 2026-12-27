@@ -1105,21 +1105,23 @@ $prs-private-properties:
     --bit-prs-coin-clr-fg: #{$clr-fg-ter};
 }
 
+// The primary border is a mid tone, which only the page's own color reads on at 4.5:1; the two lighter ones take the
+// primary foreground (the on slots of color-role-maps.scss).
 .bit-prs-pbr {
     --bit-prs-coin-clr-bg: #{$clr-brd-pri};
-    --bit-prs-coin-clr-txt: #{$clr-fg-pri};
+    --bit-prs-coin-clr-txt: #{$clr-bg-pri};
     --bit-prs-coin-clr-fg: #{$clr-fg-pri};
 }
 
 .bit-prs-sbr {
     --bit-prs-coin-clr-bg: #{$clr-brd-sec};
-    --bit-prs-coin-clr-txt: #{$clr-bg-pri};
+    --bit-prs-coin-clr-txt: #{$clr-fg-pri};
     --bit-prs-coin-clr-fg: #{$clr-fg-pri};
 }
 
 .bit-prs-tbr {
     --bit-prs-coin-clr-bg: #{$clr-brd-ter};
-    --bit-prs-coin-clr-txt: #{$clr-bg-pri};
+    --bit-prs-coin-clr-txt: #{$clr-fg-pri};
     --bit-prs-coin-clr-fg: #{$clr-fg-pri};
 }
 
@@ -1138,6 +1140,18 @@ $prs-private-properties:
     .bit-prs-imo {
         color: CanvasText;
         background-color: Canvas;
+    }
+
+    // An unfilled coin without a CoinColor is painted by the public variables, and one set to a background token is
+    // Canvas here: its ring, or its initials, would be drawn in the page's own color. The variables are left out, and
+    // an explicit color keeps its own.
+    .bit-prs-otl {
+        color: var(--bit-prs-coin-clr-fg, CanvasText);
+        border-color: var(--bit-prs-coin-clr-bg, CanvasText);
+    }
+
+    .bit-prs-txt {
+        color: var(--bit-prs-coin-clr-fg, CanvasText);
     }
 
     // An Outline coin draws its ring in the coin color itself, which for a background role is the page's own

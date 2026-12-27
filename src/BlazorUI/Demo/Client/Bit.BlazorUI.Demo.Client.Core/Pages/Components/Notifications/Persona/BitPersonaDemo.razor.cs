@@ -399,7 +399,7 @@ public partial class BitPersonaDemo
             Name = "ShowInitialsUntilImageLoads",
             Type = "bool",
             DefaultValue = "false",
-            Description = "If true renders the initials while the image is loading. This only applies when an imageUrl is provided. The initials sit behind the picture and are covered the moment it arrives.",
+            Description = "If true renders the initials while the image is loading. This only applies when an imageUrl is provided. The initials sit behind the picture and go once it has loaded, or once its fade is over with ImageFadeIn.",
         },
         new()
         {

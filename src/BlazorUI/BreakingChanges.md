@@ -23,9 +23,13 @@ only in this file.
 No name changes. The initials and the icon of a `BitPersona` coin with `CoinVariant="BitVariant.Outline"` or
 `BitVariant.Text` used to be drawn in `--bit-Persona-coin-background`, so a theme with a light coin made them unreadable on
 the page. They now read the new `--bit-Persona-coin-foreground`, which defaults to `--bit-clr-inf-fg`, and the coin
-background is only the fill, the edge of an Outline coin and the ring of an active one. An app that sets
-`--bit-Persona-coin-background` and wants the initials of its outlined and text coins to follow it sets both variables. A
-persona with a `CoinColor` or `AutoCoinColor` looks the same as before.
+background is only the fill, the edge of an Outline coin, the ring of an active one and the overlay of a clickable one. An
+app that sets `--bit-Persona-coin-background` and wants the initials of its outlined and text coins to follow it sets both
+variables. The initials of a persona with a `CoinColor` or `AutoCoinColor` do not read either variable.
+
+The overflow coin of a `BitAvatarGroup` is a persona too: where a `BitPersonaParams` cascades an Outline or a Text
+`CoinVariant` to it, its count reads the new `--bit-AvatarGroup-overflow-foreground` (default `--bit-clr-fg-pri`) instead of
+`--bit-AvatarGroup-overflow-background`.
 
 ### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
 
