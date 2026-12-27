@@ -30,10 +30,13 @@ public partial class BitFilterBuilder : BitComponentBase
     private readonly List<BitDataGridFilterGroup?> _raised = [];
     private int _raising;
 
+    // The filter before the last change, which a page that does not take the change keeps.
+    private BitDataGridFilterGroup? _before;
+
     private List<BitDataGridFilterField> _fields = [];
     private Dictionary<string, BitDataGridFilterField> _fieldsById = new(StringComparer.Ordinal);
 
-    // The presets that can be picked, and the menu items they are listed as, each known by its place among them.
+    // The presets that can be picked, and the menu items they are listed as, in the same order.
     private List<BitFilterBuilderPreset> _presets = [];
     private List<BitMenuButtonItem> _presetItems = [];
 
@@ -44,6 +47,8 @@ public partial class BitFilterBuilder : BitComponentBase
     private RenderFragment<_BitFilterBuilderNode>? _nodeContent;
     private int _count = 1;
     private string? _announcement;
+    // What is said of the last change once the page has taken it, and never of one it did not take.
+    private string? _pendingAnnouncement;
     private bool _announceTick;
     private Func<ValueTask>? _focusAfterRender;
     private readonly HashSet<string> _unknownEditors = new(StringComparer.Ordinal);
@@ -161,8 +166,7 @@ public partial class BitFilterBuilder : BitComponentBase
         _root.Children.Clear();
         _root.Logic = BitDataGridFilterLogic.And;
         _root.Negated = false;
-        Announce(Words.Cleared);
-        await CommitAsync(_root);
+        await CommitAsync(_root, Words.Cleared);
     });
 
     /// <summary>
@@ -203,7 +207,7 @@ public partial class BitFilterBuilder : BitComponentBase
                 problems++;
             }
 
-            Announce(problems switch { 0 => Words.NoProblems, 1 => Words.ProblemText, _ => Format(Words.ProblemsFormat, problems) });
+            Announce(problems switch { 0 => Words.NoProblems, 1 => Words.ProblemText, _ => Format(w => w.ProblemsFormat, problems) });
             if (first is not null) _focusAfterRender = () => FocusIssueAsync(first);
             StateHasChanged();
         });
@@ -241,6 +245,8 @@ public partial class BitFilterBuilder : BitComponentBase
 
         if (ValueHasBeenSet && ReferenceEquals(Value, _current) is false && (_raising == 0 || _raised.Exists(f => ReferenceEquals(f, Value)) is false))
         {
+            // A page that answers at once is rendered only after the change was said: what it did not take is not said.
+            if (ReferenceEquals(Value, _before)) _announcement = null;
             Load(Value);
         }
     }
@@ -287,7 +293,7 @@ public partial class BitFilterBuilder : BitComponentBase
     private int _lastNodeId;
     private object NodeId(_BitFilterBuilderNode node) => _nodeIds.GetValue(node, _ => ++_lastNodeId);
 
-    private static string Format(string format, params object?[] args) => string.Format(CultureInfo.CurrentCulture, format, args);
+    private string Format(Func<BitFilterBuilderStrings, string> format, params object?[] args) => Words.Format(CultureInfo.CurrentCulture, format, args);
 
     private void Announce(string text)
     {
@@ -318,7 +324,7 @@ public partial class BitFilterBuilder : BitComponentBase
         _options = options;
         _fields = fields;
         _fieldsById = BitDataGridFilterField.ById(fields);
-        _presetItems = [.. _presets.Select((p, i) => new BitMenuButtonItem { Key = i.ToString(CultureInfo.InvariantCulture), Text = p.Name })];
+        _presetItems = [.. _presets.Select(p => new BitMenuButtonItem { Text = p.Name })];
         foreach (var condition in _root.All().OfType<_BitFilterBuilderCondition>()) TypeValue(condition);
         _renderKey++;
     }
@@ -380,13 +386,13 @@ public partial class BitFilterBuilder : BitComponentBase
             _ => Words.AllLabel,
         };
 
-        return group.Parent is null ? label : Format(Words.NestedGroupLabelFormat, label, group.Depth);
+        return group.Parent is null ? label : Format(w => w.NestedGroupLabelFormat, label, group.Depth);
     }
 
     private string ConditionLabel(_BitFilterBuilderCondition condition)
     {
         var conditions = condition.Parent?.Children.OfType<_BitFilterBuilderCondition>().ToList() ?? [];
-        return Format(Words.ConditionLabelFormat, conditions.IndexOf(condition) + 1, conditions.Count);
+        return Format(w => w.ConditionLabelFormat, conditions.IndexOf(condition) + 1, conditions.Count);
     }
 
     // ---------------------------------------------------------------------------------- The filter in and out
@@ -462,8 +468,9 @@ public partial class BitFilterBuilder : BitComponentBase
         };
     }
 
-    /// <summary>Takes a change made to <paramref name="node"/>: draws it, and raises it as a new filter.</summary>
-    private async Task CommitAsync(_BitFilterBuilderNode node)
+    /// <summary>Takes a change made to <paramref name="node"/>: draws it, raises it as a new filter, and says
+    /// <paramref name="announcement"/> once the page has taken it.</summary>
+    private async Task CommitAsync(_BitFilterBuilderNode node, string? announcement = null)
     {
         node.Changed();
 
@@ -475,6 +482,7 @@ public partial class BitFilterBuilder : BitComponentBase
             return;
         }
 
+        _pendingAnnouncement = announcement ?? _pendingAnnouncement;
         var (couldAdd, couldAddGroup) = (CanAdd, CanAddGroup);
         _count = _root.All().Count();
         if (couldAdd != CanAdd || couldAddGroup != CanAddGroup)
@@ -496,12 +504,23 @@ public partial class BitFilterBuilder : BitComponentBase
         {
             if (--_raising == 0)
             {
+                _before = _raised[0];
                 _raised.Clear();
                 // The page's last word: a filter it did not take, or another it put in its place.
                 if (ValueHasBeenSet && ReferenceEquals(Value, _current) is false && IsDisposed is false)
                 {
                     Load(Value);
                     StateHasChanged();
+                }
+
+                if (_pendingAnnouncement is { } text)
+                {
+                    _pendingAnnouncement = null;
+                    if (ReferenceEquals(_current, _before) is false)
+                    {
+                        Announce(text);
+                        StateHasChanged();
+                    }
                 }
             }
         }
@@ -516,9 +535,8 @@ public partial class BitFilterBuilder : BitComponentBase
         var condition = new _BitFilterBuilderCondition();
         group.Add(condition);
         group.ShowIssue = false;
-        Announce(Words.ConditionAdded);
         _focusAfterRender = () => FocusFieldAsync(condition);
-        await CommitAsync(group);
+        await CommitAsync(group, Words.ConditionAdded);
     }
 
     private async Task AddGroupAsync(_BitFilterBuilderGroup parent)
@@ -535,16 +553,24 @@ public partial class BitFilterBuilder : BitComponentBase
         group.Add(condition);
         parent.Add(group);
         parent.ShowIssue = false;
-        Announce(Words.GroupAdded);
         _focusAfterRender = () => FocusFieldAsync(condition);
-        await CommitAsync(parent);
+        await CommitAsync(parent, Words.GroupAdded);
     }
 
     /// <summary>Replaces the whole filter with a copy of the picked preset's. The outermost group stays the one it is, and
     /// the menu in its header with it, which has the focus.</summary>
     private async Task ApplyPresetAsync(BitMenuButtonItem? item)
     {
-        if (Locked || int.TryParse(item?.Key, NumberStyles.None, CultureInfo.InvariantCulture, out var index) is false || index >= _presets.Count) return;
+        if (Locked || item is null) return;
+
+        var index = _presetItems.IndexOf(item);
+        if (index < 0)
+        {
+            // The page listed other presets while the menu was closing: the one picked is the one of that name, if it is
+            // still there and the only one.
+            if (_presets.Count(p => p.Name == item.Text) != 1) return;
+            index = _presets.FindIndex(p => p.Name == item.Text);
+        }
 
         var preset = _presets[index];
         var read = ReadTree(preset.Filter);
@@ -553,8 +579,7 @@ public partial class BitFilterBuilder : BitComponentBase
         foreach (var child in read.Children) _root.Add(child);
         _root.Logic = read.Logic;
         _root.Negated = read.Negated;
-        Announce(Format(Words.PresetAppliedFormat, preset.Name));
-        await CommitAsync(_root);
+        await CommitAsync(_root, Format(w => w.PresetAppliedFormat, preset.Name));
     }
 
     private async Task RemoveAsync(_BitFilterBuilderNode node)
@@ -568,18 +593,16 @@ public partial class BitFilterBuilder : BitComponentBase
         node.Parent = null;
         if (node is _BitFilterBuilderGroup)
         {
-            Announce(Words.GroupRemoved);
             _focusAfterRender = () => parent.LogicPicker?.FocusAsync() ?? ValueTask.CompletedTask;
         }
         else
         {
-            Announce(Words.ConditionRemoved);
             var next = parent.Children.Skip(index).OfType<_BitFilterBuilderCondition>().FirstOrDefault()
                        ?? parent.Children.Take(index).OfType<_BitFilterBuilderCondition>().LastOrDefault();
             _focusAfterRender = next is null ? () => FocusAddButtonAsync(parent) : () => FocusFieldAsync(next);
         }
 
-        await CommitAsync(parent);
+        await CommitAsync(parent, node is _BitFilterBuilderGroup ? Words.GroupRemoved : Words.ConditionRemoved);
     }
 
     private async Task SetLogicAsync(_BitFilterBuilderGroup group, string? value)

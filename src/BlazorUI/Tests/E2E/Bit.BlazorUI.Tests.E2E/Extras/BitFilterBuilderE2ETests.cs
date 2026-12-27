@@ -316,7 +316,8 @@ public class BitFilterBuilderE2ETests : E2ETestBase
         // The list of a picker can be opened to be read; choosing in it changes nothing.
         await Field(first).ClickAsync();
         var option = Page.GetByRole(AriaRole.Option, new() { Name = "Quantity", Exact = true }).And(Page.Locator(":visible"));
-        if (await Field(first).GetAttributeAsync("aria-expanded") == "true") await option.ClickAsync(new() { Force = true });
+        await Expect(Field(first)).ToHaveAttributeAsync("aria-expanded", "true");
+        await option.ClickAsync(new() { Force = true });
         await Page.WaitForTimeoutAsync(300);
         await Expect(Field(first)).ToContainTextAsync("Name");
         await Expect(Field(first)).ToHaveAttributeAsync("aria-readonly", "true");

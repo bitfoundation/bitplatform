@@ -12,6 +12,20 @@ public class BitFilterBuilderStrings
     /// <summary>The strings used when none are given.</summary>
     internal static BitFilterBuilderStrings Default { get; } = new();
 
+    /// <summary>Fills in one of the words, the English one where this is no valid format: a stray brace in a translation is a
+    /// typo, not a reason to throw.</summary>
+    internal string Format(IFormatProvider culture, Func<BitFilterBuilderStrings, string> format, params object?[] args)
+    {
+        try
+        {
+            return string.Format(culture, format(this), args);
+        }
+        catch (FormatException)
+        {
+            return string.Format(culture, format(Default), args);
+        }
+    }
+
     /// <summary>The button that adds a condition to a group.</summary>
     public string AddCondition { get; set; } = "Add condition";
 

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.FilterBuilder;
@@ -967,6 +968,161 @@ public class BitFilterBuilderTests : BunitTestContext
         Assert.AreEqual("true", builder.Find(".bit-flb-adc").GetAttribute("aria-disabled"));
         await PickPresetAsync(builder, 0);
         Assert.IsNull(builder.Find(".bit-flb-adc").GetAttribute("aria-disabled"));
+    }
+
+    [TestMethod]
+    public async Task APresetPicked_IsTheOneClicked_WhereThePageListsOthersMeanwhile()
+    {
+        var builder = RenderBuilder(null, p => p.Add(c => c.Presets, [Of("One", 1m), Of("Two", 2m)]));
+        var menu = builder.FindComponent<BitMenuButton<BitMenuButtonItem>>().Instance;
+        var one = menu.Items.First();
+
+        // Listed in another place, it is still the one that was clicked.
+        builder.Render(p => p.Add(c => c.Presets, [Of("Two", 2m), Of("One", 1m)]));
+        await builder.InvokeAsync(() => menu.OnClick.InvokeAsync(one));
+        Assert.AreEqual(1m, Leaf(Last).Value);
+
+        // Gone, or no longer the only one of its name, nothing is picked in its place.
+        builder.Render(p => p.Add(c => c.Presets, [Of("Two", 2m)]));
+        await builder.InvokeAsync(() => menu.OnClick.InvokeAsync(one));
+        builder.Render(p => p.Add(c => c.Presets, [Of("One", 3m), Of("One", 4m)]));
+        await builder.InvokeAsync(() => menu.OnClick.InvokeAsync(one));
+        Assert.AreEqual(1, _raised.Count);
+
+        // Two of one name are told apart by the item clicked.
+        await PickPresetAsync(builder, 1);
+        Assert.AreEqual(4m, Leaf(Last).Value);
+
+        static BitFilterBuilderPreset Of(string name, decimal price) => new() { Name = name, Filter = All(Where("Price", BitDataGridFilterOperator.Equals, price)) };
+    }
+
+    [TestMethod]
+    public async Task APresetPicked_IsSaidToBeApplied_OnlyOnceThePageHasTakenIt()
+    {
+        var given = All(Where("Name", BitDataGridFilterOperator.IsEmpty));
+        BitFilterBuilderPreset[] presets = [new() { Name = "Everything" }];
+
+        // A Value with no way to hear of its changes.
+        var kept = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, Fields).Add(c => c.Presets, presets).Add(c => c.Value, given));
+        await PickPresetAsync(kept, 0);
+        Assert.AreEqual("", Said(kept));
+
+        // A page that takes its time, and then keeps the filter it had, puts a copy in its place, or takes it.
+        Assert.AreEqual("", await PickAsync(_ => given));
+        Assert.AreEqual("Everything applied", await PickAsync(BitDataGridFilter.Clone));
+        Assert.AreEqual("Everything applied", await PickAsync(f => f));
+
+        static string Said(IRenderedComponent<BitFilterBuilder> builder) => builder.Find(".bit-flb-liv").TextContent.Trim('\u00A0');
+
+        async Task<string> PickAsync(Func<BitDataGridFilterGroup, BitDataGridFilterGroup?> answer)
+        {
+            var saving = new TaskCompletionSource();
+            BitDataGridFilterGroup? raised = null;
+            var builder = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, Fields).Add(c => c.Presets, presets).Add(c => c.Value, given)
+                .Add(c => c.ValueChanged, f => { raised = f; return saving.Task; }));
+
+            var pick = PickPresetAsync(builder, 0);
+            Assert.AreEqual(0, builder.FindAll(".bit-flb-cnd").Count);
+            Assert.AreEqual("", Said(builder));
+
+            builder.Render(p => p.Add(c => c.Value, answer(raised!)));
+            saving.SetResult();
+            await pick;
+            return Said(builder);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(".bit-flb-adc", "Condition added")]
+    [DataRow(".bit-flb-adg", "Group added")]
+    [DataRow(".bit-flb-cnd .bit-flb-rem", "Condition removed")]
+    [DataRow(".bit-flb-nst > .bit-flb-ghd .bit-flb-rem", "Group removed")]
+    [DataRow(null, "All conditions removed")]
+    public async Task AChange_IsSaid_OnlyOnceThePageHasTakenIt(string? button, string words)
+    {
+        var given = All(Where("Name", BitDataGridFilterOperator.IsEmpty), Any(Where("Name", BitDataGridFilterOperator.IsEmpty)));
+
+        // A Value with no way to hear of its changes.
+        var kept = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, Fields).Add(c => c.Value, given));
+        await ChangeAsync(kept);
+        Assert.AreEqual("", Said(kept));
+
+        // A page that takes its time, and then keeps the filter it had, or takes the new one.
+        Assert.AreEqual("", await AnswerAsync(_ => given));
+        Assert.AreEqual(words, await AnswerAsync(f => f));
+
+        static string Said(IRenderedComponent<BitFilterBuilder> builder) => builder.Find(".bit-flb-liv").TextContent.Trim('\u00A0');
+
+        Task ChangeAsync(IRenderedComponent<BitFilterBuilder> builder) => button is null ? builder.Instance.ClearAsync() : ClickAsync(builder.Find(button));
+
+        async Task<string> AnswerAsync(Func<BitDataGridFilterGroup, BitDataGridFilterGroup> answer)
+        {
+            var saving = new TaskCompletionSource();
+            BitDataGridFilterGroup? raised = null;
+            var builder = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, Fields).Add(c => c.Value, given)
+                .Add(c => c.ValueChanged, f => { raised = f; return saving.Task; }));
+
+            var change = ChangeAsync(builder);
+            Assert.AreEqual("", Said(builder));
+
+            builder.Render(p => p.Add(c => c.Value, answer(raised!)));
+            saving.SetResult();
+            await change;
+            return Said(builder);
+        }
+    }
+
+    [TestMethod]
+    public async Task AChange_IsNotSaid_WhereThePageKeepsItsFilterAtOnce()
+    {
+        var page = RenderComponent<KeepingPage>();
+
+        await page.Find(".bit-flb-adc").ClickAsync(new());
+        Assert.AreEqual(1, page.Instance.Changes);
+        Assert.AreEqual(1, page.FindAll(".bit-flb-cnd").Count);
+        Assert.AreEqual("", page.Find(".bit-flb-liv").TextContent.Trim('\u00A0'));
+
+        page.Instance.Takes = true;
+        await page.Find(".bit-flb-adc").ClickAsync(new());
+        Assert.AreEqual(2, page.FindAll(".bit-flb-cnd").Count);
+        Assert.AreEqual("Condition added", page.Find(".bit-flb-liv").TextContent.Trim('\u00A0'));
+    }
+
+    // A page that hears of each change and answers it at once, within the event that made it.
+    private sealed class KeepingPage : ComponentBase
+    {
+        private BitDataGridFilterGroup? _filter = All(Where("Name", BitDataGridFilterOperator.IsEmpty));
+
+        public int Changes { get; private set; }
+        public bool Takes { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<BitFilterBuilder>(0);
+            builder.AddComponentParameter(1, nameof(BitFilterBuilder.Fields), Fields);
+            builder.AddComponentParameter(2, nameof(BitFilterBuilder.Value), _filter);
+            builder.AddComponentParameter(3, nameof(BitFilterBuilder.ValueChanged), EventCallback.Factory.Create<BitDataGridFilterGroup?>(this, filter =>
+            {
+                Changes++;
+                if (Takes) _filter = filter;
+            }));
+            builder.CloseComponent();
+        }
+    }
+
+    [TestMethod]
+    public async Task AFormatThatIsNotOne_GivesWayToTheEnglishWords()
+    {
+        var strings = new BitFilterBuilderStrings { PresetAppliedFormat = "{0 appliqué", ConditionLabelFormat = "Condition {2}", ProblemsFormat = "{" };
+        var builder = RenderBuilder(null, p => p.Add(c => c.Strings, strings).Add(c => c.Presets, [new() { Name = "Two", Filter = All(Where("", default), Where("", default)) }]));
+
+        await PickPresetAsync(builder, 0);
+        Assert.AreEqual(1, _raised.Count);
+        Assert.AreEqual("Two applied", builder.Find(".bit-flb-liv").TextContent.Trim('\u00A0'));
+        Assert.AreEqual("Condition 1 of 2", Condition(builder).GetAttribute("aria-label"));
+
+        await builder.Instance.ValidateAsync();
+        Assert.AreEqual("2 problems", builder.Find(".bit-flb-liv").TextContent.Trim('\u00A0'));
     }
 
     [TestMethod]

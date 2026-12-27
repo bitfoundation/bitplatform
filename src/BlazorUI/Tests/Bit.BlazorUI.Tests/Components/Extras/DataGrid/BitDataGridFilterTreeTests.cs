@@ -736,6 +736,32 @@ public class BitDataGridFilterTreeTests
     }
 
     [TestMethod]
+    public void DescribeGivesWayToTheEnglishWordsWhereAFormatIsNotOne()
+    {
+        // Every format of the words broken, whichever the sentence uses.
+        var broken = new BitFilterBuilderStrings();
+        foreach (var format in typeof(BitFilterBuilderStrings).GetProperties().Where(p => p.Name.EndsWith("Format"))) format.SetValue(broken, "{0");
+
+        var number = new object[] { 1, 2 };
+        BitDataGridFilterNode[] conditions =
+        [
+            .. new[] { BitDataGridFilterOperator.Equals, BitDataGridFilterOperator.NotEquals, BitDataGridFilterOperator.GreaterThan, BitDataGridFilterOperator.GreaterThanOrEqual, BitDataGridFilterOperator.LessThan, BitDataGridFilterOperator.LessThanOrEqual }
+                .SelectMany(op => new[] { C("Stock", op, 1), C("Date", op, new DateTime(2024, 1, 31)) }),
+            .. new[] { BitDataGridFilterOperator.Contains, BitDataGridFilterOperator.DoesNotContain, BitDataGridFilterOperator.StartsWith, BitDataGridFilterOperator.EndsWith }.Select(op => C("Name", op, "a")),
+            .. new[] { BitDataGridFilterOperator.In, BitDataGridFilterOperator.NotIn, BitDataGridFilterOperator.Between, BitDataGridFilterOperator.NotBetween }.Select(op => C("Stock", op, number)),
+            C("Name", BitDataGridFilterOperator.IsEmpty), C("Name", BitDataGridFilterOperator.IsNotEmpty),
+        ];
+        var nested = new BitDataGridFilterGroup { Logic = BitDataGridFilterLogic.Or, Children = [.. conditions] };
+        var negated = new BitDataGridFilterGroup { Negated = true, Children = [C("Stock", BitDataGridFilterOperator.Equals, 1)] };
+        var filter = All(nested, negated);
+
+        var english = BitDataGridFilter.Describe(filter, Fields, culture: CultureInfo.InvariantCulture);
+        StringAssert.Contains(english, "Stock is between 1 and 2");
+        StringAssert.Contains(english, "not (Stock is 1)");
+        Assert.AreEqual(english, BitDataGridFilter.Describe(filter, Fields, broken, CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
     public void DescribeListsTheMembersASetComparesWith()
     {
         string Describe(string field, BitDataGridFilterOperator op, object value, BitFilterBuilderStrings? strings = null)

@@ -379,7 +379,7 @@
                     <BitTimePicker Value="TimeOf(value)"
                                    ValueChanged="v => set(WithTime(field, value, v))"
                                    ShowInputClearButton
-                                   AriaLabel="@Format(Words.TimeLabelFormat, label)"
+                                   AriaLabel="@Format(w => w.TimeLabelFormat, label)"
                                    ReadOnly="ReadOnly"
                                    Disabled="@(Disabled || ToWall(value) is null)"
                                    NoValidate
