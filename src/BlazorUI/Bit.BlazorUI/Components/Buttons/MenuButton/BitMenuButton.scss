@@ -104,6 +104,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 //   --bit-MenuButton-callout-padding           padding around the list of items inside the
 //                                              callout                                        (default: 0)
 //   --bit-MenuButton-item-color                text and icon color of an item                 (default: $clr-fg-pri)
+//   --bit-MenuButton-item-font-weight          text weight of an item                         (default: $tg-fw-regular)
 //   --bit-MenuButton-item-min-height           smallest height of an item                     (default: $siz-item-md)
 //   --bit-MenuButton-item-padding              padding of an item                             (default: $siz-ctrl-pad-y-md $siz-ctrl-pad-x-sm)
 //   --bit-MenuButton-item-gap                  room between an item's icon, text and trailings(default: spacing(1))
@@ -436,7 +437,9 @@ $mnb-cal-private-properties: cal-bg;
     // is a callout opened from inside another, so it has to paint above the menu it belongs to.
     z-index: calc(#{$zindex-callout} + var(--bit-clo-lvl, 0) * (#{$zindex-callout} - #{$zindex-overlay} + 1));
     font-family: $tg-font-family;
-    font-weight: $tg-font-weight;
+    // The items are the rows of a list, drawn at the body weight like those of every other list, rather than at
+    // $tg-font-weight - the weight of a control's own label, which is the button's.
+    font-weight: $tg-fw-regular;
     letter-spacing: $tg-ctrl-letter-spacing;
     overscroll-behavior: contain;
     opacity: var(--bit-mnb-cal-opa);
@@ -578,7 +581,7 @@ $mnb-cal-private-properties: cal-bg;
     // and commands would draw the two halves of the same list in two different fonts.
     font-size: inherit;
     font-family: inherit;
-    font-weight: inherit;
+    font-weight: var(--bit-MenuButton-item-font-weight, inherit);
     align-items: center;
     line-height: inherit;
     letter-spacing: inherit;

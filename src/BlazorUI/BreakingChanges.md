@@ -18,6 +18,15 @@ only in this file.
 
 ## 12.0.0
 
+### The items of `BitMenuButton` are in the regular weight ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
+
+No name changes. The items of a menu, those of `BitContextMenu` included, used to take the weight a theme gives the label of
+a control (`--bit-tpg-font-weight`), which is semibold in every packaged theme. They now take the regular one
+(`--bit-tpg-fw-regular`), like the items of `BitDropdown`. The button and the group headers keep their weight.
+
+- A `font-weight: 400` written on the items to undo the semibold can be removed.
+- To have the previous weight back, set `--bit-MenuButton-item-font-weight: var(--bit-tpg-font-weight)` on `:root`.
+
 ### `BitPivot` reports and resets a few things it used to miss ([#15920](https://github.com/bitfoundation/bitplatform/issues/15920))
 
 No name changes, and most apps have nothing to do. What an app may notice:

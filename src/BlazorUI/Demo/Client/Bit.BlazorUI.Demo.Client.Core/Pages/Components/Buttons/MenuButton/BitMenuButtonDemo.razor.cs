@@ -788,7 +788,7 @@ public partial class BitMenuButtonDemo
         {
             Name = "--bit-MenuButton-font-weight",
             DefaultValue = "--bit-tpg-font-weight",
-            Description = "Text weight of the button. The items of the menu keep the weight the theme gives every control label.",
+            Description = "Text weight of the button. The items of the menu have a weight of their own, --bit-MenuButton-item-font-weight.",
         },
         new()
         {
@@ -873,6 +873,12 @@ public partial class BitMenuButtonDemo
             Name = "--bit-MenuButton-item-color",
             DefaultValue = "--bit-clr-fg-pri",
             Description = "Text and icon color of an item.",
+        },
+        new()
+        {
+            Name = "--bit-MenuButton-item-font-weight",
+            DefaultValue = "--bit-tpg-fw-regular",
+            Description = "Text weight of an item. A group header keeps the semibold weight of its own.",
         },
         new()
         {

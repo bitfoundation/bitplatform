@@ -179,7 +179,9 @@ public partial class BitMenuButtonStylesheetTests
         var stylesheet = ReadStylesheet();
 
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb {"), "font-weight: var(--bit-MenuButton-font-weight, #{$tg-font-weight});");
-        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-cal {"), "font-weight: $tg-font-weight;");
+        // The items are the rows of a list, so the callout sets the regular weight rather than that of a control's label.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-cal {"), "font-weight: $tg-fw-regular;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-itm {"), "font-weight: var(--bit-MenuButton-item-font-weight, inherit);");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "MenuButton", "BitMenuButton.scss");

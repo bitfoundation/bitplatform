@@ -1450,6 +1450,7 @@ public class BitMenuButtonE2ETests : E2ETestBase
         await Expect(callout).ToHaveCSSAsync("background-color", "rgb(240, 240, 200)");
         await Expect(callout).ToHaveCSSAsync("border-bottom-left-radius", "9px");
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("color", "rgb(1, 2, 3)");
+        await Expect(ItemsOf(menu).First).ToHaveCSSAsync("font-weight", "700");
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("min-height", "44px");
         await ItemsOf(menu).First.HoverAsync();
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("background-color", "rgb(0, 255, 255)");
@@ -1457,6 +1458,17 @@ public class BitMenuButtonE2ETests : E2ETestBase
 
         menu = await OpenMenuAsync("vars-background");
         await Expect(CalloutOf(menu)).ToHaveCSSAsync("background-color", await Token("bg-ter"));
+    }
+
+    [TestMethod]
+    public async Task Items_AreInTheRegularWeight_WhileTheButtonKeepsThatOfAControlLabel()
+    {
+        await OpenAsync(ItemsApi);
+
+        await Expect(Opb("vars-twin-fill")).ToHaveCSSAsync("font-weight", "600");
+
+        var menu = await OpenMenuAsync("vars-twin-fill");
+        await Expect(ItemsOf(menu).First).ToHaveCSSAsync("font-weight", "400");
     }
 
     [TestMethod]
