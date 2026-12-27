@@ -778,6 +778,8 @@ $scheme-nesting-depth: 4;
                 --bit-Button-#{$variant}-#{$state}#{$part}: initial;
             }
         }
+
+        --bit-Button-#{$variant}-fixed-color: initial;
     }
 
     --bit-Button-color: #{$color};
@@ -794,6 +796,8 @@ $scheme-nesting-depth: 4;
     --bit-Button-disabled-background: #{$disabled-background};
     // The border of a disabled filled button is its background, which is what an unset one falls back to.
     --bit-Button-disabled-border-color: initial;
+    // A FixedColor button (BitButtonParams) keeps the foreground its variant fixes, which is one of those above.
+    --bit-Button-fixed-color: initial;
 }
 
 /*

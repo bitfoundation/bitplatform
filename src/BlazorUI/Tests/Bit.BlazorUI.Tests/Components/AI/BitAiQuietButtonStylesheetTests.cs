@@ -18,17 +18,21 @@ public partial class BitAiQuietButtonStylesheetTests
     [DataRow("txt")]
     public void TheMixinShouldTakeOverEveryColorAButtonReads(string variant)
     {
-        var button = SourceFiles.GetScssBlock(SourceFiles.Read("Bit.BlazorUI", "Components", "Buttons", "Button", "BitButton.scss"), $"\n.bit-btn-{variant} {{");
+        // A FixedColor button, which an app may cascade as well, paints from a rule of its own.
+        var stylesheet = SourceFiles.Read("Bit.BlazorUI", "Components", "Buttons", "Button", "BitButton.scss");
+        var button = SourceFiles.GetScssBlock(stylesheet, $"\n.bit-btn-{variant} {{") +
+                     SourceFiles.GetScssBlock(stylesheet, $"\n.bit-btn-{variant}.bit-btn-fxc:not(.bit-dis) {{");
         var mixin = Mixin().Match(SourceFiles.Read("Bit.BlazorUI", "Styles", "functions.scss").ReplaceLineEndings("\n")).Value;
 
         var read = ButtonVariable().Matches(button).Select(m => m.Value).Distinct().ToArray();
-        Assert.HasCount(24, read);
+        Assert.HasCount(26, read);
 
         // The tiers of the variants are written by a loop over the states and the parts, and the shared one a line each.
         StringAssert.Contains(mixin, "@each $variant in fill, outline, text {");
         StringAssert.Contains(mixin, "@each $state in '', 'hover-', 'active-', 'disabled-' {");
         StringAssert.Contains(mixin, "@each $part in color, background, border-color {");
         StringAssert.Contains(mixin, "--bit-Button-#{$variant}-#{$state}#{$part}: initial;");
+        StringAssert.Contains(mixin, "--bit-Button-#{$variant}-fixed-color: initial;");
 
         foreach (var name in read)
         {
@@ -67,6 +71,6 @@ public partial class BitAiQuietButtonStylesheetTests
     [GeneratedRegex(@"--bit-Button-[a-z-]+")]
     private static partial Regex ButtonVariable();
 
-    [GeneratedRegex(@"^--bit-Button-(fill|outline|text)-(hover-|active-|disabled-)?(color|background|border-color)$")]
+    [GeneratedRegex(@"^--bit-Button-(fill|outline|text)-((hover-|active-|disabled-)?(color|background|border-color)|fixed-color)$")]
     private static partial Regex VariantVariable();
 }

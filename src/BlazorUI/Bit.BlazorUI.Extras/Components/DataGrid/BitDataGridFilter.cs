@@ -181,7 +181,7 @@ public static class BitDataGridFilter
                 if (count >= MaxNodes) break;
                 if (Write(child, depth + 1, out var childParts) is not { } text) continue;
                 // A group of more than one part inside another is set apart, so the reader sees what binds to what.
-                texts.Add(childParts > 1 && child is BitDataGridFilterGroup { Negated: false } ? string.Format(culture, strings.GroupFormat, text) : text);
+                texts.Add(childParts > 1 && child is BitDataGridFilterGroup { Negated: false } ? strings.Format(culture, s => s.GroupFormat, text) : text);
             }
 
             if (texts.Count == 0) return null;
@@ -191,7 +191,7 @@ public static class BitDataGridFilter
             if (group.Negated)
             {
                 parts = 1;
-                return string.Format(culture, strings.NotFormat, joined);
+                return strings.Format(culture, s => s.NotFormat, joined);
             }
 
             return joined;
@@ -305,20 +305,20 @@ public static class BitDataGridFilter
         // The values as the field's type when it is known, so an option or an enum member is found by its value.
         object? Typed(object? value) => type is not null && BitDataGridFilterCondition.TryCoerce(value, type, out var t) ? t : BitDataGridFilterCondition.Unwrap(value);
         string Text(object? value) => FormatValue(Typed(value), field, strings, culture);
-        string F(string format, params object?[] args) => string.Format(culture, format, [title, .. args]);
+        string F(Func<BitFilterBuilderStrings, string> format, params object?[] args) => strings.Format(culture, format, [title, .. args]);
 
         // A date comes after another rather than being greater than it.
         var date = field.IsDate;
-        var greater = date ? strings.AfterFormat : strings.GreaterThanFormat;
-        var atLeast = date ? strings.OnOrAfterFormat : strings.GreaterThanOrEqualFormat;
-        var less = date ? strings.BeforeFormat : strings.LessThanFormat;
-        var atMost = date ? strings.OnOrBeforeFormat : strings.LessThanOrEqualFormat;
+        Func<BitFilterBuilderStrings, string> greater = date ? s => s.AfterFormat : s => s.GreaterThanFormat;
+        Func<BitFilterBuilderStrings, string> atLeast = date ? s => s.OnOrAfterFormat : s => s.GreaterThanOrEqualFormat;
+        Func<BitFilterBuilderStrings, string> less = date ? s => s.BeforeFormat : s => s.LessThanFormat;
+        Func<BitFilterBuilderStrings, string> atMost = date ? s => s.OnOrBeforeFormat : s => s.LessThanOrEqualFormat;
 
         var value = condition.Value;
         switch (condition.Operator)
         {
-            case BitDataGridFilterOperator.IsEmpty: return F(strings.IsEmptyFormat);
-            case BitDataGridFilterOperator.IsNotEmpty: return F(strings.IsNotEmptyFormat);
+            case BitDataGridFilterOperator.IsEmpty: return F(s => s.IsEmptyFormat);
+            case BitDataGridFilterOperator.IsNotEmpty: return F(s => s.IsNotEmptyFormat);
             case BitDataGridFilterOperator.In or BitDataGridFilterOperator.NotIn:
             {
                 // The members the condition compares with, null included, not the ones it leaves out.
@@ -326,7 +326,7 @@ public static class BitDataGridFilter
                     ? BitDataGridFilterCondition.ReadSet(items, type, field.ValueCanBeNull, out _)
                     : [];
                 var list = string.Join(strings.ListSeparator, members.Select(Text));
-                return F(condition.Operator is BitDataGridFilterOperator.In ? strings.InFormat : strings.NotInFormat, list);
+                return F(condition.Operator is BitDataGridFilterOperator.In ? s => s.InFormat : s => s.NotInFormat, list);
             }
             case BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween:
             {
@@ -334,18 +334,18 @@ public static class BitDataGridFilter
                 var between = condition.Operator is BitDataGridFilterOperator.Between;
                 if (from is null) return F(between ? atMost : greater, Text(to));
                 if (to is null) return F(between ? atLeast : less, Text(from));
-                return F(between ? strings.BetweenFormat : strings.NotBetweenFormat, Text(from), Text(to));
+                return F(between ? s => s.BetweenFormat : s => s.NotBetweenFormat, Text(from), Text(to));
             }
         }
 
-        var format = condition.Operator switch
+        Func<BitFilterBuilderStrings, string> format = condition.Operator switch
         {
-            BitDataGridFilterOperator.Contains => strings.ContainsFormat,
-            BitDataGridFilterOperator.DoesNotContain => strings.DoesNotContainFormat,
-            BitDataGridFilterOperator.StartsWith => strings.StartsWithFormat,
-            BitDataGridFilterOperator.EndsWith => strings.EndsWithFormat,
-            BitDataGridFilterOperator.Equals => strings.EqualsFormat,
-            BitDataGridFilterOperator.NotEquals => strings.NotEqualsFormat,
+            BitDataGridFilterOperator.Contains => s => s.ContainsFormat,
+            BitDataGridFilterOperator.DoesNotContain => s => s.DoesNotContainFormat,
+            BitDataGridFilterOperator.StartsWith => s => s.StartsWithFormat,
+            BitDataGridFilterOperator.EndsWith => s => s.EndsWithFormat,
+            BitDataGridFilterOperator.Equals => s => s.EqualsFormat,
+            BitDataGridFilterOperator.NotEquals => s => s.NotEqualsFormat,
             BitDataGridFilterOperator.GreaterThan => greater,
             BitDataGridFilterOperator.GreaterThanOrEqual => atLeast,
             BitDataGridFilterOperator.LessThan => less,
@@ -369,7 +369,7 @@ public static class BitDataGridFilter
         string Plain(object? v) => v switch
         {
             null => strings.BlankValue,
-            string s => string.Format(culture, strings.TextValueFormat, s),
+            string s => strings.Format(culture, w => w.TextValueFormat, s),
             bool b => b ? strings.True : strings.False,
             Enum e => e.GetDisplayName() ?? e.ToString(),
             DateTime dt => dt.ToString(dt.TimeOfDay == TimeSpan.Zero ? "d" : "g", culture),

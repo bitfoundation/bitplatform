@@ -2294,14 +2294,17 @@ private readonly List<BitDropdownItem<string>> comboBoxItems =
     }
 </BitDropdown>";
     private readonly string example31CsharpCode = @"
-private readonly BitDropdownParams<BitDropdownOption<string>, string>[] dropdownParams =
+private readonly IBitComponentParams[] dropdownParams =
 [
-    new()
+    new BitDropdownParams
     {
-        Placeholder = ""Select an item"",
         ShowClearButton = true,
         ShowSearchBox = true,
         SearchBoxPlaceholder = ""Search the list"",
+    },
+    new BitDropdownParams<BitDropdownOption<string>, string>
+    {
+        Placeholder = ""Select an item"",
     }
 ];
 

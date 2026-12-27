@@ -9,6 +9,7 @@
 //   --bit-FilterBuilder-nested-group-background  a group inside another                            (default: $clr-bg-sec)
 //   --bit-FilterBuilder-guide-color              the line at the start of a group inside another   (default: $clr-brd-pri)
 //   --bit-FilterBuilder-issue-color              the message of a problem                          (default: $clr-err)
+//   --bit-FilterBuilder-summary-color            the sentence under the builder                    (default: $clr-fg-sec)
 //
 // A group is its header over its parts; a condition is a row of its controls, which wrap where they do not fit, with
 // the button that removes it kept at its end.
@@ -143,12 +144,18 @@
     color: $clr-fg-sec;
 }
 
+.bit-flb-sum {
+    overflow-wrap: anywhere;
+    margin-block-start: var(--bit-FilterBuilder-gap, #{spacing(1)});
+    color: var(--bit-FilterBuilder-summary-color, #{$clr-fg-sec});
+}
+
 .bit-flb-iss {
     font-size: $tg-fs-xs;
     color: var(--bit-FilterBuilder-issue-color, #{$clr-err});
 }
 
-// The filter as a sentence, and what is said of a change: for screen readers.
+// The filter as a sentence where it is not shown, and what is said of a change: for screen readers.
 .bit-flb-dsc,
 .bit-flb-liv {
     @include visually-hidden;

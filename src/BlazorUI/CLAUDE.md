@@ -1220,6 +1220,7 @@ The tier must not take away what the shared variable could do before it:
   that overrides its variant, so it reads what the item's own variant resolved (`--bit-tln-dot-ico-clr-bg`).
 - **FixedColor fixes the variant's on-color**: a Fill button's resting foreground, an Outline or Text one's hover
   foreground - never `--bit-X-outline-color` / `-text-color`, which is the role's color and vanishes on the hover fill.
+  `--bit-X-fixed-color` (and its twins) is read ahead of it, so a theme's hover color need not recolor the fixed ones.
 
 `BitVariantVariablesBrowserTests` (`Tests/Performance`, `/regression/variant-variables`) checks every twin of these
 components in every engine - its own variant alone, the shared one through it, the twin winning - and each rule above.
@@ -1239,7 +1240,7 @@ at once.
 A component that renders a core one and wants a default other than the core one's (BitMessageBox's neutral
 buttons) never passes it as the parameter, which would make it a choice that outranks an app's variables. It
 leaves the parameter unset and adds the core component's host-default class instead (`bit-btn-dft-<role>`,
-`bit-tag-dft-<role>`), read after the public variables as the last fallback. A quiet button drawn in the **Fill**
+`bit-tag-dft-<role>`, `bit-mnb-dft-<role>`), read after the public variables as the last fallback. A quiet button drawn in the **Fill**
 variant (BitAiEmptyState's suggestions) needs more, since the fill an app gives its primary buttons would make it one of
 them: next to the host-default class it carries a class of the component's own, held in `:where()`, with
 `quiet-button-colors` (`Styles/functions.scss`), which reads its colors from public variables of the component instead of the `--bit-Button-*` ones.

@@ -133,6 +133,28 @@ namespace BitBlazorUI {
             height: number;
         }
 
+        /** Where the item being passed was laid out before the dragged one first passed it. */
+        interface TargetStart {
+            left: number;
+            top: number;
+            /** The axis the list was sorted along then: with Direction=Auto the move itself can change it. */
+            vertical: boolean;
+            /** The pointer was over no item: whatever is under it after the move came to it, not the other way round. */
+            throughGap: boolean;
+        }
+
+        /**
+         * A move made with the pointer over no item, and the positions the dragged item has left since then with the pointer
+         * still about there. In a wrapping layout the item nearest to that point can ask for the opposite in each of the
+         * layouts it leads to, so the item does not go back to any of them until the pointer has moved away.
+         */
+        interface GapTrail {
+            list: Element;
+            x: number;
+            y: number;
+            left: Set<number>;
+        }
+
         /** The last drop position sent to .NET, so the same one is not sent again while the pointer rests. */
         interface Sent {
             list: ListState;
@@ -433,6 +455,8 @@ namespace BitBlazorUI {
 
         // How far (px) the pointer must move before a press without a delay becomes a drag, as the browser's own drag does.
         const DRAG_THRESHOLD = 4;
+        /** How far (px) the pointer moves from where it made a move through a gap before the item may go back; see GapTrail. */
+        const GAP_REST = 16;
 
         /** A press on an item that may become a pointer drag. */
         interface Press {
@@ -1088,12 +1112,15 @@ namespace BitBlazorUI {
             if (!list || !list.el.isConnected || !lists.has(list.el)) return;
 
             const opts = list.opts;
-            const index = opts.swap
+            let index = opts.swap
                 ? itemIndexAt(list.el, s.x, s.y)
                 : dropIndex(list.el, s.x, s.y, opts.swapThreshold, opts.invertSwap, opts.invertedSwapThreshold, opts.direction);
             // -1 keeps the order (a dead zone, or already there). In swap mode it means "over no item", which clears the
             // highlight, so it is sent like any other answer.
-            if (index < 0 && !opts.swap) return;
+            if (index < 0 && !opts.swap) {
+                index = originalIndex(s, list);
+                if (index < 0) return;
+            }
             if (s.sent && s.sent.list === list && s.sent.index === index) return;
             s.sent = { list, index };
 
@@ -1119,6 +1146,17 @@ namespace BitBlazorUI {
             if (s.overEl === list.el) mark(s, list.el, REFUSED, result < 0);
             // The hit test took the move for done (it remembers the item it passed); nothing moved, so it starts afresh.
             if (result <= 0 && !opts.swap) resetHitState();
+        }
+
+        /**
+         * The original of a clone stays visible at home, so over its own place the hit test keeps the order there, though
+         * another list still shows the copy: the index of the original then, to take that copy back; -1 otherwise.
+         */
+        function originalIndex(s: Session, list: ListState): number {
+            if (!s.clone || s.itemEl.parentElement !== list.el) return -1;
+            const isShown = (el: Element): boolean => Array.from(el.children).some(c => c.hasAttribute(PLACEHOLDER));
+            if (!Array.from(s.touched).some(l => l !== list && isShown(l.el))) return -1;
+            return itemsOf(list.el).indexOf(s.itemEl);
         }
 
         /** The lists the next change may move: those the drag has touched, and the one the dragged item is in. */
@@ -1678,18 +1716,21 @@ namespace BitBlazorUI {
         // The SortableJS swap state of the drag in progress. Reset at every drag start.
         let lastTarget: Element | null = null;
         let lastDirection: SwapDir = 0;
-        let targetBeforeFirstSwap = 0;
+        let targetBeforeFirstSwap: TargetStart = { left: 0, top: 0, vertical: false, throughGap: false };
         let pastFirstInvertThresh = false;
         let isCircumstantialInvert = false;
         let ignoreWhileAnimating: Element | null = null;
+        // The positions the dragged item left about where a move through a gap was made; see GapTrail.
+        let gapTrail: GapTrail | null = null;
 
         function resetHitState(): void {
             lastTarget = null;
             lastDirection = 0;
-            targetBeforeFirstSwap = 0;
+            targetBeforeFirstSwap = { left: 0, top: 0, vertical: false, throughGap: false };
             pastFirstInvertThresh = false;
             isCircumstantialInvert = false;
             ignoreWhileAnimating = null;
+            gapTrail = null;
         }
 
         /**
@@ -1756,7 +1797,11 @@ namespace BitBlazorUI {
                 entries.push(entry);
             }
 
-            if (entries.length === 0) return count;
+            if (entries.length === 0) {
+                // Nothing to pass here, and what was passed in the list the item comes from is over.
+                resetHitState();
+                return count;
+            }
 
             const vertical = isVertical(listEl, direction, entries, slot);
             const reversed = isReversed(listEl, vertical, entries);
@@ -1778,10 +1823,97 @@ namespace BitBlazorUI {
                 return a <= b ? [a, b] : [b, a];
             };
 
+            const differentRowCol = (e: ItemEntry): boolean => !!slot && !inRowColumn(layoutBox(slot.el), layoutBox(e.el), vertical);
+            const thresholdOf = (e: ItemEntry): number => differentRowCol(e) ? 1 : swapThreshold;
+            const startOf = (e: ItemEntry, throughGap: boolean): TargetStart => {
+                const { left, top } = layoutBox(e.el);
+                return { left, top, vertical, throughGap };
+            };
+            const startTarget = (e: ItemEntry, throughGap: boolean): void => {
+                targetBeforeFirstSwap = startOf(e, throughGap);
+                pastFirstInvertThresh = false;
+                // Without a slot (a list the item is not in yet) the inverted zones decide.
+                isCircumstantialInvert = !slot || (invertSwap && !differentRowCol(e));
+            };
+            // How far along the axis the item just passed has moved out of the dragged one's way.
+            const moveDistance = (e: ItemEntry): number => {
+                const { left, top } = layoutBox(e.el);
+                const start = targetBeforeFirstSwap;
+                const across = Math.abs(vertical ? left - start.left : top - start.top);
+                // Measured along another axis, or on another line than the one a move through a gap has put the item on, its
+                // start says nothing of the shadow the dragged item left: it is measured again from here on.
+                if (start.vertical !== vertical || (start.throughGap && across >= 1)) {
+                    targetBeforeFirstSwap = startOf(e, false);
+                    return 0;
+                }
+                return Math.abs(vertical ? top - start.top : left - start.left);
+            };
+            // Where the swap logic puts the dragged item, for the pointer over `e` (or in the gap beside it).
+            const directionAt = (e: ItemEntry, distance: number): SwapDir => {
+                const [s1, s2] = span(e.rect);
+                // The insert direction is only asked for with a slot: without one the inverted zones decide.
+                return swapDirection(pointer, s1, s2, thresholdOf(e), invertedSwapThreshold,
+                    isCircumstantialInvert, lastTarget === e.el, distance, () => !slot || isBefore(slot, e) ? 1 : -1);
+            };
+            const indexAt = (e: ItemEntry, dir: SwapDir): number => dir === 1 ? e.index + 1 : e.index;
+            // Already beside `e` on that side: nothing to do.
+            const isBeside = (e: ItemEntry, dir: SwapDir): boolean => {
+                if (!slot) return false;
+                return isPlaceholder(slot) ? slot.gap === indexAt(e, dir) : entries[entries.indexOf(slot) - dir] === e;
+            };
+            // Moves the dragged item to `index`, unless it would only go back to where a gap has just moved it from.
+            const moveTo = (index: number, throughGap: boolean): number => {
+                if (gapTrail && (gapTrail.list !== listEl || Math.hypot(x - gapTrail.x, y - gapTrail.y) > GAP_REST)) gapTrail = null;
+                if (slot) {
+                    // Both as the number of the list's other items before the dragged one.
+                    const at = isPlaceholder(slot) ? slot.gap : slot.index;
+                    const next = !isPlaceholder(slot) && index > at ? index - 1 : index;
+                    if (gapTrail?.left.has(next)) return -1;
+                    if (throughGap && !gapTrail) gapTrail = { list: listEl, x, y, left: new Set() };
+                    gapTrail?.left.add(at);
+                }
+                return index;
+            };
+            const passed = (e: ItemEntry, dir: SwapDir): void => {
+                lastTarget = e.el;
+                lastDirection = dir;
+            };
+
             const target = entries.find(e => e !== slot && over(e.rect));
             if (!target) {
+                const nearest = nearestSlot(entries, slot, x, y, pointer, span);
+                if (!nearest) {
+                    lastTarget = null;
+                    return -1;
+                }
+
+                const { entry } = nearest;
+                let dir: SwapDir = nearest.dir;
+                if (slot && lastTarget === entry.el) {
+                    // Still beside the item just passed: as long as that one covers the shadow the dragged item left, the swap
+                    // logic decides, as it does over the item. The pointer's side of it alone would put the dragged item back
+                    // whenever the two are stacked across the axis.
+                    const distance = moveDistance(entry);
+                    const [s1, s2] = span(entry.rect);
+                    if (isCircumstantialInvert || distance < (s2 - s1) * thresholdOf(entry)) dir = directionAt(entry, distance);
+                    if (dir === 0 || isBeside(entry, dir)) return -1;
+                    const index = moveTo(indexAt(entry, dir), true);
+                    if (index >= 0) passed(entry, dir);
+                    return index;
+                }
+
                 lastTarget = null;
-                return nearestSlot(entries, slot, x, y, pointer, span);
+                const index = indexAt(entry, dir);
+                if (isBeside(entry, dir)) return index;
+                if (moveTo(index, true) < 0) return -1;
+
+                // A move past the nearest item is remembered as one made over it: a taller item than the dragged one is under
+                // the pointer once the two have moved, and taken for a new target it would put the dragged item back.
+                if (!slot || dir === (isBefore(slot, entry) ? 1 : -1)) {
+                    startTarget(entry, true);
+                    passed(entry, dir);
+                }
+                return index;
             }
 
             // The item just passed, while it still slides away: the pointer has not left it yet. (SortableJS also skips
@@ -1789,49 +1921,27 @@ namespace BitBlazorUI {
             // items that wrap to another row answer as soon as they are laid out there.)
             if (target.el === ignoreWhileAnimating && animations.has(target.el)) return -1;
 
-            const differentLevel = !slot;
-            const differentRowCol = !!slot && !inRowColumn(layoutBox(slot.el), layoutBox(target.el), vertical);
+            // Without a slot the drag comes back from another list: whatever it passed here before is over.
+            if (lastTarget !== target.el || !slot) startTarget(target, false);
 
-            if (lastTarget !== target.el) {
-                targetBeforeFirstSwap = layoutStart(target.el, vertical);
-                pastFirstInvertThresh = false;
-                isCircumstantialInvert = (!differentRowCol && invertSwap) || differentLevel;
-            }
+            const dir = directionAt(target, lastTarget === target.el ? moveDistance(target) : 0);
+            if (dir === 0 || isBeside(target, dir)) return -1;
 
-            const isLastTarget = lastTarget === target.el;
-            const targetMoveDistance = isLastTarget ? Math.abs(targetBeforeFirstSwap - layoutStart(target.el, vertical)) : 0;
-            const current = slot;
-            const insertDirection = (): SwapDir => {
-                // Only reached with a slot: without one (a list the item is not in yet) the inverted zones decide.
-                if (!current) return 1;
-                const before = isPlaceholder(current) ? current.gap <= target.index : current.index < target.index;
-                return before ? 1 : -1;
-            };
-
-            const [s1, s2] = span(target.rect);
-            const dir = swapDirection(pointer, s1, s2,
-                differentRowCol ? 1 : swapThreshold, invertedSwapThreshold,
-                isCircumstantialInvert, isLastTarget, targetMoveDistance, insertDirection);
-            if (dir === 0) return -1;
-
-            // Already beside the target on that side: nothing to do.
-            if (slot) {
-                if (isPlaceholder(slot)) {
-                    if (slot.gap === (dir === 1 ? target.index + 1 : target.index)) return -1;
-                } else {
-                    const at = entries.indexOf(slot);
-                    if (entries[at - dir] === target) return -1;
-                }
-            }
-
-            lastTarget = target.el;
-            lastDirection = dir;
+            const index = moveTo(indexAt(target, dir), false);
+            if (index < 0) return -1;
+            passed(target, dir);
+            // Only for an item the pointer was over: one passed through a gap answers as soon as the pointer is on it.
             ignoreWhileAnimating = target.el;
-            return dir === 1 ? target.index + 1 : target.index;
+            return index;
         }
 
         function isPlaceholder(slot: Slot): slot is PlaceholderEntry {
             return (slot as PlaceholderEntry).gap !== undefined;
+        }
+
+        /** Whether the dragged item (or its placeholder) comes before `entry` in the list. */
+        function isBefore(slot: Slot, entry: ItemEntry): boolean {
+            return isPlaceholder(slot) ? slot.gap <= entry.index : slot.index < entry.index;
         }
 
         /**
@@ -1878,9 +1988,9 @@ namespace BitBlazorUI {
             return 0;
         }
 
-        /** Not over any item: insert next to the nearest one, on the pointer's side. */
+        /** Not over any item: the nearest one, and the side of it the pointer is on, to insert at; null to keep the order. */
         function nearestSlot(entries: ItemEntry[], slot: Slot | null, x: number, y: number, pointer: number,
-            span: (r: DOMRect) => [number, number]): number {
+            span: (r: DOMRect) => [number, number]): { entry: ItemEntry; dir: 1 | -1 } | null {
             let best = Infinity;
             let nearest: ItemEntry = entries[0];
             for (const e of entries) {
@@ -1888,11 +1998,11 @@ namespace BitBlazorUI {
                 if (d < best) { best = d; nearest = e; }
             }
             if (slot && isPlaceholder(slot)) {
-                if (distanceSquared(slot.rect, x, y) < best) return -1; // nearest to the placeholder: keep it
+                if (distanceSquared(slot.rect, x, y) < best) return null; // nearest to the placeholder: keep it
             }
-            if (nearest === slot) return -1;
+            if (nearest === slot) return null;
             const [s1, s2] = span(nearest.rect);
-            return pointer < (s1 + s2) / 2 ? nearest.index : nearest.index + 1;
+            return { entry: nearest, dir: pointer < (s1 + s2) / 2 ? -1 : 1 };
         }
 
         function distanceSquared(r: DOMRect, x: number, y: number): number {
@@ -1950,11 +2060,6 @@ namespace BitBlazorUI {
         function layoutBox(el: Element): LayoutBox {
             const h = el as HTMLElement;
             return { left: h.offsetLeft, top: h.offsetTop, width: h.offsetWidth, height: h.offsetHeight };
-        }
-
-        function layoutStart(el: Element, vertical: boolean): number {
-            const h = el as HTMLElement;
-            return vertical ? h.offsetTop : h.offsetLeft;
         }
 
         /** SortableJS's _dragElInRowColumn: do the two boxes share a row (horizontal) or a column (vertical)? */

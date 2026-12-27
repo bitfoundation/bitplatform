@@ -114,6 +114,22 @@ public class PromptAndResourceTests : McpTestBase
         StringAssert.Contains(text, "AllowDisabledFocus");
     }
 
+    /// <summary>
+    /// A generic type sharing its name with a non-generic one is reached by its type arguments, percent-encoded as the
+    /// template's description says.
+    /// </summary>
+    [TestMethod]
+    public async Task The_type_resource_tells_a_generic_type_from_the_one_sharing_its_name()
+    {
+        var general = await Mcp.ReadResourceAsync("bitblazorui://types/BitDropdownParams", cancellationToken: Ct);
+        var typed = await Mcp.ReadResourceAsync("bitblazorui://types/BitDropdownParams%3CTItem%2C%20TValue%3E", cancellationToken: Ct);
+
+        using var scope = Assert.Scope();
+
+        Assert.DoesNotContain("| `NameSelectors` |", string.Join("\n", general.Contents.OfType<TextResourceContents>().Select(c => c.Text)));
+        StringAssert.Contains(string.Join("\n", typed.Contents.OfType<TextResourceContents>().Select(c => c.Text)), "| `NameSelectors` |");
+    }
+
     [TestMethod]
     [DataRow("bitblazorui://components/{name}", "name", "Dat", "BitDatePicker")]
     [DataRow("bitblazorui://types/{typeName}", "typeName", "BitCol", "BitColor")]

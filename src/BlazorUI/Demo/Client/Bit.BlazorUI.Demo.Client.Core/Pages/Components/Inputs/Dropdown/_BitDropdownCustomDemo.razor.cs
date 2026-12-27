@@ -6,9 +6,15 @@ public partial class _BitDropdownCustomDemo
     [Inject] private NavigationManager NavManager { get; set; } = default!;
 
 
-    private readonly BitDropdownParams<Product, string>[] dropdownParams =
+    private readonly IBitComponentParams[] dropdownParams =
     [
-        new()
+        new BitDropdownParams
+        {
+            ShowClearButton = true,
+            ShowSearchBox = true,
+            SearchBoxPlaceholder = "Search the list",
+        },
+        new BitDropdownParams<Product, string>
         {
             NameSelectors = new()
             {
@@ -18,9 +24,6 @@ public partial class _BitDropdownCustomDemo
                 Value = { Selector = c => c.Value },
             },
             Placeholder = "Select an item",
-            ShowClearButton = true,
-            ShowSearchBox = true,
-            SearchBoxPlaceholder = "Search the list",
         }
     ];
 

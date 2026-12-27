@@ -69,7 +69,7 @@ public sealed class WebAssemblyTrimmingTests
 
         // It renders a text field and a data grid but creates neither's params: nothing of those is left but the
         // UpdateParameters their components call, emptied - no property, no field, no closure of the lambdas it held.
-        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Extras, "Bit.BlazorUI.BitDataGridParams") })
+        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Core, "Bit.BlazorUI.BitDropdownParams"), (Extras, "Bit.BlazorUI.BitDataGridParams") })
         {
             var members = Published.ReadTrimmedAssembly(package).FindType(type);
             Assert.IsNotNull(members, $"{type} is gone altogether: does the app still render its component?");
@@ -77,6 +77,11 @@ public sealed class WebAssemblyTrimmingTests
             var kept = members.Properties.Concat(members.Fields).Concat(members.NestedTypes).ToList();
             Assert.AreEqual(0, kept.Count, $"{type}, which the app never creates, keeps {string.Join(", ", kept)}.");
         }
+
+        // A dropdown calls the BitDropdownParams of every type argument to make the one of its own, which must not keep
+        // the latter's constructor, and the parameters that one keeps, in an app that creates neither.
+        CollectionAssert.DoesNotContain(Published.ReadTrimmedAssembly(Core).FindType("Bit.BlazorUI.BitDropdownParams`2")!.Methods, ".ctor",
+                                        "BitDropdownParams<TItem, TValue>, which the app never creates, keeps its constructor.");
     }
 
     [TestMethod]

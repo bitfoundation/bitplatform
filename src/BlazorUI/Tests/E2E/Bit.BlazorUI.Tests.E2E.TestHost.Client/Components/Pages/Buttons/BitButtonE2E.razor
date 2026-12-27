@@ -212,6 +212,14 @@
         <BitButton Id="notfixed-text" Variant="BitVariant.Text" Color="BitColor.TertiaryBackground">Not fixed text</BitButton>
         <BitButton Id="fixed-fill" FixedColor Variant="BitVariant.Fill" Color="BitColor.TertiaryBackground">Fixed fill</BitButton>
     </div>
+    <div style="padding: 8px; background: rgb(0, 60, 120); --bit-Button-hover-color: rgb(20, 20, 20); --bit-Button-hover-background: rgb(0, 80, 140); --bit-Button-fixed-color: rgb(250, 240, 230); --bit-Button-outline-fixed-color: rgb(230, 240, 250);">
+        <BitButton Id="fixed-var-text" FixedColor Variant="BitVariant.Text">Fixed text</BitButton>
+        <BitButton Id="fixed-var-outline" FixedColor Variant="BitVariant.Outline">Fixed outline</BitButton>
+        <BitButton Id="fixed-var-explicit" FixedColor Variant="BitVariant.Text" Color="BitColor.Error">Explicit</BitButton>
+    </div>
+    <div style="padding: 8px; --bit-Button-hover-color: rgb(20, 20, 20); --bit-Button-hover-background: rgb(240, 240, 240); --bit-Button-fixed-color: rgb(250, 240, 230);">
+        <BitButton Id="fixed-var-ordinary" Variant="BitVariant.Text">Ordinary text</BitButton>
+    </div>
 </E2ESection>
 
 <E2ESection Id="a11y" Title="Accessibility">

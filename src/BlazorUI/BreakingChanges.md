@@ -31,6 +31,20 @@ The overflow coin of a `BitAvatarGroup` is a persona too: where a `BitPersonaPar
 `CoinVariant` to it, its count reads the new `--bit-AvatarGroup-overflow-foreground` (default `--bit-clr-fg-pri`) instead of
 `--bit-AvatarGroup-overflow-background`.
 
+### `BitPivot` reports and resets a few things it used to miss ([#15920](https://github.com/bitfoundation/bitplatform/issues/15920))
+
+No name changes, and most apps have nothing to do. What an app may notice:
+
+- **A panel belongs to its tab.** Without `KeepMounted` or `MountAll`, tabs written by a loop used to share the components of
+  their content, so a tab could open with the text typed into the previous one. The content of a tab is now always created
+  anew when the tab opens; set `KeepMounted` to keep it. The element of the panel is another one for each tab too.
+- **`OnChange`** is also raised when the open tab is removed and another one takes over, and when a tab that has just been
+  added is selected. The tab the pivot starts on still raises nothing.
+- **`IsSelected` of a `BitPivotItem`** selects the tab when the page turns it on after the first render. Left on one way, it no
+  longer keeps the tab looking selected once another one has been picked.
+- **A bound `SelectedKey` that starts on a disabled or hidden tab** is sent back as the key of the tab that opens instead.
+- **With `KeepMounted` or `MountAll`**, the panels stay in the order their tabs were created in when the tabs are reordered.
+
 ### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
 
 No name changes, and most apps have nothing to do. The pager used to wrap onto a second row where its parts did not fit. It

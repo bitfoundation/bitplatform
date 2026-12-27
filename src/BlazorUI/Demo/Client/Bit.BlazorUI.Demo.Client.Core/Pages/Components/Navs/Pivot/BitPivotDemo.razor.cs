@@ -238,7 +238,7 @@ public partial class BitPivotDemo
         {
             Name = "OnChange",
             Type = "EventCallback<BitPivotItem>",
-            Description = "Callback for when the selected pivot item changes.",
+            Description = "Callback for when the selected pivot item changes, whatever changed it: the user, the page, or a tab that was added or removed. The tab the pivot starts on is no change.",
             LinkType = LinkType.Link,
             Href = "#pivot-item",
         },
@@ -692,7 +692,7 @@ public partial class BitPivotDemo
                     Name = "IsSelected",
                     Type = "bool",
                     DefaultValue = "false",
-                    Description = "Whether or not the item is selected. An item that declares itself selected takes the selection of the pivot when it is registered.",
+                    Description = "Whether or not the item is selected. An item that declares itself selected takes the selection of the pivot when it is registered, and turning it on later selects the item.",
                 },
                 new()
                 {
