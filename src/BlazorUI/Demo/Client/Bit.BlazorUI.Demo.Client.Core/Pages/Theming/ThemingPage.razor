@@ -1395,7 +1395,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.Fluent2Light, BitThemePr
 // Read the active name (null when JS interop is unavailable, e.g. prerender).
 var current = await BitThemeManager.GetCurrentThemeAsync();
 
-// Read what's persisted in localStorage (returns "system" when following OS).
+// Read the persisted choice: null until the user picks a theme, "system" once they picked following the OS.
 var stored = await BitThemeManager.GetCurrentPersistedThemeAsync();
 
 // Re-follow the OS even after the user picked an explicit preset.
@@ -1739,7 +1739,7 @@ BitBlazorUI.Theme.onChange((newTheme, oldTheme) => {
 });
 
 const dark = BitBlazorUI.Theme.isSystemDark();          // boolean
-const stored = BitBlazorUI.Theme.getPersisted();        // null when persistence is off</BitCodeBlock>
+const stored = BitBlazorUI.Theme.getPersisted();        // null until the user picks a theme, and when persistence is off</BitCodeBlock>
 
             <BitText>
                 <code>onChange</code> holds a <b>single</b> callback (a later call, or an <code>init</code> with an <code>onChange</code> option, replaces the previous one). When several independent consumers need to observe theme changes, listen to the <code>bit-theme-change</code> <code>CustomEvent</code> instead - it is dispatched on <code>document</code> after every change (including OS-driven ones), supports any number of listeners, and works from third-party scripts that know nothing about bit:
