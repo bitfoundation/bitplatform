@@ -18,6 +18,18 @@ only in this file.
 
 ## 12.0.0
 
+### A theme is stored only once the visitor picks one ([#16142](https://github.com/bitfoundation/bitplatform/issues/16142))
+
+No name changes, and most apps have nothing to do. On a page with `bit-theme-persist` or `bit-theme-persist-cookie` that
+doesn't follow the OS, the first visit used to store the page's own theme (`bit-theme` or `bit-theme-default`) as if the
+visitor had picked it. Nothing is stored now until they do, so a later change of the page's default reaches everyone who
+never picked a theme. A preference that only the cookie holds is painted as before, and is no longer copied into
+`localStorage`.
+
+`BitThemeManager.GetCurrentPersistedThemeAsync()` and `BitBlazorUI.Theme.getPersisted()` return `null` for such a visitor,
+as they already did on a page that follows the OS. To know the theme on the page, call `GetCurrentThemeAsync()` or
+`BitBlazorUI.Theme.get()`.
+
 ### `BitPivot` reports and resets a few things it used to miss ([#15920](https://github.com/bitfoundation/bitplatform/issues/15920))
 
 No name changes, and most apps have nothing to do. What an app may notice:

@@ -258,10 +258,11 @@ namespace BitBlazorUI {
             // A stored pair the page has since come to declare itself, or no longer offers, is no pick of
             // the visitor's any more: it is dropped from storage too, so a later change of the page's pair
             // reaches them again, and a preference of it is carried onto the active pair as the scheme it
-            // was. set() below stores the scheme marker, or the pair in use, in its place.
+            // was. The pair in use, if there is one, takes its place, and set() below stores the scheme marker
+            // of a preference.
             if (stored.pair && (!storedPair || !Theme._runtimePair)) {
                 stored.scheme = persisted === stored.pair[1] ? 'dark' : persisted === stored.pair[0] ? 'light' : null;
-                Theme.writePersistedPair(null);
+                Theme.writePersistedPair(Theme.pairStoreValue(null));
             }
             Theme._lightTheme = Theme._runtimePair ? Theme._runtimePair[0] : Theme._configuredLightTheme;
             Theme._darkTheme = Theme._runtimePair ? Theme._runtimePair[1] : Theme._configuredDarkTheme;
@@ -312,17 +313,16 @@ namespace BitBlazorUI {
                     // An explicit persisted preset (anything other than "system") means the user pinned a theme;
                     // stop following the OS even when <html bit-theme-system> is present.
                     Theme._stopFollowingSystem = persisted !== Theme.SYSTEM_THEME;
-                } else if (systemRequested) {
-                    // System mode is enabled but no value has been persisted yet. Avoid writing the
-                    // resolved light/dark theme to storage during the initial set() - otherwise the next
-                    // init would treat that concrete value as an explicit user choice and stop following
-                    // the OS. Disable BOTH stores for the initial set() and re-enable them afterwards so
-                    // SYSTEM_THEME remains the effective persisted indicator until the user picks one.
-                    deferPersist = Theme._persist;
-                    deferPersistCookie = Theme._persistCookie;
-                    Theme._persist = false;
-                    Theme._persistCookie = false;
                 }
+
+                // The initial set() stores only what the visitor picked. With nothing persisted yet, both
+                // stores are off for it: the page's own theme, or the one the OS resolved to, would read as
+                // an explicit choice at the next init, which then neither follows the OS nor takes a new
+                // default of the page. A preference only the cookie holds stays in the cookie.
+                deferPersist = Theme._persist && !Theme.readStoredPreference();
+                deferPersistCookie = Theme._persistCookie && !persisted;
+                if (deferPersist) Theme._persist = false;
+                if (deferPersistCookie) Theme._persistCookie = false;
             }
 
             // Any `system` opt-in (system: true, bit-theme="system" or bit-theme-default="system")
@@ -829,16 +829,23 @@ namespace BitBlazorUI {
             return matchMedia('(prefers-color-scheme: dark)').matches;
         }
 
-        public static getPersisted() {
-            if (Theme._persist) {
-                // Mirror the write side: localStorage.getItem can throw under the same conditions as
-                // setItem (Safari private mode, blocked storage, etc.). Treat failure as "no persisted
-                // value" so the rest of the resolution chain (system / default / lightTheme) takes over.
-                try {
-                    const stored = localStorage.getItem(Theme.THEME_STORAGE_KEY);
-                    if (stored) return stored;
-                } catch { /* fall through to cookie / null */ }
+        /** The preference localStorage holds, or null - also when persistence is off or the storage is unavailable. */
+        private static readStoredPreference(): string | null {
+            if (!Theme._persist) return null;
+
+            // Mirror the write side: localStorage.getItem can throw under the same conditions as
+            // setItem (Safari private mode, blocked storage, etc.). Treat failure as "no persisted
+            // value" so the rest of the resolution chain (system / default / lightTheme) takes over.
+            try {
+                return localStorage.getItem(Theme.THEME_STORAGE_KEY) || null;
+            } catch {
+                return null;
             }
+        }
+
+        public static getPersisted() {
+            const stored = Theme.readStoredPreference();
+            if (stored) return stored;
 
             // Cookie-only persistence (or localStorage unavailable): read the same preference the
             // server uses so the client and server agree on the stored choice.

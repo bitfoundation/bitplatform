@@ -71,6 +71,7 @@ public class BitThemePairBrowserTests : PerformanceTestBase
     public async Task SetPair_BackToTheDeclaredPair_StoresNoPair()
     {
         await Open($"persist=1&{Fluent2}&default=fluent2-light");
+        await Page.EvaluateAsync("BitBlazorUI.Theme.set('fluent2-light')");
 
         await SetPair("material-light", "material-dark");
         Assert.AreEqual("material-light material-dark", await Stored("bit-theme-pair"));
@@ -85,6 +86,7 @@ public class BitThemePairBrowserTests : PerformanceTestBase
     public async Task SetPair_IgnoresABlankName()
     {
         await Open($"persist=1&{Fluent2}&default=fluent2-light");
+        await Page.EvaluateAsync("BitBlazorUI.Theme.set('fluent2-light')");
 
         Assert.AreEqual("fluent2-light", await SetPair("material-light", ""));
         Assert.AreEqual("light", await Stored("bit-theme-pair"));
@@ -241,8 +243,8 @@ public class BitThemePairBrowserTests : PerformanceTestBase
 
         await AssertTheme("fluent2-light");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("bit-theme-dark", "fluent2-dark");
-        Assert.AreEqual("fluent2-light", await Stored("bit-current-theme"));
-        Assert.AreEqual("light", await Stored("bit-theme-pair"));
+        Assert.IsNull(await Stored("bit-current-theme"));
+        Assert.IsNull(await Stored("bit-theme-pair"));
 
         // What it does offer still applies.
         Assert.AreEqual("material-light", await SetPair("material-light", "material-dark"));

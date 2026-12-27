@@ -1395,7 +1395,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.Fluent2Light, BitThemePr
 // Read the active name (null when JS interop is unavailable, e.g. prerender).
 var current = await BitThemeManager.GetCurrentThemeAsync();
 
-// Read what's persisted in localStorage (returns "system" when following OS).
+// Read the persisted choice: null until the user picks a theme, "system" once they picked following the OS.
 var stored = await BitThemeManager.GetCurrentPersistedThemeAsync();
 
 // Re-follow the OS even after the user picked an explicit preset.
