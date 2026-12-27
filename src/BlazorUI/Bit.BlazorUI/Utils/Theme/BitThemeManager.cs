@@ -218,7 +218,8 @@ public class BitThemeManager : IAsyncDisposable
 
     /// <summary>
     /// Removes custom properties previously applied by <see cref="ApplyBitThemeAsync"/> on <paramref name="element"/> (default: document body),
-    /// and the <see cref="BitThemeAttributeNames.ThemeOverlay"/> marker it wrote with them.
+    /// and the <see cref="BitThemeAttributeNames.ThemeOverlay"/> marker it wrote with them. A property the element carried
+    /// inline before gets that value back, and one something else has written over since keeps its value.
     /// Prefer scoping token overrides under <see cref="BitThemeProvider"/> when possible.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
