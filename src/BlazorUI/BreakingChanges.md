@@ -18,6 +18,19 @@ only in this file.
 
 ## 12.0.0
 
+### `--bit-Persona-coin-background` no longer colors the initials of an unfilled coin ([#15841](https://github.com/bitfoundation/bitplatform/issues/15841))
+
+No name changes. The initials and the icon of a `BitPersona` coin with `CoinVariant="BitVariant.Outline"` or
+`BitVariant.Text` used to be drawn in `--bit-Persona-coin-background`, so a theme with a light coin made them unreadable on
+the page. They now read the new `--bit-Persona-coin-foreground`, which defaults to `--bit-clr-inf-fg`, and the coin
+background is only the fill, the edge of an Outline coin, the ring of an active one and the overlay of a clickable one. An
+app that sets `--bit-Persona-coin-background` and wants the initials of its outlined and text coins to follow it sets both
+variables. The initials of a persona with a `CoinColor` or `AutoCoinColor` do not read either variable.
+
+The overflow coin of a `BitAvatarGroup` is a persona too: where a `BitPersonaParams` cascades an Outline or a Text
+`CoinVariant` to it, its count reads the new `--bit-AvatarGroup-overflow-foreground` (default `--bit-clr-fg-pri`) instead of
+`--bit-AvatarGroup-overflow-background`.
+
 ### `BitPivot` reports and resets a few things it used to miss ([#15920](https://github.com/bitfoundation/bitplatform/issues/15920))
 
 No name changes, and most apps have nothing to do. What an app may notice:

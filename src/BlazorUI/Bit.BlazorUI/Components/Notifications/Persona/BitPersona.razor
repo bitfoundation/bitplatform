@@ -91,10 +91,15 @@
                 var onLoad = ShowInitialsUntilImageLoads || OnImageLoad.HasDelegate
                                  ? EventCallback.Factory.Create<ProgressEventArgs>(this, HandleOnLoad)
                                  : default;
+                // The end of the fade is heard only where the initials behind the picture wait for it.
+                var onFadeInEnd = ShowInitialsUntilImageLoads && ImageFadeIn
+                                      ? EventCallback.Factory.Create<BitAnimationEventArgs>(this, HandleOnFadeInEnd)
+                                      : default;
 
                 <img @attributes="ImageAttributes"
                      @onload="onLoad"
                      @onerror="HandleOnError"
+                     @onanimationend="onFadeInEnd"
                      src="@ImageUrl"
                      alt="@(ImageAlt ?? string.Empty)"
                      width="@dimension"
