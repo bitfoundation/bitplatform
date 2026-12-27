@@ -5,8 +5,8 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// <summary>
 /// Drives BitTooltip (/e2e/tooltip) with a finger on a touch device: a tap shows the tooltip and TouchHideDelay takes it
 /// away again (the tap still pressing the anchor), TouchShowDelay turns the tooltip into a long press that a quick tap
-/// does not reach, and NoTouch leaves the tap to the anchor alone. The long press is held through the Chromium DevTools
-/// protocol, which is the one way to keep a real touch down; the other engines skip that test.
+/// does not reach, NoTouch leaves the tap to the anchor alone, and ShowOnClick makes each tap toggle it. A press is held
+/// through the Chromium DevTools protocol, which is the one way to keep a real touch down; the other engines skip those tests.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -94,6 +94,68 @@ public class BitTooltipTouchE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ShowOnClick_ATapOnTheAnchorTogglesIt_AndATapOutsideHidesIt()
+    {
+        await OpenAsync(Url);
+
+        var anchor = Page.Locator("#ttp-touchclick-anchor");
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeVisibleAsync();
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeHiddenAsync();
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeVisibleAsync();
+
+        await Page.Locator("#away-touch").TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task ShowOnClick_ATapOnTheTextOfTheTooltipLeavesItOpen()
+    {
+        await OpenAsync(Url);
+
+        var anchor = Page.Locator("#ttp-touchtext-anchor");
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchtext")).ToBeVisibleAsync();
+
+        await anchor.FocusAsync();
+
+        await Tip("ttp-touchtext").TapAsync();
+
+        // The focus the tap takes off the anchor must not hide the tooltip. WebKit leaves it where it is.
+        if (IsWebKit is false) await Expect(anchor).Not.ToBeFocusedAsync();
+
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(Tip("ttp-touchtext")).ToBeVisibleAsync();
+
+        await Page.Locator("#away-touch").TapAsync();
+        await Expect(Tip("ttp-touchtext")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task ShowOnClick_ATooltipHiddenDuringAPressIsNotShownAgainByItsRelease()
+    {
+        if (IsChromium is false) Assert.Inconclusive($"A touch is held down through the Chromium DevTools protocol, which {BrowserName} does not have.");
+
+        await OpenAsync(Url);
+
+        await Page.Locator("#ttp-touchhold-anchor").TapAsync();
+        await Expect(Tip("ttp-touchhold")).ToBeVisibleAsync();
+
+        var session = await PressAndHoldAsync("#ttp-touchhold-anchor");
+        await Expect(Tip("ttp-touchhold")).ToBeHiddenAsync();
+
+        await ReleaseAsync(session);
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(Tip("ttp-touchhold")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
     public async Task TouchShowDelay_AQuickTapIsNotEnough_ALongPressIs()
     {
         if (IsChromium is false) Assert.Inconclusive($"A touch is held down through the Chromium DevTools protocol, which {BrowserName} does not have.");
@@ -104,7 +166,16 @@ public class BitTooltipTouchE2ETests : E2ETestBase
         await Page.WaitForTimeoutAsync(900);
         await Expect(Tip("ttp-longpress")).ToBeHiddenAsync();
 
-        var box = await Page.Locator("#ttp-longpress-anchor").EvaluateAsync<double[]>("el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }");
+        var session = await PressAndHoldAsync("#ttp-longpress-anchor");
+
+        await Expect(Tip("ttp-longpress")).ToBeVisibleAsync();
+
+        await ReleaseAsync(session);
+    }
+
+    private async Task<ICDPSession> PressAndHoldAsync(string selector)
+    {
+        var box = await Page.Locator(selector).EvaluateAsync<double[]>("el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }");
         var session = await Page.Context.NewCDPSessionAsync(Page);
         await session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
         {
@@ -112,8 +183,9 @@ public class BitTooltipTouchE2ETests : E2ETestBase
             ["touchPoints"] = new object[] { new Dictionary<string, object> { ["x"] = box[0], ["y"] = box[1], ["id"] = 1 } }
         });
 
-        await Expect(Tip("ttp-longpress")).ToBeVisibleAsync();
-
-        await session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object> { ["type"] = "touchEnd", ["touchPoints"] = Array.Empty<object>() });
+        return session;
     }
+
+    private static Task ReleaseAsync(ICDPSession session)
+        => session.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object> { ["type"] = "touchEnd", ["touchPoints"] = Array.Empty<object>() });
 }
