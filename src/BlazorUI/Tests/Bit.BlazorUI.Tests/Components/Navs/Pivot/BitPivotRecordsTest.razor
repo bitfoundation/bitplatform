@@ -1,0 +1,19 @@
+﻿@using Bit.BlazorUI
+
+@* Tabs whose content reads nothing but the variable of the loop, so only new parameters bring it up to date. The runs of
+   the content are capped, so that a render loop fails rather than hangs. *@
+<BitPivot KeepMounted="KeepMounted">
+    @{ if (++_runs > 200) throw new InvalidOperationException("The pivot renders without an end."); }
+    @foreach (var text in Texts)
+    {
+        <BitPivotItem HeaderText="Tab"><i class="text">@text</i></BitPivotItem>
+    }
+</BitPivot>
+
+@code {
+    private int _runs;
+
+    [Parameter] public bool KeepMounted { get; set; }
+
+    [Parameter] public string[] Texts { get; set; } = ["v1"];
+}

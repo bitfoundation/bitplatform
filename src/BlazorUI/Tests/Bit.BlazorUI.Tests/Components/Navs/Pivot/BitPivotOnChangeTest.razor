@@ -1,0 +1,29 @@
+﻿@using Bit.BlazorUI
+
+@* Every way the selection moves: a click, the bound key, a tab that goes away and one that is added. *@
+<BitPivot @bind-SelectedKey="_key" OnChange="item => Changes.Add(item.Key)">
+    @foreach (var tab in _tabs)
+    {
+        <BitPivotItem @key="tab" Key="@tab" HeaderText="@tab">@tab</BitPivotItem>
+    }
+</BitPivot>
+<button class="add" @onclick="Add">add</button>
+<button class="remove" @onclick="Remove">remove</button>
+<button class="move" @onclick="Move">move</button>
+
+@code {
+    private string? _key = "b";
+    private readonly List<string> _tabs = ["a", "b", "c"];
+
+    public List<string?> Changes { get; } = [];
+
+    private void Add()
+    {
+        _tabs.Add("new");
+        _key = "new";
+    }
+
+    private void Remove() => _tabs.Remove(_key!);
+
+    private void Move() => _key = "a";
+}

@@ -1,0 +1,28 @@
+﻿@using Bit.BlazorUI
+
+@* Options whose templates read a field of the page, or the variable of the loop that writes them: the latter are other
+   delegates on every render. The runs of the content are capped, so that a render loop fails rather than hangs. *@
+<BitBreadcrumb TItem="BitBreadcrumbOption">
+    @{ if (++Runs > 200) throw new InvalidOperationException("The breadcrumb renders without an end."); }
+    @foreach (var text in Texts)
+    {
+        if (ReadsLoopVariable)
+        {
+            <BitBreadcrumbOption><Template Context="_"><i class="tpl">@text</i></Template></BitBreadcrumbOption>
+        }
+        else
+        {
+            <BitBreadcrumbOption><Template Context="_"><i class="tpl">@Prefix</i></Template></BitBreadcrumbOption>
+        }
+    }
+</BitBreadcrumb>
+
+@code {
+    public int Runs { get; private set; }
+
+    [Parameter] public string Prefix { get; set; } = "p";
+
+    [Parameter] public bool ReadsLoopVariable { get; set; }
+
+    [Parameter] public string[] Texts { get; set; } = ["a", "b"];
+}

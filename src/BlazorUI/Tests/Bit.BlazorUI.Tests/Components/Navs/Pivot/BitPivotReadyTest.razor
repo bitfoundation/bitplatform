@@ -1,0 +1,34 @@
+﻿@using Bit.BlazorUI
+
+@* One handler both enables (or shows) a tab and moves the key to it. *@
+@if (TwoWay)
+{
+    <BitPivot @bind-SelectedKey="_key">
+        <BitPivotItem Key="one" HeaderText="One" Disabled="_Disabled" Visibility="_Visibility">first</BitPivotItem>
+        <BitPivotItem Key="two" HeaderText="Two">second</BitPivotItem>
+    </BitPivot>
+}
+else
+{
+    <BitPivot SelectedKey="@_key">
+        <BitPivotItem Key="one" HeaderText="One" Disabled="_Disabled" Visibility="_Visibility">first</BitPivotItem>
+        <BitPivotItem Key="two" HeaderText="Two">second</BitPivotItem>
+    </BitPivot>
+}
+<button class="go" @onclick="() => { _ready = true; _key = Target; }">go</button>
+<p class="key">@_key</p>
+
+@code {
+    private const string Target = "one";
+
+    private bool _ready;
+    private string? _key = "two";
+
+    private bool _Disabled => ByDisabled && _ready is false;
+
+    private BitVisibility _Visibility => ByDisabled || _ready ? BitVisibility.Visible : BitVisibility.Collapsed;
+
+    [Parameter] public bool ByDisabled { get; set; }
+
+    [Parameter] public bool TwoWay { get; set; }
+}

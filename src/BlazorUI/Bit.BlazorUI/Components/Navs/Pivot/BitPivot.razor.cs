@@ -16,7 +16,9 @@ public partial class BitPivot : BitComponentBase
     private bool _slideAtEnd;
     private bool _slideAtStart = true;
     private bool _slideHasOverflow;
-    private bool _rendered;
+    // Whether the tabs written straight into the pivot have all registered (see _BitPivotItemsEnd).
+    private bool _itemsDeclared;
+    private bool _selectionStarted;
     private bool _focusAfterRender;
     private bool _keyCheckNeeded;
     private bool _orderCheckNeeded;
@@ -36,7 +38,16 @@ public partial class BitPivot : BitComponentBase
     private BitPivotItem? _focusedItem;
     private BitPivotItem? _scrollTarget;
     private BitPivotItem? _selectedItem;
+    // The tab OnChanging is being asked about, the one the last OnChange was about, and the one the key was moved to
+    // while it could not be selected.
+    private BitPivotItem? _changingItem;
+    private BitPivotItem? _reportedItem;
+    private BitPivotItem? _pendingKeyItem;
+    // The tabs that were ahead of a removed selected one, while its successor waits for the order of the header.
+    private BitPivotItem[]? _successorLeadingItems;
     private List<BitPivotItem> _allItems = [];
+    // The tabs in the order they registered in, which is the one their panels are drawn in.
+    private readonly List<BitPivotItem> _panelItems = [];
     private List<BitPivotItem> _overflowItems = [];
     private HashSet<BitPivotItem> _mountedItems = [];
     private HashSet<BitPivotItem> _overflowItemSet = [];
@@ -275,7 +286,8 @@ public partial class BitPivot : BitComponentBase
     [Parameter] public EventCallback OnAdd { get; set; }
 
     /// <summary>
-    /// Callback for when the selected pivot item changes.
+    /// Callback for when the selected pivot item changes, whatever changed it: the user, the page, or a tab that was
+    /// added or removed. The tab the pivot starts on is no change.
     /// </summary>
     [Parameter]
     public EventCallback<BitPivotItem> OnChange { get; set; }
@@ -421,6 +433,10 @@ public partial class BitPivot : BitComponentBase
 
 
 
+    // How many times the pivot has rendered and has been handed its parameters (see BitPivotItem.RefreshPanel).
+    internal int _RenderPass;
+    internal int _ParametersPass;
+
     protected override string RootElementClass => "bit-pvt";
 
     private bool _isVertical => Placement is BitPlacement.Start or BitPlacement.End;
@@ -548,6 +564,8 @@ public partial class BitPivot : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        _ParametersPass++;
+
         // Part of what a tab renders comes from the pivot rather than from its own parameters - whether it can
         // be activated, dragged or dismissed, the keys it announces for that, its tabindex, the panel it points
         // at, its dismiss button - and a tab whose own parameters did not change is not rendered again by the
@@ -588,26 +606,42 @@ public partial class BitPivot : BitComponentBase
             return;
         }
 
-        if (_orderCheckNeeded)
+        if (_pendingKeyItem is not null)
         {
-            _orderCheckNeeded = false;
+            // The tab the key was moved to has its new parameters by now and still cannot be selected.
+            _pendingKeyItem = null;
 
-            await SortItemsByDomOrder();
+            RevertSelectedKey();
         }
 
         if (_keyCheckNeeded)
         {
             _keyCheckNeeded = false;
 
-            // The tab the key was waiting for never showed up, so the bound value goes back to the tab
-            // that is actually selected rather than being left pointing at nothing.
-            if (_allItems.Exists(i => i.Key == SelectedKey) is false)
+            // A tab can have been given the key in the render the key came with. The first render leaves the selection
+            // as the tabs made it while they registered, since one that declares itself selected wins over the key.
+            var keyItem = firstRender ? null : _allItems.Find(i => i.Key == SelectedKey && IsItemSelectable(i));
+
+            if (keyItem is not null && keyItem != _selectedItem)
             {
+                _ = SelectItem(keyItem, fromKey: true);
+            }
+            else
+            {
+                // The tab the key was waiting for never showed up or cannot be selected, so the bound value goes back
+                // to the tab that is actually selected rather than being left pointing at one that is not shown.
                 RevertSelectedKey();
             }
         }
 
-        _rendered = true;
+        if (_orderCheckNeeded)
+        {
+            _orderCheckNeeded = false;
+
+            await SortItemsByDomOrder();
+
+            SelectSuccessor();
+        }
 
         await UpdatePreventedKeys();
 
@@ -741,6 +775,8 @@ public partial class BitPivot : BitComponentBase
                 await _menuRef.FocusSafelyAsync();
             }
         }
+
+        await ReportSelection();
 
         await base.OnAfterRenderAsync(firstRender);
     }
@@ -1029,9 +1065,25 @@ public partial class BitPivot : BitComponentBase
         {
             var args = new BitPivotChangeArgs(item);
 
-            await OnChanging.InvokeAsync(args);
+            _changingItem = item;
 
-            if (args.Cancel)
+            try
+            {
+                await OnChanging.InvokeAsync(args);
+            }
+            finally
+            {
+                if (_changingItem == item)
+                {
+                    _changingItem = null;
+                }
+            }
+
+            if (item == _selectedItem) return;
+
+            // A tab that was removed, disabled or hidden while the handler was awaiting cannot take the selection
+            // anymore, so the change ends the way a cancelled one does.
+            if (args.Cancel || _allItems.Contains(item) is false || IsItemSelectable(item) is false)
             {
                 // A change called off after the bound key was already moved would leave that key pointing
                 // at a tab that is not shown, so it goes back to the tab that is actually selected.
@@ -1040,19 +1092,21 @@ public partial class BitPivot : BitComponentBase
                     await AssignSelectedKey(_selectedItem?.Key);
                 }
 
+                // The same goes for the IsSelected of a tab the page turned on.
+                if (item.IsSelected)
+                {
+                    item.SetIsSelected(false);
+                }
+
                 StateHasChanged();
                 return;
             }
         }
 
-        MoveFocus(item);
+        MoveSelection(item, moveFocus: true);
 
-        _selectedItem?.SetIsSelected(false);
-        item.SetIsSelected(true);
-
-        _selectedItem = item;
-        _scrollTarget = item;
-        _mountedItems.Add(item);
+        // Reported right below, once the bound key has followed.
+        _reportedItem = item;
 
         await AssignSelectedKey(item.Key);
 
@@ -1064,25 +1118,26 @@ public partial class BitPivot : BitComponentBase
     internal void RegisterItem(BitPivotItem item)
     {
         _allItems.Add(item);
+        _panelItems.Add(item);
         _itemPositionsStale = true;
 
-        // An item that shows up after the first render is created last whatever its place in the markup,
-        // so the list has to be put back into the order the header is actually laid out in. The tabs already
-        // there announce a position in a set that has just grown, too.
-        if (_rendered)
+        // An item that shows up after the others, or that another component renders, is created last whatever its
+        // place in the markup, so the list has to be put back into the order the header is actually laid out in once
+        // the pivot has rendered. The tabs already there announce a position in a set that has just grown, too.
+        if (_itemsDeclared)
         {
             _orderCheckNeeded = true;
 
             RefreshAllItems();
+
+            StateHasChanged();
         }
 
         // An item that declares itself selected wins over the key, so a pivot driven by the IsSelected
         // of its items still ends up with exactly one selected tab.
         if (item.IsSelected && IsItemSelectable(item))
         {
-            _selectedItem?.SetIsSelected(false);
-            _selectedItem = item;
-            _scrollTarget = item;
+            MoveSelection(item);
             _ = AssignSelectedKey(item.Key);
             StateHasChanged();
             return;
@@ -1093,22 +1148,18 @@ public partial class BitPivot : BitComponentBase
         // Falling through leaves the selection to the first item that can actually hold it.
         if (SelectedKey is not null && SelectedKey == item.Key && IsItemSelectable(item))
         {
-            _selectedItem?.SetIsSelected(false);
-            item.SetIsSelected(true);
-            _selectedItem = item;
-            _scrollTarget = item;
+            MoveSelection(item);
             StateHasChanged();
             return;
         }
 
         // Nothing is selected yet, so the first item that can take the selection gets it. That also
         // covers a SelectedKey (or a DefaultSelectedKey) matching none of the items at all, which
-        // would otherwise leave the pivot showing an empty panel.
-        if (_selectedItem is null && IsItemSelectable(item))
+        // would otherwise leave the pivot showing an empty panel. The successor of a removed tab is picked by its
+        // place instead (see SelectSuccessor).
+        if (_selectedItem is null && _successorLeadingItems is null && IsItemSelectable(item))
         {
-            item.SetIsSelected(true);
-            _selectedItem = item;
-            _scrollTarget = item;
+            MoveSelection(item);
             StateHasChanged();
         }
     }
@@ -1125,6 +1176,7 @@ public partial class BitPivot : BitComponentBase
         var hadPanel = item != _selectedItem && (MountAll || _mountedItems.Contains(item));
 
         _allItems.Remove(item);
+        _panelItems.Remove(item);
         _mountedItems.Remove(item);
         _itemPositionsStale = true;
 
@@ -1179,24 +1231,45 @@ public partial class BitPivot : BitComponentBase
         // The selected tab is going away, so the selection moves to the nearest one that can take it
         // instead of leaving the pivot with a selected key pointing at nothing.
         _selectedItem = null;
+        _successorLeadingItems = [.. _allItems.Take(index)];
 
-        var next = _allItems.Skip(index).FirstOrDefault(IsItemSelectable)
-                ?? _allItems.Take(index).LastOrDefault(IsItemSelectable);
-
-        if (next is null)
+        // A tab that registered in the same render is still the last of the list wherever it is in the header, and it
+        // can be the one that took the place of this one, so the choice waits for the order to be read back.
+        if (_orderCheckNeeded is false)
         {
-            _ = AssignSelectedKey(null);
-            StateHasChanged();
+            SelectSuccessor();
+        }
+
+        StateHasChanged();
+    }
+
+    internal void HandleItemsDeclared()
+    {
+        _itemsDeclared = true;
+    }
+
+    // The page turned the IsSelected of the tab on.
+    internal void HandleItemSelectedByPage(BitPivotItem item)
+    {
+        if (item == _selectedItem || item == _changingItem) return;
+
+        if (IsItemSelectable(item) is false)
+        {
+            item.SetIsSelected(false);
             return;
         }
 
-        next.SetIsSelected(true);
-        _selectedItem = next;
-        _scrollTarget = next;
-        _mountedItems.Add(next);
-        _ = AssignSelectedKey(next.Key);
+        _ = SelectItem(item, fromKey: true);
+    }
 
-        StateHasChanged();
+    // Enabling or showing a tab and moving the key to it is one gesture, and the key reaches the pivot first.
+    internal void HandleItemStateChanged(BitPivotItem item)
+    {
+        if (_pendingKeyItem != item || IsItemSelectable(item) is false) return;
+
+        _pendingKeyItem = null;
+
+        _ = SelectItem(item, fromKey: true);
     }
 
     internal void Refresh()
@@ -1453,6 +1526,73 @@ public partial class BitPivot : BitComponentBase
         return _allItems.FirstOrDefault(IsItemFocusable);
     }
 
+    // The tabs draw themselves out of the state of the pivot as soon as they are told, so all of it moves first. The tab
+    // stop can move to a third tab: selecting a folded one hands it to the first tab still in the header.
+    private void MoveSelection(BitPivotItem item, bool moveFocus = false)
+    {
+        var previousItem = _selectedItem;
+        var previousActiveItem = GetActiveItem();
+
+        _selectedItem = item;
+        _scrollTarget = item;
+        _successorLeadingItems = null;
+
+        if (moveFocus)
+        {
+            _focusedItem = item;
+        }
+
+        previousItem?.SetIsSelected(false);
+        item.SetIsSelected(true);
+
+        var activeItem = GetActiveItem();
+
+        if (activeItem != previousActiveItem)
+        {
+            RefreshItems(previousActiveItem, activeItem);
+        }
+    }
+
+    // Moves the selection of a removed tab to the nearest one that can take it: the first one after the tabs that were
+    // ahead of it, otherwise the last one of those.
+    private void SelectSuccessor()
+    {
+        if (_successorLeadingItems is null || IsDisposing) return;
+
+        var index = _allItems.FindLastIndex(i => _successorLeadingItems.Contains(i)) + 1;
+
+        _successorLeadingItems = null;
+
+        var next = _allItems.Skip(index).FirstOrDefault(IsItemSelectable)
+                ?? _allItems.Take(index).LastOrDefault(IsItemSelectable);
+
+        if (next is not null)
+        {
+            MoveSelection(next);
+        }
+
+        _ = AssignSelectedKey(next?.Key);
+
+        StateHasChanged();
+    }
+
+    // SelectItem raises OnChange itself. A selection moved by a tab that came or went is reported here, once the render
+    // it happened in has gone through, and the one the pivot starts with is no change.
+    private async Task ReportSelection()
+    {
+        if (_selectedItem == _reportedItem) return;
+
+        var isChange = _selectionStarted && _selectedItem is not null;
+
+        _selectionStarted = true;
+        _reportedItem = _selectedItem;
+
+        if (isChange)
+        {
+            await OnChange.InvokeAsync(_selectedItem);
+        }
+    }
+
     // Whether the item can hold the selection at all, which is the focusable test without the fold:
     // an overflowed tab is out of the header, but its panel is still what the pivot would show.
     private static bool IsItemSelectable(BitPivotItem item)
@@ -1610,7 +1750,7 @@ public partial class BitPivot : BitComponentBase
     }
 
     // Called from the render of the panels: the selected tab is the one that has been shown, and
-    // KeepMounted is what keeps its panel around after the selection has moved on.
+    // KeepMounted is what keeps its panel around after the selection has moved on, turned on later included.
     private void TrackMountedItem()
     {
         if (_selectedItem is null) return;
@@ -1620,6 +1760,12 @@ public partial class BitPivot : BitComponentBase
 
     private void SelectKeyInternal(string? key)
     {
+        _pendingKeyItem = null;
+
+        // The key of the tab that is already selected asks for nothing. Looking it up would find the first tab carrying
+        // it instead, which is another one when the tabs have no key of their own.
+        if (_selectedItem is not null && _selectedItem.Key == key) return;
+
         var newItem = _allItems.FirstOrDefault(i => i.Key == key);
 
         if (newItem is null)
@@ -1631,9 +1777,10 @@ public partial class BitPivot : BitComponentBase
             return;
         }
 
-        if (newItem == _selectedItem || IsItemSelectable(newItem) is false)
+        if (IsItemSelectable(newItem) is false)
         {
-            RevertSelectedKey();
+            // It can be enabled or shown by the very same render, so it is decided once its parameters have arrived.
+            _pendingKeyItem = newItem;
             return;
         }
 

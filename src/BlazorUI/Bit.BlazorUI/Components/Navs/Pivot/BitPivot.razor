@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
 
+@{ _RenderPass++; }
+
 @* The root carries no role of its own: it holds the tablist and the tabpanel, and any role here
    would sit between the two and break the association the WAI-ARIA tabs pattern relies on. *@
 <div @ref="RootElement" @attributes="SplattedHtmlAttributes"
@@ -54,6 +56,7 @@
                  style="@Styles?.Header"
                  class="bit-pvt-hct @Classes?.Header">
                 @ChildContent
+                <_BitPivotItemsEnd Pivot="this" />
             </div>
 
             @if (_selectedItem is not null && CanDismissItem(_selectedItem))
@@ -169,10 +172,10 @@
                                 title="@item.Title"
                                 disabled="@(item.Disabled)"
                                 aria-disabled="@(item.Disabled ? "true" : null)"
-                                aria-checked="@(item.IsSelected ? "true" : "false")"
+                                aria-checked="@(item._IsSelected ? "true" : "false")"
                                 style="@Styles?.OverflowItem"
                                 @onclick="() => SelectFromMenu(item)"
-                                class="bit-pvt-mni @(item.IsSelected ? "bit-pvt-mni-sel" : null) @(i == _menuFocusIndex ? "bit-pvt-mni-act" : null) @Classes?.OverflowItem">
+                                class="bit-pvt-mni @(item._IsSelected ? "bit-pvt-mni-sel" : null) @(i == _menuFocusIndex ? "bit-pvt-mni-act" : null) @Classes?.OverflowItem">
                             @{
                                 var menuIcon = BitIconInfo.From(item.Icon, item.IconName);
                             }
@@ -211,43 +214,37 @@
        nothing focusable of its own. *@
     @if (HeaderOnly is false)
     {
-        if (MountAll || KeepMounted)
-        {
-            // KeepMounted keeps a panel for every tab that has been shown at least once, so that
-            // leaving a tab and coming back to it finds the content in the state it was left in.
-            TrackMountedItem();
-            @foreach (var item in _allItems)
-            {
-                if (IsItemPanelRendered(item) is false) continue;
+        // What KeepMounted keeps is a panel for every tab that has been shown at least once, so that
+        // leaving a tab and coming back to it finds the content in the state it was left in.
+        TrackMountedItem();
 
-                var isSelected = item == _selectedItem;
-                @* Keyed by its tab: what a kept panel holds belongs to that tab wherever it ends up among the others - by
-                   position, a tab going away before it handed its panel to the next one. *@
-                <div @key="item"
-                     role="tabpanel"
-                     tabindex="0"
-                     id="@GetItemPanelId(item)"
-                     hidden="@(isSelected is false)"
-                     aria-hidden="@(isSelected ? null : "true")"
-                     aria-labelledby="@item._Id"
-                     style="@GetItemStyle(item)"
-                     class="bit-pvt-cct @GetItemClass(item)">
-                    @(item.Body ?? item.ChildContent)
-                </div>
-            }
+        @* Keyed by its tab in every mode: what a panel holds belongs to that tab, so another tab taking the selection
+           never takes over its components, and turning KeepMounted or MountAll on leaves the open one as it is. Drawn in
+           the order the tabs registered in, which never changes, rather than the one the header shows them in: moving
+           the element of a panel reloads the iframes in it and loses its scroll position. *@
+        @foreach (var item in _panelItems)
+        {
+            if (IsItemPanelRendered(item) is false) continue;
+
+            var isSelected = item == _selectedItem;
+            <div @key="item"
+                 role="tabpanel"
+                 tabindex="0"
+                 id="@GetItemPanelId(item)"
+                 hidden="@(isSelected is false)"
+                 aria-hidden="@(isSelected ? null : "true")"
+                 aria-labelledby="@item._Id"
+                 style="@GetItemStyle(item)"
+                 class="bit-pvt-cct @GetItemClass(item)">
+                @(item.Body ?? item.ChildContent)
+            </div>
         }
-        else
+
+        @if (_selectedItem is null && MountAll is false && KeepMounted is false)
         {
             @* With nothing selected (every tab disabled or hidden) there is no tab to label the panel, and an
                unnamed, empty tab stop is worse than none, so the element stays only for the layout. *@
-            <div role="@(_selectedItem is null ? null : "tabpanel")"
-                 tabindex="@(_selectedItem is null ? null : "0")"
-                 id="@(_selectedItem is null ? null : GetItemPanelId(_selectedItem))"
-                 aria-labelledby="@(_selectedItem?._Id)"
-                 style="@GetItemStyle(_selectedItem)"
-                 class="bit-pvt-cct @GetItemClass(_selectedItem)">
-                @(_selectedItem?.Body ?? _selectedItem?.ChildContent)
-            </div>
+            <div style="@GetItemStyle(null)" class="bit-pvt-cct @GetItemClass(null)"></div>
         }
     }
 </div>

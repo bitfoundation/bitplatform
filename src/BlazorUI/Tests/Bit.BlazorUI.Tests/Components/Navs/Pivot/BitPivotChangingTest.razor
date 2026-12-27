@@ -1,0 +1,16 @@
+﻿@* A tab that goes away while an awaiting OnChanging handler still holds the change to it. *@
+<BitPivot KeepMounted="KeepMounted" OnChanging="@(async (BitPivotChangeArgs _) => await Gate)">
+    <BitPivotItem Key="a" HeaderText="A">first</BitPivotItem>
+    @if (ShowB)
+    {
+        <BitPivotItem Key="b" HeaderText="B">second</BitPivotItem>
+    }
+</BitPivot>
+
+@code {
+    [Parameter] public Task Gate { get; set; } = Task.CompletedTask;
+
+    [Parameter] public bool KeepMounted { get; set; }
+
+    [Parameter] public bool ShowB { get; set; } = true;
+}
