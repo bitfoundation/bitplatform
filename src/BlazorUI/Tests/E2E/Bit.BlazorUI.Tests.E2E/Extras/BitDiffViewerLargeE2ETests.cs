@@ -116,10 +116,11 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         await OpenAsync(Route);
         await LoadAsync("dfv-tabs", "10000");
 
-        // Near the end, which is highlighted last, scrolled sideways.
-        await Page.Locator("#dfv-tabs [role=grid]").EvaluateAsync("grid => { grid.scrollTop = 9895 * 20; }");
-        await Expect(GridRow("dfv-tabs", 9901).Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
-        await Expect(GridRow("dfv-tabs", 9901).Locator(".bit-dfv-new .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
+        // At the end, scrolled sideways. The last line is highlighted last: once it has its colors, its side is done.
+        var last = GridRow("dfv-tabs", 10000);
+        await Page.Locator("#dfv-tabs [role=grid]").EvaluateAsync("grid => { grid.scrollTop = grid.scrollHeight; }");
+        await Expect(last.Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
+        await Expect(last.Locator(".bit-dfv-new .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
         var bar = Page.Locator("#dfv-tabs .bit-dfv-hso");
         await bar.EvaluateAsync("bar => { bar.scrollLeft = 100; }");
 
@@ -129,7 +130,7 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
             const bar = root.querySelector('.bit-dfv-hso');
             window.__dfvLost = [];
             new MutationObserver(() => {
-                const row = root.querySelector('.bit-dfv-row[aria-rowindex=""9901""]');
+                const row = root.querySelector('.bit-dfv-row[aria-rowindex=""9999""]');
                 if (row && row.querySelectorAll('.bit-dfv-cmt').length !== 2) window.__dfvLost.push('colors');
                 if (bar.scrollLeft !== 100) window.__dfvLost.push('scroll ' + bar.scrollLeft);
             }).observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
@@ -137,16 +138,18 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
 
         if (what == "take")
         {
-            await GridRow("dfv-tabs", 9900).Locator(".bit-dfv-atk").ClickAsync();
+            await last.Locator(".bit-dfv-atk").ClickAsync();
             await Expect(Page.Locator("#dfv-tabs .bit-dfv-scn")).ToHaveTextAsync("49 changes");
-            // The line taken has colors only once the lines are highlighted again, which goes on after that on WebAssembly.
-            await Expect(GridRow("dfv-tabs", 9900).Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
+            // The line taken has no older colors to keep, and as the last one it gets its own only once all the lines are
+            // highlighted again, which goes on after that on WebAssembly. The other side's text is the same, and done.
+            await Expect(last.Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
         }
         else
         {
             // "var" is a type of C# and a keyword of JavaScript.
             await Page.Locator("#dfv-tabs-lang").ClickAsync();
-            await Expect(GridRow("dfv-tabs", 9901).Locator(".bit-dfv-old .bit-dfv-kwd")).ToHaveTextAsync("var", new() { Timeout = DefaultTimeout });
+            await Expect(last.Locator(".bit-dfv-old .bit-dfv-kwd")).ToHaveTextAsync("var", new() { Timeout = DefaultTimeout });
+            await Expect(last.Locator(".bit-dfv-new .bit-dfv-kwd")).ToHaveTextAsync("var", new() { Timeout = DefaultTimeout });
         }
 
         var lost = await Page.EvaluateAsync<string[]>("() => window.__dfvLost");

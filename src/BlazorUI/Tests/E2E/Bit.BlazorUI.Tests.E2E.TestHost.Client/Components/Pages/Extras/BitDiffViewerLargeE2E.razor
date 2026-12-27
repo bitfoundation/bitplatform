@@ -45,9 +45,11 @@
     private static readonly string BigOriginal = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = Compute({i}); // step {i % 7}"));
     private static readonly string BigModified = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = {(i % 200 == 100 ? "Calculate" : "Compute")}({i}); // step {i % 7}"));
 
-    // The same lines behind twenty tabs, eighty columns; and in the @code of a Razor file, its first line and its last.
+    // The same lines behind twenty tabs, eighty columns, with the changes on lines 200, 400, ..., 10000: the last line, which
+    // is highlighted last, is one of them. And the lines of BigOriginal and BigModified in the @code of a Razor file, its
+    // first line and its last.
     private static readonly string TabsOriginal = Indent(BigOriginal);
-    private static readonly string TabsModified = Indent(BigModified);
+    private static readonly string TabsModified = Indent(Lines(10_000, i => FormattableString.Invariant($"    var value{i} = {(i % 200 == 0 ? "Calculate" : "Compute")}({i}); // step {i % 7}")));
     private static readonly string RazorOriginal = Razor(BigOriginal);
     private static readonly string RazorModified = Razor(BigModified);
 
