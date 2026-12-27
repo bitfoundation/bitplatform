@@ -52,6 +52,8 @@ public class BitDataGridParamsTests : BunitTestContext
     // with one data set rather than with every grid - editing, row reordering, virtualization, the export file name.
     private static readonly string[] _notCascaded =
     [
+        nameof(BitDataGrid<Row>.AdvancedFilter),
+        nameof(BitDataGrid<Row>.AdvancedFilterChanged),
         nameof(BitDataGrid<Row>.AriaDescribedBy),
         nameof(BitDataGrid<Row>.AriaLabelledBy),
         nameof(BitDataGrid<Row>.CascadingParameters),
@@ -65,6 +67,7 @@ public class BitDataGridParamsTests : BunitTestContext
         nameof(BitDataGrid<Row>.ExpandedDetailItems),
         nameof(BitDataGrid<Row>.ExpandedDetailItemsChanged),
         nameof(BitDataGrid<Row>.ExportFileName),
+        nameof(BitDataGrid<Row>.FilterFields),
         nameof(BitDataGrid<Row>.HasChildrenSelector),
         nameof(BitDataGrid<Row>.IsRowSelectionDisabled),
         nameof(BitDataGrid<Row>.Items),

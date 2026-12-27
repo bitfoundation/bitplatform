@@ -344,8 +344,10 @@ $drm-cal-private-properties: cal-bg, cal-brd;
     z-index: calc(#{$zindex-callout} + var(--bit-clo-lvl, 0) * (#{$zindex-callout} - #{$zindex-overlay} + 1));
     // Relocated to the body while open, the callout inherits the type and the color of the page rather than
     // those of the drop menu, so it asks for the theme's own - the ones its background is paired with.
+    // The weight is that of the page's text rather than $tg-font-weight - the weight of a control's own label, which is
+    // the button's - since what the callout holds is the content of the app.
     font-family: $tg-font-family;
-    font-weight: $tg-font-weight;
+    font-weight: $tg-fw-regular;
     color: var(--bit-DropMenu-callout-color, #{$clr-fg-pri});
     // The sizing the consumer asked for, defaulted to what the callout does on its own: as wide as its
     // content needs it to be. The positioning code clears the inline width of the callout on every layout

@@ -133,7 +133,8 @@
                 scrolls sideways on its own, by the scroll bar under it (focused, by the arrow keys too) or a sideways wheel or
                 swipe over it. Texts this long (over 100,000 characters together) are compared and highlighted away from the
                 render, so the page stays responsive meanwhile: the viewer says <b>Comparing...</b> and keeps drawing what it drew
-                before, and newer texts cancel the comparison of older ones.
+                before, and newer texts cancel the comparison of older ones. On WebAssembly, the notice goes once the comparison
+                is drawn with its first lines highlighted; the lines after them get their colors a little later.
             </div>
             <br />
             <div class="example-content">

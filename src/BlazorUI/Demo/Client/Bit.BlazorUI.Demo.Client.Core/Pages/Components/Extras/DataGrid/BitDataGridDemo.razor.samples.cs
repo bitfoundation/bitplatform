@@ -226,6 +226,73 @@ private readonly List<Product> searchProducts = SampleData.Generate(200);
 private string? searchTerm;" + ProductModelCode + SampleDataCode;
 
     private readonly string example4RazorCode = @"
+<BitDataGrid Items=""@advancedProducts"" Height=""430px"" Pageable=""true"" PageSize=""10""
+             @bind-AdvancedFilter=""advancedFilter"" FilterFields=""advancedFields"">
+    <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" Filterable=""false"" />
+    <BitDataGridColumn Property=""p => p.Name"" Width=""220px"" />
+    <BitDataGridColumn Property=""p => p.Category"" />
+    <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
+    <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
+    <BitDataGridColumn Property=""p => p.ReleaseDate"" Title=""Released"" Format=""yyyy-MM-dd"" />
+    <BitDataGridFilterBuilder Presets=""advancedPresets"" ShowSummary />
+</BitDataGrid>
+
+<BitDataGrid OnRead=""LoadAdvancedData"" Height=""300px"" Pageable=""true"" PageSize=""5"" Sortable=""false"">
+    <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" />
+    <BitDataGridColumn Property=""p => p.Name"" Width=""220px"" />
+    <BitDataGridColumn Property=""p => p.Category"" />
+    <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
+    <BitDataGridFilterBuilder MaxDepth=""1"" />
+</BitDataGrid>";
+    private readonly string example4CsharpCode = @"
+private readonly List<Product> advancedProducts = SampleData.Generate(200);
+
+private static readonly List<BitDataGridFilterField> productFields = BitDataGridFilterField.From<Product>();
+
+// A property of the product no column shows.
+private readonly List<BitDataGridFilterField> advancedFields = [new() { Id = ""Supplier"", ValueType = typeof(string) }];
+
+// Under 100, and either books or toys.
+private BitDataGridFilterGroup? advancedFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.LessThan, Value = 100m },
+        new BitDataGridFilterGroup
+        {
+            Logic = BitDataGridFilterLogic.Or,
+            Children =
+            [
+                new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = Category.Books },
+                new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = Category.Toys },
+            ],
+        },
+    ],
+};
+
+private readonly List<BitFilterBuilderPreset> advancedPresets =
+[
+    new()
+    {
+        Name = ""Running out"",
+        Filter = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = ""Stock"", Operator = BitDataGridFilterOperator.LessThan, Value = 20 }] },
+    },
+    new()
+    {
+        Name = ""Released in 2024"",
+        Filter = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = ""ReleaseDate"", Operator = BitDataGridFilterOperator.Between, Value = new[] { new DateTime(2024, 1, 1), new DateTime(2024, 12, 31) } }] },
+    },
+];
+
+private async Task<BitDataGridReadResult<Product>> LoadAdvancedData(BitDataGridReadRequest request)
+{
+    await Task.Delay(200, request.CancellationToken);
+
+    var matching = BitDataGridFilter.Apply(advancedProducts, request.AdvancedFilter, productFields).ToList();
+    return new(matching.Skip(request.Skip).Take(request.Take ?? matching.Count).ToList(), matching.Count);
+}" + ProductModelCode + SampleDataCode;
+
+    private readonly string example5RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton Variant=""@(selectionMode == BitSelectionMode.Single ? BitVariant.Fill : BitVariant.Outline)""
                OnClick=""SelectSingleMode"">Single</BitButton>
@@ -244,7 +311,7 @@ private string? searchTerm;" + ProductModelCode + SampleDataCode;
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Discontinued"" Align=""BitTextAlign.Center"" />
 </BitDataGrid>";
-    private readonly string example4CsharpCode = @"
+    private readonly string example5CsharpCode = @"
 private readonly List<Product> selectionProducts = SampleData.Generate(60);
 private BitSelectionMode selectionMode = BitSelectionMode.Multiple;
 private IReadOnlyList<Product> selectedProducts = [];
@@ -259,7 +326,7 @@ private void SelectSingleMode()
     }
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example5RazorCode = @"
+    private readonly string example6RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""SelectAllRows"">Select all</BitButton>
     <BitButton OnClick=""ClearRowSelection"" Variant=""BitVariant.Outline"">Clear selection</BitButton>
@@ -276,7 +343,7 @@ private void SelectSingleMode()
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example5CsharpCode = @"
+    private readonly string example6CsharpCode = @"
 private readonly List<Product> clipboardProducts = SampleData.Generate(40);
 private BitDataGrid<Product>? clipboardGrid;
 private IReadOnlyList<Product> clipboardSelection = [];
@@ -305,7 +372,7 @@ private async Task CopySelection()
         : ""Nothing was copied (the clipboard may be unavailable here)."";
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example6RazorCode = @"
+    private readonly string example7RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton Variant=""@(editMode == BitDataGridEditMode.Row ? BitVariant.Fill : BitVariant.Outline)""
                OnClick=""() => editMode = BitDataGridEditMode.Row"">Row</BitButton>
@@ -328,7 +395,7 @@ private async Task CopySelection()
 </BitDataGrid>
 
 <BitText>@editStatus</BitText>";
-    private readonly string example6CsharpCode = @"
+    private readonly string example7CsharpCode = @"
 private readonly List<Product> editProducts = SampleData.Generate(25);
 private BitDataGrid<Product>? editGrid;
 private BitDataGridEditMode editMode;
@@ -381,7 +448,7 @@ private string? ValidatePrice(Product product, object? value)
 private string? ValidateStock(Product product, object? value)
     => value is int stock && stock < 0 ? ""Stock cannot be negative."" : null;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example7RazorCode = @"
+    private readonly string example8RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""ExpandAllGroups"">Expand all groups</BitButton>
     <BitButton OnClick=""CollapseAllGroups"" Variant=""BitVariant.Outline"">Collapse all groups</BitButton>
@@ -400,7 +467,7 @@ private string? ValidateStock(Product product, object? value)
     <BitDataGridColumn Property=""p => p.Rating"" Format=""N1"" Align=""BitTextAlign.End""
                        Aggregate=""BitDataGridAggregateType.Max"" Groupable=""false"" />
 </BitDataGrid>";
-    private readonly string example7CsharpCode = @"
+    private readonly string example8CsharpCode = @"
 private readonly List<Product> groupProducts = SampleData.Generate(80);
 private BitDataGrid<Product>? groupGrid;
 
@@ -411,7 +478,7 @@ private object? DistinctSuppliers(IReadOnlyList<Product> rows)
 private async Task ExpandAllGroups() { if (groupGrid is not null) await groupGrid.ExpandAllGroupsAsync(); }
 private async Task CollapseAllGroups() { if (groupGrid is not null) await groupGrid.CollapseAllGroupsAsync(); }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example8RazorCode = @"
+    private readonly string example9RazorCode = @"
 <BitDataGrid Items=""@templateProducts"" Height=""470px"" ShowFooter=""true"">
     <BitDataGridColumn Property=""p => p.Name"" Width=""220px"">
         <HeaderTemplate>📦 Product</HeaderTemplate>
@@ -442,7 +509,7 @@ private async Task CollapseAllGroups() { if (groupGrid is not null) await groupG
         <Template Context=""p"">@((p.Price * p.Stock).ToString(""C0""))</Template>
     </BitDataGridColumn>
 </BitDataGrid>";
-    private readonly string example8CsharpCode = @"
+    private readonly string example9CsharpCode = @"
 private readonly List<Product> templateProducts = SampleData.Generate(30);
 
 // In-stock rows first, then by quantity - an order the raw number cannot express.
@@ -459,7 +526,7 @@ private sealed class StockComparer : IComparer<object?>
     }
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example9RazorCode = @"
+    private readonly string example10RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""ExpandAllDetails"">Expand all</BitButton>
     <BitButton OnClick=""CollapseAllDetails"" Variant=""BitVariant.Outline"">Collapse all</BitButton>
@@ -483,7 +550,7 @@ private sealed class StockComparer : IComparer<object?>
         <BitDataGridColumn Property=""p => p.AveragePrice"" Title=""Avg price"" Format=""C2"" Align=""BitTextAlign.End"" />
     </Columns>
 </BitDataGrid>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private readonly List<SupplierModel> suppliers = BuildSuppliers();
 private BitDataGrid<SupplierModel>? detailGrid;
 private string detailStatus = ""Click a row, or its ▸ toggle, to open it."";
@@ -501,7 +568,7 @@ private void OnDetailToggled(BitDataGridDetailEventArgs<SupplierModel> args)
 private async Task ExpandAllDetails() { if (detailGrid is not null) await detailGrid.ExpandAllDetailsAsync(); }
 private async Task CollapseAllDetails() { if (detailGrid is not null) await detailGrid.CollapseAllDetailsAsync(); }" + SupplierModelCode + ProductModelCode + SampleDataCode;
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <BitDataGrid Items=""@columnsProducts"" Height=""460px""
              Resizable=""true"" Reorderable=""true"" ShowColumnChooser=""true"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""80px"" Align=""BitTextAlign.End"" Frozen=""true"" />
@@ -513,10 +580,10 @@ private async Task CollapseAllDetails() { if (detailGrid is not null) await deta
     <BitDataGridColumn Property=""p => p.ReleaseDate"" Title=""Released"" Width=""160px"" Format=""yyyy-MM-dd"" />
     <BitDataGridColumn Property=""p => p.Rating"" Width=""110px"" Format=""N1"" Align=""BitTextAlign.End"" FrozenEnd=""true"" />
 </BitDataGrid>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly List<Product> columnsProducts = SampleData.Generate(40);" + ProductModelCode + SampleDataCode;
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <BitDataGrid Items=""@spanningProducts"" Height=""460px"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Name"" Width=""220px"" ColSpan=""p => NameSpan(p)"">
@@ -546,13 +613,13 @@ private readonly List<Product> columnsProducts = SampleData.Generate(40);" + Pro
     </BitDataGridColumn>
     <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly List<Product> spanningProducts = SampleData.Generate(40);
 
 private int? NameSpan(Product p) => p.Discontinued ? 2 : null;
 private int? PriceSpan(Product p) => p.Price > 800 ? 2 : null;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""() => bordered = !bordered"">Borders: @(bordered ? ""on"" : ""off"")</BitButton>
     <BitButton OnClick=""() => striped = !striped"">Striping: @(striped ? ""on"" : ""off"")</BitButton>
@@ -569,14 +636,14 @@ private int? PriceSpan(Product p) => p.Price > 800 ? 2 : null;" + ProductModelCo
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly List<Product> borderStripeProducts = SampleData.Generate(60);
 private bool bordered = true;
 private bool striped = true;
 private bool hoverable = true;
 private bool rowNumbers = true;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 @* The row class lands on an element the grid renders, so the page's scoped CSS needs a
    plain wrapper of its own to hang ::deep off (see the stylesheet tab). *@
 <div class=""styled-rows"">
@@ -591,7 +658,7 @@ private bool rowNumbers = true;" + ProductModelCode + SampleDataCode;
         <BitDataGridColumn TItem=""Product"" Property=""p => p.Stock"" Align=""BitTextAlign.End"" CellStyleSelector=""StockStyleFor"" />
     </BitDataGrid>
 </div>";
-    private readonly string example13CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 private readonly List<Product> styledRowProducts = SampleData.Generate(60);
 
 // Both run per row and come after the grid's own class and style, so they win whatever they repeat.
@@ -601,18 +668,18 @@ private static string? RowStyleFor(Product p) => p.Price > 800 ? ""font-weight:6
 
 // Per cell of one column: only the Stock cell of a low-stock row.
 private static string? StockStyleFor(Product p) => p.Stock is > 0 and < 50 ? ""color:var(--bit-clr-wrn-fg);font-weight:600;"" : null;" + ProductModelCode + SampleDataCode;
-    private readonly DemoCodeFile[] example13CodeFiles =
+    private readonly DemoCodeFile[] example14CodeFiles =
     [
-        new("Page.razor.css", example13CssCode),
+        new("Page.razor.css", example14CssCode),
     ];
-    private const string example13CssCode = @"
+    private const string example14CssCode = @"
 /* The class RowClass returns lands on a row the grid renders, not on markup this page wrote, so the
    page's scope attribute never reaches it. ::deep off the page's own wrapper crosses that boundary. */
 .styled-rows ::deep .row-out-of-stock .bit-dtg-cell {
     color: var(--bit-clr-err-fg);
 }";
 
-    private readonly string example14RazorCode = @"
+    private readonly string example15RazorCode = @"
 <BitButton OnClick=""() => wrapCellText = !wrapCellText"">Wrapping: @(wrapCellText ? ""on"" : ""off"")</BitButton>
 
 <BitDataGrid Items=""@wrapProducts"" Height=""430px"" Resizable=""true""
@@ -625,7 +692,7 @@ private static string? StockStyleFor(Product p) => p.Stock is > 0 and < 50 ? ""c
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Width=""100px"" Align=""BitTextAlign.End"" WrapText=""false"" />
     <BitDataGridColumn Property=""p => p.Stock"" Width=""90px"" Align=""BitTextAlign.End"" WrapText=""false"" />
 </BitDataGrid>";
-    private readonly string example14CsharpCode = @"
+    private readonly string example15CsharpCode = @"
 private readonly List<Product> wrapProducts = SampleData.Generate(40);
 private bool wrapCellText = true;
 
@@ -636,7 +703,7 @@ private static string DescriptionOf(Product p)
 // The minimum height of a row; a wrapped row still grows past it.
 private static float RowHeightOf(Product p) => p.Price > 800 ? 56f : 36f;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example15RazorCode = @"
+    private readonly string example16RazorCode = @"
 <BitStack Horizontal Wrap>
     <BitButton OnClick=""() => emptyHasData = false"">Clear data</BitButton>
     <BitButton OnClick=""SimulateLoading"" Variant=""BitVariant.Outline"">Simulate loading</BitButton>
@@ -659,7 +726,7 @@ private static float RowHeightOf(Product p) => p.Price > 800 ? 56f : 36f;" + Pro
         <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     </Columns>
 </BitDataGrid>";
-    private readonly string example15CsharpCode = @"
+    private readonly string example16CsharpCode = @"
 private readonly List<Product> emptyData = SampleData.Generate(25);
 private readonly List<Product> emptyNone = [];
 private bool emptyHasData;
@@ -675,7 +742,7 @@ private async Task SimulateLoading()
     emptyHasData = true;
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example16RazorCode = @"
+    private readonly string example17RazorCode = @"
 <BitStack Horizontal Wrap>
     <BitButton OnClick=""ExpandAll"">Expand all</BitButton>
     <BitButton OnClick=""CollapseAll"" Variant=""BitVariant.Outline"">Collapse all</BitButton>
@@ -697,7 +764,7 @@ private async Task SimulateLoading()
     <BitDataGridColumn Property=""p => p.Size"" Title=""Size (bytes)"" Format=""N0"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Modified"" Format=""yyyy-MM-dd"" />
 </BitDataGrid>";
-    private readonly string example16CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private readonly List<FileNode> fileRoots = FileSystemData.Build();
 private BitDataGrid<FileNode>? treeGrid;
 
@@ -730,7 +797,7 @@ private async Task<IEnumerable<FileNode>?> LoadChildrenAsync(BitDataGridChildren
     ];
 }" + FileSystemDataCode;
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""() => virtualProducts = SampleData.Generate(1_000)"">1k rows</BitButton>
     <BitButton OnClick=""() => virtualProducts = SampleData.Generate(10_000)"">10k rows</BitButton>
@@ -750,10 +817,10 @@ private async Task<IEnumerable<FileNode>?> LoadChildrenAsync(BitDataGridChildren
         </BitDataGridColumn>
     }
 </BitDataGrid>";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private List<Product> virtualProducts = SampleData.Generate(10_000);" + ProductModelCode + SampleDataCode;
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <BitDataGrid OnRead=""LoadServerData"" Height=""430px"" Loading=""serverLoading""
              Pageable=""true"" PageSize=""10"" Filterable=""true"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" Filterable=""false"" />
@@ -787,7 +854,7 @@ private List<Product> virtualProducts = SampleData.Generate(10_000);" + ProductM
 </BitDataGrid>
 
 <BitText>@serverLastError</BitText>";
-    private readonly string example18CsharpCode = @"
+    private readonly string example19CsharpCode = @"
 private readonly List<Product> serverAll = SampleData.Generate(523);
 private bool serverLoading;
 private string serverLastRequest = """";
@@ -968,7 +1035,7 @@ private static bool MatchComparable<T>(T value, BitDataGridFilterDescriptor f) w
     };
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitDataGrid OnLoadMore=""LoadMore"" LoadMoreBatchSize=""40"" Height=""520px"" RowHeight=""40"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""90px"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Name"" Width=""240px"" />
@@ -979,7 +1046,7 @@ private static bool MatchComparable<T>(T value, BitDataGridFilterDescriptor f) w
 </BitDataGrid>
 
 <BitText>@infiniteLog</BitText>";
-    private readonly string example19CsharpCode = @"
+    private readonly string example20CsharpCode = @"
 private readonly List<Product> infiniteAll = SampleData.Generate(2_017);
 private string infiniteLog = ""Scroll down to load more…"";
 private int infiniteRequests;
@@ -1005,7 +1072,7 @@ private async Task<BitDataGridReadResult<Product>> LoadMore(BitDataGridReadReque
 
 // Query applies request.Sorts and request.Filters - see the Server-side data example." + ProductModelCode + SampleDataCode;
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <BitDataGrid Items=""@queryableProducts"" Height=""430px""
              Filterable=""true"" Pageable=""true"" PageSize=""10"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" Filterable=""false"" />
@@ -1014,11 +1081,11 @@ private async Task<BitDataGridReadResult<Product>> LoadMore(BitDataGridReadReque
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example20CsharpCode = @"
+    private readonly string example21CsharpCode = @"
 // Any IQueryable works; with EF Core this is simply: private IQueryable<Product> queryableProducts => db.Products;
 private readonly IQueryable<Product> queryableProducts = SampleData.Generate(400).AsQueryable();" + ProductModelCode + SampleDataCode;
 
-    private readonly string example21RazorCode = @"
+    private readonly string example22RazorCode = @"
 <BitDataGrid Items=""@exportProducts"" Height=""460px"" Filterable=""true""
              ShowCsvExport=""true"" ShowExcelExport=""true"" ExcelExportStyled=""true"" ExportFileName=""products"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""80px"" Align=""BitTextAlign.End"" Frozen=""true"" Filterable=""false"" />
@@ -1051,7 +1118,7 @@ private readonly IQueryable<Product> queryableProducts = SampleData.Generate(400
     <BitDataGridColumn Property=""p => p.Category"" Width=""170px"" />
     <BitDataGridColumn Property=""p => p.Price"" Width=""150px"" Format=""C2"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example21CsharpCode = @"
+    private readonly string example22CsharpCode = @"
 private readonly List<Product> exportProducts = SampleData.Generate(30);
 
 // A merged cell in Excel; CSV has no merges and writes every column's own value.
@@ -1061,7 +1128,7 @@ private int? NameSpan(Product p) => p.Discontinued ? 2 : null;
 //     string csv = await grid.ToCsvAsync();
 //     byte[] xlsx = await grid.ToExcelAsync(selectedOnly: true);" + ProductModelCode + SampleDataCode;
 
-    private readonly string example22RazorCode = @"
+    private readonly string example23RazorCode = @"
 <BitDataGrid TItem=""Product"" Items=""@reorderProducts"" Height=""460px"" KeyField=""p => p.Id""
              RowReorderable=""true"" OnRowReorder=""OnReorder"" Sortable=""false"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" />
@@ -1071,7 +1138,7 @@ private int? NameSpan(Product p) => p.Discontinued ? 2 : null;
 </BitDataGrid>
 
 <BitText>@reorderLog</BitText>";
-    private readonly string example22CsharpCode = @"
+    private readonly string example23CsharpCode = @"
 private readonly List<Product> reorderProducts = SampleData.Generate(12);
 private string? reorderLog;
 
@@ -1083,7 +1150,7 @@ private void OnReorder(BitDataGridRowReorderEventArgs<Product> e)
     reorderLog = $""{e.DraggedItem.Name} moved from #{from} to #{to}"";
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example23RazorCode = @"
+    private readonly string example24RazorCode = @"
 <BitDataGrid @ref=""cellEventsGrid"" TItem=""Product"" Items=""@cellEventsProducts"" Height=""420px""
              OnCellClick=""OnCellClick""
              OnCellDoubleClick=""OnCellDoubleClick""
@@ -1108,7 +1175,7 @@ private void OnReorder(BitDataGridRowReorderEventArgs<Product> e)
         <button type=""button"" class=""ctx-menu-item ctx-menu-danger"" role=""menuitem"" @onclick=""DeleteCellMenuRow"">Delete row</button>
     </div>
 }";
-    private readonly string example23CsharpCode = @"
+    private readonly string example24CsharpCode = @"
 private readonly List<Product> cellEventsProducts = SampleData.Generate(40);
 private string cellEventStatus = ""Click, double-click or right-click any cell."";
 private BitDataGrid<Product>? cellEventsGrid;
@@ -1168,11 +1235,11 @@ private async Task DeleteCellMenuRow()
     // The grid caches its processed view; a list changed in place needs an explicit refresh.
     if (cellEventsGrid is not null) await cellEventsGrid.RefreshAsync();
 }" + ProductModelCode + SampleDataCode;
-    private readonly DemoCodeFile[] example23CodeFiles =
+    private readonly DemoCodeFile[] example24CodeFiles =
     [
-        new("Page.razor.css", example23CssCode),
+        new("Page.razor.css", example24CssCode),
     ];
-    private const string example23CssCode = @"
+    private const string example24CssCode = @"
 /* The invisible overlay catches the click or right-click that dismisses the menu. */
 .ctx-menu-overlay {
     position: fixed;
@@ -1222,7 +1289,7 @@ private async Task DeleteCellMenuRow()
     color: var(--bit-clr-err-fg);
 }";
 
-    private readonly string example24RazorCode = @"
+    private readonly string example25RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""ApiSortByPrice"">Sort by price ↓</BitButton>
     <BitButton OnClick=""ApiClearSorts"" Variant=""BitVariant.Outline"">Clear sorts</BitButton>
@@ -1251,7 +1318,7 @@ private async Task DeleteCellMenuRow()
 
 <BitText>@apiLog</BitText>
 <BitText>@apiViewLog</BitText>";
-    private readonly string example24CsharpCode = @"
+    private readonly string example25CsharpCode = @"
 private readonly List<Product> apiProducts = SampleData.Generate(200);
 private BitDataGrid<Product>? apiGrid;
 private string apiLog = ""The grid reports every view change here."";
@@ -1293,7 +1360,7 @@ private void OnApiGroupChange(IReadOnlyList<BitDataGridGroupDescriptor> groups)
 
 private void OnApiPageChange(int page) => apiLog = $""Moved to page {page}."";" + ProductModelCode + SampleDataCode;
 
-    private readonly string example25RazorCode = @"
+    private readonly string example26RazorCode = @"
 <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
     <BitButton OnClick=""() => RecreateGrid(restore: true)"" Disabled=""savedGridState is null"">Recreate &amp; restore</BitButton>
     <BitButton OnClick=""() => RecreateGrid(restore: false)"" Variant=""BitVariant.Outline"">Recreate fresh</BitButton>
@@ -1309,7 +1376,7 @@ private void OnApiPageChange(int page) => apiLog = $""Moved to page {page}."";" 
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example25CsharpCode = @"
+    private readonly string example26CsharpCode = @"
 private readonly List<Product> stateProducts = SampleData.Generate(120);
 private BitDataGrid<Product>? stateGrid;
 private BitDataGridState? savedGridState;
@@ -1342,7 +1409,7 @@ protected override async Task OnAfterRenderAsync(bool firstRender)
     }
 }" + ProductModelCode + SampleDataCode;
 
-    private readonly string example26RazorCode = @"
+    private readonly string example27RazorCode = @"
 <BitDataGrid Items=""@localizedProducts"" Height=""420px"" Strings=""@germanStrings""
              ShowSearchBox=""true"" Filterable=""true"" Pageable=""true"" PageSize=""8"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""Nr."" Width=""80px"" Align=""BitTextAlign.End"" Filterable=""false"" />
@@ -1350,7 +1417,7 @@ protected override async Task OnAfterRenderAsync(bool firstRender)
     <BitDataGridColumn Property=""p => p.Price"" Title=""Preis"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Title=""Bestand"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example26CsharpCode = @"
+    private readonly string example27CsharpCode = @"
 private readonly List<Product> localizedProducts = SampleData.Generate(60);
 
 // Every string has an English default; override what you need.
@@ -1380,7 +1447,7 @@ private readonly BitDataGridStrings germanStrings = new()
     AnnouncementPage = ""Seite {0} von {1}"",
 };" + ProductModelCode + SampleDataCode;
 
-    private readonly string example27RazorCode = @"
+    private readonly string example28RazorCode = @"
 <BitToggle @bind-Value=""gridDisabled"" Label=""Disabled"" Inline />
 
 <BitDataGrid Items=""@disabledProducts"" Height=""380px"" Disabled=""gridDisabled""
@@ -1391,11 +1458,11 @@ private readonly BitDataGridStrings germanStrings = new()
     <BitDataGridColumn Property=""p => p.Category"" />
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example27CsharpCode = @"
+    private readonly string example28CsharpCode = @"
 private readonly List<Product> disabledProducts = SampleData.Generate(40);
 private bool gridDisabled = true;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example28RazorCode = @"
+    private readonly string example29RazorCode = @"
 <BitParams Parameters=""@dataGridParams"">
     <BitDataGrid Items=""@cascadingProducts"" AriaLabel=""Cascaded defaults"">
         <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" />
@@ -1409,7 +1476,7 @@ private bool gridDisabled = true;" + ProductModelCode + SampleDataCode;
         <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     </BitDataGrid>
 </BitParams>";
-    private readonly string example28CsharpCode = @"
+    private readonly string example29CsharpCode = @"
 private readonly List<Product> cascadingProducts = SampleData.Generate(30);
 
 private readonly BitDataGridParams[] dataGridParams =
@@ -1425,7 +1492,7 @@ private readonly BitDataGridParams[] dataGridParams =
     }
 ];" + ProductModelCode + SampleDataCode;
 
-    private readonly string example29RazorCode = @"
+    private readonly string example30RazorCode = @"
 <BitDataGrid Items=""@valueTextProducts"" Height=""430px""
              ShowSearchBox=""true"" Filterable=""true"" Groupable=""true"" Pageable=""true"" PageSize=""8"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" Filterable=""false"" Groupable=""false"" />
@@ -1434,7 +1501,7 @@ private readonly BitDataGridParams[] dataGridParams =
     <BitDataGridColumn Property=""p => p.Discontinued"" Title=""Status"" Width=""150px"" ValueText=""StatusText"" />
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" Groupable=""false"" />
 </BitDataGrid>";
-    private readonly string example29CsharpCode = @"
+    private readonly string example30CsharpCode = @"
 private readonly List<Product> valueTextProducts = SampleData.Generate(60);
 
 // Handed a non-null value of the column; null keeps the default text (the member's own name here).
@@ -1449,7 +1516,7 @@ private static string? CategoryText(object value) => value switch
 
 private static string? StatusText(object value) => value is true ? ""Discontinued"" : ""In catalog"";" + ProductModelCode + SampleDataCode;
 
-    private readonly string example30RazorCode = @"
+    private readonly string example31RazorCode = @"
 <BitDataGrid Items=""@pagerProducts"" Height=""360px"" ShowHeader=""pagerShowHeader""
              Pageable=""true"" PageSize=""15"" PageSizeOptions=""pagerSizeOptions"" PagerPlacement=""pagerPlacement"">
     <ToolbarTemplate>
@@ -1471,7 +1538,7 @@ private static string? StatusText(object value) => value is true ? ""Discontinue
         <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
     </Columns>
 </BitDataGrid>";
-    private readonly string example30CsharpCode = @"
+    private readonly string example31CsharpCode = @"
 private readonly List<Product> pagerProducts = SampleData.Generate(120);
 
 // The PageSize in effect (15) is added to the options when it is not one of them.
@@ -1479,7 +1546,7 @@ private readonly int[] pagerSizeOptions = [10, 25, 50];
 private BitPlacement pagerPlacement = BitPlacement.TopAndBottom;
 private bool pagerShowHeader = true;" + ProductModelCode + SampleDataCode;
 
-    private readonly string example31RazorCode = @"
+    private readonly string example32RazorCode = @"
 <div class=""styled-grid"">
     <BitDataGrid Items=""@styleProducts"" Height=""300px"" Style=""box-shadow: var(--bit-shd-sm);""
                  Classes=""@(new() { HeaderCell = ""custom-header-cell"", SelectedRow = ""custom-selected-row"" })""
@@ -1506,14 +1573,14 @@ private bool pagerShowHeader = true;" + ProductModelCode + SampleDataCode;
     <BitDataGridColumn Property=""p => p.Category"" />
     <BitDataGridColumn Property=""p => p.Price"" Format=""C2"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example31CsharpCode = @"
+    private readonly string example32CsharpCode = @"
 private readonly List<Product> styleProducts = SampleData.Generate(20);
 private IReadOnlyList<Product> styleSelection = [];" + ProductModelCode + SampleDataCode;
-    private readonly DemoCodeFile[] example31CodeFiles =
+    private readonly DemoCodeFile[] example32CodeFiles =
     [
-        new("Page.razor.css", example31CssCode),
+        new("Page.razor.css", example32CssCode),
     ];
-    private const string example31CssCode = @"
+    private const string example32CssCode = @"
 /* Classes puts these on parts the grid renders, so they are reached through ::deep off a wrapper the
    page owns. */
 .styled-grid ::deep .custom-header-cell {
@@ -1526,7 +1593,7 @@ private IReadOnlyList<Product> styleSelection = [];" + ProductModelCode + Sample
     font-style: italic;
 }";
 
-    private readonly string example32RazorCode = @"
+    private readonly string example33RazorCode = @"
 <BitDataGrid Items=""@rtlProducts"" Height=""420px"" Dir=""BitDir.Rtl"" Strings=""@persianStrings""
              Resizable=""true"" Pageable=""true"" PageSize=""8"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""شناسه"" Width=""90px"" Align=""BitTextAlign.End"" Frozen=""true"" />
@@ -1537,7 +1604,7 @@ private IReadOnlyList<Product> styleSelection = [];" + ProductModelCode + Sample
     <BitDataGridColumn Property=""p => p.Price"" Title=""قیمت"" Format=""C2"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Stock"" Title=""موجودی"" Align=""BitTextAlign.End"" />
 </BitDataGrid>";
-    private readonly string example32CsharpCode = @"
+    private readonly string example33CsharpCode = @"
 private readonly List<Product> rtlProducts = SampleData.GeneratePersian(60);
 
 private readonly BitDataGridStrings persianStrings = new()

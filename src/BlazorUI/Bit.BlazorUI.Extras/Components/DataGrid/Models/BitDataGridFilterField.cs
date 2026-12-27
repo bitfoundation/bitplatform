@@ -78,6 +78,10 @@ public sealed class BitDataGridFilterField
     internal BitDataGridColumnDataType EffectiveDataType
         => DataType is not BitDataGridColumnDataType.Auto ? DataType : InferDataType(ValueType);
 
+    /// <summary>The text a row shows its value by, which the text operators then match in memory: what a grid column with a
+    /// <c>ValueText</c> writes. Null for the value's own text; an <see cref="IQueryable{T}"/> provider always matches that.</summary>
+    internal Func<object?, string>? ShownText { get; init; }
+
     /// <summary>Whether the field's values come from a list: its <see cref="Options"/>, or the members of its enum.</summary>
     internal bool HasOptions
         => Options is { Count: > 0 } || (ValueType is { } t && (Nullable.GetUnderlyingType(t) ?? t).IsEnum);

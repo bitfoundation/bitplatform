@@ -31,25 +31,40 @@ internal static class BitDataGridFilterJson
     public static string Write(BitDataGridFilterNode? filter)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            // The root group counts as one part, as it does when the tree is read back and applied.
-            var count = 1;
-            var root = filter as BitDataGridFilterGroup;
-            writer.WriteStartObject();
-            writer.WriteNumber("v", CurrentVersion);
-            if (root is not null) WriteGroupMembers(writer, root, depth: 1, ref count);
-            else
-            {
-                // A lone condition is written as the group of one it stands for.
-                writer.WriteStartArray("rules");
-                if (filter is BitDataGridFilterDescriptor condition) WriteNode(writer, condition, depth: 2, ref count);
-                writer.WriteEndArray();
-            }
-            writer.WriteEndObject();
-        }
+        using (var writer = new Utf8JsonWriter(buffer)) Write(writer, filter);
 
         return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>How many objects and arrays deep the JSON nests.</summary>
+    public static int DepthOf(string json)
+    {
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json), new JsonReaderOptions { MaxDepth = int.MaxValue });
+        var depth = 0;
+        while (reader.Read())
+        {
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) depth = Math.Max(depth, reader.CurrentDepth + 1);
+        }
+
+        return depth;
+    }
+
+    /// <summary>Writes a tree as the next value of <paramref name="writer"/>.</summary>
+    public static void Write(Utf8JsonWriter writer, BitDataGridFilterNode? filter)
+    {
+        // The root group counts as one part, as it does when the tree is read back and applied.
+        var count = 1;
+        writer.WriteStartObject();
+        writer.WriteNumber("v", CurrentVersion);
+        if (filter is BitDataGridFilterGroup root) WriteGroupMembers(writer, root, depth: 1, ref count);
+        else
+        {
+            // A lone condition is written as the group of one it stands for.
+            writer.WriteStartArray("rules");
+            if (filter is BitDataGridFilterDescriptor condition) WriteNode(writer, condition, depth: 2, ref count);
+            writer.WriteEndArray();
+        }
+        writer.WriteEndObject();
     }
 
     private static void WriteNode(Utf8JsonWriter writer, BitDataGridFilterNode node, int depth, ref int count)
@@ -98,7 +113,7 @@ internal static class BitDataGridFilterJson
     {
         switch (value)
         {
-            case null: writer.WriteNullValue(); break;
+            case null or JsonElement { ValueKind: JsonValueKind.Undefined }: writer.WriteNullValue(); break;
             case string s: writer.WriteStringValue(s); break;
             case bool b: writer.WriteBooleanValue(b); break;
             case char c: writer.WriteStringValue(c.ToString()); break;
@@ -133,7 +148,12 @@ internal static class BitDataGridFilterJson
         ArgumentNullException.ThrowIfNull(json);
 
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxJsonDepth });
-        var root = document.RootElement;
+        return Read(document.RootElement, fields);
+    }
+
+    /// <inheritdoc cref="Read(string, IEnumerable{BitDataGridFilterField}?)"/>
+    public static BitDataGridFilterGroup Read(JsonElement root, IEnumerable<BitDataGridFilterField>? fields)
+    {
         if (root.ValueKind is not JsonValueKind.Object) throw new JsonException("The JSON is not a filter: it is not an object.");
 
         if (root.TryGetProperty("v", out var v))
@@ -222,7 +242,7 @@ internal static class BitDataGridFilterJson
 
     // A value read for a field of a known type: of that type where it can be, otherwise the plain value it holds, which
     // BitDataGridFilter.Validate then reports and evaluation leaves out. A list (a set, a range) is coerced member by member.
-    private static object? Coerce(JsonElement json, Type type)
+    internal static object? Coerce(JsonElement json, Type type)
     {
         if (json.ValueKind is JsonValueKind.Array) return json.EnumerateArray().Select(e => Coerce(e, type)).ToList();
 

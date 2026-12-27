@@ -152,6 +152,12 @@ public sealed class BitThemeMapperContractTests
     [DataRow("red\n;color:blue", DisplayName = "newline")]
     [DataRow("a\"b", DisplayName = "unbalanced double quote swallows siblings")]
     [DataRow("a'b", DisplayName = "unbalanced single quote swallows siblings")]
+    [DataRow("\"a'\" 'b", DisplayName = "single quote opened after a string holding one")]
+    [DataRow("color-mix(in srgb, #65558f 60%, #fff", DisplayName = "unclosed parenthesis swallows siblings")]
+    [DataRow("[a", DisplayName = "unclosed square bracket swallows siblings")]
+    [DataRow("calc((1px + 2px)", DisplayName = "one of two parentheses left open")]
+    [DataRow("var(--a])", DisplayName = "bracket closed by the wrong one")]
+    [DataRow("red)", DisplayName = "bracket closed without being opened")]
     public void ToCssVariablesDropsInjectionProneTokenValues(string maliciousValue)
     {
         var theme = new BitTheme();
@@ -167,6 +173,8 @@ public sealed class BitThemeMapperContractTests
     [DataRow("#ABCDEF", DisplayName = "hex color")]
     [DataRow("rgba(0, 0, 0, .5)", DisplayName = "rgba with commas")]
     [DataRow("hsl(210 50% 40%)", DisplayName = "hsl")]
+    [DataRow("color-mix(in srgb, var(--a, rgb(1 2 3)) 60%, #fff)", DisplayName = "nested functions")]
+    [DataRow("\"it's (\"", DisplayName = "quote and bracket inside a string")]
     public void ToCssVariablesPreservesLegitimateColorValues(string value)
     {
         var theme = new BitTheme();

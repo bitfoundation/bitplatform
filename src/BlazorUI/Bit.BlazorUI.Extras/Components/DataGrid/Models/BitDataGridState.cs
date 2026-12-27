@@ -30,6 +30,9 @@ public sealed class BitDataGridState
     /// <summary>The column filters that were active.</summary>
     public List<BitDataGridFilterDescriptor> Filters { get; set; } = new();
 
+    /// <summary>The filter tree that was applied (the grid's <c>AdvancedFilter</c>), or <c>null</c> when there was none.</summary>
+    public BitDataGridFilterGroup? AdvancedFilter { get; set; }
+
     /// <summary>The groupings that were active, in nesting order.</summary>
     public List<BitDataGridGroupDescriptor> Groups { get; set; } = new();
 

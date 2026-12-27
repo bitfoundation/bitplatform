@@ -23,6 +23,51 @@ public partial class BitDataGridDemo : AppComponentBase
     private readonly List<Product> searchProducts = SampleData.Generate(200);
     private string? searchTerm;
 
+    private readonly List<Product> advancedProducts = SampleData.Generate(200);
+
+    // A property of the product no column shows.
+    private readonly List<BitDataGridFilterField> advancedFields = [new() { Id = "Supplier", ValueType = typeof(string) }];
+
+    // Under 100, and either books or toys.
+    private BitDataGridFilterGroup? advancedFilter = new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.LessThan, Value = 100m },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = Category.Books },
+                    new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = Category.Toys },
+                ],
+            },
+        ],
+    };
+
+    private readonly List<BitFilterBuilderPreset> advancedPresets =
+    [
+        new()
+        {
+            Name = "Running out",
+            Filter = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = "Stock", Operator = BitDataGridFilterOperator.LessThan, Value = 20 }] },
+        },
+        new()
+        {
+            Name = "Released in 2024",
+            Filter = new() { Children = [new BitDataGridFilterDescriptor { ColumnId = "ReleaseDate", Operator = BitDataGridFilterOperator.Between, Value = new[] { new DateTime(2024, 1, 1), new DateTime(2024, 12, 31) } }] },
+        },
+    ];
+
+    private async Task<BitDataGridReadResult<Product>> LoadAdvancedData(BitDataGridReadRequest request)
+    {
+        await Task.Delay(200, request.CancellationToken);
+
+        var matching = BitDataGridFilter.Apply(advancedProducts, request.AdvancedFilter, productFields).ToList();
+        return new(matching.Skip(request.Skip).Take(request.Take ?? matching.Count).ToList(), matching.Count);
+    }
+
 
     // example 4 - selection
     private readonly List<Product> selectionProducts = SampleData.Generate(60);

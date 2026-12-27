@@ -286,8 +286,8 @@
 [bit-icons="material"] .bit-icon--FileImage::before { font-family: 'bit Material Symbols'; content: "\E3F4"; }
 [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileImage::before { content: "\10E3F4"; }
 [bit-icons="material"] .bit-icon--FileSass::before { font-family: 'bit Material Symbols'; content: "\EB93"; }
-[bit-icons="material"] .bit-icon--Filter::before { font-family: 'bit Material Symbols'; content: "\EF4F"; }
-[bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before { content: "\10EF4F"; }
+[bit-icons="material"] .bit-icon--Filter::before, [bit-icons="material"] .bit-icon-ex--Filter::before { font-family: 'bit Material Symbols'; content: "\EF4F"; }
+[bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before, [bit-icons="material"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Filter::before { content: "\10EF4F"; }
 [bit-icons="material"] .bit-icon--FilterSolid::before { font-family: 'bit Material Symbols'; content: "\10EF4F"; }
 [bit-icons="material"] .bit-icon--Fingerprint::before { font-family: 'bit Material Symbols'; content: "\E90D"; }
 [bit-icons="material"] .bit-icon--FitPage::before { font-family: 'bit Material Symbols'; content: "\F77A"; }

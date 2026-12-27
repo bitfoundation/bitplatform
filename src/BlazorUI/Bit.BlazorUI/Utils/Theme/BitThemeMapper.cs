@@ -827,6 +827,12 @@ internal static class BitThemeMapper
     }
 
     /// <summary>
+    /// The deepest bracket nesting <see cref="IsUnsafeCssTokenValue"/> follows; a value nested deeper is
+    /// rejected. Far past what a token needs, and it bounds the scan of a value from an untrusted source.
+    /// </summary>
+    private const int MaxCssTokenValueNesting = 32;
+
+    /// <summary>
     /// Returns <see langword="true"/> when a CSS custom-property value contains characters that
     /// could escape a single declaration and inject additional CSS.
     /// </summary>
@@ -837,14 +843,16 @@ internal static class BitThemeMapper
     /// inline style, and <c>{</c>/<c>}</c>/<c>&lt;</c>/<c>&gt;</c> are never valid inside a single
     /// property value. These characters are not needed by any legitimate theme token (colors,
     /// shadows, sizes, durations, easings, font-family lists - none of which use them), so rejecting
-    /// the whole value is safe and avoids partially-stripped, malformed output.
+    /// the whole value is safe and avoids partially-stripped, malformed output. A value that leaves a string
+    /// or a bracket open, or closes a bracket that is not the open one, is rejected for the same reason.
     /// </remarks>
     // Internal (not private) so BitThemeUtilities.WithAlpha can validate its input against the
     // exact same rule the emission path enforces, instead of duplicating the character list.
     internal static bool IsUnsafeCssTokenValue(string value)
     {
-        var doubleQuotes = 0;
-        var singleQuotes = 0;
+        var quote = '\0';
+        var depth = 0;
+        Span<char> closers = stackalloc char[MaxCssTokenValueNesting];
 
         foreach (var ch in value)
         {
@@ -861,22 +869,40 @@ internal static class BitThemeMapper
                 case '\r':
                 case '\f':  // null / newlines / form feed
                     return true;
+            }
+
+            // Inside a string only its own closing quote means anything: brackets and the other quote are text.
+            // Backslash is already rejected above, so there are no escaped quotes to account for here.
+            if (quote is not '\0')
+            {
+                if (ch == quote) quote = '\0';
+                continue;
+            }
+
+            switch (ch)
+            {
                 case '"':
-                    doubleQuotes++;
-                    break;
                 case '\'':
-                    singleQuotes++;
+                    quote = ch;
+                    break;
+                case '(':
+                case '[':
+                    if (depth == closers.Length) return true;
+                    closers[depth++] = ch is '(' ? ')' : ']';
+                    break;
+                case ')':
+                case ']':
+                    if (depth is 0 || closers[--depth] != ch) return true;
                     break;
             }
         }
 
-        // An unbalanced (odd count) quote leaves a CSS string open at the end of the declaration,
-        // so the browser's tokenizer swallows the following ";--next:…" declarations (and the user's
-        // trailing style) up to the next quote or EOF - silently dropping sibling tokens to their
-        // stylesheet defaults. Balanced quotes are legitimate (e.g. a font-family value like
-        // '"Segoe UI", Arial'), so only reject an unmatched count rather than quotes wholesale.
-        // Backslash is already rejected above, so there are no escaped quotes to account for here.
-        if ((doubleQuotes & 1) == 1 || (singleQuotes & 1) == 1) return true;
+        // A string or a bracket left open at the end of the declaration makes the browser swallow the
+        // following ";--next:…" declarations (and, in a stylesheet, the "}" and every rule after it) up to
+        // the character that closes it or EOF - silently dropping sibling tokens to their stylesheet
+        // defaults. Closed ones are legitimate (a font-family value like '"Segoe UI", Arial', a
+        // 'color-mix(in srgb, …)'), so only an open one is rejected rather than quotes and brackets wholesale.
+        if (quote is not '\0' || depth is not 0) return true;
 
         // Comment markers could swallow trailing declarations in the inline-style concatenation
         // (e.g. "red/*" eating the following ";--next:..." up to a later "*/").

@@ -11,7 +11,8 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// aria-pressed / ring marking, keyboard use and the focus ring, hover, Style / Class / Styles / Classes, RTL, the
 /// disabled contract, visibility, reduced motion and ForceAnimation, unmounting, SeedFromPrerender marking the
 /// prerendered markup, the nonce of BitAccentColorHead, and the accent surviving a reload - from localStorage and the
-/// cookie, and painted before the circuit connects by the StoredCss and StaticCss first-paint strategies.
+/// cookie, and painted before the circuit connects by the StoredCss and StaticCss first-paint strategies, from the
+/// generated palette and from the tokens the app derives itself.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -480,6 +481,32 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
     }
 
 
+
+    [TestMethod]
+    [DataRow("stored-css-derived")]
+    [DataRow("static-css-derived")]
+    public async Task DeriveTokens_TheAppsOwnTokens_PaintTheRuntimeAndTheFirstPaint(string mode)
+    {
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}");
+        var secondary = await SettledBackgroundAsync("#probe-secondary");
+
+        await Swatches("acs-persist").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
+        // A token the app does not derive keeps the stylesheet's value, where the generated palette moves it.
+        Assert.AreEqual(secondary, await SettledBackgroundAsync("#probe-secondary"));
+
+        await Page.EvaluateAsync("() => BitBlazorUI.Theme.set('fluent-dark')");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(207, 189, 254)");
+        await Page.EvaluateAsync("() => BitBlazorUI.Theme.set('fluent-light')");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
+
+        // Blazor's own script is served empty: what is painted now is the head script's and the stylesheet's alone.
+        await Page.RouteAsync("**/_framework/blazor.web.js", route => route.FulfillAsync(new() { Status = 200, ContentType = "text/javascript", Body = "" }));
+        await ReloadAsync("Loading");
+        await Expect(Page.Locator("html")).ToHaveAttributeAsync("bit-accent", new Regex("6750a4", RegexOptions.IgnoreCase));
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
+        Assert.AreEqual(secondary, await SettledBackgroundAsync("#probe-secondary"));
+    }
 
     [TestMethod]
     public async Task SeedFromPrerender_ThePrerenderedMarkupAlreadyMarksTheSeededAccent_AndTheClientAppliesIt()

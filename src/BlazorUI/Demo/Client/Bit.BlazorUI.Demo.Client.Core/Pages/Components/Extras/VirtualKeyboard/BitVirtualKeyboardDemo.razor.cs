@@ -380,7 +380,7 @@ public partial class BitVirtualKeyboardDemo
                 new() { Name = "Blank", Type = "bool?", DefaultValue = "null", Description = "Whether the key is a visible but inert key." },
                 new() { Name = "LongPress", Type = "List<string>?", DefaultValue = "null", Description = "The alternates a long press of the key offers." },
                 new() { Name = "LongPressDefault", Type = "string?", DefaultValue = "null", Description = "The alternate the long-press popup starts on." },
-                new() { Name = "MultiTap", Type = "List<string>?", DefaultValue = "null", Description = "The texts repeated taps of the key cycle through." },
+                new() { Name = "MultiTap", Type = "List<string>?", DefaultValue = "null", Description = "The texts repeated taps of the key cycle through. An input that moves the focus on with each character, like a box of a BitOtpInput, ends the cycle with the first tap: there the other texts are picked from the long-press popup of the key, which offers them unless LongPress says otherwise." },
                 new() { Name = "Repeat", Type = "bool?", DefaultValue = "null", Description = "Whether the key repeats while held." },
                 new() { Name = "Preview", Type = "bool?", DefaultValue = "null", Description = "Whether a press of the key shows the enlarged-key bubble." },
                 new() { Name = "Purposes", Type = "List<BitVirtualKeyboardPurpose>?", DefaultValue = "null", Description = "The purposes the key is there for; it is left out for any other." },
