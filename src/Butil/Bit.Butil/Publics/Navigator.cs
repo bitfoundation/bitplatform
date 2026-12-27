@@ -204,6 +204,7 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare</see>
     /// </summary>
+    /// <returns>False on a browser without <c>navigator.canShare</c> (desktop Firefox among others).</returns>
     /// <remarks>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
@@ -217,6 +218,7 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare</see>
     /// </summary>
+    /// <returns>False on a browser without <c>navigator.canShare</c> (desktop Firefox among others).</returns>
     /// <remarks>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
@@ -290,6 +292,7 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate</see>
     /// </summary>
+    /// <returns>False on a browser without <c>navigator.vibrate</c> (Safari and desktop Firefox).</returns>
     /// <remarks>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you

@@ -163,6 +163,8 @@
     <h3>Platform</h3>
     <button id="nav-info" @onclick="NavInfo">navigator info</button>
     <button id="nav-input-pending" @onclick="NavInputPending">isInputPending</button>
+    <button id="nav-can-share" @onclick="NavCanShare">canShare</button>
+    <button id="nav-vibrate" @onclick="NavVibrate">vibrate</button>
     <button id="ua-extract" @onclick="UaExtract">userAgent.extract</button>
     <button id="ua-extract-string" @onclick="UaExtractString">userAgent.extract(string)</button>
     <button id="screen-metrics" @onclick="ScreenMetrics">screen metrics</button>
@@ -1043,6 +1045,18 @@
         var pending = await navigator.IsInputPending();
         var continuous = await navigator.IsInputPending(includeContinuous: true);
         Set($"nav:input-pending:ok:{pending is true or false}/{continuous is true or false}");
+    }
+
+    private async Task NavCanShare()
+    {
+        var bare = await navigator.CanShare();
+        var withData = await navigator.CanShare(new Bit.Butil.ShareData { Title = "Bit.Butil", Url = "https://bitplatform.dev" });
+        Set($"nav:can-share:{bare}/{withData}");
+    }
+
+    private async Task NavVibrate()
+    {
+        Set($"nav:vibrate:{await navigator.Vibrate([1])}");
     }
 
     private async Task UaExtract()

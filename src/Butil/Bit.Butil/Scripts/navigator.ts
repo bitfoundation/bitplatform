@@ -29,7 +29,11 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
             if (!scheduling || typeof scheduling.isInputPending !== 'function') return false;
             return scheduling.isInputPending({ includeContinuous: !!includeContinuous });
         },
-        canShare(data?: ShareData) { return data ? window.navigator.canShare(data) : window.navigator.canShare() },
+        canShare(data?: ShareData) {
+            // Missing on desktop Firefox among others, where the honest answer is that nothing can be shared.
+            if (typeof window.navigator.canShare !== 'function') return false;
+            return data ? window.navigator.canShare(data) : window.navigator.canShare();
+        },
         clearAppBadge() { return (window.navigator as any).clearAppBadge?.() },
         sendBeacon(url: string, data?: any) { return window.navigator.sendBeacon(url, data ?? undefined) },
         setAppBadge(contents?: number) { return (window.navigator as any).setAppBadge?.(contents ?? undefined) },
@@ -53,7 +57,11 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
                 return false;
             }
         },
-        vibrate(pattern) { return window.navigator.vibrate(pattern) },
+        vibrate(pattern) {
+            // Missing on Safari and desktop Firefox.
+            if (typeof window.navigator.vibrate !== 'function') return false;
+            return window.navigator.vibrate(pattern);
+        },
         canRegisterProtocolHandler() { return typeof window.navigator.registerProtocolHandler === 'function' },
         registerProtocolHandler(scheme: string, url: string) {
             if (typeof window.navigator.registerProtocolHandler !== 'function') return false;

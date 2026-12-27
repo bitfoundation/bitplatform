@@ -47,6 +47,27 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
         await ClickAndExpectAsync("nav-info", "nav:info:True");
     }
 
+    /// <summary>
+    /// Desktop Firefox has no <c>navigator.canShare</c>, and a page asks exactly there whether to offer a Share
+    /// button; both overloads have to answer false instead of throwing. Removing the method stands in for it.
+    /// </summary>
+    [TestMethod]
+    public async Task Navigator_CanShare_Reports_False_Without_The_Api()
+    {
+        await Page.EvaluateAsync("delete Navigator.prototype.canShare");
+
+        await ClickAndExpectAsync("nav-can-share", "nav:can-share:False/False");
+    }
+
+    /// <summary>Safari and desktop Firefox have no <c>navigator.vibrate</c>, where Vibrate is documented to do nothing.</summary>
+    [TestMethod]
+    public async Task Navigator_Vibrate_Reports_False_Without_The_Api()
+    {
+        await Page.EvaluateAsync("delete Navigator.prototype.vibrate");
+
+        await ClickAndExpectAsync("nav-vibrate", "nav:vibrate:False");
+    }
+
     [TestMethod]
     public async Task UserAgent_Extract_Names_The_Running_Browser()
     {
