@@ -15,6 +15,10 @@ public partial class BitDataGrid<TItem>
     private BitDataGridFilterGroup? _lastAdvancedFilterParameter;
     private string? _lastAdvancedFilterKey;
 
+    // What the filter held as the view was last worked out (or read) with it: the app may change the one the grid holds in
+    // place, which says nothing of it.
+    private string? _appliedAdvancedFilterKey;
+
     private IEnumerable<BitDataGridFilterField>? _lastFilterFieldsParameter;
     private List<BitDataGridFilterField> _filterFields = [];
 
@@ -35,12 +39,14 @@ public partial class BitDataGrid<TItem>
     /// </summary>
     public async Task ApplyAdvancedFilterAsync(BitDataGridFilterGroup? filter)
     {
-        if (BitDataGridFilter.Conditions(filter).Count == 0) filter = null;
+        var key = FilterKey(filter);
+        if (key is null) filter = null;
 
         // The very filter applied may have been changed in place, so it is always applied again.
-        if (filter is null ? HasAdvancedFilter is false : ReferenceEquals(filter, _advancedFilter) is false && FilterKey(filter) == FilterKey(_advancedFilter)) return;
+        if (IsAdvancedFilterApplied(key) && (filter is null || ReferenceEquals(filter, _advancedFilter) is false)) return;
 
         _advancedFilter = filter;
+        _appliedAdvancedFilterKey = key;
         _currentPage = 1;
         await NotifyAdvancedFilterChangeAsync();
         await RefreshAndAnnounceResultsAsync(filter is null ? Strings.AnnouncementAdvancedFilterCleared : Strings.AnnouncementAdvancedFiltered);
@@ -74,20 +80,16 @@ public partial class BitDataGrid<TItem>
             _lastAdvancedFilterParameter = AdvancedFilter;
 
             var key = FilterKey(AdvancedFilter);
-            if (key != _lastAdvancedFilterKey)
+            if (key != _lastAdvancedFilterKey || isParameters)
             {
                 _lastAdvancedFilterKey = key;
-                var changed = key != FilterKey(_advancedFilter);
+                var changed = IsAdvancedFilterApplied(key) is false;
                 _advancedFilter = AdvancedFilter;
                 if (changed)
                 {
                     _currentPage = 1;
                     return true;
                 }
-            }
-            else if (isParameters)
-            {
-                _advancedFilter = AdvancedFilter;
             }
         }
 
@@ -103,6 +105,9 @@ public partial class BitDataGrid<TItem>
     // What a filter holds, to compare two by: null for one with no condition, however many empty groups it has.
     private static string? FilterKey(BitDataGridFilterGroup? filter)
         => BitDataGridFilter.Conditions(filter).Count == 0 ? null : BitDataGridFilterJson.Write(filter);
+
+    // Whether the view is of a filter that holds this, and the grid still holds it: one changed in place is neither.
+    private bool IsAdvancedFilterApplied(string? key) => key == _appliedAdvancedFilterKey && key == FilterKey(_advancedFilter);
 
     /// <summary>What a condition may name: the columns with a field that are not kept from filtering, each replaced by the
     /// one of <see cref="FilterFields"/> with its id, then the rest of those.</summary>
@@ -162,7 +167,13 @@ public partial class BitDataGrid<TItem>
             if (ReferenceEquals(cached.Filter, _advancedFilter) && cached.DataVersion == _rowsDataVersion && cached.ColumnsVersion == _aggregateColumnsVersion) return cached.Count;
 
             var fields = BitDataGridFilterField.ById(BuildFilterFields());
-            var count = BitDataGridFilter.Conditions(_advancedFilter).Count(c => BitDataGridFilter.CheckCondition(c, fields) is null or BitDataGridFilterIssueKind.UnknownField);
+            var count = BitDataGridFilter.Conditions(_advancedFilter).Count(c => BitDataGridFilter.CheckCondition(c, fields) switch
+            {
+                null => true,
+                // Of a field the grid does not know, only the operator and the shape of the value can be checked.
+                BitDataGridFilterIssueKind.UnknownField => BitDataGridFilterCondition.TryRead(c, propertyType: null, canBeNull: true, out _) is null,
+                _ => false,
+            });
             _remoteConditionCount = (_advancedFilter, _rowsDataVersion, _aggregateColumnsVersion, count);
             return count;
         }

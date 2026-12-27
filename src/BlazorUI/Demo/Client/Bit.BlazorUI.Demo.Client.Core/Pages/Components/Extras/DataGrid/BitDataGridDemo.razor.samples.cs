@@ -237,7 +237,7 @@ private string? searchTerm;" + ProductModelCode + SampleDataCode;
     <BitDataGridFilterBuilder Presets=""advancedPresets"" ShowSummary />
 </BitDataGrid>
 
-<BitDataGrid OnRead=""LoadAdvancedData"" Height=""300px"" Pageable=""true"" PageSize=""5"">
+<BitDataGrid OnRead=""LoadAdvancedData"" Height=""300px"" Pageable=""true"" PageSize=""5"" Sortable=""false"">
     <BitDataGridColumn Property=""p => p.Id"" Title=""ID"" Width=""70px"" Align=""BitTextAlign.End"" />
     <BitDataGridColumn Property=""p => p.Name"" Width=""220px"" />
     <BitDataGridColumn Property=""p => p.Category"" />

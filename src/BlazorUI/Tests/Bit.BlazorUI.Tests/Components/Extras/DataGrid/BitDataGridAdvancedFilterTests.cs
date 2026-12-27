@@ -59,7 +59,7 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
             b.OpenComponent<BitDataGridColumn<Row>>(0);
             b.SetKey(field);
             b.AddComponentParameter(1, "Field", field);
-            if (field == unfilterable) b.AddComponentParameter(2, "Filterable", (bool?)false);
+            b.AddComponentParameter(2, "Filterable", field == unfilterable ? false : (bool?)null);
             b.CloseComponent();
         }
 
@@ -482,6 +482,185 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
 
         await grid.InvokeAsync(() => grid.Instance.ApplyFilterAsync("Name", BitDataGridFilterOperator.NotEquals, "BANANA"));
         Assert.AreEqual("1,3,4,5", Ids(grid));
+    }
+
+    // ------------------------------------------------------------------------------------- A filter changed in place
+
+    [TestMethod]
+    [DataRow("apply", DisplayName = "ApplyAdvancedFilterAsync")]
+    [DataRow("clear", DisplayName = "ClearAdvancedFilterAsync")]
+    [DataRow("clear all", DisplayName = "ClearFiltersAsync")]
+    public async Task TheAppliedFilterEmptiedInPlace_IsRemovedOnceAppliedOrCleared(string by)
+    {
+        List<BitDataGridFilterGroup?> raised = [];
+        var filter = ApOrCheap();
+        var grid = RenderGrid(p =>
+        {
+            p.Add(c => c.AdvancedFilter, filter);
+            p.Add(c => c.AdvancedFilterChanged, raised.Add);
+        });
+
+        filter.Children.Clear();
+        for (var i = 0; i < 2; i++)
+        {
+            await grid.InvokeAsync(() => by switch
+            {
+                "apply" => grid.Instance.ApplyAdvancedFilterAsync(filter),
+                "clear" => grid.Instance.ClearAdvancedFilterAsync(),
+                _ => grid.Instance.ClearFiltersAsync(),
+            });
+
+            // The second time there is nothing left to remove.
+            Assert.AreEqual("1,2,3,4,5", Ids(grid));
+            Assert.AreEqual(1, raised.Count);
+            Assert.IsNull(raised[0]);
+        }
+    }
+
+    [TestMethod]
+    public async Task AFilterChangedInPlace_IsTakenBackByTheParametersFilterAsItWas()
+    {
+        var filter = ApOrCheap();
+        var grid = RenderGrid(p =>
+        {
+            p.Add(c => c.AdvancedFilter, filter);
+            p.Add(c => c.Pageable, true);
+            p.Add(c => c.PageSize, 2);
+        });
+
+        filter.Children.Clear();
+        filter.Children.Add(C("Id", BitDataGridFilterOperator.GreaterThan, 1));
+        await grid.InvokeAsync(() => grid.Instance.RefreshAsync());
+        await grid.InvokeAsync(() => grid.Instance.GoToPageAsync(2));
+        Assert.AreEqual("4,5", Ids(grid));
+
+        grid.Render(p => p.Add(c => c.AdvancedFilter, ApOrCheap()));
+        Assert.AreEqual(1, grid.Instance.CurrentPage);
+        Assert.AreEqual("1,4", Ids(grid));
+    }
+
+    [TestMethod]
+    public void AnotherFilterHoldingWhatTheAppliedOneWasChangedTo_IsApplied()
+    {
+        var filter = ApOrCheap();
+        var grid = RenderGrid(p => p.Add(c => c.AdvancedFilter, filter));
+
+        filter.Children.RemoveAt(1);
+        grid.Render(p => p.Add(c => c.AdvancedFilter, BitDataGridFilter.Clone(filter)));
+        Assert.AreEqual("1,5", Ids(grid));
+    }
+
+    // ------------------------------------------------------------------------------------ The rows, the columns, the reads
+
+    [TestMethod]
+    public void ARemoteGrid_DoesNotCountAnUnfinishedConditionOnAFieldItDoesNotKnow()
+    {
+        var grid = RenderComponent<BitDataGrid<Row>>(p =>
+        {
+            p.Add(c => c.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<Row>>>)(_ => Task.FromResult(new BitDataGridReadResult<Row>(Rows(), 5))));
+            p.Add(c => c.AdvancedFilter, All(
+                C("Elsewhere", BitDataGridFilterOperator.Equals, "x"),
+                C("Elsewhere", BitDataGridFilterOperator.IsEmpty),
+                C("Elsewhere", BitDataGridFilterOperator.Unspecified, "x"),
+                C("Elsewhere", BitDataGridFilterOperator.Equals),
+                C("Elsewhere", BitDataGridFilterOperator.In, new List<object?>()),
+                C("Elsewhere", BitDataGridFilterOperator.Between, 5)));
+            p.Add(c => c.ChildContent, Columns(builder: true));
+        });
+
+        Assert.AreEqual("2", BuilderButton(grid)!.QuerySelector(".bit-dtg-btn-cnt")!.TextContent);
+    }
+
+    [TestMethod]
+    public void AColumnKeptFromFiltering_TakesItsConditionOut_UntilItIsFilterableAgain()
+    {
+        var grid = RenderGrid(p => p.Add(c => c.AdvancedFilter, All(C("Name", BitDataGridFilterOperator.StartsWith, "ap"))));
+        Assert.AreEqual("1,5", Ids(grid));
+
+        grid.Render(p => p.Add(c => c.ChildContent, Columns(unfilterable: "Name")));
+        grid.WaitForAssertion(() => Assert.AreEqual("1,2,3,4,5", Ids(grid)));
+
+        grid.Render(p => p.Add(c => c.ChildContent, Columns()));
+        grid.WaitForAssertion(() => Assert.AreEqual("1,5", Ids(grid)));
+    }
+
+    [TestMethod]
+    public void ANullChildInATree_IsPassedOver_AndTheMatchAfterItIsFound()
+    {
+        List<Row> roots = [new() { Id = 1, Name = "Fruit", Children = [null!, new() { Id = 11, Name = "Apple", Price = 10 }] }];
+        var grid = RenderGrid(p =>
+        {
+            p.Add(c => c.ChildrenSelector, (Func<Row, IEnumerable<Row>?>)(r => r.Children));
+            p.Add(c => c.AdvancedFilter, All(C("Price", BitDataGridFilterOperator.LessThan, 20m)));
+        }, items: roots);
+
+        Assert.AreEqual("1,11", Ids(grid));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "The filter hides the row")]
+    [DataRow(false, DisplayName = "The filter keeps the row")]
+    public async Task EditingATreeRow_IsGivenUpOnlyWhenTheFilterHidesIt(bool hidden)
+    {
+        var edited = new Row { Id = 11, Name = "Apple", Price = 10 };
+        List<Row> roots = [new() { Id = 1, Name = "Fruit", Children = [edited, new() { Id = 12, Name = "Cherry", Price = 25 }] }];
+        var grid = RenderGrid(p =>
+        {
+            p.Add(c => c.ChildrenSelector, (Func<Row, IEnumerable<Row>?>)(r => r.Children));
+            p.Add(c => c.TreeInitiallyExpanded, true);
+            p.Add(c => c.Editable, true);
+        }, items: roots);
+
+        await grid.InvokeAsync(() => grid.Instance.BeginEdit(edited));
+        Assert.AreNotEqual(0, grid.FindAll(".bit-dtg-body input").Count);
+        // A template that writes to the row itself, as an EditTemplate may.
+        edited.Name = "Half typed";
+
+        await grid.InvokeAsync(() => grid.Instance.ApplyAdvancedFilterAsync(All(C("Price", hidden ? BitDataGridFilterOperator.GreaterThan : BitDataGridFilterOperator.LessThan, 20m))));
+        Assert.AreEqual(hidden ? "Apple" : "Half typed", edited.Name);
+
+        await grid.InvokeAsync(() => grid.Instance.ClearAdvancedFilterAsync());
+        Assert.AreEqual(hidden, grid.FindAll(".bit-dtg-body input").Count == 0);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "In a state")]
+    [DataRow(true, DisplayName = "On its own")]
+    public void AFilterNestedAsDeepAsItMay_GoesThroughTheDefaultJsonOptions(bool alone)
+    {
+        BitDataGridFilterNode node = C("Id", BitDataGridFilterOperator.In, new List<object?> { 1, 2 });
+        for (var i = 0; i < BitDataGridFilter.MaxDepth; i++) node = All(node);
+        var filter = (BitDataGridFilterGroup)node;
+
+        var read = alone
+            ? JsonSerializer.Deserialize<BitDataGridFilterGroup>(JsonSerializer.Serialize(filter))!
+            : JsonSerializer.Deserialize<BitDataGridState>(JsonSerializer.Serialize(new BitDataGridState { AdvancedFilter = filter, Search = "x" }))!.AdvancedFilter!;
+
+        Assert.AreEqual(BitDataGridFilter.ToJson(filter), BitDataGridFilter.ToJson(read));
+        // One the options have room for stays an object.
+        StringAssert.StartsWith(JsonSerializer.Serialize(ApOrCheap()), "{");
+    }
+
+    [TestMethod]
+    public async Task AReadThatFails_IsNotAnnouncedAsAFilterApplied()
+    {
+        var fails = false;
+        var grid = RenderComponent<BitDataGrid<Row>>(p =>
+        {
+            p.Add(c => c.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<Row>>>)(_ => fails
+                ? Task.FromException<BitDataGridReadResult<Row>>(new InvalidOperationException())
+                : Task.FromResult(new BitDataGridReadResult<Row>(Rows(), 5))));
+            p.Add(c => c.OnReadError, (Exception _) => { });
+            p.Add(c => c.ChildContent, Columns());
+        });
+
+        fails = true;
+        await grid.InvokeAsync(() => grid.Instance.ApplyAdvancedFilterAsync(ApOrCheap()));
+        StringAssert.Contains(Said(grid), new BitDataGridStrings().ReadErrorText);
+
+        fails = false;
+        await grid.InvokeAsync(() => grid.Instance.ApplyAdvancedFilterAsync(All(C("Id", BitDataGridFilterOperator.LessThan, 9))));
+        StringAssert.Contains(Said(grid), "Filter applied. Rows: 5");
     }
 
     // -------------------------------------------------------------------------------------------- The filter builder

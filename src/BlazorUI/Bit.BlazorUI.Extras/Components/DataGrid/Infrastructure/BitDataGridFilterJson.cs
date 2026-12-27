@@ -36,6 +36,19 @@ internal static class BitDataGridFilterJson
         return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
+    /// <summary>How many objects and arrays deep the JSON nests.</summary>
+    public static int DepthOf(string json)
+    {
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json), new JsonReaderOptions { MaxDepth = int.MaxValue });
+        var depth = 0;
+        while (reader.Read())
+        {
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) depth = Math.Max(depth, reader.CurrentDepth + 1);
+        }
+
+        return depth;
+    }
+
     /// <summary>Writes a tree as the next value of <paramref name="writer"/>.</summary>
     public static void Write(Utf8JsonWriter writer, BitDataGridFilterNode? filter)
     {

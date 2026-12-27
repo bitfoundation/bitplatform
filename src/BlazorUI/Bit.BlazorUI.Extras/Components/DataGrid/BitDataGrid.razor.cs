@@ -1242,7 +1242,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// Recomputes the grid's view and aggregates after a registered column's semantic parameters
-    /// (Field/Aggregate/Format/AggregateFormat) change without its <see cref="BitDataGridColumn{TItem}.Id"/>
+    /// (Field/Aggregate/Format/AggregateFormat/Filterable) change without its <see cref="BitDataGridColumn{TItem}.Id"/>
     /// changing. Mirrors <see cref="AddColumn"/>'s mode-aware refresh so the active view never goes stale.
     /// </summary>
     internal void NotifyColumnChanged()
@@ -1720,6 +1720,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         // What the rows show may have changed in place (RowsRenderVersion).
         _rowsDataVersion++;
+        _appliedAdvancedFilterKey = FilterKey(_advancedFilter);
 
         if (IsInfiniteMode)
         {
@@ -2338,6 +2339,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _viewGroups = null;
         _footerAggregates = BitDataGridDataProcessor.Aggregate(flat, _columns);
         RebuildRowIndexMap(flat, 0);
+        ReconcileEditState();
     }
 
     /// <summary>
@@ -2431,7 +2433,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             foreach (var child in children)
             {
-                if (KeepTreeNode(child)) { keep = true; break; }
+                if (child is not null && KeepTreeNode(child)) { keep = true; break; }
             }
         }
 
@@ -3438,12 +3440,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Refreshes after a filter or search change, then announces it together with the number of rows it
     /// leaves (WCAG 4.1.3: the result of a filter is a status message). Announced only once the count is
     /// known, so the live region changes once. Infinite and tree grids have no meaningful total, so they
-    /// announce the change alone.
+    /// announce the change alone. A read that failed left no rows to count, and has said so itself.
     /// </summary>
     private async Task RefreshAndAnnounceResultsAsync(string message)
     {
         await RefreshAsync();
-        Announce(IsInfiniteMode || IsTreeMode ? message : string.Format(Strings.AnnouncementResultsFormat, message, TotalCount));
+        if (ReadErrorShown is false) Announce(IsInfiniteMode || IsTreeMode ? message : string.Format(Strings.AnnouncementResultsFormat, message, TotalCount));
         StateHasChanged();
     }
 
@@ -3584,7 +3586,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         CancelFilterDebounce();
         var columnFilters = _filters.Count > 0 || _filterRaw.Count > 0;
-        var advancedFilter = HasAdvancedFilter;
+        var advancedFilter = IsAdvancedFilterApplied(null) is false;
         if (columnFilters is false && advancedFilter is false) return;
         _filters.Clear();
         _filterRaw.Clear();
@@ -3593,6 +3595,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // user nothing to type into.
         _filterOps.Clear();
         _advancedFilter = null;
+        _appliedAdvancedFilterKey = null;
         _currentPage = 1;
         if (columnFilters) await NotifyFilterChangeAsync();
         if (advancedFilter) await NotifyAdvancedFilterChangeAsync();

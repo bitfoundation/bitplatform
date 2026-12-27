@@ -348,6 +348,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     private string? _lastFormat;
     private string? _lastAggregateFormat;
 
+    // Whether the column is kept from filtering: the grid's filter tree has no such field (BuildFilterFields).
+    private bool _lastUnfilterable;
+
     // What ValueText writes reaches the quick search and the aggregates the grid works out once per view, so another
     // ValueText refreshes the view. Only its method counts: Razor hands a lambda over as a new delegate on every render
     // (with a new closure when it captures a local), while the method of one lambda stays the same.
@@ -490,7 +493,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         }
         else if (_registeredId is not null && SemanticParametersChanged())
         {
-            // Field/Aggregate/Format/AggregateFormat/ValueText changed while the Id stayed the same (typically a
+            // Field/Aggregate/Format/AggregateFormat/Filterable/ValueText changed while the Id stayed the same (typically a
             // fixed ColumnId with a mutated Field). The grid resolves accessors/aggregates by column,
             // so ask it to recompute its view so the active state doesn't go stale.
             Grid?.NotifyColumnChanged();
@@ -539,6 +542,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         || _lastAggregate != Aggregate
         || _lastFormat != Format
         || _lastAggregateFormat != AggregateFormat
+        || _lastUnfilterable != (Filterable is false)
         || _lastValueTextMethod != ValueText?.Method;
 
     private void SnapshotSemanticParameters()
@@ -547,6 +551,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         _lastAggregate = Aggregate;
         _lastFormat = Format;
         _lastAggregateFormat = AggregateFormat;
+        _lastUnfilterable = Filterable is false;
         _lastValueTextMethod = ValueText?.Method;
     }
 
