@@ -94,6 +94,67 @@ public sealed class BitDiffTests
     }
 
     [TestMethod]
+    public void LineBreaks_AreFoundWhereverTheyFall_AmongCharsJustBelowAndAboveThem()
+    {
+        // The lines are read four chars at a time where no line break is among them.
+        var random = new Random(15919);
+        char[] chars = ['a', ' ', '\t', '\v', '\f', '\0', '\u000E', '\n', '\r', 'é', '中', '\uFFFF'];
+
+        for (var n = 0; n < 3000; n++)
+        {
+            var text = new string(Enumerable.Range(0, random.Next(0, 41)).Select(_ => chars[random.Next(chars.Length)]).ToArray());
+
+            var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            var expected = normalized.Length == 0 ? new List<string>() : normalized.Split('\n').ToList();
+            var endsWithNewline = normalized.EndsWith('\n');
+            if (endsWithNewline) expected.RemoveAt(expected.Count - 1);
+
+            var (lines, endsWith) = BitDiff.SplitLines(text);
+            var escaped = text.Replace("\r", "\\r").Replace("\n", "\\n");
+            CollectionAssert.AreEqual(expected, lines, escaped);
+            Assert.AreEqual(endsWithNewline, endsWith, escaped);
+        }
+    }
+
+    [TestMethod]
+    public void TheModifiedLines_AreSplitAsTheOriginalsAre_WhereTheyTakeTheOriginalsLines()
+    {
+        // The modified text is read along the original's lines, which it takes where it goes on with one of them.
+        var random = new Random(15920);
+        string[] pool = ["a", "b", "", "a b", "\tc", "中", "d\v", "ab"];
+        string[] breaks = ["\n", "\r\n", "\r"];
+
+        for (var n = 0; n < 3000; n++)
+        {
+            var lines = Enumerable.Range(0, random.Next(0, 12)).Select(_ => pool[random.Next(pool.Length)]).ToList();
+            var originalLines = lines.Where(_ => random.Next(4) != 0).ToList();
+            originalLines.Insert(random.Next(originalLines.Count + 1), pool[random.Next(pool.Length)]);
+            var original = Join(originalLines);
+            var modified = Join(lines);
+
+            var (expected, endsWithNewline) = BitDiff.SplitLines(modified);
+            var diff = BitDiff.Compare(original, modified);
+            var escaped = $"{original}|{modified}".Replace("\r", "\\r").Replace("\n", "\\n");
+            CollectionAssert.AreEqual(expected, diff.ModifiedLines.ToList(), escaped);
+            Assert.AreEqual(endsWithNewline, diff.ModifiedEndsWithNewline, escaped);
+
+            // The helpers read "\n" alone; each kind of line break is one.
+            var a = Keys(Normalize(original), new());
+            var b = Keys(Normalize(modified), new());
+            AssertValid(Normalize(original), Normalize(modified), new(), diff, escaped);
+            Assert.AreEqual(a.Count + b.Count - 2 * Lcs(a, b), diff.AddedLines + diff.RemovedLines, escaped);
+        }
+
+        static string Normalize(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
+        string Join(List<string> lines)
+        {
+            var text = string.Concat(lines.Select(line => line + breaks[random.Next(breaks.Length)]));
+            return text.Length > 0 && random.Next(3) == 0 ? text.TrimEnd('\r', '\n') : text;
+        }
+    }
+
+    [TestMethod]
     public void AMissingFinalLineBreak_ChangesTheLastLine_OnlyWhileWhitespaceCounts()
     {
         var compared = BitDiff.Compare("a\nb\n", "a\nb");

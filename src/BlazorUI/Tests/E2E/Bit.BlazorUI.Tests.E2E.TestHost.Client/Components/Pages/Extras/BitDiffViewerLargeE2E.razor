@@ -1,7 +1,8 @@
 ﻿@page "/e2e/diffviewer-large"
 
-@* BitDiffViewer with large texts (BL-55 stage 5): a 10,000-line C# file with 50 changes, and a comparison of 100,000 lines,
-   each loaded on demand by a button, so a test times what the viewer does with them from the click on. Both are over the
+@* BitDiffViewer with large texts (BL-55 stage 5): a 10,000-line C# file with 50 changes, as given, bound with its
+   changes' buttons, and indented with tabs in a language a button changes; a Razor file of as many lines, nearly all of
+   them its @code; and a comparison of 100,000 lines. Each is loaded on demand by a button, so a test times what the viewer does with them from the click on. All are over the
    100,000 characters an interactive viewer compares away from the render. *@
 
 <PageTitle>BitDiffViewer large texts E2E</PageTitle>
@@ -13,6 +14,22 @@
 <E2ESection Id="ten-thousand" Title="10,000 lines of C# with 50 changes">
     <button type="button" id="dfv-big-load" @onclick="LoadBig">Load 10,000 lines</button>
     <BitDiffViewer Id="dfv-big" Original="@_bigOriginal" Modified="@_bigModified" Language="csharp" />
+</E2ESection>
+
+<E2ESection Id="ten-thousand-actions" Title="10,000 lines of C# with 50 changes, bound, with their buttons">
+    <button type="button" id="dfv-bigact-load" @onclick="LoadBigActions">Load 10,000 lines</button>
+    <BitDiffViewer Id="dfv-bigact" @bind-Original="_bigActOriginal" @bind-Modified="_bigActModified" Language="csharp" Actions="BitDiffActions.All" />
+</E2ESection>
+
+<E2ESection Id="ten-thousand-tabs" Title="10,000 lines indented with tabs, in one language and then another">
+    <button type="button" id="dfv-tabs-load" @onclick="LoadTabs">Load 10,000 lines</button>
+    <button type="button" id="dfv-tabs-lang" @onclick="@(() => _tabsLanguage = "javascript")">JavaScript</button>
+    <BitDiffViewer Id="dfv-tabs" @bind-Original="_tabsOriginal" @bind-Modified="_tabsModified" Language="@_tabsLanguage" Actions="BitDiffActions.All" />
+</E2ESection>
+
+<E2ESection Id="ten-thousand-razor" Title="10,000 lines of Razor with 50 changes in its code">
+    <button type="button" id="dfv-razor-load" @onclick="LoadRazor">Load 10,000 lines</button>
+    <BitDiffViewer Id="dfv-razor" Original="@_razorOriginal" Modified="@_razorModified" Language="razor" />
 </E2ESection>
 
 <E2ESection Id="hundred-thousand" Title="100,000 lines">
@@ -27,6 +44,12 @@
     private static readonly string BigOriginal = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = Compute({i}); // step {i % 7}"));
     private static readonly string BigModified = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = {(i % 200 == 100 ? "Calculate" : "Compute")}({i}); // step {i % 7}"));
 
+    // The same lines behind twenty tabs, eighty columns; and in the @code of a Razor file, its first line and its last.
+    private static readonly string TabsOriginal = Indent(BigOriginal);
+    private static readonly string TabsModified = Indent(BigModified);
+    private static readonly string RazorOriginal = Razor(BigOriginal);
+    private static readonly string RazorModified = Razor(BigModified);
+
     // 100,000 lines reading "n{i % 100} = {i % 10};" (from 0), every 2,000th of them (1000, 3000, ...) changed: 50 changes.
     private static readonly string HugeOriginal = Lines(100_000, i => FormattableString.Invariant($"n{(i - 1) % 100} = {(i - 1) % 10};"));
     private static readonly string HugeModified = Lines(100_000, i => FormattableString.Invariant($"n{(i - 1) % 100} = {((i - 1) % 2000 == 1000 ? "changed" : ((i - 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture))};"));
@@ -35,6 +58,13 @@
     private string? _bigModified;
     private string? _hugeOriginal;
     private string? _hugeModified;
+    private string? _bigActOriginal;
+    private string? _bigActModified;
+    private string? _tabsOriginal;
+    private string? _tabsModified;
+    private string _tabsLanguage = "csharp";
+    private string? _razorOriginal;
+    private string? _razorModified;
 
     private void LoadBig()
     {
@@ -42,10 +72,36 @@
         _bigModified = BigModified;
     }
 
+    private void LoadBigActions()
+    {
+        _bigActOriginal = BigOriginal;
+        _bigActModified = BigModified;
+    }
+
+    private void LoadTabs()
+    {
+        _tabsOriginal = TabsOriginal;
+        _tabsModified = TabsModified;
+    }
+
+    private void LoadRazor()
+    {
+        _razorOriginal = RazorOriginal;
+        _razorModified = RazorModified;
+    }
+
     private void LoadHuge()
     {
         _hugeOriginal = HugeOriginal;
         _hugeModified = HugeModified;
+    }
+
+    private static string Indent(string lines) => lines.Replace("    var ", new string('\t', 20) + "var ", StringComparison.Ordinal);
+
+    private static string Razor(string lines)
+    {
+        var first = lines.IndexOf('\n') + 1;
+        return $"@code {{ // code\n{lines[first..(lines.LastIndexOf('\n', lines.Length - 2) + 1)]}}}\n";
     }
 
     private static string Lines(int count, Func<int, string> line)
