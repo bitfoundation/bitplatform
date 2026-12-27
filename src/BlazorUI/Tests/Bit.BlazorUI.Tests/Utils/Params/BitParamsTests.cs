@@ -1229,6 +1229,30 @@ public class BitParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AValueListedBetweenTwoDictionariesShouldKeepTheAncestorsEntriesOut()
+    {
+        // Content takes any object, so a dictionary set as it is merged entry by entry. The ancestors' one is replaced by the
+        // value listed first here, and merging the listed ones on their own first would bring its entries back.
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new BitBadgeParams { Content = new Dictionary<string, object> { ["outer"] = 1 } }]);
+            builder.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Parameters,
+                [
+                    new BitBadgeParams { Content = "value" },
+                    new BitBadgeParams { Content = new Dictionary<string, object> { ["inner"] = 2 } }
+                ]);
+                inner.AddChildContent<BitBadge>();
+            });
+        });
+
+        var content = (Dictionary<string, object>)component.FindComponent<BitBadge>().Instance.Content!;
+
+        CollectionAssert.AreEqual(new[] { "inner" }, content.Keys);
+    }
+
+    [TestMethod]
     public void AComponentOfTheAppsOwnDerivedFromBitComponentBaseShouldTakeItsParamsObject()
     {
         var @params = new FakeMergeParams { Text = "first" };
