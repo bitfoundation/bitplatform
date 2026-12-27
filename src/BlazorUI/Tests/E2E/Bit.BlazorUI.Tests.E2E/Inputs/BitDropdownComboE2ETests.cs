@@ -466,6 +466,10 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
         var after = Page.Locator("#after-dyn-slow");
         await after.ClickAsync();
         await Expect(after).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dyn-slow-saved")).ToHaveTextAsync("False");
+
+        // Dispatched rather than clicked, which would move the focus itself.
+        await Page.Locator("#btn-dyn-slow-release").DispatchEventAsync("click");
 
         await Expect(Page.Locator("#dyn-slow-saved")).ToHaveTextAsync("True");
         await Expect(after).ToBeFocusedAsync();
@@ -479,6 +483,9 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
 
         await Page.Locator("#dyn-nested-anchor").ClickAsync();
         var input = ComboInput("dd-combo-dyn-nested");
+        // The input is on the page all along, hidden until the script shows the callout, and a hidden one takes no focus:
+        // what is typed before that goes nowhere.
+        await Expect(input).ToBeVisibleAsync();
         await input.FocusAsync();
         await input.PressSequentiallyAsync("Kiwi");
 

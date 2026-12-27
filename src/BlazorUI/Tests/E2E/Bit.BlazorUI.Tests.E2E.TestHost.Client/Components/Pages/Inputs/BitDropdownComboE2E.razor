@@ -117,6 +117,7 @@
                  @bind-Value="_dynSlowValue"
                  OnDynamicAdd="SaveSlowly" />
     <input id="after-dyn-slow" />
+    <button id="btn-dyn-slow-release" @onclick="() => _dynSlowSave.TrySetResult()">Finish the save</button>
     <p>Value: <span id="dyn-slow-value">@_dynSlowValue</span> | Saved: <span id="dyn-slow-saved">@_dynSlowSaved</span></p>
 </E2ESection>
 
@@ -291,12 +292,14 @@
     private string? _dynTplValue;
     private string? _dynSlowValue;
     private bool _dynSlowSaved;
+    // The save runs until the test finishes it, so what is checked meanwhile does not race a delay.
+    private readonly TaskCompletionSource _dynSlowSave = new();
     private string? _dynNestedValue;
     private int _dynNestedAddCount;
 
     private async Task SaveSlowly()
     {
-        await Task.Delay(1500);
+        await _dynSlowSave.Task;
         _dynSlowSaved = true;
     }
 

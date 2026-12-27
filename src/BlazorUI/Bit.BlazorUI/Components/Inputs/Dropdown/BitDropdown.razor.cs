@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
 
@@ -30,6 +31,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // the focus has moved on to the list (see HasDynamicTextToKeep).
     private bool _comboTextPicked;
     private bool _comboFocusInList;
+    // Whether the text of the combo input has been committed by leaving it, one for each text typed (see CommitDynamicText).
+    private StrongBox<bool> _comboTextCommitted = new();
     private string? _foldedSearchTextKey;
     private string? _foldedSearchText;
     private int _optionsVersion;
@@ -4216,6 +4219,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         _comboInputText = e.Value?.ToString();
         _comboTextPicked = false;
         _comboFocusInList = false;
+        _comboTextCommitted = new();
 
         // A separator in the text (typed, or arriving all at once in a paste) marks it as a list of
         // finished terms, which are committed right away instead of being searched for as one string.
@@ -4351,7 +4355,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // nothing to commit. It is taken before the callout closes, which drops the text along with the search the item is
     // looked up by. The text is the field's rather than the one in the DOM that Enter reads: the input events of the keys
     // before the Tab have all been handled by now.
-    private (string Text, TItem? Target, string? Term, bool NeedsProvider)? TakeDynamicText()
+    private (string Text, TItem? Target, string? Term, bool NeedsProvider, StrongBox<bool> Committed)? TakeDynamicText()
     {
         if (HasDynamicTextToKeep is false) return null;
 
@@ -4367,12 +4371,17 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         var needsProvider = ItemsProvider is not null &&
                             (_providerTotalItems is null || string.Equals(_lastShownItemsTerm, SearchText, StringComparison.Ordinal) is false);
 
-        return (text, needsProvider ? null : FindCommitTarget(text), SearchText, needsProvider);
+        return (text, needsProvider ? null : FindCommitTarget(text), SearchText, needsProvider, _comboTextCommitted);
     }
 
-    private async Task CommitDynamicText((string Text, TItem? Target, string? Term, bool NeedsProvider) commit)
+    private async Task CommitDynamicText((string Text, TItem? Target, string? Term, bool NeedsProvider, StrongBox<bool> Committed) commit)
     {
-        var (text, target, term, needsProvider) = commit;
+        var (text, target, term, needsProvider, committed) = commit;
+
+        // The text stays in the field until the close it is waiting for is through (a slow IsOpenChanged), so the field may
+        // be left with it again meanwhile: the first of the two to get here commits it.
+        if (committed.Value) return;
+        committed.Value = true;
 
         if (needsProvider && ItemsProvider is not null)
         {

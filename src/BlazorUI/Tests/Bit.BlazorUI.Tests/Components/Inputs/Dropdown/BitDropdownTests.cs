@@ -4266,6 +4266,43 @@ public class BitDropdownTests : BunitTestContext
     }
 
     [TestMethod,
+      DataRow(false, false),
+      DataRow(false, true),
+      DataRow(true, false)
+    ]
+    public void BitDropdownDynamicShouldCommitOnceWhenItIsLeftAgainDuringASlowClose(bool multiSelect, bool reselectable)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var close = new TaskCompletionSource();
+        var added = new List<string?>();
+        var component = RenderDynamicCombo(parameters =>
+        {
+            parameters.Add(p => p.MultiSelect, multiSelect);
+            parameters.Add(p => p.Reselectable, reselectable);
+            parameters.Add(p => p.IsOpenChanged, (bool isOpen) => isOpen ? Task.CompletedTask : close.Task);
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> item) => added.Add(item.Text));
+        });
+
+        string?[] Selected() => [.. multiSelect ? component.Instance.SelectedItems.Select(i => i.Value) : [component.Instance.Value]];
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        component.InvokeAsync(close.SetResult);
+
+        component.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Kiwi" }, added));
+        CollectionAssert.AreEqual(new[] { "Kiwi" }, Selected());
+
+        // Another text is another commit.
+        component.Find(".bit-drp-inp").Input("Mango");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        CollectionAssert.AreEqual(new[] { "Kiwi", "Mango" }, added);
+        CollectionAssert.AreEqual(multiSelect ? new[] { "Kiwi", "Mango" } : ["Mango"], Selected());
+    }
+
+    [TestMethod,
       DataRow("Kiwi", false, "s-kiwi"),
       DataRow("Kiw", true, "s-kiwi"),
       DataRow("Mango", true, "Mango")
