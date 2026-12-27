@@ -101,7 +101,7 @@ public partial class BitMessageBoxStylesheetTests
         var query = SourceFiles.GetScssBlock(ReadStylesheet(), "\n@container style(--bit-msb-text-align: center) {");
 
         StringAssert.Contains(query, ".bit-msb-hdr:has(> .bit-btn) > .bit-msb-ttl:first-child {");
-        StringAssert.Contains(query, "padding-inline-start: calc(var(--bit-msb-cls-size, #{$siz-ctrl-md}) + #{spacing(2)});");
+        StringAssert.Contains(query, "padding-inline-start: calc(var(--bit-msb-cls-size, var(--bit-Button-min-height, #{$siz-ctrl-md})) + #{spacing(2)});");
 
         // The spacer is collapsed where a title fills the header, or a centered title would share the room with it.
         StringAssert.Contains(ReadStylesheet(), ".bit-msb-ttl ~ .bit-msb-spc {");

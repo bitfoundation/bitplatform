@@ -171,7 +171,7 @@ $msb-private-properties: pad, min-width, fontsize, ttl-fontsize, ico-fontsize, c
 // A leading icon balances the button well enough on its own, so only a title that opens the header is padded.
 @container style(--bit-msb-text-align: center) {
     .bit-msb-hdr:has(> .bit-btn) > .bit-msb-ttl:first-child {
-        padding-inline-start: calc(var(--bit-msb-cls-size, #{$siz-ctrl-md}) + #{spacing(2)});
+        padding-inline-start: calc(var(--bit-msb-cls-size, var(--bit-Button-min-height, #{$siz-ctrl-md})) + #{spacing(2)});
     }
 }
 
