@@ -2099,14 +2099,34 @@ public class BitDropMenuTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDropMenuShouldKeepAResponsiveCalloutWithinTheViewportToo()
+    {
+        var component = RenderComponent<BitDropMenu>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Menu");
+            parameters.Add(p => p.Responsive, true);
+        });
+
+        // On the wider screens it is an ordinary callout, and on the small ones a panel no taller than the screen, so
+        // the content that does not fit has to scroll in either.
+        Assert.IsTrue(component.Find(".bit-drm-cal").ClassList.Contains("bit-drm-fit"));
+
+        component.Find(".bit-drm-btn").Click();
+
+        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+        Assert.AreEqual(component.Find(".bit-drm-cal").Id, toggle.Arguments[10]);
+    }
+
+    [TestMethod]
     public void BitDropMenuShouldLeaveTheViewportFitToWhoeverTookItOver()
     {
-        // A named scroll container, a max height and the responsive panel each size the content already.
+        // A named scroll container and a max height each size the content already, in a responsive drop menu as well.
         foreach (var parameters in new Action<ComponentParameterCollectionBuilder<BitDropMenu>>[]
         {
             p => p.Add(x => x.ScrollContainerId, "the-scroller"),
             p => p.Add(x => x.MaxHeight, "10rem"),
-            p => p.Add(x => x.Responsive, true),
+            p => p.Add(x => x.Responsive, true).Add(x => x.ScrollContainerId, "the-scroller"),
+            p => p.Add(x => x.Responsive, true).Add(x => x.MaxHeight, "10rem"),
         })
         {
             var component = RenderComponent(parameters);
@@ -2341,24 +2361,6 @@ public class BitDropMenuTests : BunitTestContext
         // Whatever the consumer named as the scrollable part of the content is what the positioning
         // code caps to the room the viewport leaves, instead of the callout itself.
         Assert.AreEqual("the-scroller", toggle.Arguments[10]);
-    }
-
-    [TestMethod]
-    public void BitDropMenuShouldNotPositionTheCalloutInTheResponsiveModeAgainstTheViewport()
-    {
-        var component = RenderComponent<BitDropMenu>(parameters =>
-        {
-            parameters.Add(p => p.Text, "Menu");
-            parameters.Add(p => p.Responsive, true);
-        });
-
-        component.Find(".bit-drm-btn").Click();
-
-        var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
-
-        // A responsive drop menu is a panel sized against the screen on exactly the screens where the
-        // callout would not have fit, so nothing else has to cap it.
-        Assert.AreEqual(string.Empty, toggle.Arguments[10]);
     }
 
     [TestMethod]

@@ -1130,10 +1130,11 @@ public partial class BitDropMenu : BitComponentBase
     // screen reports a mouseover of its own, which would fight the click that is meant to toggle the menu.
     private bool HoverDriven => OpenOnHover && _isHoverDevice is true;
 
-    // Whether the callout is the one that has to be kept within the viewport. A named scroll container is
-    // the consumer taking that over, a max height is the consumer capping it by hand, and a responsive
-    // drop menu is a panel sized against the screen on exactly the screens where the callout would not fit.
-    private bool FitsToViewport => Responsive is false && MaxHeight.HasValue() is false && ScrollContainerId.HasValue() is false;
+    // Whether the callout is the one that has to be kept within the viewport, and that scrolls what does not fit
+    // in it. A named scroll container is the consumer taking that over, and a max height is the consumer capping it
+    // by hand. A responsive drop menu is no exception: it is an ordinary callout on the wider screens, and the panel
+    // it is on the small ones is as tall as the screen at most, whatever the height of its content.
+    private bool FitsToViewport => MaxHeight.HasValue() is false && ScrollContainerId.HasValue() is false;
 
     private void CancelHover()
     {

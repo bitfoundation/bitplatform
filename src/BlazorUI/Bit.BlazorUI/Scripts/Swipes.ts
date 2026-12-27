@@ -64,6 +64,10 @@
             // its content is scrolled to, and whose click a drag ends in is not a press of it.
             let fromHandle = false;
             let moved = false;
+            // Whether the finger of the gesture under way scrolls the content of the surface (see scrollsItsContent). The
+            // browser goes on scrolling for the rest of that gesture, so the surface stays where it is until the next one:
+            // a sheet scrolled back to its top is not thrown away by the same drag.
+            let scrolling = false;
             // The frame a reported move waits for (see reportMove): the moves of a frame go to .NET as one call, with
             // the last offsets, rather than one call each.
             let moveFrame = 0;
@@ -113,6 +117,7 @@
                 startHeight = bcr.height;
                 fromHandle = e.target instanceof Element && e.target.closest('[data-bit-swipe-handle]') !== null;
                 moved = false;
+                scrolling = false;
 
                 element.style.transitionDuration = '0s';
                 originalTransform = element.style.transform;
@@ -147,6 +152,10 @@
             const onMove = async (e: TouchEvent | PointerEvent): Promise<void> => {
                 if (startX === -1 || startY === -1) return;
 
+                // A mouse or a pen that moves with nothing pressed was let go where the surface did not hear of it - over
+                // another window, or in a gesture the browser kept to itself - so there is no drag left to follow.
+                if (isTouch(e) === false && e.buttons === 0) return abort();
+
                 // A mouse dragged across text is selecting it, which is what a mouse drag inside a surface
                 // nearly always means: the drag is given back to the selection before it can throw the
                 // surface away with the text the user was about to copy.
@@ -179,7 +188,8 @@
                     }
                 } else if (orientationLock === BitSwipeOrientation.Vertical) {
                     if (orientation === BitSwipeOrientation.Vertical) {
-                        cancel();
+                        scrolling = scrolling || scrollsItsContent();
+                        if (scrolling === false) cancel();
                         diffX = 0;
                     } else {
                         diffY = 0;
@@ -249,12 +259,31 @@
                 // gesture the finger is already making. The surfaces whose content scrolls in an element of
                 // their own never scroll themselves, so this leaves them where they were.
                 function canScrollAway() {
+                    if (scrolling) return true;
+
                     const scrollable = element!.scrollHeight - element!.clientHeight;
                     if (scrollable <= 1) return false;
 
                     return position === 'bottom'
                         ? element!.scrollTop > 1
                         : element!.scrollTop < scrollable - 1;
+                }
+
+                // Whether the move is the finger scrolling the content of a surface that scrolls it itself, along the axis
+                // the surface is dragged on: preventing it, as a drag of the surface is, would leave that content out of
+                // the finger's reach. A sheet with snap points follows the finger both ways instead, and a mouse or a pen
+                // heard through the pointer events scrolls nothing by a drag.
+                function scrollsItsContent() {
+                    if (isPointerGesture || snaps) return false;
+
+                    const scrollable = element!.scrollHeight - element!.clientHeight;
+                    if (scrollable <= 1) return false;
+
+                    const hasRoom = diffY > 0 ? element!.scrollTop > 1 : element!.scrollTop < scrollable - 1;
+                    if (hasRoom === false) return false;
+
+                    const overflow = getComputedStyle(element!).overflowY;
+                    return overflow === 'auto' || overflow === 'scroll';
                 }
 
                 function cancel() {
@@ -352,9 +381,9 @@
                     // itself was checked against, so a gesture that only scrolled the surface never ends by
                     // throwing it away.
                     const scrollable = element.scrollHeight - element.clientHeight;
-                    const scrolled = scrollable > 1 && (position === 'bottom'
+                    const scrolled = scrolling || (scrollable > 1 && (position === 'bottom'
                         ? element.scrollTop > 1
-                        : element.scrollTop < scrollable - 1);
+                        : element.scrollTop < scrollable - 1));
 
                     if (position === 'top' && diffY < 0 && !scrolled) {
                         if ((Math.abs(diffY) / bcr.height) > trigger) {
@@ -421,6 +450,27 @@
                 if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-no-swipe]')) return true;
 
                 return Swipes._swipes.some(s => s.element !== element && element.contains(s.element) && s.element.contains(target));
+            };
+
+            // Whether a press landed on the scrollbar of what it hit rather than on its content. The browser scrolls by it,
+            // and what it tells the page of the moves and the release that follow is up to the engine (Chromium reports the
+            // release right after the press), so none of it is a drag of the surface. The box is measured
+            // rather than offsetX read, which counts from the other side of a scrollbar on the left. An inline element has no
+            // client box, and no scrollbar.
+            const isOnScrollbar = (e: PointerEvent) => {
+                const target = e.target;
+                if (!(target instanceof HTMLElement) || target.clientWidth === 0) return false;
+
+                const style = getComputedStyle(target);
+                const size = (value: string) => parseFloat(value) || 0;
+                const vertical = target.offsetWidth - target.clientWidth - size(style.borderLeftWidth) - size(style.borderRightWidth);
+                const horizontal = target.offsetHeight - target.clientHeight - size(style.borderTopWidth) - size(style.borderBottomWidth);
+
+                const box = target.getBoundingClientRect();
+                const x = e.clientX - box.left - target.clientLeft;
+                const y = e.clientY - box.top - target.clientTop;
+
+                return (vertical >= 1 && (x < 0 || x >= target.clientWidth)) || (horizontal >= 1 && (y < 0 || y >= target.clientHeight));
             };
 
             const isSelectingText = () => {
@@ -494,6 +544,7 @@
             };
             const onPointerStart = (e: PointerEvent) => {
                 if (e.pointerType === 'touch' || (gestureSource === 'touch' && startX !== -1)) return;
+                if (isOnScrollbar(e)) return;
 
                 void onStart(e);
 
