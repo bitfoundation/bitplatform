@@ -96,6 +96,27 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="slow-press" Title="A key press handler slower than the taps, answering the later ones first">
+    <BitOtpInput Id="sp-otp" Length="4" @bind-Value="_spOtpValue" />
+    <input id="sp-in" aria-label="Focused meanwhile" />
+    <span id="sp-otp-out">@_spOtpValue</span>
+    <span id="sp-handled">@_spHandled</span>
+    <div style="width: 700px;">
+        <BitVirtualKeyboard Id="vkb-sp" Form="BitVirtualKeyboardForm.Full" FollowFocus TargetSelector="#sp-otp input, #sp-in"
+                            OnKeyPress="HandleSlowPress" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="password-move" Title="A password input the page moves the focus on from">
+    <input id="pm-pass" type="password" aria-label="Password moved on from" />
+    <input id="pm-text" aria-label="Text moved on to" />
+    <span id="pm-out">@_pmInputs</span>
+    <div style="width: 700px;">
+        <BitVirtualKeyboard Id="vkb-pm" Form="BitVirtualKeyboardForm.Full" FollowFocus TargetSelector="#pm-pass, #pm-text"
+                            OnInput='value => _pmInputs += $"[{value}]"' />
+    </div>
+</E2ESection>
+
 <E2ESection Id="atm" Title="ATM pad, its own Value">
     <span id="atm-out">@_atmValue</span>
     <div style="width: 400px;">
@@ -159,6 +180,17 @@
         Keys = new() { ["a"] = new() { MultiTap = ["a", "b", "c"] } },
         Layers = [new() { Id = "base", Rows = ["a 1 2"] }],
     };
+
+    private string? _spOtpValue;
+    private int _spHandled;
+    private int _spPresses;
+    private async Task HandleSlowPress(BitVirtualKeyboardKeyPressArgs args)
+    {
+        await Task.Delay(Math.Max(1000 - 300 * _spPresses++, 100));
+        _spHandled++;
+    }
+
+    private string? _pmInputs;
 
     private string? _atmValue;
     private ElementReference _guardTarget;

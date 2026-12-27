@@ -1,11 +1,16 @@
 ﻿namespace BitBlazorUI {
     export class OtpInput {
         private static abortControllers: { [key: string]: AbortController } = {};
-        // How many keys of each input .NET has answered through focusAfterInput.
+        // How many times .NET has answered a key of each input, through answerInput and focusAfterInput.
         private static answers = new WeakMap<HTMLInputElement, number>();
         // The input the script moved the focus on from, for each input it moved it to, until .NET answers that key,
         // the user types into the input or the focus leaves it.
         private static advancedFrom = new WeakMap<HTMLInputElement, HTMLInputElement>();
+
+        // The input the script moved the focus on to last, until the focus leaves it.
+        private static advancedTo: HTMLInputElement | null = null;
+        // How many keys each input has been typed since the focus got to it, or was put on it by an answer of .NET.
+        private static typedKeys = new WeakMap<HTMLInputElement, number>();
 
         /**
          * The listeners are delegated to the root element instead of being attached to every input, so
@@ -24,12 +29,18 @@
             // focusin instead of focus, since only the former bubbles up to the root element.
             root.addEventListener('focusin', (e: Event) => {
                 const input = OtpInput.getInput(e);
-                input?.select();
+                if (!input) return;
+
+                OtpInput.typedKeys.set(input, 0);
+                input.select();
             }, { signal });
 
             root.addEventListener('focusout', (e: Event) => {
                 const input = OtpInput.getInput(e);
-                if (input) OtpInput.advancedFrom.delete(input);
+                if (!input) return;
+
+                OtpInput.advancedFrom.delete(input);
+                if (OtpInput.advancedTo === input) OtpInput.advancedTo = null;
             }, { signal });
 
             // A key typed into a box moves the focus on to the next box at once rather than a round trip later, once .NET
@@ -43,6 +54,7 @@
                 if (!input) return;
 
                 OtpInput.advancedFrom.delete(input);
+                if (document.activeElement === input) OtpInput.typedKeys.set(input, (OtpInput.typedKeys.get(input) ?? 0) + 1);
 
                 if ((e as InputEvent).inputType !== 'insertText' || !input.value.trim()) return;
 
@@ -50,8 +62,15 @@
 
                 // On window, the event's last stop after Blazor's listener on document, rather than in a timer, which a
                 // busy page runs after the next key: that key would land behind this one in the same box.
-                window.addEventListener('input', (ev: Event) => {
-                    if (ev !== e) return;
+                // A page that stops the event on document keeps it from getting there, and gets the timer.
+                const onWindowInput = (ev: Event) => {
+                    if (ev === e) advance();
+                };
+                const advance = () => {
+                    window.removeEventListener('input', onWindowInput);
+                    window.clearTimeout(timer);
+
+                    if (signal.aborted) return;
                     if ((OtpInput.answers.get(input) ?? 0) !== answered) return;
                     if (document.activeElement !== input) return;
 
@@ -60,7 +79,11 @@
 
                     next.focus();
                     OtpInput.advancedFrom.set(next, input);
-                }, { once: true, signal });
+                    OtpInput.advancedTo = next;
+                };
+
+                window.addEventListener('input', onWindowInput, { signal });
+                const timer = window.setTimeout(advance);
             }, { signal });
 
             // The mouseup that ends a click puts the caret where it landed and drops the selection the
@@ -166,18 +189,43 @@
          * on the input it was typed into or on the one the script moved it on to (see setup), filled or not: keys
          * typed since have moved it further, and it stays with them. The character of the input is selected even when
          * the focus is there already, so the next key replaces it.
+         *
+         * keys, when given, is how many keys the input had been typed by that key: more of them since leave the focus to
+         * their own answers. Returns whether keys typed since have overtaken this one, so .NET knows the next ones it hears
+         * of were typed before the focus was put right. text, given along with keys, is what the input shows once that key is
+         * its last: a render answering an earlier key may have written over it, which Blazor does not know of.
          */
-        public static focusAfterInput(to: HTMLInputElement, from: HTMLInputElement) {
-            if (!to || !from) return;
+        public static focusAfterInput(to: HTMLInputElement, from: HTMLInputElement, keys: number | null, text: string | null): boolean {
+            if (!to || !from) return false;
 
-            OtpInput.answers.set(from, (OtpInput.answers.get(from) ?? 0) + 1);
+            OtpInput.answerInput(from);
 
             const active = document.activeElement as HTMLInputElement;
-            if (active !== from && OtpInput.advancedFrom.get(active) !== from) return;
+            if (active === from) {
+                if (keys !== null && (OtpInput.typedKeys.get(from) ?? 0) > keys) return true;
+            } else if (OtpInput.advancedFrom.get(active) !== from) {
+                return active !== null && active === OtpInput.advancedTo &&
+                       active.closest('.bit-otp-iwr') === from.closest('.bit-otp-iwr');
+            }
+
+            if (keys !== null && from.value !== (text ?? '')) from.value = text ?? '';
 
             OtpInput.advancedFrom.delete(active);
             to.focus();
             to.select();
+            OtpInput.typedKeys.set(to, 0);
+
+            return false;
+        }
+
+        /**
+         * Tells the script that .NET has refused the key just typed into an input, while the event of that key is still on
+         * its way (on WebAssembly, where .NET runs within it), so the focus is not moved on to come right back.
+         */
+        public static answerInput(input: HTMLInputElement) {
+            if (!input) return;
+
+            OtpInput.answers.set(input, (OtpInput.answers.get(input) ?? 0) + 1);
         }
 
         /**

@@ -402,11 +402,14 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
+        // the layout of an email comes, and goes, a round trip after the focus: a key pressed before that is another key by then
         await Page.Locator("#ff-email").FocusAsync();
+        await Expect(Key("vkb-follow", ".com")).ToBeVisibleAsync();
         await PressAsync("vkb-follow", "Enter");
         await Expect(Page.Locator("#ff-submitted")).ToHaveTextAsync("1");
 
         await Page.Locator("#ff-text").FocusAsync();
+        await Expect(Key("vkb-follow", ".com")).ToHaveCountAsync(0);
         await PressAsync("vkb-follow", "Next");
         await Expect(Page.Locator("#ff-next")).ToBeFocusedAsync();
 
@@ -463,6 +466,82 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
         await Page.Mouse.UpAsync();
 
         Assert.AreEqual("q", await ValueAsync("ff-pass"));
+    }
+
+    // Both keys are tapped before the handler has answered the first, within one script so that no slow machine comes between.
+    private Task TapTogetherAsync(string keyboard, params string[] names) =>
+        Page.EvaluateAsync(@"({ keyboard, names }) => {
+            for (const name of names) {
+                const key = document.querySelector(`#${keyboard} .bit-vkb-lyr[data-bit-vkb-on] > button[aria-label=""${name}""]`);
+                const r = key.getBoundingClientRect();
+                const init = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+                key.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
+                key.dispatchEvent(new PointerEvent('pointerup', init));
+            }
+        }", new { keyboard, names });
+
+    [TestMethod]
+    public async Task KeysTappedBeforeTheirHandlerAnswers_FollowTheFocusAnEarlierKeyMovesOn()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#sp-otp input").Nth(0).FocusAsync();
+        await Key("vkb-sp", "1").ScrollIntoViewIfNeededAsync();
+        await SyncedAsync("vkb-sp");
+        await TapTogetherAsync("vkb-sp", "1", "2", "3");
+
+        await Expect(Page.Locator("#sp-otp-out")).ToHaveTextAsync("123");
+        await Expect(Page.Locator("#sp-otp input").Nth(3)).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task KeysWhoseHandlerAnswersTheLaterOnesFirst_AreTypedInTheOrderTheyWereTapped()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#sp-in").FocusAsync();
+        await Key("vkb-sp", "1").ScrollIntoViewIfNeededAsync();
+        await SyncedAsync("vkb-sp");
+        await TapTogetherAsync("vkb-sp", "1", "2", "3");
+
+        await Expect(Page.Locator("#sp-in")).ToHaveValueAsync("123");
+    }
+
+    [TestMethod]
+    public async Task AKeyTappedBeforeItsHandlerAnswers_IsDroppedWhenTheUserMovesTheFocusMeanwhile()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#sp-otp input").Nth(0).FocusAsync();
+        await Key("vkb-sp", "1").ScrollIntoViewIfNeededAsync();
+        await SyncedAsync("vkb-sp");
+        await TapTogetherAsync("vkb-sp", "1");
+        await Page.Locator("#sp-in").FocusAsync();
+
+        await Expect(Page.Locator("#sp-handled")).ToHaveTextAsync("1");
+        await Page.WaitForTimeoutAsync(300);
+        Assert.AreEqual("", await ValueAsync("sp-in"));
+        await Expect(Page.Locator("#sp-otp input").Nth(0)).ToHaveValueAsync("");
+    }
+
+    [TestMethod]
+    public async Task APasswordInput_IsNotReportedToOnInput_WhenThePageMovesTheFocusOnAsItIsTypedInto()
+    {
+        await OpenAsync(Route);
+
+        await Page.EvaluateAsync("() => document.getElementById('pm-pass').addEventListener('input', () => document.getElementById('pm-text').focus())");
+
+        await Page.Locator("#pm-pass").FocusAsync();
+        await PressAsync("vkb-pm", "q");
+        await Expect(Page.Locator("#pm-text")).ToBeFocusedAsync();
+        Assert.AreEqual("q", await ValueAsync("pm-pass"));
+
+        // the keyboard stays secure, and reports nothing, until .NET has heard that it left the password input
+        await Expect(Page.Locator("#vkb-pm")).Not.ToHaveAttributeAsync("data-bit-vkb-sec", "");
+
+        // what the plain input is typed is reported, and comes after anything the password input would have been
+        await PressAsync("vkb-pm", "w");
+        await Expect(Page.Locator("#pm-out")).ToHaveTextAsync("[w]");
     }
 
     [TestMethod]
