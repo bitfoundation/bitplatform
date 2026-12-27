@@ -1,4 +1,6 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
 
@@ -18,7 +20,11 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/deviceMemory">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/deviceMemory</see>
     /// </summary>
+    /// <returns>0 when the amount is unknown.</returns>
     /// <remarks>
+    /// Chromium-only, and only in a secure context (HTTPS or localhost). Everywhere else this returns 0,
+    /// which means "unknown" rather than "very little".
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
@@ -66,8 +72,8 @@ public class Navigator(IJSRuntime js)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
-    public async Task<byte> GetMaxTouchPoints()
-        => await js.Invoke<byte>("BitButil.navigator.maxTouchPoints");
+    public async Task<int> GetMaxTouchPoints()
+        => await js.Invoke<int>("BitButil.navigator.maxTouchPoints");
 
     /// <summary>
     /// Returns a boolean value indicating whether the browser is working online.
@@ -139,8 +145,9 @@ public class Navigator(IJSRuntime js)
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/doNotTrack">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/doNotTrack</see>
     /// </summary>
     /// <remarks>
-    /// Being removed from browsers - Chrome and Firefox no longer expose it - so treat a null as
-    /// "no signal" rather than "the user consents".
+    /// Deprecated, and not every browser still offers the setting behind it, so treat a null as
+    /// "no signal" rather than "the user consents". Firefox's own word for an unset preference,
+    /// <c>"unspecified"</c>, is reported as null too.
     /// </remarks>
     public async Task<string?> GetDoNotTrack()
         => await js.Invoke<string?>("BitButil.navigator.doNotTrack");
@@ -200,11 +207,16 @@ public class Navigator(IJSRuntime js)
         => await js.Invoke<bool>("BitButil.navigator.isInputPending", includeContinuous);
 
     /// <summary>
-    /// Returns true if a call to Navigator.share() would succeed.
+    /// Returns true if the browser can share at all, i.e. Navigator.share() would accept some text.
+    /// Use it to decide whether to offer a Share button, and <see cref="CanShare(ShareData)"/> to check specific content.
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare</see>
     /// </summary>
+    /// <returns>False on a browser without Web Share (desktop Firefox among others), and outside a secure context.</returns>
     /// <remarks>
+    /// Web Share needs a secure context (HTTPS or localhost), so this is false on a plain http page, as it is
+    /// on a browser without the API.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
@@ -217,11 +229,19 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/canShare</see>
     /// </summary>
+    /// <returns>
+    /// False when the data has no member set or a URL that can't be shared, on a browser without Web Share
+    /// (desktop Firefox among others), and outside a secure context.
+    /// </returns>
     /// <remarks>
+    /// Web Share needs a secure context (HTTPS or localhost), so this is false on a plain http page, as it is
+    /// on a browser without the API.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ShareData))]
     public async Task<bool> CanShare(ShareData data)
         => await js.Invoke<bool>("BitButil.navigator.canShare", data);
 
@@ -239,8 +259,18 @@ public class Navigator(IJSRuntime js)
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon</see>
     /// </summary>
     /// <param name="url">The URL that will receive the data.</param>
-    /// <param name="data">An optional payload (string, Blob, BufferSource, or FormData-shaped object) to send.</param>
+    /// <param name="data">
+    /// An optional payload: a string, a <c>byte[]</c>, an <see cref="IJSObjectReference"/> to a Blob, FormData or
+    /// other body the browser accepts, or an object, dictionary or list, which is sent as its JSON.
+    /// </param>
+    /// <returns>True when the browser queued the request. It says nothing about whether the server received it.</returns>
     /// <remarks>
+    /// A string, and so the JSON of an object, is sent as <c>text/plain</c>. For another content type, pass a
+    /// reference to a Blob created with that type.
+    /// <br/>
+    /// In a trimmed app an object of your own type needs its members preserved, or it arrives as <c>{}</c>;
+    /// serializing it yourself with a source-generated context and passing the string avoids that.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
@@ -262,6 +292,17 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share</see>
     /// </summary>
+    /// <exception cref="JSException">
+    /// The browser has no Web Share, refused the data or the call, or the user dismissed the share sheet.
+    /// </exception>
+    /// <remarks>
+    /// Needs a secure context (HTTPS or localhost) and a user gesture such as a button click.
+    /// <br/>
+    /// This throws a <see cref="JSException"/> on a browser without Web Share (desktop Firefox among others), when
+    /// the data can't be shared, and also when the user simply closes the share sheet. Checking
+    /// <see cref="CanShare(ShareData)"/> first rules out the first two but not the last, so keep the call in a try/catch.
+    /// </remarks>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ShareData))]
     public async Task Share(ShareData data)
         => await js.InvokeVoid("BitButil.navigator.share", data);
 
@@ -270,9 +311,16 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share">Navigator.share()</see>
     /// </summary>
-    /// <returns>True when the share completes (or no files were rejected). False when the
-    /// runtime can't share the supplied set, e.g. file shares aren't allowed.</returns>
+    /// <returns>
+    /// True when the share completes. False when the browser can't share files or refused this set, when the call
+    /// was not made from a user gesture, and when the user dismissed the share sheet.
+    /// </returns>
     /// <remarks>
+    /// Needs a secure context (HTTPS or localhost) and a user gesture such as a button click.
+    /// <br/>
+    /// False does not mean "can't share": it is also the answer when the user closes the share sheet, so don't
+    /// start a fallback such as a download on it without asking.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
@@ -290,13 +338,25 @@ public class Navigator(IJSRuntime js)
     /// <br/>
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate">https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate</see>
     /// </summary>
+    /// <param name="pattern">
+    /// Alternating durations of vibration and pause, in milliseconds. A negative duration counts as 0.
+    /// </param>
+    /// <returns>
+    /// False on a browser without <c>navigator.vibrate</c> (Safari and desktop Firefox), and before the user has
+    /// interacted with the page.
+    /// </returns>
     /// <remarks>
+    /// The browser refuses to vibrate until the user has interacted with the page, and this returns false then, as
+    /// it does on a browser without the API - so a false on page load doesn't mean vibration is unsupported. True
+    /// means the request was accepted, not that the device has a vibration motor.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.
     /// </remarks>
     public async Task<bool> Vibrate(int[] pattern)
-        => await js.Invoke<bool>("BitButil.navigator.vibrate", pattern.ToJsList());
+        // The browser wraps a negative duration around to a huge one and vibrates for as long as it allows.
+        => await js.Invoke<bool>("BitButil.navigator.vibrate", pattern.Select(duration => Math.Max(0, duration)).ToJsList());
 
     /// <summary>
     /// True when the runtime implements <c>registerProtocolHandler</c>.

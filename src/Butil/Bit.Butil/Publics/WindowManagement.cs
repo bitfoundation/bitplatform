@@ -47,7 +47,8 @@ public class WindowManagement(IJSRuntime js) : IAsyncDisposable
     /// <remarks>
     /// The same reading as <see cref="Screen.IsExtended"/>, and it calls through to it - this one
     /// exists so a component that already injects <see cref="WindowManagement"/> does not have to
-    /// take a second service to ask the question its own API is gated on.
+    /// take a second service to ask the question its own API is gated on. On a browser that doesn't report it
+    /// (anything but Chromium at the time of writing) it is false, however many screens there are.
     /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you

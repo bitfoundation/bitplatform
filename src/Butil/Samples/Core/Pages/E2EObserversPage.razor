@@ -163,6 +163,11 @@
     <h3>Platform</h3>
     <button id="nav-info" @onclick="NavInfo">navigator info</button>
     <button id="nav-input-pending" @onclick="NavInputPending">isInputPending</button>
+    <button id="nav-can-share" @onclick="NavCanShare">canShare</button>
+    <button id="nav-share" @onclick="NavShare">share</button>
+    <button id="nav-vibrate" @onclick="NavVibrate">vibrate</button>
+    <button id="nav-beacon" @onclick="NavBeacon">sendBeacon payloads</button>
+    <button id="nav-optional-reads" @onclick="NavOptionalReads">reads some browsers lack</button>
     <button id="ua-extract" @onclick="UaExtract">userAgent.extract</button>
     <button id="ua-extract-string" @onclick="UaExtractString">userAgent.extract(string)</button>
     <button id="screen-metrics" @onclick="ScreenMetrics">screen metrics</button>
@@ -1045,6 +1050,46 @@
         Set($"nav:input-pending:ok:{pending is true or false}/{continuous is true or false}");
     }
 
+    private async Task NavCanShare()
+    {
+        var bare = await navigator.CanShare();
+        var withData = await navigator.CanShare(new Bit.Butil.ShareData { Title = "Bit.Butil", Url = "https://bitplatform.dev" });
+        Set($"nav:can-share:{bare}/{withData}");
+    }
+
+    private async Task NavVibrate()
+    {
+        Set($"nav:vibrate:{await navigator.Vibrate([1, -1])}");
+    }
+
+    // Text is left unset on purpose: it must not reach the browser as a null. The test replaces
+    // navigator.share, so no share sheet opens.
+    private async Task NavShare()
+    {
+        await navigator.Share(new Bit.Butil.ShareData { Title = "Bit.Butil", Url = "https://bitplatform.dev" });
+        Set("nav:share:done");
+    }
+
+    // One call per kind of payload; the test replaces navigator.sendBeacon and checks what it was handed.
+    private async Task NavBeacon()
+    {
+        await navigator.SendBeacon("/beacon");
+        await navigator.SendBeacon("/beacon", "text");
+        await navigator.SendBeacon("/beacon", new Dictionary<string, string> { ["a"] = "1" });
+        await navigator.SendBeacon("/beacon", new List<string> { "a", "b" });
+        await navigator.SendBeacon("/beacon", new byte[] { 1, 2, 3 });
+        Set("nav:beacon:done");
+    }
+
+    private async Task NavOptionalReads()
+    {
+        var memory = await navigator.GetDeviceMemory();
+        var touchPoints = await navigator.GetMaxTouchPoints();
+        var doNotTrack = await navigator.GetDoNotTrack();
+        var extended = await screen.IsExtended();
+        Set($"nav:optional-reads:{memory}/{touchPoints}/{doNotTrack ?? "null"}/{extended}");
+    }
+
     private async Task UaExtract()
     {
         // Whatever engine the suite runs in names itself, its engine and its system, so this holds
@@ -1117,7 +1162,7 @@
     // Show has no C# callback; the test clicks the fake notification itself and checks the focus call.
     private async Task NotificationShow()
     {
-        await notification.Show("plain");
+        await notification.Show("plain", new() { Vibrate = [1, -1] });
         Set("notification:shown");
     }
 

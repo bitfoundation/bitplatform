@@ -66,7 +66,8 @@ public class NotificationOptions
     public long? Timestamp { get; set; }
 
     /// <summary>
-    /// A vibration pattern for the device's vibration hardware to emit with the notification.
+    /// A vibration pattern for the device's vibration hardware to emit with the notification: alternating
+    /// durations of vibration and pause, in milliseconds. A negative duration counts as 0.
     /// </summary>
     public int[]? Vibrate { get; set; }
 

@@ -70,17 +70,22 @@ public sealed class SqliteReplicaDeletionIsolationTests : IDisposable
         await other.UpdateAsync([new("counter", _ => new BsyncRecord<Note>(new Note { Id = "counter" }, null, true) { LocalRevision = 0 })]);
         using var stop = new CancellationTokenSource();
         var increments = 0;
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
             {
                 await other.UpdateAsync([new("counter", r => r! with { LocalRevision = r.LocalRevision + 1 })]);
                 Interlocked.Increment(ref increments);
+                writing.TrySetResult();
             }
         })).ToArray();
 
         try
         {
+            // On a busy machine the thread pool may start the writers only after every deletion is done. A writer that
+            // fails ends the wait too, and rethrows below.
+            await Task.WhenAny([writing.Task, .. writers]);
             for (var round = 0; round < 10; round++)
             {
                 var account = $"user{round}";
