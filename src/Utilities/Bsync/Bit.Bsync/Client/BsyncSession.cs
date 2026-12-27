@@ -1250,8 +1250,10 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
         if (hold is { } held && held > TimeSpan.Zero)
         {
+            // The delay may end late (a suspended device, a throttled tab): all the time that passed is waited.
+            var holdStarted = _options.TimeProvider.GetTimestamp();
             await Task.Delay(held, _options.TimeProvider, stopping).ConfigureAwait(false);
-            wait -= held;
+            wait -= _options.TimeProvider.GetElapsedTime(holdStarted);
             if (wait <= TimeSpan.Zero)
             {
                 return;

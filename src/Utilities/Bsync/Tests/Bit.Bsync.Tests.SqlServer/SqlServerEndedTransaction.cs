@@ -96,7 +96,7 @@ internal static class SqlServerEndedTransaction
     }
 
     /// <summary>Kills its own session from another connection, then fails as if the application had a bug.</summary>
-    private sealed class KilledHandler(SqlServerDatabase database) : IBsyncWriteHandler<Note>
+    private sealed class KilledHandler(SqlServerDatabase database, Action killed) : IBsyncWriteHandler<Note>
     {
         public bool Kill { get; set; } = true;
 
@@ -108,6 +108,7 @@ internal static class SqlServerEndedTransaction
                 command.Transaction = write.Transaction;
                 command.CommandText = "SELECT @@SPID";
                 await database.ExecuteAsync($"KILL {await command.ExecuteScalarAsync(cancellationToken)}");
+                killed();
                 throw new InvalidOperationException("The handler's query failed.");
             }
 
@@ -115,18 +116,28 @@ internal static class SqlServerEndedTransaction
         }
     }
 
-    public static async Task VerifyKilledSessionAsync(SqlServerDatabase database, Func<IBsyncWriteHandler<Note>, Task<IBsyncAuthority<Note>>> createAuthority)
+    /// <summary>The push is retryable, unless the caller cancelled it meanwhile (<paramref name="cancelled"/>): then it is cancelled.</summary>
+    public static async Task VerifyKilledSessionAsync(SqlServerDatabase database, bool cancelled, Func<IBsyncWriteHandler<Note>, Task<IBsyncAuthority<Note>>> createAuthority)
     {
-        var handler = new KilledHandler(database);
+        using var caller = new CancellationTokenSource();
+        var handler = new KilledHandler(database, () => { if (cancelled) caller.Cancel(); });
         var authority = await createAuthority(handler);
         await using var _ = (IAsyncDisposable)authority;
         var push = new BsyncPushRequest<Note>([Operation("n1", "good")]);
 
-        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(BsyncCallContext.Anonymous, push));
+        if (cancelled)
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => authority.PushAsync(BsyncCallContext.Anonymous, push, caller.Token));
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(BsyncCallContext.Anonymous, push, caller.Token));
+            Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+        }
+
         handler.Kill = false;
         var resent = (await authority.PushAsync(BsyncCallContext.Anonymous, push)).Outcomes.Single();
 
-        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
         Assert.AreEqual((BsyncPushOutcomeKind.Accepted, false), (resent.Kind, resent.IsDuplicate));
     }
 

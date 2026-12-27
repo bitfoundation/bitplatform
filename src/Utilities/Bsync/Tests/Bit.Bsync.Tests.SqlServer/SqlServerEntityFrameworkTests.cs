@@ -54,8 +54,10 @@ public sealed class SqlServerEntityFrameworkTests : EntityFrameworkConformance
         SqlServerEndedTransaction.VerifyCallerOwnedAsync(_database, AuthorityAsync, (authority, push, transaction) =>
             ((BsyncSqlServerSyncAuthority<Note>)authority).PushAsync(BsyncCallContext.Anonymous, push, transaction));
 
-    [TestMethod(DisplayName = "A3: when the handler's session was killed, the push is retryable, whatever the handler threw")]
-    public Task KilledSessionIsRetryable() => SqlServerEndedTransaction.VerifyKilledSessionAsync(_database, AuthorityAsync);
+    [TestMethod(DisplayName = "A3: when the handler's session was killed, the push is retryable, or cancelled if the caller cancelled, whatever the handler threw")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task KilledSessionIsRetryable(bool cancelled) => SqlServerEndedTransaction.VerifyKilledSessionAsync(_database, cancelled, AuthorityAsync);
 
     [TestMethod(DisplayName = "A3: a missing database or an exhausted pool in any application hook fails the push as retryable, a lasting error rejects the operation")]
     [DynamicData(nameof(FailingHooks.All), typeof(FailingHooks))]

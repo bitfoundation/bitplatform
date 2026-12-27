@@ -1011,6 +1011,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
         catch (Exception undo) when (undo is InvalidOperationException or DbException)
         {
+            cancellationToken.ThrowIfCancellationRequested(); // the caller's cancellation is no outage
             throw db.Database.GetDbConnection().State != ConnectionState.Open || IsTransient(undo)
                 ? Unavailable(failure)
                 : new BsyncTransactionEndedException<TDocument>(operationId, failure, decision);

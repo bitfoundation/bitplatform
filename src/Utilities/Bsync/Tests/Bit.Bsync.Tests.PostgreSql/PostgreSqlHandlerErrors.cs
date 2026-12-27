@@ -56,4 +56,36 @@ internal static class PostgreSqlHandlerErrors
         Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
         Assert.AreEqual("57014", (error.InnerException!.GetBaseException() as DbException)?.SqlState);
     }
+
+    /// <summary>Loses the connection of the push's transaction, then fails as if the application had a bug.</summary>
+    private sealed class ConnectionLosingHandler(Action lost) : IBsyncWriteHandler<Note>
+    {
+        public async ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken)
+        {
+            await using var command = write.Connection!.CreateCommand();
+            command.Transaction = write.Transaction;
+            command.CommandText = "SELECT pg_terminate_backend(pg_backend_pid())";
+            await Assert.ThrowsAsync<DbException>(() => command.ExecuteNonQueryAsync(CancellationToken.None));
+            lost();
+            throw new InvalidOperationException("The handler's query failed.");
+        }
+    }
+
+    /// <summary>The push is retryable, unless the caller cancelled it meanwhile (<paramref name="cancelled"/>): then it is cancelled.</summary>
+    public static async Task VerifyLostConnectionAsync(bool cancelled, Func<IBsyncWriteHandler<Note>, Task<IBsyncAuthority<Note>>> createAuthority)
+    {
+        using var caller = new CancellationTokenSource();
+        var authority = await createAuthority(new ConnectionLosingHandler(() => { if (cancelled) caller.Cancel(); }));
+        await using var _ = (IAsyncDisposable)authority;
+
+        if (cancelled)
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => authority.PushAsync(BsyncCallContext.Anonymous, Push(), caller.Token));
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(BsyncCallContext.Anonymous, Push(), caller.Token));
+            Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
+        }
+    }
 }

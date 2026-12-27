@@ -845,7 +845,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 }
                 catch (Exception) when (connection.State != ConnectionState.Open)
                 {
-                    // The connection was lost with the transaction: the handler's failure is a symptom, not an answer.
+                    // The connection was lost with the transaction: the handler's failure is a symptom, not an answer. A
+                    // caller that cancelled gets its cancellation, not an outage.
+                    cancellationToken.ThrowIfCancellationRequested();
                     throw Unavailable(failure);
                 }
 

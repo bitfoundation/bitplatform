@@ -45,6 +45,11 @@ public sealed class PostgreSqlEntityFrameworkTests : EntityFrameworkConformance
     [DataRow(false)]
     public Task StatementTimeoutIsRetryable(bool wrapped) => PostgreSqlHandlerErrors.VerifyStatementTimeoutAsync(wrapped, AuthorityAsync);
 
+    [TestMethod(DisplayName = "A3: when the handler's connection was lost, the push is retryable, or cancelled if the caller cancelled, whatever the handler threw")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task LostConnectionIsRetryable(bool cancelled) => PostgreSqlHandlerErrors.VerifyLostConnectionAsync(cancelled, AuthorityAsync);
+
     [TestMethod(DisplayName = "A3: a transient database error in any application hook fails the push as retryable, a lasting one rejects the operation")]
     [DynamicData(nameof(FailingHooks.All), typeof(FailingHooks))]
     public async Task FailingHook(string hook)
