@@ -394,6 +394,11 @@
                                                             : 0);
             const calloutLeft = calloutRect.x;
 
+            // What scrolls the content once it is capped, and the room its scroll bar takes before it is.
+            const scroller = scrollContainerId ? scrollContainer as HTMLElement : callout;
+            const contentWidth = calloutWidth;
+            const barAtRest = Callouts.scrollBarWidth(scroller);
+
             // Distances from the component to each edge of the visible band (getBoundingClientRect space),
             // less the room the requested gap takes out of each of them.
             const distanceToBottom = visibleBottom - (componentY + componentHeight) - (offset - 1);
@@ -571,11 +576,16 @@
             // How far the callout is slid to stay on the screen horizontally: the padding on either side, or
             // the 3px always left on the right where that is more. A callout the screen has the room for, but
             // not along with the padding, gives up as much of it as it takes to stay whole (see givenUpPadding).
-            const givenUpX = Callouts.givenUpPadding(calloutWidth, visualWidth, padX);
-            const minLeft = visibleLeft - givenUpX;
-            const maxRight = visibleRight + givenUpX;
-            const maxLeft = Math.min(maxRight, rawRight - 3) - calloutWidth;
-            const keepAcross = (left: number) => Math.max(minLeft, left + calloutWidth > maxRight ? maxLeft : left);
+            // Worked out on every call, since the callout can still be widened below by the scroll bar it gets.
+            const bandAcross = () => {
+                const givenUpX = Callouts.givenUpPadding(calloutWidth, visualWidth, padX);
+                return { minLeft: visibleLeft - givenUpX, maxRight: visibleRight + givenUpX };
+            };
+            const keepAcross = (left: number) => {
+                const { minLeft, maxRight } = bandAcross();
+                const maxLeft = Math.min(maxRight, rawRight - 3) - calloutWidth;
+                return Math.max(minLeft, left + calloutWidth > maxRight ? maxLeft : left);
+            };
 
             // Whether a side of the component has the room for the callout: along with the padding, or - onScreen -
             // without the padding at the edge of the screen on that side, up to the 2px (3px on the right, none on
@@ -592,16 +602,21 @@
             const placeBeside = (side: 'left' | 'right') => {
                 const sideLeft = side === 'left' ? (componentX - calloutWidth - offset) : (componentX + componentWidth + offset);
                 if (fits(side, true) === false) return keepAcross(sideLeft);
+                const { minLeft, maxRight } = bandAcross();
                 return side === 'left'
                     ? Math.max(rawLeft, Math.min(sideLeft, maxRight - calloutWidth))
                     : Math.min(rawRight - 3 - calloutWidth, Math.max(sideLeft, minLeft));
             };
 
+            // The left edge of a callout placed below or above the component.
+            const placeAlong = () => {
+                const left = alignAcross(componentX, componentWidth, calloutWidth, true);
+                return (maxWindowWidth && windowWidth < maxWindowWidth) ? Math.max(bandAcross().minLeft, left) : keepAcross(left);
+            };
+
             // Horizontal placement is computed in getBoundingClientRect space then converted to a
             // style.left value via the measured offset.
-            let left = alignAcross(componentX, componentWidth, calloutWidth, true);
-            left = (maxWindowWidth && windowWidth < maxWindowWidth) ? Math.max(minLeft, left) : keepAcross(left);
-            callout.style.left = (left - fixedRect.left) + 'px';
+            callout.style.left = (placeAlong() - fixedRect.left) + 'px';
 
             // Which side of the component the callout ended up on, so the entry animation can slide it
             // out of the component instead of always dropping it down from above, and so the arrow knows
@@ -685,6 +700,19 @@
                 Callouts.keepInBand(callout, scrollContainer, placement, fixedRect, visibleTop, visibleBottom, padY);
             }
 
+            // The width written above is that of the content before it was capped, so a scroll bar the cap brings would
+            // take its room out of that content and cut its widest row off. The callout is widened by it instead - as far
+            // as its own max-width lets it - and placed again across the screen at the width it ends up with.
+            if (setCalloutWidth && !fixedCalloutWidth) {
+                const bar = Callouts.scrollBarWidth(scroller) - barAtRest;
+                if (bar > 0 && contentWidth + bar > calloutWidth) {
+                    callout.style.width = (contentWidth + bar) + 'px';
+                    calloutWidth = callout.getBoundingClientRect().width;
+                    const left = placement === 'left' || placement === 'right' ? placeBeside(placement) : placeAlong();
+                    callout.style.left = (left - fixedRect.left) + 'px';
+                }
+            }
+
             restoreScroll();
 
             // Decided along with the band above, because the placement has to know whether the component
@@ -734,6 +762,14 @@
                     entry.last = entry.element.scrollTop;
                 }
             };
+        }
+
+        // The width the vertical scroll bar of the element takes out of its content: none for one that does not scroll, and
+        // for the overlay scroll bars of a phone or of macOS, which are drawn over the content.
+        export function scrollBarWidth(element: HTMLElement) {
+            const style = getComputedStyle(element);
+            const borders = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+            return Math.max(0, Math.round(element.offsetWidth - element.clientWidth - borders));
         }
 
         // How much of the padding a callout gives up on each of the two sides it is kept away from: nothing while
