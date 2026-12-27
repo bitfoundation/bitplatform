@@ -301,21 +301,33 @@ $dtg-private-properties:
     white-space: normal;
     overflow: visible;
     align-items: flex-start;
-    /* A template is rendered straight into the cell, outside the .bit-dtg-cell-text of a value, so its bare text and its
-       elements break a word wider than the cell from here, rather than running over the next one. */
+    /* A template is rendered straight into the cell, outside the .bit-dtg-cell-text of a value: its bare text breaks a
+       word wider than the cell from here, rather than running over the next one. */
     overflow-wrap: anywhere;
 }
 
-/* An element of a template is held to the cell's width, and what it lays out inside itself breaks a word only once that
-   alone is wider than its line: anywhere would also let a flex item in there shrink below its longest word, breaking a
-   button's label or a title beside an icon in the middle whenever the column ran a few pixels short, as it did in the
-   headers (#13963). Of no weight, so a class of the template's own decides otherwise. */
+/* The elements of a template, and all they hold, break a word only once it alone is wider than its line: anywhere would
+   also let a flex item shrink below its longest word, breaking a badge, a button's label or a title beside an icon in
+   the middle whenever the column ran a few pixels short, as it did in the headers (#13963). It is set on the elements of
+   the cell alone and inherited from there, so a template's own overflow-wrap reaches its content. This rule and the two
+   below are of no weight, so a class of the template's own decides otherwise. */
 :where(.bit-dtg-cell-wrap > *) {
+    overflow-wrap: break-word;
+}
+
+/* Such an element is held to the cell's width, which is what has a longer word break. A picture has no words to break,
+   and a cap on its width alone would squash it. */
+:where(.bit-dtg-cell-wrap > :not(img, svg, canvas, video, iframe)) {
     max-width: 100%;
 }
 
-:where(.bit-dtg-cell-wrap > * > *) {
-    overflow-wrap: break-word;
+/* The one element beside nothing but icons (or the indent and the toggle of a tree) shrinks to the room they leave it,
+   so its long word breaks there too. Beside another element with content neither does, since the two would share the
+   shortage and break words that fit; nor does the message under the editor of an open cell. */
+$dtg-cell-icons: ':empty, svg, [aria-hidden="true"], .bit-dtg-tree-toggle';
+
+:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has(> :is(#{$dtg-cell-icons})):not(:has(> :not(#{$dtg-cell-icons}) ~ :not(#{$dtg-cell-icons}))) > :not(#{$dtg-cell-icons})) {
+    min-width: 0;
 }
 
 .bit-dtg-cell-wrap .bit-dtg-cell-text {

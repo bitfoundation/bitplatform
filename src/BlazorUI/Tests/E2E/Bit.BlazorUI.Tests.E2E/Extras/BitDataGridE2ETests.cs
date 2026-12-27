@@ -723,7 +723,7 @@ public class BitDataGridE2ETests : BitDataGridE2ETestBase
         await OpenAsync(Url);
 
         const string id = "grid-wrap-template";
-        foreach (var (ariaColIndex, name) in new[] { (1, "plain value"), (2, "bare text"), (3, "element"), (4, "block"), (5, "element beside an icon") })
+        foreach (var (ariaColIndex, name) in new[] { (1, "plain value"), (2, "bare text"), (3, "element"), (4, "block"), (5, "element beside an icon"), (9, "row with a wrapping of its own") })
         {
             var cell = Cell(id, 0, ariaColIndex);
             await Expect(cell).ToHaveClassAsync(HasClass("bit-dtg-cell-wrap"));
@@ -740,6 +740,50 @@ public class BitDataGridE2ETests : BitDataGridE2ETestBase
         var wordWidth = (await BoxAsync(word)).Width;
         CollectionAssert.AreEqual(new[] { 1 }, await word.EvaluateAsync<int[]>(WordLinesScript), "A word that fits its column breaks in the flex row of a template.");
         Assert.IsTrue(wordWidth is > 50 and < 90, $"The word is {wordWidth}px wide, so it no longer fits its column only without the icon.");
+        CollectionAssert.AreEqual(new[] { 1 }, await Cell(id, 0, 7).EvaluateAsync<int[]>(WordLinesScript), "A word that fits its column breaks as the bare text of a template's flex row.");
+    }
+
+    // Two elements side by side share the shortage of their cell, which takes it from the spaces between their words and
+    // never from a word that fits (the cells' side of #13963).
+    [TestMethod]
+    public async Task Wrap_ATemplatesElementsSideBySide_KeepTheirWordsWhole()
+    {
+        await OpenAsync(Url);
+
+        var cell = Cell("grid-wrap-template", 0, 8);
+        CollectionAssert.AreEqual(new[] { 1, 1, 1 }, await cell.EvaluateAsync<int[]>(WordLinesScript), "A word that fits its column breaks beside another element.");
+
+        var name = await cell.Locator("> span").First.EvaluateAsync<int>("el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }");
+        Assert.AreEqual(2, name, "The two elements fit on one line, so nothing runs short of room.");
+    }
+
+    // A picture has no words to break: it keeps its proportions in a column narrower than it is.
+    [TestMethod]
+    public async Task Wrap_ATemplatesPicture_IsNotSquashed()
+    {
+        await OpenAsync(Url);
+
+        var picture = await BoxAsync(Cell("grid-wrap-template", 0, 10).Locator("img"));
+        Assert.AreEqual(160, picture.Width, 0.5, "The picture lost its width.");
+        Assert.AreEqual(90, picture.Height, 0.5, "The picture lost its height.");
+    }
+
+    // The message of a rejected edit stands beside the editor in the cell, which gives way to its words.
+    [TestMethod]
+    public async Task Wrap_TheMessageOfARejectedEdit_KeepsItsWordsWhole()
+    {
+        await OpenAsync(Url);
+
+        var cell = Cell("grid-wrap-edit", 0, 1);
+        await cell.DblClickAsync();
+        var editor = cell.Locator("input.bit-dtg-editor");
+        await editor.FillAsync("");
+        await editor.PressAsync("Enter");
+
+        var error = cell.Locator(".bit-dtg-editor-error");
+        await Expect(error).ToHaveTextAsync("Name is required");
+        await Expect(cell).ToHaveClassAsync(HasClass("bit-dtg-cell-wrap"));
+        CollectionAssert.AreEqual(new[] { 1, 1, 1 }, await error.EvaluateAsync<int[]>(WordLinesScript), "A word of the message breaks in the middle.");
     }
 
     [TestMethod]
