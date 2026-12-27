@@ -187,10 +187,10 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
 
         // Renamed by the user, and by someone else before the answer arrives.
         var hold = provider.HoldNextResult();
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("mine.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("mine.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
         provider.RenameAsync(readme, "theirs.md").AsTask().Wait();
         hold.SetResult();
 
@@ -216,10 +216,10 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
         provider.Quiet = true;
         var manager = RenderManager(provider);
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("mine.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("mine.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "mine.md" }, Names(manager)), Wait);
         manager.InvokeAsync(manager.Instance.CreateFolderAsync).Wait();
@@ -238,16 +238,17 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
             await asked.Task;
         }));
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
         Assert.IsFalse(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
-        manager.Find(".bit-flm-rni").Input("once.md");
-        var enter = manager.Find(".bit-flm-rni").KeyDownAsync(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("once.md")).Wait();
+        Task enter = null!;
+        manager.InvokeAsync(() => { enter = manager.Find(".bit-flm-rni").KeyDownAsync(Key.Enter); }).Wait();
         Assert.IsTrue(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
 
         // The question of the app takes the focus.
-        manager.Find(".bit-flm-rni").Blur();
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Blur()).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
         Assert.AreEqual(1, questions);
 
         // The provider refuses it, and the field can be typed in again.
@@ -258,7 +259,7 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
         Assert.IsFalse(manager.Find(".bit-flm-rni").HasAttribute("readonly"));
 
         provider.FailWith = null;
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
         manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "once.md"), Wait);
         Assert.AreEqual(2, questions);
     }
@@ -270,14 +271,13 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
         var columns = new[] { BitFileManagerColumn.Size, new BitFileManagerColumn { Title = "File", Template = item => b => b.AddContent(0, $"* {item.Name}") } };
         var manager = RenderManager(provider, p => p.Add(c => c.Columns, columns));
 
-        var row = manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md"));
-        row.Click();
-        manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md")).KeyDown(Key.F2);
+        manager.InvokeAsync(() => manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md")).Click()).Wait();
+        manager.InvokeAsync(() => manager.FindAll(".bit-flm-row").Single(r => r.TextContent.Contains("readme.md")).KeyDown(Key.F2)).Wait();
 
         var input = manager.Find(".bit-flm-row .bit-flm-ccu .bit-flm-rni");
         Assert.AreEqual("readme.md", input.GetAttribute("value"));
-        input.Input("guide.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("guide.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         manager.WaitForAssertion(() => Assert.IsTrue(manager.FindAll(".bit-flm-row .bit-flm-ccu").Any(c => c.TextContent == "* guide.md")), Wait);
         Assert.IsEmpty(manager.FindAll(".bit-flm-rni"));
@@ -519,10 +519,10 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
         var readme = provider.Find("readme.md")!;
 
         var result = provider.HoldNextResult();
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("mine.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("mine.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
         manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Updated(readme with { Name = "older.md" }))).Wait();
 
         var read = provider.HoldNextItem();
@@ -697,12 +697,12 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
     {
         var manager = RenderManager(Seed());
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").KeyDown(Key.Escape + Key.Shift);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Escape + Key.Shift)).Wait();
         Assert.IsNotNull(manager.Instance.Renaming);
 
-        manager.Find(".bit-flm-rni").KeyDown(Key.Escape);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Escape)).Wait();
         Assert.IsNull(manager.Instance.Renaming);
     }
 

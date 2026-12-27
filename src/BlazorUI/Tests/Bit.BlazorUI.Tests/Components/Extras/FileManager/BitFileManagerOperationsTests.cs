@@ -132,8 +132,8 @@ public class BitFileManagerOperationsTests : BunitTestContext
         BitFileManagerOperationResult? result = null;
         var manager = RenderManager(provider, p => p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r));
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
 
         var input = manager.Find(".bit-flm-rni");
         Assert.AreEqual("readme.md", input.GetAttribute("value"));
@@ -142,8 +142,8 @@ public class BitFileManagerOperationsTests : BunitTestContext
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.FileManager.editName"));
         Assert.AreEqual(6, Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.FileManager.editName").Arguments[1], "The name is selected up to its extension.");
 
-        input.Input("guide.md");
-        input.KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("guide.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "guide.md" }, Names(manager)), Wait);
         Assert.IsEmpty(manager.FindAll(".bit-flm-rni"));
@@ -158,25 +158,23 @@ public class BitFileManagerOperationsTests : BunitTestContext
     {
         var manager = RenderManager(Seed());
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        var input = manager.Find(".bit-flm-rni");
-
-        input.Input("a/b");
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("a/b")).Wait();
         Assert.AreEqual("true", manager.Find(".bit-flm-rni").GetAttribute("aria-invalid"));
         Assert.AreEqual("A name can't hold / or \\.", manager.Find(".bit-flm-rnw").TextContent);
         Assert.AreEqual(manager.Find(".bit-flm-rnw").Id, manager.Find(".bit-flm-rni").GetAttribute("aria-describedby"));
 
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
         Assert.HasCount(1, manager.FindAll(".bit-flm-rni"), "A name that cannot be used keeps the field open.");
 
-        manager.Find(".bit-flm-rni").Input("PICTURES");
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("PICTURES")).Wait();
         Assert.AreEqual("There's already an item named Pictures here.", manager.Find(".bit-flm-rnw").TextContent);
 
-        manager.Find(".bit-flm-rni").Input(" ");
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input(" ")).Wait();
         Assert.AreEqual("Type a name.", manager.Find(".bit-flm-rnw").TextContent);
 
-        manager.Find(".bit-flm-rni").Input("notes.md");
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("notes.md")).Wait();
         Assert.IsEmpty(manager.FindAll(".bit-flm-rnw"));
         Assert.IsNull(manager.Find(".bit-flm-rni").GetAttribute("aria-invalid"));
     }
@@ -187,17 +185,17 @@ public class BitFileManagerOperationsTests : BunitTestContext
         var provider = Seed();
         var manager = RenderManager(provider);
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("other.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Escape);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("other.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Escape)).Wait();
 
         Assert.IsEmpty(manager.FindAll(".bit-flm-rni"));
         Assert.IsNotNull(provider.Find("readme.md"));
 
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("kept.md");
-        manager.Find(".bit-flm-rni").Blur();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("kept.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Blur()).Wait();
 
         manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "kept.md"), Wait);
         Assert.IsNotNull(provider.Find("kept.md"));
@@ -211,10 +209,10 @@ public class BitFileManagerOperationsTests : BunitTestContext
         BitFileManagerErrorEventArgs? error = null;
         var manager = RenderManager(provider, p => p.Add(c => c.OnError, (BitFileManagerErrorEventArgs e) => error = e));
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("other.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("other.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         manager.WaitForAssertion(() => Assert.AreEqual("You don't have permission to do that.", manager.Find(".bit-flm-rnw").TextContent), Wait);
         Assert.HasCount(1, manager.FindAll(".bit-flm-rni"), "The field stays open after Enter.");
@@ -228,7 +226,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
         var provider = Seed();
         var manager = RenderManager(provider);
 
-        Button(manager, "bit-flm-nfb").Click();
+        manager.InvokeAsync(() => Button(manager, "bit-flm-nfb").Click()).Wait();
 
         manager.WaitForAssertion(() => Assert.AreEqual("New folder", manager.Instance.Renaming?.Name), Wait);
         Assert.IsNotNull(provider.Find("New folder"));
@@ -236,7 +234,7 @@ public class BitFileManagerOperationsTests : BunitTestContext
         Assert.AreEqual("New folder", manager.Find(".bit-flm-rni").GetAttribute("value"));
         Assert.AreEqual(-1, Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.FileManager.editName").Arguments[1], "A folder's whole name is selected.");
 
-        manager.Find(".bit-flm-rni").KeyDown(Key.Escape);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Escape)).Wait();
         Assert.IsTrue(manager.InvokeAsync(() => manager.Instance.CreateFolderAsync()).Result);
 
         manager.WaitForAssertion(() => Assert.IsNotNull(provider.Find("New folder (2)")), Wait);
@@ -574,20 +572,20 @@ public class BitFileManagerOperationsTests : BunitTestContext
         var provider = Seed();
         var manager = RenderManager(provider);
 
-        Node(manager, "Pictures").KeyDown(Key.F2);
+        manager.InvokeAsync(() => Node(manager, "Pictures").KeyDown(Key.F2)).Wait();
         Assert.HasCount(1, manager.FindAll(".bit-flm-tni .bit-flm-rni"));
-        manager.Find(".bit-flm-rni").Input("Photos");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("Photos")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         manager.WaitForAssertion(() => Assert.IsNotNull(Node(manager, "Photos")), Wait);
         manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "Photos"), Wait);
         Assert.IsNotNull(provider.Find("Photos"));
 
-        Node(manager, "Photos").KeyDown(Key.Delete);
+        manager.InvokeAsync(() => Node(manager, "Photos").KeyDown(Key.Delete)).Wait();
         StringAssert.Contains(manager.Find(".bit-flm-dld").TextContent, "Delete Photos?");
-        manager.Find(".bit-flm-dld .bit-dlg-cnb").Click();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-dld .bit-dlg-cnb").Click()).Wait();
 
-        Node(manager, "Photos").KeyDown(Key.Get('c') + Key.Control);
+        manager.InvokeAsync(() => Node(manager, "Photos").KeyDown(Key.Get('c') + Key.Control)).Wait();
         Assert.AreEqual("Photos copied", manager.Instance.Announcement);
     }
 
@@ -684,8 +682,8 @@ public class BitFileManagerOperationsTests : BunitTestContext
             p.Add(c => c.OnBeforeOperation, (BitFileManagerOperationEventArgs e) => { asked = e; e.Cancel = true; });
         });
 
-        Row(manager, "readme.md").Click();
-        Row(manager, "readme.md").KeyDown(Key.Delete);
+        manager.InvokeAsync(() => Row(manager, "readme.md").Click()).Wait();
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.Delete)).Wait();
 
         Assert.AreEqual(BitFileManagerOperationKind.Delete, asked!.Operation);
         Assert.AreEqual("readme.md", asked.Items.Single().Name);
@@ -693,9 +691,9 @@ public class BitFileManagerOperationsTests : BunitTestContext
         Assert.IsNotNull(provider.Find("readme.md"));
         Assert.IsNull(manager.Instance.JobSummary);
 
-        Row(manager, "readme.md").KeyDown(Key.F2);
-        manager.Find(".bit-flm-rni").Input("other.md");
-        manager.Find(".bit-flm-rni").KeyDown(Key.Enter);
+        manager.InvokeAsync(() => Row(manager, "readme.md").KeyDown(Key.F2)).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").Input("other.md")).Wait();
+        manager.InvokeAsync(() => manager.Find(".bit-flm-rni").KeyDown(Key.Enter)).Wait();
 
         Assert.AreEqual(BitFileManagerOperationKind.Rename, asked.Operation);
         Assert.AreEqual("other.md", asked.Name);
