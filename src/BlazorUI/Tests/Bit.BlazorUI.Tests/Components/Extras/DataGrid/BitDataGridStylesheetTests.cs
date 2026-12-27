@@ -148,6 +148,24 @@ public class BitDataGridStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-hcell-wrap .bit-dtg-htext > *) {"), "max-width: 100%;");
     }
 
+    // A template is rendered straight into its cell, outside the span a value is wrapped in, so the cell itself breaks a
+    // word wider than the column, or it is drawn over the next cell (#15912). An element of the template keeps its words
+    // whole, as in a header (#13963), unless one is wider than the cell. That is set on the element and inherited by its
+    // content, never set on the content itself, where it would beat what the template's root asks for. The rules have no
+    // weight, so a class of the template's own decides otherwise. A picture is not held to the cell's width, which would
+    // squash it.
+    [TestMethod]
+    public void BitDataGridShouldBreakTheLongWordsOfATemplateInsideItsWrappedCell()
+    {
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-cell-wrap {"), "overflow-wrap: anywhere;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > *) {"), "overflow-wrap: break-word;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > :not(img, svg, canvas, video, iframe)) {"), "max-width: 100%;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has("), "min-width: 0;");
+        Assert.IsFalse(stylesheet.Contains(".bit-dtg-cell-wrap > * > *"), "A rule on the content of a template's element beats what the element itself is given.");
+    }
+
     // The primary button's label is the on-color of its fill, Canvas under a forced palette, which Chromium's Canvas
     // backplate behind text hides; it is painted as a native button there instead.
     [TestMethod]
