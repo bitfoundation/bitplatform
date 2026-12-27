@@ -1,5 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
@@ -29,15 +33,7 @@
         <Using Include="Bit.BlazorUI.Demo.Client.Core.Services" />
         <Using Include="Bit.BlazorUI.Demo.Shared" />
         <Watch Remove="*.scss" />
-        <PackageReference Include="Bit.BlazorES2019" Version="12.0.0-pre-02" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
+        <ProjectReference Include="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\Bit.BlazorES2019.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
 
         <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="11.0.20" />
@@ -52,6 +48,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     </ItemGroup>
 
     <!-- bitplatform's own telemetry, which the app cd.blazorui.demo.yml builds sends to Application Insights. -->
@@ -70,5 +68,8 @@
         </ItemGroup>
         <Delete Files="@(FilesToDelete)" />
     </Target>
+
+    <!-- Blazor's scripts for older browsers, which NuGet would add from the package, were it not a project here. -->
+    <Import Project="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\buildTransitive\Bit.BlazorES2019.targets" />
 
 </Project>

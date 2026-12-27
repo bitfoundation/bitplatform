@@ -284,6 +284,51 @@ public static class BitDataGridFilter
         }
     }
 
+    /// <summary>The conditions of the filter in the order they appear, the incomplete ones included, those past the limits not.</summary>
+    internal static List<BitDataGridFilterDescriptor> Conditions(BitDataGridFilterNode? filter)
+    {
+        var conditions = new List<BitDataGridFilterDescriptor>();
+        var count = 0;
+        Visit(filter, 1);
+        return conditions;
+
+        void Visit(BitDataGridFilterNode? node, int depth)
+        {
+            if (node is null || ++count > MaxNodes) return;
+
+            if (node is BitDataGridFilterDescriptor condition) conditions.Add(condition);
+            else if (node is BitDataGridFilterGroup { Children: { } children } && depth <= MaxDepth)
+            {
+                foreach (var child in children)
+                {
+                    if (count >= MaxNodes) break;
+                    Visit(child, depth + 1);
+                }
+            }
+        }
+    }
+
+    /// <summary>A copy of the filter whose values read from JSON are of their fields' types, as far as the fields say.</summary>
+    [return: NotNullIfNotNull(nameof(filter))]
+    internal static BitDataGridFilterGroup? CloneTyped(BitDataGridFilterGroup? filter, IEnumerable<BitDataGridFilterField> fields)
+    {
+        var copy = Clone(filter);
+        var byId = BitDataGridFilterField.ById(fields);
+        foreach (var condition in Conditions(copy))
+        {
+            if (condition.ColumnId is null || byId.TryGetValue(condition.ColumnId, out var field) is false || field.ValueType is not { } type) continue;
+
+            condition.Value = condition.Value switch
+            {
+                JsonElement json => BitDataGridFilterJson.Coerce(json, type),
+                List<object?> items => items.ConvertAll(item => item is JsonElement json ? BitDataGridFilterJson.Coerce(json, type) : item),
+                var value => value,
+            };
+        }
+
+        return copy;
+    }
+
     // What keeps one condition from being applied, read against its field alone: null when nothing does.
     internal static BitDataGridFilterIssueKind? CheckCondition(BitDataGridFilterDescriptor condition, Dictionary<string, BitDataGridFilterField> fields)
     {

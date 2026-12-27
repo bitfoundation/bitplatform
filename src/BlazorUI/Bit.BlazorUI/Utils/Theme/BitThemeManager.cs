@@ -195,9 +195,19 @@ public class BitThemeManager : IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
     public async ValueTask ApplyBitThemeAsync(BitTheme? bitTheme, ElementReference? element = null)
     {
+        await ApplyCssVariablesAsync(BitThemeMapper.MapToCssVariables(bitTheme ?? new BitTheme()), element);
+    }
+
+    /// <summary>
+    /// The half of <see cref="ApplyBitThemeAsync"/> past the mapping, for a caller that has the custom properties
+    /// themselves rather than a <see cref="BitTheme"/> to map them from. <paramref name="cssVariables"/> is augmented in
+    /// place with the re-declared aliases, so it has to be the caller's own copy, with its values already screened.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
+    internal async ValueTask ApplyCssVariablesAsync(Dictionary<string, string> cssVariables, ElementReference? element = null)
+    {
         await EnsureJsNotifierRegisteredAsync().ConfigureAwait(false);
 
-        var cssVariables = BitThemeMapper.MapToCssVariables(bitTheme ?? new BitTheme());
         BitThemeMapper.AugmentWithFocusRingReSubstitution(cssVariables);
         BitThemeMapper.AugmentWithSemanticAliasReSubstitution(cssVariables);
 
@@ -208,7 +218,8 @@ public class BitThemeManager : IAsyncDisposable
 
     /// <summary>
     /// Removes custom properties previously applied by <see cref="ApplyBitThemeAsync"/> on <paramref name="element"/> (default: document body),
-    /// and the <see cref="BitThemeAttributeNames.ThemeOverlay"/> marker it wrote with them.
+    /// and the <see cref="BitThemeAttributeNames.ThemeOverlay"/> marker it wrote with them. A property the element carried
+    /// inline before gets that value back, and one something else has written over since keeps its value.
     /// Prefer scoping token overrides under <see cref="BitThemeProvider"/> when possible.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>

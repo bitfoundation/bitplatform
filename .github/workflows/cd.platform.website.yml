@@ -5,20 +5,10 @@ env:
 
 on:
   workflow_dispatch:
-    inputs:
-      prerelease_packages:
-        description: Bit packages of the latest CD Prerelease nuget packages run instead of nuget.org
-        type: boolean
-        default: false
   workflow_call:
-    inputs:
-      prerelease_packages:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: cd-platform-website
@@ -42,11 +32,9 @@ jobs:
       with:
         global-json-file: src/global.json
         
-    - name: Use prerelease packages
-      if: inputs.prerelease_packages
-      uses: ./.github/actions/use-prerelease-packages
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        project-folder: src
+        node-version: 26
 
     - name: Install wasm
       run:  cd src && dotnet workload install wasm-tools

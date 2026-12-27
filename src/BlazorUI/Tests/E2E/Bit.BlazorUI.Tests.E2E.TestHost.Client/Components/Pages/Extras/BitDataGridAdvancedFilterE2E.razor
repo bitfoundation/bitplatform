@@ -1,0 +1,115 @@
+﻿@page "/e2e/data-grid/advanced-filter"
+
+@* BitDataGrid's filter tree and the BitDataGridFilterBuilder beside its columns: a grid bound to a filter of a condition and
+   a group, with the column filters, the search and an export beside it; an icon-only toolbar in a narrow grid; a server grid
+   that applies the filter of its request; and a right-to-left one. *@
+
+<PageTitle>BitDataGrid advanced filter E2E</PageTitle>
+
+<h1>BitDataGrid advanced filter</h1>
+
+<E2ESection Id="bound" Title="A bound filter">
+    <BitDataGrid TItem="Product" Id="grid-adv" Items="_products" Filterable ShowSearchBox ShowCsvExport ExportFileName="adv"
+                 AdvancedFilter="_filter" AdvancedFilterChanged="f => { _filter = f; _changes++; }" FilterFields="_fields"
+                 Classes="@(new() { FilterBuilder = "adv-panel" })">
+        <BitDataGridColumn Property="p => p.Id" Filterable="false" />
+        <BitDataGridColumn Property="p => p.Name" />
+        <BitDataGridColumn Property="p => p.Category" />
+        <BitDataGridColumn Property="p => p.Stock" />
+        <BitDataGridFilterBuilder Presets="_presets" ShowSummary />
+    </BitDataGrid>
+    <p>filter changes <span id="adv-count">@_changes</span> | <span id="adv-log">@BitDataGridFilter.Describe(_filter, _described)</span></p>
+</E2ESection>
+
+<E2ESection Id="icon" Title="Icon-only, in a narrow grid">
+    <div style="max-width: 20rem">
+        <BitDataGrid TItem="Product" Id="grid-adv-icon" Items="_products" ToolbarIconOnly AdvancedFilter="_fixed">
+            <BitDataGridColumn Property="p => p.Id" />
+            <BitDataGridColumn Property="p => p.Name" />
+            <BitDataGridFilterBuilder />
+        </BitDataGrid>
+    </div>
+</E2ESection>
+
+<E2ESection Id="server" Title="A server grid">
+    <BitDataGrid TItem="Product" Id="grid-adv-server" OnRead="ReadAsync" Pageable PageSize="3">
+        <BitDataGridColumn Property="p => p.Id" />
+        <BitDataGridColumn Property="p => p.Name" />
+        <BitDataGridColumn Property="p => p.Stock" />
+        <BitDataGridFilterBuilder MaxDepth="1" />
+    </BitDataGrid>
+    <p>requested <span id="server-log">@_requested</span></p>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left">
+    <BitDataGrid TItem="Product" Id="grid-adv-rtl" Items="_products" Dir="BitDir.Rtl" AdvancedFilter="_fixed">
+        <BitDataGridColumn Property="p => p.Id" />
+        <BitDataGridColumn Property="p => p.Name" />
+        <BitDataGridFilterBuilder />
+    </BitDataGrid>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    public enum Category { Electronics, Books, Clothing, Home, Toys }
+
+    public class Product
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public Category Category { get; set; }
+        public int Stock { get; set; }
+        public string Supplier { get; set; } = "";
+    }
+
+    private readonly List<Product> _products =
+    [
+        new() { Id = 1, Name = "Laptop", Category = Category.Electronics, Stock = 5, Supplier = "Acme" },
+        new() { Id = 2, Name = "Novel", Category = Category.Books, Stock = 120, Supplier = "Globex" },
+        new() { Id = 3, Name = "Jacket", Category = Category.Clothing, Stock = 0, Supplier = "Initech" },
+        new() { Id = 4, Name = "Lamp", Category = Category.Home, Stock = 30, Supplier = "Acme" },
+        new() { Id = 5, Name = "Drone", Category = Category.Toys, Stock = 8, Supplier = "Globex" },
+        new() { Id = 6, Name = "Camera", Category = Category.Electronics, Stock = 12, Supplier = "Initech" },
+        new() { Id = 7, Name = "Cookbook", Category = Category.Books, Stock = 60, Supplier = "Acme" },
+    ];
+
+    // A property no column shows.
+    private readonly BitDataGridFilterField[] _fields = [new() { Id = "Supplier", ValueType = typeof(string) }];
+    private readonly List<BitDataGridFilterField> _described = BitDataGridFilterField.From<Product>();
+
+    private readonly BitFilterBuilderPreset[] _presets = [new() { Name = "From Acme", Filter = Where("Supplier", BitDataGridFilterOperator.Equals, "acme") }];
+
+    // Fewer than 50, and either electronics or toys: Laptop, Drone and Camera.
+    private BitDataGridFilterGroup? _filter = new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Stock", Operator = BitDataGridFilterOperator.LessThan, Value = 50 },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = Category.Electronics },
+                    new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = Category.Toys },
+                ],
+            },
+        ],
+    };
+
+    private readonly BitDataGridFilterGroup _fixed = Where("Name", BitDataGridFilterOperator.StartsWith, "la");
+    private int _changes;
+    private string _requested = "";
+
+    private static BitDataGridFilterGroup Where(string field, BitDataGridFilterOperator op, object value)
+        => new() { Children = [new BitDataGridFilterDescriptor { ColumnId = field, Operator = op, Value = value }] };
+
+    private Task<BitDataGridReadResult<Product>> ReadAsync(BitDataGridReadRequest request)
+    {
+        _requested = BitDataGridFilter.Describe(request.AdvancedFilter, _described);
+        StateHasChanged();
+        var kept = BitDataGridFilter.Apply(_products, request.AdvancedFilter, _described).ToList();
+        return Task.FromResult(new BitDataGridReadResult<Product>(kept.Skip(request.Skip).Take(request.Take ?? kept.Count).ToList(), kept.Count));
+    }
+}

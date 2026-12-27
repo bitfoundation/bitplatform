@@ -1026,6 +1026,43 @@ public class BitMenuButtonE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("Primary", "bg-pri-hover")]
+    [DataRow("Secondary", "bg-sec-hover")]
+    [DataRow("Tertiary", "bg-ter-hover")]
+    [DataRow("Transparent", "bg-pri-hover")]
+    public async Task Background_AHoveredItem_ShowsOnIt(string kind, string token)
+    {
+        await OpenAsync(ItemsApi);
+
+        var menu = await OpenMenuAsync($"mnb-background-{kind}");
+        var item = ItemsOf(menu).Nth(1);
+        await item.HoverAsync();
+        await Expect(item).ToHaveCSSAsync("background-color", await Token(token));
+        Assert.AreNotEqual(await CalloutOf(menu).StyleAsync("background-color"), await item.StyleAsync("background-color"), "The hovered item cannot be told from the menu.");
+    }
+
+    [TestMethod]
+    public async Task PageText_AroundTheMenuButton_ReachesTheCommandsAndTheLinksAlikeAndLeavesTheHeaderAligned()
+    {
+        await OpenAsync(ItemsApi);
+
+        var menu = await OpenMenuAsync("mnb-page-text");
+        foreach (var item in new[] { ItemsOf(menu).Nth(0), ItemsOf(menu).Nth(1) })
+        {
+            await Expect(item).ToHaveCSSAsync("font-style", "italic");
+            await Expect(item).ToHaveCSSAsync("text-transform", "uppercase");
+        }
+        await Expect(menu.Locator(".bit-mnb-ihd")).ToHaveCSSAsync("text-align", "start");
+
+        // The label and the chevron half of the button follow the type the theme gives the labels of controls.
+        foreach (var half in new[] { Opb("mnb-ctrl-type"), Chb("mnb-ctrl-type") })
+        {
+            await Expect(half).ToHaveCSSAsync("letter-spacing", "3px");
+            await Expect(half).ToHaveCSSAsync("text-transform", "uppercase");
+        }
+    }
+
+    [TestMethod]
     public async Task MaxHeightAndCloseOnItemClick_CapTheMenuAndKeepItOpen()
     {
         await OpenAsync(ItemsApi);
@@ -1163,7 +1200,7 @@ public class BitMenuButtonE2ETests : E2ETestBase
         ButtonsE2EHelpers.AreClose(button.Y + button.Height, box.Y, 2, "the menu opens under the button");
         ButtonsE2EHelpers.AreClose(button.X, box.X, 2, "the menu is aligned with the button");
         Assert.IsTrue(box.Width < await Page.EvaluateAsync<double>("() => window.innerWidth") / 2, $"The menu is as wide as its items ({box.Width}px).");
-        await Expect(callout).ToHaveCSSAsync("box-shadow", new Regex(".+"));
+        await Expect(callout).Not.ToHaveCSSAsync("box-shadow", "none");
 
         await ItemsOf(menu).Nth(1).ClickAsync();
         await Expect(Text("responsive-clicked")).ToHaveTextAsync("edit");
@@ -1318,6 +1355,34 @@ public class BitMenuButtonE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Disabled_AToggledHeader_KeepsItsColorsAndIsDimmed()
+    {
+        await OpenAsync(ItemsApi);
+
+        var opb = Opb("mnb-disabled-toggled");
+        await Expect(opb).ToHaveCSSAsync("background-color", await Token("pri-dark"));
+        await Expect(opb).ToHaveCSSAsync("color", await Token("pri-text"));
+        Assert.IsTrue(double.Parse(await opb.StyleAsync("opacity"), System.Globalization.CultureInfo.InvariantCulture) < 1, "The disabled header is not dimmed.");
+        await Expect(Chb("mnb-disabled-toggled")).ToHaveCSSAsync("color", await Token("pri-dis-text"));
+        await Expect(Chb("mnb-disabled-toggled")).ToHaveCSSAsync("opacity", "1");
+        await Expect(Opb("mnb-toggle-default")).ToHaveCSSAsync("opacity", "1");
+    }
+
+    [TestMethod]
+    public async Task Disabled_AnItem_GreysOutEveryPartOfIt()
+    {
+        await OpenAsync(ItemsApi);
+
+        var menu = await OpenMenuAsync("mnb-disabled-parts");
+        var gray = await Token("fg-dis");
+        foreach (var part in new[] { ".bit-mnb-btx", ".bit-mnb-isc", ".bit-mnb-ids", ".bit-mnb-ick" })
+        {
+            await Expect(ItemsOf(menu).Nth(1).Locator(part)).ToHaveCSSAsync("color", gray);
+            await Expect(ItemsOf(menu).Nth(0).Locator(part)).Not.ToHaveCSSAsync("color", gray);
+        }
+    }
+
+    [TestMethod]
     public async Task BitParams_AroundMenuButtons_FillsInWhatEachLeftUnset()
     {
         await OpenAsync(ItemsApi);
@@ -1450,6 +1515,7 @@ public class BitMenuButtonE2ETests : E2ETestBase
         await Expect(callout).ToHaveCSSAsync("background-color", "rgb(240, 240, 200)");
         await Expect(callout).ToHaveCSSAsync("border-bottom-left-radius", "9px");
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("color", "rgb(1, 2, 3)");
+        await Expect(ItemsOf(menu).First).ToHaveCSSAsync("font-weight", "700");
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("min-height", "44px");
         await ItemsOf(menu).First.HoverAsync();
         await Expect(ItemsOf(menu).First).ToHaveCSSAsync("background-color", "rgb(0, 255, 255)");
@@ -1457,6 +1523,17 @@ public class BitMenuButtonE2ETests : E2ETestBase
 
         menu = await OpenMenuAsync("vars-background");
         await Expect(CalloutOf(menu)).ToHaveCSSAsync("background-color", await Token("bg-ter"));
+    }
+
+    [TestMethod]
+    public async Task Items_AreInTheRegularWeight_WhileTheButtonKeepsThatOfAControlLabel()
+    {
+        await OpenAsync(ItemsApi);
+
+        await Expect(Opb("vars-twin-fill")).ToHaveCSSAsync("font-weight", "600");
+
+        var menu = await OpenMenuAsync("vars-twin-fill");
+        await Expect(ItemsOf(menu).First).ToHaveCSSAsync("font-weight", "400");
     }
 
     [TestMethod]
@@ -1604,6 +1681,37 @@ public class BitMenuButtonE2ETests : E2ETestBase
         var button = await Root("mnb-drop-all").BoxAsync();
         var callout = await CalloutOf(menu).BoxAsync();
         Assert.IsTrue(callout.X >= button.X + button.Width - 1, "All opens the menu beside the button when neither side has the room.");
+    }
+
+    [TestMethod]
+    [DataRow("/e2e/menu-button/drop", "mnb-drop-topbottom", "left")]
+    [DataRow("/e2e/menu-button/drop", "mnb-drop-topbottom", "right")]
+    [DataRow("/e2e/menu-button/drop", "mnb-drop-all", "left")]
+    [DataRow("/e2e/menu-button/drop", "mnb-drop-all", "right")]
+    [DataRow(ItemsApi, "mnb-maxheight", "")]
+    public async Task ScrollBar_OfAMenuTallerThanItsRoom_TakesNoneOfItFromTheLabels(string route, string id, string edge)
+    {
+        if (BrowserName != "chromium") Assert.Inconclusive("Only Chromium is launched here with the scroll bars a headless browser hides.");
+
+        await using var browser = await Page.Context.Browser!.BrowserType.LaunchAsync(new() { IgnoreDefaultArgs = ["--hide-scrollbars"] });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1000, Height = 320 } });
+        await page.GotoAsync($"{BaseUrl}{route}");
+        await Expect(page.Locator("#status")).ToHaveTextAsync("Ready");
+        // Against the right edge of the screen the menu has to be slid back by what its scroll bar widens it by.
+        if (edge == "right") await page.Locator($"#{id}").EvaluateAsync("el => { el.parentElement.style.left = 'auto'; el.parentElement.style.right = '0'; }");
+
+        var opb = page.Locator($"#{id}-opb");
+        await opb.ClickAsync();
+        var menu = page.Locator($"[id='{await opb.GetAttributeAsync("aria-controls")}']");
+        await Expect(menu).ToBeVisibleAsync();
+        var callout = CalloutOf(menu);
+        await SettledAsync(callout);
+
+        Assert.IsTrue(await callout.EvaluateAsync<double>("el => el.offsetWidth - el.clientWidth") > 0, "The menu has no scroll bar to make room for.");
+        var cut = await menu.EvaluateAsync<string[]>("el => [...el.querySelectorAll('.bit-mnb-btx')].filter(t => t.scrollWidth > t.clientWidth).map(t => `${t.textContent.trim()} (${t.scrollWidth} in ${t.clientWidth}px)`)");
+        Assert.IsEmpty(cut, $"Labels cut off: {string.Join(", ", cut)}");
+        var box = await callout.BoxAsync();
+        Assert.IsTrue(box.X >= 0 && box.X + box.Width <= 1000, $"The menu runs off the screen: {box.X} to {box.X + box.Width}.");
     }
 
     // ---------- OpenAt (a context menu) ----------
@@ -1914,6 +2022,18 @@ public class BitMenuButtonE2ETests : E2ETestBase
         var highlight = await Page.ResolveColorAsync("Highlight");
         await Expect(Opb("mnb-toggle-default")).ToHaveCSSAsync("background-color", highlight);
         await Expect(Root("mnb-variant-dis-Fill")).ToHaveCSSAsync("color", await Page.ResolveColorAsync("GrayText"));
+
+        // A disabled toggled header is on the canvas like any disabled one, undimmed, and its state is on its frame.
+        await Expect(Opb("mnb-disabled-toggled")).ToHaveCSSAsync("background-color", await Page.ResolveColorAsync("Canvas"));
+        await Expect(Opb("mnb-disabled-toggled")).ToHaveCSSAsync("opacity", "1");
+        await Expect(Opb("mnb-disabled-toggled")).Not.ToHaveCSSAsync("box-shadow", "none");
+
+        await Expect(Chb("mnb-split")).Not.ToHaveCSSAsync("background-color", highlight);
+        await OpenMenuAsync("mnb-split");
+        // Away from the chevron, which the pointer highlights too.
+        await Page.Mouse.MoveAsync(0, 0);
+        await Expect(Chb("mnb-split")).ToHaveCSSAsync("background-color", highlight);
+        await Expect(Chb("mnb-split")).ToHaveCSSAsync("color", await Page.ResolveColorAsync("HighlightText"));
     }
 
     [TestMethod]

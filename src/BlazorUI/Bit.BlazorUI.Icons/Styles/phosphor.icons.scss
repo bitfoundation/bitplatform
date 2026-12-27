@@ -265,8 +265,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileSass::before { content: "\10EB34"; }
 [bit-icons="phosphor"] .bit-icon--FileSQL::before { font-family: 'bit Phosphor'; content: "\ED4E"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileSQL::before { content: "\10ED4E"; }
-[bit-icons="phosphor"] .bit-icon--Filter::before { font-family: 'bit Phosphor'; content: "\E266"; }
-[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before { content: "\10E266"; }
+[bit-icons="phosphor"] .bit-icon--Filter::before, [bit-icons="phosphor"] .bit-icon-ex--Filter::before { font-family: 'bit Phosphor'; content: "\E266"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before, [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Filter::before { content: "\10E266"; }
 [bit-icons="phosphor"] .bit-icon--FilterSolid::before { font-family: 'bit Phosphor'; content: "\10E266"; }
 [bit-icons="phosphor"] .bit-icon--Fingerprint::before { font-family: 'bit Phosphor'; content: "\E23E"; }
 [bit-icons="phosphor"] .bit-icon--Flag::before { font-family: 'bit Phosphor'; content: "\E244"; }

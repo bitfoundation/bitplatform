@@ -52,6 +52,10 @@
     <File Path="Bit.BevTools.Extension/panel.html" />
     <File Path="Bit.BevTools.Extension/panel.js" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.BevTools/Bit.BevTools.csproj" />
   <Project Path="Bit.BevTools.Blex/Bit.BevTools.Blex.csproj" />
   <Project Path="Bit.BevTools.Belemetry/Bit.BevTools.Belemetry.csproj" />

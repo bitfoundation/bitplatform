@@ -222,6 +222,9 @@ public static class BlazorUISetupGuide
                .AppendLine("<head>")
                .AppendLine("    @((MarkupString)BitThemeSsr.InlineHeadScript)")
                .AppendLine("```").AppendLine();
+        builder.AppendLine("Where visitors pick a design system (`BitThemeSwitcher`, `SetThemePairAsync`), pass")
+               .AppendLine("`new BitThemeSsrOptions { PersistedThemePair = HttpContext.Request.Cookies[BitThemeCookie.PairCookieName] }`")
+               .AppendLine("as the second argument: one who picked a design system and no theme has that cookie alone.").AppendLine();
         builder.AppendLine("Reading the cookie makes the markup differ per visitor, so do it only where the response is not")
                .AppendLine("served from a shared cache (a CDN, output caching): there one visitor's theme would be cached and")
                .AppendLine("painted for everyone after them. Such an app passes `null` instead, drops `bit-theme-persist-cookie`,")

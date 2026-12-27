@@ -129,14 +129,15 @@ public partial class BitThemeSwitcher : BitComponentBase
     /// <see cref="BitThemeCookie.PreferenceCookieName"/> cookie, which the client mirrors the choice into
     /// when the host page opts in with <see cref="BitThemeAttributeNames.ThemePersistCookie"/>) so
     /// prerendered markup shows the visitor's own design system instead of showing the first item until
-    /// hydration. A visitor who follows the OS has <c>system</c> stored there, which names no design
-    /// system - <see cref="InitialThemePair"/> does.
+    /// hydration. A visitor who follows the OS has <c>system</c> stored there, and one who picked a design
+    /// system and no theme has nothing; neither names a design system - <see cref="InitialThemePair"/> does.
     /// </summary>
     [Parameter] public string? InitialTheme { get; set; }
 
     /// <summary>
     /// The light / dark pair to reflect until the applied theme can be read back, for when
-    /// <see cref="InitialTheme"/> names no design system (a visitor following the OS). Hand it the
+    /// <see cref="InitialTheme"/> names no design system (a visitor following the OS, or one who picked a
+    /// design system and no theme). Hand it the
     /// <see cref="BitThemeCookie.PairCookieName"/> cookie, which the client mirrors a picked design system
     /// into beside the preference cookie; anything but a <c>"&lt;light&gt; &lt;dark&gt;"</c> pair is ignored.
     /// </summary>

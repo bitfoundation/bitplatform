@@ -4,7 +4,8 @@ namespace Bit.BlazorUI;
 
 /// <summary>
 /// BitAccentColorSwitcher renders a row of accent color swatches that re-theme the whole app live:
-/// one picked brand color is fed to BitThemeFactory as the seed of a complete palette, applied
+/// one picked brand color is fed to BitThemeFactory (or to the app's own derivation, see
+/// BitAccentColorConfig.DeriveTokens) as the seed of a complete palette, applied
 /// through BitThemeManager, and optionally persisted to localStorage and/or a cookie (see
 /// BitAccentColorConfig.Persistence) so it survives a refresh - with
 /// selectable first-paint strategies that keep the accent correct even when the served HTML comes

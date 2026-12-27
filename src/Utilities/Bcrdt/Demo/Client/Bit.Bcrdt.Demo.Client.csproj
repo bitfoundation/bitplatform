@@ -18,12 +18,13 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-        <PackageReference Include="Bit.Minifier" Version="12.0.0-pre-02" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\Bit.Bcrdt\Bit.Bcrdt.csproj" />
         <ProjectReference Include="..\..\Bit.Bcrdt.SignalR\Bit.Bcrdt.SignalR.csproj" />
+        <!-- Only built, for the targets imported below to run it on publish: nothing of it is referenced. -->
+        <ProjectReference Include="..\..\..\..\Toolings\Minifier\Bit.Minifier\Bit.Minifier.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
@@ -35,5 +36,8 @@
     <ItemGroup>
         <EmbeddedResource Include="..\Samples\*.razor;..\Samples\*.cs" Exclude="..\Samples\_Imports.razor" LogicalName="Samples/%(Filename)%(Extension)" />
     </ItemGroup>
+
+    <!-- What NuGet would import from the Bit.Minifier package, were it not a project here: the minifying of a publish. -->
+    <Import Project="..\..\..\..\Toolings\Minifier\Bit.Minifier\buildTransitive\Bit.Minifier.targets" />
 
 </Project>

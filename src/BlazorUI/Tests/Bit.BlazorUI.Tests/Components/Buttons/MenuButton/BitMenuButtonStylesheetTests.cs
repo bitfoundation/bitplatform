@@ -179,7 +179,40 @@ public partial class BitMenuButtonStylesheetTests
         var stylesheet = ReadStylesheet();
 
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb {"), "font-weight: var(--bit-MenuButton-font-weight, #{$tg-font-weight});");
-        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-cal {"), "font-weight: $tg-font-weight;");
+        // The items are the rows of a list, so the callout sets the regular weight rather than that of a control's label.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-cal {"), "font-weight: $tg-fw-regular;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-itm {"), "font-weight: var(--bit-MenuButton-item-font-weight, inherit);");
+        // A group header is told apart by its weight, which nothing around it sets any more.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-ihd {"), "font-weight: $tg-fw-semibold;");
+    }
+
+    [TestMethod,
+        DataRow("\n.bit-mnb-opb,\n.bit-mnb-chb {", "letter-spacing: inherit;"),
+        DataRow("\n.bit-mnb-opb,\n.bit-mnb-chb {", "text-transform: inherit;"),
+        DataRow("\n.bit-mnb-itm {", "letter-spacing: inherit;"),
+        DataRow("\n.bit-mnb-itm {", "text-transform: inherit;"),
+        DataRow("\n.bit-mnb-itm {", "font-style: inherit;"),
+        DataRow("\n.bit-mnb-ihd {", "text-align: start;")]
+    public void BitMenuButtonShouldAskForTheTypeAButtonElementResets(string selector, string declaration)
+    {
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(ReadStylesheet(), selector), declaration);
+    }
+
+    [TestMethod,
+        DataRow("bpg", "pri", "$clr-bg-sec"),
+        DataRow("bsg", "sec", "$clr-bg-ter"),
+        DataRow("btg", "ter", "$clr-bg-ter-hover")]
+    public void BitMenuButtonShouldBringTheShadesOfItsItemsWithAnExplicitBackground(string name, string surface, string checkedShade)
+    {
+        var stylesheet = ReadStylesheet();
+        var background = SourceFiles.GetScssBlock(stylesheet, $"\n.bit-mnb-{name} {{");
+
+        StringAssert.Contains(background, $"--bit-mnb-cal-bg: #{{$clr-bg-{surface}}};");
+        StringAssert.Contains(background, $"--bit-mnb-itm-hov-bg: #{{$clr-bg-{surface}-hover}};");
+        StringAssert.Contains(background, $"--bit-mnb-itm-act-bg: #{{$clr-bg-{surface}-active}};");
+        StringAssert.Contains(background, $"--bit-mnb-itm-chk-bg: #{{{checkedShade}}};");
+        // What is under a transparent menu is not known, so its items are left to the public variables.
+        Assert.DoesNotContain("--bit-mnb-itm-", SourceFiles.GetScssBlock(stylesheet, "\n.bit-mnb-brg {"));
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "MenuButton", "BitMenuButton.scss");

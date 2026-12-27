@@ -1,0 +1,42 @@
+﻿@typeparam TItem
+@namespace Bit.BlazorUI
+
+@* A dialog at the end of the page with a BitFilterBuilder over a copy of the grid's filter, which the grid is handed back
+   on Apply alone, so building a filter works no row out and renders no grid. The columns the grid collects render beside
+   its root, so the panel is outside of it, and away from the keys and the clicks the grid takes for its own. Rendered from
+   the first time it is opened. The builder's ValueChanged is generated, which Razor does not see from the same assembly,
+   so its callback is made here. *@
+@if (Grid is not null && _opened)
+{
+    var strings = Grid.Strings;
+    <BitPanel Blocking
+              ShowCloseButton
+              Size="640"
+              Dir="Grid.Dir"
+              IsOpen="_open"
+              IsOpenChanged="OnOpenChanged"
+              HeaderText="@strings.FilterBuilderText"
+              Style="@Grid.Styles?.FilterBuilder"
+              Class="@Grid.Classes?.FilterBuilder">
+        <Body>
+            <BitFilterBuilder @ref="_builder"
+                              Fields="@(_fields ??= Grid.BuildFilterFields())"
+                              Value="_draft"
+                              ValueChanged="@(EventCallback.Factory.Create<BitDataGridFilterGroup?>(this, OnDraftChanged))"
+                              Strings="strings.FilterBuilder"
+                              Presets="Presets"
+                              MaxDepth="MaxDepth"
+                              ShowNegate="ShowNegate"
+                              ShowSummary="ShowSummary"
+                              ValueEditors="ValueEditors"
+                              Disabled="Grid.Disabled" />
+        </Body>
+        <Footer>
+            <div style="@Grid.Styles?.FilterBuilderActions" class="bit-dtg-fba @Grid.Classes?.FilterBuilderActions">
+                <BitButton Disabled="Grid.Disabled" OnClick="ApplyAsync">@strings.FilterBuilderApplyText</BitButton>
+                <BitButton Variant="BitVariant.Outline" Disabled="Grid.Disabled" OnClick="ClearAsync">@strings.FilterBuilderClearText</BitButton>
+                <BitButton Variant="BitVariant.Text" OnClick="Close">@strings.CancelText</BitButton>
+            </div>
+        </Footer>
+    </BitPanel>
+}

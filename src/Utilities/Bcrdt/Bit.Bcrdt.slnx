@@ -38,6 +38,10 @@
     <Project Path="Tests/Bit.Bcrdt.Tests.E2E/Bit.Bcrdt.Tests.E2E.csproj" />
     <Project Path="Tests/Bit.Bcrdt.Benchmarks/Bit.Bcrdt.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bcrdt/Bit.Bcrdt.csproj" />
   <Project Path="Bit.Bcrdt.SignalR/Bit.Bcrdt.SignalR.csproj" />
   <Project Path="Bit.Bcrdt.Server/Bit.Bcrdt.Server.csproj" />

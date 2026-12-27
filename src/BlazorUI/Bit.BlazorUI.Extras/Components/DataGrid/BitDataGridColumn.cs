@@ -348,6 +348,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     private string? _lastFormat;
     private string? _lastAggregateFormat;
 
+    // Whether the column is kept from filtering: the grid's filter tree has no such field (BuildFilterFields).
+    private bool _lastUnfilterable;
+
     // What ValueText writes reaches the quick search and the aggregates the grid works out once per view, so another
     // ValueText refreshes the view. Only its method counts: Razor hands a lambda over as a new delegate on every render
     // (with a new closure when it captures a local), while the method of one lambda stays the same.
@@ -490,7 +493,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         }
         else if (_registeredId is not null && SemanticParametersChanged())
         {
-            // Field/Aggregate/Format/AggregateFormat/ValueText changed while the Id stayed the same (typically a
+            // Field/Aggregate/Format/AggregateFormat/Filterable/ValueText changed while the Id stayed the same (typically a
             // fixed ColumnId with a mutated Field). The grid resolves accessors/aggregates by column,
             // so ask it to recompute its view so the active state doesn't go stale.
             Grid?.NotifyColumnChanged();
@@ -539,6 +542,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         || _lastAggregate != Aggregate
         || _lastFormat != Format
         || _lastAggregateFormat != AggregateFormat
+        || _lastUnfilterable != (Filterable is false)
         || _lastValueTextMethod != ValueText?.Method;
 
     private void SnapshotSemanticParameters()
@@ -547,6 +551,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         _lastAggregate = Aggregate;
         _lastFormat = Format;
         _lastAggregateFormat = AggregateFormat;
+        _lastUnfilterable = Filterable is false;
         _lastValueTextMethod = ValueText?.Method;
     }
 
@@ -664,6 +669,36 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     private string EnumMemberText(EnumExtensions.EnumMember member)
         => ValueText?.Invoke(member.Value)
         ?? (string.IsNullOrEmpty(Format) ? member.DisplayName ?? member.Name : FormatData(member.Value, Format));
+
+    /// <summary>The column as a field of the grid's filter tree (its <c>AdvancedFilter</c>): its values shown by the texts
+    /// its cells show them by, and its text matched by them.</summary>
+    internal BitDataGridFilterField ToFilterField(BitDataGridStrings strings) => new()
+    {
+        Id = Id,
+        Path = EffectiveField,
+        Title = DisplayTitle,
+        DataType = DataType,
+        ValueType = Accessor?.PropertyType,
+        Options = FilterOptions(strings),
+        ShownText = FilterText,
+    };
+
+    // The members of the column's enum, or the two values of a boolean the app gives texts for. A member that shares its
+    // value with another is the same value to filter by, so it is listed once.
+    private List<BitDataGridFilterOption>? FilterOptions(BitDataGridStrings strings)
+    {
+        var type = Accessor?.UnderlyingType;
+        if (type is { IsEnum: true })
+        {
+            return EnumExtensions.GetEnumMembers(type).DistinctBy(m => m.Value).Select(m => new BitDataGridFilterOption { Value = m.Value, Text = EnumMemberText(m) }).ToList();
+        }
+
+        if (type != typeof(bool)) return null;
+
+        var (yes, no) = (BooleanText(true), BooleanText(false));
+        if (yes is null && no is null) return null;
+        return [new() { Value = true, Text = yes ?? strings.BooleanTrueText }, new() { Value = false, Text = no ?? strings.BooleanFalseText }];
+    }
 
     /// <summary>The text the column shows the true or the false value by, when <see cref="ValueText"/> gives one: the
     /// options of a boolean column's filter and of its tri-state editor.</summary>

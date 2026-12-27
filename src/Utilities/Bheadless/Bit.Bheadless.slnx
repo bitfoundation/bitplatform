@@ -18,6 +18,9 @@
     <Project Path="Tests/Bit.Bheadless.Tests.Mcp/Bit.Bheadless.Tests.Mcp.csproj" />
     <Project Path="Tests/Bit.Bheadless.Tests.E2E/Bit.Bheadless.Tests.E2E.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bheadless/Bit.Bheadless.csproj" />
   <Project Path="Bit.Bheadless.Testing/Bit.Bheadless.Testing.csproj" />
 </Solution>

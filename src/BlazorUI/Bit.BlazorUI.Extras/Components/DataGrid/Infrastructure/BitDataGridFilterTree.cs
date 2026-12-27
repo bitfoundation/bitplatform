@@ -42,7 +42,7 @@ internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(Dynami
         if (accessor is null) return BitDataGridFilterIssueKind.UnknownProperty;
 
         var issue = BitDataGridFilterCondition.TryRead(descriptor, field, accessor.PropertyType, accessor.ValueCanBeNull, out var condition);
-        if (condition is not null) prepared = new(accessor, condition);
+        if (condition is not null) prepared = new(accessor, condition, field.ShownText);
         return issue;
     }
 
@@ -69,19 +69,31 @@ internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(Dynami
         return kept is null ? null : new Group(group.Logic, group.Negated, [.. kept]);
     }
 
+    /// <summary>How many conditions the tree applies.</summary>
+    public abstract int ConditionCount { get; }
+
     /// <summary>The tree as a test of one row, run with nothing more to prepare and nothing allocated.</summary>
     public abstract Func<TItem, bool> Compile();
 
-    internal sealed class Condition(BitDataGridPropertyAccessor<TItem> accessor, BitDataGridFilterCondition condition) : BitDataGridFilterTree<TItem>
+    /// <param name="shownText">What a text operator matches in place of the value's own text (see
+    /// <see cref="BitDataGridFilterField.ShownText"/>). A row with no value still has none, whatever it is shown by.</param>
+    internal sealed class Condition(BitDataGridPropertyAccessor<TItem> accessor, BitDataGridFilterCondition condition, Func<object?, string>? shownText) : BitDataGridFilterTree<TItem>
     {
         public BitDataGridPropertyAccessor<TItem> Accessor { get; } = accessor;
 
         public BitDataGridFilterCondition Read { get; } = condition;
 
+        public override int ConditionCount => 1;
+
         public override Func<TItem, bool> Compile()
         {
             var accessor = Accessor;
             var read = Read;
+            if (shownText is { } shown && BitDataGridFilterCondition.IsText(read.Operator))
+            {
+                return item => read.Matches(accessor.GetValue(item) is { } value ? shown(value) : null);
+            }
+
             return item => read.Matches(accessor.GetValue(item));
         }
     }
@@ -93,6 +105,8 @@ internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(Dynami
         public bool Negated { get; } = negated;
 
         public BitDataGridFilterTree<TItem>[] Children { get; } = children;
+
+        public override int ConditionCount => Children.Sum(c => c.ConditionCount);
 
         public override Func<TItem, bool> Compile()
         {

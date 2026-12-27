@@ -6,18 +6,41 @@
         <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
+        <DefaultItemExcludes>$(DefaultItemExcludes);contentFiles/**;node_modules/**</DefaultItemExcludes>
+        <!-- The ASP.NET Core releases whose scripts are converted. Raise them with the other Microsoft.AspNetCore versions. -->
+        <AspNetCoreNet10Version>10.0.16</AspNetCoreNet10Version>
+        <AspNetCoreNet11Version>11.0.1</AspNetCoreNet11Version>
+        <!-- NuGetPackageRoot has no slash at its end where NUGET_PACKAGES sets it without one. -->
+        <BlazorPackagesRoot>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))</BlazorPackagesRoot>
     </PropertyGroup>
 
+    <!-- The packages Blazor's own scripts ship in. Only their files are needed, so they are downloaded and not referenced. -->
     <ItemGroup>
-        <Content Include="..\wwwroot.net10\**\*.js">
+        <PackageDownload Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.App.Internal.Assets" Version="[$(AspNetCoreNet10Version)]" />
+        <PackageDownload Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="[$(AspNetCoreNet10Version)]" />
+        <PackageDownload Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.App.Internal.Assets" Version="[$(AspNetCoreNet11Version)]" />
+        <PackageDownload Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.WebAssembly" Version="[$(AspNetCoreNet11Version)]" />
+        <PackageDownload Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.WebView" Version="[$(AspNetCoreNet11Version)]" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <BlazorScript Framework="net10.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.app.internal.assets/$(AspNetCoreNet10Version)/_framework/blazor.server.js" />
+        <BlazorScript Framework="net10.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.app.internal.assets/$(AspNetCoreNet10Version)/_framework/blazor.web.js" />
+        <BlazorScript Framework="net10.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.app.internal.assets/$(AspNetCoreNet10Version)/_framework/blazor.webassembly.js" />
+        <BlazorScript Framework="net10.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.components.webview/$(AspNetCoreNet10Version)/staticwebassets/blazor.webview.js" />
+        <BlazorScript Framework="net11.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.app.internal.assets/$(AspNetCoreNet11Version)/staticwebassets/_framework/blazor.server.js" />
+        <BlazorScript Framework="net11.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.app.internal.assets/$(AspNetCoreNet11Version)/staticwebassets/_framework/blazor.web.js" />
+        <BlazorScript Framework="net11.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.components.webassembly/$(AspNetCoreNet11Version)/staticwebassets/_framework/blazor.webassembly.js" />
+        <BlazorScript Framework="net11.0" Include="$(BlazorPackagesRoot)microsoft.aspnetcore.components.webview/$(AspNetCoreNet11Version)/staticwebassets/blazor.webview.js" />
+    </ItemGroup>
+
+    <!-- The converted scripts are generated, git-ignored files. They are laid out here as in the package, so that
+         buildTransitive\Bit.BlazorES2019.targets finds them for a project reference to this project as well. They are named
+         one by one, and not by a wildcard, because on a clean build they do not exist yet when the project is evaluated. -->
+    <ItemGroup>
+        <Content Include="@(BlazorScript->'contentFiles\any\%(Framework)\wwwroot\_framework\bit.%(Filename).es2019.js')">
             <Pack>true</Pack>
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <PackagePath>contentFiles\any\net10.0\wwwroot\_framework\bit.%(Filename).es2019%(Extension)</PackagePath>
-        </Content>
-        <Content Include="..\wwwroot.net11\**\*.js">
-            <Pack>true</Pack>
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <PackagePath>contentFiles\any\net11.0\wwwroot\_framework\bit.%(Filename).es2019%(Extension)</PackagePath>
+            <PackagePath>contentFiles\any\%(Framework)\wwwroot\_framework\</PackagePath>
         </Content>
         <Content Include="buildTransitive\Bit.BlazorES2019.targets" Pack="true" PackagePath="buildTransitive\" />
     </ItemGroup>
@@ -25,5 +48,25 @@
     <ItemGroup>
         <None Include="buildTransitive\Bit.BlazorES2019.targets" Link="buildTransitive\%(Filename)%(Extension)" />
     </ItemGroup>
+
+    <Target Name="BeforeBuildTasks" DependsOnTargets="InstallNodejsDependencies;ConvertBlazorScripts" />
+
+    <Target Name="BeforeBuildTasksOnce" BeforeTargets="BeforeBuild" Condition=" '$(DesignTimeBuild)' != 'true' ">
+        <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="BeforeBuildTasks" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />
+    </Target>
+
+    <Target Name="BeforeBuildTasksOnCrossTargeting" BeforeTargets="DispatchToInnerBuilds" DependsOnTargets="BeforeBuildTasks" Condition=" '$(IsCrossTargetingBuild)' == 'true' AND '$(DesignTimeBuild)' != 'true' " />
+
+    <!-- A CI build installs exactly what package-lock.json pins (npm ci), so the tools a package is built with are the
+         ones reviewed; a local build keeps npm install, which also takes in a package.json edited by hand. -->
+    <Target Name="InstallNodejsDependencies" Inputs="package.json;package-lock.json" Outputs="node_modules\.package-lock.json">
+        <Exec Condition=" '$(CI)' == 'true' " Command="npm ci" StandardOutputImportance="high" StandardErrorImportance="high" />
+        <Exec Condition=" '$(CI)' != 'true' " Command="npm install" StandardOutputImportance="high" StandardErrorImportance="high" />
+    </Target>
+
+    <!-- The esbuild target is the whole point: it rewrites the newer syntax of Blazor's scripts to what ES2019 has. -->
+    <Target Name="ConvertBlazorScripts" Inputs="@(BlazorScript);package-lock.json;$(MSBuildProjectFullPath)" Outputs="@(BlazorScript->'contentFiles/any/%(Framework)/wwwroot/_framework/bit.%(Filename).es2019.js')">
+        <Exec Command="node_modules/.bin/esbuild &quot;%(BlazorScript.FullPath)&quot; --minify --target=es2019 --log-level=warning --outfile=contentFiles/any/%(BlazorScript.Framework)/wwwroot/_framework/bit.%(BlazorScript.Filename).es2019.js" StandardOutputImportance="high" StandardErrorImportance="high" />
+    </Target>
 
 </Project>

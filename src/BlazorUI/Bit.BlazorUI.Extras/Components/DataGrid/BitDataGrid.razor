@@ -28,7 +28,7 @@
     <div class="bit-dtg-visually-hidden" role="status" aria-live="polite">@_srAnnouncement</div>
 
     @* ---------------------------------------------------------- Toolbar *@
-    @if (ShowToolbar || ToolbarTemplate is not null || ShowColumnChooser || ShowCsvExport || ShowExcelExport || SearchActive || (Editable && NewItemFactory is not null))
+    @if (ShowToolbar || ToolbarTemplate is not null || ShowColumnChooser || ShowCsvExport || ShowExcelExport || SearchActive || FilterBuilderActive || (Editable && NewItemFactory is not null))
     {
         <div class="bit-dtg-toolbar @Classes?.Toolbar" style="@Styles?.Toolbar">
             <div class="bit-dtg-toolbar-start">
@@ -60,9 +60,13 @@
                 }
             </div>
             <div class="bit-dtg-toolbar-end">
-                @if (_filters.Count > 0)
+                @if (_filters.Count > 0 || HasAdvancedFilter)
                 {
                     RenderToolbarItem(__builder, _clearFiltersButton!);
+                }
+                @if (FilterBuilderActive)
+                {
+                    RenderToolbarItem(__builder, _filterBuilderButton!);
                 }
                 @if (ShowCsvExport)
                 {
@@ -658,11 +662,13 @@
     // A button of the toolbar (see UpdateToolbarButtons). With ToolbarIconOnly it is its icon alone, and its text - still
     // its accessible name - is shown by a tooltip on hover, on keyboard focus and on a touch, where a title would show
     // to the mouse alone. The tooltip leaves itself out of the accessibility tree, which has the name already.
+    // Keyed by its button: the buttons that come and go would otherwise turn one's element into another's, and the focus
+    // with it.
     private void RenderToolbarItem(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, ToolbarButton button)
     {
         if (ToolbarIconOnly)
         {
-            <BitTooltip Text="@button.Text(Strings)" Relationship="BitTooltipRelationship.None" Anchor="@button.Anchor" />
+            <BitTooltip @key="button" Text="@button.Name(Strings, button.Count)" Relationship="BitTooltipRelationship.None" Anchor="@button.Anchor" />
         }
         else
         {
@@ -672,12 +678,15 @@
 
     // The Columns button is a disclosure, not a popup: the panel it shows is a group of checkboxes inline with the grid,
     // so aria-expanded/aria-controls describe it and aria-haspopup (a menu, a listbox) would not. Its dropdown arrow is
-    // decorative; aria-label keeps it out of the accessible name.
+    // decorative; aria-label keeps it out of the accessible name. The Filter builder button opens a dialog, and its number
+    // is said in words by its name.
     private void RenderToolbarButton(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder, ToolbarButton button)
     {
         var text = button.Text(Strings);
-        <button disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="@button.CssClass"
-                aria-label="@(ToolbarIconOnly || button.Disclosure ? text : null)"
+        var count = button.Count;
+        <button @key="button" disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" type="button" class="@button.CssClass"
+                aria-label="@(ToolbarIconOnly || button.Disclosure || count > 0 ? button.Name(Strings, count) : null)"
+                aria-haspopup="@(button.Counts ? "dialog" : null)"
                 aria-expanded="@(button.Disclosure ? (_showColumnChooserPanel ? "true" : "false") : null)"
                 aria-controls="@(button.Disclosure ? _columnChooserPanelId : null)"
                 @ref="button.Element"
@@ -689,6 +698,10 @@
             @if (ToolbarIconOnly is false)
             {
                 @text
+            }
+            @if (count > 0)
+            {
+                <span class="bit-dtg-btn-cnt" aria-hidden="true">@count</span>
             }
             @if (button.Disclosure)
             {
@@ -1181,7 +1194,7 @@
                 }
                 else
                 {
-                    <span>@(_filters.Count > 0 || _search is not null ? Strings.NoMatchesText : Strings.EmptyText)</span>
+                    <span>@(_filters.Count > 0 || _search is not null || HasAdvancedFilter ? Strings.NoMatchesText : Strings.EmptyText)</span>
                 }
             </div>
         </div>

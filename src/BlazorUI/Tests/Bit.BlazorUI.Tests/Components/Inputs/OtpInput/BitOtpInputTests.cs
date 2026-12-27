@@ -1110,6 +1110,101 @@ public class BitOtpInputTests : BunitTestContext
         Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[0].GetAttribute("value"));
     }
 
+    [TestMethod,
+        DataRow("1|x|2|3|4|45", "12345", null),
+        DataRow("1|x|y|2|3|34|345", "12345", null),
+        DataRow("1|x|2", "12765", "98765"),
+        DataRow("1|x|2|y|3", "123", null)
+    ]
+    public async Task BitOtpInputShouldPutTheKeysTypedBeforeARefusalIsAnsweredWhereTheyBelong(string texts, string expected, string? defaultValue)
+    {
+        // The script has moved the focus on past the refused key, and says of every answer that later keys overtook it.
+        Context.JSInterop.Setup<bool?>("BitBlazorUI.OtpInput.focusAfterInput", _ => true).SetResult(true);
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 5);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.DefaultValue, defaultValue);
+        });
+
+        var index = 0;
+        foreach (var text in texts.Split('|'))
+        {
+            await com.FindAll(".bit-otp-inp")[Math.Min(index++, 4)].InputAsync(new ChangeEventArgs { Value = text });
+        }
+
+        Assert.AreEqual(expected, com.Instance.Value);
+        CollectionAssert.AreEqual(expected.PadRight(5).Select(c => c.ToString().Trim()).ToArray(),
+                                  com.FindAll(".bit-otp-inp").Select(i => i.GetAttribute("value") ?? "").ToArray());
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldLeaveAKeyTypedAfterARefusalIsAnsweredInItsOwnInput()
+    {
+        Context.JSInterop.Setup<bool?>("BitBlazorUI.OtpInput.focusAfterInput", _ => true).SetResult(false);
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 5);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.DefaultValue, "98765");
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "x" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "1" });
+
+        Assert.AreEqual("91765", com.Instance.Value);
+    }
+
+    [TestMethod]
+    public async Task BitOtpInputShouldPutAKeyTypedAfterAFailedAnswerToARefusalWhereItBelongs()
+    {
+        // The focus stays where the script had moved it on to: nothing has put it back for the refused key.
+        Context.JSInterop.Setup<bool?>("BitBlazorUI.OtpInput.focusAfterInput", _ => true).SetException(new JSException("failed"));
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 5);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.DefaultValue, "98765");
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "x" });
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "1" });
+
+        Assert.AreEqual("18765", com.Instance.Value);
+    }
+
+    [TestMethod,
+        DataRow(false, "98765", "91765"),
+        DataRow(true, "98765", "91765"),
+        DataRow(false, null, "1"),
+        DataRow(true, null, "1")
+    ]
+    public async Task BitOtpInputShouldLeaveAKeyTypedAfterAClickInTheClickedInput(bool sequential, string? defaultValue, string expected)
+    {
+        Context.JSInterop.Setup<bool?>("BitBlazorUI.OtpInput.focusAfterInput", _ => true).SetResult(true);
+
+        var com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 5);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.Sequential, sequential);
+            parameters.Add(p => p.DefaultValue, defaultValue);
+        });
+
+        await com.FindAll(".bit-otp-inp")[0].InputAsync(new ChangeEventArgs { Value = "x" });
+        await com.InvokeAsync(() => com.Instance._ClickInput(1, 1));
+        await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "1" });
+
+        Assert.AreEqual(expected, com.Instance.Value);
+
+        // A Sequential code still being filled is typed from its first empty input on, whichever one is clicked.
+        var index = defaultValue is null && sequential ? 0 : 1;
+        Assert.AreEqual("1", com.FindAll(".bit-otp-inp")[index].GetAttribute("value"));
+    }
+
     [TestMethod]
     public async Task BitOtpInputShouldKeepTheCharacterWhenAnInputEventChangesNothing()
     {

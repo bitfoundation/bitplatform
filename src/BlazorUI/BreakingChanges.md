@@ -35,6 +35,98 @@ of the chips now take their default from `BitStrings` (`AddItemFormat`, `SearchR
 `MinSearchLengthFormat`, `OneMoreCharacterToSearch`, `MaxSelectedItemsFormat`, `SelectedItemsFormat` and `RemoveFormat`), with
 the same English as before. An app that already translates `RemoveFormat` sees it on the chips too.
 
+### A theme is stored only once the visitor picks one ([#16142](https://github.com/bitfoundation/bitplatform/issues/16142))
+
+No name changes, and most apps have nothing to do. On a page with `bit-theme-persist` or `bit-theme-persist-cookie` that
+doesn't follow the OS, the first visit used to store the page's own theme (`bit-theme` or `bit-theme-default`) as if the
+visitor had picked it. Nothing is stored now until they do, so a later change of the page's default reaches a visitor who
+never picked a theme - unless an earlier version has already stored the default for them, which can't be told from a pick
+and is kept as one. A preference that only the cookie holds is painted as before, and is no longer copied into
+`localStorage`.
+
+`BitThemeManager.GetCurrentPersistedThemeAsync()` and `BitBlazorUI.Theme.getPersisted()` return `null` for such a visitor,
+as they already did on a page that follows the OS. To know the theme on the page, call `GetCurrentThemeAsync()` or
+`BitBlazorUI.Theme.get()`.
+
+**An app that renders the theme on the server and lets its visitors pick a design system** (`BitThemeSwitcher`,
+`SetThemePairAsync`, `BitBlazorUI.Theme.setPair`) has to read the `bit-theme-pair` cookie too, if it reads only
+`bit-theme-preference`. A visitor who picks a design system and no theme has the pair stored alone, so the preference cookie
+is absent where it used to hold a theme of that design system, and the server would paint the page's default until the script
+runs. Pass the cookie as `PersistedThemePair`, and as the `InitialThemePair` of a `BitThemeSwitcher` that is given
+`InitialTheme`:
+
+```csharp
+var cookies = HttpContext.Request.Cookies;
+var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.PreferenceCookieName], new BitThemeSsrOptions
+{
+    DefaultTheme = BitThemePresets.Fluent2Light, // what was passed as defaultTheme
+    PersistedThemePair = cookies[BitThemeCookie.PairCookieName],
+});
+```
+
+### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
+
+No name changes. A column filter with `Equals` or `NotEquals` on text compared it exactly when `Items` is an `IQueryable`, while
+the same filter over a list, and every other text operator over either, ignored case. The two now agree: both sides are lowered
+with `ToLower()`, as `Contains` already lowered them, so a provider such as EF Core translates the filter to
+`LOWER(column) = @value`.
+
+- A database whose collation ignores case gives the same rows as before. One that tells case apart now finds more of them with
+  `Equals`, and fewer with `NotEquals`: "not apple" leaves out "Apple" too.
+- A plain index on the column cannot serve `LOWER(column)`. Where such a filter runs over a large table, index the expression,
+  or filter the query yourself before handing it to the grid.
+
+### An `Immediate` `BitNumberField` commits a number still waiting as the focus leaves it ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
+
+No name changes. With `Immediate` and a `DebounceTime` or a `ThrottleTime`, a number typed right before the field was left
+reached the bound value only once that time had passed, and the field showed the old value until then. A form saved by the
+press that took the focus away was saved without it. The field now commits it as the focus leaves, as `BitTextField` does:
+`ValueChanged` and `OnChange` are raised earlier, once, and before `OnFocusOut`, which waits for their handlers.
+
+### The items of `BitMenuButton` are in the regular weight ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
+
+No name changes. The items of a menu, those of `BitContextMenu` included, used to take the weight a theme gives the label of
+a control (`--bit-tpg-font-weight`), which is heavier than body text in every packaged theme. They now take the regular one
+(`--bit-tpg-fw-regular`), like the items of `BitDropdown`. The button and the group headers keep their weight.
+
+- A `font-weight: 400` written on the items to undo the semibold can be removed.
+- To have the previous weight back, add `.bit-mnb-cal { font-weight: var(--bit-tpg-font-weight); }` to a stylesheet linked
+  after the library's. Setting `--bit-MenuButton-item-font-weight` on `:root` to a weight of your own works too, but not to
+  `var(--bit-tpg-font-weight)`: it is resolved on `:root`, so a weight set lower down, by a `BitThemeProvider` or
+  `ApplyBitThemeAsync`, does not reach the items.
+
+### A few looks of `BitMenuButton` follow its parameters and the theme ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
+
+No name changes, and most apps have nothing to do.
+
+- **An explicit `Background`** other than `Transparent` brings the hovered, pressed and checked shades of the items along with
+  the fill, so they show on a secondary or tertiary menu. It wins over `--bit-MenuButton-item-hover-background`,
+  `-item-active-background` and `-item-checked-background`: to keep your own shades, leave `Background` unset and set
+  `--bit-MenuButton-callout-background` beside them.
+- **The label of the button** takes the letter spacing and the casing the theme gives control labels
+  (`--bit-tpg-ctrl-letter-spacing`, `--bit-tpg-ctrl-text-transform`), like the other buttons. A menu item takes the casing and
+  the font style of the content around the menu button whether it is a link or a command.
+- **A disabled toggled header** keeps its toggled colors, dimmed. **A disabled item** greys out its secondary text, description
+  and check mark with its label.
+
+### The content of `BitDropMenu` is in the regular weight ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
+
+No name changes. What an app puts inside a `BitDropMenu` used to take the weight of a control's label
+(`--bit-tpg-font-weight`). It now takes the regular one (`--bit-tpg-fw-regular`), like the rest of the page, and so does the
+text of a read item in `BitNotificationCenter`.
+
+- A `font-weight: 400` written on the content to undo the semibold can be removed.
+- To have the previous weight back, add `.bit-drm-cal { font-weight: var(--bit-tpg-font-weight); }` to a stylesheet linked after
+  the library's.
+
+### Control labels are medium under the Material preset ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
+
+No name changes. The Material preset now sets `--bit-tpg-font-weight` to 500, the weight Material 3 gives them, where it used to
+inherit the 600 of the core stylesheet: buttons, tags, pagination pages and dialog actions are drawn lighter there.
+
+- To have the previous weight back, set `--bit-tpg-font-weight: 600` on `:root[bit-theme="material-light"]` and
+  `:root[bit-theme="material-dark"]` in a stylesheet linked after the preset's.
+
 ### `--bit-Persona-coin-background` no longer colors the initials of an unfilled coin ([#15841](https://github.com/bitfoundation/bitplatform/issues/15841))
 
 No name changes. The initials and the icon of a `BitPersona` coin with `CoinVariant="BitVariant.Outline"` or

@@ -8,6 +8,16 @@
 /// </summary>
 public sealed class BitDataGridReadRequest
 {
+    /// <summary>
+    /// The grid's filter tree (<c>AdvancedFilter</c>), or <c>null</c> when it has no condition: a row has to match it in
+    /// addition to the <see cref="Filters"/> and the <see cref="Search"/>. <see cref="BitDataGridFilter"/> applies it to an
+    /// <see cref="IQueryable{T}"/> or a list, with the fields the handler lists:
+    /// <c>BitDataGridFilter.Apply(query, request.AdvancedFilter, fields)</c>. Those fields decide what may be filtered by,
+    /// so a request that comes from a browser reads no property the server did not list. It is a copy, which the handler
+    /// may change.
+    /// </summary>
+    public BitDataGridFilterGroup? AdvancedFilter { get; init; }
+
     /// <summary>Zero-based number of items to skip (for paging/virtualization).</summary>
     public int Skip { get; init; }
 

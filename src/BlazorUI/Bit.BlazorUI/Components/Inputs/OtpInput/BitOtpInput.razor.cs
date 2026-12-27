@@ -68,6 +68,20 @@ public partial class BitOtpInput : BitInputBase<string?>
     // even once it is as long as the code.
     private (int Index, string Value)? _typedRun;
 
+    // Set from a refused key until the focus is put back for it. On Blazor Server the script has moved the focus on by
+    // the time the key is refused, so the keys typed before the answer gets there arrive from inputs further along than
+    // they belong to: Cursor is the input the next of them goes to, Index the input the latest one was typed into and
+    // Text what that input held then. A click on an input meanwhile starts it over there: Index and Cursor are the input
+    // clicked, and Text is null until a key is typed into it.
+    private (int Index, string? Text, int Cursor)? _keysAfterRefusal;
+
+    // How many input events in a row the same input has raised since the focus was last put on it, which tells the script
+    // the key an answer is for (see BitOtpInput.ts focusAfterInput).
+    private (int Index, int Count) _keysInInput;
+
+    // How many clicks on the inputs the script has told of, which tells it the clicks made since a key it is answered.
+    private int _clicks;
+
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -443,6 +457,7 @@ public partial class BitOtpInput : BitInputBase<string?>
         // would otherwise write its result over the cleared inputs.
         _handledClearIndex = -1;
         _pendingShiftIndex = -1;
+        _keysAfterRefusal = null;
 
         Array.Clear(_inputValues);
 
@@ -506,6 +521,8 @@ public partial class BitOtpInput : BitInputBase<string?>
             return;
         }
 
+        _keysAfterRefusal = null;
+
         var startIndex = GetChunkStartIndex(sanitized.Length, index);
 
         SetInputsValue(sanitized, startIndex, clearRest: false);
@@ -543,6 +560,25 @@ public partial class BitOtpInput : BitInputBase<string?>
         // The whole code was taken out of the inputs at once, wherever the caret happened to be, so the
         // typing carries on at the start of an empty code rather than in the middle of one.
         await FocusAsync();
+    }
+
+    [JSInvokable("ClickInput")]
+    public void _ClickInput(int index, int clicks)
+    {
+        if (IsDisposing) return;
+
+        _clicks = clicks;
+
+        // A Sequential code takes the typing back to its first empty input whichever input after it is clicked.
+        if (Sequential && Array.FindIndex(_inputValues, v => v.HasNoValue()) is var emptyIndex && emptyIndex >= 0 && emptyIndex < index) return;
+
+        // The keys typed from here on belong to the input the user picked, not to where a refused key before it leads. The
+        // render answering that key may still write over them in the browser, though, so they are answered like the ones after
+        // a refusal, which has the script show them again.
+        if (_keysAfterRefusal is not null)
+        {
+            _keysAfterRefusal = (index, null, index);
+        }
     }
 
 
@@ -780,6 +816,7 @@ public partial class BitOtpInput : BitInputBase<string?>
         var oldFocusStates = _inputFocusStates;
 
         _length = NormalizedLength;
+        _keysAfterRefusal = null;
 
         // A code of another length is another code, so the completed one that OnFill was raised for last
         // must not keep the callback from firing for the code that fills the resized component.
@@ -997,6 +1034,9 @@ public partial class BitOtpInput : BitInputBase<string?>
         // showing a code, where clicking a character is a way of reading it rather than of typing it.
         if (Sequential is false || IsReadOnly || IsDisposed) return;
 
+        // The script moved the focus here past a refused key, whose own answer puts it back.
+        if (_keysAfterRefusal is { } refusal && index == refusal.Index + 1) return;
+
         var emptyIndex = Array.FindIndex(_inputValues, v => v.HasNoValue());
 
         // A complete code has no empty input to fall back to, so any of its characters stays clickable,
@@ -1042,6 +1082,10 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         var inputEvent = ++_inputEventSequence;
         _latestInputEvents[index] = inputEvent;
+        _keysInInput = (index, _keysInInput.Index == index ? _keysInInput.Count + 1 : 1);
+
+        var keysAfterRefusal = _keysAfterRefusal;
+        _keysAfterRefusal = null;
 
         // The values are worked out at once, before anything is awaited, since the render the event is followed
         // by runs at the first await: the input is bound, so whatever this render holds for it is written into it
@@ -1078,7 +1122,19 @@ public partial class BitOtpInput : BitInputBase<string?>
             // Nothing was written, so there is no value to commit and no code that has just been
             // completed either: raising OnFill here would submit the code a read-only component is
             // merely showing.
+            // The script has moved the focus on as the key was typed, though, so it is taken back like any refused key's.
+            if (IsReadOnly is false)
+            {
+                await FocusAfterRefusedInput(index, index, inputEvent);
+            }
+
             await OnInput.InvokeAsync((e, index));
+            return;
+        }
+
+        if (keysAfterRefusal is { } refusal && GetKeyAfterRefusal(refusal.Index, refusal.Text, index, rawValue) is { } key)
+        {
+            await TakeKeyAfterRefusal(e, index, rawValue, key, Math.Min(refusal.Cursor, _length - 1), inputEvent);
             return;
         }
 
@@ -1137,7 +1193,7 @@ public partial class BitOtpInput : BitInputBase<string?>
                 {
                     _inputValues[index] = oldValue;
 
-                    await FocusAfterRefusedInput(targetIndex, index);
+                    await FocusAfterRefusedInput(targetIndex, index, inputEvent);
 
                     await OnInvalid.InvokeAsync((rawDiff, index));
                 }
@@ -1175,8 +1231,9 @@ public partial class BitOtpInput : BitInputBase<string?>
                 else if (IsAllowedValue(diff) is false)
                 {
                     _inputValues[index] = oldValue;
+                    _keysAfterRefusal = (index, rawValue, targetIndex);
 
-                    await FocusAfterRefusedInput(targetIndex, index);
+                    await FocusAfterRefusedInput(targetIndex, index, inputEvent);
 
                     await OnInvalid.InvokeAsync((diff, index));
                 }
@@ -1195,7 +1252,7 @@ public partial class BitOtpInput : BitInputBase<string?>
                     int nextIndex = targetIndex + 1;
                     if (nextIndex < _length)
                     {
-                        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[nextIndex], _inputRefs[index]));
+                        await FocusAfterInput(nextIndex, index, keys: null, GetClicks());
                     }
 
                     await OnInput.InvokeAsync((e, index));
@@ -1235,10 +1292,66 @@ public partial class BitOtpInput : BitInputBase<string?>
         await CallOnFill();
     }
 
+    /// <summary>
+    /// The key an input event reports when it is the next one typed after a refused key, before the focus was put back
+    /// for it: into the input after the one of the key before, where the script had moved the focus on to, or into the
+    /// very same one, behind that key or (once a render has taken it back out) on its own.
+    /// </summary>
+    private static string? GetKeyAfterRefusal(int previousIndex, string? previousText, int index, string text)
+    {
+        // A key typed right after a click is one of the input clicked alone.
+        if (previousText is null) return index == previousIndex && text.Length == 1 ? text : null;
+
+        if (index != previousIndex && index != previousIndex + 1) return null;
+
+        var key = index == previousIndex && text.Length > previousText.Length && text.StartsWith(previousText, StringComparison.Ordinal)
+                    ? text[previousText.Length..]
+                    : text;
+
+        return key.Length == 1 ? key : null;
+    }
+
+    /// <summary>
+    /// Writes a key typed after a refused one (see <see cref="_keysAfterRefusal"/>) into the input it belongs to rather
+    /// than the one it was typed into, which goes back to what it held.
+    /// </summary>
+    private async Task TakeKeyAfterRefusal(ChangeEventArgs e, int index, string text, string key, int cursor, int inputEvent)
+    {
+        var value = TransformValue(key);
+        var allowed = IsAllowedValue(value);
+
+        if (allowed)
+        {
+            _inputValues[cursor] = value;
+            cursor = Math.Min(cursor + 1, _length - 1);
+        }
+
+        _keysAfterRefusal = (index, text, cursor);
+
+        // Committed before the focus moves, like any other key (see HandleOnInput).
+        CurrentValueAsString = string.Join(string.Empty, _inputValues);
+
+        await FocusAfterRefusedInput(cursor, index, inputEvent);
+
+        if (allowed is false)
+        {
+            await OnInvalid.InvokeAsync((value, index));
+        }
+
+        await OnInput.InvokeAsync((e, index));
+        await CallOnFill();
+    }
+
     private async Task HandleOnKeyDown(KeyboardEventArgs e, int index)
     {
         _handledClearIndex = -1;
         _pendingShiftIndex = -1;
+
+        // A key that edits or moves on its own acts on the input it is pressed in, and so do the keys typed after it.
+        if ((e.Code.HasValue() ? e.Code : e.Key) is "Backspace" or "Delete" or "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" or "Home" or "End")
+        {
+            _keysAfterRefusal = null;
+        }
 
         // A key that types a character (or one an IME or a virtual keyboard has yet to name), which the input event
         // right after it reports; a shortcut types nothing.
@@ -1472,13 +1585,46 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// focused input leaves the caret behind its character and the next key would land behind it rather than over it,
     /// and the script selects the character as the focus gets there.
     /// </summary>
-    private async Task FocusAfterRefusedInput(int targetIndex, int index)
+    private async Task FocusAfterRefusedInput(int targetIndex, int index, int inputEvent)
     {
+        var keys = _keysInInput.Count;
+        var clicks = GetClicks();
+
+        // On WebAssembly this still runs within the event of the key, so the script is told before it moves the focus on.
+        if (OperatingSystem.IsBrowser())
+        {
+            await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputAnswerInput(_inputRefs[index]));
+        }
+
         await Task.Yield();
 
         if (IsDisposed || IsStaleIndex(targetIndex) || IsStaleIndex(index)) return;
 
-        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index]));
+        var overtaken = await FocusAfterInput(targetIndex, index, keys, clicks);
+
+        // The keys typed before the focus was put right have all been heard of by now, as the browser reports in order. A
+        // call that failed put nothing right, so the next key is still typed where the script had moved the focus on to.
+        if (overtaken is false && _inputEventSequence == inputEvent)
+        {
+            _keysAfterRefusal = null;
+            _keysInInput = (index, 0);
+        }
+    }
+
+    // A Sequential code still being filled is not typed where it is clicked (see _ClickInput), so its answers stand.
+    private int? GetClicks() => Sequential && _inputValues.Any(v => v.HasNoValue()) ? null : _clicks;
+
+    /// <returns>Whether the key was overtaken, or null when the script did not get to act on the call.</returns>
+    private async Task<bool?> FocusAfterInput(int targetIndex, int index, int? keys, int? clicks)
+    {
+        bool? overtaken = null;
+
+        await ElementReferenceExtensions.FocusSafelyAsync(async () =>
+        {
+            overtaken = await _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index], keys, GetInputValue(index), clicks);
+        });
+
+        return overtaken;
     }
 
     /// <summary>

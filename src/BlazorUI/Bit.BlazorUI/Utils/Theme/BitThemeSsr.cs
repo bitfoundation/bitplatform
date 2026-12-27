@@ -78,6 +78,11 @@ public static class BitThemeSsr
     /// This is the server half of cookie-based persistence: the app is responsible for writing the
     /// cookie (client- or server-side) under <see cref="BitThemeCookie.PreferenceCookieName"/>.
     /// </para>
+    /// <para>
+    /// An app whose visitors pick a design system (<see cref="BitThemeManager.SetThemePairAsync(string, string)"/>)
+    /// uses the <see cref="BitThemeSsrOptions"/> overload with <see cref="BitThemeSsrOptions.PersistedThemePair"/>:
+    /// a visitor who picked one and no theme has no preference stored, so this overload paints them the default.
+    /// </para>
     /// </remarks>
     public static string BuildRootThemeAttributes(string? persistedPreference, string? defaultTheme = null)
     {

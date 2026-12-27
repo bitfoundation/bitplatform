@@ -22,6 +22,9 @@
     <Project Path="Tests/Bit.Bsqlite.Tests.E2E/Bit.Bsqlite.Tests.E2E.csproj" />
     <Project Path="Tests/Bit.Bsqlite.Tests.Mcp/Bit.Bsqlite.Tests.Mcp.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bsqlite/Bit.Bsqlite.csproj" />
   <Project Path="Bit.Bsqlite.Testing/Bit.Bsqlite.Testing.csproj" />
 </Solution>

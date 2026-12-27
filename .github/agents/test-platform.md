@@ -60,10 +60,11 @@ answer, and repeat the plan back before starting:
    of the branch it merges into (develop, or bit11): one that lacks some tests older code than its merge brings, and
    its CD puts that code on the demos. Name the missing commits in the question and offer to merge them in first.
 2. **The tests**: the CI runs (step 1), the CD rollout (step 2), or both.
-3. **The Bit packages** of the websites: nuget.org's, or the build of a CD Prerelease nuget packages run
-   (`prerelease_packages`). The latter needs a successful prerelease run on the branch under test first. It publishes
-   to nuget.org only what nuget.org doesn't have yet, package by package: start it, and any later one a fix needs,
-   without asking, and tell the user when the branch adds a package, since that one stays on nuget.org.
+3. **The Bit packages** of the BlazorEmpty template's jobs, the only ones that take any: nuget.org's, or the build of a
+   CD Prerelease nuget packages run (`prerelease_packages`). The latter needs a successful prerelease run on the branch
+   under test first. It publishes to nuget.org only what nuget.org doesn't have yet, package by package: start it, and
+   any later one a fix needs, without asking, and tell the user when the branch adds a package, since that one stays on
+   nuget.org.
 4. **All CI**: the linked runs, new runs on the branch (every job, or which ones) of the three and of the two E2E ones,
    or none.
 5. **All Apps CD**: the linked run, a new run (every app, or which of `server`, `windows`, `android` and `ios`), or none,
@@ -77,10 +78,10 @@ until the report. Then go in this order:
 1. The prerelease run, when asked for:
    `gh workflow run cd.prerelease.nuget.packages.yml -R bitfoundation/bitplatform --ref <branch>`. Wait for it to succeed
    (`gh run watch <run-id> -R bitfoundation/bitplatform --exit-status`) before anything that takes its packages.
-2. `APP_VERSION`, then the All CI runs and All Apps CD together, with the chosen `prerelease_packages`. Their inputs name
-   their jobs and default to on; `-f <job>=false` leaves one out. After a prerelease run that published a new version,
-   start them once nuget.org lists that version for `Bit.Minifier` and `Bit.BlazorES2019`: the library demos and their
-   jobs take those two from nuget.org even with `prerelease_packages`, and fail with NU1102 until then.
+2. `APP_VERSION`, then the All CI runs and All Apps CD together. Their inputs name their jobs and default to on;
+   `-f <job>=false` leaves one out. All Other E2E CI also takes the chosen `prerelease_packages`: after a prerelease run
+   that published a new version, its BlazorEmpty job fails with NU1102 without it until nuget.org lists that version.
+   Everything else builds the Bit projects of its own commit.
 3. While they run: step 1 as CI jobs fail.
 4. Once CD is done: step 2.
 
@@ -206,7 +207,7 @@ branch it is started on.
 
 ```bash
 gh variable set APP_VERSION -R bitfoundation/bitplatform --body <new version>
-gh workflow run all.apps.cd.yml -R bitfoundation/bitplatform --ref <branch> -f prerelease_packages=<true|false>
+gh workflow run all.apps.cd.yml -R bitfoundation/bitplatform --ref <branch>
 ```
 
 Raise `APP_VERSION` first, to the version the user names or the next one: Google Play refuses a bundle whose version
@@ -226,31 +227,26 @@ to the README's exports. Re-running the deploy job, or that demo's own CD, deliv
 A job that fails to download an artifact with "Egress is over the account limit" ran into GitHub's transfer quota for
 the account's runners, not a broken build: re-run the failed jobs later.
 
-**Bit packages.** All Apps CD has a `prerelease_packages` option. With it, the platform and sales websites are built with
-the Bit packages of the latest CD Prerelease nuget packages run (`cd.prerelease.nuget.packages.yml`) instead of
-nuget.org's, and each job that took them leaves a "Bit packages" notice naming that run's branch and commit. Say where
-the packages came from in the report: a library change is on the websites only when it names the branch that has it.
+**Bit packages.** The demos and the websites build the Bit projects of their own commit, so what they show is the code of
+the branch the CD ran on. Only the BlazorEmpty job of All Other E2E CI takes packages: nuget.org's, or with its
+`prerelease_packages` option those of the latest CD Prerelease nuget packages run (`cd.prerelease.nuget.packages.yml`),
+and then it leaves a "Bit packages" notice naming that run's branch and commit.
 
 Every CD Prerelease nuget packages run, on any branch, uploads all the packages it built as its `nupkg-files` artifact,
-and each job of a CD or CI run with `prerelease_packages` takes the newest unexpired one when that job starts. So a
-prerelease run that finishes in the middle of a CD run hands the jobs that start after it another build, maybe of
-another branch: compare the jobs' notices. bitfoundation/bitfabric's workflows read the same artifact. The prerelease
-run also pushes its packages to nuget.org, skipping every version nuget.org already has, so a second run at the same
-version changes nothing there and its build lives only in its artifact. The `prerelease_packages` option of All Other CI
-and All Other E2E CI works the same way for their website and BlazorEmpty jobs. The push also stops at the first package
-nuget.org refuses, and every package after it stays off nuget.org: compare the artifact's packages with nuget.org's
-before calling a package published.
+and a job with `prerelease_packages` takes the newest unexpired one when it starts, which may be of another branch: check
+its notice. bitfoundation/bitfabric's workflows read the same artifact. The prerelease run also pushes its packages to
+nuget.org, skipping every version nuget.org already has, so a second run at the same version changes nothing there and its
+build lives only in its artifact. The push also stops at the first package nuget.org refuses, and every package after it
+stays off nuget.org: compare the artifact's packages with nuget.org's before calling a package published.
 
 ## 3. Report
 
 Lead with the verdict, then:
 
-1. **Deployment**: per deploy job, the site and the version it runs, where the Bit packages came from, and whatever
-   had to be rolled out again.
+1. **Deployment**: per deploy job, the site and the version it runs, and whatever had to be rolled out again.
 2. **CI**: per failure, the test, its cause, the fix and its commit, and the local evidence - how many runs, before
    and after.
-3. **Waiting for a CD**: every fix that only the next CD can prove, and for a library fix whether it can be tried
-   through `prerelease_packages` before its release.
+3. **Waiting for a CD**: every fix that only the next CD can prove.
 
 Anything that looks like a defect in a bit platform library: say so, and offer to report it as an issue on
 bitfoundation/bitplatform. A defect in bit Boilerplate or bit CLI goes to bitfoundation/bitfabric.

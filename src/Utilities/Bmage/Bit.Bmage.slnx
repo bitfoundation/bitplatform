@@ -39,6 +39,10 @@
     <Project Path="Tests/Bit.Bmage.Tests.Integrations/Bit.Bmage.Tests.Integrations.csproj" />
     <Project Path="Tests/Bit.Bmage.Tests.Mcp/Bit.Bmage.Tests.Mcp.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bmage.BbScanner/Bit.Bmage.BbScanner.csproj" />
   <Project Path="Bit.Bmage.Bink/Bit.Bmage.Bink.csproj" />
   <Project Path="Bit.Bmage.Blazor/Bit.Bmage.Blazor.csproj" />

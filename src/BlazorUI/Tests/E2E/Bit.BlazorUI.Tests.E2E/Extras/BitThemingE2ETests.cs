@@ -182,6 +182,43 @@ public class BitThemingE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("clear", DisplayName = "cleared")]
+    [DataRow("sparse", DisplayName = "replaced by a theme without them")]
+    public async Task Apply_OverInlinePropertiesOfTheApp_GivesBackTheAppsOwnValues(string release)
+    {
+        await OpenAsync(Route);
+
+        // Each property is one history of the same inline declaration, written by the app and by applyTheme.
+        var values = await Page.EvaluateAsync<string[]>("""
+            release => {
+                const theme = BitBlazorUI.Theme, style = document.body.style;
+                const names = ['--app-before', '--app-after', '--app-between', '--app-removed', '--app-none'];
+                const apply = value => theme.applyTheme(Object.fromEntries(names.map(name => [name, value])));
+
+                style.setProperty('--app-before', 'app', 'important');
+                style.setProperty('--app-removed', 'app');
+                apply('one');
+                style.setProperty('--app-between', 'app');
+                apply('two');
+                const applied = names.map(name => style.getPropertyValue(name));
+                style.setProperty('--app-after', 'app');
+                style.removeProperty('--app-removed');
+
+                if (release === 'clear') theme.clearAppliedTheme();
+                else theme.applyTheme({ '--app-other': 'three' });
+
+                const released = names.map(name => style.getPropertyValue(name) + style.getPropertyPriority(name));
+                theme.clearAppliedTheme();
+                return [applied.join(), released.join(), style.getPropertyValue('--app-other')];
+            }
+            """, release);
+
+        Assert.AreEqual("two,two,two,two,two", values[0], "An applied theme wins over what the app wrote before it.");
+        Assert.AreEqual("appimportant,app,app,,", values[1]);
+        Assert.AreEqual(string.Empty, values[2]);
+    }
+
+    [TestMethod]
     public async Task Apply_ToAnElement_RepaintsOnlyItsSubtree()
     {
         await OpenAsync(Route);

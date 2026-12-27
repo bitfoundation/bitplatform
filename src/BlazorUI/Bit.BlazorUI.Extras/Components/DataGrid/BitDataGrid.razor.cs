@@ -40,6 +40,27 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public string? AddRowIconName { get; set; }
 
     /// <summary>
+    /// The filter tree: conditions and groups of them, all or any of whose parts a row has to match, applied together with
+    /// the quick search and the column filters. It reaches every data mode: rows in memory (a tree is pruned to the matching
+    /// branches), an <see cref="IQueryable{T}"/> as one more <c>Where</c>, and an <see cref="OnRead"/> or
+    /// <see cref="OnLoadMore"/> handler as <see cref="BitDataGridReadRequest.AdvancedFilter"/>. Exports carry it too. The
+    /// filter builder (a <see cref="BitDataGridFilterBuilder{TItem}"/> beside the columns) edits it, and so can a
+    /// <see cref="BitFilterBuilder"/> of the app's own.
+    /// </summary>
+    /// <remarks>
+    /// A condition names a column by its id, or one of the <see cref="FilterFields"/>; one that names neither, or is not
+    /// complete, is left out. The grid applies another filter as it is given one - a new instance with the same content
+    /// changes nothing - and a filter changed in place once <see cref="RefreshAsync()"/> is called. A lazy tree
+    /// (<see cref="ChildrenProvider"/>, <see cref="OnLoadChildren"/>) is not filtered. In memory the text operators match the
+    /// text a column's <c>ValueText</c> writes, as its filter does; an <see cref="IQueryable{T}"/> matches the stored text.
+    /// </remarks>
+    [Parameter] public BitDataGridFilterGroup? AdvancedFilter { get; set; }
+
+    /// <summary>Raised with the new filter tree once it changes from the filter builder, Clear filters or the programmatic
+    /// API; with <c>null</c> once there is none.</summary>
+    [Parameter] public EventCallback<BitDataGridFilterGroup?> AdvancedFilterChanged { get; set; }
+
+    /// <summary>
     /// Whether clicking a sorted header a third time returns the column to its unsorted state.
     /// Default: <c>true</c> (ascending → descending → unsorted). Set <c>false</c> to cycle between
     /// ascending and descending only, which is what a grid whose rows are meaningless in their source
@@ -202,6 +223,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Overridable per column.</summary>
     [Parameter] public bool Filterable { get; set; }
 
+    /// <summary>The icon of the Filter builder button (see <see cref="BitDataGridFilterBuilder{TItem}"/>), from an external
+    /// icon library. Takes precedence over <see cref="FilterBuilderIconName"/> when both are set. See
+    /// <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public BitIconInfo? FilterBuilderIcon { get; set; }
+
+    /// <summary>The name of the icon of the Filter builder button, from the Fluent UI icon set of the
+    /// <c>Bit.BlazorUI.Icons</c> nuget package (e.g. <c>BitIconName.QueryList</c>). See <see cref="ToolbarIconOnly"/>.</summary>
+    [Parameter] public string? FilterBuilderIconName { get; set; }
+
     /// <summary>
     /// How long (in milliseconds) a text or number filter box waits after the last keystroke before it
     /// applies, so the grid filters as the user types. Default: 300. <c>0</c> applies each keystroke;
@@ -209,6 +239,19 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// editors apply on every change regardless.
     /// </summary>
     [Parameter] public int FilterDebounce { get; set; } = 300;
+
+    /// <summary>
+    /// Fields the <see cref="AdvancedFilter"/> and the filter builder have beside those of the columns: one of a property no
+    /// column shows, or one that takes the place of the column's of the same <see cref="BitDataGridFilterField.Id"/> - to
+    /// list fewer operators, say. A field that takes a column's place says everything about it: its title, its options and
+    /// the rest are not taken from the column.
+    /// </summary>
+    /// <remarks>
+    /// Every column with a <c>Property</c> / <c>Field</c> is a field, hidden or not, whose id is the column's own, unless its
+    /// <c>Filterable</c> is <c>false</c>. These fields are what a filter may read of the rows: a condition on anything else
+    /// is left out.
+    /// </remarks>
+    [Parameter] public IEnumerable<BitDataGridFilterField>? FilterFields { get; set; }
 
     /// <summary>
     /// Shows a compact operator dropdown next to each text/number/date filter editor so users can pick
@@ -551,7 +594,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public bool ShowSearchBox { get; set; }
 
     /// <summary>Renders the toolbar, which hosts the Clear filters button while a filter is on. The other toolbar
-    /// features (search, export, the column chooser, Add, ToolbarTemplate) show it on their own, and a bar with nothing
+    /// features (search, the filter builder, export, the column chooser, Add, ToolbarTemplate) show it on their own, and a bar with nothing
     /// in it takes no room.</summary>
     [Parameter] public bool ShowToolbar { get; set; }
 
@@ -570,10 +613,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>Custom CSS styles for the different parts of the grid.</summary>
     [Parameter, ResetStyleBuilder] public BitDataGridClassStyles? Styles { get; set; }
 
-    /// <summary>Renders the toolbar's buttons - Add row, Clear filters, the CSV and Excel exports and Columns - as icons
+    /// <summary>Renders the toolbar's buttons - Add row, Clear filters, Filter builder, the CSV and Excel exports and Columns - as icons
     /// alone, for a compact toolbar. Each button's text (<see cref="Strings"/>) stays its accessible name and is shown in a
     /// tooltip on hover, on keyboard focus and on a touch. A button given no icon of its own draws a built-in one, from a
-    /// font the package ships: Add, ClearFilter, TextDocument, ExcelDocument and ColumnOptions.</summary>
+    /// font the package ships: Add, ClearFilter, Filter, TextDocument, ExcelDocument and ColumnOptions.</summary>
     /// <remarks>Each button takes its icon from a pair of parameters - <c>XIcon</c> for an external icon library (a
     /// ligature set like Material Icons included), <c>XIconName</c> for the Fluent UI icon set of the
     /// <c>Bit.BlazorUI.Icons</c> nuget package - shown beside the text, or in place of it in this mode. A name is drawn by
@@ -788,6 +831,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     // build no class again. The column chooser's toggle also takes the focus back when Escape closes the panel.
     private ToolbarButton? _addRowButton;
     private ToolbarButton? _clearFiltersButton;
+    private ToolbarButton? _filterBuilderButton;
     private ToolbarButton? _csvExportButton;
     private ToolbarButton? _excelExportButton;
     private ToolbarButton? _columnChooserButton;
@@ -1198,7 +1242,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// Recomputes the grid's view and aggregates after a registered column's semantic parameters
-    /// (Field/Aggregate/Format/AggregateFormat) change without its <see cref="BitDataGridColumn{TItem}.Id"/>
+    /// (Field/Aggregate/Format/AggregateFormat/Filterable) change without its <see cref="BitDataGridColumn{TItem}.Id"/>
     /// changing. Mirrors <see cref="AddColumn"/>'s mode-aware refresh so the active view never goes stale.
     /// </summary>
     internal void NotifyColumnChanged()
@@ -1488,6 +1532,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         UpdateToolbarButtons();
 
+        _filterBuilder?.GridChanged();
+
         // Without a handler the rows OnViewChange was last raised with are of no use, and holding them would keep every
         // row of that view alive; a handler bound (again) is told the view after the render, whatever it last was.
         if (!OnViewChange.HasDelegate) _lastViewItems = null;
@@ -1519,6 +1565,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
                 searchChanged = true;
             }
         }
+
+        var advancedFilterChanged = TakeAdvancedFilterParameters();
 
         // Grouping starts collapsed or expanded per the parameter; a later Expand/CollapseAllGroupsAsync
         // flips the same default, and a parameter change re-establishes it (dropping the per-group
@@ -1589,6 +1637,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             // like a filter does, so it must reload even in the modes that only refresh on real input
             // changes (server, infinite and queryable).
             || searchChanged
+            || advancedFilterChanged
             || clientViewChanged;
         if (!_dataInitialized || inputsChanged || dropped)
         {
@@ -1671,6 +1720,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         // What the rows show may have changed in place (RowsRenderVersion).
         _rowsDataVersion++;
+        _appliedAdvancedFilterKey = FilterKey(_advancedFilter);
 
         if (IsInfiniteMode)
         {
@@ -2036,6 +2086,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         Filters = _filters.ToList(),
         Groups = _groups.ToList(),
         Search = _search,
+        AdvancedFilter = AdvancedFilterForRequest(),
         // Every window commits the result's aggregates to the footer (CommitServerWindow).
         Aggregates = BitDataGridDataProcessor.AggregateDescriptors(_columns),
         CancellationToken = cancellationToken
@@ -2147,6 +2198,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     private void ProcessClientData()
     {
         var source = Items ?? Enumerable.Empty<TItem>();
+        PrepareAdvancedFilter();
 
         if (IsTreeMode)
         {
@@ -2164,6 +2216,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         var searched = BitDataGridDataProcessor.Search(WithoutNullRows(source), _search, _columns);
         var filtered = BitDataGridDataProcessor.Filter(searched, _filters, _columnsById);
+        if (_advancedMatch is not null) filtered = filtered.Where(_advancedMatch).ToList();
         _view = _sortCache.Sort(filtered, _sorts, _columnsById);
         _footerAggregates = BitDataGridDataProcessor.Aggregate(_view, _columns);
 
@@ -2213,6 +2266,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // A RequiresDynamicCode here would reach every app that renders the grid, through the members Blazor keeps of it.
         if (!RuntimeFeature.IsDynamicCodeSupported) return;
 
+        source = ApplyAdvancedFilter(source);
         var query = BitDataGridQueryableProcessor.Apply(source, _search, _filters, _sorts, _columnsById);
 
         _queryableTotal = query.Count();
@@ -2238,7 +2292,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// Flattens the hierarchical source into the list of currently-visible rows, honouring
-    /// per-sibling sorting, the active search/filters and the expand/collapse state. Paging and
+    /// per-sibling sorting, the active search, filters and filter tree, and the expand/collapse state. Paging and
     /// grouping do not apply in tree mode.
     /// </summary>
     private void ProcessTreeData(IEnumerable<TItem> roots)
@@ -2285,6 +2339,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _viewGroups = null;
         _footerAggregates = BitDataGridDataProcessor.Aggregate(flat, _columns);
         RebuildRowIndexMap(flat, 0);
+        ReconcileEditState();
     }
 
     /// <summary>
@@ -2352,13 +2407,14 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool TreeFilteringSupported => ChildrenSelector is not null;
 
     private bool TreeFilteringActive
-        => IsTreeMode && TreeFilteringSupported && (_search is not null || _filters.Count > 0);
+        => IsTreeMode && TreeFilteringSupported && (_search is not null || _filters.Count > 0 || _advancedTree is not null);
 
     /// <summary>Whether the node itself satisfies the active search and filters, ignoring its
     /// descendants.</summary>
     private bool TreeNodeSelfMatches(TItem item)
         => BitDataGridDataProcessor.MatchesSearch(item, _search, _columns)
-        && BitDataGridDataProcessor.MatchesFilters(item, _treeFilterOperands, _columnsById);
+        && BitDataGridDataProcessor.MatchesFilters(item, _treeFilterOperands, _columnsById)
+        && (_advancedMatch is null || _advancedMatch(item));
 
     /// <summary>Whether a node survives the active criteria: it matches them itself, or one of its
     /// descendants does (an ancestor is kept so the match it contains stays reachable).</summary>
@@ -2377,7 +2433,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             foreach (var child in children)
             {
-                if (KeepTreeNode(child)) { keep = true; break; }
+                if (child is not null && KeepTreeNode(child)) { keep = true; break; }
             }
         }
 
@@ -2441,7 +2497,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Joined with control characters no column id, operator name or typed value carries, so two
         // different sets of criteria can never come out with the same signature.
         var signature = filtering
-            ? string.Join("\u0001", _filters.Select(f => $"{f.ColumnId}\u0002{f.Operator}\u0002{f.Value}").Prepend(_search ?? ""))
+            ? string.Join("\u0001", _filters.Select(f => $"{f.ColumnId}\u0002{f.Operator}\u0002{f.Value}").Prepend(_search ?? "").Append(_advancedTree is null ? "" : BitDataGridFilterJson.Write(_advancedFilter)))
             : null;
         if (signature == _treeFilterSignature) return;
         _treeFilterSignature = signature;
@@ -2618,6 +2674,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             Filters = _filters.ToList(),
             Groups = _groups.ToList(),
             Search = _search,
+            AdvancedFilter = AdvancedFilterForRequest(),
             CancellationToken = ResetLoadCancellation()
         };
         var version = _loadVersion;
@@ -3083,6 +3140,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             Filters = _filters.ToList(),
             Groups = _groups.ToList(),
             Search = _search,
+            AdvancedFilter = AdvancedFilterForRequest(),
             Aggregates = BitDataGridDataProcessor.AggregateDescriptors(_columns),
             CancellationToken = ResetLoadCancellation()
         };
@@ -3382,12 +3440,12 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Refreshes after a filter or search change, then announces it together with the number of rows it
     /// leaves (WCAG 4.1.3: the result of a filter is a status message). Announced only once the count is
     /// known, so the live region changes once. Infinite and tree grids have no meaningful total, so they
-    /// announce the change alone.
+    /// announce the change alone. A read that failed left no rows to count, and has said so itself.
     /// </summary>
     private async Task RefreshAndAnnounceResultsAsync(string message)
     {
         await RefreshAsync();
-        Announce(IsInfiniteMode || IsTreeMode ? message : string.Format(Strings.AnnouncementResultsFormat, message, TotalCount));
+        if (ReadErrorShown is false) Announce(IsInfiniteMode || IsTreeMode ? message : string.Format(Strings.AnnouncementResultsFormat, message, TotalCount));
         StateHasChanged();
     }
 
@@ -3522,19 +3580,25 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         builder.CloseElement();
     };
 
-    /// <summary>Removes every column filter, along with the operators chosen beside them.</summary>
+    /// <summary>Removes every column filter, along with the operators chosen beside them, and the
+    /// <see cref="AdvancedFilter"/>. Each raises its own callback, when there was one to remove.</summary>
     public async Task ClearFiltersAsync()
     {
         CancelFilterDebounce();
-        if (_filters.Count == 0 && _filterRaw.Count == 0) return;
+        var columnFilters = _filters.Count > 0 || _filterRaw.Count > 0;
+        var advancedFilter = IsAdvancedFilterApplied(null) is false;
+        if (columnFilters is false && advancedFilter is false) return;
         _filters.Clear();
         _filterRaw.Clear();
         // The chosen operators go with the filters: a value-less one ("is blank") renders no editor, so
         // leaving it selected after a clear would show a criterion that is no longer applied and give the
         // user nothing to type into.
         _filterOps.Clear();
+        _advancedFilter = null;
+        _appliedAdvancedFilterKey = null;
         _currentPage = 1;
-        await NotifyFilterChangeAsync();
+        if (columnFilters) await NotifyFilterChangeAsync();
+        if (advancedFilter) await NotifyAdvancedFilterChangeAsync();
         await RefreshAndAnnounceResultsAsync(Strings.AnnouncementFiltersCleared);
     }
 
@@ -4865,6 +4929,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool RowReorderEnabled => RowReorderable
         && _sorts.Count == 0
         && _filters.Count == 0
+        && _advancedTree is null
         && _search is null
         && _groups.Count == 0
         && !IsTreeMode
@@ -5696,7 +5761,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     /// <summary>
-    /// Captures the grid's user-adjustable state (page, page size, sorts, filters, groups and column
+    /// Captures the grid's user-adjustable state (page, page size, sorts, filters, filter tree, groups and column
     /// layout) as a serializable snapshot. Restore it later with <see cref="ApplyStateAsync"/>.
     /// </summary>
     public BitDataGridState GetState()
@@ -5708,6 +5773,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             Search = _search,
             Sorts = _sorts.Select(s => new BitDataGridSortDescriptor { ColumnId = s.ColumnId, Direction = s.Direction, Priority = s.Priority }).ToList(),
             Filters = _filters.Select(f => new BitDataGridFilterDescriptor { ColumnId = f.ColumnId, Operator = f.Operator, Value = f.Value }).ToList(),
+            AdvancedFilter = AdvancedFilterForRequest(),
             Groups = _groups.Select(g => new BitDataGridGroupDescriptor { ColumnId = g.ColumnId, Direction = g.Direction }).ToList(),
             GroupsCollapsed = _groupsCollapsedByDefault,
             // The overrides are group paths, which are strings by construction.
@@ -5726,7 +5792,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// referencing ids that no longer exist are ignored, as are sorts of columns the grid's source cannot
     /// order; columns missing from the snapshot keep their relative order after the restored ones.
     /// <para>
-    /// Restoring is deliberately silent: <see cref="OnSortChange"/>, <see cref="OnFilterChange"/>,
+    /// Restoring is deliberately silent: <see cref="OnSortChange"/>, <see cref="OnFilterChange"/>, <c>AdvancedFilterChanged</c>,
     /// <see cref="OnGroupChange"/> and <see cref="OnPageChange"/> report changes the view undergoes,
     /// and echoing a restore back through them would feed a persistence handler the state it just
     /// supplied.
@@ -5801,6 +5867,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             _filterRaw[first.ColumnId] = FormatFilterRaw(first.Value);
         }
 
+        // Values read from JSON become the fields' own types, as those of the column filters do, so the filter builder shows
+        // them and a request carries them as such.
+        _advancedFilter = BitDataGridFilter.CloneTyped(state.AdvancedFilter, BuildFilterFields());
+
         _groups.Clear();
         // The expand/collapse state belongs to the restored grouping, so it is replaced wholesale -
         // including when the snapshot carries no grouping at all, which must not leave the previous
@@ -5852,6 +5922,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         (_clearFiltersButton ??= NewToolbarButton(static s => s.ClearFiltersText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--ClearFilter", ClearFiltersFromToolbarAsync))
             .Update(ClearFiltersIcon, ClearFiltersIconName, ToolbarIconOnly);
 
+        (_filterBuilderButton ??= NewToolbarButton(static s => s.FilterBuilderText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--Filter", OpenFilterBuilderAsync, count: () => AppliedConditionCount))
+            .Update(FilterBuilderIcon, FilterBuilderIconName, ToolbarIconOnly);
+
         (_csvExportButton ??= NewToolbarButton(static s => s.ExportCsvText, "bit-dtg-btn", "bit-dtg-btn-ico bit-icon-ex bit-icon-ex--TextDocument", () => ExportCsvAsync()))
             .Update(CsvExportIcon, CsvExportIconName, ToolbarIconOnly);
 
@@ -5862,16 +5935,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             .Update(ColumnChooserIcon, ColumnChooserIconName, ToolbarIconOnly);
     }
 
-    private ToolbarButton NewToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure = false)
+    private ToolbarButton NewToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure = false, Func<int>? count = null)
     {
-        var button = new ToolbarButton(text, cssClass, glyph, onClick, disclosure);
+        var button = new ToolbarButton(text, cssClass, glyph, onClick, disclosure, count);
         button.Anchor = builder => RenderToolbarButton(builder, button);
         return button;
     }
 
     /// <summary>A button of the toolbar: what it says and what a press of it does, fixed when it is built, and the classes
     /// and icon it renders with, resolved from the grid's parameters whenever they are set.</summary>
-    private sealed class ToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure)
+    private sealed class ToolbarButton(Func<BitDataGridStrings, string> text, string cssClass, string glyph, Func<Task> onClick, bool disclosure, Func<int>? count)
     {
         private readonly string _compactCssClass = $"{cssClass} bit-dtg-btn-compact";
 
@@ -5881,6 +5954,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         /// <summary>The Columns button, which shows and hides the column chooser below the toolbar.</summary>
         public bool Disclosure { get; } = disclosure;
+
+        /// <summary>The Filter builder button, which opens a dialog and shows how many conditions are applied.</summary>
+        public bool Counts { get; } = count is not null;
+
+        /// <summary>The number shown beside the text, or 0 for none.</summary>
+        public int Count => count?.Invoke() ?? 0;
+
+        /// <summary>What the button is called: its text, and its number when it shows one.</summary>
+        public string Name(BitDataGridStrings strings, int number)
+            => number > 0 ? string.Format(CultureInfo.CurrentCulture, strings.FilterBuilderCountFormat, Text(strings), number) : Text(strings);
 
         /// <summary>The button itself, as the anchor of its tooltip while the toolbar is icon-only.</summary>
         public RenderFragment? Anchor { get; set; }
@@ -6357,7 +6440,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (RuntimeFeature.IsDynamicCodeSupported && IsQueryableMode && Items is IQueryable<TItem> queryable)
             return _view.Count >= _queryableTotal
                 ? _view
-                : BitDataGridQueryableProcessor.Apply(queryable, _search, _filters, _sorts, _columnsById).ToList();
+                : BitDataGridQueryableProcessor.Apply(ApplyAdvancedFilter(queryable), _search, _filters, _sorts, _columnsById).ToList();
 
         return ViewInDisplayOrder;
     }
@@ -6400,6 +6483,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         Filters = _filters.ToList(),
         Groups = _groups.ToList(),
         Search = _search,
+        AdvancedFilter = AdvancedFilterForRequest(),
         CancellationToken = cancellationToken
     };
 

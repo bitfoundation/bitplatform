@@ -11,7 +11,7 @@ public static class BitAccentColorNames
     /// <summary>
     /// The attribute set on the root <c>&lt;html&gt;</c> element carrying the active accent token
     /// (the accent's hex color without the leading <c>#</c>, lower-cased, e.g. <c>8764b8</c>).
-    /// The stylesheet produced by <see cref="BitAccentColorSsr.BuildStaticCss"/> scopes each
+    /// The stylesheet produced by <see cref="BitAccentColorSsr.BuildStaticCss(IEnumerable{BitAccentColorItem}?)"/> scopes each
     /// accent palette to this attribute, which is what makes the
     /// <see cref="BitAccentColorFirstPaintStrategy.StaticCss"/> strategy paint correctly before hydration.
     /// </summary>
@@ -35,7 +35,7 @@ public static class BitAccentColorNames
     /// prerenders, so the accent is written to a cookie as well, letting the server paint the
     /// accented palette into the first response - see
     /// <see cref="BitAccentColorSsr.BuildRootAccentAttributes"/> and
-    /// <see cref="BitAccentColorSsr.BuildPrerenderCss"/>. Named after the storage key so the two
+    /// <see cref="BitAccentColorSsr.BuildPrerenderCss(string?, IEnumerable{BitAccentColorItem}?)"/>. Named after the storage key so the two
     /// stores are recognizably one preference.
     /// </summary>
     public const string CookieName = StorageKey;
@@ -50,7 +50,7 @@ public static class BitAccentColorNames
 
     /// <summary>
     /// Id of the <c>&lt;style&gt;</c> element carrying the accent palette before hydration - either
-    /// emitted by the server from <see cref="BitAccentColorSsr.BuildPrerenderCss"/> or injected by
+    /// emitted by the server from <see cref="BitAccentColorSsr.BuildPrerenderCss(string?, IEnumerable{BitAccentColorItem}?)"/> or injected by
     /// the inline head script from the stored snapshot. The runtime client finds, updates and
     /// removes the element through this id.
     /// </summary>

@@ -14,6 +14,9 @@
         <TargetFramework>net10.0</TargetFramework>
         <RollForward>Major</RollForward>
         <UseAppHost>false</UseAppHost>
+        <!-- The WebAssembly apps of this repository reference this project only to have it built. They are self-contained and
+             it is not, which the SDK refuses between executables (NETSDK1150) even where nothing is referenced. -->
+        <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
         <ImplicitUsings>enable</ImplicitUsings>
         <InvariantGlobalization>true</InvariantGlobalization>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
