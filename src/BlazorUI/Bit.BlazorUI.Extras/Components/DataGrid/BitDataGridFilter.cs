@@ -285,7 +285,7 @@ public static class BitDataGridFilter
     }
 
     // What keeps one condition from being applied, read against its field alone: null when nothing does.
-    private static BitDataGridFilterIssueKind? CheckCondition(BitDataGridFilterDescriptor condition, Dictionary<string, BitDataGridFilterField> fields)
+    internal static BitDataGridFilterIssueKind? CheckCondition(BitDataGridFilterDescriptor condition, Dictionary<string, BitDataGridFilterField> fields)
     {
         if (string.IsNullOrWhiteSpace(condition.ColumnId)) return BitDataGridFilterIssueKind.MissingField;
         if (fields.TryGetValue(condition.ColumnId, out var field) is false) return BitDataGridFilterIssueKind.UnknownField;
@@ -307,6 +307,13 @@ public static class BitDataGridFilter
         string Text(object? value) => FormatValue(Typed(value), field, strings, culture);
         string F(string format, params object?[] args) => string.Format(culture, format, [title, .. args]);
 
+        // A date comes after another rather than being greater than it.
+        var date = field.IsDate;
+        var greater = date ? strings.AfterFormat : strings.GreaterThanFormat;
+        var atLeast = date ? strings.OnOrAfterFormat : strings.GreaterThanOrEqualFormat;
+        var less = date ? strings.BeforeFormat : strings.LessThanFormat;
+        var atMost = date ? strings.OnOrBeforeFormat : strings.LessThanOrEqualFormat;
+
         var value = condition.Value;
         switch (condition.Operator)
         {
@@ -325,8 +332,8 @@ public static class BitDataGridFilter
             {
                 BitDataGridFilterCondition.TryGetRange(value, out var from, out var to);
                 var between = condition.Operator is BitDataGridFilterOperator.Between;
-                if (from is null) return F(between ? strings.LessThanOrEqualFormat : strings.GreaterThanFormat, Text(to));
-                if (to is null) return F(between ? strings.GreaterThanOrEqualFormat : strings.LessThanFormat, Text(from));
+                if (from is null) return F(between ? atMost : greater, Text(to));
+                if (to is null) return F(between ? atLeast : less, Text(from));
                 return F(between ? strings.BetweenFormat : strings.NotBetweenFormat, Text(from), Text(to));
             }
         }
@@ -339,10 +346,10 @@ public static class BitDataGridFilter
             BitDataGridFilterOperator.EndsWith => strings.EndsWithFormat,
             BitDataGridFilterOperator.Equals => strings.EqualsFormat,
             BitDataGridFilterOperator.NotEquals => strings.NotEqualsFormat,
-            BitDataGridFilterOperator.GreaterThan => strings.GreaterThanFormat,
-            BitDataGridFilterOperator.GreaterThanOrEqual => strings.GreaterThanOrEqualFormat,
-            BitDataGridFilterOperator.LessThan => strings.LessThanFormat,
-            _ => strings.LessThanOrEqualFormat,
+            BitDataGridFilterOperator.GreaterThan => greater,
+            BitDataGridFilterOperator.GreaterThanOrEqual => atLeast,
+            BitDataGridFilterOperator.LessThan => less,
+            _ => atMost,
         };
         return F(format, Text(value));
     }

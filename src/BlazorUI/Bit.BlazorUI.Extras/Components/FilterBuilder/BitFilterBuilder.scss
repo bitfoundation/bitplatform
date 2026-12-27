@@ -1,0 +1,165 @@
+﻿@import "../../../Bit.BlazorUI/Styles/functions.scss";
+
+// Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
+// ancestor, or on the Style of a builder):
+//   --bit-FilterBuilder-gap                      space between the parts of a group                (default: spacing(1))
+//   --bit-FilterBuilder-group-padding            space inside the border of a group                (default: spacing(1.5))
+//   --bit-FilterBuilder-group-background         the outermost group                               (default: transparent)
+//   --bit-FilterBuilder-group-border-color       the border of every group                         (default: $clr-brd-sec)
+//   --bit-FilterBuilder-nested-group-background  a group inside another                            (default: $clr-bg-sec)
+//   --bit-FilterBuilder-guide-color              the line at the start of a group inside another   (default: $clr-brd-pri)
+//   --bit-FilterBuilder-issue-color              the message of a problem                          (default: $clr-err)
+//
+// A group is its header over its parts; a condition is a row of its controls, which wrap where they do not fit, with
+// the button that removes it kept at its end.
+
+.bit-flb {
+    min-width: 0;
+    font-size: $tg-fs-sm;
+    color: $clr-fg-pri;
+}
+
+.bit-flb-grp {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    border-radius: $shp-radius-surface;
+    gap: var(--bit-FilterBuilder-gap, #{spacing(1)});
+    padding: var(--bit-FilterBuilder-group-padding, #{spacing(1.5)});
+    border: $shp-border-width $shp-border-style var(--bit-FilterBuilder-group-border-color, #{$clr-brd-sec});
+}
+
+.bit-flb-otm {
+    background-color: var(--bit-FilterBuilder-group-background, transparent);
+}
+
+.bit-flb-nst {
+    border-inline-start-width: $shp-border-width-thick;
+    border-inline-start-color: var(--bit-FilterBuilder-guide-color, #{$clr-brd-pri});
+    background-color: var(--bit-FilterBuilder-nested-group-background, #{$clr-bg-sec});
+}
+
+.bit-flb-ghd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: spacing(0.5) spacing(1);
+}
+
+.bit-flb-lgc {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: spacing(0.75);
+}
+
+.bit-flb-act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: spacing(0.5);
+}
+
+.bit-flb-chd {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--bit-FilterBuilder-gap, #{spacing(1)});
+}
+
+.bit-flb-cnd {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: spacing(0.5);
+}
+
+.bit-flb-row {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: spacing(0.5);
+}
+
+// The small button is centered on the controls beside it, on the first line of them where they wrap.
+.bit-flb-row > .bit-flb-rem {
+    margin-block-start: calc((#{$siz-ctrl-md} - #{$siz-ctrl-sm}) / 2);
+}
+
+.bit-flb-cts {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: spacing(0.75);
+}
+
+// Each control asks for what it reads well at and takes its share of the rest, so three of them stand in a row on a wide
+// builder and one under another on a narrow one.
+.bit-flb-fld,
+.bit-flb-opr {
+    min-width: 0;
+    flex: 1 1 spacing(20);
+}
+
+.bit-flb-val {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    flex: 2 1 spacing(28);
+    gap: spacing(0.75);
+
+    > * {
+        min-width: 0;
+        flex: 1 1 spacing(12);
+    }
+
+    > .bit-flb-sep {
+        flex: 0 0 auto;
+    }
+}
+
+.bit-flb-sep {
+    display: flex;
+    align-items: center;
+    min-height: $siz-ctrl-md;
+}
+
+.bit-flb-dat {
+    display: flex;
+    flex-wrap: wrap;
+    gap: spacing(0.75);
+
+    > * {
+        min-width: 0;
+        flex: 1 1 spacing(12);
+    }
+}
+
+.bit-flb-emp {
+    color: $clr-fg-sec;
+}
+
+.bit-flb-iss {
+    font-size: $tg-fs-xs;
+    color: var(--bit-FilterBuilder-issue-color, #{$clr-err});
+}
+
+// The filter as a sentence, and what is said of a change: for screen readers.
+.bit-flb-dsc,
+.bit-flb-liv {
+    @include visually-hidden;
+}
+
+@media (forced-colors: active) {
+    .bit-flb-grp {
+        border-color: CanvasText;
+    }
+
+    .bit-flb-iss {
+        color: CanvasText;
+    }
+}
