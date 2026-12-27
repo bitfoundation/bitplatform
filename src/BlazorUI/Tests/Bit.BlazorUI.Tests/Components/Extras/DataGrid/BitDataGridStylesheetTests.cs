@@ -148,6 +148,20 @@ public class BitDataGridStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-hcell-wrap .bit-dtg-htext > *) {"), "max-width: 100%;");
     }
 
+    // A template is rendered straight into its cell, outside the span a value is wrapped in, so the cell itself breaks a
+    // word wider than the column, or it is drawn over the next cell (#15912). What an element of the template lays out
+    // inside itself keeps its words whole, as in a header (#13963), unless one is wider than the cell. The two rules have
+    // no weight, so a class of the template's own decides otherwise.
+    [TestMethod]
+    public void BitDataGridShouldBreakTheLongWordsOfATemplateInsideItsWrappedCell()
+    {
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-cell-wrap {"), "overflow-wrap: anywhere;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > *) {"), "max-width: 100%;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > * > *) {"), "overflow-wrap: break-word;");
+    }
+
     // The primary button's label is the on-color of its fill, Canvas under a forced palette, which Chromium's Canvas
     // backplate behind text hides; it is painted as a native button there instead.
     [TestMethod]

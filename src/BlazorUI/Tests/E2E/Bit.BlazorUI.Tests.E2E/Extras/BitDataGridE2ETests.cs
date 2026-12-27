@@ -704,6 +704,44 @@ public class BitDataGridE2ETests : BitDataGridE2ETestBase
         Assert.IsTrue(wordLines.All(lines => lines == 1), $"The title of several words breaks inside a word that fits its column (lines per word: {string.Join(", ", wordLines)}).");
     }
 
+    // Where the content of a cell and the cell's own box lie: [content left, content right, cell left, cell right].
+    private const string CellContentScript = """
+        cell => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            const rects = [...range.getClientRects()], box = cell.getBoundingClientRect();
+            return [Math.min(...rects.map(r => r.left)), Math.max(...rects.map(r => r.right)), box.left, box.right];
+        }
+        """;
+
+    // The template cells of #15912: a word wider than its column breaks inside the cell whether the grid writes it or a
+    // template does, rather than being drawn over the next one, while a word that fits its column stays whole in a flex
+    // row the template lays out itself, where the row runs short of room (the cells' side of #13963).
+    [TestMethod]
+    public async Task Wrap_ATemplatesLongWord_BreaksInsideItsCell()
+    {
+        await OpenAsync(Url);
+
+        const string id = "grid-wrap-template";
+        foreach (var (ariaColIndex, name) in new[] { (1, "plain value"), (2, "bare text"), (3, "element"), (4, "block"), (5, "element beside an icon") })
+        {
+            var cell = Cell(id, 0, ariaColIndex);
+            await Expect(cell).ToHaveClassAsync(HasClass("bit-dtg-cell-wrap"));
+
+            var lines = await cell.EvaluateAsync<int[]>(WordLinesScript);
+            Assert.AreEqual(1, lines.Length, $"The cell of the {name} does not hold the one word it was given.");
+            Assert.IsTrue(lines[0] > 1, $"The long word of the {name} does not break.");
+
+            var edges = await cell.EvaluateAsync<double[]>(CellContentScript);
+            Assert.IsTrue(edges[0] >= edges[2] - 0.5 && edges[1] <= edges[3] + 0.5, $"The long word of the {name} runs out of its cell ({edges[0]}-{edges[1]} in {edges[2]}-{edges[3]}).");
+        }
+
+        var word = Cell(id, 0, 6).Locator(".wrap-template-word");
+        var wordWidth = (await BoxAsync(word)).Width;
+        CollectionAssert.AreEqual(new[] { 1 }, await word.EvaluateAsync<int[]>(WordLinesScript), "A word that fits its column breaks in the flex row of a template.");
+        Assert.IsTrue(wordWidth is > 50 and < 90, $"The word is {wordWidth}px wide, so it no longer fits its column only without the icon.");
+    }
+
     [TestMethod]
     public async Task RowHeight_RowHeightAndRowHeightSelector_SetTheRowsMinimumHeight()
     {

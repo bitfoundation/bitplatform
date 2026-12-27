@@ -301,6 +301,21 @@ $dtg-private-properties:
     white-space: normal;
     overflow: visible;
     align-items: flex-start;
+    /* A template is rendered straight into the cell, outside the .bit-dtg-cell-text of a value, so its bare text and its
+       elements break a word wider than the cell from here, rather than running over the next one. */
+    overflow-wrap: anywhere;
+}
+
+/* An element of a template is held to the cell's width, and what it lays out inside itself breaks a word only once that
+   alone is wider than its line: anywhere would also let a flex item in there shrink below its longest word, breaking a
+   button's label or a title beside an icon in the middle whenever the column ran a few pixels short, as it did in the
+   headers (#13963). Of no weight, so a class of the template's own decides otherwise. */
+:where(.bit-dtg-cell-wrap > *) {
+    max-width: 100%;
+}
+
+:where(.bit-dtg-cell-wrap > * > *) {
+    overflow-wrap: break-word;
 }
 
 .bit-dtg-cell-wrap .bit-dtg-cell-text {

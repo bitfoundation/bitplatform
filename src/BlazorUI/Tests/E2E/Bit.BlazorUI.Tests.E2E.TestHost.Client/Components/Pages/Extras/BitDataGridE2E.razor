@@ -188,6 +188,33 @@
     </BitDataGrid>
 </E2ESection>
 
+<E2ESection Id="wrap-template" Title="Wrapped template cells">
+    @* The cells of #15912: a word wider than its column, written by the grid and then by templates as bare text, in an
+       element, in a block and beside an icon. The last template lays a word out beside an icon in a flex row of its own:
+       the word fits the column alone, but not together with the icon. *@
+    <BitDataGrid Id="grid-wrap-template" Items="@_wrapTemplateItems" WrapCellText="true">
+        <BitDataGridColumn Property="p => p.Name" Title="Plain" Width="110px" />
+        <BitDataGridColumn ColumnId="Bare" Property="p => p.Name" Title="Bare" Width="110px">
+            <Template Context="p">@p.Name</Template>
+        </BitDataGridColumn>
+        <BitDataGridColumn ColumnId="Element" Property="p => p.Name" Title="Element" Width="110px">
+            <Template Context="p"><span>@p.Name</span></Template>
+        </BitDataGridColumn>
+        <BitDataGridColumn ColumnId="Block" Property="p => p.Name" Title="Block" Width="110px">
+            <Template Context="p"><div><p style="margin: 0">@p.Name</p></div></Template>
+        </BitDataGridColumn>
+        <BitDataGridColumn ColumnId="Icon" Property="p => p.Name" Title="Icon" Width="110px">
+            <Template Context="p"><span style="flex: none; width: 16px; height: 16px; background: currentcolor"></span><span>@p.Name</span></Template>
+        </BitDataGridColumn>
+        <BitDataGridColumn ColumnId="Row" Property="p => p.Supplier" Title="Row" Width="110px">
+            <Template Context="p">
+                <div style="display: flex"><span style="flex: none; width: 40px; height: 16px; background: currentcolor"></span><span class="wrap-template-word">@p.Supplier</span></div>
+            </Template>
+        </BitDataGridColumn>
+        <BitDataGridColumn Property="p => p.Id" Title="Next" />
+    </BitDataGrid>
+</E2ESection>
+
 <E2ESection Id="cell-events" Title="Row and cell events">
     <BitDataGrid TItem="Product" Id="grid-cell-events" Items="@_basic.Take(4).ToList()"
                  OnRowClick="p => { _rowClicks++; _rowClickArg = p.Name; }"
@@ -464,6 +491,7 @@
     private readonly List<Product> _emptyItems = [];
     // Kept, not taken afresh on each render: the grid reloads whenever its Items reference changes.
     private readonly List<Product> _wrapHeaderItems = Products().Take(2).ToList();
+    private readonly List<Product> _wrapTemplateItems = [new() { Id = 1, Name = "someone.with.a.long.address@a-long-company-name.example.com", Supplier = "Unfinished" }];
     private readonly List<Product> _many = Enumerable.Range(1, 40).Select(i => new Product { Id = i, Name = $"Item {i:00}" }).ToList();
     private readonly List<Product> _long =
     [
