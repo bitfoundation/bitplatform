@@ -17,7 +17,6 @@
     <ItemGroup>
         <SupportedPlatform Include="browser" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-        <PackageReference Include="Bit.Minifier" Version="12.0.0-pre-02" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
@@ -26,6 +25,11 @@
              @page directives and <Broute> declarations (see Shared/Header.razor for usage). -->
         <ProjectReference Include="..\..\Bit.Brouter.Generators\Bit.Brouter.Generators.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        <!-- Only built, for the targets imported below to run it on publish: nothing of it is referenced. -->
+        <ProjectReference Include="..\..\..\Toolings\Minifier\Bit.Minifier\Bit.Minifier.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     </ItemGroup>
+
+    <!-- What NuGet would import from the Bit.Minifier package, were it not a project here: the minifying of a publish. -->
+    <Import Project="..\..\..\Toolings\Minifier\Bit.Minifier\buildTransitive\Bit.Minifier.targets" />
 
 </Project>

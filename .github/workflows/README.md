@@ -30,7 +30,7 @@ Two workflows publish the NuGet packages: CD Prerelease nuget packages on a `v-*
 
 Apart from the exceptions below, each CI, E2E and CD workflow is called by exactly one All workflow, the one for its folder. A workflow can call at most 50 different workflows, so no single run covers everything: before a release, run the five CI and E2E ones.
 
-All Release Build starts on pull requests titled Prerelease, Release or Version, and by hand. It builds every folder solution in Release, each in a job of its own. The websites build there too, against packages packed from the same commit, because nuget.org doesn't have the version being released yet.
+All Release Build starts on pull requests titled Prerelease, Release or Version, and by hand. It builds every folder solution in Release, each in a job of its own. The websites build there too.
 
 ## Concurrency
 
@@ -38,13 +38,12 @@ A newer run of a workflow on the same pull request or branch cancels the older o
 
 ## Where the Bit packages come from
 
-Libraries, their demos and their tests reference each other as projects, so they always build the code of the same commit.
+Libraries, their demos, their tests and the websites reference each other as projects, so they always build the code of the same commit, and need no Bit package from nuget.org, which lists a new version only some time after it is published. Keep it so: a project here references another one as a project, and imports by hand the `buildTransitive` props and targets that NuGet would import from its package.
 
-The projects made from the BlazorEmpty template and the websites take the Bit packages from NuGet:
+Only the projects made from the BlazorEmpty template, which is what users get, take the Bit packages from NuGet:
 
 - from nuget.org by default;
-- with `prerelease_packages`, from the newest `nupkg-files` artifact of a CD Prerelease nuget packages run on any branch. Run that workflow on a branch, then All Apps CD with `prerelease_packages`, to try a library change in those apps before it is released. That run also pushes to nuget.org any package id that is new at that version;
-- in All Release Build, from the packages that same run packs.
+- with the `prerelease_packages` option of All Other E2E CI, from the newest `nupkg-files` artifact of a CD Prerelease nuget packages run on any branch. Run that workflow on a branch, then All Other E2E CI with the option, to try a library change in them before it is released. The prerelease run also pushes to nuget.org any package id that is new at that version.
 
 ## Adding a project
 
@@ -60,8 +59,7 @@ The projects made from the BlazorEmpty template and the websites take the Bit pa
 - All Release Build calls no workflows. Its jobs are matrices, one job per solution.
 - All Apps CD and Support tracking have no concurrency group. The CDs that All Apps CD calls decide for themselves, and each Support tracking run handles another issue.
 - The Copilot entries in Actions are GitHub's own workflows, with no file here.
-- CI Websites skips release pull requests, because its version isn't on nuget.org yet. All Release Build builds the websites on those pull requests instead.
-- The library demos take Bit.Minifier as a package, not a project, and their servers Bit.Belemetry. The BlazorUI demo also takes Bit.BlazorES2019, Bit.Bswup, Bit.CodeAnalyzers and Bit.SourceGenerators that way. All Release Build packs them from the same commit for its build jobs.
+- CI Websites skips release pull requests, because All Release Build builds the websites on those.
 - The release workflows pack the utilities on Windows, the only runner that builds every platform of Bit.BbScanner.Maui. Its CI, on Linux, packs the Android target only.
 - BlazorEmpty builds only after `dotnet new`, so no workflow builds its folder as it is.
 - The Platform and Sales websites pin their own .NET SDK.

@@ -22,14 +22,9 @@ on:
         description: iOS apps
         type: boolean
         default: true
-      prerelease_packages:
-        description: Bit packages of the latest CD Prerelease nuget packages run instead of nuget.org (the platform and sales websites)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
 
@@ -38,16 +33,12 @@ jobs:
     if: inputs.server
     uses: ./.github/workflows/cd.platform.website.yml
     secrets: inherit
-    with:
-      prerelease_packages: ${{ inputs.prerelease_packages }}
 
   sales_website:
     name: sales website
     if: inputs.server
     uses: ./.github/workflows/cd.sales.website.yml
     secrets: inherit
-    with:
-      prerelease_packages: ${{ inputs.prerelease_packages }}
 
   bevtools_demo:
     name: bevtools demo

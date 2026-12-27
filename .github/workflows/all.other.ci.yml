@@ -3,10 +3,6 @@ name: All Other CI
 on:
   workflow_dispatch:
     inputs:
-      prerelease_packages:
-        description: Bit packages of the latest CD Prerelease nuget packages run instead of nuget.org (the websites job)
-        type: boolean
-        default: false
       blazorui:
         description: BlazorUI solution
         type: boolean
@@ -29,7 +25,6 @@ env:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: all-other-ci-${{ github.event.pull_request.number || github.ref }}
@@ -64,5 +59,3 @@ jobs:
   websites:
     name: websites
     uses: ./.github/workflows/ci.websites.yml
-    with:
-      prerelease_packages: ${{ inputs.prerelease_packages }}
