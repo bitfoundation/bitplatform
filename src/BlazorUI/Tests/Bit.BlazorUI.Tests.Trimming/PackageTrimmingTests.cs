@@ -82,7 +82,7 @@ public sealed partial class PackageTrimmingTests
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css -> ");
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/fonts/FabMDL2.4.66.woff2 -> ");
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -> ");
-            StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/fonts/FluentSystemIcons-Resizable\.[\d.]+\.woff2 -> "));
+            StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/fonts/FluentSystemIcons-Resizable\.[\da-f.]+\.woff2 -> "));
             Assert.IsFalse(result.Output.Contains("since Node.js"), $"The Node.js cut of the icon font failed:\n{Tail(result.Output)}");
         }
 

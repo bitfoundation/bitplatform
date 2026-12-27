@@ -2,7 +2,7 @@
 stylesheet of its own (wwwroot/fonts, styles/bit.blazorui.icons.<set>.css) and each under its own license.
 
 ==== BEGIN fluent ====
-This package ships glyphs of Fluent UI System Icons 1.1.348 (wwwroot/fonts/FluentSystemIcons-Resizable.1.1.348.woff2), from
+This package ships glyphs of Fluent UI System Icons 1.1.348 (wwwroot/fonts/FluentSystemIcons-Resizable.1.1.348.89917192.woff2), from
 https://github.com/microsoft/fluentui-system-icons, under the license below.
 
 MIT License
@@ -29,7 +29,7 @@ SOFTWARE.
 ==== END fluent ====
 
 ==== BEGIN material ====
-This package ships glyphs of Material Symbols Outlined 2.978 (wwwroot/fonts/MaterialSymbolsOutlined.2.978.woff2), from
+This package ships glyphs of Material Symbols Outlined 2.978 (wwwroot/fonts/MaterialSymbolsOutlined.2.978.a40f2826.woff2), from
 https://github.com/google/material-design-icons, commit 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7, under the license below.
 They are changed: the variable font is fixed at weight 400, grade 0 and optical size 20, each glyph is drawn
 unfilled and filled, scaled by 8/7 about the centre of the em in a line box one em tall, and the font is cut down to the
@@ -239,7 +239,7 @@ glyphs this package's stylesheet draws.
 ==== END material ====
 
 ==== BEGIN phosphor ====
-This package ships glyphs of Phosphor Icons 2.1.2 (wwwroot/fonts/Phosphor-Regular.2.1.2.woff2), from
+This package ships glyphs of Phosphor Icons 2.1.2 (wwwroot/fonts/Phosphor-Regular.2.1.2.2a7f17b2.woff2), from
 https://github.com/phosphor-icons/web, release v2.1.2, under the license below.
 They are changed: the Regular and Fill weights are merged into one font, each filled glyph at its regular one's
 codepoint in plane 16, and the font is cut down to the glyphs this package's stylesheet draws.
@@ -269,7 +269,7 @@ SOFTWARE.
 
 ==== BEGIN fontawesome ====
 This package ships glyphs of Font Awesome Free 7.3.1 by Fonticons, Inc. (https://fontawesome.com), from
-https://github.com/FortAwesome/Font-Awesome, release 7.3.1, in wwwroot/fonts/FAFree.7.3.1.woff2, under the licenses below:
+https://github.com/FortAwesome/Font-Awesome, release 7.3.1, in wwwroot/fonts/FAFree.7.3.1.2edcf0c2.woff2, under the licenses below:
 the icons under the Creative Commons Attribution 4.0 International license
 (https://creativecommons.org/licenses/by/4.0/), the font under the SIL Open Font License 1.1.
 
@@ -447,7 +447,7 @@ to represent the company, product, or service to which they refer.**
 ==== END fontawesome ====
 
 ==== BEGIN bootstrap ====
-This package ships glyphs of Bootstrap Icons 1.13.2 (wwwroot/fonts/bootstrap-icons.1.13.2.woff2), from
+This package ships glyphs of Bootstrap Icons 1.13.2 (wwwroot/fonts/bootstrap-icons.1.13.2.8f47213c.woff2), from
 https://github.com/twbs/icons, release v1.13.2, under the license below.
 They are changed: each -fill glyph the stylesheet draws is moved to its outline's codepoint in plane 16, a glyph set past
 the private use area into it, each glyph is scaled by 4/5 about the centre of the em, and the font is cut down to the

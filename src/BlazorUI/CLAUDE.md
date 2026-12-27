@@ -165,7 +165,9 @@ trimmed - off the app's type references and everything they reach. A piece left 
   stylesheet linked last, not the nearer attribute: the Iconography page says to put regions side by side, or link the
   inner set's stylesheet last. Nearest-region selectors need `@scope`, too new for older Hybrid WebViews.
   A set's stylesheet, font and section of `THIRD-PARTY-NOTICES.txt` are written by `update-icons/<set>.mjs` from a
-  pinned upstream release, never by hand. Every icon the components draw on their own - their glyph subsets and the
+  pinned upstream release, never by hand. Each of those fonts' names also carries a hash of its content (`fonts.mjs`),
+  as a mapping changed within one release re-cuts the font and a cached one would lack the new glyphs (`BitIconSetsTests`).
+  Every icon the components draw on their own - their glyph subsets and the
   names in `update-icons/component-icons.mjs` (default parameters, the icons picked by presence, file type, color or
   state) - is mapped in every set, the scripts fail otherwise; a new default goes into that list, and
   `BitIconSetsTests` fails on one the components' sources name that it lacks, on a set leaving one out, and on a toggle

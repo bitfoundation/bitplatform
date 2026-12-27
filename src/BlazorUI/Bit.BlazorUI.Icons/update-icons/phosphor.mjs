@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentIcons } from './component-icons.mjs';
+import { writeFont } from './fonts.mjs';
 import { writeNotice } from './notices.mjs';
 
 const tag = process.argv[2];
@@ -294,11 +295,7 @@ with open('cut.woff2', 'wb') as f:
 const cutFont = Buffer.from(pyodide.FS.readFile('cut.woff2'));
 removeWork();
 
-const fontsDir = path.join(packageDir, 'wwwroot', 'fonts');
-fs.mkdirSync(fontsDir, { recursive: true });
-for (const old of fs.readdirSync(fontsDir).filter(f => f.startsWith('Phosphor'))) fs.rmSync(path.join(fontsDir, old));
-const fontFile = `Phosphor-${weight.name}.${tag}.woff2`;
-fs.writeFileSync(path.join(fontsDir, fontFile), cutFont);
+const fontFile = writeFont(packageDir, `Phosphor-${weight.name}`, tag, cutFont);
 
 const hex = codepoint => `"\\${codepoint.toString(16).toUpperCase()}"`;
 const scope = '[bit-icons="phosphor"]';

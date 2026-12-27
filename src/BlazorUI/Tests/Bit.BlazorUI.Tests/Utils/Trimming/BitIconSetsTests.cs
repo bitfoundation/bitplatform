@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Bit.BlazorUI.Build;
@@ -200,6 +201,15 @@ public sealed partial class BitIconSetsTests
 
     [TestMethod]
     [DynamicData(nameof(SetRows))]
+    public void APhoneShouldNotBeDrawnAsACellPhoneInAnySet(string set)
+    {
+        // Phone is a handset, the icon of a call button, and CellPhone a mobile device - which is what some sets call "phone".
+        var shared = CodepointsOf(set, "Phone").Intersect(CodepointsOf(set, "CellPhone")).Select(c => $"U+{c:X}").ToList();
+        CollectionAssert.AreEqual(Array.Empty<string>(), shared, $"The {set} set draws Phone as the mobile phone of CellPhone.");
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(SetRows))]
     public void EveryFilledGlyphOfASetShouldBeTheIconsOwnInPlane16OrAGlyphOfItsOwn(string set)
     {
         // A set either keeps its filled glyphs in plane 16, at the codepoint of the glyph they fill in, or (Fluent) at their own
@@ -252,6 +262,17 @@ public sealed partial class BitIconSetsTests
         {
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
         }
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(SetRows))]
+    public void TheFontOfEverySetShouldBeNamedByItsContent(string set)
+    {
+        // A font re-cut under the URL of the last one is not fetched again by a browser that cached it, which then draws nothing for the glyphs added since.
+        var font = BitIconStylesheets.Set(BitIconStylesheets.Of(set)).Font!;
+        var bytes = File.ReadAllBytes(SourceFiles.GetPath(BitIconStylesheets.Package, "wwwroot", font.Replace('/', Path.DirectorySeparatorChar)));
+        var revision = Convert.ToHexString(SHA256.HashData(bytes))[..8].ToLowerInvariant();
+        StringAssert.EndsWith(font, $".{revision}.woff2", $"The font changed and its name did not: write it with update-icons/{set}.mjs.");
     }
 
     [TestMethod]

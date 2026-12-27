@@ -101,7 +101,7 @@ public sealed class BitMaterialIconsTests
     [TestMethod]
     public void TheFontShouldBeStaticAndHoldExactlyTheGlyphsTheRulesDraw()
     {
-        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/MaterialSymbolsOutlined\.\d+\.\d+\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
+        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/MaterialSymbolsOutlined\.\d+\.\d+\.[\da-f]{8}\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
 
         var variable = new[] { "fvar", "gvar", "avar", "HVAR", "MVAR", "STAT", "GSUB" }.Where(Font.Value.Tables.ContainsKey).ToList();
         CollectionAssert.AreEqual(Array.Empty<string>(), variable, "The font keeps tables a static font cut by codepoint has no use for.");
