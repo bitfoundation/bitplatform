@@ -9,6 +9,11 @@ namespace Bit.BlazorUI;
 public partial class BitPivotItem : BitComponentBase
 {
     private (bool, BitVisibility, string?, string?, string?, string?, string?, string?, int?, bool?, bool?) _lastHeaderState;
+    private (RenderFragment?, string?, string?) _lastPanelState;
+    private int _lastRenderPass;
+    private int _lastParametersPass;
+    // The IsSelected the last pass of the parameters or the pivot itself left behind, which tells the page turning it on.
+    private bool _lastIsSelected;
 
 
 
@@ -65,9 +70,9 @@ public partial class BitPivotItem : BitComponentBase
     [Parameter] public string? IconName { get; set; }
 
     /// <summary>
-    /// Whether or not the item is selected.
+    /// Whether or not the item is selected. Turning it on selects the item.
     /// </summary>
-    [Parameter, ResetClassBuilder, TwoWayBound]
+    [Parameter, ResetClassBuilder, ResetStyleBuilder, TwoWayBound]
     public bool IsSelected { get; set; }
 
     /// <summary>
@@ -107,7 +112,17 @@ public partial class BitPivotItem : BitComponentBase
 
     internal void SetIsSelected(bool value)
     {
+        _lastIsSelected = value;
+
         _ = AssignIsSelected(value);
+
+        // An IsSelected set one way keeps the value the page gave it.
+        _lastIsSelected = IsSelected;
+
+        // The assignment resets these only once the page's IsSelectedChanged has returned, which is after the render
+        // below when that handler awaits, and nothing renders the tab again afterwards.
+        ClassBuilder.Reset();
+        StyleBuilder.Reset();
 
         StateHasChanged();
     }
@@ -136,6 +151,10 @@ public partial class BitPivotItem : BitComponentBase
 
 
     protected override string RootElementClass => "bit-pvti";
+
+    // The pivot decides which of its tabs is selected: an IsSelected the page sets one way stays on after another tab
+    // has been picked, and the tab would go on looking selected next to that one.
+    internal bool _IsSelected => Parent is null ? IsSelected : Parent.SelectedItem == this;
 
     private bool _IsReorderable => Parent?.GetItemReorderable(this) is true;
 
@@ -171,7 +190,7 @@ public partial class BitPivotItem : BitComponentBase
     {
         parts.Add(Parent?.Classes?.HeaderItem);
 
-        if (IsSelected)
+        if (_IsSelected)
         {
             parts.Add($"bit-pvti-sel {Parent?.Classes?.SelectedItem}");
         }
@@ -183,7 +202,7 @@ public partial class BitPivotItem : BitComponentBase
     {
         parts.Add(Parent?.Styles?.HeaderItem);
 
-        if (IsSelected)
+        if (_IsSelected)
         {
             parts.Add(Parent?.Styles?.SelectedItem);
         }
@@ -191,6 +210,8 @@ public partial class BitPivotItem : BitComponentBase
 
     protected override async Task OnInitializedAsync()
     {
+        _lastIsSelected = IsSelected;
+
         Parent?.RegisterItem(this);
 
         await base.OnInitializedAsync();
@@ -199,6 +220,17 @@ public partial class BitPivotItem : BitComponentBase
     protected override async Task OnParametersSetAsync()
     {
         await base.OnParametersSetAsync();
+
+        RefreshPanel();
+
+        var turnedOn = IsSelected && _lastIsSelected is false;
+
+        _lastIsSelected = IsSelected;
+
+        if (turnedOn)
+        {
+            Parent?.HandleItemSelectedByPage(this);
+        }
 
         // Everything the parent draws on its own behalf out of this item - the overflow menu copy of
         // the header, the roving tabindex, the dismiss button - is stale as soon as any of these
@@ -215,6 +247,8 @@ public partial class BitPivotItem : BitComponentBase
 
         _lastHeaderState = state;
 
+        Parent?.HandleItemStateChanged(this);
+
         if (visibilityChanged)
         {
             Parent?.RefreshWithItems();
@@ -226,6 +260,30 @@ public partial class BitPivotItem : BitComponentBase
     }
 
 
+
+    // The pivot draws the panel, and it does so before its tabs are handed their new parameters, so a panel whose
+    // content, class or style has changed is drawn once more. A content reading a variable of the page's markup (the one
+    // of a loop) is another delegate on every render, so a change alone cannot ask for that: the render it asked for
+    // would report the next one, without an end. It counts once per pass of the pivot's own parameters, and when the
+    // pivot has not rendered in between, which is a component around the tab rendering on its own.
+    private void RefreshPanel()
+    {
+        if (Parent is null) return;
+
+        var state = (Body ?? ChildContent, BodyClass, BodyStyle);
+
+        var changed = state != _lastPanelState
+                   && (_lastParametersPass != Parent._ParametersPass || _lastRenderPass == Parent._RenderPass);
+
+        _lastPanelState = state;
+        _lastRenderPass = Parent._RenderPass;
+        _lastParametersPass = Parent._ParametersPass;
+
+        if (changed && Parent.IsItemPanelRendered(this))
+        {
+            Parent.Refresh();
+        }
+    }
 
     private async Task HandleOnClick()
     {

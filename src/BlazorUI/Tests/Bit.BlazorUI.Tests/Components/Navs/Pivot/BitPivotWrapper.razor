@@ -1,0 +1,6 @@
+﻿@* Stands in for an AuthorizeView, or a component of the app, around a tab: it renders the tab in a render of its own. *@
+@ChildContent
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

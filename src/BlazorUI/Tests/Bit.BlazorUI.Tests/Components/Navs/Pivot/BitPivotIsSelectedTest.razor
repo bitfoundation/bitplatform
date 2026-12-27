@@ -1,0 +1,16 @@
+﻿@using Bit.BlazorUI
+
+@* The page selects a tab through the IsSelected of the tab itself. *@
+<BitPivot @bind-SelectedKey="_key" OnChanging="args => args.Cancel = Cancel">
+    <BitPivotItem Key="one" HeaderText="One">first</BitPivotItem>
+    <BitPivotItem Key="two" HeaderText="Two" @bind-IsSelected="_two">second</BitPivotItem>
+</BitPivot>
+<button class="go" @onclick="() => _two = true">go</button>
+<p class="state">@_key @_two</p>
+
+@code {
+    private bool _two;
+    private string? _key;
+
+    [Parameter] public bool Cancel { get; set; }
+}

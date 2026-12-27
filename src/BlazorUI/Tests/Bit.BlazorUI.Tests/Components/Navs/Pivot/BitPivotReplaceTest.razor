@@ -1,0 +1,21 @@
+﻿@using Bit.BlazorUI
+
+@* A tab that takes the place of another one, between two that stay. *@
+<BitPivot OnChange="item => Changes.Add(item.HeaderText)">
+    <BitPivotItem Id="home" HeaderText="Home">home</BitPivotItem>
+    @if (Editing)
+    {
+        <BitPivotItem Id="edit" HeaderText="Edit">edit</BitPivotItem>
+    }
+    else
+    {
+        <BitPivotItem Id="details" HeaderText="Details">details</BitPivotItem>
+    }
+    <BitPivotItem Id="history" HeaderText="History">history</BitPivotItem>
+</BitPivot>
+
+@code {
+    public List<string?> Changes { get; } = [];
+
+    [Parameter] public bool Editing { get; set; }
+}

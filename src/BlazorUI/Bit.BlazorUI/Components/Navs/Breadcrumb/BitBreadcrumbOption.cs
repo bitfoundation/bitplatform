@@ -7,6 +7,8 @@ public partial class BitBreadcrumbOption : ComponentBase, IDisposable
     internal string _OptionId { get; } = BitShortId.NewId();
 
     private bool _disposed;
+    private int _lastRenderPass;
+    private int _lastParametersPass;
     private string? _lastParametersSignature;
     private RenderFragment<BitBreadcrumbOption>? _lastTemplate;
     private RenderFragment<BitBreadcrumbOption>? _lastOverflowTemplate;
@@ -125,13 +127,17 @@ public partial class BitBreadcrumbOption : ComponentBase, IDisposable
         // Notify it only when a rendered parameter actually changes; the guard avoids a render loop
         // since OnParametersSet runs on every parent render. Reference-type params are folded into a
         // value-based signature (e.g. the icon's CSS classes) so an equal-but-new instance won't churn.
-        // Template/OverflowTemplate are compared by reference identity since the parent renders them too.
         var signature = string.Join('\u001F', Text, Href, IconName, Icon?.GetCssClasses(), IsDisabled, IsSelected,
                                                   Class, Style, IconPlacement, Key, Title, Target, Rel, AriaLabel);
 
-        var changed = _lastParametersSignature != signature ||
-                      ReferenceEquals(_lastTemplate, Template) is false ||
-                      ReferenceEquals(_lastOverflowTemplate, OverflowTemplate) is false;
+        // The parent renders the templates too, but one reading a variable of the page's markup (the one of a loop) is
+        // another delegate on every render, the ones it asked for here included, so a change of theirs alone would ask
+        // for the next render without an end. It counts once per pass of the parent's own parameters, and when the
+        // parent has not rendered in between, which is a component around the option rendering on its own.
+        var templatesChanged = (_lastTemplate != Template || _lastOverflowTemplate != OverflowTemplate)
+                            && (_lastParametersPass != Parent?._ParametersPass || _lastRenderPass == Parent._RenderPass);
+
+        var changed = _lastParametersSignature != signature || templatesChanged;
 
         if (_lastParametersSignature is not null && changed)
         {
@@ -139,6 +145,8 @@ public partial class BitBreadcrumbOption : ComponentBase, IDisposable
         }
 
         _lastParametersSignature = signature;
+        _lastRenderPass = Parent?._RenderPass ?? 0;
+        _lastParametersPass = Parent?._ParametersPass ?? 0;
         _lastTemplate = Template;
         _lastOverflowTemplate = OverflowTemplate;
 
