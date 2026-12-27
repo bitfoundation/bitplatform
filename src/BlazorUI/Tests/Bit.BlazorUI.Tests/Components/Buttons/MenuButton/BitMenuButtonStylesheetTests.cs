@@ -30,18 +30,18 @@ public partial class BitMenuButtonStylesheetTests
 
         // So does an explicit Color, for every color the role paints - the toggled header, the divider and the
         // focus ring and check mark of the items included.
-        StringAssert.Contains(stylesheet, "background-color: var(--bit-mnb-clr, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, #{$clr-pri})));");
-        StringAssert.Contains(stylesheet, "color: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, #{$clr-pri-text})));");
+        StringAssert.Contains(stylesheet, "background-color: var(--bit-mnb-clr, var(--bit-MenuButton-fill-background, var(--bit-MenuButton-background, var(--bit-mnb-dft-clr, #{$clr-pri}))));");
+        StringAssert.Contains(stylesheet, "color: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))));");
         // The hover and press states of the two halves set the variables the rules at rest paint from, never the
         // colors themselves, so the state's value is read ahead of the rest value it stands in for. The colors of the states
         // are resolved per variant on the root the halves inherit them from, the role ahead of the variant's own variable.
         StringAssert.Contains(stylesheet, "--bit-mnb-hlf-sbg: var(--bit-mnb-hov-bg);");
-        StringAssert.Contains(stylesheet, "--bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-fill-hover-background, var(--bit-MenuButton-hover-background, #{$clr-pri-hover})));");
-        StringAssert.Contains(stylesheet, "background-color: var(--bit-mnb-hlf-sbg, var(--bit-mnb-clr-dark, var(--bit-MenuButton-toggled-background, #{$clr-pri-dark})));");
+        StringAssert.Contains(stylesheet, "--bit-mnb-hov-bg: var(--bit-mnb-clr-hover, var(--bit-MenuButton-fill-hover-background, var(--bit-MenuButton-hover-background, var(--bit-mnb-dft-clr-hover, #{$clr-pri-hover}))));");
+        StringAssert.Contains(stylesheet, "background-color: var(--bit-mnb-hlf-sbg, var(--bit-mnb-clr-dark, var(--bit-MenuButton-toggled-background, var(--bit-mnb-dft-clr-dark, #{$clr-pri-dark}))));");
         StringAssert.Contains(stylesheet, "--bit-mnb-sbr: var(--bit-mnb-hov-bg);");
-        StringAssert.Contains(stylesheet, "--bit-mnb-dis-clr: var(--bit-mnb-clr-dis-text, var(--bit-MenuButton-disabled-color, #{$clr-pri-dis-text}));");
-        StringAssert.Contains(stylesheet, "--bit-mnb-clr-spb: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, #{$clr-pri-text})))));");
-        StringAssert.Contains(stylesheet, "focus-ring-own(var(--bit-mnb-clr-focus, var(--bit-MenuButton-focus-color)))");
+        StringAssert.Contains(stylesheet, "--bit-mnb-dis-clr: var(--bit-mnb-clr-dis-text, var(--bit-MenuButton-disabled-color, var(--bit-mnb-dft-clr-dis-text, #{$clr-pri-dis-text})));");
+        StringAssert.Contains(stylesheet, "--bit-mnb-clr-spb: var(--bit-mnb-clr-txt, var(--bit-MenuButton-fill-divider-color, var(--bit-MenuButton-divider-color, var(--bit-MenuButton-fill-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-txt, #{$clr-pri-text}))))));");
+        StringAssert.Contains(stylesheet, "focus-ring-own(var(--bit-mnb-clr-focus, var(--bit-MenuButton-focus-color, var(--bit-mnb-dft-clr-focus))))");
         StringAssert.Contains(stylesheet, "var(--bit-mnb-clr-focus, var(--bit-MenuButton-item-focus-color, #{$clr-pri-focus}))");
         StringAssert.Contains(stylesheet, "color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-item-checked-color, #{$clr-pri}));");
 
@@ -140,13 +140,37 @@ public partial class BitMenuButtonStylesheetTests
         // the role's text color: a secondary or a warning main is picked to fill a surface and is under 3:1 as text on
         // white. So is the glyph of a checked item, which sits on the callout.
         var block = SourceFiles.GetScssDeclarations(stylesheet, $"\n{selector} {{");
-        StringAssert.Contains(block, $"color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-{variant}-color, var(--bit-MenuButton-color, #{{$clr-pri}})));");
+        StringAssert.Contains(block, $"color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-{variant}-color, var(--bit-MenuButton-color, var(--bit-mnb-dft-clr-fg, #{{$clr-pri}}))));");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-mnb-ick {"), "color: var(--bit-mnb-clr-fg, var(--bit-MenuButton-item-checked-color, #{$clr-pri}));");
 
         // Only the label: the divider keeps the role's main.
         StringAssert.Contains(block, $"--bit-mnb-clr-spb: var(--bit-mnb-clr, var(--bit-MenuButton-{variant}-divider-color, ");
 
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-mnb-#{$role} {"), "--bit-mnb-clr-fg: #{role-text($role, $tokens)};");
+    }
+
+    [TestMethod]
+    public void BitMenuButtonShouldReadTheDefaultOfItsHostAfterEveryPublicVariable()
+    {
+        var stylesheet = SourceFiles.StripScssComments(ReadStylesheet());
+
+        // A host component gives the button it renders another role through a class (bit-mnb-dft-ter) rather than a Color, so
+        // an app's variables still restyle it: each value of the class is read last, right ahead of the primary role.
+        var defaults = SourceFiles.GetScssBlock(stylesheet, "\n    .bit-mnb-dft-#{$role} {");
+        var unset = SourceFiles.GetScssBlock(stylesheet, "@mixin bit-mnb-unset-published {");
+        foreach (var name in new[] { "clr", "clr-fg", "clr-txt", "clr-hover", "clr-active", "clr-dark", "clr-dark-hover", "clr-dark-active", "clr-focus", "clr-dis", "clr-dis-text" })
+        {
+            StringAssert.Contains(defaults, $"--bit-mnb-dft-{name}: ");
+            StringAssert.Contains(unset, $"--bit-mnb-dft-{name}: initial;");
+        }
+
+        Assert.IsFalse(Regex.IsMatch(stylesheet, @"var\(--bit-mnb-dft-(?!clr-focus\))[a-z-]+(?:\)|, (?!#\{\$clr-pri))"), "The default of the host is read ahead of something other than the primary role.");
+        // The variants paint in no other primary color: one read without the host's default in front would stay primary there.
+        foreach (var selector in new[] { ".bit-mnb-fil", ".bit-mnb-otl", ".bit-mnb-txt" })
+        {
+            var block = SourceFiles.GetScssBlock(stylesheet, $"\n{selector} {{") + SourceFiles.GetScssBlock(stylesheet, $"\n{selector},\n{selector} > .bit-mnb-opb,\n{selector} > .bit-mnb-chb {{");
+            Assert.IsFalse(Regex.IsMatch(block, @"(?<!var\(--bit-mnb-dft-[a-z-]+, )#\{\$clr-pri"), $"{selector} reads the primary role past the default of the host.");
+        }
     }
 
     [TestMethod]
@@ -160,6 +184,7 @@ public partial class BitMenuButtonStylesheetTests
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "MenuButton", "BitMenuButton.scss");
 
-    [GeneratedRegex(@"var\(--bit-MenuButton-[a-z-]+, var\(--bit-mnb-")]
+    // The default a host component gives its menu button (--bit-mnb-dft-*) is the one private value read after them.
+    [GeneratedRegex(@"var\(--bit-MenuButton-[a-z-]+, var\(--bit-mnb-(?!dft-)")]
     private static partial Regex PublicBeforePrivate();
 }

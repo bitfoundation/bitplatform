@@ -47,6 +47,124 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
         await ClickAndExpectAsync("nav-info", "nav:info:True");
     }
 
+    /// <summary>
+    /// Desktop Firefox has no Web Share, and a page asks exactly there whether to offer a Share button; both
+    /// overloads have to answer false instead of throwing. Removing the methods stands in for it.
+    /// </summary>
+    [TestMethod]
+    public async Task Navigator_CanShare_Reports_False_Without_The_Api()
+    {
+        await Page.EvaluateAsync("() => { delete Navigator.prototype.canShare; delete Navigator.prototype.share; }");
+
+        await ClickAndExpectAsync("nav-can-share", "nav:can-share:False/False");
+    }
+
+    /// <summary>A polyfill may add <c>navigator.share</c> alone, and sharing works on such a page.</summary>
+    [TestMethod]
+    public async Task Navigator_CanShare_Reports_True_When_Only_Share_Exists()
+    {
+        await Page.EvaluateAsync("() => { delete Navigator.prototype.canShare; navigator.share = async () => { }; }");
+
+        await ClickAndExpectAsync("nav-can-share", "nav:can-share:True/True");
+    }
+
+    /// <summary>
+    /// The browser answers false to a <c>canShare()</c> without data, so the overload without an argument has to
+    /// ask with some; and a member left unset has to be absent, since a null is shared as the text "null". This
+    /// is also what fails in a trimmed publish when the getters of <c>ShareData</c> are gone.
+    /// </summary>
+    [TestMethod]
+    public async Task Navigator_CanShare_Asks_The_Browser_With_The_Set_Members_Only()
+    {
+        await Page.EvaluateAsync("() => { window.__butilShared = []; navigator.canShare = data => { window.__butilShared.push(data); return true; }; }");
+
+        await ClickAndExpectAsync("nav-can-share", "nav:can-share:True/True");
+
+        Assert.AreEqual("""[{"text":""},{"title":"Bit.Butil","url":"https://bitplatform.dev"}]""",
+            await Page.EvaluateAsync<string>("() => JSON.stringify(window.__butilShared)"));
+    }
+
+    [TestMethod]
+    public async Task Navigator_Share_Hands_The_Browser_The_Set_Members_Only()
+    {
+        await Page.EvaluateAsync("() => { navigator.share = async data => { window.__butilShared = data; }; }");
+
+        await ClickAndExpectAsync("nav-share", "nav:share:done");
+
+        Assert.AreEqual("""{"title":"Bit.Butil","url":"https://bitplatform.dev"}""",
+            await Page.EvaluateAsync<string>("() => JSON.stringify(window.__butilShared)"));
+    }
+
+    /// <summary>
+    /// The browser would send a plain object as "[object Object]" and still report success, so an object goes
+    /// as its JSON while text and bytes go as they are.
+    /// </summary>
+    [TestMethod]
+    public async Task Navigator_SendBeacon_Sends_Objects_As_Json()
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                window.__butilBeacons = [];
+                navigator.sendBeacon = (url, data) => {
+                    window.__butilBeacons.push(data instanceof Uint8Array ? `bytes:${data.join()}` : `${typeof data}:${data}`);
+                    return true;
+                };
+            }
+            """);
+
+        await ClickAndExpectAsync("nav-beacon", "nav:beacon:done");
+
+        Assert.AreEqual("""undefined:undefined|string:text|string:{"a":"1"}|string:["a","b"]|bytes:1,2,3""",
+            await Page.EvaluateAsync<string>("() => window.__butilBeacons.join('|')"));
+    }
+
+    /// <summary>
+    /// Firefox and Safari have neither <c>deviceMemory</c> nor <c>screen.isExtended</c>, Firefox spells an unset
+    /// Do Not Track "unspecified", and some Windows devices report 256 touch points, one more than a byte holds.
+    /// </summary>
+    [TestMethod]
+    public async Task Navigator_Optional_Reads_Do_Not_Throw()
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                const set = (target, name, value) => Object.defineProperty(target, name, { value, configurable: true });
+                set(navigator, 'deviceMemory', undefined);
+                set(navigator, 'maxTouchPoints', 256);
+                set(navigator, 'doNotTrack', 'unspecified');
+                set(screen, 'isExtended', undefined);
+            }
+            """);
+
+        await ClickAndExpectAsync("nav-optional-reads", "nav:optional-reads:0/256/null/False");
+    }
+
+    /// <summary>The click is the user interaction the browser wants before it accepts a vibration.</summary>
+    [TestMethod]
+    public async Task Navigator_Vibrate_Reports_True_After_An_Interaction()
+    {
+        await ClickAndExpectAsync("nav-vibrate", "nav:vibrate:True");
+    }
+
+    /// <summary>The browser wraps a negative duration around to a huge one, so it has to arrive as 0.</summary>
+    [TestMethod]
+    public async Task Navigator_Vibrate_Sends_A_Negative_Duration_As_Zero()
+    {
+        await Page.EvaluateAsync("() => { navigator.vibrate = pattern => { window.__butilPattern = pattern; return true; }; }");
+
+        await ClickAndExpectAsync("nav-vibrate", "nav:vibrate:True");
+
+        Assert.AreEqual("[1,0]", await Page.EvaluateAsync<string>("() => JSON.stringify(window.__butilPattern)"));
+    }
+
+    /// <summary>Safari and desktop Firefox have no <c>navigator.vibrate</c>, where Vibrate is documented to do nothing.</summary>
+    [TestMethod]
+    public async Task Navigator_Vibrate_Reports_False_Without_The_Api()
+    {
+        await Page.EvaluateAsync("delete Navigator.prototype.vibrate");
+
+        await ClickAndExpectAsync("nav-vibrate", "nav:vibrate:False");
+    }
+
     [TestMethod]
     public async Task UserAgent_Extract_Names_The_Running_Browser()
     {
@@ -124,6 +242,17 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
         Assert.AreEqual("focus", await ClickFakeNotificationAsync());
     }
 
+    /// <summary>The browser wraps a negative duration around to a huge one, so it has to arrive as 0.</summary>
+    [TestMethod]
+    public async Task Notification_Show_Sends_A_Negative_Vibration_Duration_As_Zero()
+    {
+        await InstallFakeNotificationAsync();
+
+        await ClickAndExpectAsync("notification-show", "notification:shown");
+
+        Assert.AreEqual("[1,0]", await Page.EvaluateAsync<string>("() => window.__butilNotificationVibrate"));
+    }
+
     // The constructor saw the rest of the options (requireInteraction is always sent) but not Butil's own one.
     private async Task AssertFocusOnClickNotHandedToTheBrowserAsync()
     {
@@ -145,6 +274,7 @@ public class CacheLocksAndPlatformTests : ButilObserversPageTest
                 constructor(title, options) {
                     this.title = title;
                     window.__butilNotificationOptionKeys = Object.keys(options ?? {}).join(',');
+                    window.__butilNotificationVibrate = JSON.stringify(options?.vibrate);
                     window.__butilNotifications.push(this);
                 }
                 close() { this.onclose?.(); }

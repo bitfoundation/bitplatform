@@ -22,4 +22,8 @@ internal readonly record struct BlazorParameter(
     bool TakesParametersDictionary,
     bool IsCascadedParams,
     string? CascadedParamsTypeName = null,
-    string? CascadedParamsName = null);
+    string? CascadedParamsName = null,
+    // The params type of the same name without type arguments that the component reads beside its own, and the type
+    // arguments of its own (see IBitGeneralParams).
+    string? GeneralParamsTypeName = null,
+    string? GeneralParamsTypeArguments = null);

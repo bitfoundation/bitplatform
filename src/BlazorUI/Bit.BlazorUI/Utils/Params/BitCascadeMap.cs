@@ -75,6 +75,8 @@ internal sealed class BitCascadeMap
 
             var cascades = properties.Where(p => p.IsDefined(typeof(CascadingParameterAttribute))
                                               && typeof(IBitComponentParams).IsAssignableFrom(p.PropertyType)
+                                              // One for every type argument is only what the other is made out of.
+                                              && typeof(IBitGeneralParams).IsAssignableFrom(p.PropertyType) is false
                                               && p.CanRead)
                                      .ToArray();
 
@@ -196,19 +198,23 @@ internal sealed class BitCascadeMap
         }
 
         return peers;
+    }
 
-        static string SettingOf(string name)
+    /// <summary>
+    /// The setting a parameter is part of, as its name tells it: the XIcon of every parameter that takes that icon, and any
+    /// other parameter its own. The source generator reads the names of the params types the same way (ParamsSourceGenerator).
+    /// </summary>
+    internal static string SettingOf(string name)
+    {
+        // GetSelectedIcon picks the SelectedIcon of one item.
+        if (name.Length >= 7 && name.StartsWith("Get", StringComparison.Ordinal) && name.EndsWith("Icon", StringComparison.Ordinal)) return name[3..];
+
+        foreach (var suffix in _iconSuffixes)
         {
-            // GetSelectedIcon picks the SelectedIcon of one item.
-            if (name.Length >= 7 && name.StartsWith("Get", StringComparison.Ordinal) && name.EndsWith("Icon", StringComparison.Ordinal)) return name[3..];
-
-            foreach (var suffix in _iconSuffixes)
-            {
-                if (name.EndsWith(suffix, StringComparison.Ordinal)) return string.Concat(name.AsSpan(0, name.Length - suffix.Length), "Icon");
-            }
-
-            return name;
+            if (name.EndsWith(suffix, StringComparison.Ordinal)) return string.Concat(name.AsSpan(0, name.Length - suffix.Length), "Icon");
         }
+
+        return name;
     }
 
 

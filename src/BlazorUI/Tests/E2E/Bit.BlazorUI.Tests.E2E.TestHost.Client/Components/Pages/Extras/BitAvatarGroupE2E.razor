@@ -25,6 +25,17 @@
     <BitAvatarGroup Id="avg-rtl" Dir="BitDir.Rtl" Items="_people" MaxDisplayed="3" AriaLabel="RTL team" />
 </div>
 
+@* The overflow coin takes the variant a page gives its personas, in the colors of the group. *@
+<BitParams Parameters="_outlined">
+    <div style="margin-top: 16px;">
+        <BitAvatarGroup Id="avg-otl" Items="_people" MaxDisplayed="3" AriaLabel="Outlined team" />
+    </div>
+    <div style="margin-top: 16px;">
+        <BitAvatarGroup Id="avg-otl-vars" Items="_people" MaxDisplayed="3" AriaLabel="Outlined custom team"
+                        Style="--bit-AvatarGroup-overflow-background: rgb(230, 230, 230); --bit-AvatarGroup-overflow-color: rgb(255, 255, 255); --bit-AvatarGroup-overflow-foreground: rgb(0, 60, 120); --bit-AvatarGroup-overflow-border-color: rgb(200, 0, 0);" />
+    </div>
+</BitParams>
+
 <div id="avg-clicked">@_clicked</div>
 <div id="avg-hidden">@_hidden</div>
 
@@ -35,6 +46,8 @@
 @code {
     private string? _clicked;
     private string? _hidden;
+
+    private readonly List<IBitComponentParams> _outlined = [new BitPersonaParams { CoinVariant = BitVariant.Outline, CoinIconName = "Contact" }];
 
     private readonly List<BitAvatarGroupItem> _people =
     [

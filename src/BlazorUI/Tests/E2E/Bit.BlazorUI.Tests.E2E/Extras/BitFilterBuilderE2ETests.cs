@@ -1,11 +1,12 @@
 ﻿namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitFilterBuilder (BL-57 PR 2) on /e2e/filterbuilder, in every engine: a filter put together with the mouse and with the
+/// BitFilterBuilder (BL-57 PR 2 and 3) on /e2e/filterbuilder, in every engine: a filter put together with the mouse and with the
 /// keyboard alone; the text being typed never taken back by the filter it changes; the editors following the field and the
 /// operator (text, a range of numbers, a calendar, a list of options); the focus after a part is added or removed; what is
 /// wrong with a condition shown once the focus leaves it, never while its own lists are open; a filter set by the page;
-/// an editor of the app's own; the controls in a row or one under another by the width they have, right to left too; a
+/// an editor of the app's own; a preset picked with the mouse and with the keyboard, a group negated and the sentence under
+/// the builder following both; a read-only builder that can be read and not changed; the controls in a row or one under another by the width they have, right to left too; a
 /// disabled builder; and axe scans of each of them.
 /// </summary>
 [TestClass]
@@ -255,6 +256,75 @@ public class BitFilterBuilderE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task APreset_ReplacesTheFilter_AndTheFocusStaysOnItsMenu()
+    {
+        await OpenAsync(Url);
+        var builder = Builder("flb-presets");
+        var summary = builder.Locator(".bit-flb-sum");
+        var menu = builder.GetByRole(AriaRole.Button, new() { Name = "Presets", Exact = true });
+        await Expect(summary).ToContainTextAsync("Name contains");
+
+        await menu.ClickAsync();
+        await Expect(menu).ToHaveAttributeAsync("aria-expanded", "true");
+        await Page.GetByRole(AriaRole.Menuitem, new() { Name = "Lamps", Exact = true }).ClickAsync();
+        await Expect(Conditions("flb-presets")).ToHaveCountAsync(3);
+        await Expect(summary).ToContainTextAsync("Price is less than 100");
+        await Expect(builder.Locator(".bit-flb-liv")).ToContainTextAsync("Lamps applied");
+        await Expect(menu).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(menu).ToBeFocusedAsync();
+
+        // With the keyboard alone: the menu opened, its first item chosen, which leaves nothing in the filter.
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.GetByRole(AriaRole.Menuitem, new() { Name = "Everything", Exact = true })).ToBeFocusedAsync();
+        await AssertNoAxeViolationsAsync("#presets");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Conditions("flb-presets")).ToHaveCountAsync(0);
+        await Expect(summary).ToHaveCountAsync(0);
+        await Expect(menu).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task AGroup_IsNegated_AndTheSummarySaysSo()
+    {
+        await OpenAsync(Url);
+        var builder = Builder("flb-presets");
+        var match = builder.GetByRole(AriaRole.Combobox, new() { Name = "Match", Exact = true });
+
+        await PickAsync(match, "None");
+        await Expect(builder.Locator(".bit-flb-sum")).ToContainTextAsync("not (Name contains");
+        await Expect(builder.GetByRole(AriaRole.Group, new() { Name = "None of the following conditions" })).ToHaveCountAsync(1);
+        // The sentence is seen, and is what describes the group to a screen reader too.
+        await Expect(builder.Locator(".bit-flb-otm")).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^not \\(Name contains"));
+    }
+
+    [TestMethod]
+    public async Task AReadOnlyBuilder_IsReadWithTheKeyboard_AndNotChanged()
+    {
+        await OpenAsync(Url);
+        var builder = Builder("flb-readonly");
+        await Expect(builder.GetByRole(AriaRole.Button, new() { NameRegex = new("Add|Remove|Presets") })).ToHaveCountAsync(0);
+
+        var first = Conditions("flb-readonly").First;
+        var value = first.GetByRole(AriaRole.Textbox, new() { Name = "Value" });
+        await value.FocusAsync();
+        await Expect(value).ToBeFocusedAsync();
+        await Page.Keyboard.TypeAsync("x");
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(value).ToHaveValueAsync("lamp");
+        await Expect(value).ToHaveAttributeAsync("readonly", "");
+
+        // The list of a picker can be opened to be read; choosing in it changes nothing.
+        await Field(first).ClickAsync();
+        var option = Page.GetByRole(AriaRole.Option, new() { Name = "Quantity", Exact = true }).And(Page.Locator(":visible"));
+        await Expect(Field(first)).ToHaveAttributeAsync("aria-expanded", "true");
+        await option.ClickAsync(new() { Force = true });
+        await Page.WaitForTimeoutAsync(300);
+        await Expect(Field(first)).ToContainTextAsync("Name");
+        await Expect(Field(first)).ToHaveAttributeAsync("aria-readonly", "true");
+        await Expect(Conditions("flb-readonly")).ToHaveCountAsync(3);
+    }
+
+    [TestMethod]
     public async Task TheControls_StandInARow_AndOneUnderAnotherWhereThereIsNoRoom()
     {
         await OpenAsync(Url);
@@ -315,7 +385,7 @@ public class BitFilterBuilderE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        foreach (var section in new[] { "#bound", "#empty", "#editor", "#rtl", "#disabled" })
+        foreach (var section in new[] { "#bound", "#empty", "#editor", "#presets", "#rtl", "#readonly", "#disabled" })
         {
             await AssertNoAxeViolationsAsync(section);
         }

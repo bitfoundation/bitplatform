@@ -1671,10 +1671,11 @@
         sets the search box, the clear button and the placeholder once instead of at every field in it. What it carries
         is a default and not an override: a dropdown that sets a parameter for itself keeps its own value, and only
         what it left unset is filled in from the cascade - which is what lets one field step out of the section it is
-        in without the section having to know about it. The params object is closed over the same type arguments as the
-        dropdowns it feeds (<code>BitDropdownParams&lt;BitDropdownItem&lt;string&gt;, string&gt;</code> here), so
-        one <b>BitParams</b> can carry one object per pair of type arguments and each dropdown picks the one
-        that matches its own. The selection itself (<b>Value</b>,
+        in without the section having to know about it. A <b>BitDropdownParams</b> without type arguments reaches every
+        dropdown, whatever its items and values are. One closed over the type arguments of a dropdown
+        (<code>BitDropdownParams&lt;BitDropdownItem&lt;string&gt;, string&gt;</code> here) reaches the dropdowns of that pair
+        alone and also carries the parameters that depend on it, such as <b>SearchFunction</b> and <b>ValueComparer</b>;
+        in one <b>BitParams</b> what it sets wins over the other. The selection itself (<b>Value</b>,
         <b>Values</b> and <b>IsOpen</b>), the validation state and everything that is written as markup or as a handler
         - the templates, the <b>Options</b> content and the event callbacks - are left out of the params object on
         purpose: they belong to a single dropdown rather than to a group of them.

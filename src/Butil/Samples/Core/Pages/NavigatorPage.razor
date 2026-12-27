@@ -149,8 +149,16 @@ await navigator.Share(new ShareData { Title = "Bit.Butil", Url = "https://bitpla
             Url = urlValue
         };
 
-        await navigator.Share(shareData);
-        await output.Log("Share invoked");
+        try
+        {
+            await navigator.Share(shareData);
+            await output.Success("Share → completed");
+        }
+        catch (JSException ex)
+        {
+            // Also where a share sheet the user simply closed ends up.
+            await output.Error("Share failed (unsupported browser, unshareable data or dismissed sheet):", ex.Message);
+        }
     }
 
     private async Task SetBadge()
@@ -175,7 +183,6 @@ await navigator.Share(new ShareData { Title = "Bit.Butil", Url = "https://bitpla
 
     private async Task Vibrate()
     {
-        await navigator.Vibrate(sosPattern);
-        await output.Log("Vibrate triggered");
+        await output.Success("Vibrate accepted →", await navigator.Vibrate(sosPattern));
     }
 }

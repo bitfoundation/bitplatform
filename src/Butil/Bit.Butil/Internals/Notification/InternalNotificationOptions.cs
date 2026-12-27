@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Bit.Butil;
 
@@ -21,7 +23,8 @@ internal class InternalNotificationOptions(NotificationOptions options)
     public bool? silent { get; set; } = options.Silent;
     public string? tag { get; set; } = options.Tag;
     public long? timestamp { get; set; } = options.Timestamp;
-    public List<object>? vibrate { get; set; } = options.Vibrate?.ToJsList();
+    // The browser wraps a negative duration around to a huge one, as it does in Navigator.Vibrate.
+    public List<object>? vibrate { get; set; } = options.Vibrate?.Select(duration => Math.Max(0, duration)).ToJsList();
     // Butil's own option: notification.ts takes it off the object before handing the rest to the browser.
     public bool focusOnClick { get; set; } = options.FocusOnClick;
 }

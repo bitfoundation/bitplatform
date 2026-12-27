@@ -14,9 +14,9 @@
                  Api="GetDeviceMemory / GetHardwareConcurrency / GetMaxTouchPoints"
                  Description="Coarse hardware hints for adaptive experiences: approximate RAM in gigabytes, the number of logical CPU cores, and how many simultaneous touch points the device supports."
                  Code=@("""
-float memory = await navigator.GetDeviceMemory();        // e.g. 8
+float memory = await navigator.GetDeviceMemory();        // e.g. 8, or 0 when unknown
 float cores = await navigator.GetHardwareConcurrency();  // e.g. 12
-byte touchPoints = await navigator.GetMaxTouchPoints();  // 0 on most desktops
+int touchPoints = await navigator.GetMaxTouchPoints();  // 0 on most desktops
 """)>
         <div class="controls">
             <button @onclick="ReadHardware">Read hardware info</button>
@@ -91,12 +91,19 @@ bool anyPointerMovement = await navigator.IsInputPending(includeContinuous: true
                  Code=@("""
 if (await navigator.CanShare())
 {
-    await navigator.Share(new ShareData
+    try
     {
-        Title = "Bit.Butil",
-        Text = "Browser APIs for C# developers",
-        Url = "https://bitplatform.dev",
-    });
+        await navigator.Share(new ShareData
+        {
+            Title = "Bit.Butil",
+            Text = "Browser APIs for C# developers",
+            Url = "https://bitplatform.dev",
+        });
+    }
+    catch (JSException)
+    {
+        // the user closing the share sheet ends up here too
+    }
 }
 
 bool shared = await navigator.ShareFiles(
@@ -137,6 +144,9 @@ await navigator.ClearAppBadge();  // remove the badge
                  Code=@("""
 bool queued = await navigator.SendBeacon("/api/analytics", "{\"event\":\"page-close\"}");
 
+// an object, dictionary or list is sent as its JSON
+await navigator.SendBeacon("/api/analytics", new Dictionary<string, string> { ["event"] = "page-close" });
+
 bool accepted = await navigator.Vibrate([200, 100, 200]);
 """)>
         <div class="controls">
@@ -173,22 +183,22 @@ if (installed.Any(app => app.Platform == "play")) HideTheWebInstallButton();
 </Callout>
 
 <ApiTable Title="API reference">
-    <ApiMember Name="GetDeviceMemory" Signature="Task<float> GetDeviceMemory()" Description="Approximate device memory in gigabytes (rounded to a power of 2)." />
+    <ApiMember Name="GetDeviceMemory" Signature="Task<float> GetDeviceMemory()" Description="Approximate device memory in gigabytes (rounded to a power of 2); 0 when the browser doesn't report it (anything but Chromium)." />
     <ApiMember Name="GetHardwareConcurrency" Signature="Task<float> GetHardwareConcurrency()" Description="Number of logical processor cores available." />
     <ApiMember Name="GetLanguage" Signature="Task<string> GetLanguage()" Description="The user's preferred language, usually the browser UI language." />
     <ApiMember Name="GetLanguages" Signature="Task<string[]> GetLanguages()" Description="The user's known languages, ordered by preference." />
-    <ApiMember Name="GetMaxTouchPoints" Signature="Task<byte> GetMaxTouchPoints()" Description="Maximum number of simultaneous touch contact points supported." />
+    <ApiMember Name="GetMaxTouchPoints" Signature="Task<int> GetMaxTouchPoints()" Description="Maximum number of simultaneous touch contact points supported." />
     <ApiMember Name="IsOnLine" Signature="Task<bool> IsOnLine()" Description="Whether the browser is working online." />
     <ApiMember Name="IsPdfViewerEnabled" Signature="Task<bool> IsPdfViewerEnabled()" Description="True when the browser can display PDF files inline." />
     <ApiMember Name="GetUserAgent" Signature="Task<string> GetUserAgent()" Description="The raw user-agent string of the current browser." />
     <ApiMember Name="IsWebDriver" Signature="Task<bool> IsWebDriver()" Description="True when the user agent is controlled by automation." />
-    <ApiMember Name="CanShare" Signature="Task<bool> CanShare()" Description="True when a Share call would succeed. An overload accepts a ShareData payload to validate specific content." />
-    <ApiMember Name="Share" Signature="Task Share(ShareData data)" Description="Invokes the native share mechanism with title, text and url." />
-    <ApiMember Name="ShareFiles" Signature="Task<bool> ShareFiles(string? title, ShareFile[] files, string? text = null, string? url = null)" Description="Web Share Level 2: shares files alongside optional title, text and url; false when the set cannot be shared." />
+    <ApiMember Name="CanShare" Signature="Task<bool> CanShare()" Description="True when the browser can share at all; false without Web Share and outside a secure context. An overload accepts a ShareData payload to validate specific content." />
+    <ApiMember Name="Share" Signature="Task Share(ShareData data)" Description="Invokes the native share mechanism with title, text and url. Throws a JSException on a browser without Web Share, and when the user dismisses the share sheet." />
+    <ApiMember Name="ShareFiles" Signature="Task<bool> ShareFiles(string? title, ShareFile[] files, string? text = null, string? url = null)" Description="Web Share Level 2: shares files alongside optional title, text and url; false when the set cannot be shared, without a user gesture, and when the user dismisses the share sheet." />
     <ApiMember Name="SetAppBadge" Signature="Task SetAppBadge(int? contents = null)" Description="Sets a numeric badge (or a generic dot) on the installed app's icon." />
     <ApiMember Name="ClearAppBadge" Signature="Task ClearAppBadge()" Description="Removes the badge from the app icon." />
-    <ApiMember Name="SendBeacon" Signature="Task<bool> SendBeacon(string url, object? data = null)" Description="Queues a small asynchronous HTTP transfer that survives page unload; true when queued." />
-    <ApiMember Name="Vibrate" Signature="Task<bool> Vibrate(int[] pattern)" Description="Plays a vibration/pause pattern (ms) on supporting devices; no-op elsewhere." />
+    <ApiMember Name="SendBeacon" Signature="Task<bool> SendBeacon(string url, object? data = null)" Description="Queues a small asynchronous HTTP transfer that survives page unload; true when queued. Takes a string, a byte[], a reference to a Blob or FormData, or an object, which is sent as its JSON." />
+    <ApiMember Name="Vibrate" Signature="Task<bool> Vibrate(int[] pattern)" Description="Plays a vibration/pause pattern (ms) on supporting devices. False on a browser without the API, and until the user has interacted with the page." />
     <ApiMember Name="IsCookieEnabled"
                Signature="Task<bool> IsCookieEnabled()"
                Description="Whether the browser accepts cookies at all. Reports the global setting, not whether this document can set one - a third-party iframe with partitioned cookies still reads true. Use StorageAccess for that question." />

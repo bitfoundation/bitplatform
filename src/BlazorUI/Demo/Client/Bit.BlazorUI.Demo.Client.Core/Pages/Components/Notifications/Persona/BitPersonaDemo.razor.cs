@@ -62,7 +62,7 @@ public partial class BitPersonaDemo
             Name = "AutoCoinColor",
             Type = "bool",
             DefaultValue = "false",
-            Description = "If true, automatically generates a stable coin background color derived from CoinColorSeed, ImageInitials or PrimaryText. Only takes effect when CoinColor is not explicitly set. The picked color counts as a choice, like an explicit CoinColor: it wins over the --bit-Persona-coin-background, --bit-Persona-coin-color and --bit-Persona-ring-color variables.",
+            Description = "If true, automatically generates a stable coin background color derived from CoinColorSeed, ImageInitials or PrimaryText. Only takes effect when CoinColor is not explicitly set. The picked color counts as a choice, like an explicit CoinColor: it wins over the --bit-Persona-coin-background, --bit-Persona-coin-color, --bit-Persona-coin-foreground and --bit-Persona-ring-color variables.",
         },
         new()
         {
@@ -87,7 +87,7 @@ public partial class BitPersonaDemo
             Name = "CoinColor",
             Type = "BitColor?",
             DefaultValue = "null",
-            Description = "The background color when the user's initials are displayed. An explicit value wins over the --bit-Persona-coin-background, --bit-Persona-coin-color and --bit-Persona-ring-color variables; left unset (and with AutoCoinColor off), the coin is Info unless they say otherwise.",
+            Description = "The background color when the user's initials are displayed. An explicit value wins over the --bit-Persona-coin-background, --bit-Persona-coin-color, --bit-Persona-coin-foreground and --bit-Persona-ring-color variables; left unset (and with AutoCoinColor off), the coin is Info unless they say otherwise.",
             LinkType = LinkType.Link,
             Href = "#color-enum",
         },
@@ -399,7 +399,7 @@ public partial class BitPersonaDemo
             Name = "ShowInitialsUntilImageLoads",
             Type = "bool",
             DefaultValue = "false",
-            Description = "If true renders the initials while the image is loading. This only applies when an imageUrl is provided. The initials sit behind the picture and are covered the moment it arrives.",
+            Description = "If true renders the initials while the image is loading. This only applies when an imageUrl is provided. The initials sit behind the picture and go once it has loaded, or once its fade is over with ImageFadeIn.",
         },
         new()
         {
@@ -535,13 +535,19 @@ public partial class BitPersonaDemo
         {
             Name = "--bit-Persona-coin-background",
             DefaultValue = "--bit-clr-inf",
-            Description = "Fill of the coin (the ring and the text of the Outline and Text variants), and the color of the Active ring. The CoinColor and AutoCoinColor parameters win over it.",
+            Description = "Fill of the coin (the edge of an Outline one), and the color of the Active ring. The CoinColor and AutoCoinColor parameters win over it.",
         },
         new()
         {
             Name = "--bit-Persona-coin-color",
             DefaultValue = "--bit-clr-inf-text",
             Description = "Initials and coin icon of a Fill coin. The CoinColor and AutoCoinColor parameters win over it.",
+        },
+        new()
+        {
+            Name = "--bit-Persona-coin-foreground",
+            DefaultValue = "--bit-clr-inf-fg",
+            Description = "Initials and coin icon of an Outline or a Text coin, which are read on the page rather than over the fill. The CoinColor and AutoCoinColor parameters win over it.",
         },
         new()
         {

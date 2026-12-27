@@ -49,7 +49,7 @@ public class McpResources(HtmlRenderer htmlRenderer, ILogger<McpResources> logge
 
     [McpServerResource(UriTemplate = "bitblazorui://types/{typeName}", Name = "bitblazorui-type",
                        Title = "One type's reference", MimeType = "text/markdown")]
-    [Description("The full reference of one public type - an enum's values, a class's members, a service's methods. E.g. bitblazorui://types/BitColor.")]
+    [Description("The full reference of one public type - an enum's values, a class's members, a service's methods. E.g. bitblazorui://types/BitColor. A generic type needs its arguments, percent-encoded, only where a non-generic type has the same name: BitDropdownParams is that one, BitDropdownParams%3CTItem%2C%20TValue%3E the generic one.")]
     public static string Type(string typeName)
     {
         var type = BlazorUITypeCatalog.Find(typeName);

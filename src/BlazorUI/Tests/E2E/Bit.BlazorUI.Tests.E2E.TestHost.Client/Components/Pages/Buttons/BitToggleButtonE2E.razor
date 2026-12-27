@@ -127,6 +127,14 @@
     <BitToggleButton Id="fxc-notfixed" Variant="BitVariant.Outline" Color="BitColor.TertiaryBackground" Text="Not fixed" />
     <BitToggleButton Id="fxc-fixed" FixedColor Variant="BitVariant.Outline" Color="BitColor.TertiaryBackground" Text="Fixed" />
     <BitToggleButton Id="fxc-fixed-text" FixedColor Variant="BitVariant.Text" Color="BitColor.TertiaryBackground" Text="Fixed text" />
+    <div style="padding: 8px; background: rgb(0, 60, 120); --bit-ToggleButton-hover-color: rgb(20, 20, 20); --bit-ToggleButton-hover-background: rgb(0, 80, 140); --bit-ToggleButton-checked-color: rgb(255, 255, 0); --bit-ToggleButton-fixed-color: rgb(250, 240, 230); --bit-ToggleButton-outline-fixed-color: rgb(230, 240, 250);">
+        <BitToggleButton Id="fxc-var-text" FixedColor Variant="BitVariant.Text" Text="Fixed text" />
+        <BitToggleButton Id="fxc-var-outline" FixedColor Variant="BitVariant.Outline" Text="Fixed outline" />
+        <BitToggleButton Id="fxc-var-checked" FixedColor Variant="BitVariant.Text" DefaultChecked="true" Text="Checked" />
+    </div>
+    <div style="padding: 8px; --bit-ToggleButton-hover-color: rgb(20, 20, 20); --bit-ToggleButton-hover-background: rgb(240, 240, 240); --bit-ToggleButton-fixed-color: rgb(250, 240, 230);">
+        <BitToggleButton Id="fxc-var-ordinary" Variant="BitVariant.Text" Text="Ordinary text" />
+    </div>
 </E2ESection>
 
 <E2ESection Id="a11y" Title="Accessibility">

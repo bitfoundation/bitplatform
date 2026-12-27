@@ -1,0 +1,18 @@
+﻿@using Bit.BlazorUI
+
+<BitPivot>
+    <BitPivotItem Id="home" HeaderText="Home">home</BitPivotItem>
+    @if (Wrapped)
+    {
+        <BitPivotWrapper><BitPivotItem Id="users" HeaderText="Users">users</BitPivotItem></BitPivotWrapper>
+    }
+    else
+    {
+        <BitPivotItem Id="users" HeaderText="Users">users</BitPivotItem>
+    }
+    <BitPivotItem Id="about" HeaderText="About">about</BitPivotItem>
+</BitPivot>
+
+@code {
+    [Parameter] public bool Wrapped { get; set; }
+}

@@ -12,6 +12,20 @@ public class BitFilterBuilderStrings
     /// <summary>The strings used when none are given.</summary>
     internal static BitFilterBuilderStrings Default { get; } = new();
 
+    /// <summary>Fills in one of the words, the English one where this is no valid format: a stray brace in a translation is a
+    /// typo, not a reason to throw.</summary>
+    internal string Format(IFormatProvider culture, Func<BitFilterBuilderStrings, string> format, params object?[] args)
+    {
+        try
+        {
+            return string.Format(culture, format(this), args);
+        }
+        catch (FormatException)
+        {
+            return string.Format(culture, format(Default), args);
+        }
+    }
+
     /// <summary>The button that adds a condition to a group.</summary>
     public string AddCondition { get; set; } = "Add condition";
 
@@ -276,6 +290,12 @@ public class BitFilterBuilderStrings
 
     /// <summary>The word that joins the parts of a group that matches any of them.</summary>
     public string Or { get; set; } = "or";
+
+    /// <summary>Said when a preset ({0}, its name) replaced the filter.</summary>
+    public string PresetAppliedFormat { get; set; } = "{0} applied";
+
+    /// <summary>The button that opens the menu of the ready-made filters.</summary>
+    public string Presets { get; set; } = "Presets";
 
     /// <summary>Said when the filter was checked and several things ({0}) are wrong with it.</summary>
     public string ProblemsFormat { get; set; } = "{0} problems";

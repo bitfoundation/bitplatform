@@ -26,8 +26,8 @@ public class BitAvatarGroupItem
     public string? Href { get; set; }
 
     /// <summary>
-    /// The URL of the picture of the item. Without one, or while it loads, the coin shows the initials of the
-    /// <see cref="Text"/>.
+    /// The URL of the picture of the item. Without one, or when it fails to load, the coin shows the
+    /// initials of the <see cref="Text"/>.
     /// </summary>
     public string? ImageUrl { get; set; }
 

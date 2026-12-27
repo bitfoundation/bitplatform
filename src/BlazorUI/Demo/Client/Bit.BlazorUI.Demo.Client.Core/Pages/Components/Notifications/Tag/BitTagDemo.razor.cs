@@ -605,6 +605,42 @@ public partial class BitTagDemo
         },
         new()
         {
+            Name = "--bit-Tag-selected-hover-color",
+            DefaultValue = "--bit-Tag-hover-color, then --bit-Tag-selected-color",
+            Description = "Text and glyphs of a hovered clickable content or dismiss button of a selected tag, read ahead of --bit-Tag-hover-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it. Shared by the three variants: --bit-Tag-fill-selected-hover-color, --bit-Tag-outline-selected-hover-color and --bit-Tag-text-selected-hover-color are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-selected-hover-background",
+            DefaultValue = "--bit-Tag-hover-background",
+            Description = "Background of a hovered clickable content or dismiss button of a selected tag, laid over the selected background, read ahead of --bit-Tag-hover-background so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it in Outline and Text; the overlay of a Fill tag is its alone. Shared by the three variants: --bit-Tag-fill-selected-hover-background, --bit-Tag-outline-selected-hover-background and --bit-Tag-text-selected-hover-background are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-selected-hover-border-color",
+            DefaultValue = "--bit-Tag-hover-border-color, then --bit-Tag-selected-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is hovered, read ahead of --bit-Tag-hover-border-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it, except over the transparent rule of Text. Shared by the three variants: --bit-Tag-fill-selected-hover-border-color, --bit-Tag-outline-selected-hover-border-color and --bit-Tag-text-selected-hover-border-color are read ahead of it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-selected-active-color",
+            DefaultValue = "--bit-Tag-selected-hover-color, then --bit-Tag-active-color",
+            Description = "Text and glyphs of a pressed clickable content or dismiss button of a selected tag, read ahead of --bit-Tag-active-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it. Shared by the three variants: --bit-Tag-fill-selected-active-color, --bit-Tag-outline-selected-active-color and --bit-Tag-text-selected-active-color are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-selected-active-background",
+            DefaultValue = "--bit-Tag-selected-hover-background, then --bit-Tag-active-background",
+            Description = "Background of a pressed clickable content or dismiss button of a selected tag, laid over the selected background, read ahead of --bit-Tag-active-background so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it in Outline and Text; the overlay of a Fill tag is its alone. Shared by the three variants: --bit-Tag-fill-selected-active-background, --bit-Tag-outline-selected-active-background and --bit-Tag-text-selected-active-background are read ahead of it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-selected-active-border-color",
+            DefaultValue = "--bit-Tag-selected-hover-border-color, then --bit-Tag-active-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is pressed, read ahead of --bit-Tag-active-border-color so a theme can keep the hover and pressed paint of a tag at rest off a selected one. The Color parameter wins over it, except over the transparent rule of Text. Shared by the three variants: --bit-Tag-fill-selected-active-border-color, --bit-Tag-outline-selected-active-border-color and --bit-Tag-text-selected-active-border-color are read ahead of it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
             Name = "--bit-Tag-disabled-color",
             DefaultValue = "--bit-clr-pri-dis-text",
             Description = "Text and glyphs of a disabled tag. The Color parameter wins over it.",
@@ -695,6 +731,42 @@ public partial class BitTagDemo
         },
         new()
         {
+            Name = "--bit-Tag-fill-selected-hover-color",
+            DefaultValue = "--bit-Tag-selected-hover-color",
+            Description = "Text and glyphs of a hovered clickable content or dismiss button of a selected tag, of a Fill tag alone, read ahead of --bit-Tag-selected-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-fill-selected-hover-background",
+            DefaultValue = "--bit-Tag-selected-hover-background",
+            Description = "Background of a hovered clickable content or dismiss button of a selected tag, laid over the selected background, of a Fill tag alone, read ahead of --bit-Tag-selected-hover-background so a theme can set this variant apart from the other two. The Color parameter leaves it alone. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-fill-selected-hover-border-color",
+            DefaultValue = "--bit-Tag-selected-hover-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is hovered, of a Fill tag alone, read ahead of --bit-Tag-selected-hover-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-fill-selected-active-color",
+            DefaultValue = "--bit-Tag-selected-active-color",
+            Description = "Text and glyphs of a pressed clickable content or dismiss button of a selected tag, of a Fill tag alone, read ahead of --bit-Tag-selected-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-fill-selected-active-background",
+            DefaultValue = "--bit-Tag-selected-active-background",
+            Description = "Background of a pressed clickable content or dismiss button of a selected tag, laid over the selected background, of a Fill tag alone, read ahead of --bit-Tag-selected-active-background so a theme can set this variant apart from the other two. The Color parameter leaves it alone. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-fill-selected-active-border-color",
+            DefaultValue = "--bit-Tag-selected-active-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is pressed, of a Fill tag alone, read ahead of --bit-Tag-selected-active-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
             Name = "--bit-Tag-fill-disabled-background",
             DefaultValue = "--bit-Tag-disabled-background",
             Description = "Background when disabled of a Fill tag alone, read ahead of --bit-Tag-disabled-background so a theme can set this variant apart from the other two. The Color parameter wins over it.",
@@ -779,6 +851,42 @@ public partial class BitTagDemo
         },
         new()
         {
+            Name = "--bit-Tag-outline-selected-hover-color",
+            DefaultValue = "--bit-Tag-selected-hover-color",
+            Description = "Text and glyphs of a hovered clickable content or dismiss button of a selected tag, of an Outline tag alone, read ahead of --bit-Tag-selected-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-outline-selected-hover-background",
+            DefaultValue = "--bit-Tag-selected-hover-background",
+            Description = "Background of a hovered clickable content or dismiss button of a selected tag, laid over the selected background, of an Outline tag alone, read ahead of --bit-Tag-selected-hover-background so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-outline-selected-hover-border-color",
+            DefaultValue = "--bit-Tag-selected-hover-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is hovered, of an Outline tag alone, read ahead of --bit-Tag-selected-hover-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-outline-selected-active-color",
+            DefaultValue = "--bit-Tag-selected-active-color",
+            Description = "Text and glyphs of a pressed clickable content or dismiss button of a selected tag, of an Outline tag alone, read ahead of --bit-Tag-selected-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-outline-selected-active-background",
+            DefaultValue = "--bit-Tag-selected-active-background",
+            Description = "Background of a pressed clickable content or dismiss button of a selected tag, laid over the selected background, of an Outline tag alone, read ahead of --bit-Tag-selected-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-outline-selected-active-border-color",
+            DefaultValue = "--bit-Tag-selected-active-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is pressed, of an Outline tag alone, read ahead of --bit-Tag-selected-active-border-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
             Name = "--bit-Tag-outline-disabled-background",
             DefaultValue = "--bit-Tag-disabled-background",
             Description = "Background when disabled of an Outline tag alone, read ahead of --bit-Tag-disabled-background so a theme can set this variant apart from the other two. The Color parameter leaves it alone.",
@@ -860,6 +968,42 @@ public partial class BitTagDemo
             Name = "--bit-Tag-text-selected-border-color",
             DefaultValue = "--bit-Tag-selected-border-color",
             Description = "Rule while selected of a Text tag alone, read ahead of --bit-Tag-selected-border-color so a theme can set this variant apart from the other two. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-hover-color",
+            DefaultValue = "--bit-Tag-selected-hover-color",
+            Description = "Text and glyphs of a hovered clickable content or dismiss button of a selected tag, of a Text tag alone, read ahead of --bit-Tag-selected-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-hover-background",
+            DefaultValue = "--bit-Tag-selected-hover-background",
+            Description = "Background of a hovered clickable content or dismiss button of a selected tag, laid over the selected background, of a Text tag alone, read ahead of --bit-Tag-selected-hover-background so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-hover-border-color",
+            DefaultValue = "--bit-Tag-selected-hover-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is hovered, of a Text tag alone, read ahead of --bit-Tag-selected-hover-border-color so a theme can set this variant apart from the other two. The transparent rule of Text is its alone. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-active-color",
+            DefaultValue = "--bit-Tag-selected-active-color",
+            Description = "Text and glyphs of a pressed clickable content or dismiss button of a selected tag, of a Text tag alone, read ahead of --bit-Tag-selected-active-color so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-active-background",
+            DefaultValue = "--bit-Tag-selected-active-background",
+            Description = "Background of a pressed clickable content or dismiss button of a selected tag, laid over the selected background, of a Text tag alone, read ahead of --bit-Tag-selected-active-background so a theme can set this variant apart from the other two. The Color parameter wins over it. Also works set on Styles.Content or Styles.DismissButton, for that part alone.",
+        },
+        new()
+        {
+            Name = "--bit-Tag-text-selected-active-border-color",
+            DefaultValue = "--bit-Tag-selected-active-border-color",
+            Description = "Rule of a selected tag while its clickable content or dismiss button is pressed, of a Text tag alone, read ahead of --bit-Tag-selected-active-border-color so a theme can set this variant apart from the other two. The transparent rule of Text is its alone. Moved by a :has() rule, so it needs a browser with :has() (Chromium 105, Safari 15.4, Firefox 121); an older one keeps the selected rule.",
         },
         new()
         {

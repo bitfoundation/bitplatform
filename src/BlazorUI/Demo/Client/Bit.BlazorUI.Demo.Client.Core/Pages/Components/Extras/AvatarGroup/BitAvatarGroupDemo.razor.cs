@@ -89,7 +89,7 @@ public partial class BitAvatarGroupDemo
                 new() { Name = "CoinColor", Type = "BitColor?", DefaultValue = "null", Description = "The color of the coin of the item, which takes the place of the one picked for it from its name.", LinkType = LinkType.Link, Href = "#color-enum" },
                 new() { Name = "Data", Type = "object?", DefaultValue = "null", Description = "Any data the app wants to keep with the item." },
                 new() { Name = "Href", Type = "string?", DefaultValue = "null", Description = "The URL the avatar of the item links to, which makes it a link." },
-                new() { Name = "ImageUrl", Type = "string?", DefaultValue = "null", Description = "The URL of the picture of the item. Without one, or while it loads, the coin shows the initials of the Text." },
+                new() { Name = "ImageUrl", Type = "string?", DefaultValue = "null", Description = "The URL of the picture of the item. Without one, or when it fails to load, the coin shows the initials of the Text." },
                 new() { Name = "Initials", Type = "string?", DefaultValue = "null", Description = "The initials the coin shows in place of the ones derived from the Text." },
                 new() { Name = "IsDisabled", Type = "bool", DefaultValue = "false", Description = "Whether the avatar of the item is disabled, which is never clickable nor a link." },
                 new() { Name = "Key", Type = "string?", DefaultValue = "null", Description = "A unique value to use as the key of the item." },
@@ -125,7 +125,8 @@ public partial class BitAvatarGroupDemo
         new() { Name = "--bit-AvatarGroup-ring-color", DefaultValue = "var(--bit-clr-bg-pri)", Description = "Ring that cuts overlapping coins apart, the color of the surface the group sits on." },
         new() { Name = "--bit-AvatarGroup-ring-width", DefaultValue = "2px", Description = "Width of that ring." },
         new() { Name = "--bit-AvatarGroup-overflow-background", DefaultValue = "var(--bit-clr-bg-ter)", Description = "Fill of the overflow coin." },
-        new() { Name = "--bit-AvatarGroup-overflow-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Count on the overflow coin." },
+        new() { Name = "--bit-AvatarGroup-overflow-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Count on a Fill overflow coin." },
+        new() { Name = "--bit-AvatarGroup-overflow-foreground", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Count on an Outline or a Text overflow coin (a CoinVariant cascaded through BitPersonaParams), which is read on the page rather than over the fill." },
         new() { Name = "--bit-AvatarGroup-overflow-border-color", DefaultValue = "var(--bit-clr-brd-sec)", Description = "Edge of the overflow coin, which keeps it a coin on any surface." },
     ];
 

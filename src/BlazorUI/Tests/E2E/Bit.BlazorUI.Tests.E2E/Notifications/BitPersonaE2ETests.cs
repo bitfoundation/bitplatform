@@ -44,7 +44,7 @@ public class BitPersonaE2ETests : E2ETestBase
         ["suc"] = "--bit-clr-suc-text", ["wrn"] = "--bit-clr-wrn-text", ["swr"] = "--bit-clr-swr-text", ["err"] = "--bit-clr-err-text",
         ["pbg"] = "--bit-clr-fg-pri", ["sbg"] = "--bit-clr-fg-pri", ["tbg"] = "--bit-clr-fg-pri",
         ["pfg"] = "--bit-clr-bg-pri", ["sfg"] = "--bit-clr-bg-pri", ["tfg"] = "--bit-clr-bg-pri",
-        ["pbr"] = "--bit-clr-fg-pri", ["sbr"] = "--bit-clr-bg-pri", ["tbr"] = "--bit-clr-bg-pri",
+        ["pbr"] = "--bit-clr-bg-pri", ["sbr"] = "--bit-clr-fg-pri", ["tbr"] = "--bit-clr-fg-pri",
     };
 
     private static Regex Any => new(".*");
@@ -572,6 +572,25 @@ public class BitPersonaE2ETests : E2ETestBase
         await Page.WaitForFunctionAsync("() => document.querySelector('#until-loads-ok img')?.complete === true");
         await Expect(Page.Locator("#until-loads-ok .bit-prs-ini")).ToHaveCountAsync(0);
         await Expect(Page.Locator("#until-loads-ok img")).ToBeVisibleAsync();
+
+        // A picture that fades in keeps them for the fade, and no longer.
+        await Expect(Page.Locator("#until-loads-fade img")).ToHaveCSSAsync("opacity", "1");
+        await Expect(Page.Locator("#until-loads-fade .bit-prs-ini")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task ForcedColors_AnUnfilledCoin_IsNeverDrawnInThePagesOwnColorByAVariable()
+    {
+        await OpenAsync("/e2e/persona");
+        await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
+
+        // The variables are set to a background token, which is Canvas there.
+        var text = await ComputedStyleAsync("#cv-forced-outline .bit-prs-ptx", "color");
+        Assert.AreNotEqual(await Page.ResolveColorAsync("--bit-clr-bg-pri"), text);
+
+        await Expect(Coin("cv-forced-outline")).ToHaveCSSAsync("color", text);
+        await Expect(Coin("cv-forced-outline")).ToHaveCSSAsync("border-top-color", text);
+        await Expect(Coin("cv-forced-text")).ToHaveCSSAsync("color", text);
     }
 
     [TestMethod]
@@ -891,6 +910,17 @@ public class BitPersonaE2ETests : E2ETestBase
         await Expect(Coin("cv-explicit")).ToHaveCSSAsync("background-color", await Page.ResolveColorAsync("--bit-clr-err"));
         await Expect(Coin("cv-explicit")).ToHaveCSSAsync("border-top-left-radius", "0px");
         Assert.AreNotEqual("24px", await ComputedStyleAsync("#cv-explicit", "column-gap"), "An explicit Size wins over the gap.");
+
+        // The coin background is the ring of an unfilled coin and never its initials, which have a variable of their own.
+        var infoText = await Page.ResolveColorAsync($"--bit-clr-{E2EColors.TextToken("inf")}");
+        await Expect(Coin("cv-bg-outline")).ToHaveCSSAsync("border-top-color", "rgb(230, 230, 230)");
+        await Expect(Coin("cv-bg-outline")).ToHaveCSSAsync("color", infoText);
+        await Expect(Coin("cv-bg-text")).ToHaveCSSAsync("color", infoText);
+        await Expect(Coin("cv-fg-fill")).ToHaveCSSAsync("color", "rgb(20, 20, 20)");
+        await Expect(Coin("cv-fg-outline")).ToHaveCSSAsync("border-top-color", "rgb(230, 230, 230)");
+        await Expect(Coin("cv-fg-outline")).ToHaveCSSAsync("color", "rgb(60, 60, 60)");
+        await Expect(Coin("cv-fg-text")).ToHaveCSSAsync("color", "rgb(60, 60, 60)");
+        await Expect(Coin("cv-fg-explicit")).ToHaveCSSAsync("color", await Page.ResolveColorAsync($"--bit-clr-{E2EColors.TextToken("err")}"));
 
         var ring = await ComputedStyleAsync("#cv-ring .bit-prs-cne", "box-shadow");
         StringAssert.Contains(ring, "rgb(200, 0, 0) 0px 0px 0px 3px");

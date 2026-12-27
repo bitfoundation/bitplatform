@@ -178,4 +178,18 @@ public class BitBreadcrumbOptionsTests : BunitTestContext
         return component.FindAll(".bit-brc-icn .bit-brc-itm, .bit-brc-icn .bit-brc-nii")
                         .Select(i => i.TextContent.Trim()).ToArray();
     }
+    [TestMethod,
+         DataRow(false),
+         DataRow(true)]
+    public void BitBreadcrumbShouldFollowTheTemplatesOfItsOptionsWithoutRenderingForever(bool readsLoopVariable)
+    {
+        var component = RenderComponent<BitBreadcrumbOptionTemplateTest>(parameters => parameters.Add(p => p.ReadsLoopVariable, readsLoopVariable));
+
+        component.Render(parameters => parameters.Add(p => p.Texts, ["c", "d"]).Add(p => p.Prefix, "q"));
+
+        var texts = component.FindAll(".tpl").Select(t => t.TextContent).ToArray();
+
+        CollectionAssert.AreEqual(readsLoopVariable ? new[] { "c", "d" } : ["q", "q"], texts);
+        Assert.IsTrue(component.Instance.Runs < 20, $"The content ran {component.Instance.Runs} times.");
+    }
 }

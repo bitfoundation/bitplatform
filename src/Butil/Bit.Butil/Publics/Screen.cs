@@ -129,6 +129,9 @@ public class Screen(IJSRuntime js) : IAsyncDisposable
     /// <see href="https://developer.mozilla.org/en-US/docs/Web/API/Screen/isExtended">https://developer.mozilla.org/en-US/docs/Web/API/Screen/isExtended</see>
     /// </summary>
     /// <remarks>
+    /// Chromium-only, and only in a secure context (HTTPS or localhost). Everywhere else this returns false,
+    /// however many screens there are.
+    /// <br/>
     /// During prerender/SSR (no JS runtime) this returns <c>default</c> (e.g. <c>false</c>/<c>0</c>)
     /// rather than throwing, so the result can't be distinguished from a genuine value. If you
     /// branch on it, defer the read to <c>OnAfterRenderAsync</c>.

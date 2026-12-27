@@ -155,6 +155,24 @@ public class BitHandlerBindingTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false, false, false)]
+    [DataRow(true, false, false)]
+    [DataRow(false, true, false)]
+    [DataRow(true, true, true)]
+    public void APersonaShouldHearTheEndOfItsFadeOnlyWhenItsInitialsWaitOnIt(bool untilLoads, bool fadeIn, bool bound)
+    {
+        var component = RenderComponent<BitPersona>(parameters =>
+        {
+            parameters.Add(p => p.ImageUrl, "a.png");
+            parameters.Add(p => p.PrimaryText, "Annie Lindqvist");
+            parameters.Add(p => p.ShowInitialsUntilImageLoads, untilLoads);
+            parameters.Add(p => p.ImageFadeIn, fadeIn);
+        });
+
+        Assert.AreEqual(bound, component.Find(".bit-prs-img").HasAttribute("blazor:onanimationend"));
+    }
+
+    [TestMethod]
     public void APersonaShowingItsInitialsUntilTheImageLoadsShouldDropThemOnTheLoad()
     {
         var component = RenderComponent<BitPersona>(parameters =>

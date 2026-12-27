@@ -27,6 +27,13 @@
 //   --bit-NavBar-indicator-color         color of the Line indicator                       (default: $clr-pri, $clr-pri-text when Filled)
 //   --bit-NavBar-indicator-thickness     thickness of the Line indicator                   (default: $siz-tab-indicator)
 //   --bit-NavBar-indicator-inset         inset of the Line from both ends of the item      (default: 0)
+//                                        Each color Filled changes the default of has a twin, read ahead of it on
+//                                        the items of a Filled bar alone, so a theme can set the two looks apart:
+//   --bit-NavBar-fill-item-hover-color       content color of a hovered item, Filled       (default: --bit-NavBar-item-hover-color)
+//   --bit-NavBar-fill-item-hover-background  fill of a hovered item, Filled                (default: --bit-NavBar-item-hover-background)
+//   --bit-NavBar-fill-selected-color         content color of the selected item, Filled    (default: --bit-NavBar-selected-color)
+//   --bit-NavBar-fill-selected-background    fill of the selected item, Filled             (default: --bit-NavBar-selected-background)
+//   --bit-NavBar-fill-indicator-color        color of the Line indicator, Filled           (default: --bit-NavBar-indicator-color)
 //   --bit-NavBar-badge-color             text color of a badge                             (default: $clr-err-text)
 //   --bit-NavBar-badge-background        fill of a badge and a dot                         (default: $clr-err)
 //   --bit-NavBar-disabled-color          content color of a disabled item                  (default: $clr-pri-dis-text)
@@ -42,16 +49,18 @@
 // explicit Size over the item padding, the minimum item size and the icon and text sizes. The variables restyle
 // the default, not a choice - which is why Color and Size publish nothing while they are left unset: a class that
 // always carried the default would be indistinguishable from one that was asked for. Filled only switches the
-// default to the filled recipe of the primary role, which the variables still restyle.
+// default to the filled recipe of the primary role, which the variables still restyle - its own tier (--bit-NavBar-fill-*)
+// ahead of the shared ones. With the Pill indicator the label beside the pill sits on no fill, so it reads no tier.
 
 // The look of an item under the pointer, which a press also takes: a touch screen has no hover, and the
 // press is then the only feedback a tap gets before the selection lands (the browser's grey tap flash is
 // turned off on the item, since it ignores the shape and the colors of the bar).
 // The colors an explicit Color publishes are read first (the filled ones ahead of the plain role), then the
-// public variable, then the default an unset Color stands for - the primary role, filled or not.
+// public variable - the one of a filled bar ahead of the shared one (see .bit-nbr-ifl) - then the default an unset
+// Color stands for - the primary role, filled or not.
 @mixin nbr-item-hover {
-    color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-NavBar-item-hover-color, var(--bit-nbr-fil-text, #{$clr-pri}))));
-    background-color: var(--bit-nbr-clr-acc-hover, var(--bit-NavBar-item-hover-background, var(--bit-nbr-fil-hover, transparent)));
+    color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-nbr-ifl-hover-clr, var(--bit-NavBar-item-hover-color, var(--bit-nbr-fil-text, #{$clr-pri})))));
+    background-color: var(--bit-nbr-clr-acc-hover, var(--bit-nbr-ifl-hover-bg, var(--bit-NavBar-item-hover-background, var(--bit-nbr-fil-hover, transparent))));
 }
 
 // The pill mode puts that look on the pill alone, and leaves the label beside it on the Color role. An
@@ -222,6 +231,19 @@ $nbr-private-properties: clr, clr-ind, clr-dis, clr-fcs, clr-acc-hover, clr-acc-
     &:focus-visible {
         @include focus-ring-own(var(--bit-nbr-clr-fcs, var(--bit-NavBar-focus-color)));
     }
+}
+
+// The tier a Filled bar reads ahead of the shared variables. An item of one carries a class of its own, so the items of
+// an unfilled navbar placed inside a filled one take none of it, and the tier is resolved on the item and on its pill,
+// which paint it, so a variable set on the Style of an item (or of its icon container) reaches that part. An unset
+// variable leaves its slot invalid, which sends the var() reading it on to the shared one.
+.bit-nbr-ifl,
+.bit-nbr-ifl .bit-nbr-icc {
+    --bit-nbr-ifl-hover-clr: var(--bit-NavBar-fill-item-hover-color);
+    --bit-nbr-ifl-hover-bg: var(--bit-NavBar-fill-item-hover-background);
+    --bit-nbr-ifl-sel-clr: var(--bit-NavBar-fill-selected-color);
+    --bit-nbr-ifl-sel-bg: var(--bit-NavBar-fill-selected-background);
+    --bit-nbr-ifl-ind-clr: var(--bit-NavBar-fill-indicator-color);
 }
 
 // The icon and its badge share a wrapper of their own, which is what the badge is positioned against: the
@@ -734,8 +756,8 @@ $nbr-drawer-queries: (
 
 .bit-nbr-sel {
     font-weight: var(--bit-NavBar-selected-font-weight, #{$tg-fw-semibold});
-    color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-NavBar-selected-color, var(--bit-nbr-fil-text, #{$clr-pri}))));
-    background-color: var(--bit-nbr-clr-acc-active, var(--bit-NavBar-selected-background, var(--bit-nbr-fil-active, transparent)));
+    color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-nbr-ifl-sel-clr, var(--bit-NavBar-selected-color, var(--bit-nbr-fil-text, #{$clr-pri})))));
+    background-color: var(--bit-nbr-clr-acc-active, var(--bit-nbr-ifl-sel-bg, var(--bit-NavBar-selected-background, var(--bit-nbr-fil-active, transparent))));
 }
 
 // The line runs along the edge of the selected item - the bottom edge across a bar, the leading edge down a
@@ -757,7 +779,7 @@ $nbr-drawer-queries: (
             block-size: var(--bit-NavBar-indicator-thickness, #{$siz-tab-indicator});
             transform: scaleX(0);
             border-radius: $shp-radius-full;
-            background-color: var(--bit-nbr-clr-ind, var(--bit-NavBar-indicator-color, var(--bit-nbr-fil-text, #{$clr-pri})));
+            background-color: var(--bit-nbr-clr-ind, var(--bit-nbr-ifl-ind-clr, var(--bit-NavBar-indicator-color, var(--bit-nbr-fil-text, #{$clr-pri}))));
             transition: transform $mot-duration $mot-easing;
         }
     }
@@ -817,8 +839,8 @@ $nbr-drawer-queries: (
     }
 
     .bit-nbr-sel .bit-nbr-icc {
-        color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-NavBar-selected-color, var(--bit-nbr-fil-text, #{$clr-pri}))));
-        background-color: var(--bit-nbr-clr-acc-active, var(--bit-NavBar-selected-background, var(--bit-nbr-fil-active, #{$clr-bg-ter})));
+        color: var(--bit-nbr-clr-acc-text, var(--bit-nbr-clr, var(--bit-nbr-ifl-sel-clr, var(--bit-NavBar-selected-color, var(--bit-nbr-fil-text, #{$clr-pri})))));
+        background-color: var(--bit-nbr-clr-acc-active, var(--bit-nbr-ifl-sel-bg, var(--bit-NavBar-selected-background, var(--bit-nbr-fil-active, #{$clr-bg-ter}))));
     }
 }
 
