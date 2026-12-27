@@ -122,15 +122,20 @@ public abstract class BitSortableE2ETestBase : E2ETestBase
     /// <summary>
     /// Installs (once per document) the mutation counter <see cref="SettleAsync"/> and <see cref="WaitForQuietAsync"/>
     /// read, and returns the count so far. It watches the whole document: a drag changes the lists, the readouts under
-    /// them and the logs, and any of those is a sign that a handler acted.
+    /// them and the logs, and any of those is a sign that a handler acted. The preview is left out: it follows the pointer,
+    /// so every nudge of a pointer drag moves it.
     /// </summary>
     private Task<int> MutationCountAsync() => Page.EvaluateAsync<int>(
         """
         () => {
           if (!window.__srtE2E) {
             const state = { count: 0, last: performance.now() };
-            new MutationObserver(records => { state.count += records.length; state.last = performance.now(); })
-              .observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+            new MutationObserver(records => {
+              const acted = records.filter(r => !r.target.matches?.('.bit-srt-drg'));
+              if (acted.length === 0) return;
+              state.count += acted.length;
+              state.last = performance.now();
+            }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
             window.__srtE2E = state;
           }
           return window.__srtE2E.count;

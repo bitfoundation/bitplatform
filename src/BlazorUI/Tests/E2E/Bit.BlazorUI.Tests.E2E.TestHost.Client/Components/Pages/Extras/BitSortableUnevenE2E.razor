@@ -2,7 +2,8 @@
 
 @* BitSortable with Direction="Horizontal" whose items of different heights stand in one column, as a row of widgets does
    on a phone: an item dragged through the gap between two others is moved past a taller one, which is then under the
-   pointer. *@
+   pointer. Beside them, an empty list of their group, and two lists of the default Direction (Auto) that wrap: chips of
+   different widths, and tiles of one and two columns, where a move can put an item on another line. *@
 
 <PageTitle>BitSortable uneven items E2E</PageTitle>
 
@@ -24,6 +25,53 @@
         border: 1px solid #c8c8c8;
         color: #1a1a1a;
     }
+
+    #uneven .srt-cols {
+        max-width: none;
+    }
+
+    #uneven .uneven-wrapping {
+        flex: 0 0 400px;
+        gap: 24px;
+    }
+
+    .uneven-empty {
+        height: 120px;
+        background: #f4f4f4;
+    }
+
+    .uneven-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding: 16px;
+        box-sizing: border-box;
+        background: #f4f4f4;
+    }
+
+    .uneven-tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-auto-rows: 80px;
+        gap: 16px;
+        background: #f4f4f4;
+    }
+
+    .uneven-chip, .uneven-tile {
+        height: 32px;
+        box-sizing: border-box;
+        background: #ffffff;
+        border: 1px solid #c8c8c8;
+        color: #1a1a1a;
+    }
+
+    .uneven-tile {
+        height: 80px;
+    }
+
+    .uneven-tiles > :has(.wide) {
+        grid-column: span 2;
+    }
 </style>
 
 <h1>BitSortable uneven items</h1>
@@ -42,14 +90,34 @@
                 <ItemTemplate Context="item"><div class="uneven-item" style="height:@(item == "Tall" ? "400px" : "250px")">@item</div></ItemTemplate>
             </BitSortable>
         </div>
+        <div class="srt-col uneven-wrapping">
+            <BitSortable @bind-Items="_none" TItem="string" Group="uneven" Id="uneven-empty" AriaLabel="Empty"
+                         Direction="BitSortableDirection.Horizontal" ForceFallback="true" Class="uneven-empty">
+                <ItemTemplate Context="item"><div class="uneven-item">@item</div></ItemTemplate>
+            </BitSortable>
+            <BitSortable @bind-Items="_chips" TItem="string" Id="uneven-chips" AriaLabel="Chips" ForceFallback="true" Class="uneven-chips">
+                <ItemTemplate Context="item"><div class="uneven-chip" style="width:@(ChipWidths[item])px">@item</div></ItemTemplate>
+            </BitSortable>
+            <BitSortable @bind-Items="_tiles" TItem="string" Id="uneven-tiles" AriaLabel="Tiles" ForceFallback="true" Class="uneven-tiles">
+                <ItemTemplate Context="item"><div class="uneven-tile @(item == "Small" ? null : "wide")">@item</div></ItemTemplate>
+            </BitSortable>
+        </div>
     </div>
     <p class="demo-order">Source: <span id="uneven-source-order">@string.Join(", ", _source)</span></p>
     <p class="demo-order">Widgets: <span id="uneven-order">@string.Join(", ", _items)</span></p>
+    <p class="demo-order">Empty: <span id="uneven-empty-order">@string.Join(", ", _none)</span></p>
+    <p class="demo-order">Chips: <span id="uneven-chips-order">@string.Join(", ", _chips)</span></p>
+    <p class="demo-order">Tiles: <span id="uneven-tiles-order">@string.Join(", ", _tiles)</span></p>
 </E2ESection>
 
 <E2EStatus />
 
 @code {
+    private static readonly Dictionary<string, int> ChipWidths = new() { ["A"] = 181, ["B"] = 145, ["C"] = 198, ["D"] = 167 };
+
     private IList<string> _source = new List<string> { "New", "Other" };
     private IList<string> _items = new List<string> { "First", "Tall", "Last" };
+    private IList<string> _none = new List<string>();
+    private IList<string> _chips = new List<string> { "A", "B", "C", "D" };
+    private IList<string> _tiles = new List<string> { "Wide 1", "Wide 2", "Small" };
 }
