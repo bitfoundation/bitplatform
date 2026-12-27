@@ -12,7 +12,8 @@ var BitButil = (window as any).BitButil = (window as any).BitButil || {};
         availTop() { return (window.screen as any).availTop ?? 0 },
         colorDepth() { return window.screen.colorDepth },
         height() { return window.screen.height },
-        isExtended() { return (window.screen as any).isExtended },
+        // Chromium-only.
+        isExtended() { return (window.screen as any).isExtended ?? false },
         pixelDepth() { return window.screen.pixelDepth },
         width() { return window.screen.width },
         addChange,

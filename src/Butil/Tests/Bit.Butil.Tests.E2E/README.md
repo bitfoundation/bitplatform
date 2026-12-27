@@ -151,7 +151,7 @@ Two deterministic pages live in `Samples/Core/Pages`:
   trip, and `getStats`, with no network and nothing to prompt for. Push (the VAPID key a subscription reports,
   across a rotation and when the browser has none) - against a stand-in `pushManager` the tests install, since
   a real one prompts and needs a push service.
-* `/e2e-observers` - PerformanceObserver, performance mark/measure/getEntries/clearMarks, StorageManager, NetworkInformation, IntersectionObserver, ResizeObserver, MutationObserver, BroadcastChannel, IndexedDB, CacheStorage, Web Locks, Object URLs, CookieStore, navigator/userAgent/screen platform getters.
+* `/e2e-observers` - PerformanceObserver, performance mark/measure/getEntries/clearMarks, StorageManager, NetworkInformation, IntersectionObserver, ResizeObserver, MutationObserver, BroadcastChannel, IndexedDB, CacheStorage, Web Locks, Object URLs, CookieStore, navigator/userAgent/screen platform getters, and what `CanShare`, `Share`, `SendBeacon` and `Vibrate` hand the browser (the tests replace those browser methods).
 
 Both expose stable element ids and funnel results through a single `#status` element so test selectors stay simple.
 `#status` reads `starting` until the page's first interactive render and `ready` from then on; on `/e2e` it also
