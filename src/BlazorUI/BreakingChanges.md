@@ -22,8 +22,10 @@ only in this file.
 
 No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the
 input was left with Tab or with a click outside, and only Enter or the add row kept it. Leaving the input now commits the
-text as Enter does: it selects the item the text names, or creates one and raises `OnDynamicAdd`. Escape still drops it, and
-a ComboBox without `Dynamic` still drops it either way.
+text as Enter does: it selects the item the text names, or creates one and raises `OnDynamicAdd`. A text that was only the
+filter an item was picked with is still dropped, and so is one whose list is closed any other way (Escape, a scroll of the
+page, the close button of the responsive panel) or by a click on the dropdown itself. A ComboBox without `Dynamic` still
+drops it either way.
 
 - An `OnDynamicAdd` that does something costly or final (saving the item right away) now also runs when the user tabs on.
 - A browser test that types into such a dropdown and leaves it presses Escape first to add nothing.

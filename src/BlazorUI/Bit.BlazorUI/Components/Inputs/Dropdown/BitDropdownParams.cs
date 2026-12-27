@@ -215,7 +215,8 @@ public partial class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAc
     /// It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list
     /// offers to create one out of it, so that adding an item is something the user can see and click
     /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>). Leaving the
-    /// input with Tab or with a click outside keeps the typed text the way Enter does; Escape drops it.
+    /// input with Tab or with a click outside keeps the typed text the way Enter does; anything else that closes
+    /// the list (Escape, a scroll of the page, the close button or the swipe of the responsive panel) drops it.
     /// </summary>
     public bool? Dynamic { get; set; }
 

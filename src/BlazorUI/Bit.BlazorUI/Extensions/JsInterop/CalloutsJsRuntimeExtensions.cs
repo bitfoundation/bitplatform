@@ -295,6 +295,12 @@ internal static class CalloutsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.setupMenuKeyboard", calloutId, dotnetObj, mode, triggerId, rootId, focusFirst);
     }
 
+    // Whether the last dismissal of the callout was a click outside it, asked once (see Callouts.takeClickDismissal).
+    internal static ValueTask<bool> BitCalloutTakeClickDismissal(this IJSRuntime jsRuntime, string calloutId)
+    {
+        return jsRuntime.Invoke<bool>("BitBlazorUI.Callouts.takeClickDismissal", calloutId);
+    }
+
     // Takes back everything BitCalloutSetupKeyboard or BitCalloutSetupMenuKeyboard may have set up, in one round trip.
     internal static ValueTask BitCalloutDisposeKeyboard(this IJSRuntime jsRuntime, string calloutId, bool forgetFocusOrigin)
     {

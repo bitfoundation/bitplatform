@@ -720,6 +720,7 @@
          role="listbox"
          style="@Styles?.ScrollContainer"
          class="bit-drp-scn @Classes?.ScrollContainer"
+         @onfocusin="ListFocusIn"
          aria-busy="@(Loading ? "true" : null)"
          aria-label="@(HasLabel ? null : AriaLabel)"
          aria-labelledby="@(HasLabel ? _labelId : null)"

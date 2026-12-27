@@ -4124,6 +4124,285 @@ public class BitDropdownTests : BunitTestContext
         Assert.IsFalse(component.Instance.IsOpen);
     }
 
+    [TestMethod,
+      DataRow(true),
+      DataRow(false)
+    ]
+    public void BitDropdownDynamicShouldNotCommitTheTextThatLedToAPick(bool clickOutside)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters =>
+        {
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++);
+        });
+
+        component.Find(".bit-drp-inp").Input("App");
+        component.FindAll("[role=option]").Single(o => o.TextContent.Trim() == "Apple").Click();
+        Assert.IsTrue(component.Instance.IsOpen);
+
+        if (clickOutside)
+        {
+            component.Find(".bit-drp-ovl").Click();
+        }
+        else
+        {
+            component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        }
+
+        Assert.AreEqual("f-app", component.Instance.SelectedItems.Single().Value);
+        Assert.AreEqual(0, addCount);
+        Assert.IsFalse(component.Instance.IsOpen);
+
+        // A text typed after the pick is a new one, not the filter of that pick.
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-ovl").Click();
+        Assert.AreEqual(1, addCount);
+    }
+
+    [TestMethod,
+      DataRow(true),
+      DataRow(false)
+    ]
+    public void BitDropdownDynamicShouldNotCommitOnAClickOutsideOnceTheFocusIsInTheList(bool backToTheInput)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters => parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++));
+
+        component.Find(".bit-drp-inp").FocusIn();
+        component.Find(".bit-drp-inp").Input("App");
+        component.Find(".bit-drp-inp").FocusOut();
+        component.Find(".bit-drp-scn").FocusIn();
+
+        if (backToTheInput)
+        {
+            component.Find(".bit-drp-inp").FocusIn();
+        }
+
+        component.Find(".bit-drp-ovl").Click();
+
+        Assert.AreEqual(backToTheInput ? 1 : 0, addCount);
+        Assert.IsFalse(component.Instance.IsOpen);
+    }
+
+    [TestMethod,
+      DataRow(50, 20, 0),
+      DataRow(50, 300, 1)
+    ]
+    public void BitDropdownDynamicShouldNotCommitOnAClickOverItsOwnField(double x, double y, int expectedAdds)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        SetupFieldRect(left: 10, top: 10, width: 200, height: 32);
+
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters => parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++));
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-ovl").Click(new MouseEventArgs { ClientX = x, ClientY = y });
+
+        Assert.AreEqual(expectedAdds, addCount);
+        Assert.IsFalse(component.Instance.IsOpen);
+    }
+
+    [TestMethod,
+      DataRow(false, false),
+      DataRow(false, true),
+      DataRow(true, false),
+      DataRow(true, true)
+    ]
+    public void BitDropdownDynamicShouldCloseBeforeASlowOnDynamicAdd(bool multiSelect, bool clickOutside)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var save = new TaskCompletionSource();
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters =>
+        {
+            parameters.Add(p => p.MultiSelect, multiSelect);
+            parameters.Add(p => p.OnDynamicAdd, async (BitDropdownItem<string> _) =>
+            {
+                addCount++;
+                await save.Task;
+            });
+        });
+
+        int CountFocuses() => Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+        int CountToggles() => Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        var focuses = CountFocuses();
+
+        if (clickOutside)
+        {
+            component.Find(".bit-drp-ovl").Click();
+        }
+        else
+        {
+            component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        }
+
+        // The save is still running, and everything the user sees is done.
+        Assert.AreEqual(1, addCount);
+        Assert.IsFalse(component.Instance.IsOpen);
+        Assert.AreEqual(focuses + (clickOutside ? 1 : 0), CountFocuses());
+        Assert.IsTrue(component.Markup.Contains("Kiwi"));
+
+        // The user comes back and types another text, which the end of the save leaves alone.
+        component.Find(".bit-drp-inp").Input("Man");
+        focuses = CountFocuses();
+        var toggles = CountToggles();
+
+        component.InvokeAsync(save.SetResult);
+
+        component.WaitForAssertion(() => Assert.IsTrue(save.Task.IsCompleted));
+        Assert.IsTrue(component.Instance.IsOpen);
+        Assert.AreEqual("Man", component.Find(".bit-drp-inp").GetAttribute("value"));
+        Assert.AreEqual(focuses, CountFocuses());
+        Assert.AreEqual(toggles, CountToggles());
+    }
+
+    [TestMethod,
+      DataRow("Kiwi", false, "s-kiwi"),
+      DataRow("Kiw", true, "s-kiwi"),
+      DataRow("Mango", true, "Mango")
+    ]
+    public void BitDropdownDynamicShouldAskTheItemsProviderForTheTextItIsLeftWith(string text, bool autoSelectFirstMatch, string expected)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        BitDropdownItem<string>[] server = [new() { Text = "Apple", Value = "s-apple" }, new() { Text = "Kiwi", Value = "s-kiwi" }];
+        var searches = new List<string?>();
+        var addCount = 0;
+
+        ValueTask<BitDropdownItemsProviderResult<BitDropdownItem<string>>> provider(BitDropdownItemsProviderRequest<BitDropdownItem<string>> request)
+        {
+            searches.Add(request.Search);
+            var found = server.Where(i => request.Search is null || i.Text!.StartsWith(request.Search)).ToList();
+            return ValueTask.FromResult(BitDropdownItemsProviderResult.From<BitDropdownItem<string>>(found, found.Count));
+        }
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Virtualize, true);
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Add(p => p.ItemsProvider, provider);
+            parameters.Add(p => p.AutoSelectFirstMatch, autoSelectFirstMatch);
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++);
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        component.Find(".bit-drp-inp").Input(text);
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        CollectionAssert.Contains(searches, text);
+        Assert.AreEqual(expected, component.Instance.Value);
+        Assert.AreEqual(expected, component.Instance.SelectedItem?.Value);
+        Assert.AreEqual(expected == text ? 1 : 0, addCount);
+        Assert.IsFalse(component.Instance.IsOpen);
+    }
+
+    [TestMethod,
+      DataRow(true),
+      DataRow(false)
+    ]
+    public async Task BitDropdownDynamicShouldCommitWhenTheScriptClosesItForAClickAlone(bool byClick)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.takeClickDismissal", _ => true).SetResult(byClick);
+
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters => parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++));
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        await component.InvokeAsync(component.Instance._CloseCalloutBeforeAnotherCalloutIsOpened);
+
+        Assert.IsFalse(component.Instance.IsOpen);
+        Assert.AreEqual(byClick ? 1 : 0, addCount);
+        Assert.AreEqual(byClick ? "Kiwi" : null, component.Instance.Value);
+    }
+
+    [TestMethod]
+    public void BitDropdownDynamicShouldLeaveTheTabOfAnImeCompositionAlone()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var addCount = 0;
+        var component = RenderDynamicCombo(parameters => parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++));
+
+        component.Find(".bit-drp-inp").Input("きう");
+        component.Find(".bit-drp-inp").KeyDown(new KeyboardEventArgs { Key = "Tab", IsComposing = true });
+
+        Assert.AreEqual(0, addCount);
+        Assert.IsTrue(component.Instance.IsOpen);
+
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        Assert.AreEqual(1, addCount);
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldSurviveAFormatThatCannotBeFilledIn()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderDynamicCombo(parameters =>
+        {
+            parameters.Add(p => p.Chips, true);
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.MaxDisplayedItems, 1);
+            parameters.Add(p => p.OverflowTextFormat, "{1} more");
+            parameters.Add(p => p.DynamicItemTextFormat, "Create {0");
+            parameters.Add(p => p.ChipsRemoveButtonAriaLabel, "{1} entfernen");
+            parameters.Add(p => p.DefaultValues, ["f-app", "f-ban"]);
+        });
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+
+        Assert.IsTrue(component.FindAll("button").Any(b => b.GetAttribute("aria-label") == "Remove Apple"));
+        Assert.IsTrue(component.Markup.Contains("+1"));
+        Assert.IsTrue(component.FindAll("[role=option]").Any(o => o.TextContent.Trim() == "Add \"Kiwi\""));
+    }
+
+    // The rect the script answers with is internal, so its handler is made through reflection.
+    private void SetupFieldRect(double left, double top, double width, double height)
+    {
+        var type = typeof(BitDropdownParams<,>).Assembly.GetType("Bit.BlazorUI.BoundingClientRect")!;
+        var rect = Activator.CreateInstance(type)!;
+        void Set(string name, double value) => type.GetProperty(name)!.SetValue(rect, value);
+        Set("Left", left);
+        Set("Top", top);
+        Set("Width", width);
+        Set("Height", height);
+        Set("Right", left + width);
+        Set("Bottom", top + height);
+
+        InvocationMatcher matcher = invocation => invocation.Identifier == "BitBlazorUI.Utils.getBoundingClientRect";
+        var setup = typeof(BunitJSInteropSetupExtensions).GetMethods()
+                                                         .Single(m => m.Name == nameof(BunitJSInteropSetupExtensions.Setup)
+                                                                   && m.GetParameters() is [_, { ParameterType: var second }, _] && second == typeof(InvocationMatcher));
+        var handler = setup.MakeGenericMethod(type).Invoke(null, [Context.JSInterop, matcher, false])!;
+        handler.GetType().GetMethod("SetResult")!.Invoke(handler, [rect]);
+    }
+
+    private IRenderedComponent<BitDropdown<BitDropdownItem<string>, string>> RenderDynamicCombo(
+        Action<ComponentParameterCollectionBuilder<BitDropdown<BitDropdownItem<string>, string>>> configure)
+    {
+        return RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+            configure(parameters);
+        });
+    }
+
     [TestMethod]
     public void BitDropdownDynamicItemTextFormatShouldBeCustomizable()
     {

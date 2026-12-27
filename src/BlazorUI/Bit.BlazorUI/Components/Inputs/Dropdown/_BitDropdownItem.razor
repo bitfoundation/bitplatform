@@ -98,7 +98,7 @@
                  class="@Dropdown.GetItemWrapperCssClasses(Item) @Dropdown.Classes?.ItemWrapper">
                 @* The options are navigated with the arrow keys and never with Tab (which closes the
                    callout), so they stay out of the tab order like the options of a listbox should. *@
-                <button @onclick="@(() => Dropdown.HandleOnItemClick(Item))"
+                <button @onclick="@(() => Dropdown.HandleOnListItemClick(Item))"
                         id="@id"
                         type="button"
                         role="option"
@@ -158,7 +158,7 @@
         }
         else
         {
-            <button @onclick="() => Dropdown.HandleOnItemClick(Item)"
+            <button @onclick="() => Dropdown.HandleOnListItemClick(Item)"
                     id="@id"
                     type="button"
                     role="option"

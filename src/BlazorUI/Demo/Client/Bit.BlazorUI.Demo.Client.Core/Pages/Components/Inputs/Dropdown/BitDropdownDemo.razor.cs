@@ -249,7 +249,7 @@ public partial class BitDropdownDemo
             Name = "Dynamic",
             Type = "bool",
             DefaultValue = "false",
-            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it. Leaving the input with Tab or with a click outside keeps the typed text the way Enter does; Escape drops it.",
+            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it. Leaving the input with Tab or with a click outside keeps the typed text the way Enter does; anything else that closes the list (Escape, a scroll of the page, the close button or the swipe of the responsive panel) drops it.",
         },
         new()
         {

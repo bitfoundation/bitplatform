@@ -18,11 +18,18 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // with (the BitDropdownItem<Guid> of a dropdown of Guid?), which leaves it to a DynamicValueGenerator to give one a value.
     private static readonly bool _dynamicItemsNeedAValue = BitItemValueType.HoldsNoNullOf(typeof(TItem), typeof(TValue), typeof(BitDropdownItem<>));
 
+    // The English texts, which a translated format that cannot be filled in falls back to (see Format).
+    private static readonly BitStrings _englishStrings = new();
+
     private int? _providerTotalItems;
     private Dictionary<TItem, int>? _providerPositions;
     private string? _searchText;
     private string? _searchInputText;
     private string? _comboInputText;
+    // Whether the text of the combo input was only the filter that led to an item of the list: one was picked with it, or
+    // the focus has moved on to the list (see HasDynamicTextToKeep).
+    private bool _comboTextPicked;
+    private bool _comboFocusInList;
     private string? _foldedSearchTextKey;
     private string? _foldedSearchText;
     private int _optionsVersion;
@@ -81,6 +88,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int? _pendingSearchBoxCaret;
     private List<TItem> _selectedItems = [];
     private List<TItem> _lastShownItems = [];
+    // What the ItemsProvider was asked for the items above.
+    private string? _lastShownItemsTerm;
+    private int _lastShownItemsRequestCount;
     private ICollection<TItem>? _lastItemsReference;
     private int _lastItemsCount = -1;
     // The number of values the selected items were last worked out from.
@@ -348,7 +358,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list
     /// offers to create one out of it, so that adding an item is something the user can see and click
     /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>). Leaving the
-    /// input with Tab or with a click outside keeps the typed text the way Enter does; Escape drops it.
+    /// input with Tab or with a click outside keeps the typed text the way Enter does; anything else that closes
+    /// the list (Escape, a scroll of the page, the close button or the swipe of the responsive panel) drops it.
     /// </summary>
     [Parameter] public bool Dynamic { get; set; }
 
@@ -1135,9 +1146,21 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         if (Disabled) return;
 
+        // Taken before the close, which drops the text.
+        var text = TakeDynamicText();
+
         // The JS side has already hidden this callout to make room for the other one, so the change
         // is marked internal to keep the OnSetIsOpen hook from toggling it again.
         if (await AssignIsOpenInternal(false) is false) return;
+
+        await InvokeAsync(StateHasChanged);
+
+        // The script closes the callout for a click outside a dropdown nested in another callout too, ahead of the
+        // overlay's own handler. That click keeps the text, as HandleOnOverlayClick does; a scroll or another
+        // callout opening is not the user leaving the text.
+        if (text is null || await IsDismissedByClick() is false) return;
+
+        await CommitDynamicText(text.Value);
 
         await InvokeAsync(StateHasChanged);
     }
@@ -1330,6 +1353,17 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
 
         StateHasChanged();
+    }
+
+    // A pick made in the list, unlike one made through the API, is what the typed text was the filter for.
+    internal Task HandleOnListItemClick(TItem item)
+    {
+        if (ReadOnly is false && IsCommitCandidate(item))
+        {
+            _comboTextPicked = true;
+        }
+
+        return HandleOnItemClick(item);
     }
 
     internal async Task HandleOnItemClick(TItem item)
@@ -2151,7 +2185,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Returns whether the selection actually changed, which the dynamic item flow needs: a refused
     // selection (a read-only dropdown, a one-way binding, a reached limit) must not be reported as an
     // item that was added.
-    private async Task<bool> AddOrRemoveSelectedItem(TItem? item, bool addDynamic = false)
+    // A dropdown that is being left (see LeaveComboInput) has closed the callout and dropped the text already, so with
+    // isLeaving neither is done again: the user may have opened the list and typed another text since.
+    private async Task<bool> AddOrRemoveSelectedItem(TItem? item, bool addDynamic = false, bool isLeaving = false)
     {
         if (ReadOnly) return false;
         if (Disabled) return false;
@@ -2200,12 +2236,18 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 }
             }
 
-            if (AutoClearSearch)
+            if (AutoClearSearch && isLeaving is false)
             {
                 // The callout stays open after a multi select pick, so without this the next item has to
                 // be found through the filter left over from the previous one.
                 await ClearSearchBox();
                 await ClearComboBoxInput();
+            }
+
+            // The render of the event has already run by the time a dropdown that is being left gets here.
+            if (isLeaving)
+            {
+                StateHasChanged();
             }
 
             await OnSelectItem.InvokeAsync(item);
@@ -2240,16 +2282,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 ClassBuilder.Reset();
             }
 
-            // A single select pick is the whole interaction, so the callout closes with it - unless
-            // CloseOnSelect says otherwise, which keeps a long list open while the user tries options.
-            if (CloseOnSelect is not false)
+            if (isLeaving)
             {
-                await CloseCallout();
+                StateHasChanged();
             }
+            else
+            {
+                // A single select pick is the whole interaction, so the callout closes with it - unless
+                // CloseOnSelect says otherwise, which keeps a long list open while the user tries options.
+                if (CloseOnSelect is not false)
+                {
+                    await CloseCallout();
+                }
 
-            await ClearSearchBox();
+                await ClearSearchBox();
 
-            await ClearComboBoxInput();
+                await ClearComboBoxInput();
+            }
 
             // The item is the selection either way, so this reports a selection that stands; only the
             // events of picking it again are what Reselectable holds back.
@@ -2521,21 +2570,68 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         await RestoreFocusToTrigger();
     }
 
-    // The overlay lies over the page while the callout is open, so a click on it is the user leaving the dropdown.
-    private Task HandleOnOverlayClick() => CommitDynamicTextAndCloseCallout();
-
-    private async Task CommitDynamicTextAndCloseCallout()
+    // The overlay lies over the whole page while the callout is open, so a click on it is the user leaving the dropdown -
+    // unless it was aimed at the field under it, to move the caret or to reach one of its buttons.
+    private async Task HandleOnOverlayClick(MouseEventArgs e)
     {
+        if (HasDynamicTextToKeep && await IsOverField(e))
+        {
+            await CloseCalloutAndRestoreFocus();
+            return;
+        }
+
         if (IsOpen is false) return;
 
-        await CommitDynamicText();
+        await LeaveComboInput(restoreFocus: true);
+    }
 
-        // A single select commit has closed the callout already, which leaves only the focus to restore.
+    private async Task<bool> IsOverField(MouseEventArgs e)
+    {
+        try
+        {
+            var rect = await _js.BitUtilsGetBoundingClientRect(InputElement);
+
+            return rect is { Width: > 0, Height: > 0 } &&
+                   e.ClientX >= rect.Left && e.ClientX <= rect.Right &&
+                   e.ClientY >= rect.Top && e.ClientY <= rect.Bottom;
+        }
+        catch (JSDisconnectedException) { return false; } // we can ignore this exception here
+    }
+
+    private async Task<bool> IsDismissedByClick()
+    {
+        try
+        {
+            return await _js.BitCalloutTakeClickDismissal(_calloutId);
+        }
+        catch (JSDisconnectedException) { return false; } // we can ignore this exception here
+    }
+
+    // Closes the callout and then commits the text of a Dynamic ComboBox. The commit comes last because it waits for the
+    // callbacks of the consumer: a slow one would keep the overlay over the page, or take the focus back from wherever the
+    // user has gone in the meantime.
+    private async Task LeaveComboInput(bool restoreFocus)
+    {
+        var wasOpen = IsOpen;
+        var hasTextToKeep = HasDynamicTextToKeep;
+        var text = TakeDynamicText();
+
         await CloseCallout();
 
-        if (IsOpen) return;
+        // The close drops the text (see OnSetIsOpen), but not one that was refused, nor one with nothing to close.
+        if (hasTextToKeep && (wasOpen is false || IsOpen))
+        {
+            await ClearComboBoxInput();
+        }
 
-        await RestoreFocusToTrigger();
+        if (restoreFocus && IsOpen is false)
+        {
+            await RestoreFocusToTrigger();
+        }
+
+        if (text is null) return;
+
+        await CommitDynamicText(text.Value);
     }
 
     private async Task HandleOnClick(MouseEventArgs e)
@@ -2610,8 +2706,10 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // from the ComboBox input, whose keydown bubbles through the trigger.
         if (e.Key is "Tab")
         {
-            await CommitDynamicText();
-            await CloseCallout();
+            // The Tab of an IME composition moves through its candidates, not out of the input.
+            if (e.IsComposing) return;
+
+            await LeaveComboInput(restoreFocus: false);
             return;
         }
 
@@ -2774,13 +2872,15 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 await CloseCalloutAndRestoreFocus();
                 break;
             case "Tab":
+                if (e.IsComposing) return;
+
                 // The callout is rendered at the end of the document, so leaving it without moving the
                 // focus back to the dropdown would continue the tab order from an unrelated place.
                 // The input of the responsive panel is left the way the one of the field is; a Tab on an
                 // option is not, the text being only the filter that led to it.
                 if (_inputComboHasFocus)
                 {
-                    await CommitDynamicTextAndCloseCallout();
+                    await LeaveComboInput(restoreFocus: true);
                 }
                 else
                 {
@@ -2939,12 +3039,25 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private void HandleComboInputFocusIn()
     {
         _inputComboHasFocus = true;
+        _comboFocusInList = false;
     }
 
     private void HandleComboInputFocusOut()
     {
         _inputComboHasFocus = false;
     }
+
+    // Kept until the input takes the focus back rather than until the list loses it: the press on the overlay has already
+    // taken the focus from the option by the time its click is handled.
+    private void HandleListFocusIn()
+    {
+        _comboFocusInList = true;
+    }
+
+    // Only the Dynamic ComboBox asks where the focus was, so no other dropdown renders for it.
+    private EventCallback<FocusEventArgs> ListFocusIn => Combo && Dynamic
+        ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleListFocusIn)
+        : default;
 
     private async Task HandleSearchBoxOnClear()
     {
@@ -3548,7 +3661,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var max = MaxSelectedItems!.Value;
 
-        return string.Format(MaxSelectedItemsText ?? BitStrings.Current.MaxSelectedItemsFormat, max);
+        return Format(MaxSelectedItemsText, s => s.MaxSelectedItemsFormat, max);
     }
 
     private string GetSearchResultsText()
@@ -3564,7 +3677,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (SearchResultsText is null && count == 1) return BitStrings.Current.OneSearchResult;
 
-        return string.Format(SearchResultsText ?? BitStrings.Current.SearchResultsFormat, count);
+        return Format(SearchResultsText, s => s.SearchResultsFormat, count);
     }
 
     // The hint the callout shows while the typed text is still too short to filter by, so the full list
@@ -3584,7 +3697,30 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (MinSearchLengthText is null && remaining == 1) return BitStrings.Current.OneMoreCharacterToSearch;
 
-        return string.Format(MinSearchLengthText ?? BitStrings.Current.MinSearchLengthFormat, remaining);
+        return Format(MinSearchLengthText, s => s.MinSearchLengthFormat, remaining);
+    }
+
+    // The formats are supplied by the app, so a wrong one is a typo rather than an exception: the text falls back to the
+    // localized default, and from there to the English one.
+    private static string Format(string? format, Func<BitStrings, string> defaultFormat, object? arg)
+    {
+        return TryFormat(format, arg) ??
+               TryFormat(defaultFormat(BitStrings.Current), arg) ??
+               TryFormat(defaultFormat(_englishStrings), arg)!;
+    }
+
+    private static string? TryFormat(string? format, object? arg)
+    {
+        if (format is null) return null;
+
+        try
+        {
+            return string.Format(format, arg);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     private bool HasNoVisibleItems()
@@ -3937,6 +4073,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         ICollection<TItem> providerItems = providerResult.Items ?? [];
 
         _lastShownItems = [.. providerItems];
+        _lastShownItemsTerm = providerRequest.Search;
+        _lastShownItemsRequestCount = request.Count;
         _providerTotalItems = providerResult.TotalItemCount;
 
         // Where each item of this window sits in the whole set, so an option can report its place in it
@@ -4071,6 +4209,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // the Enter and Backspace keys act on. It is kept apart from the search term because a debounced
         // or throttled search deliberately lags behind the typing.
         _comboInputText = e.Value?.ToString();
+        _comboTextPicked = false;
+        _comboFocusInList = false;
 
         // A separator in the text (typed, or arriving all at once in a paste) marks it as a list of
         // finished terms, which are committed right away instead of being searched for as one string.
@@ -4196,22 +4336,61 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // Leaving the input of a Dynamic ComboBox keeps what was typed into it, as Enter does: closing the callout drops
     // the text (see OnSetIsOpen), and a new value would be lost without a sign. Without Dynamic the text is only a
-    // filter, which goes with the list. The text is the field's rather than the one in the DOM that Enter reads: the
-    // input events of the keys before the Tab have all been handled by now, and waiting for the browser here would let
-    // the close that follows drop the text first.
-    private async Task CommitDynamicText()
+    // filter, which goes with the list, and so is one that has already led to an item of the list.
+    private bool HasDynamicTextToKeep => Combo && Dynamic &&
+                                         ReadOnly is false && Disabled is false && InvalidValueBinding() is false &&
+                                         _comboInputText.HasValue() &&
+                                         _comboTextPicked is false && _comboFocusInList is false;
+
+    // The text a dropdown that is being left has to commit, with the existing item it stands for, or null when there is
+    // nothing to commit. It is taken before the callout closes, which drops the text along with the search the item is
+    // looked up by. The text is the field's rather than the one in the DOM that Enter reads: the input events of the keys
+    // before the Tab have all been handled by now.
+    private (string Text, TItem? Target, string? Term, bool NeedsProvider)? TakeDynamicText()
     {
-        if (Combo is false || Dynamic is false) return;
-        if (ReadOnly || Disabled || InvalidValueBinding()) return;
-        if (_comboInputText.HasNoValue()) return;
+        if (HasDynamicTextToKeep is false) return null;
+
+        var text = _comboInputText!;
 
         // A debounced search may still be behind the text, and AutoSelectFirstMatch goes by the search.
         _rateLimiter?.Reset();
-        SetSearchText(_comboInputText);
+        SetSearchText(text);
 
-        await AddDynamicItem();
+        if (IsTextAlreadySelected(text)) return null;
 
-        await ClearComboBoxInput();
+        // The items an ItemsProvider has loaded may still be the ones of an earlier term, which say nothing about this one.
+        var needsProvider = ItemsProvider is not null &&
+                            (_providerTotalItems is null || string.Equals(_lastShownItemsTerm, SearchText, StringComparison.Ordinal) is false);
+
+        return (text, needsProvider ? null : FindCommitTarget(text), SearchText, needsProvider);
+    }
+
+    private async Task CommitDynamicText((string Text, TItem? Target, string? Term, bool NeedsProvider) commit)
+    {
+        var (text, target, term, needsProvider) = commit;
+
+        if (needsProvider && ItemsProvider is not null)
+        {
+            // The list is closed by now, so the provider is asked directly rather than through the list.
+            var count = _lastShownItemsRequestCount > 0 ? _lastShownItemsRequestCount : FIRST_DRAWN_ITEMS;
+            var result = await ItemsProvider(new(0, count, term, CancellationToken.None));
+
+            if (IsDisposed || IsTextAlreadySelected(text)) return;
+
+            ICollection<TItem> items = result.Items ?? [];
+            target = FindCommitTarget(text, items, term is null ? [] : items);
+        }
+
+        if (target is null)
+        {
+            await CreateDynamicItem(text, isLeaving: true);
+        }
+        // Picking an item that has been selected in the meantime would unselect it.
+        else if (GetIsSelected(target) is false)
+        {
+            // As a dynamic one, so that an item outside the loaded ones is still shown as the selection.
+            await AddOrRemoveSelectedItem(target, addDynamic: needsProvider, isLeaving: true);
+        }
     }
 
     private async Task AddDynamicItem()
@@ -4235,7 +4414,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (Dynamic is false) return;
 
-        var text = _comboInputText;
+        await CreateDynamicItem(_comboInputText!);
+    }
+
+    private async Task CreateDynamicItem(string text, bool isLeaving = false)
+    {
         if (typeof(TItem) == typeof(BitDropdownItem<TValue>))
         {
             var dropdownItem = new BitDropdownItem<TValue>
@@ -4252,7 +4435,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
             // Only a selection that stands is an item that was added: a refused one (the selection
             // limit is reached, the binding is one-way) never became part of anything.
-            if (await AddOrRemoveSelectedItem(dropdownItem as TItem, true))
+            if (await AddOrRemoveSelectedItem(dropdownItem as TItem, true, isLeaving))
             {
                 await OnDynamicAdd.InvokeAsync(dropdownItem as TItem);
             }
@@ -4271,7 +4454,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 dropdownOption.Value = DynamicValueGenerator(dropdownOption as TItem);
             }
 
-            if (await AddOrRemoveSelectedItem(dropdownOption as TItem, true))
+            if (await AddOrRemoveSelectedItem(dropdownOption as TItem, true, isLeaving))
             {
                 await OnDynamicAdd.InvokeAsync(dropdownOption as TItem);
             }
@@ -4288,7 +4471,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             var value = DynamicValueGenerator is null ? default : DynamicValueGenerator((TItem)otherItem);
             if (otherItem.TrySetValue(value) is false) return;
 
-            if (await AddOrRemoveSelectedItem((TItem)otherItem, true))
+            if (await AddOrRemoveSelectedItem((TItem)otherItem, true, isLeaving))
             {
                 await OnDynamicAdd.InvokeAsync((TItem)otherItem);
             }
@@ -4299,11 +4482,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
             if (NameSelectors?.TextSetter is not null)
             {
-                NameSelectors.TextSetter(text!, customItem);
+                NameSelectors.TextSetter(text, customItem);
             }
             else if (NameSelectors is not null && NameSelectors.Text.Name.HasValue())
             {
-                customItem.SetValueToProperty(NameSelectors.Text.Name, text!);
+                customItem.SetValueToProperty(NameSelectors.Text.Name, text);
             }
 
             if (NameSelectors?.ValueSetter is not null && DynamicValueGenerator is not null)
@@ -4316,7 +4499,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 customItem.SetValueToProperty(NameSelectors.Value.Name, DynamicValueGenerator(customItem)!);
             }
 
-            if (await AddOrRemoveSelectedItem(customItem, true))
+            if (await AddOrRemoveSelectedItem(customItem, true, isLeaving))
             {
                 await OnDynamicAdd.InvokeAsync(customItem);
             }
@@ -4348,7 +4531,12 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // one Enter takes can never disagree.
     private TItem? FindCommitTarget(string text)
     {
-        var searchItems = ItemsProvider is not null ? _lastShownItems : Items;
+        return FindCommitTarget(text, ItemsProvider is not null ? _lastShownItems : Items,
+                                AutoSelectFirstMatch && HasSearchText ? GetDisplayItems() : []);
+    }
+
+    private TItem? FindCommitTarget(string text, ICollection<TItem>? searchItems, IEnumerable<TItem> matches)
+    {
         if (searchItems is not null && searchItems.Count > 0)
         {
             var item = FindItemFunction is not null ?
@@ -4361,12 +4549,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             if (item is not null && IsCommitCandidate(item) && GetIsSelected(item) is false) return item;
         }
 
-        if (AutoSelectFirstMatch && HasSearchText)
-        {
-            return GetDisplayItems().FirstOrDefault(i => IsCommitCandidate(i) && GetIsSelected(i) is false);
-        }
+        if (AutoSelectFirstMatch is false) return null;
 
-        return null;
+        return matches.FirstOrDefault(i => IsCommitCandidate(i) && GetIsSelected(i) is false);
     }
 
     // Whether an item is one a commit of the typed text may take. It is the same set of conditions
@@ -4430,7 +4615,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private string GetDynamicItemDisplayText(string text)
     {
-        return string.Format(DynamicItemTextFormat ?? BitStrings.Current.AddItemFormat, text);
+        return Format(DynamicItemTextFormat, s => s.AddItemFormat, text);
     }
 
     // Picking the row is the pointer equivalent of pressing Enter in the input, so it goes through the
@@ -4494,7 +4679,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var count = GetOverflowItemsCount();
 
-        return OverflowTextFormat is not null ? string.Format(OverflowTextFormat, count) : $"+{count}";
+        return TryFormat(OverflowTextFormat, count) ?? $"+{count}";
     }
 
     // The items the overflow indicator stands for, so they can still be read (as its tooltip and as
@@ -4517,7 +4702,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var text = GetText(item);
 
-        return string.Format(ChipsRemoveButtonAriaLabel ?? BitStrings.Current.RemoveFormat, text);
+        return Format(ChipsRemoveButtonAriaLabel, s => s.RemoveFormat, text);
     }
 
     private string? GetText()
@@ -4528,7 +4713,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // so a count of the selection says more than a truncated list of names.
         if (GetOverflowItemsCount() > 0)
         {
-            return string.Format(SelectedItemsTextFormat ?? BitStrings.Current.SelectedItemsFormat, _selectedItems.Count);
+            return Format(SelectedItemsTextFormat, s => s.SelectedItemsFormat, _selectedItems.Count);
         }
 
         return string.Join(MultiSelectDelimiter, _selectedItems.Select(GetText));
