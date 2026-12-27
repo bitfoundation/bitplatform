@@ -134,7 +134,11 @@ public static class BlazorUITypeCatalog
 
     public static void Warm() => _ = _byName.Value;
 
-    /// <summary>The type a name identifies, with or without the <c>Bit</c> prefix and ignoring generic arity.</summary>
+    /// <summary>
+    /// The type a name identifies, with or without the <c>Bit</c> prefix and ignoring generic arity - unless two types
+    /// share the name, when one written with type arguments is the generic one (<c>BitDropdownParams&lt;TItem, TValue&gt;</c>
+    /// beside <c>BitDropdownParams</c>).
+    /// </summary>
     public static BlazorUIType? Find(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -143,6 +147,10 @@ public static class BlazorUITypeCatalog
 
         var arity = needle.IndexOf('<', StringComparison.Ordinal);
         if (arity > 0) needle = needle[..arity];
+
+        if (arity > 0 && Types.FirstOrDefault(t => t.Clr.IsGenericTypeDefinition
+                                                && (t.Name.Equals(needle, StringComparison.OrdinalIgnoreCase)
+                                                    || t.Name.Equals($"Bit{needle}", StringComparison.OrdinalIgnoreCase))) is { } generic) return generic;
 
         if (_byName.Value.TryGetValue(needle, out var type)) return type;
 

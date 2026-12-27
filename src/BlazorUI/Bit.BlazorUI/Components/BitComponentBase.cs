@@ -13,6 +13,8 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     private BitComponentBaseParameter _assignedParameters;
     // Made with the first attribute, or the first read of HtmlAttributes: most instances are given none.
     private Dictionary<string, object>? _htmlAttributes;
+    // The names of the ones among them the params object supplied rather than the markup.
+    private List<string>? _cascadedHtmlAttributes;
 
     private static BitComponentBaseParameter AssignedParameterOf(string name) => name switch
     {
@@ -381,6 +383,7 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     {
         _assignedParameters = BitComponentBaseParameter.None;
         _htmlAttributes?.Clear();
+        _cascadedHtmlAttributes?.Clear();
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
         try
@@ -658,8 +661,7 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     }
 
     /// <summary>
-    /// Adds every attribute of the given set the component does not hold yet - the HtmlAttributes parameter, the set a
-    /// params object cascades - to its splatted attributes, which win over an entry of the same name however either of
+    /// Adds every attribute of the given set the component does not hold yet - the HtmlAttributes parameter - to its splatted attributes, which win over an entry of the same name however either of
     /// them cases it: the render tree treats differently cased names as one attribute, so both would otherwise reach it
     /// and the last one would win.
     /// </summary>
@@ -679,11 +681,36 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
         foreach (var attribute in attributes) AddMissingHtmlAttribute(attribute);
     }
 
-    private void AddMissingHtmlAttribute(KeyValuePair<string, object> attribute)
+    /// <summary>
+    /// <see cref="AddMissingHtmlAttributes"/> for the set a params object cascades, remembering the ones it added so that
+    /// they can be let go of outside a pass of the parameters.
+    /// </summary>
+    internal void AddCascadedHtmlAttributes(Dictionary<string, object>? attributes)
     {
-        if (TryFindAttribute(_htmlAttributes, attribute.Key, out _)) return;
+        if (attributes is null) return;
+
+        foreach (var attribute in attributes)
+        {
+            if (AddMissingHtmlAttribute(attribute)) (_cascadedHtmlAttributes ??= []).Add(attribute.Key);
+        }
+    }
+
+    private void RemoveCascadedHtmlAttributes()
+    {
+        if (_cascadedHtmlAttributes is null) return;
+
+        foreach (var name in _cascadedHtmlAttributes) _htmlAttributes?.Remove(name);
+
+        _cascadedHtmlAttributes.Clear();
+    }
+
+    private bool AddMissingHtmlAttribute(KeyValuePair<string, object> attribute)
+    {
+        if (TryFindAttribute(_htmlAttributes, attribute.Key, out _)) return false;
 
         (_htmlAttributes ??= [])[attribute.Key] = attribute.Value;
+
+        return true;
     }
 
     /// <summary>

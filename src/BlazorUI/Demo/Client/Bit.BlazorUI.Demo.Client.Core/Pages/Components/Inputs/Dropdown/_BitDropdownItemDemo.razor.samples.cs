@@ -1895,14 +1895,17 @@ private List<BitDropdownItem<string>> comboBoxItems = new()
              DefaultValue=""@string.Empty""
              Placeholder=""Select an item"" />";
     private readonly string example31CsharpCode = @"
-private readonly BitDropdownParams<BitDropdownItem<string>, string>[] dropdownParams =
+private readonly IBitComponentParams[] dropdownParams =
 [
-    new()
+    new BitDropdownParams
     {
-        Placeholder = ""Select an item"",
         ShowClearButton = true,
         ShowSearchBox = true,
         SearchBoxPlaceholder = ""Search the list"",
+    },
+    new BitDropdownParams<BitDropdownItem<string>, string>
+    {
+        Placeholder = ""Select an item"",
     }
 ];
 

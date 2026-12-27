@@ -110,7 +110,7 @@ public partial class McpController : AppControllerBase
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Gets the full reference of one public type of the library, read straight out of the shipped assembly rather than inferred from its name: an enum with every value and what it means, a class with its properties and methods, an injectable service, or a static catalog of constants - 'BitColor', 'BitVariant', 'BitDropdownItem', 'BitModalService', 'BitThemePresets'. Dotted names reach a nested catalog, e.g. 'BitCss.Var.Color.Primary'. Omit the name to list the library-wide types instead; the ones named after a component are documented by GetBitBlazorUIComponent for that component.")]
     public string GetBitBlazorUIType(
-        [Description("The type, with or without the Bit prefix and with or without its generic arguments, e.g. 'BitColor', 'BitDropdownItem<TValue>', 'ModalService'.")] string? typeName = null)
+        [Description("The type, with or without the Bit prefix and with or without its generic arguments, e.g. 'BitColor', 'BitDropdownItem<TValue>', 'ModalService'. The arguments are required where a non-generic type has the same name: 'BitDropdownParams' is that one, 'BitDropdownParams<TItem, TValue>' the generic one.")] string? typeName = null)
     {
         if (string.IsNullOrWhiteSpace(typeName)) return BlazorUIMarkdown.TypeCatalog();
 

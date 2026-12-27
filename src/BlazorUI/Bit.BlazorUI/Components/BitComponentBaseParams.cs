@@ -130,7 +130,7 @@ public abstract class BitComponentBaseParams
             bitComponentBase.TakeFromCascade(nameof(ForceAnimation), ForceAnimation.Value, static c => c.ForceAnimation, static (c, v) => c.ForceAnimation = v);
         }
 
-        bitComponentBase.AddMissingHtmlAttributes(HtmlAttributes);
+        bitComponentBase.AddCascadedHtmlAttributes(HtmlAttributes);
 
         if (Id.HasValue())
         {

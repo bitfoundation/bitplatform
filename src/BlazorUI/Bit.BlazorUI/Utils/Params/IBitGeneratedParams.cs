@@ -67,6 +67,11 @@ internal static class BitParamsSnapshot
     public static object? MergeAttributes(object? value, object? basisValue) => BitParamsScope.MergeAttributes(value, basisValue);
 
     /// <summary>
+    /// Whether a value supplies its parameter, which keeps the other parameters of the same setting from being merged in.
+    /// </summary>
+    public static bool IsSupplied(object? value) => BitCascadeExtensions.IsSupplied(value);
+
+    /// <summary>
     /// One part of a merged class-style object: the part the params object supplies, then the component's own, as one
     /// class list or one style.
     /// </summary>

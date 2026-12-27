@@ -30,9 +30,28 @@ public class BitParamsContractTests
     {
         var read = Readers().Select(r => Definition(r.Cascade.PropertyType)).ToHashSet();
 
-        var unread = ParamsTypes().Where(t => read.Contains(t) is false).Select(t => t.Name).ToArray();
+        // One for every type argument is read beside the generic one of its name and merged into it (IBitGeneralParams).
+        var unread = ParamsTypes().Where(t => read.Contains(t) is false)
+                                  .Where(t => t.GetInterface("IBitGeneralParams") is null || read.Any(r => r.IsGenericType && r.Namespace == t.Namespace && r.Name.StartsWith($"{t.Name}`", StringComparison.Ordinal)) is false)
+                                  .Select(t => t.Name).ToArray();
 
         Assert.AreEqual(0, unread.Length, $"Read by no component: {string.Join(", ", unread)}");
+    }
+
+    [TestMethod]
+    public void WhatTheGeneratedCodeOfThePublishedPackagesCallsShouldStay()
+    {
+        // The code generated into the Extras and the AI package calls these by their very signature, and NuGet lets an app
+        // update the core alone: one replaced rather than overloaded is a MissingMethodException on the first render.
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        var core = typeof(BitComponentBase).Assembly;
+        var reader = core.GetType("Bit.BlazorUI.BitParamsHostReader", throwOnError: true)!;
+        var owner = core.GetType("Bit.BlazorUI.IBitParamsHostReader", throwOnError: true)!;
+        var host = core.GetType("Bit.BlazorUI.BitParamsHost", throwOnError: true)!;
+
+        Assert.IsNotNull(typeof(BitComponentBase).GetMethod("TakeParams", flags, [typeof(object), typeof(object), typeof(string), typeof(Func<object, bool>)]));
+        Assert.IsNotNull(reader.GetMethod("Take", flags, [reader.MakeByRefType(), owner, host, typeof(object), typeof(object), typeof(string), typeof(Func<object, bool>)]));
     }
 
     [TestMethod]
@@ -229,7 +248,9 @@ public class BitParamsContractTests
 
             var cascades = type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                                .Where(p => p.IsDefined(typeof(CascadingParameterAttribute))
-                                        && typeof(IBitComponentParams).IsAssignableFrom(p.PropertyType))
+                                        && typeof(IBitComponentParams).IsAssignableFrom(p.PropertyType)
+                                        // Read beside the component's own only to make one of its type out of.
+                                        && p.PropertyType.Name != "IBitGeneralParams")
                                .ToArray();
 
             // The restore reads exactly one params object per component; one that read two would take back neither.
