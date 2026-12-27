@@ -112,6 +112,90 @@ public class BitDataGridPagingE2ETests : BitDataGridE2ETestBase
         await Expect(PagerButton(id, "Next page")).ToBeDisabledAsync();
     }
 
+    // A select the user has picked from no longer follows the selected attribute of its options.
+    [TestMethod]
+    public async Task Pager_ThePageSizePickerOnceUsed_StillShowsTheSizeInEffect()
+    {
+        await OpenAsync(Url);
+
+        const string id = "grid-pager";
+        await PageSize(id).SelectOptionAsync("20");
+        await Expect(Range(id)).ToHaveTextAsync("1–20 of 45");
+        await PageSize(id).SelectOptionAsync("10");
+        await Expect(Range(id)).ToHaveTextAsync("1–10 of 45");
+
+        await Page.Locator("#btn-page-size-20").ClickAsync();
+        await Expect(Range(id)).ToHaveTextAsync("1–20 of 45");
+        await Expect(PageSize(id)).ToHaveValueAsync("20");
+
+        // A size that is not one of the options joins them.
+        await Page.Locator("#btn-param-page-size-5").ClickAsync();
+        await Expect(Range(id)).ToHaveTextAsync("1–5 of 45");
+        await Expect(PageSize(id)).ToHaveValueAsync("5");
+        await PageSize(id).SelectOptionAsync("10");
+        await Expect(Range(id)).ToHaveTextAsync("1–10 of 45");
+        await Expect(PageSize(id)).ToHaveValueAsync("10");
+
+        const string both = "grid-pager-both";
+        foreach (var (pager, size) in new[] { (0, "20"), (1, "10"), (1, "20") })
+        {
+            await PageSize(both, pager).SelectOptionAsync(size);
+            await Expect(Range(both)).ToHaveTextAsync($"1–{size} of 25");
+            await Expect(PageSize(both, 0)).ToHaveValueAsync(size);
+            await Expect(PageSize(both, 1)).ToHaveValueAsync(size);
+        }
+    }
+
+    // The first and the last page disable the button that led there, which would drop the focus to the page.
+    [TestMethod]
+    [DataRow("grid-pager-both", 0, "Next page", "Previous page")]
+    [DataRow("grid-pager-both", 1, "Next page", "Previous page")]
+    [DataRow("grid-pager-top", 0, "Last page", "First page")]
+    [DataRow("grid-page-options", 0, "Last page", "First page")]
+    public async Task Pager_AButtonThatReachesAnEnd_HandsTheFocusToTheOneThatLeadsBack(string id, int pager, string forward, string back)
+    {
+        await OpenAsync(Url);
+
+        var end = forward == "Last page";
+        await PagerButton(id, forward, pager).FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        if (end is false)
+        {
+            await Expect(Current(id, pager)).ToHaveTextAsync("Page 2 of 3");
+            await Expect(PagerButton(id, forward, pager)).ToBeFocusedAsync();
+            await Page.Keyboard.PressAsync("Enter");
+        }
+        await Expect(PagerButton(id, forward, pager)).ToBeDisabledAsync();
+        await Expect(PagerButton(id, "Previous page", pager)).ToBeFocusedAsync();
+
+        await PagerButton(id, back, pager).FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        if (end is false)
+        {
+            await Expect(Current(id, pager)).ToHaveTextAsync("Page 2 of 3");
+            await Page.Keyboard.PressAsync("Enter");
+        }
+        await Expect(PagerButton(id, back, pager)).ToBeDisabledAsync();
+        await Expect(PagerButton(id, "Next page", pager)).ToBeFocusedAsync();
+    }
+
+    // The hand-over comes a round trip after the click, by when the user may be typing somewhere else.
+    [TestMethod]
+    public async Task Pager_TheFocusOnAnotherControl_IsNotTakenFromIt()
+    {
+        await OpenAsync(Url);
+
+        const string script = "(el, onlyIfLost) => BitBlazorUI.DataGrid.focusFirst(el, ['.bit-dtg-pager-btn:nth-of-type(3)'], onlyIfLost)";
+        var picker = PageSize("grid-page-options");
+        await picker.FocusAsync();
+        await Grid("grid-pager").EvaluateAsync(script, true);
+        await Expect(picker).ToBeFocusedAsync();
+
+        await picker.BlurAsync();
+        await Grid("grid-pager").EvaluateAsync(script, true);
+        await Expect(PagerButton("grid-pager", "Next page")).ToBeFocusedAsync();
+    }
+
     [TestMethod]
     public async Task Placement_Top_PutsThePagerAboveTheRows()
     {
