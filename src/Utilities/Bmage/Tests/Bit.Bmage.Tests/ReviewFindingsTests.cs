@@ -302,6 +302,28 @@ public sealed class ReviewFindingsTests
     }
 
     [TestMethod]
+    public async Task AStreamIsReadBeforeTheBrowserIsAskedWhatItSupports()
+    {
+        // Over a circuit an opened file is already on its way, and once its buffer is full the browser's answer to any
+        // other call waits behind it. Asking first would wait for an answer that only reading the stream lets through.
+        using var image = TestImages.Gradient(12, 9);
+        using var stream = new MemoryStream(BmagePngEncoder.Encode(image).Data);
+        var probed = false;
+        var capabilities = new ProbedCapabilities(() =>
+        {
+            probed = true;
+            Assert.AreEqual(stream.Length, stream.Position, "The browser was asked while the stream was still unread.");
+        });
+        await using var interop = new BmageBrowserImageInterop(new ImportingJSRuntime(new FakeModule(_ => { })), new BmageOptions());
+        var loader = new BmageImageLoader(new BmageImageProcessorFactory(interop, capabilities), interop, capabilities);
+
+        using var loaded = await loader.LoadAsync(BmageImageSource.FromStream(stream, "photo.png"));
+
+        Assert.IsTrue(probed);
+        Assert.AreEqual(0, TestImages.MaxChannelDifference(image, loaded));
+    }
+
+    [TestMethod]
     public async Task TheBrowserTextRasterizerHoldsTheBrowsersCanvasToItsLimits()
     {
         object?[]? passed = null;
@@ -747,6 +769,15 @@ public sealed class ReviewFindingsTests
             return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
         }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ProbedCapabilities(Action probe) : IBmageImageCapabilityProvider
+    {
+        public ValueTask<BmageImageCapabilities> GetAsync(CancellationToken cancellationToken = default)
+        {
+            probe();
+            return new(BmageImageCapabilities.Managed);
+        }
     }
 
     private sealed class ImportingJSRuntime(IJSObjectReference module) : IJSRuntime

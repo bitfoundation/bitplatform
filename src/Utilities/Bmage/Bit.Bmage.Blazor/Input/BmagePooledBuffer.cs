@@ -34,7 +34,9 @@ public sealed class BmagePooledBuffer : IDisposable
     public static async ValueTask<BmagePooledBuffer> ReadAllAsync(Stream stream, int sizeHint, long maxBytes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var capacity = Math.Max(4096, sizeHint > 0 ? sizeHint : 64 * 1024);
+        // One array holds the image, so no limit reaches further than the longest one.
+        maxBytes = Math.Min(maxBytes, Array.MaxLength);
+        var capacity = (int)Math.Max(4096, Math.Min(sizeHint > 0 ? sizeHint : 64 * 1024, maxBytes));
         var array = ArrayPool<byte>.Shared.Rent(capacity);
         var length = 0;
         try
@@ -43,9 +45,13 @@ public sealed class BmagePooledBuffer : IDisposable
             {
                 if (length == array.Length)
                 {
-                    if (array.Length >= maxBytes)
+                    if (length >= maxBytes)
+                    {
+                        // Full at exactly the limit, which is allowed: only one more byte makes the image too large.
+                        if (await stream.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false) == 0) break;
                         throw new BmageImageLimitExceededException($"The image exceeds the {maxBytes} byte limit.");
-                    var bigger = ArrayPool<byte>.Shared.Rent(Math.Min((long)array.Length * 2, maxBytes + 1) is var n && n > int.MaxValue ? int.MaxValue : (int)n);
+                    }
+                    var bigger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Min((long)array.Length * 2, maxBytes + 1), Array.MaxLength));
                     array.AsSpan(0, length).CopyTo(bigger);
                     ArrayPool<byte>.Shared.Return(array);
                     array = bigger;

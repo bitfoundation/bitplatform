@@ -29,8 +29,9 @@ public sealed class BmageBrowserCapabilityProvider : IBmageImageCapabilityProvid
     public BmageImageCapabilities? Cached => _cached;
 
     /// <summary>
-    /// Detects capabilities, caching the result. When the browser is not reachable (prerendering, or a server render
-    /// pass) this returns the managed capability set rather than throwing, so calling code can render something sane.
+    /// Detects capabilities, caching the result. When the browser is not reachable (prerendering, a server render pass, or
+    /// a connection that dropped before it answered) this returns the managed capability set rather than
+    /// throwing, so calling code can render something sane.
     /// </summary>
     public async ValueTask<BmageImageCapabilities> GetAsync(CancellationToken cancellationToken = default)
     {
@@ -40,14 +41,18 @@ public sealed class BmageBrowserCapabilityProvider : IBmageImageCapabilityProvid
         {
             if (_cached is { } existing) return existing;
             BmageImageCapabilities result;
+            using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limited.CancelAfter(_interop.AnswerTimeout);
             try
             {
-                var raw = await _interop.InvokeAsync<BrowserCapabilityReport>("getCapabilities", cancellationToken).ConfigureAwait(false);
+                var raw = await _interop.InvokeAsync<BrowserCapabilityReport>("getCapabilities", limited.Token).ConfigureAwait(false);
                 result = Translate(raw);
             }
-            catch (Exception ex) when (ex is BmageImageCapabilityException or JSException or InvalidOperationException or JSDisconnectedException)
+            catch (Exception ex) when (ex is BmageImageCapabilityException or JSException or InvalidOperationException or JSDisconnectedException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
-                // No browser available yet. Report the managed baseline and try again next time.
+                // No browser available yet, or its answer was lost with the connection. Report the managed baseline and
+                // try again next time.
                 return BmageImageCapabilities.Managed with { Environment = BmageImageEnvironment.Prerendering };
             }
             _cached = result;

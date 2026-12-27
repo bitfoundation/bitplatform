@@ -118,6 +118,7 @@
     private Vector2 _pan;
     private long _previewVersion;
     private bool _busy;
+    private bool _disposed;
     private string? _message;
     private bool _messageIsError;
     private CancellationTokenSource? _renderCts;
@@ -340,6 +341,12 @@
     public async Task LoadImageAsync(BmageImageBuffer image, bool takeOwnership = true)
     {
         ArgumentNullException.ThrowIfNull(image);
+        if (_disposed)
+        {
+            // The editor was closed while the image loaded: a session opened now would never be disposed.
+            if (takeOwnership) image.Dispose();
+            return;
+        }
         _session?.Dispose();
         // When the caller keeps ownership the session gets a copy, so disposing the session never frees their buffer.
         var owned = takeOwnership ? image : image.Clone();
@@ -1657,9 +1664,9 @@
     /// </summary>
     public Task AddImageLayerAsync(BmageImageSource source) => RunAsync(async () =>
     {
-        if (_session is null) return;
+        // Loaded even when no image is open: over a circuit, a picked file's stream left unread blocks the page.
         var image = await Loader.LoadAsync(source);
-        // The editor may have been closed while the file loaded; another image loaded meanwhile simply gets the layer.
+        // The editor may be empty, or closed while the file loaded; another image loaded meanwhile simply gets the layer.
         if (_session is not { } session)
         {
             image.Dispose();
@@ -1894,7 +1901,19 @@
     public Task OpenProjectAsync(System.IO.Stream stream) => RunAsync(async () =>
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var project = await BmageProject.LoadAsync(stream, new BmageProjectOptions { Limits = Options.Limits, Allocator = Options.Allocator });
+        BmageProject loaded;
+        try
+        {
+            loaded = await BmageProject.LoadAsync(stream, new BmageProjectOptions { Limits = Options.Limits, Allocator = Options.Allocator });
+        }
+        catch
+        {
+            // As a refused image's: over a circuit, the unread rest of a picked file holds back the browser's answers,
+            // the ones an OnError handler waits for included.
+            if (!stream.CanSeek) await stream.DisposeAsync();
+            throw;
+        }
+        using var project = loaded;
         var document = project.Document;
         var original = project.DetachOriginal();
         var images = project.DetachImages();
@@ -1994,6 +2013,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         // Cancel but do not dispose: the token source belongs to the render that created it, which disposes it on
         // the way out. Disposing it here would race that render.
         CancelQuietly(Interlocked.Exchange(ref _renderCts, null));

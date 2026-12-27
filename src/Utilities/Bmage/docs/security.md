@@ -125,7 +125,7 @@ Credentials are not sent unless you opt in with `BmageImageSource.FromUrl(url, w
 
 The download is held to `BmageOptions.MaxSourceBytes`, as an upload is. A response declaring more is refused before
 its body is read, and one sending more is cut off at the limit; either way the load fails with an
-`BmageImageLimitExceededException`. An image read from the clipboard is held to the same limit, and refused by its size
+`BmageImageLimitExceededException`. Cancelling the load stops the download. An image read from the clipboard is held to the same limit, and refused by its size
 before the browser reads it.
 
 If your application accepts a URL from a user, validate it against your own allowlist first. The library cannot know

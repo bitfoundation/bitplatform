@@ -1,4 +1,5 @@
-﻿using System.Buffers;
+﻿using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Components.Forms;
 
 namespace Bit.Bmage;
@@ -41,7 +42,24 @@ public abstract class BmageImageSource
     public static BmageImageSource FromBytes(ReadOnlyMemory<byte> bytes, string? fileName = null, string? contentType = null)
         => new MemorySource(bytes, fileName, contentType);
 
-    /// <summary>Wraps a stream. The stream is read once and is not disposed by Bmage.</summary>
+    /// <summary>
+    /// Wraps a stream, which is read once, from its current position. Disposing it is up to the caller, but Bmage closes a
+    /// stream that cannot seek, such as a picked file's, when its load is refused, cancelled or fails part-way.
+    /// </summary>
+    /// <remarks>
+    /// On Blazor Server the browser starts sending a file as soon as <see cref="IBrowserFile.OpenReadStream"/> is called,
+    /// and the circuit waits for it to be read. Load such a stream before any other JavaScript interop, and open one at a
+    /// time: load streams that are already open one by one, or give <see cref="BmageImageLoader.LoadManyAsync"/> a
+    /// sequence that opens each as it is reached, such as a <c>Select</c> over the files, and not a list of open streams.
+    /// <see cref="FromBrowserFile"/> opens the file only when it is read, so it needs no such care.
+    /// </remarks>
+    /// <param name="stream">The encoded image.</param>
+    /// <param name="fileName">The original file name, when known.</param>
+    /// <param name="contentType">The declared content type, when known.</param>
+    /// <param name="length">
+    /// How many bytes the stream has left, when known. One past the size limit is refused before anything is read. Left
+    /// out, it is taken from a stream that can seek.
+    /// </param>
     public static BmageImageSource FromStream(Stream stream, string? fileName = null, string? contentType = null, long? length = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -74,13 +92,42 @@ public abstract class BmageImageSource
         byte[] bytes;
         try
         {
-            bytes = isBase64 ? Convert.FromBase64String(payload) : System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(payload));
+            bytes = isBase64 ? DecodeBase64(payload) : DecodePercent(payload);
         }
         catch (FormatException ex)
         {
             throw new ArgumentException("The data URL payload is not valid base64.", nameof(dataUrl), ex);
         }
         return new MemorySource(bytes, null, string.IsNullOrWhiteSpace(contentType) ? null : contentType);
+    }
+
+    /// <summary>Decodes base64 as browsers do in a data URL: it may be percent-encoded, and its padding may be missing.</summary>
+    private static byte[] DecodeBase64(string payload)
+    {
+        if (payload.Contains('%')) payload = Encoding.Latin1.GetString(DecodePercent(payload));
+        var length = payload.Count(c => !char.IsWhiteSpace(c));
+        return Convert.FromBase64String((length % 4) switch { 2 => payload + "==", 3 => payload + "=", _ => payload });
+    }
+
+    /// <summary>
+    /// Decodes percent-encoded text into the bytes it stands for. They are an image rather than text, so they are never
+    /// read as UTF-8 on the way, which would replace most of them. A percent sign without two hex digits stands for itself.
+    /// </summary>
+    private static byte[] DecodePercent(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var length = 0;
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var value = bytes[i];
+            if (value == '%' && i + 2 < bytes.Length && byte.TryParse(bytes.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var decoded))
+            {
+                value = decoded;
+                i += 2;
+            }
+            bytes[length++] = value;
+        }
+        return bytes[..length];
     }
 
     private sealed class BrowserFileSource : BmageImageSource
@@ -100,7 +147,9 @@ public abstract class BmageImageSource
             if (_file.Size > maxBytes)
                 throw new BmageImageLimitExceededException($"'{_file.Name}' is {_file.Size} bytes, which exceeds the {maxBytes} byte limit for a single image.");
             await using var stream = _file.OpenReadStream(maxBytes, cancellationToken);
-            return await BmagePooledBuffer.ReadAllAsync(stream, (int)_file.Size, maxBytes, cancellationToken).ConfigureAwait(false);
+            // Back to the caller's context, so the stream is closed where it was opened: Blazor Server keeps the open
+            // streams of a circuit in a table only the renderer's thread may touch.
+            return await BmagePooledBuffer.ReadAllAsync(stream, (int)Math.Min(_file.Size, int.MaxValue), maxBytes, cancellationToken).ConfigureAwait(true);
         }
     }
 
@@ -133,11 +182,28 @@ public abstract class BmageImageSource
             _stream = stream;
             FileName = fileName;
             ContentType = contentType;
-            Length = length ?? (stream.CanSeek ? stream.Length : null);
+            Length = length ?? (stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : null);
         }
 
         public override async ValueTask<BmagePooledBuffer> ReadAsync(long maxBytes, CancellationToken cancellationToken = default)
-            => await BmagePooledBuffer.ReadAllAsync(_stream, Length is { } l and <= int.MaxValue ? (int)l : 0, maxBytes, cancellationToken).ConfigureAwait(false);
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Length > maxBytes)
+                    throw new BmageImageLimitExceededException($"'{FileName ?? "The image"}' is {Length} bytes, which exceeds the {maxBytes} byte limit for a single image.");
+                // The caller's context again for the catch, which closes the stream where it was opened.
+                return await BmagePooledBuffer.ReadAllAsync(_stream, Length is { } l and <= int.MaxValue ? (int)l : 0, maxBytes, cancellationToken).ConfigureAwait(true);
+            }
+            catch
+            {
+                // Over a circuit, the unread rest of a picked file holds back the browser's answer to every later call, so
+                // it is closed before anyone hears of the failure and makes one. Nothing else could read on from here
+                // either. A stream that can seek holds nothing back, and can still be used.
+                if (!_stream.CanSeek) await _stream.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
     }
 
     private sealed class UrlSource : BmageImageSource
@@ -154,13 +220,16 @@ public abstract class BmageImageSource
 
         private static string? TryGetFileName(string url)
         {
-            try
-            {
-                var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
-                var name = System.IO.Path.GetFileName(path);
-                return string.IsNullOrWhiteSpace(name) ? null : name;
-            }
-            catch (ArgumentException) { return null; }
+            // Neither names a file: one is the image itself, the other an id the browser made up.
+            if (url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)) return null;
+            // Outside Windows a path such as "/photos/beach.jpg?w=100" parses as an absolute file URI whose name includes
+            // the query, so only a URL with a host is taken apart by Uri.
+            var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) && !uri.IsFile ? uri.AbsolutePath : url;
+            if (path.IndexOfAny(['?', '#']) is >= 0 and var end) path = path[..end];
+            // Unescaped first: an escaped separator must not end up in the name.
+            var name = Uri.UnescapeDataString(path[(path.LastIndexOf('/') + 1)..]);
+            name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+            return string.IsNullOrWhiteSpace(name) ? null : name;
         }
 
         public override ValueTask<BmagePooledBuffer> ReadAsync(long maxBytes, CancellationToken cancellationToken = default)
