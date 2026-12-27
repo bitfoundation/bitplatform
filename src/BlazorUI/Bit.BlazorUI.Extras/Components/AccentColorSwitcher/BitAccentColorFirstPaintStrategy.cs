@@ -11,7 +11,7 @@
 /// The CSS strategies restore the accent from the stores <see cref="BitAccentColorPersistence"/>
 /// enables, so they require a persistence other than <see cref="BitAccentColorPersistence.None"/>:
 /// with nothing persisted there is nothing to restore pre-paint, and the inline head script is not
-/// even emitted (see <see cref="BitAccentColorSsr.BuildInlineHeadScriptBody"/>).
+/// even emitted (see <see cref="BitAccentColorSsr.BuildInlineHeadScriptBody(BitAccentColorPersistence)"/>).
 /// </remarks>
 public enum BitAccentColorFirstPaintStrategy
 {
@@ -29,7 +29,7 @@ public enum BitAccentColorFirstPaintStrategy
     /// <summary>
     /// First paint comes from a static stylesheet holding the palettes of every offered accent, each
     /// scoped to the <c>bit-accent</c> attribute on the root element (see
-    /// <see cref="BitAccentColorSsr.BuildStaticCss"/>). The inline head script sets that attribute
+    /// <see cref="BitAccentColorSsr.BuildStaticCss(IEnumerable{BitAccentColorItem}?)"/>). The inline head script sets that attribute
     /// from the persisted preference before anything is painted, so the served HTML is
     /// accent-agnostic and safe to cache. This is the recommended strategy when the accents are a
     /// fixed set known at build time.

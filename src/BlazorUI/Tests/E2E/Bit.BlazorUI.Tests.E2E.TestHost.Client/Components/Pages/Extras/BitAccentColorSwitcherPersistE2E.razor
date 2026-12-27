@@ -1,6 +1,8 @@
 ﻿@page "/e2e/accent-color-switcher/persist"
 @page "/e2e/accent-color-switcher/stored-css"
 @page "/e2e/accent-color-switcher/static-css"
+@page "/e2e/accent-color-switcher/stored-css-derived"
+@page "/e2e/accent-color-switcher/static-css-derived"
 @page "/e2e/accent-color-switcher/seed"
 @implements IDisposable
 @inject NavigationManager Navigation
@@ -20,7 +22,8 @@
 
 <p>Active accent: <span id="active-accent">@AccentColorService.ActiveAccent</span></p>
 
-<div id="probe-surface" style="background-color: var(--bit-clr-bg-pri); padding: 4px;">
+@* The secondary role is what the generated palette moves in the light scheme too, where the page background stays white. *@
+<div id="probe-secondary" style="background-color: var(--bit-clr-sec); padding: 4px;">
     <BitButton Id="probe-button">Probe</BitButton>
 </div>
 
@@ -45,6 +48,8 @@
 
         _mode = path.EndsWith("/stored-css", StringComparison.Ordinal) ? "stored-css"
               : path.EndsWith("/static-css", StringComparison.Ordinal) ? "static-css"
+              : path.EndsWith("/stored-css-derived", StringComparison.Ordinal) ? "stored-css-derived"
+              : path.EndsWith("/static-css-derived", StringComparison.Ordinal) ? "static-css-derived"
               : path.EndsWith("/seed", StringComparison.Ordinal) ? "seed"
               : "persist";
 
@@ -52,6 +57,8 @@
         {
             "stored-css" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss },
             "static-css" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StaticCss },
+            "stored-css-derived" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss, DeriveTokens = DeriveTokens },
+            "static-css-derived" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StaticCss, DeriveTokens = DeriveTokens },
             "seed" => new(),
             _ => new() { Persistence = BitAccentColorPersistence.All },
         };
@@ -63,6 +70,12 @@
             AccentColorService.SeedFromPrerender(BitAccentColorPresets.Green);
         }
     }
+
+    // Stands in for a design system's own scheme: Material 3's primary of the #6750A4 seed, whatever the accent.
+    private static IReadOnlyDictionary<string, string> DeriveTokens(string seed, bool isDark) => new Dictionary<string, string>
+    {
+        [BitCss.Var.Color.Primary.Main] = isDark ? "#CFBDFE" : "#65558F",
+    };
 
     private void HandleAccentChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
 

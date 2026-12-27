@@ -105,6 +105,12 @@ namespace BitBlazorUI {
         fromOtherTab?: boolean;
     }
 
+    /** An inline declaration of a custom property; both are empty when there is none. */
+    interface InlineVar {
+        value: string;
+        priority: string;
+    }
+
     /** One write of the bit-theme attribute, and the changes it announces once it has landed (see swapThemeAttribute). */
     interface ThemeSwap {
         /** The theme the swap writes. */
@@ -213,7 +219,9 @@ namespace BitBlazorUI {
 
         private static _dotnetNotifier: DotNetObject | null = null;
 
-        private static _appliedVarKeys = new WeakMap<HTMLElement, string[]>();
+        // The custom properties applyTheme wrote on each target: the declaration it wrote, as the browser reads it
+        // back, and the inline one it replaced (the app's own), which is put back once the property is given up.
+        private static _appliedVars = new WeakMap<HTMLElement, Map<string, { base: InlineVar, written: InlineVar }>>();
 
         // The targets applyTheme wrote ATTR_THEME_OVERLAY on: the value it wrote, and the one the target carried
         // before (a BitThemeProvider's, or the app's markup), which it merges its groups into and puts back.
@@ -759,16 +767,48 @@ namespace BitBlazorUI {
             const el = element || document.body;
             const keys = Object.keys(theme);
             const applied = new Set(keys);
-            const prev = Theme._appliedVarKeys.get(el) || [];
-            prev.filter(key => !applied.has(key)).forEach(key => el.style.removeProperty(key));
-            keys.forEach(key => el.style.setProperty(key, theme[key]));
-            Theme._appliedVarKeys.set(el, keys);
+            const prev = Theme._appliedVars.get(el);
+            const vars = new Map<string, { base: InlineVar, written: InlineVar }>();
+
+            prev?.forEach((entry, key) => applied.has(key) || Theme.releaseVar(el, key, entry));
+
+            keys.forEach(key => {
+                // A value written over applyTheme's own since is the app's, and the new one to put back.
+                const current = Theme.readInlineVar(el, key);
+                const entry = prev?.get(key);
+                const base = entry && Theme.isSameInlineVar(entry.written, current) ? entry.base : current;
+
+                el.style.setProperty(key, theme[key]);
+                vars.set(key, { base, written: Theme.readInlineVar(el, key) });
+            });
+
+            Theme._appliedVars.set(el, vars);
 
             // The family alias groups these variables re-value: every theme stylesheet re-declares its own
             // aliases of each named group on the element carrying them (Styles/theme-overlay.scss).
             Theme.writeAppliedOverlay(el, FAMILY_ALIAS_OVERLAY_GROUPS
                 .filter(([, inputs]) => inputs.some(input => applied.has(input)))
                 .map(([group]) => group));
+        }
+
+        private static readInlineVar(el: HTMLElement, key: string): InlineVar {
+            return { value: el.style.getPropertyValue(key), priority: el.style.getPropertyPriority(key) };
+        }
+
+        private static isSameInlineVar(a: InlineVar, b: InlineVar) {
+            return a.value === b.value && a.priority === b.priority;
+        }
+
+        // Puts back what the property held before applyTheme, unless something else has written over applyTheme's
+        // own since: that value is not applyTheme's to remove.
+        private static releaseVar(el: HTMLElement, key: string, entry: { base: InlineVar, written: InlineVar }) {
+            if (!Theme.isSameInlineVar(entry.written, Theme.readInlineVar(el, key))) return;
+
+            if (entry.base.value) {
+                el.style.setProperty(key, entry.base.value, entry.base.priority);
+            } else {
+                el.style.removeProperty(key);
+            }
         }
 
         // Marks the element with the groups applyTheme re-values, merged into the value it carried before, and
@@ -815,14 +855,15 @@ namespace BitBlazorUI {
             }
         }
 
-        /** Removes --bit-* properties previously applied by applyTheme on the target (default document.body), and its overlay marker. */
+        /**
+         * Removes the custom properties applyTheme applied on the target (default document.body), and its overlay
+         * marker. A property the target carried inline before gets that value back, and one written over since stays.
+         */
         public static clearAppliedTheme(element?: HTMLElement) {
             const el = element || document.body;
             Theme.clearAppliedOverlay(el);
-            const keys = Theme._appliedVarKeys.get(el);
-            if (!keys || keys.length === 0) return;
-            keys.forEach(k => el.style.removeProperty(k));
-            Theme._appliedVarKeys.delete(el);
+            Theme._appliedVars.get(el)?.forEach((entry, key) => Theme.releaseVar(el, key, entry));
+            Theme._appliedVars.delete(el);
         }
 
         public static isSystemDark() {

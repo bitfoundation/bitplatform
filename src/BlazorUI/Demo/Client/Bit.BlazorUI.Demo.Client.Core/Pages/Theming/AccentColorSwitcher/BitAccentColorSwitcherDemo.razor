@@ -6,7 +6,7 @@
 
 <DemoPage Name="AccentColorSwitcher"
           SecondaryNames="@(["Accent", "Brand", "Theming"])"
-          Description="BitAccentColorSwitcher renders a row of accent color swatches that re-theme the whole app live: one picked brand color is fed to BitThemeFactory as the seed of a complete palette, applied through BitThemeManager, and optionally persisted (localStorage and/or cookie, see BitAccentColorConfig.Persistence) so it survives a refresh - with two opt-in first-paint strategies (beyond the default None, which simply re-applies the accent after hydration) that keep the accent correct even when the served HTML comes from a cache, before any Blazor runtime is up."
+          Description="BitAccentColorSwitcher renders a row of accent color swatches that re-theme the whole app live: one picked brand color is fed to BitThemeFactory (or to a derivation of the app's own, see BitAccentColorConfig.DeriveTokens) as the seed of a complete palette, applied through BitThemeManager, and optionally persisted (localStorage and/or cookie, see BitAccentColorConfig.Persistence) so it survives a refresh - with two opt-in first-paint strategies (beyond the default None, which simply re-applies the accent after hydration) that keep the accent correct even when the served HTML comes from a cache, before any Blazor runtime is up."
           Parameters="componentParameters"
           SubClasses="componentSubClasses"
           SubEnums="componentSubEnums"
@@ -117,7 +117,7 @@
             <div>Changed accent color: <b>@(changedAccentColor ?? "-")</b></div>
         </DemoExample>
 
-        <DemoExample Title="First paint setup" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="First paint setup" RazorCode="@example6RazorCode" CodeFiles="@example6CodeFiles" Id="example6">
             <div>
                 With the default None strategy the switcher works with no further setup, but the accent is only
                 applied after hydration - a server-rendered page paints the packaged palette first and flips once
@@ -129,7 +129,7 @@
                 through the accentColor option of AddBitBlazorUIExtrasServices in the service-registration
                 method the server and the clients share (recommended, and what this website does), or defined
                 as one shared instance handed to every Config parameter - a Config parameter always outranks
-                the DI-registered one. The Razor tab shows the host-page half; the C# tab shows the
+                the DI-registered one. The .razor tab shows the host-page half; the Program.cs tab shows the
                 registration plus the optional stylesheet endpoint the StaticCss strategy can link instead of
                 inlining. The underlying BitAccentColorSsr helpers stay available for hosts that need finer
                 control (CSP nonces, custom placement).
@@ -178,7 +178,44 @@
             <BitAccentColorSwitcher />
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" Id="example8">
+        <DemoExample Title="DeriveTokens" RazorCode="@example8RazorCode" CodeFiles="@example8CodeFiles" Id="example8">
+            <div>
+                By default BitThemeFactory derives the whole palette from the picked color. A design system whose
+                color roles come from the seed differently - Material 3's tonal schemes, for example - derives them
+                itself with the DeriveTokens of the config: it receives the accent as a lower-case #rrggbb hex and
+                whether the theme is dark, and returns the CSS custom properties to apply.
+            </div>
+            <br />
+            <div>
+                Those replace the generated palette altogether, in the runtime overrides and in the first-paint CSS
+                of both strategies alike, and a token left out keeps the stylesheet's value. The exception is a token
+                built from a returned one: once hydrated, the tooltip colors, the focus ring and the --bit-sem-*
+                tokens take the packaged recipe again, so return them too when your stylesheet has its own - and
+                return the focus color along with a role color, as the sample does.
+            </div>
+            <br />
+            <div>
+                Its result is cached per accent for as long as the delegate lives, so it has to be a pure function of
+                its two arguments, must not throw, and is best a static method. It is not called for the packaged
+                palette's own primary (BitAccentColorPresets.Blue), which stays the "no override" accent and leaves
+                the app's own stylesheets to paint. It is not told which theme is active, only whether its name ends
+                in "dark", so what it returns is painted over every design system the app offers.
+            </div>
+            <br />
+            <div>
+                Set DeriveTokensVersion along with it and change it whenever the derived tokens change: it is what
+                keeps a browser from painting a snapshot or a linked stylesheet of the previous derivation, or of
+                another app on the same origin.
+            </div>
+            <br />
+            <div>
+                Like the rest of the config it is app-wide state fixed by the first initialization, so there is no
+                live sample of it here. Register it in DI: a delegate cannot be serialized, so a statically rendered
+                layout cannot hand a config that has one to a switcher with a render mode of its own.
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" Id="example9">
             <div>Use Style, Class, Styles and Classes to customize the switcher:</div>
             <br />
             <BitAccentColorSwitcher Style="padding:0.5rem;border:1px dashed gray;border-radius:0.5rem" />
