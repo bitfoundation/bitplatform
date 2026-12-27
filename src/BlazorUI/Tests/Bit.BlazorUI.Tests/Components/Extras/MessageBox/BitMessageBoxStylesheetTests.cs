@@ -101,7 +101,7 @@ public partial class BitMessageBoxStylesheetTests
         var query = SourceFiles.GetScssBlock(ReadStylesheet(), "\n@container style(--bit-msb-text-align: center) {");
 
         StringAssert.Contains(query, ".bit-msb-hdr:has(> .bit-btn) > .bit-msb-ttl:first-child {");
-        StringAssert.Contains(query, "padding-inline-start: calc(var(--bit-msb-cls-size, #{$siz-ctrl-md}) + #{spacing(2)});");
+        StringAssert.Contains(query, "padding-inline-start: calc(var(--bit-msb-cls-size, var(--bit-Button-min-height, #{$siz-ctrl-md})) + #{spacing(2)});");
 
         // The spacer is collapsed where a title fills the header, or a centered title would share the room with it.
         StringAssert.Contains(ReadStylesheet(), ".bit-msb-ttl ~ .bit-msb-spc {");
@@ -156,6 +156,20 @@ public partial class BitMessageBoxStylesheetTests
         {
             StringAssert.Contains(root, $"{property}: initial;");
         }
+    }
+
+    [TestMethod]
+    public void BitMessageBoxTitleAndIconShouldShareTheMiddleOfTheFirstLineWithTheCloseButton()
+    {
+        var block = SourceFiles.GetScssBlock(ReadStylesheet(), "\n@supports selector(:has(*)) {");
+
+        // The rows around the first line share what the button and the glyph need beyond it, so neither height is assumed.
+        StringAssert.Contains(block, "grid-template-rows: auto calc(var(--bit-msb-ttl-size) * #{$msb-ttl-line-height}) auto 1fr;");
+        StringAssert.Contains(block, "row-gap: 0 !important;");
+        StringAssert.Contains(block, "grid-row: 2 / -1;");
+        StringAssert.Contains(block, "grid-row: 1 / 4;");
+        StringAssert.Contains(block, "align-self: center;");
+        Assert.IsFalse(block.Contains("$siz-ctrl"), "The height of the close button is assumed rather than left to the layout.");
     }
 
     [TestMethod]

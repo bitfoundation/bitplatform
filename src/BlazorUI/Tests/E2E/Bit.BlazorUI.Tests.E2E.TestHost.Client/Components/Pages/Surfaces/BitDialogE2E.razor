@@ -69,6 +69,7 @@
 
 <E2ESection Id="header-footer" Title="Header and footer: Subtitle, HeaderTemplate, FooterTemplate, Body, aria ids">
     <button id="btn-subtitle-open" @onclick="() => _subtitleOpen = true">Subtitle</button>
+    <button id="btn-longtitle-open" @onclick="() => _longTitleOpen = true">Long title</button>
     <button id="btn-header-open" @onclick="() => _headerOpen = true">HeaderTemplate</button>
     <button id="btn-footer-open" @onclick="() => _footerOpen = true">FooterTemplate</button>
     <button id="btn-custom-open" @onclick="() => _customOpen = true">Custom content</button>
@@ -77,6 +78,9 @@
 
     <BitDialog Id="subtitle-dialog" @bind-IsOpen="_subtitleOpen" Title="Publish this version?" Subtitle="Version 4.2.0"
                Message="Everyone will see this version." />
+
+    <BitDialog Id="longtitle-dialog" @bind-IsOpen="_longTitleOpen" Width="320px"
+               Title="Do you want to publish this version to everyone in the organization?" Message="The title wraps." />
 
     <BitDialog Id="header-dialog" @bind-IsOpen="_headerOpen" AriaLabel="Storage almost full"
                Message="Delete something to keep syncing.">
@@ -533,6 +537,7 @@
     private bool _noHeaderOpen;
 
     private bool _subtitleOpen;
+    private bool _longTitleOpen;
     private bool _headerOpen;
     private bool _footerOpen;
     private bool _customOpen;

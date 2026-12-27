@@ -406,6 +406,26 @@ public class BitDialogE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("btn-labels-open", "labels-dialog")]
+    [DataRow("btn-subtitle-open", "subtitle-dialog")]
+    [DataRow("btn-longtitle-open", "longtitle-dialog")]
+    public async Task Title_ItsFirstLine_SharesItsMiddleWithTheCloseButton(string buttonId, string dialogId)
+    {
+        await OpenAsync(PagePath);
+        await OpenDialogAsync(buttonId, dialogId);
+
+        var title = Part(dialogId, ".bit-dlg-ttl");
+        var close = Part(dialogId, ".bit-dlg-cls");
+
+        if (dialogId is "longtitle-dialog")
+        {
+            Assert.IsTrue((await BoxAsync(title)).Height > (await BoxAsync(close)).Height * 1.5, "The title takes one line only.");
+        }
+
+        Assert.AreEqual(await close.MiddleAsync(), await title.FirstLineMiddleAsync(), 1);
+    }
+
+    [TestMethod]
     public async Task HeaderTemplate_ReplacesTheTitleAndKeepsTheCloseButtonBesideIt()
     {
         await OpenAsync(PagePath);
