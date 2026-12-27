@@ -57,6 +57,14 @@
     <Project Path="Bit.BlazorUI.AI/Bit.BlazorUI.AI.Server/Bit.BlazorUI.AI.Server.csproj" />
     <Project Path="Bit.BlazorUI.AI/Bit.BlazorUI.AI.SignalR/Bit.BlazorUI.AI.SignalR.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../Bswup/Bit.Bswup/Bit.Bswup.csproj" />
+    <Project Path="../Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj" />
+    <Project Path="../Toolings/CodeAnalyzers/Bit.CodeAnalyzers/Bit.CodeAnalyzers.csproj" />
+    <Project Path="../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" />
+    <Project Path="../Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.BlazorUI.Analyzers/Bit.BlazorUI.Analyzers.csproj" />
   <Project Path="Bit.BlazorUI.Assets/Bit.BlazorUI.Assets.csproj" />
   <Project Path="Bit.BlazorUI.Build/Bit.BlazorUI.Build.csproj" />

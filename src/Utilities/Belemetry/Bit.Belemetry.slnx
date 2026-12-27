@@ -46,6 +46,9 @@
     <Project Path="Tests/Bit.Belemetry.Tests.Harness.Web.Client/Bit.Belemetry.Tests.Harness.Web.Client.csproj" />
     <Project Path="Tests/Bit.Belemetry.Tests.Harness.Hybrid/Bit.Belemetry.Tests.Harness.Hybrid.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+  </Folder>
   <Project Path="Bit.Belemetry/Bit.Belemetry.csproj" />
   <Project Path="Bit.Belemetry.EntityFrameworkCore/Bit.Belemetry.EntityFrameworkCore.csproj" />
   <Project Path="Bit.Belemetry.Hangfire/Bit.Belemetry.Hangfire.csproj" />

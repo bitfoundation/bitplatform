@@ -5,6 +5,20 @@
     <File Path="Clean.bat" />
     <File Path="src/Directory.Build.props" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../BlazorUI/Bit.BlazorUI.Analyzers/Bit.BlazorUI.Analyzers.csproj" />
+    <Project Path="../../BlazorUI/Bit.BlazorUI.Assets/Bit.BlazorUI.Assets.csproj" />
+    <Project Path="../../BlazorUI/Bit.BlazorUI.Build/Bit.BlazorUI.Build.csproj" />
+    <Project Path="../../BlazorUI/Bit.BlazorUI.Icons/Bit.BlazorUI.Icons.csproj" />
+    <Project Path="../../BlazorUI/Bit.BlazorUI.SourceGenerators/Bit.BlazorUI.SourceGenerators.csproj" />
+    <Project Path="../../BlazorUI/Bit.BlazorUI/Bit.BlazorUI.csproj" />
+    <Project Path="../../Bswup/Bit.Bswup/Bit.Bswup.csproj" />
+    <Project Path="../../Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj" />
+    <Project Path="../../Toolings/CodeAnalyzers/Bit.CodeAnalyzers/Bit.CodeAnalyzers.csproj" />
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" />
+    <Project Path="../../Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="src/Bit.Websites.Sales.Client/Bit.Websites.Sales.Client.csproj" />
   <Project Path="src/Bit.Websites.Sales.Server/Bit.Websites.Sales.Server.csproj" />
   <Project Path="src/Bit.Websites.Sales.Shared/Bit.Websites.Sales.Shared.csproj" />

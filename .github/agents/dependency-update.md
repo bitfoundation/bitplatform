@@ -187,7 +187,7 @@ needs come in younger than a week.
 Extract every pin, attribute order varies, so do not assume `Include` precedes `Version`:
 
 ```bash
-grep -rhoE '<Package(Reference|Version)[^>]*/?>' --include=*.csproj --include=*.props src/ \
+grep -rhoE '<Package(Reference|Version|Download)[^>]*/?>' --include=*.csproj --include=*.props src/ \
   | grep 'Version="' \
   | sed -E 's/.*Include="([^"]+)".*/\1|&/' | sed -E 's/\|.*Version="([^"]+)".*/|\1/' \
   | sort -u
@@ -195,6 +195,13 @@ grep -rhoE '<Package(Reference|Version)[^>]*/?>' --include=*.csproj --include=*.
 
 A `Condition="..."` attribute can sit between `PackageReference` and `Include` (the TFM-conditioned floors) — a
 naive `Include="X" Version="Y"` regex silently drops those packages.
+
+A pin that prints as a property, such as `[$(AspNetCoreNet11Version)]`, is moved where the property is set. The
+`PackageDownload` items of `Bit.BlazorES2019` take theirs from `AspNetCoreNet10Version` and `AspNetCoreNet11Version`
+in its csproj: the ASP.NET Core releases whose Blazor scripts it converts. Move each with the other
+`Microsoft.AspNetCore.*` packages of its band, or the package, the demos and the websites serve the scripts of an older
+release than the framework they run on. The paths of the scripts inside those packages can change between releases, so
+build the project after moving them.
 
 NuGet audit warnings (NU1902/NU1903) on a transitive package whose DLL the shared framework also
 carries, such as `System.Security.Cryptography.Pkcs` in `Microsoft.AspNetCore.App`, are noise: the

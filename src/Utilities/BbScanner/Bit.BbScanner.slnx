@@ -38,6 +38,10 @@
     <Project Path="Tests/Bit.BbScanner.Tests.E2E/Bit.BbScanner.Tests.E2E.csproj" />
     <Project Path="Tests/Bit.BbScanner.Benchmarks/Bit.BbScanner.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.BbScanner/Bit.BbScanner.csproj" />
   <Project Path="Bit.BbScanner.Maui/Bit.BbScanner.Maui.csproj" />
 </Solution>

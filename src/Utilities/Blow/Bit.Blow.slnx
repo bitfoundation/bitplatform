@@ -6,6 +6,10 @@
         <File Path="../../global.json" />
         <File Path="README.md" />
     </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
     <Folder Name="/Demo/">
         <Project Path="Demo/Client/Bit.Blow.Demo.Client.csproj" />
         <Project Path="Demo/Server/Bit.Blow.Demo.Server.csproj" />

@@ -2,6 +2,8 @@
   "solution": {
     "path": "Bit.Bonboarding.slnx",
     "projects": [
+      "..\\..\\Toolings\\Minifier\\Bit.Minifier\\Bit.Minifier.csproj",
+      "..\\Belemetry\\Bit.Belemetry\\Bit.Belemetry.csproj",
       "Bit.Bonboarding\\Bit.Bonboarding.csproj",
       "Demo\\Client\\Bit.Bonboarding.Demo.Client.csproj",
       "Demo\\Server\\Bit.Bonboarding.Demo.Server.csproj",

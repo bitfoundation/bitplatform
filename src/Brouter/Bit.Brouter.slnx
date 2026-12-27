@@ -41,6 +41,10 @@
     <Project Path="Tests/Bit.Brouter.Tests.Harness.Web.Client/Bit.Brouter.Tests.Harness.Web.Client.csproj" />
     <Project Path="Tests/Bit.Brouter.Tests.Harness.Hybrid/Bit.Brouter.Tests.Harness.Hybrid.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Brouter/Bit.Brouter.csproj" />
   <Project Path="Bit.Brouter.Generators/Bit.Brouter.Generators.csproj" />
 </Solution>
