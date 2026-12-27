@@ -52,6 +52,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     private bool _awaitsTakeOver;
     private int _loadVersion;
     private object? _resetKey;
+    private readonly BitItemKeys _itemKeys = new();
     // The parameter pass that belongs to the initialization has not run yet (see OnParametersSetAsync).
     private bool _awaitsFirstPass;
     private int _resetsInTurn;
@@ -278,7 +279,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// </summary>
     /// <remarks>
     /// Each item gets a wrapper element to carry the key, which is laid out with display:contents so it adds
-    /// nothing to the layout. The keys have to be unique among the loaded items.
+    /// nothing to the layout. The keys should be unique among the loaded items; an item that comes twice is
+    /// rendered twice.
     /// </remarks>
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 

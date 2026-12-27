@@ -4,6 +4,8 @@
 
 @{
     var template = ItemTemplate ?? ChildContent;
+
+    _itemKeys.Clear();
 }
 
 @* The status blocks are rendered after the items in every mode; in the reversed mode the stylesheet
@@ -40,7 +42,7 @@
             @for (var i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
-                <article @key="ItemKey?.Invoke(item)" class="@itemClass" style="@Styles?.Item" tabindex="0" aria-label="@ItemAriaLabel?.Invoke(item)"
+                <article @key="_itemKeys.Next(ItemKey?.Invoke(item))" class="@itemClass" style="@Styles?.Item" tabindex="0" aria-label="@ItemAriaLabel?.Invoke(item)"
                          aria-posinset="@(offset + i + 1)" aria-setsize="@setSize">
                     @ItemFragment(item, template)
                 </article>
@@ -63,7 +65,7 @@
                wrapper the key needs is laid out with display:contents, so it adds nothing to the layout. *@
             foreach (var item in _items)
             {
-                <div @key="ItemKey(item)" class="@GetKeyedItemClass()" style="@Styles?.Item">@ItemFragment(item, template)</div>
+                <div @key="_itemKeys.Next(ItemKey(item))" class="@GetKeyedItemClass()" style="@Styles?.Item">@ItemFragment(item, template)</div>
             }
         }
     }
