@@ -30,7 +30,7 @@ Two workflows publish the NuGet packages: CD Prerelease nuget packages on a `v-*
 
 Apart from the exceptions below, each CI, E2E and CD workflow is called by exactly one All workflow, the one for its folder. A workflow can call at most 50 different workflows, so no single run covers everything: before a release, run the five CI and E2E ones.
 
-All Release Build starts on pull requests titled Prerelease, Release or Version, and by hand. It builds every folder solution in Release, each in a job of its own. The websites build there too.
+All Release Build starts on pull requests titled Prerelease, Release or Version, and by hand. It builds every folder solution in Release, each in a job of its own. The websites build there too. It also packs what CD Nuget packages publishes, and publishes a small app that installs the packed Bit.BlazorES2019, since everything here references that one as a project.
 
 ## Concurrency
 

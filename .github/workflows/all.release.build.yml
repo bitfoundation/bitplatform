@@ -156,6 +156,53 @@ jobs:
       if: matrix.group == 'toolings'
       run: dotnet build src/Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj --configuration Release -p:PackageOutputPath=${{ github.workspace }}/packages/
 
+    # The demos and the websites reference Bit.BlazorES2019 as a project and import its targets by hand, so only an app
+    # outside the repository shows that NuGet restores the package, imports its targets and finds its scripts.
+    - name: Publish an app that installs the packed BlazorES2019
+      if: matrix.group == 'toolings'
+      run: |
+        package=$(basename packages/Bit.BlazorES2019.*.nupkg .nupkg)
+        scripts="$GITHUB_WORKSPACE/src/Toolings/BlazorES2019/Bit.BlazorES2019/contentFiles/any"
+        mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+        cat > nuget.config <<EOF
+        <configuration>
+          <packageSources>
+            <clear />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            <add key="bit-release" value="$GITHUB_WORKSPACE/packages" />
+          </packageSources>
+          <packageSourceMapping>
+            <packageSource key="nuget.org">
+              <package pattern="*" />
+            </packageSource>
+            <packageSource key="bit-release">
+              <package pattern="Bit.*" />
+            </packageSource>
+          </packageSourceMapping>
+        </configuration>
+        EOF
+        cat > Consumer.csproj <<EOF
+        <Project Sdk="Microsoft.NET.Sdk.Web">
+          <PropertyGroup>
+            <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="Bit.BlazorES2019" Version="[${package#Bit.BlazorES2019.}]" />
+          </ItemGroup>
+        </Project>
+        EOF
+        echo 'Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(args).Build().Run();' > Program.cs
+        for framework in net11.0 net10.0; do
+          dotnet publish -c Release -f $framework -o publish/$framework
+          # NuGet alone gets the scripts published; only the package's targets copy them to the build output too.
+          for output in bin/Release publish; do
+            for script in server web webassembly webview; do
+              file="$framework/wwwroot/_framework/bit.blazor.$script.es2019.js"
+              cmp "$scripts/$file" "$output/$file"
+            done
+          done
+        done
+
   build-release-apps:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, 'Prerelease') || startsWith(github.event.pull_request.title, 'Release') || startsWith(github.event.pull_request.title, 'Version')
     name: build ${{ matrix.name }} for release
