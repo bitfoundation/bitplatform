@@ -1149,6 +1149,45 @@ public class BitPivotTests : BunitTestContext
         Assert.AreEqual("two:2", component.Find("[role=tabpanel] .counter").TextContent);
     }
 
+    [TestMethod,
+         DataRow(true),
+         DataRow(false)]
+    public void BitPivotKeepMountedShouldKeepWhatAPanelHoldsWhenATabBeforeItIsFirstShown(bool bound)
+    {
+        string? key = "two";
+
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.KeepMounted, true);
+
+            if (bound)
+            {
+                parameters.Bind(p => p.SelectedKey, key, v => key = v);
+            }
+            else
+            {
+                parameters.Add(p => p.DefaultSelectedKey, key);
+            }
+
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "one").AddChildContent("first"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "two").AddChildContent<BitPivotPanelCounter>(c => c.Add(x => x.Name, "two")));
+        });
+
+        component.Find(".counter").Click();
+        Assert.AreEqual("two:1", component.Find(".counter").TextContent);
+
+        // The pivot started on the second tab, so the first one's panel now goes in ahead of a panel already there:
+        // rendered by position, it would have taken that panel over and the second tab's content been built anew.
+        component.FindAll("[role=tab]")[0].Click();
+
+        Assert.AreEqual(2, component.FindAll("[role=tabpanel]").Count);
+        Assert.AreEqual("two:1", component.Find("[role=tabpanel][hidden] .counter").TextContent);
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.AreEqual("two:1", component.Find("[role=tabpanel]:not([hidden]) .counter").TextContent);
+    }
+
     [TestMethod]
     public void BitPivotAutoHideSlideButtonsShouldOnlyRenderThemWithSomethingToSlideTo()
     {
