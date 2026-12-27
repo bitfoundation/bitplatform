@@ -40,6 +40,7 @@ public static class DocsNav
             new("ScreenOrientation", "screen-orientation", "Read, lock and observe the screen orientation.", typeof(ScreenOrientationPage), ApiSupport.Partial),
             new("VisualViewport", "visual-viewport", "The visual viewport: scale, offsets and resize events.", typeof(VisualViewportPage)),
             new("Performance", "performance", "High-resolution timing, marks, measures, typed navigation/resource/long-task entries and Web Vitals.", typeof(PerformancePage), ApiSupport.Partial),
+            new("WebAssembly", "web-assembly", "Whether the browser runs WebAssembly, and which of its features it has - SIMD, exception handling, threads and more.", typeof(WebAssemblyPage), ApiSupport.Partial),
             new("Reporting", "reporting", "Observe deprecation, intervention and crash reports.", typeof(ReportingPage), ApiSupport.Chromium),
             new("Console", "console", "The full browser console API from C#: log, table, group, time.", typeof(ConsolePage)),
         ]),

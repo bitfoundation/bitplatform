@@ -63,6 +63,7 @@
 @inject Bit.Butil.ViewTransition viewTransition
 @inject Bit.Butil.VisualViewport visualViewport
 @inject Bit.Butil.WakeLock wakeLock
+@inject Bit.Butil.WebAssembly webAssembly
 @inject Bit.Butil.WebAudio webAudio
 @inject Bit.Butil.WebAuthn webAuthn
 @inject Bit.Butil.WebLocks webLocks
@@ -398,6 +399,7 @@ _canPickContacts = await contactPicker.IsSupported();
         ["view-transition"] = () => viewTransition.IsSupported(),
         ["visual-viewport"] = () => visualViewport.IsSupported(),
         ["wake-lock"] = () => wakeLock.IsSupported(),
+        ["web-assembly"] = () => webAssembly.IsSupported(),
         ["web-audio"] = () => webAudio.IsSupported(),
         ["web-authn"] = () => new ValueTask<bool>(webAuthn.IsSupported()),
         ["web-locks"] = () => webLocks.IsSupported(),

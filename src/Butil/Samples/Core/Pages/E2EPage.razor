@@ -47,6 +47,7 @@
 @inject Bit.Butil.WebRtc webRtc
 @inject Bit.Butil.Compression compression
 @inject Bit.Butil.Push push
+@inject Bit.Butil.WebAssembly webAssembly
 @inject Bit.Butil.TrustedTypes trustedTypes
 @inject Bit.Butil.Sanitizer sanitizer
 @inject NavigationManager navManager
@@ -266,6 +267,12 @@
 <section>
     <h3>Compression</h3>
     <button id="compression-limit" @onclick="CompressionOutputLimit">decompress up to a limit</button>
+</section>
+
+<section>
+    <h3>WebAssembly</h3>
+    <button id="wasm-features" @onclick="WebAssemblyFeatures">supported features</button>
+    <button id="wasm-validate" @onclick="WebAssemblyValidate">validate modules</button>
 </section>
 
 <section>
@@ -1583,6 +1590,31 @@
         var exact = await compression.Decompress(packed, maxLength: zeros.Length);
         var over = await compression.Decompress(packed, maxLength: zeros.Length - 1);
         Set($"compression:limit:{packed.Length < 1024}/{exact?.Length ?? -1}/{exact.AsSpan().SequenceEqual(zeros)}/{over is null}");
+    }
+
+    // ─── WebAssembly ────────────────────────────────────────────────────────────
+    private async Task WebAssemblyFeatures()
+    {
+        var all = Enum.GetValues<WebAssemblyFeature>();
+        var features = await webAssembly.GetSupportedFeatures();
+
+        var agree = true;
+        foreach (var feature in all)
+        {
+            agree &= await webAssembly.IsFeatureSupported(feature) == features.Contains(feature);
+        }
+
+        Set($"wasm:features:{agree}/{string.Join(',', features)}/{string.Join(',', all.Except(features))}");
+    }
+
+    private async Task WebAssemblyValidate()
+    {
+        // An empty module, the same one cut short, and no bytes at all.
+        var supported = await webAssembly.IsSupported();
+        var empty = await webAssembly.Validate([0, 97, 115, 109, 1, 0, 0, 0]);
+        var cut = await webAssembly.Validate([0, 97, 115, 109, 1, 0, 0]);
+        var nothing = await webAssembly.Validate([]);
+        Set($"wasm:validate:{supported}/{empty}/{cut}/{nothing}");
     }
 
     // ─── Push ───────────────────────────────────────────────────────────────────
