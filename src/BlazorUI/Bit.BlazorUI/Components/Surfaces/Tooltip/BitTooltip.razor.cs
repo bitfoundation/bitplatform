@@ -58,6 +58,16 @@ public partial class BitTooltip : BitComponentBase
     // two apart for a tooltip a click opened: a Tab away dismisses it, a press on its own text does not.
     private bool _isPressWithin;
 
+    // Whether a tap inside the component has ended without the focus having moved since. The browser moves the
+    // focus of a tap with the mouse events it sends after the touch ones, so after the up and the leave that end
+    // the press above: the focus such a tap takes off the anchor is still the tap, not the user leaving. The next
+    // focus change, press or key puts it back, so that a Tab away after a tap that moved no focus is heard.
+    private bool _isTapFocusPending;
+
+    // Whether the press under way on the anchor found the tooltip on the screen. The touch timer can take the
+    // tooltip away while the finger is still down, and the up of that press must not bring it back.
+    private bool _isPressOnShown;
+
     // The relationship last mirrored onto the anchor, so that the round trip to the DOM is made when what
     // it would write has actually changed rather than once per render.
     private string _syncedAria = string.Empty;
@@ -815,6 +825,7 @@ public partial class BitTooltip : BitComponentBase
 
         _isPointerOver = false;
         _isPressWithin = false;
+        _isPressOnShown = false;
 
         // A press that has not been followed by a focus of its own leaves nothing behind once the pointer
         // is gone, so the next keyboard arrival is answered as the keyboard rather than as that press. A tap
@@ -850,6 +861,7 @@ public partial class BitTooltip : BitComponentBase
         if (IsControlledExternally) return;
 
         _isFocusWithin = true;
+        _isTapFocusPending = false;
 
         if (IsHeldByFocus is false) return;
 
@@ -864,9 +876,11 @@ public partial class BitTooltip : BitComponentBase
 
         var wasHeldByFocus = IsHeldByFocus;
         var wasShownByClick = _isShownByClick && Shown;
+        var isPressWithin = _isPressWithin || _isTapFocusPending;
 
         _isFocusWithin = false;
         _isFocusFromPointer = false;
+        _isTapFocusPending = false;
 
         // A tooltip a press of the anchor opened is held by nothing that can end on its own, so what
         // dismisses it is the next thing the user does elsewhere: a Tab away from the anchor takes the focus
@@ -877,7 +891,7 @@ public partial class BitTooltip : BitComponentBase
         // the tooltip keeps it as well, and the pointer leaving is then what dismisses it.
         if (wasShownByClick)
         {
-            if (_isPressWithin || IsHeldByHover) return;
+            if (isPressWithin || IsHeldByHover) return;
 
             await HideAfterDelay(0);
 
@@ -896,6 +910,7 @@ public partial class BitTooltip : BitComponentBase
     {
         // Any button moves the focus, so the focus lost to any of them belongs to the press.
         _isPressWithin = true;
+        _isTapFocusPending = false;
 
         // The focus that follows a press is the press, not the keyboard, and the tooltip is already being
         // shown by the pointer that made it. Recording it here is what lets the focus in the moment after
@@ -903,11 +918,14 @@ public partial class BitTooltip : BitComponentBase
         if (e.Button != 0) return;
 
         _isFocusFromPointer = true;
+        _isPressOnShown = Shown;
     }
 
     private async Task HandlePointerUp(PointerEventArgs e)
     {
-        _isPressWithin = false;
+        var wasPressOnShown = _isPressOnShown;
+
+        EndPress(e);
 
         if (IsControlledExternally) return;
 
@@ -931,7 +949,7 @@ public partial class BitTooltip : BitComponentBase
             {
                 await HideAfterDelay(0);
             }
-            else
+            else if (wasPressOnShown is false)
             {
                 _isShownByClick = true;
 
@@ -953,6 +971,9 @@ public partial class BitTooltip : BitComponentBase
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
+        // A focus that moves from here on is the keyboard's, not that of a tap that came before it.
+        _isTapFocusPending = false;
+
         if (IsControlledExternally) return;
 
         // The JS side takes an Escape that dismisses a shown tooltip before it reaches this handler, so this is
@@ -1028,9 +1049,22 @@ public partial class BitTooltip : BitComponentBase
     // Bound so that their propagation can be stopped, which is what keeps a pointer pressed or released inside
     // the tooltip from reaching the handlers on the root. All they note is that a press is under way inside the
     // component, so the focus it takes to the body is not taken for the user leaving.
-    private void HandleSurfacePointerDown(PointerEventArgs e) => _isPressWithin = true;
+    private void HandleSurfacePointerDown(PointerEventArgs e)
+    {
+        _isPressWithin = true;
+        _isTapFocusPending = false;
+    }
 
-    private void HandleSurfacePointerUp(PointerEventArgs e) => _isPressWithin = false;
+    private void HandleSurfacePointerUp(PointerEventArgs e) => EndPress(e);
+
+    private void EndPress(PointerEventArgs e)
+    {
+        _isPressWithin = false;
+        _isPressOnShown = false;
+
+        // Only a finger's: a mouse and a pen move the focus while they are still down.
+        _isTapFocusPending = e.PointerType is "touch";
+    }
 
     // The way the group takes a sibling off the screen. It leaves a tooltip the page itself is driving
     // alone, since a state that was handed over is not the group's to change, and it gives up the reasons

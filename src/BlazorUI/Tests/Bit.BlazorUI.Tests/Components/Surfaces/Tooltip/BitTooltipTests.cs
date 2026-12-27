@@ -25,6 +25,10 @@ public class BitTooltipTests : BunitTestContext
         component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
     }
 
+    // A wait for a render that a delay of the tooltip makes returns while the rest of that delay's work still holds
+    // the dispatcher, where an event sent right away would only be queued - and asserted on before it is handled.
+    private static Task SettleAsync(IRenderedComponent<BitTooltip> component) => component.InvokeAsync(() => { });
+
 
 
     [TestMethod]
@@ -1729,7 +1733,7 @@ public class BitTooltipTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitTooltipShowOnClickShownByALongPressShouldBeHiddenByTheNextTap()
+    public async Task BitTooltipShowOnClickShownByALongPressShouldBeHiddenByTheNextTap()
     {
         var component = RenderComponent<BitTooltip>(parameters =>
         {
@@ -1745,6 +1749,8 @@ public class BitTooltipTests : BunitTestContext
         component.WaitForAssertion(() =>
             Assert.IsTrue(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk")));
 
+        await SettleAsync(component);
+
         // The up of the press that showed it does not take it away again.
         component.Find(".bit-ttp").TriggerEvent("onpointerup", Touch());
         component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
@@ -1754,6 +1760,112 @@ public class BitTooltipTests : BunitTestContext
         Tap(component);
 
         Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    // The browser moves the focus of a tap with the mouse events that follow the touch ones, so the focus leaves
+    // the anchor only after the up and the leave of the tap on the text.
+    [TestMethod]
+    public void BitTooltipShowOnClickShownByATapShouldStayWhenItsOwnTextIsTapped()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        Tap(component);
+        component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+
+        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Touch());
+        component.Find(".bit-ttp-wrp").TriggerEvent("onpointerdown", Touch());
+        component.Find(".bit-ttp-wrp").TriggerEvent("onpointerup", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk"));
+    }
+
+    // The focus is already on one control of the anchor when the tap that shows the tooltip lands on another.
+    [TestMethod]
+    public void BitTooltipShowOnClickShouldSurviveATapMovingTheFocusInsideTheAnchor()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.ShowOnFocus, false);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+
+        Tap(component);
+        component.Find(".bit-ttp").TriggerEvent("onfocusout", new FocusEventArgs());
+        component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BitTooltipShowOnClickShownByATapShouldBeDismissedByATabAway(bool tapMovesTheFocus)
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        Tap(component);
+
+        // A tap on a control that has the focus already moves none, so nothing but the key ends it.
+        if (tapMovesTheFocus)
+        {
+            component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+        }
+
+        component.Find(".bit-ttp").KeyDown(Key.Tab);
+        component.Find(".bit-ttp").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
+    public async Task BitTooltipShowOnClickHiddenDuringAPressShouldNotBeShownAgainByItsUp()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, 300);
+        });
+
+        Tap(component);
+
+        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerdown", Touch());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+
+        // TouchHideDelay runs out with the finger still down.
+        component.WaitForAssertion(() =>
+            Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis")), TimeSpan.FromSeconds(10));
+
+        await SettleAsync(component);
+
+        component.Find(".bit-ttp").TriggerEvent("onpointerup", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+
+        // The next tap is a press of its own.
+        Tap(component);
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
     }
 
     [TestMethod]

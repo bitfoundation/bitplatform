@@ -60,6 +60,12 @@
         <BitTooltip Id="ttp-touchclick" Text="Toggled by a tap" ShowOnClick TouchHideDelay="0">
             <button id="ttp-touchclick-anchor" type="button">Tap to toggle</button>
         </BitTooltip>
+        <BitTooltip Id="ttp-touchtext" Text="Tap my text" ShowOnClick Interactive TouchHideDelay="0">
+            <button id="ttp-touchtext-anchor" type="button">Tap, then the text</button>
+        </BitTooltip>
+        <BitTooltip Id="ttp-touchhold" Text="Hidden while held" ShowOnClick TouchHideDelay="1500">
+            <button id="ttp-touchhold-anchor" type="button">Tap, then hold</button>
+        </BitTooltip>
         <span id="away-touch" class="e2e-ttp-away">Away</span>
     </div>
     <span id="touch-shows">@_touchShows</span>
