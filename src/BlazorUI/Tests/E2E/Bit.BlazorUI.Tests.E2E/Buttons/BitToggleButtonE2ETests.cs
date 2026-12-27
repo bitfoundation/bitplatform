@@ -564,6 +564,28 @@ public class BitToggleButtonE2ETests : E2ETestBase
         await Expect(Btn("fxc-fixed")).ToHaveCSSAsync("color", on);
     }
 
+    [TestMethod]
+    public async Task FixedColor_ReadsAVariableOfItsOwn_ApartFromTheHoverColorOfOrdinaryToggleButtons()
+    {
+        await OpenAsync("/e2e/toggle-button");
+
+        foreach (var (id, color) in new[] { ("fxc-var-text", "rgb(250, 240, 230)"), ("fxc-var-outline", "rgb(230, 240, 250)") })
+        {
+            await Expect(Btn(id)).ToHaveCSSAsync("color", color);
+            await Btn(id).HoverAsync();
+            await Expect(Btn(id)).ToHaveCSSAsync("background-color", "rgb(0, 80, 140)");
+            await Expect(Btn(id)).ToHaveCSSAsync("color", color);
+        }
+
+        await Btn("fxc-var-ordinary").HoverAsync();
+        await Expect(Btn("fxc-var-ordinary")).ToHaveCSSAsync("color", "rgb(20, 20, 20)");
+
+        // A checked one holds the checked foreground, which has a variable of its own already.
+        await Expect(Btn("fxc-var-checked")).ToHaveCSSAsync("color", "rgb(255, 255, 0)");
+        await Btn("fxc-var-checked").HoverAsync();
+        await Expect(Btn("fxc-var-checked")).ToHaveCSSAsync("color", "rgb(255, 255, 0)");
+    }
+
     // ---------- accessibility ----------
 
     [TestMethod]

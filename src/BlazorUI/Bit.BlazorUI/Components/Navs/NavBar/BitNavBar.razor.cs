@@ -572,6 +572,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         return BitStringJoin.Join(' ',
             "bit-nbr-itm",
+            Filled ? "bit-nbr-ifl" : null,
             Classes?.Item,
             GetClass(item),
             isSelected ? "bit-nbr-sel" : null,

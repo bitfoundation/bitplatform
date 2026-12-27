@@ -47,7 +47,7 @@
      aria-keyshortcuts="@keyShortcuts"
      aria-describedby="@describedBy"
      aria-disabled="@ariaDisabled"
-     aria-selected="@(IsSelected ? "true": "false")">
+     aria-selected="@(_IsSelected ? "true": "false")">
     <span style="@Parent?.Styles?.HeaderItemContent" class="bit-pvti-cnt @Parent?.Classes?.HeaderItemContent">
         @{
             var icon = BitIconInfo.From(Icon, IconName);

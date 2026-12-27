@@ -14,6 +14,7 @@ public partial class BitPersona : BitComponentBase
     private string? _rel;
     private bool _isLoaded;
     private bool _hasError;
+    private bool _hasFadedIn;
 
 
 
@@ -93,9 +94,9 @@ public partial class BitPersona : BitComponentBase
     /// <see cref="ImageInitials"/> or <see cref="PrimaryText"/>, so the same person always gets the same color.
     /// <br />
     /// The picked color counts as a choice, the same as an explicit <see cref="CoinColor"/>: it wins over the
-    /// <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c> and <c>--bit-Persona-ring-color</c>
-    /// variables, since telling people apart by color is what turning this on asked for and one variable set on
-    /// <c>:root</c> would otherwise paint every one of them the same.
+    /// <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c>, <c>--bit-Persona-coin-foreground</c>
+    /// and <c>--bit-Persona-ring-color</c> variables, since telling people apart by color is what
+    /// turning this on asked for and one variable set on <c>:root</c> would otherwise paint every one of them the same.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool AutoCoinColor { get; set; }
@@ -120,9 +121,9 @@ public partial class BitPersona : BitComponentBase
     /// The background color when the user's initials are displayed.
     /// </summary>
     /// <remarks>
-    /// An explicit value wins over the <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c> and
-    /// <c>--bit-Persona-ring-color</c> variables; left unset (and with <see cref="AutoCoinColor"/> off), the coin is
-    /// Info unless those variables say otherwise.
+    /// An explicit value wins over the <c>--bit-Persona-coin-background</c>, <c>--bit-Persona-coin-color</c>,
+    /// <c>--bit-Persona-coin-foreground</c> and <c>--bit-Persona-ring-color</c> variables; left unset (and with
+    /// <see cref="AutoCoinColor"/> off), the coin is Info unless those variables say otherwise.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitColor? CoinColor { get; set; }
@@ -1331,9 +1332,9 @@ public partial class BitPersona : BitComponentBase
 
         // The fallback sits behind the picture, so a picture that is still fading in has it showing through
         // what has not been painted yet - and taking it away the moment the load lands, with the fade only
-        // just begun, leaves a flash of an empty coin in its place. It stays for a fading picture instead,
-        // covered by it as it arrives rather than pulled out from under it.
-        return _hasError || (ShowInitialsUntilImageLoads && (_isLoaded is false || ImageFadeIn));
+        // just begun, leaves a flash of an empty coin in its place. It stays until the fade is over instead,
+        // and goes then, since a picture with transparency would show it for good.
+        return _hasError || (ShowInitialsUntilImageLoads && (_isLoaded is false || (ImageFadeIn && _hasFadedIn is false)));
     }
 
     /// <summary>
@@ -1403,6 +1404,8 @@ public partial class BitPersona : BitComponentBase
     {
         _hasError = true;
         _isLoaded = true;
+        // The image element goes with the error, so the next picture is faded in by an element of its own.
+        _hasFadedIn = false;
 
         await OnImageError.InvokeAsync(e);
     }
@@ -1421,10 +1424,26 @@ public partial class BitPersona : BitComponentBase
         await OnImageLoad.InvokeAsync(e);
     }
 
+    /// <remarks>
+    /// Bound only where the initials wait for the fade. The animation starts with the image element rather than with the
+    /// picture, so it can end before the load does; the initials go once both are over.
+    /// </remarks>
+    private void HandleOnFadeInEnd(BitAnimationEventArgs e)
+    {
+        // An animation of the page's own on the image is not the fade. An end with no name was fired before the library's
+        // script had registered the event's arguments.
+        if (e.AnimationName.HasValue() && e.AnimationName != "bit-prs-fade-in-anm") return;
+
+        _hasFadedIn = true;
+    }
+
     private void OnSetImageSource()
     {
         _hasError = false;
         _isLoaded = false;
+
+        // A new source on the same image element does not play the fade again; an element that is gone takes it along.
+        if (HasImage is false) _hasFadedIn = false;
 
         StateHasChanged();
     }

@@ -1220,6 +1220,7 @@ The tier must not take away what the shared variable could do before it:
   that overrides its variant, so it reads what the item's own variant resolved (`--bit-tln-dot-ico-clr-bg`).
 - **FixedColor fixes the variant's on-color**: a Fill button's resting foreground, an Outline or Text one's hover
   foreground - never `--bit-X-outline-color` / `-text-color`, which is the role's color and vanishes on the hover fill.
+  `--bit-X-fixed-color` (and its twins) is read ahead of it, so a theme's hover color need not recolor the fixed ones.
 
 `BitVariantVariablesBrowserTests` (`Tests/Performance`, `/regression/variant-variables`) checks every twin of these
 components in every engine - its own variant alone, the shared one through it, the twin winning - and each rule above.

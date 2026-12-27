@@ -477,7 +477,7 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-color",
             DefaultValue = "Per variant: --bit-clr-pri-text when filled, --bit-clr-pri otherwise",
-            Description = "Foreground (text and icon) in the rest state. FixedColor holds this color of a Fill button through hover and press as well; an Outline or Text button with FixedColor wears its hover color instead. The Color parameter wins over it. Shared by the three variants: --bit-Button-fill-color, --bit-Button-outline-color and --bit-Button-text-color are read ahead of it.",
+            Description = "Foreground (text and icon) in the rest state. FixedColor holds this color of a Fill button through hover and press as well; an Outline or Text button with FixedColor wears its hover color instead, and --bit-Button-fixed-color is read ahead of both. The Color parameter wins over it. Shared by the three variants: --bit-Button-fill-color, --bit-Button-outline-color and --bit-Button-text-color are read ahead of it.",
         },
         new()
         {
@@ -495,7 +495,7 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-hover-color",
             DefaultValue = "--bit-clr-pri-text, and the rest color for the Fill variant",
-            Description = "Foreground while hovered (pointer devices only), and the one an Outline or Text button with FixedColor wears in every state. The Color parameter wins over it. Shared by the three variants: --bit-Button-fill-hover-color, --bit-Button-outline-hover-color and --bit-Button-text-hover-color are read ahead of it.",
+            Description = "Foreground while hovered (pointer devices only), and the one an Outline or Text button with FixedColor wears in every state while --bit-Button-fixed-color is unset. The Color parameter wins over it. Shared by the three variants: --bit-Button-fill-hover-color, --bit-Button-outline-hover-color and --bit-Button-text-hover-color are read ahead of it.",
         },
         new()
         {
@@ -544,6 +544,12 @@ public partial class BitButtonDemo
             Name = "--bit-Button-disabled-border-color",
             DefaultValue = "As the disabled background",
             Description = "Border color when disabled. The Color parameter wins over it, except over the transparent border of Text. Shared by the three variants: --bit-Button-fill-disabled-border-color, --bit-Button-outline-disabled-border-color and --bit-Button-text-disabled-border-color are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-Button-fixed-color",
+            DefaultValue = "The rest color for the Fill variant, the hover color otherwise",
+            Description = "Foreground of a button with FixedColor, in every state but the disabled one, so a theme can set the hover color of its ordinary buttons without recoloring the fixed ones. The Color parameter wins over it. Shared by the three variants: --bit-Button-fill-fixed-color, --bit-Button-outline-fixed-color and --bit-Button-text-fixed-color are read ahead of it.",
         },
         new()
         {
@@ -619,6 +625,12 @@ public partial class BitButtonDemo
         },
         new()
         {
+            Name = "--bit-Button-fill-fixed-color",
+            DefaultValue = "--bit-Button-fixed-color",
+            Description = "Foreground of a Fill button with FixedColor alone, read ahead of --bit-Button-fixed-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+        },
+        new()
+        {
             Name = "--bit-Button-outline-color",
             DefaultValue = "--bit-Button-color",
             Description = "Foreground (text and icon) in the rest state of an Outline button alone, read ahead of --bit-Button-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
@@ -639,7 +651,7 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-outline-hover-color",
             DefaultValue = "--bit-Button-hover-color",
-            Description = "Foreground while hovered (pointer devices only) of an Outline button alone, and the one it wears in every state with FixedColor, read ahead of --bit-Button-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Foreground while hovered (pointer devices only) of an Outline button alone, and the one it wears in every state with FixedColor while the fixed color variables are unset, read ahead of --bit-Button-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
@@ -691,6 +703,12 @@ public partial class BitButtonDemo
         },
         new()
         {
+            Name = "--bit-Button-outline-fixed-color",
+            DefaultValue = "--bit-Button-fixed-color",
+            Description = "Foreground of an Outline button with FixedColor alone, read ahead of --bit-Button-fixed-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+        },
+        new()
+        {
             Name = "--bit-Button-text-color",
             DefaultValue = "--bit-Button-color",
             Description = "Foreground (text and icon) in the rest state of a Text button alone, read ahead of --bit-Button-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
@@ -711,7 +729,7 @@ public partial class BitButtonDemo
         {
             Name = "--bit-Button-text-hover-color",
             DefaultValue = "--bit-Button-hover-color",
-            Description = "Foreground while hovered (pointer devices only) of a Text button alone, and the one it wears in every state with FixedColor, read ahead of --bit-Button-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
+            Description = "Foreground while hovered (pointer devices only) of a Text button alone, and the one it wears in every state with FixedColor while the fixed color variables are unset, read ahead of --bit-Button-hover-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {
@@ -760,6 +778,12 @@ public partial class BitButtonDemo
             Name = "--bit-Button-text-disabled-border-color",
             DefaultValue = "--bit-Button-disabled-border-color",
             Description = "Border color when disabled of a Text button alone, read ahead of --bit-Button-disabled-border-color so a theme can set this variant apart from the other two. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-Button-text-fixed-color",
+            DefaultValue = "--bit-Button-fixed-color",
+            Description = "Foreground of a Text button with FixedColor alone, read ahead of --bit-Button-fixed-color so a theme can set this variant apart from the other two. The Color parameter wins over it.",
         },
         new()
         {

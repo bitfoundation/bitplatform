@@ -28,5 +28,9 @@
     <Project Path="Samples/FullSample/Client/Bit.Bswup.FullSample.Client.csproj" />
     <Project Path="Samples/FullSample/Server/Bit.Bswup.FullSample.Server.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../Toolings/Minifier/Bit.Minifier/Bit.Minifier.csproj" />
+    <Project Path="../Utilities/Belemetry/Bit.Belemetry/Bit.Belemetry.csproj" />
+  </Folder>
   <Project Path="Bit.Bswup/Bit.Bswup.csproj" />
 </Solution>

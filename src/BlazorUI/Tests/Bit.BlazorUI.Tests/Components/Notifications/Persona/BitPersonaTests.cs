@@ -1692,6 +1692,53 @@ public class BitPersonaTests : BunitTestContext
         component.Find(".bit-prs-img").TriggerEvent("onload", new ProgressEventArgs());
 
         Assert.IsNotEmpty(component.FindAll(".bit-prs-ini"));
+
+        // An animation of the page's own is not the fade.
+        component.Find(".bit-prs-img").TriggerEvent("onanimationend", new BitAnimationEventArgs { AnimationName = "app-pulse" });
+
+        Assert.IsNotEmpty(component.FindAll(".bit-prs-ini"));
+
+        // Once the fade is over they go, since a picture with transparency would show them for good.
+        component.Find(".bit-prs-img").TriggerEvent("onanimationend", new BitAnimationEventArgs { AnimationName = "bit-prs-fade-in-anm" });
+
+        Assert.IsEmpty(component.FindAll(".bit-prs-ini"));
+    }
+
+    [TestMethod]
+    public void BitPersonaShouldKeepTheInitialsUntilASlowPictureLoadsWhenItsFadeEndsFirst()
+    {
+        // The animation starts with the image element, so it is over before a slow picture arrives.
+        var component = RenderComponent<BitPersona>(parameters =>
+        {
+            parameters.Add(p => p.PrimaryText, "Xafan Salina");
+            parameters.Add(p => p.ImageUrl, "some-image.png");
+            parameters.Add(p => p.ShowInitialsUntilImageLoads, true);
+            parameters.Add(p => p.ImageFadeIn, true);
+        });
+
+        component.Find(".bit-prs-img").TriggerEvent("onanimationend", new BitAnimationEventArgs { AnimationName = "bit-prs-fade-in-anm" });
+
+        Assert.IsNotEmpty(component.FindAll(".bit-prs-ini"));
+
+        component.Find(".bit-prs-img").TriggerEvent("onload", new ProgressEventArgs());
+
+        Assert.IsEmpty(component.FindAll(".bit-prs-ini"));
+
+        // Another picture on the same element does not fade again, so its load alone is waited for.
+        component.Render(parameters => parameters.Add(p => p.ImageUrl, "other-image.png"));
+
+        Assert.IsNotEmpty(component.FindAll(".bit-prs-ini"));
+
+        component.Find(".bit-prs-img").TriggerEvent("onload", new ProgressEventArgs());
+
+        Assert.IsEmpty(component.FindAll(".bit-prs-ini"));
+
+        // One that comes after no picture at all is an element of its own, which fades in anew.
+        component.Render(parameters => parameters.Add(p => p.ImageUrl, null));
+        component.Render(parameters => parameters.Add(p => p.ImageUrl, "third-image.png"));
+        component.Find(".bit-prs-img").TriggerEvent("onload", new ProgressEventArgs());
+
+        Assert.IsNotEmpty(component.FindAll(".bit-prs-ini"));
     }
 
     [TestMethod]

@@ -997,6 +997,26 @@ public class BitButtonE2ETests : E2ETestBase
         await Expect(Btn("notfixed-outline")).ToHaveCSSAsync("color", on);
     }
 
+    [TestMethod]
+    public async Task FixedColor_ReadsAVariableOfItsOwn_ApartFromTheHoverColorOfOrdinaryButtons()
+    {
+        await OpenAsync("/e2e/button");
+
+        // The theme's hover color is made for the hover fill of the ordinary buttons; a fixed one wears its own at rest too.
+        foreach (var (id, color) in new[] { ("fixed-var-text", "rgb(250, 240, 230)"), ("fixed-var-outline", "rgb(230, 240, 250)") })
+        {
+            await Expect(Btn(id)).ToHaveCSSAsync("color", color);
+            await Btn(id).HoverAsync();
+            await Expect(Btn(id)).ToHaveCSSAsync("background-color", "rgb(0, 80, 140)");
+            await Expect(Btn(id)).ToHaveCSSAsync("color", color);
+        }
+
+        await Btn("fixed-var-ordinary").HoverAsync();
+        await Expect(Btn("fixed-var-ordinary")).ToHaveCSSAsync("color", "rgb(20, 20, 20)");
+
+        await Expect(Btn("fixed-var-explicit")).ToHaveCSSAsync("color", await Token("err-text"));
+    }
+
     // ---------- accessibility ----------
 
     [TestMethod]

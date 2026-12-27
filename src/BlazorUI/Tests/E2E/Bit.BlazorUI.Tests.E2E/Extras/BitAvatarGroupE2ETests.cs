@@ -107,6 +107,22 @@ public class BitAvatarGroupE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AnOutlinedOverflowCoin_IsPaintedByTheVariablesOfTheGroup()
+    {
+        await OpenAsync(Route);
+
+        var coin = Page.Locator("#avg-otl .bit-avg-ovf .bit-prs-cne");
+        await Expect(coin).ToHaveTextAsync("+2");
+        await Expect(coin).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-fg-pri)"));
+        await Expect(coin).ToHaveCSSAsync("border-top-color", await Page.ResolveColorAsync("var(--bit-clr-brd-sec)"));
+
+        // The count is read on the page, so the color meant for the fill is not what draws it.
+        var custom = Page.Locator("#avg-otl-vars .bit-avg-ovf .bit-prs-cne");
+        await Expect(custom).ToHaveCSSAsync("color", "rgb(0, 60, 120)");
+        await Expect(custom).ToHaveCSSAsync("border-top-color", "rgb(200, 0, 0)");
+    }
+
+    [TestMethod]
     public async Task TheGroups_PassAxe()
     {
         await OpenAsync(Route);

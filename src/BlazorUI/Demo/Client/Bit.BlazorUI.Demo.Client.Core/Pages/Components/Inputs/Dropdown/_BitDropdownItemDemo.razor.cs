@@ -6,14 +6,17 @@ public partial class _BitDropdownItemDemo
     [Inject] private NavigationManager NavManager { get; set; } = default!;
 
 
-    private readonly BitDropdownParams<BitDropdownItem<string>, string>[] dropdownParams =
+    private readonly IBitComponentParams[] dropdownParams =
     [
-        new()
+        new BitDropdownParams
         {
-            Placeholder = "Select an item",
             ShowClearButton = true,
             ShowSearchBox = true,
             SearchBoxPlaceholder = "Search the list",
+        },
+        new BitDropdownParams<BitDropdownItem<string>, string>
+        {
+            Placeholder = "Select an item",
         }
     ];
 

@@ -1,25 +1,26 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <NeutralLanguage>en-US</NeutralLanguage>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
         <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.1" />
         <PackageReference Include="System.Text.Json" Version="11.0.1" />
         <PackageReference Include="Riok.Mapperly" Version="4.3.1" PrivateAssets="all" ExcludeAssets="runtime">
             <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>

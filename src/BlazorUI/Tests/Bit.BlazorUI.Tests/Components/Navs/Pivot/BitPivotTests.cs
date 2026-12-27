@@ -520,7 +520,8 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "b").Add(i => i.Disabled, true));
         });
 
-        component.Render(parameters => parameters.Bind(p => p.SelectedKey, "b", v => key = v!));
+        key = "b";
+        component.Render(parameters => parameters.Bind(p => p.SelectedKey, key, v => key = v!));
 
         // The disabled tab refuses the selection, so the bound value goes back to the tab that holds it.
         Assert.AreEqual("a", key);
@@ -653,7 +654,7 @@ public class BitPivotTests : BunitTestContext
     ]
     public void BitPivotShouldMirrorTheHorizontalArrowsInAResolvedRightToLeftHeader(BitDir? dir)
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(true);
+        Context.JSInterop.UseRtl();
         var component = RenderComponent<BitPivot>(parameters =>
         {
             parameters.Add(p => p.Dir, dir);
@@ -1149,6 +1150,339 @@ public class BitPivotTests : BunitTestContext
         Assert.AreEqual("two:2", component.Find("[role=tabpanel] .counter").TextContent);
     }
 
+    [TestMethod,
+         DataRow(true),
+         DataRow(false)]
+    public void BitPivotKeepMountedShouldKeepWhatAPanelHoldsWhenATabBeforeItIsFirstShown(bool bound)
+    {
+        var key = "two";
+
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.KeepMounted, true);
+
+            if (bound)
+            {
+                parameters.Bind(p => p.SelectedKey, key, v => key = v!);
+            }
+            else
+            {
+                parameters.Add(p => p.DefaultSelectedKey, key);
+            }
+
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "one").AddChildContent("first"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "two").AddChildContent<BitPivotPanelCounter>(c => c.Add(x => x.Name, "two")));
+        });
+
+        // A tab that has never been shown has no panel yet.
+        Assert.AreEqual(1, component.FindAll("[role=tabpanel]").Count);
+
+        component.Find(".counter").Click();
+        Assert.AreEqual("two:1", component.Find(".counter").TextContent);
+
+        // The pivot started on the second tab, so the first one's panel now goes in ahead of a panel already there:
+        // rendered by position, it would have taken that panel over and the second tab's content been built anew.
+        component.FindAll("[role=tab]")[0].Click();
+
+        Assert.AreEqual(2, component.FindAll("[role=tabpanel]").Count);
+        Assert.AreEqual("two:1", component.Find("[role=tabpanel][hidden] .counter").TextContent);
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.AreEqual("two:1", component.Find("[role=tabpanel]:not([hidden]) .counter").TextContent);
+    }
+
+    [TestMethod]
+    public void BitPivotSelectedItemStyleShouldFollowTheSelection()
+    {
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Styles, new BitPivotClassStyles { SelectedItem = "color:red" });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "One"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Two"));
+        });
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        var tabs = component.FindAll("[role=tab]");
+        Assert.IsFalse((tabs[0].GetAttribute("style") ?? "").Contains("color:red"));
+        Assert.IsTrue((tabs[1].GetAttribute("style") ?? "").Contains("color:red"));
+    }
+
+    [TestMethod]
+    public void BitPivotItemWithAnAwaitingIsSelectedChangedShouldLookSelected()
+    {
+        var gate = new TaskCompletionSource();
+        var component = RenderComponent<BitPivotIsSelectedAsyncTest>(parameters => parameters.Add(p => p.Gate, gate.Task));
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.IsTrue(component.FindAll("[role=tab]")[1].ClassList.Contains("bit-pvti-sel"));
+
+        gate.SetResult();
+    }
+
+    [TestMethod]
+    public void BitPivotShouldOpenTheClickedTabWhenItHasNoKey()
+    {
+        var changes = new List<string?>();
+
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.DefaultSelectedKey, "details");
+            parameters.Add(p => p.OnChange, (BitPivotItem i) => changes.Add(i.HeaderText));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Overview"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Details").Add(i => i.Key, "details"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "History"));
+        });
+
+        component.FindAll("[role=tab]")[2].Click();
+
+        Assert.AreEqual("History", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        CollectionAssert.AreEqual(new[] { "History" }, changes);
+    }
+
+    [TestMethod,
+         DataRow(true),
+         DataRow(false)]
+    public async Task BitPivotShouldNotSelectATabRemovedWhileOnChangingAwaits(bool keepMounted)
+    {
+        var gate = new TaskCompletionSource();
+        var component = RenderComponent<BitPivotChangingTest>(parameters =>
+        {
+            parameters.Add(p => p.KeepMounted, keepMounted);
+            parameters.Add(p => p.Gate, gate.Task);
+        });
+
+        var click = component.FindAll("[role=tab]")[1].ClickAsync(new());
+        component.Render(parameters => parameters.Add(p => p.ShowB, false));
+        gate.SetResult();
+        await click;
+
+        Assert.AreEqual("A", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual("first", component.Find("[role=tabpanel]:not([hidden])").TextContent.Trim());
+    }
+
+    [TestMethod,
+         DataRow(false),
+         DataRow(true)]
+    public void BitPivotShouldNotHandWhatAPanelHoldsToTheNextTab(bool keepMounted)
+    {
+        var component = RenderComponent<BitPivotLoopTest>(parameters => parameters.Add(p => p.KeepMounted, keepMounted));
+
+        component.Find(".counter").Click();
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.AreEqual("b:0", component.Find("[role=tabpanel]:not([hidden]) .counter").TextContent);
+        Assert.AreEqual(keepMounted ? 2 : 1, component.FindAll("[role=tabpanel]").Count);
+
+        component.Find("[role=tabpanel]:not([hidden]) .counter").Click();
+        component.Render(parameters => parameters.Add(p => p.Keys, ["a"]));
+
+        Assert.AreEqual(keepMounted ? "a:1" : "a:0", component.Find("[role=tabpanel]:not([hidden]) .counter").TextContent);
+    }
+
+    [TestMethod,
+         DataRow(true, false),
+         DataRow(false, true)]
+    public void BitPivotShouldKeepTheOpenPanelWhenItStartsToKeepOrMountTheOthers(bool keepMounted, bool mountAll)
+    {
+        var component = RenderComponent<BitPivotLoopTest>();
+
+        component.Find(".counter").Click();
+        component.Render(parameters => parameters.Add(p => p.KeepMounted, keepMounted).Add(p => p.MountAll, mountAll));
+
+        Assert.AreEqual("a:1", component.Find("[role=tabpanel]:not([hidden]) .counter").TextContent);
+    }
+
+    [TestMethod,
+         DataRow(true, false),
+         DataRow(false, true)]
+    public void BitPivotShouldNotMoveThePanelsWhenItsTabsAreReordered(bool keepMounted, bool mountAll)
+    {
+        var order = Context.JSInterop.Setup<string[]>("BitBlazorUI.Pivot.getItemsOrder", _ => true);
+        var component = RenderComponent<BitPivotLoopTest>(parameters => parameters.Add(p => p.KeepMounted, keepMounted).Add(p => p.MountAll, mountAll));
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        var pivot = component.FindComponent<BitPivot>();
+        var ids = component.FindAll("[role=tab]").Select(t => t.Id!).ToArray();
+
+        pivot.Render(parameters => parameters.Add(p => p.Reorderable, true).Add(p => p.OnItemReorder, () => { }));
+        order.SetResult([ids[1], ids[0]]);
+        component.Find(".bit-pvt-hct").KeyDown(Key.Left + Key.Control);
+
+        // The tabs trade places while the elements of their panels, and the iframes in them, stay where they are.
+        CollectionAssert.AreEqual(new[] { "b", "a" }, pivot.Instance.Items.Select(i => i.Key).ToArray());
+        CollectionAssert.AreEqual(ids, component.FindAll("[role=tabpanel]").Select(p => p.GetAttribute("aria-labelledby")).ToArray());
+    }
+
+    [TestMethod,
+         DataRow(false),
+         DataRow(true)]
+    public void BitPivotShouldDrawTheNewContentOfAnOpenTab(bool keepMounted)
+    {
+        var component = RenderComponent<BitPivotRecordsTest>(parameters => parameters.Add(p => p.KeepMounted, keepMounted));
+
+        component.Render(parameters => parameters.Add(p => p.Texts, ["v2"]));
+        Assert.AreEqual("v2", component.Find("[role=tabpanel] .text").TextContent);
+
+        component.Render(parameters => parameters.Add(p => p.Texts, ["v3"]));
+        Assert.AreEqual("v3", component.Find("[role=tabpanel] .text").TextContent);
+    }
+
+    [TestMethod,
+         DataRow(false),
+         DataRow(true)]
+    public void BitPivotShouldDrawTheNewBodyClassAndStyleOfAnOpenTab(bool keepMounted)
+    {
+        var component = RenderComponent<BitPivotLoopTest>(parameters => parameters.Add(p => p.KeepMounted, keepMounted));
+
+        component.Render(parameters => parameters.Add(p => p.BodyClass, "wide").Add(p => p.BodyStyle, "width:9px"));
+
+        Assert.IsTrue(component.Find("[role=tabpanel]").ClassList.Contains("wide"));
+        StringAssert.Contains(component.Find("[role=tabpanel]").GetAttribute("style"), "width:9px");
+
+        component.Render(parameters => parameters.Add(p => p.BodyClass, null).Add(p => p.BodyStyle, null));
+
+        Assert.IsFalse(component.Find("[role=tabpanel]").ClassList.Contains("wide"));
+        Assert.IsFalse((component.Find("[role=tabpanel]").GetAttribute("style") ?? "").Contains("width:9px"));
+    }
+
+    [TestMethod,
+         DataRow(true),
+         DataRow(false)]
+    public void BitPivotShouldPlaceATabInsideAnotherComponentWhereItIsDrawn(bool wrapped)
+    {
+        Context.JSInterop.Setup<string[]>("BitBlazorUI.Pivot.getItemsOrder", _ => true).SetResult(["home", "users", "about"]);
+
+        var component = RenderComponent<BitPivotWrappedItemTest>(parameters => parameters.Add(p => p.Wrapped, wrapped));
+
+        CollectionAssert.AreEqual(new[] { "Home", "Users", "About" },
+                                  component.FindComponent<BitPivot>().Instance.Items.Select(i => i.HeaderText).ToArray());
+        Assert.AreEqual("2", component.Find("#users").GetAttribute("aria-posinset"));
+
+        // Tabs written straight into the pivot register in their order, so nothing is read back for them.
+        Assert.AreEqual(wrapped ? 1 : 0, Context.JSInterop.Invocations["BitBlazorUI.Pivot.getItemsOrder"].Count);
+    }
+
+    [TestMethod,
+         DataRow(true, true),
+         DataRow(true, false),
+         DataRow(false, true),
+         DataRow(false, false)]
+    public void BitPivotShouldFollowAKeyToATabThatTheSameRenderMakesSelectable(bool twoWay, bool byDisabled)
+    {
+        var component = RenderComponent<BitPivotReadyTest>(parameters => parameters.Add(p => p.TwoWay, twoWay).Add(p => p.ByDisabled, byDisabled));
+
+        component.Find(".go").Click();
+
+        Assert.AreEqual("one", component.Find(".key").TextContent);
+        Assert.AreEqual("One", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual("first", component.Find("[role=tabpanel]").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitPivotShouldSendBackABoundKeyThatStartsOnATabThatCannotBeSelected()
+    {
+        var key = "b";
+
+        RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Bind(p => p.SelectedKey, key, v => key = v!);
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "a"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "b").Add(i => i.Disabled, true));
+        });
+
+        Assert.AreEqual("a", key);
+    }
+
+    [TestMethod]
+    public void BitPivotShouldKeepATabStopWhenAFoldedTabIsPicked()
+    {
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.OverflowBehavior, BitPivotOverflowBehavior.Menu);
+            foreach (var text in new[] { "A", "B", "C", "D" })
+            {
+                parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, text));
+            }
+        });
+
+        component.InvokeAsync(() => component.Instance.OnSetOverflowItems(Json(new[] { 2, 3 })));
+        component.FindAll("[role=tab]")[1].Click();
+        component.FindAll("[role=menuitemradio]")[1].Click();
+
+        Assert.AreEqual("D", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual("A", component.Find("[role=tab][tabindex='0']").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitPivotShouldReportEverySelectionChangeOnce()
+    {
+        var component = RenderComponent<BitPivotOnChangeTest>();
+
+        // The tab the pivot starts on is no change.
+        Assert.AreEqual(0, component.Instance.Changes.Count);
+
+        component.Find(".remove").Click();
+        component.Find(".add").Click();
+        component.Find(".move").Click();
+        component.FindAll("[role=tab]")[1].Click();
+
+        CollectionAssert.AreEqual(new[] { "c", "new", "a", "c" }, component.Instance.Changes);
+    }
+
+    [TestMethod]
+    public void BitPivotShouldMarkOneTabWhenAnotherOneDeclaresItselfSelected()
+    {
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "One"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Two").Add(i => i.IsSelected, true));
+        });
+
+        Assert.AreEqual("Two", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+
+        component.FindAll("[role=tab]")[0].Click();
+
+        var tabs = component.FindAll("[role=tab]");
+        Assert.AreEqual("true", tabs[0].GetAttribute("aria-selected"));
+        Assert.AreEqual("false", tabs[1].GetAttribute("aria-selected"));
+        Assert.IsTrue(tabs[0].ClassList.Contains("bit-pvti-sel"));
+        Assert.IsFalse(tabs[1].ClassList.Contains("bit-pvti-sel"));
+    }
+
+    [TestMethod,
+         DataRow(false),
+         DataRow(true)]
+    public void BitPivotShouldOpenATabWhoseIsSelectedThePageTurnsOn(bool cancel)
+    {
+        var component = RenderComponent<BitPivotIsSelectedTest>(parameters => parameters.Add(p => p.Cancel, cancel));
+
+        component.Find(".go").Click();
+
+        Assert.AreEqual(cancel ? "One" : "Two", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual(cancel ? "first" : "second", component.Find("[role=tabpanel]").TextContent.Trim());
+        // A change that is called off sends the bound value back.
+        StringAssert.EndsWith(component.Find(".state").TextContent, cancel ? "False" : "two True");
+    }
+
+    [TestMethod]
+    public void BitPivotShouldSelectTheTabThatTakesThePlaceOfTheOpenOne()
+    {
+        var component = RenderComponent<BitPivotReplaceTest>();
+
+        component.FindAll("[role=tab]")[1].Click();
+
+        Context.JSInterop.Setup<string[]>("BitBlazorUI.Pivot.getItemsOrder", _ => true).SetResult(["home", "edit", "history"]);
+        component.Render(parameters => parameters.Add(p => p.Editing, true));
+
+        Assert.AreEqual("Edit", component.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual("edit", component.Find("[role=tabpanel]").TextContent.Trim());
+        CollectionAssert.AreEqual(new[] { "Details", "Edit" }, component.Instance.Changes);
+    }
+
     [TestMethod]
     public void BitPivotAutoHideSlideButtonsShouldOnlyRenderThemWithSomethingToSlideTo()
     {
@@ -1306,7 +1640,7 @@ public class BitPivotTests : BunitTestContext
 
         var tablist = component.Find(".bit-pvt-hct");
 
-        tablist.KeyDown(new KeyboardEventArgs { Key = "ArrowRight", CtrlKey = true });
+        tablist.KeyDown(Key.Right + Key.Control);
 
         Assert.AreEqual(1, moves.Count);
         Assert.AreEqual((0, 1), moves[0]);
@@ -1315,7 +1649,7 @@ public class BitPivotTests : BunitTestContext
         Assert.AreEqual("0", component.FindAll("[role=tab]")[0].GetAttribute("tabindex"));
 
         // There is nothing before the first item to move it to.
-        tablist.KeyDown(new KeyboardEventArgs { Key = "ArrowLeft", CtrlKey = true });
+        tablist.KeyDown(Key.Left + Key.Control);
 
         Assert.AreEqual(1, moves.Count);
     }
@@ -1338,12 +1672,12 @@ public class BitPivotTests : BunitTestContext
         // The handler moves A after B in the markup, which is the order the header reads back from then on.
         Context.JSInterop.Setup<string[]?>("BitBlazorUI.Pivot.getItemsOrder", _ => true).SetResult([ids[1], ids[0]]);
 
-        component.Find(".bit-pvt-hct").KeyDown(new KeyboardEventArgs { Key = "ArrowRight", CtrlKey = true });
+        component.Find(".bit-pvt-hct").KeyDown(Key.Right + Key.Control);
 
         Assert.AreEqual((0, 1), moves[0]);
 
         // A is the second tab now, so moving it back reports it from there rather than from where it started.
-        component.Find(".bit-pvt-hct").KeyDown(new KeyboardEventArgs { Key = "ArrowLeft", CtrlKey = true });
+        component.Find(".bit-pvt-hct").KeyDown(Key.Left + Key.Control);
 
         Assert.AreEqual(2, moves.Count);
         Assert.AreEqual((1, 0), moves[1]);
@@ -1369,7 +1703,7 @@ public class BitPivotTests : BunitTestContext
 
         Assert.AreEqual(0, count);
 
-        component.Find(".bit-pvt-hct").KeyDown(new KeyboardEventArgs { Key = "ArrowRight", CtrlKey = true });
+        component.Find(".bit-pvt-hct").KeyDown(Key.Right + Key.Control);
 
         Assert.AreEqual(0, count);
     }
@@ -1682,7 +2016,8 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "b"));
         });
 
-        component.Render(parameters => parameters.Bind(p => p.SelectedKey, "b", v => key = v!));
+        key = "b";
+        component.Render(parameters => parameters.Bind(p => p.SelectedKey, key, v => key = v!));
 
         Assert.AreEqual("a", key);
         Assert.AreEqual("true", component.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
@@ -1729,7 +2064,8 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "b"));
         });
 
-        component.Render(parameters => parameters.Bind(p => p.SelectedKey, "nothing", v => key = v!));
+        key = "nothing";
+        component.Render(parameters => parameters.Bind(p => p.SelectedKey, key, v => key = v!));
 
         Assert.AreEqual("a", key);
         Assert.AreEqual("true", component.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
@@ -1747,7 +2083,8 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.Key, "b").Add(i => i.Visibility, BitVisibility.Collapsed));
         });
 
-        component.Render(parameters => parameters.Bind(p => p.SelectedKey, "b", v => key = v!));
+        key = "b";
+        component.Render(parameters => parameters.Bind(p => p.SelectedKey, key, v => key = v!));
 
         Assert.AreEqual("a", key);
         Assert.AreEqual("true", component.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
@@ -1866,7 +2203,7 @@ public class BitPivotTests : BunitTestContext
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "C"));
         });
 
-        component.Find(".bit-pvt-hct").KeyDown(new KeyboardEventArgs { Key = "ArrowRight", CtrlKey = true });
+        component.Find(".bit-pvt-hct").KeyDown(Key.Right + Key.Control);
 
         // The hidden tab is not a place in the header, so the move lands on the one after it.
         Assert.AreEqual(1, moves.Count);

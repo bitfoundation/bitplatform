@@ -1,0 +1,26 @@
+﻿@using Bit.BlazorUI
+
+@* Tabs written by a loop, so the content of every tab has the same shape and reads the variable of the loop. *@
+<BitPivot KeepMounted="KeepMounted" MountAll="MountAll">
+    @foreach (var key in Keys)
+    {
+        <BitPivotItem @key="key" Key="@key" HeaderText="@key" BodyClass="@BodyClass" BodyStyle="@BodyStyle">
+            <BitPivotPanelCounter Name="@key" />
+            <i class="text">@(key + Suffix)</i>
+        </BitPivotItem>
+    }
+</BitPivot>
+
+@code {
+    [Parameter] public string? BodyClass { get; set; }
+
+    [Parameter] public string? BodyStyle { get; set; }
+
+    [Parameter] public bool KeepMounted { get; set; }
+
+    [Parameter] public string[] Keys { get; set; } = ["a", "b"];
+
+    [Parameter] public bool MountAll { get; set; }
+
+    [Parameter] public string? Suffix { get; set; }
+}

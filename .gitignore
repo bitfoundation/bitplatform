@@ -279,6 +279,8 @@ _book
 /src/Bswup/Bit.Bswup/wwwroot/**/*.js
 /src/Bswup/Bit.Bswup/wwwroot/**/*.css
 
+/src/Toolings/BlazorES2019/Bit.BlazorES2019/contentFiles/
+
 /src/Butil/Bit.Butil/Scripts/**/*.js
 /src/Butil/Bit.Butil/wwwroot/**/*.js
 

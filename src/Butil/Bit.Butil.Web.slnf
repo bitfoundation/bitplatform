@@ -2,6 +2,8 @@
   "solution": {
     "path": "Bit.Butil.slnx",
     "projects": [
+      "..\\Toolings\\Minifier\\Bit.Minifier\\Bit.Minifier.csproj",
+      "..\\Utilities\\Belemetry\\Bit.Belemetry\\Bit.Belemetry.csproj",
       "Bit.Butil\\Bit.Butil.csproj",
       "Bit.Butil.Build\\Bit.Butil.Build.csproj",
       "Demo\\Client\\Bit.Butil.Demo.Client.csproj",

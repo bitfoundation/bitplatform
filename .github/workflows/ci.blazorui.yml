@@ -7,6 +7,13 @@ on:
     paths:
     - 'src/BlazorUI/**'
     - 'src/Toolings/Minifier/**'
+    # The demo builds these from source. Their demos, samples and tests are left out.
+    - 'src/Bswup/Bit.Bswup/**'
+    - 'src/Utilities/Belemetry/Bit.Belemetry/**'
+    - 'src/Toolings/BlazorES2019/Bit.BlazorES2019/**'
+    - 'src/Toolings/CodeAnalyzers/Bit.CodeAnalyzers/**'
+    - 'src/Toolings/SourceGenerators/Bit.SourceGenerators/**'
+    - 'src/Websites/Telemetry/**'
 
 env:
   DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true

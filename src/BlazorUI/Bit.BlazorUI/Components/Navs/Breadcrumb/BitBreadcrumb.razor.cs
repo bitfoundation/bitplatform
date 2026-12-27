@@ -429,6 +429,10 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
 
 
+    // How many times the breadcrumb has rendered and has been handed its parameters (see BitBreadcrumbOption).
+    internal int _RenderPass;
+    internal int _ParametersPass;
+
     protected override string RootElementClass => "bit-brc";
 
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
@@ -469,6 +473,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         // The cascaded defaults go in first, so everything below (the collapsing settings above all) reads
         // the values the breadcrumb actually ends up with.
         CascadingParameters?.UpdateParameters(this);
+
+        _ParametersPass++;
 
         if (ChildContent is null && Options is null)
         {

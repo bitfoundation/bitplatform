@@ -1,5 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <TargetFrameworks>net11.0-android;net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
         <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
@@ -89,21 +93,15 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Bit.BlazorES2019" Version="12.0.0-pre-02" />
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
+        <ProjectReference Include="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\Bit.BlazorES2019.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <Content Remove="Properties\launchSettings.json" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
@@ -130,5 +128,8 @@
         <CodesignEntitlements>Platforms/MacCatalyst/Entitlements.Release.plist</CodesignEntitlements>
         <UseHardenedRuntime>true</UseHardenedRuntime>
     </PropertyGroup>
+
+    <!-- Blazor's scripts for older browsers, which NuGet would add from the package, were it not a project here. -->
+    <Import Project="..\..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\buildTransitive\Bit.BlazorES2019.targets" />
 
 </Project>

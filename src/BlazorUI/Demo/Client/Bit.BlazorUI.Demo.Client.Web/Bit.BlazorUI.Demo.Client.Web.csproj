@@ -1,5 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
+    <!-- What NuGet would import from the packages of the analyzer projects referenced below. -->
+    <Import Project="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\buildTransitive\Bit.CodeAnalyzers.props" />
+    <Import Project="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\buildTransitive\Bit.SourceGenerators.props" />
+
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <!--If you don't need to use the time zone and your app is in WASM format, you can reduce the output size of the app by disabling the time zone.-->
@@ -23,20 +27,12 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Bit.CodeAnalyzers" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.SourceGenerators" Version="12.0.0-pre-02">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Bit.Minifier" Version="12.0.0-pre-02" PrivateAssets="all" />
-    </ItemGroup>
-
-    <ItemGroup>
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Core\Bit.BlazorUI.Demo.Client.Core.csproj" />
         <ProjectReference Include="..\Bit.BlazorUI.Demo.Client.Web.Shared\Bit.BlazorUI.Demo.Client.Web.Shared.csproj" />
+        <ProjectReference Include="..\..\..\..\Toolings\CodeAnalyzers\Bit.CodeAnalyzers\Bit.CodeAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="..\..\..\..\Toolings\SourceGenerators\Bit.SourceGenerators\Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <!-- Only built, for the targets imported below to run it on publish: nothing of it is referenced. -->
+        <ProjectReference Include="..\..\..\..\Toolings\Minifier\Bit.Minifier\Bit.Minifier.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
 
         <Using Include="Microsoft.JSInterop" />
         <Using Include="Bit.BlazorUI.Demo.Client.Core.Services.Contracts" />
@@ -83,5 +79,8 @@
         <!-- Optimization flag for the AOT'ed assemblies bitcode, which defaults to -O2 in Release and is not covered by EmccCompileOptimizationFlag. -->
         <WasmBitcodeCompileOptimizationFlag>-O3</WasmBitcodeCompileOptimizationFlag>
     </PropertyGroup>
+
+    <!-- What NuGet would import from the Bit.Minifier package, were it not a project here: the minifying of a publish. -->
+    <Import Project="..\..\..\..\Toolings\Minifier\Bit.Minifier\buildTransitive\Bit.Minifier.targets" />
 
 </Project>

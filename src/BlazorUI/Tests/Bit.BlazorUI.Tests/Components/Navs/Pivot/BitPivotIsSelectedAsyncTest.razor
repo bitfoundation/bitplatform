@@ -1,0 +1,11 @@
+﻿@* A tab whose IsSelectedChanged handler awaits. *@
+<BitPivot>
+    <BitPivotItem HeaderText="A">a</BitPivotItem>
+    <BitPivotItem HeaderText="B" @bind-IsSelected="_selected" @bind-IsSelected:after="() => Gate">b</BitPivotItem>
+</BitPivot>
+
+@code {
+    private bool _selected;
+
+    [Parameter] public Task Gate { get; set; } = Task.CompletedTask;
+}

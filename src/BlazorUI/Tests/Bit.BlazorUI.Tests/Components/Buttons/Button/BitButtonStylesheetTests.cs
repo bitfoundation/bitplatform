@@ -173,14 +173,15 @@ public partial class BitButtonStylesheetTests
     }
 
     [TestMethod,
-        DataRow(".bit-btn-fil.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-fill-color, var(--bit-Button-color, "),
-        DataRow(".bit-btn-otl.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-outline-hover-color, var(--bit-Button-hover-color, "),
-        DataRow(".bit-btn-txt.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-text-hover-color, var(--bit-Button-hover-color, ")]
+        DataRow(".bit-btn-fil.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-fill-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-fill-color, var(--bit-Button-color, "),
+        DataRow(".bit-btn-otl.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-outline-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-outline-hover-color, var(--bit-Button-hover-color, "),
+        DataRow(".bit-btn-txt.bit-btn-fxc:not(.bit-dis)", "var(--bit-btn-clr-txt, var(--bit-Button-text-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-text-hover-color, var(--bit-Button-hover-color, ")]
     public void BitButtonShouldFixTheOnColorOfItsVariant(string selector, string expected)
     {
         // FixedColor wears the color that stays readable on the role fill the hover and press paint: a Fill button's
         // resting foreground, an Outline or Text button's hover foreground - never the resting foreground of those two,
-        // which is the role's own color and would vanish on that fill.
+        // which is the role's own color and would vanish on that fill. Its own variable is read ahead of those, so a theme's
+        // hover color for ordinary buttons need not recolor the fixed ones, which wear theirs at rest (#15913).
         var block = SourceFiles.GetScssBlock(ReadStylesheet(), $"\n{selector} {{");
 
         StringAssert.Contains(block, expected);

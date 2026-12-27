@@ -213,6 +213,21 @@ public class ParamsSourceGenerator : IIncrementalGenerator
         return copyable;
     }
 
+    // The ends of the names that take one icon, longest first: BitCascadeMap.SettingOf, which reads them at run time.
+    private static readonly string[] _iconSuffixes = ["IconTemplate", "IconNames", "IconName", "IconUrl", "Icons", "Icon"];
+
+    private static string SettingOf(string name)
+    {
+        if (name.Length >= 7 && name.StartsWith("Get", StringComparison.Ordinal) && name.EndsWith("Icon", StringComparison.Ordinal)) return name.Substring(3);
+
+        foreach (var suffix in _iconSuffixes)
+        {
+            if (name.EndsWith(suffix, StringComparison.Ordinal)) return name.Substring(0, name.Length - suffix.Length) + "Icon";
+        }
+
+        return name;
+    }
+
     private static bool IsObsoleteAsError(IPropertySymbol property)
     {
         return property.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute"
@@ -374,7 +389,22 @@ public class ParamsSourceGenerator : IIncrementalGenerator
                 }
                 else
                 {
-                    sb.Append("this.").Append(propertyName).Append(" ?? b?.").Append(propertyName);
+                    // The parameters taking one icon are one setting, so none is merged in beside another one set here.
+                    var setting = SettingOf(propertyName);
+                    var peers = properties.Where(o => o.IsCopyable && o.Property.Name != propertyName && SettingOf(o.Property.Name) == setting)
+                                          .Select(o => Snapshot + ".IsSupplied(this." + o.Property.Name + ")")
+                                          .ToArray();
+
+                    sb.Append("this.").Append(propertyName).Append(" ?? ");
+
+                    if (peers.Length == 0)
+                    {
+                        sb.Append("b?.").Append(propertyName);
+                    }
+                    else
+                    {
+                        sb.Append('(').Append(string.Join(" || ", peers)).Append(" ? null : b?.").Append(propertyName).Append(')');
+                    }
                 }
 
                 sb.AppendLine(",");

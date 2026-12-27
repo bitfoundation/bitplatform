@@ -7,7 +7,8 @@
 //   --bit-AvatarGroup-ring-color           ring that cuts overlapping coins apart                    (default: $clr-bg-pri)
 //   --bit-AvatarGroup-ring-width           width of that ring                                        (default: 2px)
 //   --bit-AvatarGroup-overflow-background  fill of the overflow coin                                 (default: $clr-bg-ter)
-//   --bit-AvatarGroup-overflow-color       count on the overflow coin                                (default: $clr-fg-pri)
+//   --bit-AvatarGroup-overflow-color       count on a Fill overflow coin                             (default: $clr-fg-pri)
+//   --bit-AvatarGroup-overflow-foreground  count on an Outline or a Text overflow coin, read on the page (default: $clr-fg-pri)
 //   --bit-AvatarGroup-overflow-border-color edge of the overflow coin, which keeps it a coin on any surface (default: $clr-brd-sec)
 //
 // The avatars are BitPersonas, which every --bit-Persona-* variable restyles as well.
@@ -48,12 +49,15 @@
 }
 
 // The overflow coin publishes no coin color of its own, so the persona's variables for an unset one are what paint it.
+// A CoinVariant cascaded to the personas of the page reaches it too, so every variant is painted.
 .bit-avg-ovf {
     --bit-Persona-coin-background: var(--bit-AvatarGroup-overflow-background, #{$clr-bg-ter});
     --bit-Persona-coin-color: var(--bit-AvatarGroup-overflow-color, #{$clr-fg-pri});
+    --bit-Persona-coin-foreground: var(--bit-AvatarGroup-overflow-foreground, #{$clr-fg-pri});
 }
 
-.bit-avg-ovf .bit-prs-fil {
+.bit-avg-ovf .bit-prs-fil,
+.bit-avg-ovf .bit-prs-otl {
     border-color: var(--bit-AvatarGroup-overflow-border-color, #{$clr-brd-sec});
 }
 

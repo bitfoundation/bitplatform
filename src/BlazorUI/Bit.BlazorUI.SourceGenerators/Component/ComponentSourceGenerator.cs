@@ -96,6 +96,7 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var tracksSetByMarkup = inheritsFromBit && CanAccessBitComponentBaseMember(containingType, compilation, bitComponentBaseType!, "IsSetByMarkup");
         var takesParametersDictionary = inheritsFromBit && CanAccessBitComponentBaseMember(containingType, compilation, bitComponentBaseType!, "TakeParametersDictionary");
         var isCascadedParams = tracksSetByMarkup && IsCascadedParams(prop, compilation);
+        var generalParams = isCascadedParams ? GetGeneralParams(prop, compilation) : null;
 
         return new BlazorParameter(
             ContainingTypeFullName: containingType.ToDisplayString(),
@@ -116,7 +117,9 @@ public class ComponentSourceGenerator : IIncrementalGenerator
             TakesParametersDictionary: takesParametersDictionary,
             IsCascadedParams: isCascadedParams,
             CascadedParamsTypeName: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
-            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null);
+            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null,
+            GeneralParamsTypeName: generalParams?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            GeneralParamsTypeArguments: generalParams is null ? null : string.Join(", ", ((INamedTypeSymbol)prop.Type).TypeArguments.Select(a => a.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
     }
 
     /// <summary>
@@ -167,6 +170,20 @@ public class ComponentSourceGenerator : IIncrementalGenerator
     }
 
     /// <summary>
+    /// The params type a component of a generic type reads beside its own whatever its type arguments: the one of the same
+    /// name with none, if it is an IBitGeneralParams.
+    /// </summary>
+    private static INamedTypeSymbol? GetGeneralParams(IPropertySymbol prop, Compilation compilation)
+    {
+        if (prop.Type is not INamedTypeSymbol { IsGenericType: true } type) return null;
+
+        var marker = compilation.GetTypeByMetadataName("Bit.BlazorUI.IBitGeneralParams");
+        var general = compilation.GetTypeByMetadataName($"{type.ContainingNamespace.ToDisplayString()}.{type.Name}");
+
+        return marker is not null && general is not null && general.AllInterfaces.Contains(marker, SymbolEqualityComparer.Default) ? general : null;
+    }
+
+    /// <summary>
     /// The Name of the property's CascadingParameter attribute, which together with its type is the key a BitParams scope
     /// holds its params object by.
     /// </summary>
@@ -212,6 +229,11 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var cascadedParams = parameters.Where(p => p.IsCascadedParams).ToArray();
         BlazorParameter? paramsCascade = cascadedParams.Length == 1 && cascadedParams[0].CascadedParamsName is not null ? cascadedParams[0] : null;
         var paramsCascadeName = paramsCascade is null ? null : $"__{paramsCascade.Value.PropertyName}Cascade";
+        // A class reading a params object for every type argument too reads it through a cascading parameter of its own as
+        // well: the one above holds the nearest value of the name, which may be one the class cannot read at all. It is typed
+        // as the interface of such an object, which a CascadingValue of its class matches: one naming the class would keep
+        // the class's Name in a trimmed app that never creates one.
+        var generalCascadeName = paramsCascade?.GeneralParamsTypeName is null ? null : $"__{paramsCascade.Value.PropertyName}General";
 
         StringBuilder builder = new StringBuilder($@"using System;
 using System.Linq;
@@ -243,6 +265,11 @@ namespace {namespaceName}
         {
             builder.AppendLine($"        [global::Microsoft.AspNetCore.Components.CascadingParameter(Name = {SymbolDisplay.FormatLiteral(cascade.CascadedParamsName!, quote: true)})]");
             builder.AppendLine($"        private object? {paramsCascadeName} {{ get; set; }}");
+            if (generalCascadeName is not null)
+            {
+                builder.AppendLine($"        [global::Microsoft.AspNetCore.Components.CascadingParameter(Name = {SymbolDisplay.FormatLiteral(cascade.CascadedParamsName!, quote: true)})]");
+                builder.AppendLine($"        private global::Bit.BlazorUI.IBitGeneralParams? {generalCascadeName} {{ get; set; }}");
+            }
         }
         builder.AppendLine("");
         foreach (var par in twoWayParameters)
@@ -277,6 +304,10 @@ namespace {namespaceName}
         {
             builder.AppendLine($"            {paramsCascadeName} = null;");
         }
+        if (generalCascadeName is not null)
+        {
+            builder.AppendLine($"            {generalCascadeName} = null;");
+        }
         // The dictionary is this pass's own, so it needs no copy to enumerate: removing an entry does not invalidate the
         // enumerator of a dictionary. It is filled from the view itself rather than cast from ToDictionary, whose
         // concrete type is no part of its contract.
@@ -301,6 +332,13 @@ namespace {namespaceName}
         {
             builder.AppendLine($"                    case nameof({paramsCascadeName}):");
             builder.AppendLine($"                       {paramsCascadeName} = parameter.Value;");
+            builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
+            builder.AppendLine("                       break;");
+        }
+        if (generalCascadeName is not null)
+        {
+            builder.AppendLine($"                    case nameof({generalCascadeName}):");
+            builder.AppendLine($"                       {generalCascadeName} = (global::Bit.BlazorUI.IBitGeneralParams?)parameter.Value;");
             builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
             builder.AppendLine("                       break;");
         }
@@ -469,12 +507,21 @@ namespace {namespaceName}
             // this class can read, whatever CascadingValue of the app's own farther up the pass above assigned. Any other
             // value there is the app's own, which the pass above assigned to the params property too (see
             // BitComponentBase.TakeParams).
+            var general = generalCascadeName is null ? "" : $"{generalCascadeName}, ";
+            var canRead = $"static p => p is {taken.CascadedParamsTypeName}";
+
+            // A params object for every type argument reaches the component as one of its own (see IBitGeneralParams).
+            if (taken.GeneralParamsTypeName is { } generalType)
+            {
+                canRead += $" or {generalType}, static p => (p as {generalType})?.For<{taken.GeneralParamsTypeArguments}>()";
+            }
+
             builder.AppendLine("");
             builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override void TakeParamsFromScope()
         {{
-            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, static p => p is {taken.CascadedParamsTypeName});
+            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {general}{SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, {canRead});
         }}");
         }
 

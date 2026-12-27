@@ -2814,9 +2814,15 @@ public class Product
     public BitDropdownItemType Type { get; set; } = BitDropdownItemType.Normal;
 }
 
-private readonly BitDropdownParams<Product, string>[] dropdownParams =
+private readonly IBitComponentParams[] dropdownParams =
 [
-    new()
+    new BitDropdownParams
+    {
+        ShowClearButton = true,
+        ShowSearchBox = true,
+        SearchBoxPlaceholder = ""Search the list"",
+    },
+    new BitDropdownParams<Product, string>
     {
         NameSelectors = new()
         {
@@ -2826,9 +2832,6 @@ private readonly BitDropdownParams<Product, string>[] dropdownParams =
             Value = { Selector = c => c.Value },
         },
         Placeholder = ""Select an item"",
-        ShowClearButton = true,
-        ShowSearchBox = true,
-        SearchBoxPlaceholder = ""Search the list"",
     }
 ];
 
