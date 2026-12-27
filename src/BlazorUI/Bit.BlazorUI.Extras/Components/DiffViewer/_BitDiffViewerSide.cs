@@ -18,16 +18,20 @@ internal sealed class _BitDiffViewerSide
     internal const int HighlightStep = 1024;
     private const int MeasureStep = 512;
 
+    // How many of its lines tell which of two older sides a side takes its colors from meanwhile (Closer).
+    private const int ComparedLines = 64;
+
     internal static _BitDiffViewerSide Empty { get; } = new(null, [], false, [], [0], null, [], [0], 0, false);
 
     // The highlighting still being made, null once it is done or when the side is drawn plain; the lines whose spans have
-    // all been found; the first span not yet known to end before the next of them; the first line drawn before its spans
-    // were found since the last TakeRedraw; the lines measured and the widest of them; and whether Width changed since the
-    // last TakeRedraw.
+    // all been found; the first span not yet known to end before the next of them; the first and the last line drawn before
+    // their spans were found since the last TakeRedraw; the lines measured and the widest of them; and whether Width changed
+    // since the last TakeRedraw.
     private BitCodeHighlighter.Highlighting? _highlighting;
     private int _highlightedLines;
     private int _nextToken;
     private int _firstEarlyDrawn = int.MaxValue;
+    private int _lastEarlyDrawn = -1;
     private int _measuredLines;
     private int _measuredWidth;
     private bool _resized;
@@ -37,8 +41,10 @@ internal sealed class _BitDiffViewerSide
     private string? _language;
     private int _maxHighlightLength;
 
-    // The side drawn before this one, whose colors the lines keep until their own spans are found; none once they are.
+    // The side drawn before this one, and one of the sides it took its own colors from meanwhile, whose colors the lines
+    // keep until their own spans are found; none once they are. No others are kept (Drawn).
     private _BitDiffViewerSide? _before;
+    private _BitDiffViewerSide? _older;
 
     private _BitDiffViewerSide(BitDiffResult? result, IReadOnlyList<string> lines, bool endsWithNewline, int[] starts,
                                int[] firstToken, BitCodeHighlighter.Highlighting? highlighting, BitDiffRange[] ranges,
@@ -79,8 +85,9 @@ internal sealed class _BitDiffViewerSide
 
     public int[] FirstRange { get; }
 
-    // The width of the longest line, in columns, with tabs expanded. Until every line is measured, no less than the side
-    // before was wide, so what is scrolled sideways stays where it is.
+    // The width of the longest line, in columns, with tabs expanded. Until every line is measured, the characters of the
+    // longest line, which is never wider than it ends up: a side drawn wider than its lines are could stay scrolled past the
+    // end of them all.
     public int Width { get; private set; }
 
     // The width of the last line, in columns, with tabs expanded.
@@ -93,38 +100,89 @@ internal sealed class _BitDiffViewerSide
     // Whether some of the side's widths or spans are still to be found.
     public bool Pending => _measuredLines < Lines.Count || _highlighting is not null;
 
+    // Whether some of the lines are still to be measured, or the side to be drawn as wide as they were found to be.
+    public bool WidthPending => _measuredLines < Lines.Count || _resized;
+
     // How many lines, from the first, have all their spans found.
     public int HighlightedLines => _highlightedLines;
 
     public bool IsHighlighted(int line) => line < _highlightedLines;
 
     // The side whose spans a line is drawn with, and the line of the same text there: this one, once the line's spans are
-    // all found. Before that the line is noted as drawn early, and drawn as it was on the side before, where it is found at
-    // the same place from the start or from the end - as a line is above and below one change - or plain: null.
+    // all found. Before that the line is noted as drawn early, and drawn as it was on the side before, or on the older one,
+    // where it is found at the same place from the start or from the end - as a line is above and below one change - or
+    // plain: null.
     public (_BitDiffViewerSide Side, int Line)? ColorsOf(int line)
     {
         if (IsHighlighted(line)) return (this, line);
 
         _firstEarlyDrawn = Math.Min(_firstEarlyDrawn, line);
-        if (_before is not { } before) return null;
+        _lastEarlyDrawn = Math.Max(_lastEarlyDrawn, line);
 
-        if (before.Colors(line, Lines[line])) return (before, line);
+        if (_before is { } before && before.Colored(Lines, line) is >= 0 and var there) return (before, there);
+        if (_older is { } older && older.Colored(Lines, line) is >= 0 and var then) return (older, then);
 
-        var fromEnd = line + before.Lines.Count - Lines.Count;
-        return before.Colors(fromEnd, Lines[line]) ? (before, fromEnd) : null;
+        return null;
     }
 
-    private bool Colors(int line, string text) => line >= 0 && line < _highlightedLines && Lines[line] == text;
-
-    // Whether the side is to be drawn again: its width changed, or a line drawn early has its spans now. The lines that
-    // are still drawn early then note themselves anew.
-    public bool TakeRedraw()
+    // The highlighted line of this side that is a line of other lines, at the same place from their start or from their
+    // end; -1 for none.
+    private int Colored(IReadOnlyList<string> lines, int line)
     {
-        if (_resized is false && _firstEarlyDrawn >= _highlightedLines) return false;
+        if (line < _highlightedLines && Lines[line] == lines[line]) return line;
 
+        var fromEnd = line + Lines.Count - lines.Count;
+        return fromEnd >= 0 && fromEnd < _highlightedLines && Lines[fromEnd] == lines[line] ? fromEnd : -1;
+    }
+
+    // Which of two sides has colors for more of the lines, told by some of them; the first where neither does.
+    private static _BitDiffViewerSide? Closer(IReadOnlyList<string> lines, _BitDiffViewerSide? first, _BitDiffViewerSide? second)
+    {
+        if (first is null || second is null) return first ?? second;
+
+        int firstColored = 0, secondColored = 0;
+        for (var i = 0; i < ComparedLines; i++)
+        {
+            var line = (int)((long)i * lines.Count / ComparedLines);
+            if (first.Colored(lines, line) >= 0) firstColored++;
+            if (second.Colored(lines, line) >= 0) secondColored++;
+        }
+
+        return secondColored > firstColored ? second : first;
+    }
+
+    // The side is drawn, and the ones before it are not any more: what those took their own colors from is let go, so no
+    // more than two are kept however many follow each other before one is highlighted whole.
+    public void Drawn()
+    {
+        if (_before is { } before) before._before = before._older = null;
+        if (_older is { } older) older._before = older._older = null;
+    }
+
+    // Whether the side is to be drawn again: its width changed (where widths count: wrapped lines have none), or lines drawn
+    // early have their spans now - all of them, or with partial some. The lines that are still drawn early then note
+    // themselves anew.
+    public bool TakeRedraw(bool widths = true, bool partial = true)
+    {
+        var resized = _resized && widths;
         _resized = false;
+
+        var colored = _firstEarlyDrawn < _highlightedLines && (partial || _lastEarlyDrawn < _highlightedLines);
+        if (resized is false && colored is false) return false;
+
         _firstEarlyDrawn = int.MaxValue;
+        _lastEarlyDrawn = -1;
         return true;
+    }
+
+    // The side to work on next: one whose lines are not all measured, as the ends of its long lines cannot be scrolled to
+    // before that; then the one with fewer lines highlighted, so the two go down the comparison together.
+    public static _BitDiffViewerSide Next(_BitDiffViewerSide original, _BitDiffViewerSide modified)
+    {
+        if (original._measuredLines < original.Lines.Count) return original;
+        if (modified._measuredLines < modified.Lines.Count) return modified;
+
+        return modified.Pending is false || (original.Pending && original._highlightedLines <= modified._highlightedLines) ? original : modified;
     }
 
     // Measures the widths of the lines, then highlights on, for about the time given - in steps of about as many
@@ -141,7 +199,8 @@ internal sealed class _BitDiffViewerSide
                 _measuredWidth = Math.Max(_measuredWidth, Columns(Lines[_measuredLines]));
             }
 
-            if (_measuredWidth > Width || (_measuredLines == Lines.Count && _measuredWidth != Width))
+            // Once, however many times a wider line was found on the way: it is drawn again for it.
+            if (_measuredLines == Lines.Count && _measuredWidth != Width)
             {
                 Width = _measuredWidth;
                 _resized = true;
@@ -179,18 +238,21 @@ internal sealed class _BitDiffViewerSide
             FirstToken[Lines.Count] = tokens.Count;
             _highlighting = null;
             _before = null;
+            _older = null;
         }
     }
 
-    // highlightedLines: how many lines, from the first, are highlighted before the side is returned; the rest, and then the
-    // widths of the lines too, are left to WorkFor. text: the text the lines were split from, read whole rather than a line
+    // highlightedLines, highlightedLength: how many lines, from the first, and how many of their characters are highlighted
+    // before the side is returned; the rest, and then the widths of the lines too, are left to WorkFor - but the widths are
+    // not where the side before was wider than the longest line has characters: it may be scrolled as far, so the side has
+    // to be drawn as wide as it is from the start. text: the text the lines were split from, read whole rather than a line
     // at a time where it can be. before: the side drawn before this one. Of the same text, its widths are taken over, and in
     // the same language its spans too - the other side of a change taken or reverted is as it was - and what was still to be
     // found of them is found on from there; of another text or language, its colors stand in for the ones still to be found.
     public static _BitDiffViewerSide Create(BitDiffResult result, IReadOnlyList<string> lines, bool endsWithNewline,
                                             string? language, int maxHighlightLength, bool original,
                                             int highlightedLines = int.MaxValue, string? text = null,
-                                            _BitDiffViewerSide? before = null)
+                                            _BitDiffViewerSide? before = null, int highlightedLength = int.MaxValue)
     {
         var count = lines.Count;
         ReadOnlySpan<string> all = lines is List<string> list ? CollectionsMarshal.AsSpan(list) : lines.ToArray();
@@ -206,6 +268,14 @@ internal sealed class _BitDiffViewerSide
             longest = Math.Max(longest, lineLength);
         }
 
+        // Where the highlighting stops before the side is returned: nowhere, unless some of it is left to WorkFor.
+        var until = int.MaxValue;
+        if (highlightedLines < count || length - 1 > highlightedLength)
+        {
+            var last = Math.Min(highlightedLines, count) - 1;
+            until = last < 0 ? 0 : Math.Min(highlightedLength, starts[last] + all[last].Length);
+        }
+
         // The text the lines were split from, where each of them ended in "\n": the lines joined by "\n", and a line break
         // after the last one where the text has it.
         var whole = count > 0 && text is not null && text.Length - (endsWithNewline ? 1 : 0) == length - 1 ? text : null;
@@ -216,7 +286,7 @@ internal sealed class _BitDiffViewerSide
 
         // A tab and a character IsWide could count twice (none of them is below U+1100) are the only ones not one column
         // wide: in a text with neither, each line is as wide as it is long, which one look over the whole text tells. Where
-        // the widths are left to WorkFor, no line is narrower than it is long meanwhile.
+        // the widths are left to WorkFor, the side is as wide as its longest line is long meanwhile.
         var sameText = before is not null && text is not null && before.Lines.Count == count && string.Equals(before._text, text, StringComparison.Ordinal);
         var measuredLines = count;
         int width, measuredWidth;
@@ -226,9 +296,9 @@ internal sealed class _BitDiffViewerSide
             measuredWidth = before._measuredWidth;
             measuredLines = before._measuredLines;
         }
-        else if (highlightedLines < count)
+        else if (until < int.MaxValue && (before?.Width ?? 0) <= longest)
         {
-            width = Math.Max(longest, before?.Width ?? 0);
+            width = longest;
             measuredWidth = 0;
             measuredLines = 0;
         }
@@ -294,13 +364,17 @@ internal sealed class _BitDiffViewerSide
             side._nextToken = before._nextToken;
         }
 
-        // The last side highlighted whole, rather than one a newer change overtook on the way, so no more than one is kept.
-        if (highlighting is not null) side._before = before is { _highlighting: not null, _before: { } finished } ? finished : before;
-
-        if (highlighting is not null && highlightedLines > 0)
+        // The side before is what is drawn, though a newer change may have overtaken it before it was highlighted whole: the
+        // lines it drew in older colors keep them. One with the same spans has no others to give.
+        if (highlighting is not null && before is { Lines.Count: > 0 })
         {
-            var last = Math.Min(highlightedLines, count) - 1;
-            highlighting.Continue(highlightedLines >= count ? int.MaxValue : starts[last] + lines[last].Length);
+            side._before = sameSpans ? before._before : before;
+            side._older = sameSpans ? before._older : Closer(lines, before._before, before._older);
+        }
+
+        if (highlighting is not null && until > 0)
+        {
+            highlighting.Continue(until);
             side.Advance();
         }
 

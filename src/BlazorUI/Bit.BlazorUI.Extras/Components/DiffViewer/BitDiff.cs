@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -137,9 +138,12 @@ public static class BitDiff
                                                                                         bool originalEndsWithNewline, int[] originalIds,
                                                                                         BitDiffWhitespace whitespace, Dictionary<string, int> ids)
     {
-        var lines = new List<string>(original.Count);
-        var lineIds = new List<int>(original.Count);
-        if (string.IsNullOrEmpty(text)) return (lines, false, []);
+        if (string.IsNullOrEmpty(text)) return ([], false, []);
+
+        // Most often about as many lines as the original's, and never more than the text has characters.
+        var capacity = Math.Min(original.Count, text.Length);
+        var lines = new List<string>(capacity);
+        var lineIds = new List<int>(capacity);
 
         // The original's line with each of its ids, -2 for an id of more than one of its lines.
         var lineOf = new int[ids.Count];
@@ -195,17 +199,19 @@ public static class BitDiff
         text[lineBreak] == '\r' && lineBreak + 1 < text.Length && text[lineBreak + 1] == '\n' ? lineBreak + 2 : lineBreak + 1;
 
     // Whether chars are those of a line as long, read four at a time: quicker on WebAssembly's interpreter than a span's
-    // SequenceEqual.
+    // SequenceEqual. They start anywhere in their text, so the reads are unaligned ones.
     private static bool SameChars(ReadOnlySpan<char> chars, string line)
     {
-        var fours = MemoryMarshal.Cast<char, ulong>(chars);
-        var lineFours = MemoryMarshal.Cast<char, ulong>(line.AsSpan());
-        for (var i = 0; i < fours.Length; i++)
+        ref var start = ref Unsafe.As<char, byte>(ref MemoryMarshal.GetReference(chars));
+        ref var lineStart = ref Unsafe.As<char, byte>(ref MemoryMarshal.GetReference(line.AsSpan()));
+        var fours = line.Length / 4;
+        for (var i = 0; i < fours; i++)
         {
-            if (fours[i] != lineFours[i]) return false;
+            if (Unsafe.ReadUnaligned<ulong>(ref Unsafe.AddByteOffset(ref start, (nint)i * sizeof(ulong))) !=
+                Unsafe.ReadUnaligned<ulong>(ref Unsafe.AddByteOffset(ref lineStart, (nint)i * sizeof(ulong)))) return false;
         }
 
-        for (var i = fours.Length * 4; i < line.Length; i++)
+        for (var i = fours * 4; i < line.Length; i++)
         {
             if (chars[i] != line[i]) return false;
         }

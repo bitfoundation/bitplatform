@@ -507,6 +507,18 @@ public sealed class BitDiffTests
     }
 
     [TestMethod]
+    [DataRow("", 0)]
+    [DataRow("one line", 8)]
+    public void AShortTextComparedWithALongOne_KeepsNoRoomForTheLinesOfTheLongOne(string modified, int most)
+    {
+        var result = BitDiff.Compare(string.Concat(Enumerable.Repeat("a line\n", 10_000)), modified);
+
+        var lines = (List<string>)result.ModifiedLines;
+        Assert.AreEqual(modified, string.Concat(lines));
+        Assert.IsLessThanOrEqualTo(most, lines.Capacity);
+    }
+
+    [TestMethod]
     public void AFewEditsInALongText_AreCheap()
     {
         var lines = Enumerable.Range(0, 100_000).Select(i => $"    statement{i}();").ToList();

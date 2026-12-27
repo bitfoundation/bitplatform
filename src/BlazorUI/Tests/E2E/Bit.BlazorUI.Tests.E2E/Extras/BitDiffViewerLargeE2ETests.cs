@@ -139,6 +139,8 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         {
             await GridRow("dfv-tabs", 9900).Locator(".bit-dfv-atk").ClickAsync();
             await Expect(Page.Locator("#dfv-tabs .bit-dfv-scn")).ToHaveTextAsync("49 changes");
+            // The line taken has colors only once the lines are highlighted again, which goes on after that on WebAssembly.
+            await Expect(GridRow("dfv-tabs", 9900).Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
         }
         else
         {
@@ -150,6 +152,67 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         var lost = await Page.EvaluateAsync<string[]>("() => window.__dfvLost");
         Assert.IsEmpty(lost, string.Join(", ", lost.Distinct()));
         Assert.AreEqual(100, await bar.EvaluateAsync<int>("bar => Math.round(bar.scrollLeft)"));
+    }
+
+    [TestMethod]
+    public async Task TextSelectedOnALineStillPlain_StaysSelected_OnceTheLineIsColored()
+    {
+        await OpenAsync(Route);
+        await LoadAsync("dfv-big", "10000");
+
+        // The word is selected as soon as its row is drawn, which is before its colors are found on WebAssembly.
+        var plain = await Page.Locator("#dfv-big [role=grid]").EvaluateAsync<bool>(@"grid => new Promise((resolve, reject) => {
+            const select = () => {
+                const code = grid.querySelector('.bit-dfv-row[aria-rowindex=""9990""] .bit-dfv-old .bit-dfv-cod');
+                if (!code) return false;
+                const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+                for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+                    const at = text.nodeValue.indexOf('value9990');
+                    if (at < 0) continue;
+                    getSelection().setBaseAndExtent(text, at + 9, text, at);
+                    resolve(!code.querySelector('.bit-dfv-cmt'));
+                    return true;
+                }
+                return false;
+            };
+            setTimeout(() => reject(new Error('Row 9990 was not drawn.')), 10000);
+            new MutationObserver((_, observer) => { if (select()) observer.disconnect(); }).observe(grid, { childList: true, subtree: true });
+            grid.scrollTop = 9985 * 20;
+        })");
+        Console.WriteLine($"Selected on a line {(plain ? "still plain" : "in color")} ({RenderMode}).");
+
+        await Expect(GridRow("dfv-big", 9990).Locator(".bit-dfv-old .bit-dfv-cmt")).ToBeAttachedAsync(new() { Timeout = DefaultTimeout });
+        Assert.AreEqual("value9990", await Page.EvaluateAsync<string>("() => getSelection().toString()"));
+        // As it was made, from its end back to its start.
+        Assert.AreEqual(0, await Page.EvaluateAsync<int>("() => getSelection().focusOffset - getSelection().focusNode.nodeValue.indexOf('value9990')"));
+    }
+
+    [TestMethod]
+    public async Task ANarrowerTextAfterOneScrolledSideways_IsDrawnInView()
+    {
+        await OpenAsync(Route);
+        await LoadAsync("dfv-tabs", "10000");
+        var bar = Page.Locator("#dfv-tabs .bit-dfv-hsn");
+        await bar.EvaluateAsync("bar => { bar.scrollLeft = bar.scrollWidth; }");
+        var wide = await bar.EvaluateAsync<int>("bar => bar.scrollWidth");
+
+        // At the first moment the narrower text is drawn, its bar is already no wider than it ends up.
+        await Page.EvaluateAsync(@"() => {
+            const root = document.getElementById('dfv-tabs');
+            window.__dfvWidths = [];
+            new MutationObserver(() => {
+                const code = root.querySelector('.bit-dfv-row[aria-rowindex=""1""] .bit-dfv-new .bit-dfv-cod');
+                if (code && code.textContent.startsWith('n')) window.__dfvWidths.push(root.querySelector('.bit-dfv-hsn .bit-dfv-hsw').style.width);
+            }).observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+        }");
+        await Page.Locator("#dfv-tabs-narrow").ClickAsync();
+        await Expect(GridRow("dfv-tabs", 1).Locator(".bit-dfv-new .bit-dfv-cod")).ToHaveTextAsync("n0 = 0;");
+        await Page.WaitForTimeoutAsync(500);
+
+        var widths = await Page.EvaluateAsync<string[]>("() => window.__dfvWidths");
+        Assert.IsNotEmpty(widths);
+        Assert.AreEqual(1, widths.Distinct().Count(), string.Join(", ", widths.Distinct()));
+        Assert.IsLessThan(wide, await bar.EvaluateAsync<int>("bar => bar.scrollWidth"));
     }
 
     [TestMethod]
