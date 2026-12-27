@@ -30,6 +30,18 @@ $html-font-size: 16px;
 }
 
 /*
+ * field-label-line-height()
+ * --------------------------------------------------
+ * The line height of the label an input renders above itself, the same for every input, so the boxes of a
+ * row of fields start at one height whatever font draws the labels. It is a floor rather than a fixed
+ * height: a label in a font too large for it grows its lines instead of drawing them over each other
+ * where it wraps.
+ */
+@function field-label-line-height() {
+    @return max(#{spacing(2.5)}, 1.25em);
+}
+
+/*
  * mot-scaled-duration($duration) / mot-scaled-delay($delay)
  * --------------------------------------------------
  * The one way a component reads a duration the PAGE can set - a public --bit-<Component>-*-duration
@@ -712,5 +724,73 @@ $scheme-nesting-depth: 4;
     @if $room != 0px {
         padding-inline: $room;
         margin-inline: calc(-1 * #{$room});
+    }
+}
+
+/**
+ * The colors of a button a component of the library renders to be quiet (a suggestion, a chip over the content),
+ * read from the public variables of that component instead of the --bit-Button-* ones of the app: those dress the
+ * primary buttons of the page, and would make one of each of these. Only the colors are closed off; the padding, the
+ * font and the rest still follow the app's --bit-Button-* variables, as every button does.
+ *
+ *   - Goes on a class of the component's own on the button, next to its host-default class (bit-btn-dft-<role>). The
+ *     class is held in :where(), so one an app hands the button outranks it whatever the order of the stylesheets.
+ *   - The button is a filled one, but an app may cascade another variant to it (BitButtonParams), so the tiers of all
+ *     three variants are closed off.
+ *   - The colors are set on the button itself, so a --bit-Button-* color written on that button, through the
+ *     component's Classes or Styles, still wins, in either of its tiers.
+ *   - The arguments are the var() of each public variable. Those of the hover and the pressed state fall back to the
+ *     resting ones, so a component given only a resting pair keeps its text readable in every state. None falls back to
+ *     anything else: one left unset leaves the --bit-Button-* one it feeds unset too, so the host default is what shows.
+ */
+@mixin quiet-button-colors($color, $background, $border-color, $hover-color, $hover-background, $active-background,
+                           $disabled-color, $disabled-background) {
+    // The variant's own tier is read ahead of the shared one, so it is taken off for the shared one to decide.
+    @each $variant in fill, outline, text {
+        @each $state in '', 'hover-', 'active-', 'disabled-' {
+            @each $part in color, background, border-color {
+                --bit-Button-#{$variant}-#{$state}#{$part}: initial;
+            }
+        }
+    }
+
+    --bit-Button-color: #{$color};
+    --bit-Button-background: #{$background};
+    --bit-Button-border-color: #{$border-color};
+    --bit-Button-hover-color: #{$hover-color};
+    --bit-Button-hover-background: #{$hover-background};
+    --bit-Button-hover-border-color: #{$border-color};
+    // The pressed foreground is the hover one, which is what an unset one falls back to.
+    --bit-Button-active-color: initial;
+    --bit-Button-active-background: #{$active-background};
+    --bit-Button-active-border-color: #{$border-color};
+    --bit-Button-disabled-color: #{$disabled-color};
+    --bit-Button-disabled-background: #{$disabled-background};
+    // The border of a disabled filled button is its background, which is what an unset one falls back to.
+    --bit-Button-disabled-border-color: initial;
+}
+
+/*
+ * own-direction-affix
+ * --------------------------------------------------
+ * The text of the prefix and of the suffix of an input, which reads in its own direction rather than the field's, so the
+ * punctuation at its ends stays there: "https://" and "+98" in a right-to-left page (#15963). The classes are the ones
+ * BitTextDirection.GetAffixClass writes, on an inline element inside the affix: the affix itself keeps the direction of
+ * the field, and with it the end of a box wider than its text the text is lined up at.
+ *
+ * Usage:
+ *   @include own-direction-affix(xyz);
+ */
+@mixin own-direction-affix($prefix) {
+    .bit-#{$prefix}-afx {
+        unicode-bidi: isolate;
+    }
+
+    .bit-#{$prefix}-afl {
+        direction: ltr;
+    }
+
+    .bit-#{$prefix}-afr {
+        direction: rtl;
     }
 }

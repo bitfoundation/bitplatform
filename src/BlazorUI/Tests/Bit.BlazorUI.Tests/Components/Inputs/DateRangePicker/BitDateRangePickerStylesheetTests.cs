@@ -96,4 +96,53 @@ public class BitDateRangePickerStylesheetTests
         // stops reading as the reason.
         Assert.AreEqual(1, Regex.Matches(SourceFiles.StripScssComments(stylesheet), @"\.bit-dtrp-erm\b").Count, "Another rule restyles the error message.");
     }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldShareTheRowBetweenTheMonthsAndNeverCutTheirNames()
+    {
+        var cell = SourceFiles.GetScssDeclarations(ReadStylesheet(), "\n.bit-dtrp-pkb {");
+
+        StringAssert.Contains(cell, "flex: 1 1 0;");
+        StringAssert.Contains(cell, "min-width: max-content;");
+        Assert.IsFalse(Regex.IsMatch(SourceFiles.StripScssComments(cell), @"(?<![a-z-])(max-)?width:"), "A month cell has a fixed width, which a long month name does not fit in.");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldPaintTheDisabledBackgroundOnTheFieldAlone()
+    {
+        // A translucent background painted by the input over the field's own would show as a second, darker shade.
+        var disabled = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(ReadStylesheet(), "&.bit-dis {"));
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(disabled, ".bit-dtrp-icn {"), "background: none ");
+        Assert.IsFalse(SourceFiles.GetScssBlock(disabled, ".bit-dtrp-inp {").Contains("background"), "The input of a disabled field paints a background of its own.");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerShouldHaveVariablesForTodayAndTheErrorText()
+    {
+        var stylesheet = ReadStylesheet();
+        var today = SourceFiles.GetScssBlock(stylesheet, "\n.bit-dtrp-dtd {");
+
+        // An explicit Color first, then today's own variable, then the accent of the whole picker.
+        StringAssert.Contains(today, "color: var(--bit-dtrp-sfg, var(--bit-dtrp-rl-txt, var(--bit-DateRangePicker-today-color, var(--bit-DateRangePicker-text-color, #{$clr-pri-text}))));");
+        StringAssert.Contains(today, "background-color: var(--bit-dtrp-sbg, var(--bit-dtrp-rl-clr, var(--bit-DateRangePicker-today-background, var(--bit-DateRangePicker-color, #{$clr-pri}))));");
+        StringAssert.Contains(today, "--bit-dtrp-sbg: var(--bit-dtrp-rl-hover, var(--bit-DateRangePicker-today-hover-background, var(--bit-DateRangePicker-hover-color, #{$clr-pri-hover})));");
+        StringAssert.Contains(today, "--bit-dtrp-sbg: var(--bit-dtrp-rl-active, var(--bit-DateRangePicker-today-active-background, var(--bit-DateRangePicker-active-color, #{$clr-pri-active})));");
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtrp-erm {"), "font-size: var(--bit-DateRangePicker-error-font-size, #{$tg-fs-2xs});");
+    }
+
+    [TestMethod]
+    public void BitDateRangePickerStandaloneShouldLineItsPanesUpWhereTheyWrap()
+    {
+        var group = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-dtrp-cal.bit-dtrp-sta {"), "> .bit-dtrp-cac > .bit-dtrp-grp {");
+
+        StringAssert.Contains(group, "flex-wrap: wrap;");
+
+        // A month without the padding of the first one would stand out of line with it on the line below.
+        StringAssert.Contains(SourceFiles.GetScssBlock(group, "> .bit-dtrp-dwp {"), "padding: var(--bit-DateRangePicker-calendar-padding, #{spacing(1.5)});");
+
+        // A time picker of the full width would never stand beside the days.
+        StringAssert.Contains(SourceFiles.GetScssBlock(group, "> .bit-dtrp-twp {"), "width: auto;");
+    }
 }

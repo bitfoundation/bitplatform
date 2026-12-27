@@ -705,6 +705,7 @@ public class BitSearchBoxTests : BunitTestContext
         });
 
         Assert.IsTrue(component.Find(".bit-srb-cbt i").ClassList.Contains("bit-icon--RemoveFilter"));
+        Assert.IsTrue(component.Find(".bit-srb-cbt").ClassList.Contains("bit-srb-cbg"));
         Assert.IsTrue(component.Find(".bit-srb-sbn i").ClassList.Contains("bit-icon--PageListFilter"));
     }
 
@@ -720,6 +721,7 @@ public class BitSearchBoxTests : BunitTestContext
         });
 
         Assert.IsNotNull(component.Find(".bit-srb-cbt #clear-tpl"));
+        Assert.IsFalse(component.Find(".bit-srb-cbt").ClassList.Contains("bit-srb-cbg"));
         Assert.IsNotNull(component.Find(".bit-srb-sbn #search-tpl"));
         Assert.AreEqual(0, component.FindAll(".bit-srb-cbt i").Count);
         Assert.AreEqual(0, component.FindAll(".bit-srb-sbn i").Count);

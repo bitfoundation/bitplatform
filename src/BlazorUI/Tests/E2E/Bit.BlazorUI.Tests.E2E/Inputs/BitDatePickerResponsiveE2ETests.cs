@@ -223,4 +223,48 @@ public class BitDatePickerResponsiveE2ETests : BitDatePickersE2ETestBase
         var two = await TapOpenAsync("dp-narrow-two");
         await Expect(Callout(two).Locator(".bit-dtp-dwp")).ToHaveCountAsync(1);
     }
+
+    [TestMethod]
+    public async Task Standalone_InAContainerTooNarrow_TheMonthPickerFoldsAndComesBackWithTheRoom()
+    {
+        await OpenAsync(Route);
+
+        foreach (var rootId in new[] { "dp-sa-block", "dp-sa-fit" })
+        {
+            var pid = await PickerIdAsync(rootId);
+
+            await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToHaveCountAsync(0);
+
+            var calendar = await BoxAsync(Callout(pid));
+            Assert.IsTrue(calendar.X >= 0 && calendar.X + calendar.Width <= 390, $"#{rootId} runs out of the screen ({calendar.X} + {calendar.Width}px).");
+
+            var title = Callout(pid).Locator(".bit-dtp-dwp .bit-dtp-ptb");
+            await title.TapAsync();
+            await MonthCell(pid, 9).TapAsync();
+            await Expect(title).ToHaveTextAsync("September 2024");
+        }
+
+        // The phone is turned: the container of the second one shrinks to fit the picker, so its own width never says that
+        // there is more room around it now.
+        await Page.SetViewportSizeAsync(844, 390);
+
+        foreach (var rootId in new[] { "dp-sa-block", "dp-sa-fit" })
+        {
+            var pid = await PickerIdAsync(rootId);
+
+            await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToBeVisibleAsync();
+
+            var days = await BoxAsync(Callout(pid).Locator(".bit-dtp-dwp"));
+            var months = await BoxAsync(Callout(pid).Locator(".bit-dtp-mwp"));
+            Assert.AreEqual(days.Y, months.Y, 1, "The month picker is not beside the days.");
+        }
+
+        await Page.SetViewportSizeAsync(390, 844);
+        await Expect(Page.Locator(".bit-dtp-mwp")).ToHaveCountAsync(0);
+
+        // The one in a container of its own width goes by the container, on any screen.
+        await Page.SetViewportSizeAsync(1200, 800);
+        await Expect(Callout(await PickerIdAsync("dp-sa-fit")).Locator(".bit-dtp-mwp")).ToBeVisibleAsync();
+        await Expect(Callout(await PickerIdAsync("dp-sa-20rem")).Locator(".bit-dtp-mwp")).ToHaveCountAsync(0);
+    }
 }

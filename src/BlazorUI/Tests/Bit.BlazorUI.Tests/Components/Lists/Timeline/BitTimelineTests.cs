@@ -1467,4 +1467,17 @@ public class BitTimelineTests : BunitTestContext
 
         Assert.AreEqual("Main", root.GetAttribute("aria-label"));
     }
+
+    [TestMethod]
+    public void AnItemDisabledWhileTheTimelineIsKeepsItsLookOnceTheTimelineIsEnabled()
+    {
+        List<BitTimelineItem> items = [new() { PrimaryText = "One" }, new() { PrimaryText = "Two" }];
+        var component = RenderComponent<BitTimeline<BitTimelineItem>>(p => p.Add(x => x.Items, items).Add(x => x.Disabled, true));
+
+        items[0].IsDisabled = true;
+        component.Render(p => p.Add(x => x.Disabled, true));
+        component.Render(p => p.Add(x => x.Disabled, false));
+
+        Assert.AreEqual(1, component.FindAll(".bit-tln-ids").Count);
+    }
 }

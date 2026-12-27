@@ -36,7 +36,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // What the items draw of the group itself, as of the last render that changed it, and the version each change takes
     // (see _BitChoiceGroupItem.ShouldRender).
     private ItemsRenderInputs _itemsRenderInputs;
-    private BitSparseValue<(ItemParts Classes, ItemParts Styles)> _itemsRenderParts;
+    private BitSparseValue<(BitChoiceGroupItemParts Classes, BitChoiceGroupItemParts Styles)> _itemsRenderParts;
     private int _itemsRenderVersion = 1; // 0 is the version of an item not drawn yet.
     private bool _defaultValueApplied;
     private TItem? _inputTargetItem;
@@ -907,19 +907,21 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // Takes a new version when something the items draw of the group itself has changed: its parameters and states, and the
     // class and style parts by value, since they can be changed in place - as the splatted attributes of the inputs can,
     // which are not compared at all. What an item draws of its own it compares itself (_BitChoiceGroupItem.ShouldRender).
-    private void UpdateItemsRenderVersion()
+    private bool UpdateItemsRenderVersion()
     {
         var hasInputAttributes = InputHtmlAttributes is { Count: > 0 };
 
         var inputs = new ItemsRenderInputs(Name, IsRequired, ReadOnly, IsSelectionLocked, Inline, NoCircle, AutoFocus, AutoReorderOptions,
                                            OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), hasInputAttributes);
 
-        var partsChanged = _itemsRenderParts.Change((ItemParts.From(Classes), ItemParts.From(Styles)));
+        var partsChanged = _itemsRenderParts.Change((BitChoiceGroupItemParts.From(Classes), BitChoiceGroupItemParts.From(Styles)));
 
-        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return;
+        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return false;
 
         _itemsRenderInputs = inputs;
         _itemsRenderVersion++;
+
+        return true;
     }
 
     // Everything the items draw of the group itself, but the parts and the templates (HasItemTemplates). Of the splatted attributes of the
@@ -927,21 +929,6 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     private readonly record struct ItemsRenderInputs(string? Name, bool Required, bool ReadOnly, bool SelectionLocked, bool Inline, bool NoCircle,
                                                      bool AutoFocus, bool AutoReorderOptions, bool HearsFocus, bool HearsBlur, string? AriaInvalid,
                                                      bool HasInputAttributes);
-
-    // The class or style parts an item renders with, by value.
-    private readonly record struct ItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,
-                                             string? ItemLabel, string? ItemImageContainer, string? ItemImageWrapper,
-                                             string? ItemRadioButton, string? ItemImage, string? ItemIconWrapper,
-                                             string? ItemIcon, string? ItemPrefix, string? ItemSuffix,
-                                             string? ItemTextWrapper, string? ItemText, string? ItemDescription)
-    {
-        public static ItemParts From(BitChoiceGroupClassStyles? parts) => parts is null
-            ? default
-            : new(parts.ItemChecked, parts.ItemDisabled, parts.ItemContainer, parts.ItemLabel,
-                  parts.ItemImageContainer, parts.ItemImageWrapper, parts.ItemRadioButton, parts.ItemImage,
-                  parts.ItemIconWrapper, parts.ItemIcon, parts.ItemPrefix, parts.ItemSuffix, parts.ItemTextWrapper,
-                  parts.ItemText, parts.ItemDescription);
-    }
 
     private void RefreshOptions()
     {
@@ -1546,4 +1533,19 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             SetIsSelected(item, GetIsCheckedItem(item));
         }
     }
+}
+
+// The class or style parts an item renders with, by value.
+internal readonly record struct BitChoiceGroupItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,
+                                                        string? ItemLabel, string? ItemImageContainer, string? ItemImageWrapper,
+                                                        string? ItemRadioButton, string? ItemImage, string? ItemIconWrapper,
+                                                        string? ItemIcon, string? ItemPrefix, string? ItemSuffix,
+                                                        string? ItemTextWrapper, string? ItemText, string? ItemDescription)
+{
+    public static BitChoiceGroupItemParts From(BitChoiceGroupClassStyles? parts) => parts is null
+        ? default
+        : new(parts.ItemChecked, parts.ItemDisabled, parts.ItemContainer, parts.ItemLabel,
+              parts.ItemImageContainer, parts.ItemImageWrapper, parts.ItemRadioButton, parts.ItemImage,
+              parts.ItemIconWrapper, parts.ItemIcon, parts.ItemPrefix, parts.ItemSuffix, parts.ItemTextWrapper,
+              parts.ItemText, parts.ItemDescription);
 }

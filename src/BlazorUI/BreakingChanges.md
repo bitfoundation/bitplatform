@@ -34,6 +34,44 @@ width, and one of the two buttons that has the focus stays until the focus leave
 A pager button that disables itself by reaching the first or the last page now hands the focus to Next page or Previous page,
 where it used to drop to the document.
 
+### The `Color` of `BitDialog` paints the Ok button alone ([#15958](https://github.com/bitfoundation/bitplatform/issues/15958))
+
+No name changes. A `Color` on `BitDialog` (or on `BitDialogParams`) used to paint the Cancel button as well, so a dialog
+confirming a delete with `BitColor.Error` had a red Cancel beside its red Ok. It now paints the Ok button, its spinner and
+its focus ring. The Cancel button keeps its own look under any `Color`: the `--bit-Dialog-cancel-button-*` variables, which
+an explicit `Color` used to win over, then the primary outline it has in a dialog without a `Color`, and the focus ring of
+every other control. A dialog without a `Color` looks the same as before.
+
+- If you set `--bit-Dialog-ok-button-*` variables on a dialog only to keep the color off its Cancel button, set `Color`
+  instead and remove them.
+- To keep the Cancel button in the color, set its variables on the dialog, on an ancestor or on `:root`:
+
+```razor
+<BitDialog Color="BitColor.Error"
+           Style="--bit-Dialog-cancel-button-color: var(--bit-clr-err-fg);
+                  --bit-Dialog-cancel-button-hover-color: var(--bit-clr-err-text);
+                  --bit-Dialog-cancel-button-hover-background: var(--bit-clr-err-hover);
+                  --bit-Dialog-cancel-button-active-background: var(--bit-clr-err-active);" />
+```
+
+### The labels of the fields are as tall as `BitTextField`'s ([#15959](https://github.com/bitfoundation/bitplatform/issues/15959))
+
+No name changes, and most apps have nothing to do. The label above a `BitDatePicker`, `BitDateRangePicker`, `BitTimePicker`,
+`BitCircularTimePicker`, `BitDropdown`, `BitOtpInput`, `BitPhoneInput`, `BitCountryPicker` or `BitTimeZonePicker` is 30px high
+on one line in the default theme, as `BitTextField`'s already was, so the boxes of a row of fields start at one height. It used
+to be as tall as its font made it, and 32px (`Medium`) or 34px (`Large`) on a `BitDropdown`. A page laid out around the old
+heights moves by a few pixels; `Styles.Label` or `Classes.Label` sets another `line-height` or `padding`.
+
+A label in a font larger than 16px gets lines of 1.25 times its size, on `BitTextField`, `BitNumberField`, `BitSearchBox` and
+`BitTagsInput` too, whose lines were 20px high whatever the font. The `LabelTemplate` of a `BitOtpInput`, `BitPhoneInput`,
+`BitCountryPicker` or `BitTimeZonePicker` now inherits the line height of the label, as `BitTextField`'s does: text the template
+itself draws larger than the label needs a `line-height` of its own where it wraps.
+
+The label of a `BitOtpInput` no longer takes the size of the code: it is as large as the labels of the other fields under a
+`--bit-OtpInput-font-size`, or a `font-size` written on `Style` or `Class`, that enlarges the code. To have it follow the
+code again, set `--bit-OtpInput-label-font-size` to the same value. As on the other fields, an explicit `Size` now wins over
+that variable.
+
 ### `BitButtonGroup` counts its border towards its height ([#15964](https://github.com/bitfoundation/bitplatform/issues/15964))
 
 No name changes, and most apps have nothing to do. A row of buttons is as tall as a `BitButton` of its size, and a vertical
@@ -69,6 +107,13 @@ An app that only uses the loaders has nothing to change, and what they render is
 of your own - a `BitLoadingBase` subclass that renders its drawing into `<BitLoading This="this">`, as the built-in
 loaders did - writes `<_BitLoading This="this">` instead, with the same content. A `<BitLoading>` written on its own,
 without a loader, never worked; remove it, or use one of the loaders instead.
+
+### `BitSearchBox` writes its description and error message smaller ([#15962](https://github.com/bitfoundation/bitplatform/issues/15962))
+
+The description and the error message under a `BitSearchBox` are drawn at the smallest step of the type ramp
+(`--bit-tpg-fs-2xs`), like those of `BitTextField`, instead of at the text size of the field, and neither `Size` nor
+`--bit-SearchBox-font-size` changes them any more. Set `--bit-SearchBox-footer-font-size` to choose another size:
+`--bit-SearchBox-footer-font-size: var(--bit-tpg-fs-sm)` is the size a medium search box drew them at.
 
 ### Components report misuse through the logger instead of throwing ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
 
@@ -131,6 +176,21 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### Today takes the colors of the selection in `BitDatePicker` and `BitCalendar` while it is the selected day ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A day that was both today and the selected one kept today's fill, so picking today changed next to nothing. It now takes
+the selected colors (`--bit-DatePicker-selected-*` / `--bit-Calendar-selected-*`) and keeps today's corner radius and
+weight. A stylesheet that painted that day through `--bit-DatePicker-today-background` / `-today-color` (or the calendar's)
+sets the selected variables, or paints `.bit-dtp-dbs.bit-dtp-dtd` / `.bit-cal-dbs.bit-cal-dtd`.
+
+### A standalone `BitDatePicker` and `BitDateRangePicker` fold their month and time pickers in a narrow container ([#15961](https://github.com/bitfoundation/bitplatform/issues/15961))
+
+A `Standalone` picker whose container is too narrow for its panes side by side shows its month and time pickers as
+overlays, as a callout does on a narrow viewport, and puts them back beside the days once there is room. It used to run
+out of its container instead. `ShowMonthPickerAsOverlay` and `ShowTimePickerAsOverlay` still fold them at every width.
+The months of a `MonthCount` strip wrap onto the next line there, and each keeps its own padding so they line up, which
+makes the gap between two of them wider by that padding at every width.
+
 ### `BitDropdown` and `BitTimeZonePicker` show each text in its own direction ([#15988](https://github.com/bitfoundation/bitplatform/issues/15988))
 
 A text longer than its room in a page of the other direction lost its beginning. The text of a `BitDropdown` (the
@@ -160,6 +220,20 @@ A `direction` set on a cell (`CellClass`, `CellClassSelector`, `CellStyleSelecto
 value whose letters agree on a direction. Set `--bit-DataGrid-value-direction` to `ltr` or `rtl` there instead, or on the
 grid for all of its values: a column of codes such as "12 ب 345" keeps its order with
 `CellStyleSelector="@(_ => "--bit-DataGrid-value-direction:ltr")"`.
+
+### The prefix and the suffix of the inputs read in their own direction ([#15963](https://github.com/bitfoundation/bitplatform/issues/15963))
+
+The `Prefix` and the `Suffix` of `BitTextField`, `BitDropdown`, `BitNumberField`, `BitSearchBox`, `BitTagsInput` and
+`BitTimePicker` took the direction of the field, so the punctuation at their ends moved to the other side: "https://" read
+"//:https" in a right-to-left page. Each now reads in the direction its letters agree on, and left to right when it has
+neither letters nor directional marks ("+98"). One with letters of both directions ("GB باقی") still reads in the
+direction of the field. They stay at the same ends of the field, and nothing changes in the API. A `PrefixTemplate` or a
+`SuffixTemplate` is left as it is.
+
+- The text of an affix sits in a `span` of its own inside the part: `bit-tfl-afx`, `bit-drp-afx`, `bit-nfl-afx`,
+  `bit-srb-afx`, `bit-tgi-afx` and `bit-tpc-afx`, in the order above. A test that reads the inner HTML of the part should
+  read its text instead, and one that finds the affix with `.bit-nfl-pre span` should use `.bit-nfl-pre > span`.
+- For an affix that has to follow the field, set `direction: inherit` on that `span`.
 
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
@@ -556,6 +630,31 @@ No name changes, and most apps have nothing to do. What an app's own CSS or test
   work as before; an `align-items` or a `display` (a grid, for example) meant for the three of them is set on
   `.bit-tzp-itc`. A row with an `ItemTemplate` renders as before.
 
+### The panel, dialog or modal opened last is on top ([#16063](https://github.com/bitfoundation/bitplatform/issues/16063))
+
+A `BitDialog` or a `BitModal` opened from a `BitPanel` it was not declared inside came up behind the panel, whose layer
+is above theirs, and two of the same kind were layered by where they are in the page. The one opened last now covers the
+ones already open. It keeps the layer it had, and the ones it covers are lowered under it while it is open, by
+`--bit-zin-modal`, `--bit-zin-overlay` and `--bit-zin-callout` written on the root of each. A `BitMarkdownEditor`, a
+`BitRichTextEditor`, a `BitImageViewer` and a `BitAiArtifactView` take part while they are full screen.
+
+- **A workaround is no longer needed**: a `ZIndex` that lifts a panel over another one, a `--bit-Dialog-z-index` or a
+  `--bit-Modal-z-index` that lifts the dialogs over the panels, or a `--bit-Panel-z-index` that puts the panels under
+  them, can be removed. One that is kept is still followed, so a dialog still comes up behind a panel given a layer
+  above it.
+- **A panel put under the dialogs by a lower layer** (a `ZIndex` or a `--bit-Panel-z-index` under theirs) now covers a
+  dialog that is already open when the panel is opened over it.
+- **An element of the app stacked between 1000 and 1300** may paint over a panel, a dialog or a modal while another one is
+  open over it: the lowered ones are right under the lowest layer of what covers them, 1091 to 1093 under a dialog.
+- **A panel, dialog or modal declared inside an element with a stacking context of its own** - a pinned `BitHeader`, the
+  header, the footer or the sticky nav panel of a `BitLayout`, a box with a `transform` - is still layered by that
+  element, so it still comes up behind a panel. Declare it outside of that element.
+- **A panel with `AbsolutePosition`** is one layer above `--bit-zin-base` (1001) instead of on `--bit-zin-modal` (1100), so
+  what is open over the page stays over it. An element of the app between the two in the same box may now cover it.
+- **`--bit-zin-*` tokens are declared on `:root` alone**, no longer again on each element with a `bit-theme`. An app's own
+  value for one of them on `:root` now applies on a page whose `html` has a `bit-theme`, where it was ignored, and
+  reaches the themed regions inside the page.
+
 ### `BitMessage`'s icon is centered on the first line of its text ([#15971](https://github.com/bitfoundation/bitplatform/issues/15971))
 
 The icon had a margin of its own, so one of another size than the default (`--bit-Message-icon-size`, `Size`, an
@@ -588,6 +687,21 @@ test locator that found a placeholder by its role uses `.bit-vir-itm[aria-busy]`
   Markdown or of the prompt input: each reads in the direction of its own words, as under a `dir` attribute of the page. The
   `Dir` of the component itself, on its markup or through `BitParams`, still sets it.
 - **`BitAiMessageActions`** renders the model, the usage and the time before the actions instead of after them.
+
+### The quiet buttons of the AI components have colors of their own ([#15960](https://github.com/bitfoundation/bitplatform/issues/15960))
+
+The suggestions of `BitAiEmptyState`, the follow-up prompts of `BitAiChatMessage` and the button of
+`BitAiScrollToLatest` took the `--bit-Button-*` colors an app sets for its buttons, so an app that sets
+`--bit-Button-fill-background` got a row of primary buttons in every empty chat. They no longer do: they keep the
+neutral look they have in an app that sets none, and read their own `--bit-AiEmptyState-suggestion-*`,
+`--bit-AiChatMessage-follow-up-*` and `--bit-AiScrollToLatest-*` color variables. The other `--bit-Button-*` variables
+(the padding, the font, ...) still reach them.
+
+An app that wants them in the color of its buttons sets the new ones to it, for instance
+`--bit-AiEmptyState-suggestion-background` and `--bit-AiEmptyState-suggestion-color`. The hover and the pressed state keep
+those two until `--bit-AiEmptyState-suggestion-hover-background` and `--bit-AiEmptyState-suggestion-active-background`
+give them a shade of their own. A `--bit-Button-*` color set on the buttons themselves, through `Classes` or `Styles`
+(`Suggestion`, `FollowUpButton`, `Button`), still works.
 
 ## 11.2.0
 

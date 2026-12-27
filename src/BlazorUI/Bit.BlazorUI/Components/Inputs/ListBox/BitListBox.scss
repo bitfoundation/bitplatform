@@ -5,6 +5,9 @@
 //   --bit-ListBox-selected-background   background of a selected item                 (default: $clr-bg-pri-active)
 //   --bit-ListBox-selected-color        color of the mark of a selected item (the bar of a single select one,
 //                                       the filled box of a multi select one)          (default: $clr-pri)
+//   --bit-ListBox-label-color           color of the label                            (default: $clr-fg-pri)
+//   --bit-ListBox-label-font-size       text size of the label                        (default: $tg-fs-md)
+//   --bit-ListBox-error-color           color of the error message                    (default: $clr-err)
 // The colors never override a disabled item, which keeps its disabled palette.
 
 .bit-lbx {
@@ -17,6 +20,8 @@
 }
 
 .bit-lbx-lbl {
+    color: var(--bit-ListBox-label-color, inherit);
+    font-size: var(--bit-ListBox-label-font-size, inherit);
     font-weight: $tg-field-label-font-weight;
 }
 
@@ -120,7 +125,7 @@
 }
 
 .bit-lbx-err {
-    color: $clr-err;
+    color: var(--bit-ListBox-error-color, #{$clr-err});
     font-size: $tg-fs-sm;
 }
 

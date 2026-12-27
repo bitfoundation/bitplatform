@@ -113,8 +113,8 @@
         <DemoExample Title="Style & Class" RazorCode="@example6RazorCode" Id="example6">
             <div>
                 <b>Style</b> / <b>Class</b> reach the root, <b>Styles</b> / <b>Classes</b> its <b>Button</b> (the class-styles
-                of BitButton). The public <b>--bit-AiScrollToLatest-*</b> variables (see the CSS variables table) move it and
-                lift it from <b>:root</b>, an ancestor or <b>Style</b>.
+                of BitButton). The public <b>--bit-AiScrollToLatest-*</b> variables (see the CSS variables table) move it,
+                lift it and color it from <b>:root</b>, an ancestor or <b>Style</b>.
             </div>
             <br />
             <div>
@@ -130,7 +130,7 @@
                 </div>
                 <div style="position:relative;margin-top:5rem;padding:1rem;border:1px dashed var(--bit-clr-brd-pri)">
                     <BitAiScrollToLatest Visible
-                                         Style="--bit-AiScrollToLatest-offset:1.5rem;--bit-AiScrollToLatest-shadow:0 0 0 0.25rem var(--bit-clr-pri-tint);--bit-AiScrollToLatest-z-index:10" />
+                                         Style="--bit-AiScrollToLatest-offset:1.5rem;--bit-AiScrollToLatest-shadow:0 0 0 0.25rem var(--bit-clr-pri-tint);--bit-AiScrollToLatest-z-index:10;--bit-AiScrollToLatest-color:var(--bit-clr-pri);--bit-AiScrollToLatest-border-color:var(--bit-clr-pri)" />
                 </div>
             </div>
         </DemoExample>

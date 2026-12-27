@@ -857,6 +857,30 @@ public partial class BitFileInputDemo
         },
         new()
         {
+            Name = "--bit-FileInput-label-background",
+            DefaultValue = "Per Variant, --bit-FileInput-color or transparent",
+            Description = "Fill of the browse button at rest, and its rule in the Fill variant, apart from --bit-FileInput-color, which also colors the text of an Outline or Text one. The Color parameter wins over it in Fill. Shared by the variants: --bit-FileInput-fill-label-background, --bit-FileInput-outline-label-background and --bit-FileInput-text-label-background are read ahead of it.",
+        },
+        new()
+        {
+            Name = "--bit-FileInput-fill-label-background",
+            DefaultValue = "--bit-FileInput-label-background",
+            Description = "Fill of the browse button at rest of a Fill file input alone, read ahead of --bit-FileInput-label-background so a theme can set this variant apart from the others. The Color parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-FileInput-outline-label-background",
+            DefaultValue = "--bit-FileInput-label-background",
+            Description = "Fill of the browse button at rest of an Outline file input alone, read ahead of --bit-FileInput-label-background so a theme can set this variant apart from the others. The Color parameter leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-FileInput-text-label-background",
+            DefaultValue = "--bit-FileInput-label-background",
+            Description = "Fill of the browse button at rest of a Text file input alone, read ahead of --bit-FileInput-label-background so a theme can set this variant apart from the others. The Color parameter leaves it alone.",
+        },
+        new()
+        {
             Name = "--bit-FileInput-label-height",
             DefaultValue = "--bit-siz-ctrl-md",
             Description = "Smallest height of the browse button, which is what lines it up with the other controls of its size. The Size parameter wins over it.",

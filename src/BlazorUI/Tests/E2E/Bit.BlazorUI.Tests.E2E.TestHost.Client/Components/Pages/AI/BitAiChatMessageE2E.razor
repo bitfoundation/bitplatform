@@ -92,6 +92,16 @@
     </div>
 </E2ESection>
 
+@* An app that colors every one of its buttons: the follow-ups stay quiet, and take the colors of their own variables. *@
+<E2ESection Id="app" Title="App-wide button colors">
+    <div style="max-width:640px;--bit-Button-fill-color:rgb(200, 0, 0);--bit-Button-fill-background:rgb(200, 0, 0);--bit-Button-fill-border-color:rgb(200, 0, 0);--bit-Button-color:rgb(200, 0, 0);--bit-Button-background:rgb(200, 0, 0);--bit-Button-border-color:rgb(200, 0, 0);--bit-Button-fill-hover-color:rgb(200, 0, 0);--bit-Button-fill-hover-background:rgb(200, 0, 0);--bit-Button-fill-hover-border-color:rgb(200, 0, 0);--bit-Button-hover-color:rgb(200, 0, 0);--bit-Button-hover-background:rgb(200, 0, 0);--bit-Button-hover-border-color:rgb(200, 0, 0);--bit-Button-fill-active-color:rgb(200, 0, 0);--bit-Button-fill-active-background:rgb(200, 0, 0);--bit-Button-fill-active-border-color:rgb(200, 0, 0);--bit-Button-active-color:rgb(200, 0, 0);--bit-Button-active-background:rgb(200, 0, 0);--bit-Button-active-border-color:rgb(200, 0, 0);--bit-Button-fill-disabled-color:rgb(200, 0, 0);--bit-Button-fill-disabled-background:rgb(200, 0, 0);--bit-Button-fill-disabled-border-color:rgb(200, 0, 0);--bit-Button-disabled-color:rgb(200, 0, 0);--bit-Button-disabled-background:rgb(200, 0, 0);--bit-Button-disabled-border-color:rgb(200, 0, 0)">
+        <BitAiChatMessage Id="cms-app" Latest Message="_followed" OnFollowUp="_ => { }" />
+        <div style="--bit-AiChatMessage-follow-up-color:rgb(1, 2, 3);--bit-AiChatMessage-follow-up-background:rgb(4, 5, 6);--bit-AiChatMessage-follow-up-border-color:rgb(7, 8, 9);--bit-AiChatMessage-follow-up-hover-color:rgb(10, 11, 12);--bit-AiChatMessage-follow-up-hover-background:rgb(13, 14, 15);--bit-AiChatMessage-follow-up-active-background:rgb(16, 17, 18);--bit-AiChatMessage-follow-up-disabled-color:rgb(19, 20, 21);--bit-AiChatMessage-follow-up-disabled-background:rgb(22, 23, 24)">
+            <BitAiChatMessage Id="cms-app-own" Latest Message="_followed" OnFollowUp="_ => { }" />
+        </div>
+    </div>
+</E2ESection>
+
 <E2ESection Id="rtl" Title="RTL">
     <div style="display:flex;flex-direction:column;gap:16px;max-width:640px">
         <BitAiChatMessage Id="cms-rtl-user" Dir="BitDir.Rtl" Message="_user" />
@@ -107,6 +117,7 @@
     private readonly BitAiMessage _assistant = Text(BitAiRole.Assistant, "cms-a", "Run dotnet add package Bit.BlazorUI.AI.");
     private readonly BitAiMessage _system = Text(BitAiRole.System, "cms-s", "The assistant joined the conversation.");
     private readonly BitAiMessage _busy = new(BitAiRole.Assistant, "cms-b");
+    private readonly BitAiMessage _followed = Text(BitAiRole.Assistant, "cms-f", "Anything else?");
 
     private readonly BitAiChatSession _session = new(E2EAiTransport.For(E2EAiScripts.Echo), Conversation("ses", "Original question", "Original answer"));
     private readonly BitAiChatSession _retrySession = new(E2EAiTransport.For(E2EAiScripts.ErrorThenRecover));
@@ -135,6 +146,8 @@
 
     protected override void OnInitialized()
     {
+        _followed.SetFollowUps(["Show more", "Undo it"]);
+
         // The page renders the conversations itself, so it re-renders whenever a message is added or removed.
         _session.Conversation.Changed += OnConversationChanged;
         _retrySession.Conversation.Changed += OnConversationChanged;

@@ -21,6 +21,7 @@ public partial class BitOtpInputStylesheetTests
         StringAssert.Contains(stylesheet, "width: var(--bit-otp-size, var(--bit-OtpInput-input-width, var(--bit-OtpInput-input-size, #{$siz-ctrl-md})));");
         StringAssert.Contains(stylesheet, "height: var(--bit-otp-size, var(--bit-OtpInput-input-height, var(--bit-OtpInput-input-size, #{$siz-ctrl-md})));");
         StringAssert.Contains(stylesheet, "font-size: var(--bit-otp-fontsize, var(--bit-OtpInput-font-size, #{$tg-fs-sm}));");
+        StringAssert.Contains(stylesheet, "font-size: var(--bit-otp-fontsize, var(--bit-OtpInput-label-font-size, #{$tg-fs-sm}));");
         StringAssert.Contains(stylesheet, "font-size: var(--bit-otp-dsc-fontsize, var(--bit-OtpInput-description-font-size, #{$tg-fs-xs}));");
 
         // So does an explicit Accent, for every color it paints - the focused rule through the variable the box is

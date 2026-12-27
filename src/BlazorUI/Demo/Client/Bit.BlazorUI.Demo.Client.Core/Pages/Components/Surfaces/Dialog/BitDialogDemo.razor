@@ -568,7 +568,7 @@
 
         <DemoExample Title="Color" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
-                <b>Color</b> paints the Ok and Cancel buttons, the Ok spinner and their focus ring - not the surface. Pair
+                <b>Color</b> paints the Ok button, its spinner and its focus ring - not the Cancel button or the surface. Pair
                 <b>Error</b> with an <b>AutoFocusButton</b> on Cancel for a destructive confirmation.
             </div>
             <br />
@@ -583,7 +583,7 @@
                        Color="dialogColor"
                        AutoFocusButton="BitDialogButton.Cancel"
                        Title="@($"{dialogColor} dialog")"
-                       Message="The buttons, the ring around the focused one and the Ok spinner follow the color."
+                       Message="The Ok button, its focus ring and its spinner follow the color. Cancel keeps its own look."
                        OkText="Confirm"
                        OnOk="HandleColorOk" />
         </DemoExample>

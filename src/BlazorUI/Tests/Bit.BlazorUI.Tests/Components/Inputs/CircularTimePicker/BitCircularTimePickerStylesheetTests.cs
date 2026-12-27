@@ -96,4 +96,14 @@ public class BitCircularTimePickerStylesheetTests
         StringAssert.Contains(reach, "position: absolute;");
         StringAssert.Contains(reach, "inset: min(0px, calc(var(--bit-ctp-num) / 2 + var(--bit-ctp-num-gap) - max(var(--bit-ctp-thb), var(--bit-ctp-thb-min)) / 2));");
     }
+
+    [TestMethod]
+    public void BitCircularTimePickerShouldPaintTheDisabledBackgroundOnTheFieldAlone()
+    {
+        // A translucent background painted by the input over the field's own would show as a second, darker shade.
+        var disabled = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(ReadStylesheet(), "&.bit-dis {"));
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(disabled, ".bit-ctp-icn {"), "background: none ");
+        Assert.IsFalse(SourceFiles.GetScssBlock(disabled, ".bit-ctp-inp {").Contains("background"), "The input of a disabled field paints a background of its own.");
+    }
 }

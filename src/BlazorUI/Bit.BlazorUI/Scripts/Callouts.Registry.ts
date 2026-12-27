@@ -25,6 +25,15 @@
         // below, since a namespace declares none of its own.
         export declare const current: BitCallout;
 
+        // What is told of a callout moved to the body as it opens (Callouts.moveCalloutToBody): the element it was rendered
+        // in, and the holder its parts are in now, whose custom properties they inherit. A script that has something to
+        // hand an open callout registers here as it loads, so a page without that script never needs it.
+        export const _relocationHooks: ((parent: Element | null, holder: HTMLElement) => void)[] = [];
+
+        export function onRelocated(hook: (parent: Element | null, holder: HTMLElement) => void) {
+            Callouts._relocationHooks.push(hook);
+        }
+
         // True when the node lives inside the anchor component of one of the open callouts (e.g. the
         // SearchBox input that owns the suggestion callout). Used so that a scroll/resize while that input
         // is focused - typically caused by the on-screen keyboard moving the page - re-anchors the callout

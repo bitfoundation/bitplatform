@@ -10,6 +10,45 @@ namespace Bit.BlazorUI.Tests.E2E.AI;
 internal static class AiE2EHelpers
 {
     /// <summary>
+    /// Asserts that a filled button keeps the neutral look of its host-default role (sec, pri: the background tokens) at
+    /// rest, under the pointer and while pressed, inside an app that sets every --bit-Button-* color.
+    /// </summary>
+    public static async Task AssertQuietButtonAsync(this ILocator button, string role)
+    {
+        await button.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", $"var(--bit-clr-bg-{role})", $"var(--bit-clr-bg-{role})");
+
+        await button.HoverAsync();
+        await button.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", $"var(--bit-clr-bg-{role}-hover)", $"var(--bit-clr-bg-{role}-hover)");
+
+        await button.Page.Mouse.DownAsync();
+        await button.AssertButtonColorsAsync("var(--bit-clr-fg-pri)", $"var(--bit-clr-bg-{role}-active)", $"var(--bit-clr-bg-{role}-active)");
+        await button.Page.Mouse.UpAsync();
+    }
+
+    /// <summary>
+    /// Asserts that a filled button wears the colors the E2E pages give the public variables of its component, at rest,
+    /// under the pointer and while pressed.
+    /// </summary>
+    public static async Task AssertOwnButtonColorsAsync(this ILocator button)
+    {
+        await button.AssertButtonColorsAsync("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)");
+
+        await button.HoverAsync();
+        await button.AssertButtonColorsAsync("rgb(10, 11, 12)", "rgb(13, 14, 15)", "rgb(7, 8, 9)");
+
+        await button.Page.Mouse.DownAsync();
+        await button.AssertButtonColorsAsync("rgb(10, 11, 12)", "rgb(16, 17, 18)", "rgb(7, 8, 9)");
+        await button.Page.Mouse.UpAsync();
+    }
+
+    public static async Task AssertButtonColorsAsync(this ILocator button, string color, string background, string border)
+    {
+        await Assertions.Expect(button).ToHaveCSSAsync("color", await button.Page.ResolveColorAsync(color));
+        await Assertions.Expect(button).ToHaveCSSAsync("background-color", await button.Page.ResolveColorAsync(background));
+        await Assertions.Expect(button).ToHaveCSSAsync("border-top-color", await button.Page.ResolveColorAsync(border));
+    }
+
+    /// <summary>
     /// The family of the icon font the AI package ships its glyphs in (fabric.mdl2.bit.blazoui.ai.scss).
     /// </summary>
     public const string AiGlyphFontFamily = "Fabric MDL2 bit BlazorUI AI";

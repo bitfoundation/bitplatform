@@ -23,6 +23,7 @@ public class BitAiScrollToLatestTests : BitAiTestBase
 
         Assert.AreEqual("Scroll to latest", button.TextContent.Trim());
         Assert.IsTrue(button.ClassList.Contains("bit-btn-dft-pbg"));
+        Assert.IsTrue(button.ClassList.Contains("bit-aistl-btn"));
         Assert.IsNotNull(button.QuerySelector(".bit-icon--Down"));
     }
 

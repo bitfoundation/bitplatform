@@ -1,4 +1,6 @@
-﻿using System.Linq;
+﻿using System.Threading.Tasks;
+using Microsoft.AspNetCore.Components;
+using System.Linq;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -294,5 +296,37 @@ public class BitChoiceGroupOptionTests : BunitTestContext
         System.Action<ComponentParameterCollectionBuilder<BitChoiceGroup<BitChoiceGroupOption<string>, string>>> build)
     {
         return RenderComponent(build);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task APickThePageHoldsBackIsDrawnOnceItIsAccepted(bool useOptions)
+    {
+        var component = RenderComponent<BitChoiceGroupHeldPickTest>(p => p.Add(x => x.UseOptions, useOptions));
+        bool[] Checked() => [.. component.FindAll(".bit-chg-icn input").Select(i => i.HasAttribute("checked"))];
+
+        var pick = component.FindAll(".bit-chg-icn input")[1].ChangeAsync(new ChangeEventArgs { Value = true });
+        CollectionAssert.AreEqual(new[] { true, false }, Checked());
+
+        await component.InvokeAsync(component.Instance.Accept);
+        await pick;
+
+        CollectionAssert.AreEqual(new[] { false, true }, Checked());
+    }
+
+    [TestMethod]
+    public async Task TheRadiosOfOptionsFollowAValidationStateThatChangesOnItsOwn()
+    {
+        var component = RenderComponent<BitChoiceGroupValidatedOptionsTest>();
+        int Invalid() => component.FindAll(".bit-chg-icn input[aria-invalid=true]").Count;
+
+        await component.InvokeAsync(component.Instance.Reject);
+        Assert.AreEqual("true", component.Find(".bit-chg").GetAttribute("aria-invalid"));
+        Assert.AreEqual(2, Invalid());
+
+        await component.InvokeAsync(component.Instance.Clear);
+        Assert.IsFalse(component.Find(".bit-chg").HasAttribute("aria-invalid"));
+        Assert.AreEqual(0, Invalid());
     }
 }

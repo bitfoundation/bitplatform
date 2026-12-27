@@ -198,4 +198,129 @@ public class BitDropdownItemGateTests : BunitTestContext
             builder.CloseElement();
         };
     }
+
+    [TestMethod]
+    public void EverySearchOfADropdownOfOptionsShowsItsOwnMatches()
+    {
+        var component = RenderComponent<BitDropdown<BitDropdownOption<string>, string>>(p =>
+        {
+            p.Add(x => x.IsOpen, true);
+            p.Add(x => x.Immediate, true);
+            p.Add(x => x.ShowSearchBox, true);
+            foreach (var text in new[] { "Banana", "Blueberry", "Cherry" })
+            {
+                p.AddChildContent<BitDropdownOption<string>>(o => o.Add(x => x.Text, text).Add(x => x.Value, text));
+            }
+        });
+
+        string[] Search(string term)
+        {
+            component.Find(".bit-drp-sin").Input(term);
+            return [.. component.FindAll(".bit-drp-itx").Select(e => e.TextContent.Trim())];
+        }
+
+        CollectionAssert.AreEqual(new[] { "Banana", "Blueberry" }, Search("b"));
+        CollectionAssert.AreEqual(new[] { "Banana" }, Search("ba"));
+        CollectionAssert.AreEqual(new[] { "Banana" }, Search("ban"));
+        CollectionAssert.AreEqual(new[] { "Blueberry" }, Search("bl"));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AValueAddedInPlaceReachesTheSelectionTheSelectAllAndTheHiddenItems(bool lazy)
+    {
+        var values = new List<string?> { "v1", "v2" };
+        IEnumerable<string?> bound = lazy ? values.Where(v => v is not null) : values;
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(p =>
+        {
+            p.Add(x => x.IsOpen, true);
+            p.Add(x => x.Items, MakeItems(3));
+            p.Add(x => x.MultiSelect, true);
+            p.Add(x => x.ShowSelectAll, true);
+            p.Add(x => x.Values, bound);
+        });
+        // Without the text of the select all, which is an item of the list as well.
+        string[] Shown() => [.. Texts(component).Where(t => t.StartsWith("Item"))];
+        string? SelectAll() => component.FindAll("[aria-checked]").First().GetAttribute("aria-checked");
+        Assert.AreEqual("mixed", SelectAll());
+
+        values.Add("v3");
+        component.Render(p => p.Add(x => x.Values, bound));
+
+        Assert.AreEqual("true", SelectAll());
+        Assert.AreEqual(3, component.Instance.SelectedItems.Count);
+        Assert.AreEqual(4, component.FindAll(".bit-drp-chd").Count, "the three items and the select all");
+
+        values.Remove("v3");
+        component.Render(p => p.Add(x => x.Values, bound).Add(x => x.HideSelectedItems, true));
+        CollectionAssert.AreEqual(new[] { "Item 3" }, Shown());
+
+        values.Add("v3");
+        component.Render(p => p.Add(x => x.Values, bound));
+        Assert.IsEmpty(Shown());
+    }
+
+    [TestMethod]
+    public void TheItemACommitWouldTakeFollowsTheParametersItHangsOn()
+    {
+        var items = MakeItems(2);
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(p =>
+        {
+            p.Add(x => x.Combo, true);
+            p.Add(x => x.Immediate, true);
+            p.Add(x => x.Items, items);
+            p.Add(x => x.AutoSelectFirstMatch, true);
+        });
+        component.Find(".bit-drp-inp").Input("ite");
+        string? Active() => component.Find(".bit-drp-inp").GetAttribute("aria-activedescendant");
+        Assert.IsNotNull(Active());
+
+        component.Render(p => p.Add(x => x.AutoSelectFirstMatch, false));
+        Assert.IsNull(Active());
+
+        component.Render(p => p.Add(x => x.FindItemFunction, (all, _) => all.Last()));
+        Assert.IsNotNull(Active());
+    }
+
+    [TestMethod]
+    public void TheSameTermSearchedForAgainRunsTheSearchFunctionAgain()
+    {
+        var prefix = "Item 1";
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(p =>
+        {
+            p.Add(x => x.IsOpen, true);
+            p.Add(x => x.Immediate, true);
+            p.Add(x => x.ShowSearchBox, true);
+            p.Add(x => x.Items, MakeItems(3));
+            p.Add(x => x.SearchFunction, (items, _) => [.. items.Where(i => i.Text!.StartsWith(prefix))]);
+        });
+
+        component.Find(".bit-drp-sin").Input("it");
+        CollectionAssert.AreEqual(new[] { "Item 1" }, Texts(component));
+
+        component.Find(".bit-drp-sin").Input(string.Empty);
+        prefix = "Item 2";
+        component.Find(".bit-drp-sin").Input("it");
+
+        CollectionAssert.AreEqual(new[] { "Item 2" }, Texts(component));
+    }
+
+    [TestMethod]
+    public void AnotherValueComparerSelectsTheItemsItNames()
+    {
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(p =>
+        {
+            p.Add(x => x.IsOpen, true);
+            p.Add(x => x.MultiSelect, true);
+            p.Add(x => x.Items, [new BitDropdownItem<string> { Text = "Apple", Value = "a" }]);
+            p.Add(x => x.Values, new List<string?> { "A" });
+        });
+        Assert.AreEqual(0, component.Instance.SelectedItems.Count);
+
+        component.Render(p => p.Add(x => x.ValueComparer, System.StringComparer.OrdinalIgnoreCase));
+
+        Assert.AreEqual(1, component.Instance.SelectedItems.Count);
+        Assert.AreEqual(1, component.FindAll(".bit-drp-chd").Count);
+    }
 }

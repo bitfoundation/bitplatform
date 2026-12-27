@@ -53,7 +53,7 @@
                 else if (Prefix.HasValue())
                 {
                     <span id="@_prefixId" style="@Styles?.PrefixContainer" class="bit-tpc-pre @Classes?.PrefixContainer">
-                        <span style="@Styles?.Prefix" class="@Classes?.Prefix">@Prefix</span>
+                        <span style="@Styles?.Prefix" class="@Classes?.Prefix"><span class="@BitTextDirection.GetAffixClass("tpc", Prefix)">@Prefix</span></span>
                     </span>
                 }
 
@@ -125,7 +125,7 @@
                 else if (Suffix.HasValue())
                 {
                     <span id="@_suffixId" style="@Styles?.SuffixContainer" class="bit-tpc-suf @Classes?.SuffixContainer">
-                        <span style="@Styles?.Suffix" class="@Classes?.Suffix">@Suffix</span>
+                        <span style="@Styles?.Suffix" class="@Classes?.Suffix"><span class="@BitTextDirection.GetAffixClass("tpc", Suffix)">@Suffix</span></span>
                     </span>
                 }
             </div>

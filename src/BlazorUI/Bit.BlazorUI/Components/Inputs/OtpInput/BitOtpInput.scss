@@ -7,8 +7,8 @@
 //   --bit-OtpInput-input-width             width alone, for a box wider than it is tall  (default: --bit-OtpInput-input-size)
 //   --bit-OtpInput-input-height            height alone                                  (default: --bit-OtpInput-input-size)
 //   --bit-OtpInput-font-family             typeface of the whole component               (default: $tg-font-family)
-//   --bit-OtpInput-font-size               size of the code, the label and the hint      (default: $tg-fs-sm)
-//   --bit-OtpInput-label-font-size         size of the label above the inputs            (default: the size of the code)
+//   --bit-OtpInput-font-size               size of the code and the hint                 (default: $tg-fs-sm)
+//   --bit-OtpInput-label-font-size         size of the label above the inputs            (default: $tg-fs-sm)
 //   --bit-OtpInput-label-font-weight       weight of the label above the inputs          (default: $tg-field-label-font-weight)
 //   --bit-OtpInput-description-font-size   size of the helper text under the inputs      (default: $tg-fs-xs, the ramp step below the code)
 //   --bit-OtpInput-font-weight             weight of the character inside a box          (default: $tg-fw-regular)
@@ -66,12 +66,11 @@
 //
 // A parameter written on the component wins over the variable that restyles what it sets: an explicit Accent over
 // the focused box rule, the focus ring and the loader sweep, and an explicit Size over the box size (the width and
-// the height alone included), the font size and the description font size. The variables restyle the default,
+// the height alone included) and the font sizes of the code, the label and the description. The variables restyle the default,
 // not a choice - which is why Accent and Size publish nothing while they are left unset: a class that always
 // carried the default would be indistinguishable from one that was asked for. The colors of the boxes are the
 // Variant's recipe rather than a parameter's value, so the background and border variables re-skin every variant,
-// and a state - disabled, invalid - is still read before everything. The label follows the size of the code by
-// inheritance, so --bit-OtpInput-label-font-size, which is there to set it apart from the code, keeps the label.
+// and a state - disabled, invalid - is still read before everything.
 
 $otp-private-properties: size, fontsize, dsc-fontsize, clr, clr-focus;
 
@@ -102,18 +101,16 @@ $otp-private-properties: size, fontsize, dsc-fontsize, clr, clr-focus;
     }
 }
 
-//the label follows the size of the code by default, and carries a variable of its own so that a code drawn
-//larger than its size class does not drag the caption above it along with it. The fallback is the inherit
-//keyword rather than the variable the root reads, so a font-size written straight onto the root still
-//reaches the label: a var() that falls back to a CSS-wide keyword computes as unset, which for an inherited
-//property such as this one is the very same inherit it would have been without the variable.
+//the label is as large as the labels of the other fields of a form, whatever the size of the code: a code is often
+//drawn larger than the text around it, which must not drag the caption above it along.
 .bit-otp-lbl {
     margin: 0;
     display: block;
-    font-size: var(--bit-OtpInput-label-font-size, inherit);
+    font-size: var(--bit-otp-fontsize, var(--bit-OtpInput-label-font-size, #{$tg-fs-sm}));
     font-weight: var(--bit-OtpInput-label-font-weight, #{$tg-field-label-font-weight});
     box-sizing: border-box;
     padding: spacing(0.625) 0;
+    line-height: field-label-line-height();
     overflow-wrap: break-word;
     color: var(--bit-OtpInput-label-color, #{$clr-fg-pri});
 }

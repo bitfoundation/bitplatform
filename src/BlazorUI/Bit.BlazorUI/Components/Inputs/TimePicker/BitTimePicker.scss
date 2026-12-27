@@ -143,7 +143,6 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
         .bit-tpc-inp {
             cursor: default;
             color: var(--bit-TimePicker-disabled-color, #{$clr-fg-dis});
-            background: none var(--bit-TimePicker-disabled-background, #{$clr-bg-dis});
             @include input-placeholder(var(--bit-TimePicker-disabled-color, #{$clr-fg-dis}));
         }
     }
@@ -180,7 +179,8 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
     display: block;
     box-shadow: none;
     box-sizing: border-box;
-    padding: spacing(0.5) 0;
+    padding: spacing(0.625) 0;
+    line-height: field-label-line-height();
     font-size: var(--bit-tpc-lbl-fs, var(--bit-TimePicker-label-font-size, #{$tg-fs-sm}));
     font-weight: var(--bit-TimePicker-label-font-weight, #{$tg-field-label-font-weight});
     overflow-wrap: break-word;
@@ -247,10 +247,13 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
     white-space: nowrap;
     padding: 0 spacing(1.25);
 
-    span {
+    // Not the element of the text inside it (own-direction-affix), which takes the type an app gives the affix.
+    span:where(:not(.bit-tpc-afx)) {
         font-size: var(--bit-tpc-inp-fs, var(--bit-TimePicker-font-size, #{$tg-fs-sm}));
     }
 }
+
+@include own-direction-affix(tpc);
 
 .bit-tpc-pre {
     margin-inline-end: var(--bit-tpc-pad);

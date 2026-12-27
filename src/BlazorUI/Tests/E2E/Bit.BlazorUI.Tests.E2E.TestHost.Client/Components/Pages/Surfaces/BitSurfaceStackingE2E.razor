@@ -1,0 +1,74 @@
+﻿@page "/e2e/surface-stacking"
+@inject BitModalService ModalService
+
+<PageTitle>Surface stacking E2E</PageTitle>
+
+<h1>Surface stacking</h1>
+
+@* Panels, Dialogs and Modals declared beside each other, each opened from a button inside another one: whichever is
+   opened last covers the ones opened before it, wherever it is declared. *@
+
+<BitDialog Id="early-dialog" @bind-IsOpen="_earlyOpen" Title="Early" Message="Declared ahead of every other surface." />
+
+<E2ESection Id="stacking" Title="Surfaces opened from one another">
+    <button id="btn-panel" @onclick="() => _panelOpen = true">Panel</button>
+    <button id="btn-dialog" @onclick="() => _dialogOpen = true">Dialog</button>
+    <button id="btn-fixed-panel" @onclick="() => _fixedPanelOpen = true">Panel with a ZIndex</button>
+    <span id="panel-open">@_panelOpen</span>
+    <span id="dialog-result">@_dialogResult</span>
+    <span id="dropdown-value">@_fruit</span>
+</E2ESection>
+
+<BitPanel Id="panel" @bind-IsOpen="_panelOpen" ModeFull FullSize HeaderText="Panel" Style="@_panelStyle">
+    <button id="panel-dialog" @onclick="() => _dialogOpen = true">Dialog</button>
+    <button id="panel-modal" @onclick="() => _modalOpen = true">Modal</button>
+    <button id="panel-service" @onclick="ShowServiceModal">Service modal</button>
+    <button id="panel-sibling" @onclick="() => _siblingOpen = true">Sibling panel</button>
+    <button id="panel-close" @onclick="() => _panelOpen = false">Close</button>
+</BitPanel>
+
+<BitDialog Id="dialog" @bind-IsOpen="_dialogOpen" Title="Delete" Message="Delete this job?" OkText="Delete" CancelText="Cancel"
+           OnOk="@(() => _dialogResult = "ok")">
+    <BitDropdown Id="fruit" Items="_fruits" @bind-Value="_fruit" TItem="BitDropdownItem<string>" TValue="string" />
+    <button id="dialog-restyle" @onclick="@(() => _panelStyle = "--e2e-restyled: 1")">Restyle the panel</button>
+    <button id="dialog-panel" @onclick="() => _panelOpen = true">Panel</button>
+    <button id="dialog-sibling" @onclick="() => _siblingOpen = true">Sibling panel</button>
+    <button id="dialog-early" @onclick="() => _earlyOpen = true">Early dialog</button>
+</BitDialog>
+
+<BitModal Id="modal" @bind-IsOpen="_modalOpen" ModeFull>
+    <button id="modal-close" @onclick="() => _modalOpen = false">Close</button>
+</BitModal>
+
+<BitPanel Id="sibling" @bind-IsOpen="_siblingOpen" ModeFull FullSize HeaderText="Sibling">
+    <button id="sibling-early" @onclick="() => _earlyOpen = true">Early dialog</button>
+    <button id="sibling-close" @onclick="() => _siblingOpen = false">Close</button>
+</BitPanel>
+
+<BitPanel Id="fixed-panel" @bind-IsOpen="_fixedPanelOpen" FullSize ZIndex="1310" HeaderText="ZIndex">
+    <button id="fixed-dialog" @onclick="() => _dialogOpen = true">Dialog</button>
+</BitPanel>
+
+<BitModalContainer />
+
+<E2EStatus />
+
+@code {
+    private bool _panelOpen;
+    private bool _dialogOpen;
+    private bool _modalOpen;
+    private bool _siblingOpen;
+    private bool _earlyOpen;
+    private bool _fixedPanelOpen;
+    private string? _panelStyle;
+    private string? _fruit;
+    private string _dialogResult = "-";
+
+    private readonly List<BitDropdownItem<string>> _fruits =
+    [
+        new() { Text = "Apple", Value = "apple" },
+        new() { Text = "Banana", Value = "banana" },
+    ];
+
+    private Task ShowServiceModal() => ModalService.Show(@<div id="service-content">Shown through the service</div>);
+}

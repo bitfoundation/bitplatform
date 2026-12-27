@@ -994,6 +994,31 @@ public class BitPhoneInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Rtl_TheDialingCodeReadsLeftToRight()
+    {
+        await OpenAsync(Route);
+
+        foreach (var id in new[] { "phi-rtl", "phi-rtl-inherited" })
+        {
+            await AssertReadsLeftToRightAsync(Dropdown(id).Locator(".bit-phi-cod"), "+98");
+
+            var callout = await OpenCalloutAsync(id);
+            var option = callout.Locator("[role=option][aria-selected=true]");
+            var code = option.Locator(".bit-phi-icd");
+            await AssertReadsLeftToRightAsync(code, "+98");
+
+            // Only the text reads left to right: the code itself still closes the row, at the left of a right-to-left list.
+            var padding = await option.EvaluateAsync<float>("o => parseFloat(getComputedStyle(o).paddingLeft)");
+            var optionBox = (await option.BoundingBoxAsync())!;
+            var codeBox = (await code.BoundingBoxAsync())!;
+            Assert.AreEqual(optionBox.X + padding, codeBox.X, 1, $"{id}: the code sits at the end of its row.");
+
+            await Page.Keyboard.PressAsync("Escape");
+            await Expect(callout).ToBeHiddenAsync();
+        }
+    }
+
+    [TestMethod]
     public async Task Responsive_OnASmallScreen_OpensASidePanel()
     {
         await Page.SetViewportSizeAsync(375, 700);
@@ -1165,6 +1190,29 @@ public class BitPhoneInputE2ETests : E2ETestBase
             result.Append(c == '#' ? digits[next++] : c);
         }
         return result.ToString();
+    }
+
+    // Reads where each character is drawn, which the text content does not say.
+    private static async Task AssertReadsLeftToRightAsync(ILocator locator, string text)
+    {
+        await Expect(locator).ToHaveTextAsync(text);
+
+        var drawn = await locator.EvaluateAsync<string>(@"e => {
+            const chars = [];
+            const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const node = walker.currentNode;
+                for (let i = 0; i < node.length; i++) {
+                    if (!node.data[i].trim()) continue;
+                    const range = document.createRange();
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    chars.push({ char: node.data[i], x: range.getBoundingClientRect().left });
+                }
+            }
+            return chars.sort((a, b) => a.x - b.x).map(c => c.char).join('');
+        }");
+        Assert.AreEqual(text, drawn);
     }
 
     private ILocator Input(string id) => Page.Locator($"#{id} .bit-phi-inp");

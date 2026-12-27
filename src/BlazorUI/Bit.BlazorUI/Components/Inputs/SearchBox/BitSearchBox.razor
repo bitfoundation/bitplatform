@@ -52,7 +52,7 @@
                      class="bit-srb-pre @Classes?.PrefixContainer">
                     <span style="@Styles?.Prefix"
                           class="@Classes?.Prefix">
-                        @Prefix
+                        <span class="@BitTextDirection.GetAffixClass("srb", Prefix)">@Prefix</span>
                     </span>
                 </div>
             }
@@ -115,7 +115,7 @@
             {
                 <div style="@Styles?.SuffixContainer" class="bit-srb-suf @Classes?.SuffixContainer">
                     <span style="@Styles?.Suffix" class="@Classes?.Suffix">
-                        @Suffix
+                        <span class="@BitTextDirection.GetAffixClass("srb", Suffix)">@Suffix</span>
                     </span>
                 </div>
             }
@@ -147,7 +147,7 @@
                         aria-label="@ClearButtonAriaLabel"
                         disabled="@(Disabled)"
                         aria-disabled="@(Disabled ? "true" : null)"
-                        class="bit-srb-cbt @Classes?.ClearButton">
+                        class="bit-srb-cbt @(ClearButtonTemplate is null ? "bit-srb-cbg" : null) @Classes?.ClearButton">
                     @if (ClearButtonTemplate is not null)
                     {
                         @ClearButtonTemplate

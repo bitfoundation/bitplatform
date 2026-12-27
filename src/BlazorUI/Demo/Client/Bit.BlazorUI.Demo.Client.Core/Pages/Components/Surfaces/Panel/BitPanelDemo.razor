@@ -336,9 +336,10 @@
         <DemoExample Title="Nested panels" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 A panel declared inside another one is stacked above it, and Escape, a swipe and an overlay click
-                close the innermost panel first. A panel declared elsewhere shares the outer panel's layer, so its
-                overlay would land under it; <b>ZIndex</b> lifts it - the overlay takes the value and the panel
-                sits one above it.
+                close the innermost panel first. A panel declared elsewhere covers the ones already open too: whichever
+                panel, dialog or modal is opened last is on top - unless it is declared inside an element with a stacking
+                context of its own, such as a pinned header, whose layer it stays on. <b>ZIndex</b> is for covering
+                anything else of the page - the overlay takes the value and the panel sits one above it.
             </div>
             <br />
             <BitButton OnClick="() => isOuterPanelOpen = true">Open outer panel</BitButton>
@@ -355,18 +356,17 @@
                           Placement="BitPlacement.Start"
                           HeaderText="Nested"
                           ShowCloseButton>
-                    Declared inside the outer panel, so it covers it without a ZIndex.
+                    Declared inside the outer panel.
                 </BitPanel>
             </BitPanel>
 
             <BitPanel @bind-IsOpen="isSiblingPanelOpen"
                       Size="280"
                       ModeFull
-                      ZIndex="1310"
                       Placement="BitPlacement.Start"
                       HeaderText="Sibling"
                       ShowCloseButton>
-                Declared beside the outer panel and lifted over it by ZIndex.
+                Declared beside the outer panel, and over it since it was opened last.
             </BitPanel>
         </DemoExample>
 

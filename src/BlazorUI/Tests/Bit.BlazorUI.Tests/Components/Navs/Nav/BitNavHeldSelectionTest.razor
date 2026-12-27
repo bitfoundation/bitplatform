@@ -1,0 +1,22 @@
+﻿@using Bit.BlazorUI
+
+@* A nav of options whose page only notes a selection, and applies it later. *@
+<BitNav TItem="BitNavOption" Mode="BitNavMode.Manual" SelectedItem="_selected" SelectedItemChanged="item => _picked = item"
+        ItemTemplate="@(Fancy ? _template : null)">
+    <BitNavOption Text="Home" />
+    <BitNavOption Text="About" />
+</BitNav>
+
+@code {
+    private BitNavOption? _picked;
+    private BitNavOption? _selected;
+    private readonly RenderFragment<BitNavOption> _template = item => @<b class="fancy">@item.Text</b>;
+
+    [Parameter] public bool Fancy { get; set; }
+
+    public void Apply()
+    {
+        _selected = _picked;
+        StateHasChanged();
+    }
+}

@@ -168,6 +168,16 @@ public class BitAiScrollToLatestE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AppButtonColors_TheButton_StaysQuietAndTakesItsOwnVariables()
+    {
+        await OpenAsync(Route);
+
+        await LandedAsync("stl-app");
+        await Button("stl-app").AssertQuietButtonAsync("pri");
+        await Button("stl-app-own").AssertOwnButtonColorsAsync();
+    }
+
+    [TestMethod]
     public async Task StylesAndClasses_ReachTheRootTheButtonAndItsIcon()
     {
         await OpenAsync(Route);

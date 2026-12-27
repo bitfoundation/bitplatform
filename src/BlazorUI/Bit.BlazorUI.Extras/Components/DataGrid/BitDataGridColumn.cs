@@ -364,19 +364,21 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     // The parameters that only change how the grid presents the column. The grid renders its header and cells ahead
     // of the columns that describe them, so a change to one of these from the parent reached the screen only on some
-    // later render of the grid: a renamed title or a new width stayed stale until then.
+    // later render of the grid: a renamed title or a new width stayed stale until then. The delegates are compared as
+    // Equals does - their method and target - so a lambda Razor makes anew over the same page is the same one.
     private ColumnPresentation _lastPresentation;
 
     private readonly record struct ColumnPresentation(
         string? Title, string? Width, int MinWidth, int? MaxWidth, BitTextAlign Align, string? Group,
         string? HeaderClass, string? CellClass, bool? Sortable, bool SortDescendingFirst, bool? Filterable,
         bool? FilterOperators, bool? Resizable, bool? Reorderable, bool? Editable, bool? Groupable,
-        bool? ShowTooltip, bool? WrapText, bool RowHeader, BitDataGridColumnDataType DataType);
+        bool? ShowTooltip, bool? WrapText, bool RowHeader, BitDataGridColumnDataType DataType,
+        Delegate? Template, Delegate? EditTemplate, Delegate? CellClassSelector, Delegate? CellStyleSelector, Delegate? ColSpan);
 
     private ColumnPresentation CurrentPresentation()
         => new(Title, Width, MinWidth, MaxWidth, Align, Group, HeaderClass, CellClass, Sortable, SortDescendingFirst,
                Filterable, FilterOperators, Resizable, Reorderable, Editable, Groupable, ShowTooltip, WrapText,
-               RowHeader, DataType);
+               RowHeader, DataType, Template, EditTemplate, CellClassSelector, CellStyleSelector, ColSpan);
 
     // Whether a template-only column has a sort key at all hangs on these two, so a change to one from the parent
     // turns its header into a sort button or out of one, and can leave a sort behind that the column no longer
@@ -404,21 +406,8 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         get
         {
             if (DataType != BitDataGridColumnDataType.Auto) return DataType;
-            if (Accessor is null) return BitDataGridColumnDataType.Text;
-            var t = Accessor.UnderlyingType;
-            if (t == typeof(bool)) return BitDataGridColumnDataType.Boolean;
-            if (t.IsEnum) return BitDataGridColumnDataType.Enum;
-            if (t == typeof(DateOnly)) return BitDataGridColumnDataType.Date;
-            // DateTime carries a time component, so use a time-aware editor rather than the date-only
-            // control DateOnly uses. DateTimeOffset additionally carries a UTC offset that a plain
-            // datetime-local control cannot represent, so it gets its own offset-preserving path.
-            if (t == typeof(DateTime)) return BitDataGridColumnDataType.DateTime;
-            if (t == typeof(DateTimeOffset)) return BitDataGridColumnDataType.DateTimeOffset;
-            if (t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte)
-                || t == typeof(sbyte) || t == typeof(ushort) || t == typeof(uint) || t == typeof(ulong)
-                || t == typeof(double) || t == typeof(float) || t == typeof(decimal))
-                return BitDataGridColumnDataType.Number;
-            return BitDataGridColumnDataType.Text;
+            // A filter tree's field works its data type out the same way, so a column and its field agree.
+            return BitDataGridFilterField.InferDataType(Accessor?.UnderlyingType);
         }
     }
 

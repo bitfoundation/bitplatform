@@ -184,6 +184,19 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Label_EnlargedByItsVariable_GrowsItsLinesWithItsText()
+    {
+        await OpenAsync(Url);
+
+        var label = Page.Locator("#nf-basic .bit-nfl-lbl");
+        await Expect(label).ToHaveCSSAsync("line-height", "20px");
+
+        await Root("nf-basic").EvaluateAsync("el => el.style.setProperty('--bit-NumberField-label-font-size', '28px')");
+        await Expect(label).ToHaveCSSAsync("font-size", "28px");
+        await Expect(label).ToHaveCSSAsync("line-height", "35px");
+    }
+
+    [TestMethod]
     public async Task PlaceholderAndRequired_AreRenderedAndMarked()
     {
         await OpenAsync(Url);
@@ -1045,8 +1058,8 @@ public class BitNumberFieldE2ETests : E2ETestBase
         Assert.IsTrue((await BoxOfAsync(prefix)).X < input.X);
         Assert.IsTrue((await BoxOfAsync(suffix)).X > input.X + input.Width - 1);
 
-        var prefixId = await prefix.Locator("span").GetAttributeAsync("id");
-        var suffixId = await suffix.Locator("span").GetAttributeAsync("id");
+        var prefixId = await prefix.Locator("> span").GetAttributeAsync("id");
+        var suffixId = await suffix.Locator("> span").GetAttributeAsync("id");
         await Expect(Input("nf-affix")).ToHaveAttributeAsync("aria-describedby", $"{prefixId} {suffixId}");
 
         await prefix.ClickAsync();
@@ -1055,6 +1068,14 @@ public class BitNumberFieldE2ETests : E2ETestBase
 
         await Page.Locator("#nf-affix-disabled .bit-nfl-pre").ClickAsync();
         await Expect(Input("nf-affix-disabled")).Not.ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Affixes_ReadInTheirOwnDirection()
+    {
+        await OpenAsync(Url);
+
+        await InputsE2EHelpers.ExpectAffixesInTheirOwnDirectionAsync(Page, "nf", "nfl");
     }
 
     [TestMethod]

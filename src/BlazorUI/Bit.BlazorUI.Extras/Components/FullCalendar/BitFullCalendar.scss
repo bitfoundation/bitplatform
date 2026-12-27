@@ -83,6 +83,9 @@ $bfc-private-properties: evt-color;
     /* Number of hour rows the time grids render. The day/week views override it per grid so a
        narrowed visible-hour window is exactly as tall as the hours it shows. */
     --bit-bfc-visible-hours: 24;
+    /* Width of the resources' column of the timeline, which is pinned over the start of its rows. The timeline
+       sets it on its grid, so what sticks inside a row stops beside the column rather than under it. */
+    --bit-bfc-tl-resource-width: 0px;
     /* Width of the leading week-number rail in the month grid and the week view's time gutter. */
     --bit-bfc-weeknum-width: var(--bit-FullCalendar-week-number-width, 34px);
     /* Width of the hour-label gutter beside the day and week time grids; the headers and the
@@ -3035,7 +3038,10 @@ button.bit-bfc-cell-add-hint:focus-visible {
     border: $shp-border-width $shp-border-style transparent;
     font-size: $tg-fs-xs;
     cursor: grab;
+    /* Clip, not hide: a hidden block is a scroll container, and its title and time would stick to it, which never
+       scrolls, rather than to the timeline. */
     overflow: hidden;
+    overflow: clip;
     user-select: none;
     display: flex;
     flex-direction: column;
@@ -3141,6 +3147,19 @@ button.bit-bfc-cell-add-hint:focus-visible {
     width: rem2(4px);
     height: rem2(44px);
     box-shadow: 0 0 0 3px var(--bit-bfc-resize-glow), 0 2px 10px color-mix(in srgb, var(--bit-bfc-primary) 45%, transparent);
+}
+
+/* The title and the time stay beside the resources' column while the start of their event is scrolled under it. Each is
+   as wide as its text, since a box as wide as the event would have no room to move in it. Only where the block can clip:
+   one that falls back to hiding is what they would stick to, which pushes them away from its start at any scroll. */
+@supports (overflow: clip) {
+    .bit-bfc-timeline-event-row,
+    .bit-bfc-timeline-event-time {
+        position: sticky;
+        inset-inline-start: calc(var(--bit-bfc-tl-resource-width) + #{spacing(1)});
+        align-self: flex-start;
+        max-width: 100%;
+    }
 }
 
 .bit-bfc-timeline-event-row {

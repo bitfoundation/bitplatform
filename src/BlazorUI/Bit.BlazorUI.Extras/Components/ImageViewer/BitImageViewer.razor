@@ -12,6 +12,7 @@
      aria-modal="@(FullScreen ? "true" : null)"
      aria-label="@(FullScreen ? AriaLabel ?? Alt : null)"
      data-bit-esc="@EscapeClaim"
+     data-bit-surface="@FullScreen"
      @onkeydown="HandleOnRootKeyDown"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

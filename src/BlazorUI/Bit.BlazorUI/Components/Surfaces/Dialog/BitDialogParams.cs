@@ -33,7 +33,7 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
 
     // What BitParams reads of a params object by reflection is kept by its constructor rather than by the component
     // reading it, so the trimmer keeps it only for the params types an app creates.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitDialogParams))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(BitDialogParams))]
     public BitDialogParams() { }
 
 
@@ -102,7 +102,7 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
     public bool? CloseOnOverlayClick { get; set; }
 
     /// <summary>
-    /// The general color of the dialog, which its Ok and Cancel buttons are painted in.
+    /// The general color of the dialog, which its Ok button is painted in.
     /// </summary>
     public BitColor? Color { get; set; }
 

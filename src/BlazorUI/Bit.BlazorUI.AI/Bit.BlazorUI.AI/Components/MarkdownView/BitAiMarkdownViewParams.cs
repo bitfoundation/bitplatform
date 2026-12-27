@@ -25,7 +25,7 @@ public partial class BitAiMarkdownViewParams : BitComponentBaseParams, IBitCompo
 
     // What BitParams reads of a params object by reflection is kept by its constructor rather than by the component
     // reading it, so the trimmer keeps it only for the params types an app creates.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitAiMarkdownViewParams))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(BitAiMarkdownViewParams))]
     public BitAiMarkdownViewParams() { }
 
 

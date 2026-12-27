@@ -95,7 +95,7 @@ private readonly BitAiEmptyStateParams[] emptyStateParams =
 
 <BitAiEmptyState Title=""CSS variables""
                  Suggestions=""suggestions""
-                 Style=""--bit-AiEmptyState-gap:0.5rem;--bit-AiEmptyState-padding:1.5rem;--bit-AiEmptyState-description-color:var(--bit-clr-fg-pri);--bit-AiEmptyState-icon-color:var(--bit-clr-suc);--bit-AiEmptyState-icon-size:4rem;--bit-AiEmptyState-title-color:var(--bit-clr-suc);--bit-AiEmptyState-title-font-size:2rem;--bit-AiEmptyState-title-font-weight:300;--bit-AiEmptyState-suggestions-gap:1rem"" />";
+                 Style=""--bit-AiEmptyState-gap:0.5rem;--bit-AiEmptyState-padding:1.5rem;--bit-AiEmptyState-description-color:var(--bit-clr-fg-pri);--bit-AiEmptyState-icon-color:var(--bit-clr-suc);--bit-AiEmptyState-icon-size:4rem;--bit-AiEmptyState-title-color:var(--bit-clr-suc);--bit-AiEmptyState-title-font-size:2rem;--bit-AiEmptyState-title-font-weight:300;--bit-AiEmptyState-suggestions-gap:1rem;--bit-AiEmptyState-suggestion-color:var(--bit-clr-suc);--bit-AiEmptyState-suggestion-background:transparent;--bit-AiEmptyState-suggestion-hover-background:var(--bit-clr-bg-sec-hover);--bit-AiEmptyState-suggestion-border-color:var(--bit-clr-suc)"" />";
     private readonly string example8CsharpCode = @"
 private readonly string[] suggestions = [""Summarize this page"", ""Write a release note"", ""Explain render modes""];";
 

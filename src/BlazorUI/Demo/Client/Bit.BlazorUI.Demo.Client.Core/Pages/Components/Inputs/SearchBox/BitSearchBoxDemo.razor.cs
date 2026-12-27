@@ -685,7 +685,13 @@ public partial class BitSearchBoxDemo
         {
             Name = "--bit-SearchBox-font-size",
             DefaultValue = "$tg-fs-sm",
-            Description = "Text size of the label, the field, its affixes, the description and the error message. The Size parameter wins over it.",
+            Description = "Text size of the label, the field and its affixes. The Size parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-SearchBox-footer-font-size",
+            DefaultValue = "$tg-fs-2xs",
+            Description = "Text size of the description and of the error message under the field. The Size parameter leaves it alone.",
         },
         new()
         {

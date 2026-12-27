@@ -1,0 +1,33 @@
+﻿@using System.Collections.Generic
+@using System.Threading.Tasks
+@namespace Bit.BlazorUI.Tests.Components.Inputs.ChoiceGroup
+
+@* A choice group whose page holds a pick back until it is accepted, of items or of options. *@
+@if (UseOptions)
+{
+    <BitChoiceGroup TItem="BitChoiceGroupOption<string>" TValue="string" Value="@_plan" ValueChanged="Pick">
+        <BitChoiceGroupOption TValue="string" Text="Free" Value="@("free")" />
+        <BitChoiceGroupOption TValue="string" Text="Pro" Value="@("pro")" />
+    </BitChoiceGroup>
+}
+else
+{
+    <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Items="_items" Value="@_plan" ValueChanged="Pick" />
+}
+
+@code {
+    private string? _plan = "free";
+    private readonly TaskCompletionSource _accepted = new();
+    private readonly List<BitChoiceGroupItem<string>> _items = [new() { Text = "Free", Value = "free" }, new() { Text = "Pro", Value = "pro" }];
+
+    [Parameter] public bool UseOptions { get; set; }
+
+    public void Accept() => _accepted.SetResult();
+
+    private async Task Pick(string? plan)
+    {
+        await _accepted.Task;
+
+        _plan = plan;
+    }
+}

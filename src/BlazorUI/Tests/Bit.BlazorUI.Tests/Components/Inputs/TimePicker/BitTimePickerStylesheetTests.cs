@@ -91,4 +91,14 @@ public class BitTimePickerStylesheetTests
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n    .bit-tpc-#{$role} {", System.StringComparison.Ordinal), "The role classes come before the callout that resets what they publish.");
         Assert.IsTrue(calloutIndex < stylesheet.IndexOf("\n.bit-tpc-sm {", System.StringComparison.Ordinal), "The size classes come before the callout that resets what they publish.");
     }
+
+    [TestMethod]
+    public void BitTimePickerShouldPaintTheDisabledBackgroundOnTheFieldAlone()
+    {
+        // A translucent background painted by the input over the field's own would show as a second, darker shade.
+        var disabled = SourceFiles.StripScssComments(SourceFiles.GetScssBlock(ReadStylesheet(), "&.bit-dis {"));
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(disabled, ".bit-tpc-icn {"), "background: none ");
+        Assert.IsFalse(SourceFiles.GetScssBlock(disabled, ".bit-tpc-inp {").Contains("background"), "The input of a disabled field paints a background of its own.");
+    }
 }

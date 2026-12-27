@@ -20,59 +20,45 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
     // The group and the item are references, so every render of the group hands each item a parameter pass, which would
     // render all of them for a selection that moved between two. The item is read rather than only compared by reference,
     // so one edited in place shows with the group's next render, as it always has.
-    protected override bool ShouldRender() => NoteDrawn();
-
-    // The first render takes place without ShouldRender being asked, so what it draws is noted here.
-    protected override void OnInitialized()
+    protected override bool ShouldRender()
     {
-        NoteDrawn();
-
-        base.OnInitialized();
+        return IsAlwaysDrawn || CurrentDrawn() != _drawn || _drawnImage.Holds(CurrentImage()) is false || _drawnExtras.Holds(CurrentExtras()) is false;
     }
 
-    // Notes what the item is drawn from now, and tells whether that is anything but what it was drawn from last.
-    private bool NoteDrawn()
+    // Noted as the markup is drawn rather than when ShouldRender is asked, which is when a render is queued: a pick the page
+    // holds back is taken back between the two, and a note of the pick that was never drawn would leave the item as it is
+    // once the page accepts it.
+    private void NoteRendered()
     {
-        // Without either nothing is drawn, which is noted too: the same item handed back after it draws again.
-        if (ChoiceGroup is null || Item is null)
+        // What was drawn before is forgotten, so the item draws again once it is handed back or its template is taken away.
+        if (IsAlwaysDrawn)
         {
-            ForgetDrawn();
+            _drawn = default;
+            _drawnImage = default;
+            _drawnExtras = default;
 
-            return true;
+            return;
         }
 
-        // A template may read anything of the page. What was drawn before it is forgotten, so the item draws again once the
-        // template is taken away.
-        if (ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null)
-        {
-            ForgetDrawn();
-
-            return true;
-        }
-
-        var drawn = new Drawn(ChoiceGroup.ItemsRenderVersion, Index, ChoiceGroup.GetIsCheckedItem(Item), ChoiceGroup.GetIsItemDisabled(Item),
-                              ChoiceGroup.IsInputTarget(Item), ChoiceGroup.GetValue(Item), ChoiceGroup.GetText(Item), ChoiceGroup.GetDescription(Item),
-                              ChoiceGroup.GetIconCss(Item));
-
-        var imageChanged = _drawnImage.Change(new(ChoiceGroup.GetImageSrc(Item), ChoiceGroup.GetSelectedImageSrc(Item), ChoiceGroup.GetImageAlt(Item),
-                                                  ChoiceGroup.GetImageSize(Item)));
-
-        var extrasChanged = _drawnExtras.Change(new(ChoiceGroup.GetId(Item), ChoiceGroup.GetTitle(Item), ChoiceGroup.GetPrefix(Item), ChoiceGroup.GetSuffix(Item),
-                                                    ChoiceGroup.GetAriaLabel(Item), ChoiceGroup.GetClass(Item), ChoiceGroup.GetStyle(Item)));
-
-        if (drawn == _drawn && imageChanged is false && extrasChanged is false) return false;
-
-        _drawn = drawn;
-
-        return true;
+        _drawn = CurrentDrawn();
+        _drawnImage.Change(CurrentImage());
+        _drawnExtras.Change(CurrentExtras());
     }
 
-    private void ForgetDrawn()
-    {
-        _drawn = default;
-        _drawnImage = default;
-        _drawnExtras = default;
-    }
+    // Without a group or an item there is nothing to compare, and a template may read anything of the page.
+    private bool IsAlwaysDrawn => ChoiceGroup is null || Item is null || ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null;
+
+    private Drawn CurrentDrawn()
+        => new(ChoiceGroup.ItemsRenderVersion, Index, ChoiceGroup.GetIsCheckedItem(Item), ChoiceGroup.GetIsItemDisabled(Item),
+               ChoiceGroup.IsInputTarget(Item), ChoiceGroup.GetValue(Item), ChoiceGroup.GetText(Item), ChoiceGroup.GetDescription(Item),
+               ChoiceGroup.GetIconCss(Item));
+
+    private DrawnImage CurrentImage()
+        => new(ChoiceGroup.GetImageSrc(Item), ChoiceGroup.GetSelectedImageSrc(Item), ChoiceGroup.GetImageAlt(Item), ChoiceGroup.GetImageSize(Item));
+
+    private DrawnExtras CurrentExtras()
+        => new(ChoiceGroup.GetId(Item), ChoiceGroup.GetTitle(Item), ChoiceGroup.GetPrefix(Item), ChoiceGroup.GetSuffix(Item),
+               ChoiceGroup.GetAriaLabel(Item), ChoiceGroup.GetClass(Item), ChoiceGroup.GetStyle(Item));
 
     // Everything of an item (and of its place in the group) that it draws, held by every item of the group and so kept
     // small: the parts few items have are apart, and an icon is its classes, which the items of one icon share. The item

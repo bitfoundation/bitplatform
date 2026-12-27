@@ -1,4 +1,5 @@
-﻿using System;
+﻿using System.Threading.Tasks;
+using System;
 using System.Linq;
 using AngleSharp.Dom;
 using Bunit;
@@ -311,5 +312,30 @@ public class BitNavOptionTests : BunitTestContext
             parameters.Add(p => p.Mode, BitNavMode.Manual);
             build(parameters);
         });
+    }
+
+    [TestMethod]
+    public async Task ASelectionThePageAppliesLaterIsHighlightedThen()
+    {
+        var component = RenderComponent<BitNavHeldSelectionTest>();
+
+        component.FindAll(".bit-nav-ict")[1].Click();
+        await component.InvokeAsync(component.Instance.Apply);
+
+        var selected = component.FindAll(".bit-nav-sel");
+        Assert.AreEqual(1, selected.Count);
+        StringAssert.Contains(selected[0].TextContent, "About");
+    }
+
+    [TestMethod]
+    public void AnItemTemplateTakenAwayIsNoLongerDrawnByTheOptions()
+    {
+        var component = RenderComponent<BitNavHeldSelectionTest>(p => p.Add(x => x.Fancy, true));
+        Assert.AreEqual(2, component.FindAll(".fancy").Count);
+
+        component.Render(p => p.Add(x => x.Fancy, false));
+
+        Assert.AreEqual(0, component.FindAll(".fancy").Count);
+        StringAssert.Contains(component.Markup, "Home");
     }
 }

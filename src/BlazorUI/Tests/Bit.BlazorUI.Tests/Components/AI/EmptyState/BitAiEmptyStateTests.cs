@@ -118,6 +118,7 @@ public class BitAiEmptyStateTests : BitAiTestBase
 
         Assert.HasCount(2, buttons);
         Assert.AreEqual("Plan a trip", buttons[0].TextContent.Trim());
+        Assert.IsTrue(buttons.All(b => b.ClassList.Contains("bit-aiems-sgn") && b.ClassList.Contains("bit-btn-dft-sbg")));
 
         buttons[1].Click();
 

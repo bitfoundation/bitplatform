@@ -51,7 +51,7 @@ public class BitDialogStylesheetTests
         "--bit-Dialog-cancel-button-radius",
     ];
 
-    // The role colors an explicit Color publishes on the root, which every color read of the buttons ranks first.
+    // The role colors an explicit Color publishes on the root, which every color read of the Ok button ranks first.
     private static readonly string[] _roleColors = ["clr", "clr-txt", "clr-hover", "clr-active", "clr-focus", "clr-spn"];
 
     // Read off the style the C# side writes on the surface, since it only applies where no size was given.
@@ -210,32 +210,37 @@ public class BitDialogStylesheetTests
     }
 
     [TestMethod]
-    public void BitDialogButtonsShouldRankAnExplicitColorBeforeTheirPublicVariables()
+    public void BitDialogOkButtonShouldRankAnExplicitColorBeforeItsPublicVariables()
     {
         var rules = GetRules(ReadStylesheet());
+        var rule = GetRule(rules, "okb");
 
-        foreach (var button in new[] { "okb", "cnb" })
-        {
-            var rule = GetRule(rules, button);
+        // Every role color the button reads is read with the public chain as its fallback, never the other way round.
+        Assert.IsFalse(Regex.IsMatch(rule, @"var\(--bit-Dialog-[a-z-]+,\s*var\(--bit-dlg-clr"), "The Ok button reads a public variable before the Color.");
 
-            // Every role color the button reads is read with the public chain as its fallback, never the other way round.
-            Assert.IsFalse(Regex.IsMatch(rule, @"var\(--bit-Dialog-[a-z-]+,\s*var\(--bit-dlg-clr"), $"The {button} reads a public variable before the Color.");
+        Assert.IsFalse(Regex.IsMatch(rule, @"var\(--bit-dlg-clr[a-z-]*\)"), "The Ok button reads a role color with no fallback, which an uncolored Dialog leaves unset.");
 
-            Assert.IsFalse(Regex.IsMatch(rule, @"var\(--bit-dlg-clr[a-z-]*\)"), $"The {button} reads a role color with no fallback, which an uncolored Dialog leaves unset.");
-        }
-
-        StringAssert.Contains(GetRule(rules, "okb"), "background-color: var(--bit-dlg-okb-bg, var(--bit-dlg-clr, #{$dlg-okb-background}));");
+        StringAssert.Contains(rule, "background-color: var(--bit-dlg-okb-bg, var(--bit-dlg-clr, #{$dlg-okb-background}));");
         StringAssert.Contains(rules, "$dlg-okb-background: var(--bit-Dialog-ok-button-background, #{$clr-pri});");
-        // The label of the outlined Cancel button is read on the dialog's surface, so under a Color it is the role's text
-        // color rather than its main (role-text); its rule keeps the main.
-        StringAssert.Contains(GetRule(rules, "cnb"), "color: var(--bit-dlg-cnb-clr, var(--bit-dlg-clr-fg, #{$dlg-cnb-color}));");
-        StringAssert.Contains(GetRule(rules, "cnb"), "border-color: var(--bit-dlg-cnb-brd, var(--bit-dlg-clr, var(--bit-Dialog-cancel-button-border-color, #{$dlg-cnb-color})));");
-        StringAssert.Contains(rules, "--bit-dlg-clr-fg: #{role-text($role, $tokens)};");
-        StringAssert.Contains(rules, "$dlg-cnb-color: var(--bit-Dialog-cancel-button-color, #{$clr-pri});");
+    }
 
-        // The transparent outline at rest is the Cancel button's recipe rather than the Dialog's color, so its public
-        // background still applies under an explicit Color.
-        StringAssert.Contains(GetRule(rules, "cnb"), "background-color: var(--bit-dlg-cnb-bg, var(--bit-Dialog-cancel-button-background, transparent));");
+    // The Color marks the action it is about: a Delete in the error role beside a Cancel in the same one would paint the
+    // safe answer as the dangerous one.
+    [TestMethod]
+    public void BitDialogCancelButtonShouldKeepItsOwnLookUnderAnExplicitColor()
+    {
+        var rules = GetRules(ReadStylesheet());
+        var rule = GetRule(rules, "cnb");
+
+        Assert.IsFalse(Regex.IsMatch(rule, @"var\(--bit-dlg-clr"), "The Cancel button reads the Color of the Dialog.");
+
+        // The ring is drawn by the rule both actions share, so the Cancel button takes the role color back out of it.
+        StringAssert.Contains(rule, "--bit-dlg-clr-focus: initial;");
+
+        StringAssert.Contains(rules, "$dlg-cnb-color: var(--bit-Dialog-cancel-button-color, #{$clr-pri});");
+        StringAssert.Contains(rule, "\n    color: var(--bit-dlg-cnb-clr, #{$dlg-cnb-color});");
+        StringAssert.Contains(rule, "border-color: var(--bit-dlg-cnb-brd, var(--bit-Dialog-cancel-button-border-color, #{$dlg-cnb-color}));");
+        StringAssert.Contains(rule, "background-color: var(--bit-dlg-cnb-bg, var(--bit-Dialog-cancel-button-background, transparent));");
     }
 
     [TestMethod]
@@ -255,9 +260,9 @@ public class BitDialogStylesheetTests
         StringAssert.Contains(rules, "$dlg-cnb-active-background: var(--bit-Dialog-cancel-button-active-background, var(--bit-Dialog-cancel-button-hover-background, #{$clr-pri-active}));");
         StringAssert.Contains(rules, "$dlg-cnb-active-color: var(--bit-Dialog-cancel-button-active-color, var(--bit-Dialog-cancel-button-hover-color, #{$clr-pri-text}));");
 
-        // The states move the private variables the rule at rest paints from, the role color of an explicit Color first.
+        // The states move the private variables the rule at rest paints from, the role color of an explicit Color first on the Ok button.
         StringAssert.Contains(GetRule(rules, "okb"), "--bit-dlg-okb-bg: var(--bit-dlg-clr-hover, #{$dlg-okb-hover-background});");
-        StringAssert.Contains(GetRule(rules, "cnb"), "--bit-dlg-cnb-bg: var(--bit-dlg-clr-active, #{$dlg-cnb-active-background});");
+        StringAssert.Contains(GetRule(rules, "cnb"), "--bit-dlg-cnb-bg: #{$dlg-cnb-active-background};");
     }
 
     [TestMethod]

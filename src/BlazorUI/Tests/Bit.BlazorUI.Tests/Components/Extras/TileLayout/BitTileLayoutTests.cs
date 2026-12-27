@@ -75,7 +75,7 @@ public class BitTileLayoutTests : BitSortableTestContext
     // a resize, or a drag that ends where it started - does not draw the header, the app's template and the resize handle
     // of every tile again.
     [TestMethod]
-    public async Task ATileIsDrawnAgain_OnlyWhenItsSpansThePageOrADropMayHaveChangedIt()
+    public async Task ATileIsDrawnAgain_OnlyWhenThePageAResizeOrADropMayHaveChangedIt()
     {
         var tiles = Tiles();
         var spans = tiles.ToDictionary(t => t.Title, t => t.Columns);
@@ -92,9 +92,9 @@ public class BitTileLayoutTests : BitSortableTestContext
         // The first tile's template is run once more, to find out whether it renders a component.
         CollectionAssert.AreEqual(new[] { "A", "B", "C", "D", "E" }, Take().Distinct().ToArray());
 
-        // Only the tile resized, whose handle carries its new spans.
+        // A resize may have changed what any tile shows, and the spans it may be given.
         Assert.AreEqual("3,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 3, 1, "keyboard")));
-        CollectionAssert.AreEqual(new[] { "B" }, Take());
+        Assert.HasCount(5, Take().Distinct().ToArray());
         Assert.AreEqual("3", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-cols"));
         StringAssert.Contains(layout.Find(".bit-tly-liv").TextContent, "3");
 
@@ -391,5 +391,28 @@ public class BitTileLayoutTests : BitSortableTestContext
         Assert.AreEqual(0, raised);
         Assert.AreEqual(1, panels[0].Columns);
         Assert.AreEqual("A: 1 x 1.", Said(layout));
+    }
+
+    [TestMethod]
+    public async Task Resizing_ATile_GivesTheOthersTheLimitsAndTheContentItLeavesThem()
+    {
+        List<Panel> panels = [new("A"), new("B")];
+        var layout = RenderResizable(panels, p =>
+        {
+            p.Add(c => c.Columns, 6);
+            p.Add(c => c.SpanLimits, t => new BitTileLayoutSpanLimits { MaxColumns = 6 - panels.Where(o => o != t).Sum(o => o.Columns) });
+            p.Add(c => c.ItemTemplate, _ => builder =>
+            {
+                builder.OpenComponent<BitText>(0);
+                builder.AddComponentParameter(1, nameof(BitText.ChildContent), (RenderFragment)(b => b.AddContent(0, $"total {panels.Sum(o => o.Columns)}")));
+                builder.CloseComponent();
+            });
+        });
+        Assert.AreEqual("5", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-max-cols"));
+
+        await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 4, 1, "keyboard"));
+
+        Assert.AreEqual("2", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-max-cols"));
+        StringAssert.Contains(layout.FindAll(".bit-tly-cnt")[1].TextContent, "total 5");
     }
 }

@@ -32,6 +32,23 @@
                      DefaultMode="BitFullCalendarMode.Timeline" />
 </E2ESection>
 
+@* As narrow as a phone, with no template, so the blocks draw their own title and time. *@
+<E2ESection Id="long-timeline" Title="Events longer than the visible hours">
+    @foreach (var (id, dir) in new[] { ("long-tl", BitDir.Ltr), ("long-tl-rtl", BitDir.Rtl) })
+    {
+        <div style="width:400px">
+            <BitFullCalendar Id="@id"
+                             Dir="dir"
+                             CultureName="en-US"
+                             TimeProvider="Clock"
+                             Events="_longEvents"
+                             Resources="_resources"
+                             DefaultMode="BitFullCalendarMode.Timeline"
+                             DefaultView="BitFullCalendarView.Day" />
+        </div>
+    }
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -55,6 +72,12 @@
         new() { Id = "t3", Title = "Incident Bridge", StartDate = Today.AddHours(13), EndDate = Today.AddHours(15), Resource = "room-war", Color = "red" },
         new() { Id = "t4", Title = "Workshop", StartDate = Today.AddHours(14), EndDate = Today.AddHours(16), Resource = "room-bay", Color = "orange" },
         new() { Id = "t5", Title = "Loose Task", StartDate = Today.AddHours(11), EndDate = Today.AddHours(12), Color = "green" },
+    ];
+
+    private readonly List<BitFullCalendarEvent> _longEvents =
+    [
+        new() { Id = "l1", Title = "Day shift", StartDate = Today.AddHours(8), EndDate = Today.AddHours(18), Resource = "room-bay", Color = "blue" },
+        new() { Id = "l2", Title = "A title longer than its half an hour", StartDate = Today.AddHours(11), EndDate = Today.AddHours(11).AddMinutes(30), Resource = "room-garden", Color = "green" },
     ];
 
     private int _changeCount;

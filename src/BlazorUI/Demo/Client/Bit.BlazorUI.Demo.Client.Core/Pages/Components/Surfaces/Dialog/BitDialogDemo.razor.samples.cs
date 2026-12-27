@@ -721,7 +721,7 @@ private bool isOpenA11yAlert;";
            Color=""dialogColor""
            AutoFocusButton=""BitDialogButton.Cancel""
            Title=""@($""{dialogColor} dialog"")""
-           Message=""The buttons, the ring around the focused one and the Ok spinner follow the color.""
+           Message=""The Ok button, its focus ring and its spinner follow the color. Cancel keeps its own look.""
            OkText=""Confirm""
            OnOk=""HandleColorOk"" />";
     private readonly string example18CsharpCode = @"

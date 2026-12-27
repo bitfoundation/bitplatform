@@ -55,6 +55,8 @@ internal sealed class SurfaceSteps(BunitJSInterop jsInterop) : IEnumerable<JSRun
         var a = call.Arguments;
         var key = a[0];
 
+        yield return Step(call, "stackSurface");
+
         // What a panel sets up on its first opening, for the rest of its life.
         if (a.Count > 16 && a[16] is string transitionEndId && a[2] is not null) yield return Step(call, "setupTransitionEnd", transitionEndId, a[2]);
         if (a.Count > 17 && a[17] is string escapeGuardId && a[2] is not null) yield return Step(call, "setupEscapeGuard", escapeGuardId, a[2]);

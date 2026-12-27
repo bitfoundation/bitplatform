@@ -1,6 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
 
+@{ RecordOpening(); }
+
 @if (IsOpen || KeptMounted)
 {
     @* While a kept-mounted Dialog is closed it is still in the page, only hidden: inert and aria-hidden

@@ -21,6 +21,12 @@ public partial class BitDialog : BitComponentBase
     private bool _isLoading;
     private float _offsetTop;
     private bool _internalIsOpen;
+    // How many times the Dialog has been rendered open after being closed, and the one of them that was handled. On a
+    // circuit a Dialog closed and opened again within one round trip is open at both of the renders that are reported, and
+    // comparing IsOpen alone would miss that it was closed in between.
+    private int _openings;
+    private int _handledOpening;
+    private bool _renderedOpen;
     private bool _isDismissing;
     private bool _hasBeenOpened;
     private string _ContainerId => field ??= $"BitDialog-{UniqueId}-container";
@@ -279,20 +285,21 @@ public partial class BitDialog : BitComponentBase
     [Parameter] public bool CloseOnOverlayClick { get; set; } = true;
 
     /// <summary>
-    /// The general color of the Dialog, which its Ok and Cancel buttons are painted in.
+    /// The general color of the Dialog, which its Ok button is painted in.
     /// <br />
     /// The default value is <strong>Primary</strong>.
     /// </summary>
     /// <remarks>
     /// A Dialog that confirms something destructive is expected to say so in its colors as much as in its
     /// words, which is what <see cref="BitColor.Error"/> is for here - alongside
-    /// <see cref="AutoFocusButton"/> pointed at the safe answer. The color reaches the Ok button, the
-    /// outline of the Cancel button, the Ok spinner and the focus ring of both, and leaves the rest of the
-    /// Dialog - the surface, the title, the message - alone.
+    /// <see cref="AutoFocusButton"/> pointed at the safe answer. The color reaches the Ok button, its
+    /// spinner and its focus ring, and leaves the rest of the Dialog - the Cancel button, the surface, the
+    /// title, the message - alone.
     /// <br />
-    /// An explicit color wins over the <c>--bit-Dialog-ok-button-*</c> and <c>--bit-Dialog-cancel-button-*</c>
-    /// CSS variables wherever it paints; left unset, the buttons follow those variables and then the primary
-    /// role, which is how an app restyles the actions of every Dialog at once.
+    /// An explicit color wins over the <c>--bit-Dialog-ok-button-*</c> CSS variables wherever it paints; left
+    /// unset, the Ok button follows those variables and then the primary role. The Cancel button follows the
+    /// <c>--bit-Dialog-cancel-button-*</c> variables and then the primary role whatever the color is. The
+    /// variables are how an app restyles the actions of every Dialog at once.
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public BitColor? Color { get; set; }
@@ -813,9 +820,15 @@ public partial class BitDialog : BitComponentBase
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_internalIsOpen != IsOpen)
+        // Opened, but not in the page yet: the render that puts it there is still to come.
+        if (IsOpen && _renderedOpen is false) return;
+
+        var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
+
+        if (_internalIsOpen != IsOpen || reopened)
         {
             _internalIsOpen = IsOpen;
+            _handledOpening = _openings;
 
             // Each opening and each closing is a run of its own. An opening reaches the browser several
             // times over, and on a circuit every one of those waits: a closing that lands while an opening
@@ -824,6 +837,12 @@ public partial class BitDialog : BitComponentBase
             // scroller - on a Dialog that is no longer on the screen, where nothing takes them away again
             // until it has been opened and closed a second time.
             var generation = ++_lifecycle;
+
+            if (reopened)
+            {
+                await HandleClosed(generation);
+                if (_lifecycle != generation) return;
+            }
 
             if (IsOpen)
             {
@@ -851,6 +870,16 @@ public partial class BitDialog : BitComponentBase
     }
 
 
+
+    // Called by the markup, so that what is counted is what was put in the page.
+    private void RecordOpening()
+    {
+        if (_renderedOpen == IsOpen) return;
+
+        _renderedOpen = IsOpen;
+
+        if (IsOpen) _openings++;
+    }
 
     private async Task HandleOpened(int generation)
     {

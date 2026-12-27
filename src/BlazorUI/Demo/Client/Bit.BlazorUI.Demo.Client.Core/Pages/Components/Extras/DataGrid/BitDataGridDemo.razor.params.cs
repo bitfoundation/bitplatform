@@ -384,7 +384,7 @@ public partial class BitDataGridDemo
             [
                 new() { Name = "ColumnId", Type = "string", DefaultValue = "", Description = "The filtered column's identifier." },
                 new() { Name = "Operator", Type = "BitDataGridFilterOperator", DefaultValue = "BitDataGridFilterOperator.Unspecified", Description = "The comparison operator; Unspecified applies no filter.", LinkType = LinkType.Link, Href = "#BitDataGridFilterOperator" },
-                new() { Name = "Value", Type = "object?", DefaultValue = "null", Description = "The operand; a collection for In/NotIn." },
+                new() { Name = "Value", Type = "object?", DefaultValue = "null", Description = "The operand; a collection for In/NotIn, and the two bounds, [from, to], for Between/NotBetween." },
             ],
         },
         new()
@@ -600,6 +600,8 @@ public partial class BitDataGridDemo
                 new() { Name = "IsNotEmpty", Value = "12", Description = "Neither null nor empty text; takes no operand." },
                 new() { Name = "In", Value = "13", Description = "Equals a member of the Value collection." },
                 new() { Name = "NotIn", Value = "14", Description = "Equals no member of the Value collection." },
+                new() { Name = "Between", Value = "15", Description = "Lies between the two bounds of the Value collection, both included; a null bound is open, and nulls never match. Not offered by the filter row." },
+                new() { Name = "NotBetween", Value = "16", Description = "Lies outside the two bounds of the Value collection; nulls never match. Not offered by the filter row." },
             ]
         },
     ];

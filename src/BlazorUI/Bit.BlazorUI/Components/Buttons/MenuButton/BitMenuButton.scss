@@ -52,6 +52,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
 //                                                                                              $siz-ctrl-pad-y-md on a square half)
 //   --bit-MenuButton-gap                       room between the icon, the text and the chevron (default: spacing(1))
 //   --bit-MenuButton-font-size                 text size of the button and of the items        (default: $tg-fs-sm)
+//   --bit-MenuButton-font-weight               text weight of the button, not of the items     (default: $tg-font-weight)
 //   --bit-MenuButton-icon-size                 glyph and spinner size                          (default: $siz-icon-md)
 //   --bit-MenuButton-chevron-width             width of the chevron half of a split button     (default: the min-height, $siz-ctrl-md)
 //   --bit-MenuButton-divider-color             the hairline between the two halves             (default: per variant, $clr-pri-text or $clr-pri)
@@ -147,7 +148,7 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     outline: transparent;
     box-sizing: border-box;
     font-family: $tg-font-family;
-    font-weight: $tg-font-weight;
+    font-weight: var(--bit-MenuButton-font-weight, #{$tg-font-weight});
     border-style: $shp-border-style;
     letter-spacing: $tg-ctrl-letter-spacing;
     text-transform: $tg-ctrl-text-transform;

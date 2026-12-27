@@ -357,6 +357,9 @@ public partial class BitDataGridDemo : AppComponentBase
     // The grid shows its error row and Retry button; this is the place to log the failure or tell the user more.
     private void HandleReadError(Exception exception) => serverLastError = $"OnReadError: {exception.Message}";
 
+    // What a filter may be about: each simple property of the product, by its name.
+    private static readonly List<BitDataGridFilterField> productFields = BitDataGridFilterField.From<Product>();
+
     // Applies the request's filters and sorts the way a backend would.
     private static IEnumerable<Product> Query(IEnumerable<Product> source, BitDataGridReadRequest request)
     {
@@ -364,6 +367,14 @@ public partial class BitDataGridDemo : AppComponentBase
 
         foreach (var f in request.Filters)
         {
+            // A list of values ("is any of") or a range: the library applies it the way the grid does.
+            if (f.Operator is BitDataGridFilterOperator.In or BitDataGridFilterOperator.NotIn
+                or BitDataGridFilterOperator.Between or BitDataGridFilterOperator.NotBetween)
+            {
+                query = BitDataGridFilter.Apply(query, f, productFields);
+                continue;
+            }
+
             query = f.ColumnId switch
             {
                 nameof(Product.Name) => query.Where(p => MatchText(p.Name, f)),

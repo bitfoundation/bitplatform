@@ -124,6 +124,9 @@
         <BitSearchBox Id="sb-clear-template" Placeholder="Template" DefaultValue="x">
             <ClearButtonTemplate><span class="tpl-clear">CLR</span></ClearButtonTemplate>
         </BitSearchBox>
+        <BitSearchBox Id="sb-clear-template-inline" Placeholder="Inline template" DefaultValue="x" Styles="@(new() { ClearButton = "width: 120px;" })">
+            <ClearButtonTemplate><span>Clear</span> <b>all</b></ClearButtonTemplate>
+        </BitSearchBox>
         <BitSearchBox Id="sb-clear-aria" Placeholder="Aria" ClearButtonAriaLabel="پاک کردن" DefaultValue="x" />
         <BitSearchBox Id="sb-noclearesc" Placeholder="NoClearOnEscape" NoClearOnEscape DefaultValue="stays" />
         <BitSearchBox Id="sb-escape" Placeholder="Escape" @bind-Value="_escapeValue" OnEscape="() => _escapeCount++" OnClear="() => _escapeClears++" />
@@ -405,6 +408,14 @@
 </E2ESection>
 
 @* ---------- RTL ---------- *@
+
+<E2ESection Id="affix-direction" Title="Affixes reading in their own direction">
+    <div class="e2e-sb-box">
+        <BitSearchBox Id="sb-affix-rtl" Dir="BitDir.Rtl" Prefix="https://" Suffix="+98" />
+        <BitSearchBox Id="sb-affix-ltr" Prefix="تومان:" Suffix="تومان." />
+        <BitSearchBox Id="sb-affix-mix" Dir="BitDir.Rtl" Prefix="https://" Suffix="GB باقی" Styles="@(new() { Prefix = "min-width:10rem;font-size:20px" })" />
+    </div>
+</E2ESection>
 
 <E2ESection Id="rtl" Title="RTL">
     <div class="e2e-sb-box">

@@ -68,17 +68,21 @@
     }
 
     <div id="@_OptionsContainerId" style="@Styles?.Container" class="bit-chg-cnt @Classes?.Container">
+        @{
+            // The error state may have changed since the last parameter pass (the EditContext's).
+            var itemsChanged = UpdateItemsRenderVersion();
+        }
         @if (Options is not null || ChildContent is not null)
         {
+            // The options render their items themselves, and nothing else hands them a render the EditContext asked for.
+            if (itemsChanged) RefreshOptions();
+
             <CascadingValue Value="this" IsFixed="true">
                 @(Options ?? ChildContent)
             </CascadingValue>
         }
         else
         {
-            // The error state may have changed since the last parameter pass (the EditContext's).
-            UpdateItemsRenderVersion();
-
             @for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];

@@ -112,6 +112,16 @@ public partial class BitTextFieldStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    &.bit-dis {"), "--bit-tfl-fgp-bg: var(--bit-TextField-disabled-background, #{$clr-bg-dis});");
     }
 
+    [TestMethod,
+        DataRow("\n.bit-tfl-lbl {"),
+        DataRow("\n.bit-tfl-und.bit-tfl-led {")]
+    public void BitTextFieldShouldGrowTheLinesOfItsLabelWithItsText(string selector)
+    {
+        // The lines of a label --bit-TextField-label-font-size enlarges would be drawn over each other at a fixed height.
+        // An explicit LabelPlacement hands the label of an underlined field, which wraps there too, the same line height.
+        StringAssert.Contains(SourceFiles.GetScssBlock(ReadStylesheet(), selector), "line-height: field-label-line-height();");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "TextField", "BitTextField.scss");
 
     [GeneratedRegex(@"var\(--bit-TextField-[a-z-]+, var\(--bit-tfl-")]

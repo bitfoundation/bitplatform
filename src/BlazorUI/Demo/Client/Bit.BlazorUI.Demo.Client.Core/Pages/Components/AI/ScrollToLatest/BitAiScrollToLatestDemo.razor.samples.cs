@@ -95,7 +95,7 @@ private readonly BitAiScrollToLatestParams[] scrollParams = [new() { Label = ""B
 
 <div style=""position:relative;margin-top:5rem;padding:1rem;border:1px dashed var(--bit-clr-brd-pri)"">
     <BitAiScrollToLatest Visible
-                         Style=""--bit-AiScrollToLatest-offset:1.5rem;--bit-AiScrollToLatest-shadow:0 0 0 0.25rem var(--bit-clr-pri-tint);--bit-AiScrollToLatest-z-index:10"" />
+                         Style=""--bit-AiScrollToLatest-offset:1.5rem;--bit-AiScrollToLatest-shadow:0 0 0 0.25rem var(--bit-clr-pri-tint);--bit-AiScrollToLatest-z-index:10;--bit-AiScrollToLatest-color:var(--bit-clr-pri);--bit-AiScrollToLatest-border-color:var(--bit-clr-pri)"" />
 </div>";
 
     private readonly string example7RazorCode = @"

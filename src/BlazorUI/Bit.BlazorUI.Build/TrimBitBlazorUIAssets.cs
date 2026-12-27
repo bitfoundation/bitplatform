@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Microsoft.Build.Framework;
@@ -672,7 +673,10 @@ public sealed class TrimBitBlazorUIAssets : Task
 
             foreach (var handle in reader.TypeDefinitions)
             {
-                var name = reader.GetString(reader.GetTypeDefinition(handle).Name);
+                var type = reader.GetTypeDefinition(handle);
+                if (IsNameAlone(reader, type)) continue;
+
+                var name = reader.GetString(type.Name);
                 var tick = name.IndexOf('`');
                 presentNames.Add(tick < 0 ? name : name.Substring(0, tick));
             }
@@ -688,6 +692,14 @@ public sealed class TrimBitBlazorUIAssets : Task
 
         return found;
     }
+
+    // A class ILLink left no constructor, no static method and no field of is there for a signature naming it alone - the
+    // RenderFragment<BitPdfViewer> of a BitPdfViewerParams - and nothing can render it. It may still hold instance methods:
+    // the overrides of its base class's abstract members, which the class is not valid without.
+    private static bool IsNameAlone(MetadataReader reader, TypeDefinition type)
+        => (type.Attributes & TypeAttributes.Interface) == 0
+        && type.GetFields().Count == 0
+        && type.GetMethods().Select(reader.GetMethodDefinition).All(m => (m.Attributes & MethodAttributes.Static) == 0 && reader.StringComparer.Equals(m.Name, ".ctor") is false);
 
     /// <summary>
     /// The untrimmed library assemblies as one graph; null, with an error logged when they are required and the reason

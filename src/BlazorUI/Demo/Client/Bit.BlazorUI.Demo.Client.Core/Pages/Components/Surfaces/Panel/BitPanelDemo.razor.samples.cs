@@ -318,18 +318,17 @@ private static readonly string[] places = [""Bakery"", ""Bookshop"", ""Café"", 
               Placement=""BitPlacement.Start""
               HeaderText=""Nested""
               ShowCloseButton>
-        Declared inside the outer panel, so it covers it without a ZIndex.
+        Declared inside the outer panel.
     </BitPanel>
 </BitPanel>
 
 <BitPanel @bind-IsOpen=""isSiblingPanelOpen""
           Size=""280""
           ModeFull
-          ZIndex=""1310""
           Placement=""BitPlacement.Start""
           HeaderText=""Sibling""
           ShowCloseButton>
-    Declared beside the outer panel and lifted over it by ZIndex.
+    Declared beside the outer panel, and over it since it was opened last.
 </BitPanel>";
     private readonly string example10CsharpCode = @"
 private bool isOuterPanelOpen;

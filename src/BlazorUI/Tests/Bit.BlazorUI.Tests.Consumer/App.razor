@@ -83,6 +83,14 @@
     [
         new BitButtonParams { Variant = BitVariant.Outline },
         new BitDeferredParams<BitToggleParams>(() => new() { Class = "deferred-toggle" }),
+
+        // The defaults of components the app renders none of, the way a design system sets them for every app using it: a
+        // trimmed app keeps the params objects, and nothing of the components. The PDF viewer's params have templates handed
+        // the viewer itself, whose type names it.
+        new BitSwiperParams { Class = "app-swiper" },
+        new BitDeferredParams<BitSplitterParams>(() => new() { Class = "app-splitter" }),
+        new BitImageViewerParams { Class = "app-image-viewer" },
+        new BitPdfViewerParams { Class = "app-pdf-viewer" },
     ];
 
     private readonly BitResourceTimelineConfig _planning = new()
