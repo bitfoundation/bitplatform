@@ -171,6 +171,25 @@ public class BitSortableSharedE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task Clone_TakenBackOntoItsOriginal_IsNotAdded()
+    {
+        await OpenAsync("/e2e/sortable/clone");
+        var apple = await CentreOfAsync("clone-source", "Apple");
+
+        await PressAsync(apple);
+        await MoveAsync((await BoxAsync(Item("clone-target", "Item 1"))).At(0.5, 0.3));
+        await Expect(Placeholder("clone-target")).ToHaveCountAsync(1);
+
+        // Straight back along Apple's own row: over the original the preview goes away, and the drop changes nothing.
+        await MoveAsync(apple);
+        await Expect(Placeholder("clone-target")).ToHaveCountAsync(0);
+        await ReleaseAsync();
+
+        await AssertOrderAsync("clone-source", "clone-source-order", "Apple", "Banana", "Cherry", "Date", "Elderberry");
+        await AssertOrderAsync("clone-target", "clone-target-order", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6");
+    }
+
+    [TestMethod]
     public async Task Clone_TheSameItem_CanBeClonedAgainAndAgain()
     {
         await OpenAsync("/e2e/sortable/clone");
