@@ -828,6 +828,45 @@ public class BitTagE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task CssVariables_ASelectedTag_HoversAndPressesWithTheVariablesOfItsOwn()
+    {
+        await OpenAsync("/e2e/tag");
+
+        // The hover fill of the theme is made for a tag at rest, whose text is read on it.
+        await Content("cv-sel-rest").HoverAsync();
+        await Expect(Content("cv-sel-rest")).ToHaveCSSAsync("background-color", "rgb(240, 240, 240)");
+
+        var fill = Content("cv-sel-fill");
+        await Expect(Root("cv-sel-fill")).ToHaveCSSAsync("background-color", "rgb(0, 90, 160)");
+        await Expect(fill).ToHaveCSSAsync("color", "rgb(255, 255, 255)");
+
+        await fill.HoverAsync();
+        await Expect(fill).ToHaveCSSAsync("background-color", "rgb(0, 70, 130)");
+        await Expect(fill).ToHaveCSSAsync("color", "rgb(250, 250, 200)");
+        await Expect(Root("cv-sel-fill")).ToHaveCSSAsync("border-top-color", "rgb(1, 2, 3)");
+        await Page.Mouse.DownAsync();
+        await Expect(fill).ToHaveCSSAsync("background-color", "rgb(0, 50, 100)");
+        await Expect(fill).ToHaveCSSAsync("color", "rgb(200, 250, 250)");
+        await Expect(Root("cv-sel-fill")).ToHaveCSSAsync("border-top-color", "rgb(4, 5, 6)");
+        await Page.Mouse.UpAsync();
+
+        await Dismiss("cv-sel-fill").HoverAsync();
+        await Expect(Dismiss("cv-sel-fill")).ToHaveCSSAsync("background-color", "rgb(0, 70, 130)");
+
+        // The variant's own is read ahead of the shared one.
+        await Content("cv-sel-outline").HoverAsync();
+        await Expect(Content("cv-sel-outline")).ToHaveCSSAsync("background-color", "rgb(0, 60, 60)");
+        await Expect(Content("cv-sel-outline")).ToHaveCSSAsync("color", "rgb(250, 250, 200)");
+
+        // Unset, the shared hover and pressed variables still reach a selected tag.
+        await Content("cv-sel-shared").HoverAsync();
+        await Expect(Content("cv-sel-shared")).ToHaveCSSAsync("background-color", "rgb(240, 240, 240)");
+        await Page.Mouse.DownAsync();
+        await Expect(Content("cv-sel-shared")).ToHaveCSSAsync("background-color", "rgb(220, 220, 220)");
+        await Page.Mouse.UpAsync();
+    }
+
+    [TestMethod]
     public async Task BaseParameters_VisibilityTitleAndHtmlAttributes_LandOnTheRoot()
     {
         await OpenAsync("/e2e/tag");

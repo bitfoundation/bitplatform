@@ -1178,6 +1178,44 @@ public class BitNavBarE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task CssVariables_AFilledBar_ReadsItsOwnAheadOfTheSharedOnes()
+    {
+        await OpenAsync(PAGE);
+
+        // The plain bar takes the shared variables alone.
+        await Expect(Item("nbr-tier-plain", "Selected")).ToHaveCSSAsync("color", "rgb(0, 60, 120)");
+        await Expect(Item("nbr-tier-plain", "Selected")).ToHaveCSSAsync("background-color", "rgb(220, 230, 240)");
+        Assert.AreEqual("rgb(0, 150, 0)", await AfterStyleAsync(Item("nbr-tier-plain", "Selected"), "background-color"));
+        await Item("nbr-tier-plain", "Other").HoverAsync();
+        await Expect(Item("nbr-tier-plain", "Other")).ToHaveCSSAsync("color", "rgb(30, 30, 30)");
+        await Expect(Item("nbr-tier-plain", "Other")).ToHaveCSSAsync("background-color", "rgb(240, 240, 240)");
+
+        // The filled one its own.
+        await Expect(Item("nbr-tier-filled", "Selected")).ToHaveCSSAsync("color", "rgb(255, 255, 200)");
+        await Expect(Item("nbr-tier-filled", "Selected")).ToHaveCSSAsync("background-color", "rgb(0, 40, 80)");
+        Assert.AreEqual("rgb(255, 200, 0)", await AfterStyleAsync(Item("nbr-tier-filled", "Selected"), "background-color"));
+        await Item("nbr-tier-filled", "Other").HoverAsync();
+        await Expect(Item("nbr-tier-filled", "Other")).ToHaveCSSAsync("color", "rgb(250, 250, 250)");
+        await Expect(Item("nbr-tier-filled", "Other")).ToHaveCSSAsync("background-color", "rgb(0, 80, 140)");
+
+        // One set on the Style of an item reaches that item.
+        await Item("nbr-tier-filled", "Styled").HoverAsync();
+        await Expect(Item("nbr-tier-filled", "Styled")).ToHaveCSSAsync("background-color", "rgb(90, 0, 90)");
+
+        // With the pill they paint the pill, and the label beside it, which sits on no fill, keeps the shared one.
+        var pill = Item("nbr-tier-pill", "Selected").Locator(".bit-nbr-icc");
+        await Expect(pill).ToHaveCSSAsync("color", "rgb(255, 255, 200)");
+        await Expect(pill).ToHaveCSSAsync("background-color", "rgb(0, 40, 80)");
+        await Expect(Item("nbr-tier-pill", "Selected")).ToHaveCSSAsync("color", "rgb(0, 60, 120)");
+        await Item("nbr-tier-pill", "Other").HoverAsync();
+        await Expect(Item("nbr-tier-pill", "Other").Locator(".bit-nbr-icc")).ToHaveCSSAsync("background-color", "rgb(0, 80, 140)");
+
+        // An explicit Color wins over both tiers.
+        await Expect(Item("nbr-tier-explicit", "Selected")).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-suc-active)"));
+        await Expect(Item("nbr-tier-explicit", "Selected")).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-suc-text)"));
+    }
+
+    [TestMethod]
     public async Task CssVariables_AnExplicitColorAndSize_WinOverThem()
     {
         await OpenAsync(PAGE);

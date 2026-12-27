@@ -454,7 +454,7 @@ public partial class BitToggleButtonDemo
         {
             Name = "--bit-ToggleButton-hover-color",
             DefaultValue = "Per Variant: the resting foreground (Fill), --bit-clr-pri-text (Outline, Text)",
-            Description = "Foreground while hovered, on pointer devices only, and the one an unchecked Outline or Text toggle button with FixedColor wears in every state. The Color parameter (or OffColor) wins over it. Shared by the three variants: --bit-ToggleButton-fill-hover-color, --bit-ToggleButton-outline-hover-color and --bit-ToggleButton-text-hover-color are read ahead of it.",
+            Description = "Foreground while hovered, on pointer devices only, and the one an unchecked Outline or Text toggle button with FixedColor wears in every state while --bit-ToggleButton-fixed-color is unset. The Color parameter (or OffColor) wins over it. Shared by the three variants: --bit-ToggleButton-fill-hover-color, --bit-ToggleButton-outline-hover-color and --bit-ToggleButton-text-hover-color are read ahead of it.",
         },
         new()
         {
@@ -560,6 +560,12 @@ public partial class BitToggleButtonDemo
         },
         new()
         {
+            Name = "--bit-ToggleButton-fixed-color",
+            DefaultValue = "Per Variant: the resting foreground (Fill), the hover foreground (Outline, Text)",
+            Description = "Foreground of an unchecked toggle button with FixedColor, in every state but the disabled one, so a theme can set the hover color of its ordinary toggle buttons without recoloring the fixed ones. A checked one holds --bit-ToggleButton-checked-color instead. The Color parameter (or OffColor) wins over it. Shared by the three variants: --bit-ToggleButton-fill-fixed-color, --bit-ToggleButton-outline-fixed-color and --bit-ToggleButton-text-fixed-color are read ahead of it.",
+        },
+        new()
+        {
             Name = "--bit-ToggleButton-fill-color",
             DefaultValue = "--bit-ToggleButton-color",
             Description = "Foreground at rest of an unchecked Fill toggle button alone, read ahead of --bit-ToggleButton-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
@@ -632,6 +638,12 @@ public partial class BitToggleButtonDemo
         },
         new()
         {
+            Name = "--bit-ToggleButton-fill-fixed-color",
+            DefaultValue = "--bit-ToggleButton-fixed-color",
+            Description = "Foreground of an unchecked Fill toggle button with FixedColor alone, read ahead of --bit-ToggleButton-fixed-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
+        },
+        new()
+        {
             Name = "--bit-ToggleButton-outline-color",
             DefaultValue = "--bit-ToggleButton-color",
             Description = "Foreground at rest of an unchecked Outline toggle button alone, read ahead of --bit-ToggleButton-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
@@ -652,7 +664,7 @@ public partial class BitToggleButtonDemo
         {
             Name = "--bit-ToggleButton-outline-hover-color",
             DefaultValue = "--bit-ToggleButton-hover-color",
-            Description = "Foreground while hovered (pointer devices only) of an unchecked Outline toggle button alone, and the one it wears in every state with FixedColor, read ahead of --bit-ToggleButton-hover-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
+            Description = "Foreground while hovered (pointer devices only) of an unchecked Outline toggle button alone, and the one it wears in every state with FixedColor while the fixed color variables are unset, read ahead of --bit-ToggleButton-hover-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
         },
         new()
         {
@@ -704,6 +716,12 @@ public partial class BitToggleButtonDemo
         },
         new()
         {
+            Name = "--bit-ToggleButton-outline-fixed-color",
+            DefaultValue = "--bit-ToggleButton-fixed-color",
+            Description = "Foreground of an unchecked Outline toggle button with FixedColor alone, read ahead of --bit-ToggleButton-fixed-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
+        },
+        new()
+        {
             Name = "--bit-ToggleButton-text-color",
             DefaultValue = "--bit-ToggleButton-color",
             Description = "Foreground at rest of an unchecked Text toggle button alone, read ahead of --bit-ToggleButton-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
@@ -724,7 +742,7 @@ public partial class BitToggleButtonDemo
         {
             Name = "--bit-ToggleButton-text-hover-color",
             DefaultValue = "--bit-ToggleButton-hover-color",
-            Description = "Foreground while hovered (pointer devices only) of an unchecked Text toggle button alone, and the one it wears in every state with FixedColor, read ahead of --bit-ToggleButton-hover-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
+            Description = "Foreground while hovered (pointer devices only) of an unchecked Text toggle button alone, and the one it wears in every state with FixedColor while the fixed color variables are unset, read ahead of --bit-ToggleButton-hover-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
         },
         new()
         {
@@ -773,6 +791,12 @@ public partial class BitToggleButtonDemo
             Name = "--bit-ToggleButton-text-disabled-border-color",
             DefaultValue = "--bit-ToggleButton-disabled-border-color",
             Description = "Border color when disabled of an unchecked Text toggle button alone, read ahead of --bit-ToggleButton-disabled-border-color so a theme can set this variant apart from the other two. The Color parameter (or OnColor / OffColor) leaves it alone.",
+        },
+        new()
+        {
+            Name = "--bit-ToggleButton-text-fixed-color",
+            DefaultValue = "--bit-ToggleButton-fixed-color",
+            Description = "Foreground of an unchecked Text toggle button with FixedColor alone, read ahead of --bit-ToggleButton-fixed-color so a theme can set this variant apart from the other two. The Color parameter (or OffColor) wins over it.",
         },
         new()
         {

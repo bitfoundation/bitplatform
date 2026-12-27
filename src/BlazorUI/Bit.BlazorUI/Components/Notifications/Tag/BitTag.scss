@@ -28,6 +28,20 @@
 //   --bit-Tag-selected-color           text and glyphs of a selected tag          (default: --bit-Tag-color)
 //   --bit-Tag-selected-background      background of a selected tag               (default: per Variant, from the primary role)
 //   --bit-Tag-selected-border-color    rule of a selected tag                     (default: per Variant, from the primary role)
+//   --bit-Tag-selected-hover-color     text and glyphs of a hovered content or
+//                                      dismiss button of a selected tag           (default: --bit-Tag-hover-color, then the selected text)
+//   --bit-Tag-selected-hover-background
+//                                      hovered content or dismiss button of a
+//                                      selected tag                               (default: --bit-Tag-hover-background)
+//   --bit-Tag-selected-hover-border-color
+//                                      rule of a selected tag, hovered            (default: --bit-Tag-hover-border-color, then the selected rule)
+//   --bit-Tag-selected-active-color    text and glyphs of a pressed content or
+//                                      dismiss button of a selected tag           (default: --bit-Tag-active-color, then the selected hover text)
+//   --bit-Tag-selected-active-background
+//                                      pressed content or dismiss button of a
+//                                      selected tag                               (default: --bit-Tag-active-background)
+//   --bit-Tag-selected-active-border-color
+//                                      rule of a selected tag, pressed            (default: --bit-Tag-active-border-color, then the selected hover rule)
 //   --bit-Tag-disabled-color           text and glyphs of a disabled tag          (default: $clr-pri-dis-text)
 //   --bit-Tag-disabled-background      background of a disabled tag              (default: per Variant, from the primary role)
 //   --bit-Tag-disabled-border-color    rule of a disabled tag                     (default: per Variant, from the primary role)
@@ -46,6 +60,12 @@
 //   --bit-Tag-fill-selected-color               text and glyphs, selected, Fill variant        (default: --bit-Tag-selected-color)
 //   --bit-Tag-fill-selected-background          background, selected, Fill variant             (default: --bit-Tag-selected-background)
 //   --bit-Tag-fill-selected-border-color        rule, selected, Fill variant                   (default: --bit-Tag-selected-border-color)
+//   --bit-Tag-fill-selected-hover-color               text, selected and hovered, Fill        (default: --bit-Tag-selected-hover-color)
+//   --bit-Tag-fill-selected-hover-background          part, selected and hovered, Fill        (default: --bit-Tag-selected-hover-background)
+//   --bit-Tag-fill-selected-hover-border-color        rule, selected and hovered, Fill        (default: --bit-Tag-selected-hover-border-color)
+//   --bit-Tag-fill-selected-active-color              text, selected and pressed, Fill        (default: --bit-Tag-selected-active-color)
+//   --bit-Tag-fill-selected-active-background         part, selected and pressed, Fill        (default: --bit-Tag-selected-active-background)
+//   --bit-Tag-fill-selected-active-border-color       rule, selected and pressed, Fill        (default: --bit-Tag-selected-active-border-color)
 //   --bit-Tag-fill-disabled-background          background, disabled, Fill variant             (default: --bit-Tag-disabled-background)
 //   --bit-Tag-fill-disabled-border-color        rule, disabled, Fill variant                   (default: --bit-Tag-disabled-border-color)
 //   --bit-Tag-outline-color                     text and glyphs at rest, Outline variant       (default: --bit-Tag-color)
@@ -60,6 +80,12 @@
 //   --bit-Tag-outline-selected-color            text and glyphs, selected, Outline variant     (default: --bit-Tag-selected-color)
 //   --bit-Tag-outline-selected-background       background, selected, Outline variant          (default: --bit-Tag-selected-background)
 //   --bit-Tag-outline-selected-border-color     rule, selected, Outline variant                (default: --bit-Tag-selected-border-color)
+//   --bit-Tag-outline-selected-hover-color            text, selected and hovered, Outline     (default: --bit-Tag-selected-hover-color)
+//   --bit-Tag-outline-selected-hover-background       part, selected and hovered, Outline     (default: --bit-Tag-selected-hover-background)
+//   --bit-Tag-outline-selected-hover-border-color     rule, selected and hovered, Outline     (default: --bit-Tag-selected-hover-border-color)
+//   --bit-Tag-outline-selected-active-color           text, selected and pressed, Outline     (default: --bit-Tag-selected-active-color)
+//   --bit-Tag-outline-selected-active-background      part, selected and pressed, Outline     (default: --bit-Tag-selected-active-background)
+//   --bit-Tag-outline-selected-active-border-color    rule, selected and pressed, Outline     (default: --bit-Tag-selected-active-border-color)
 //   --bit-Tag-outline-disabled-background       background, disabled, Outline variant          (default: --bit-Tag-disabled-background)
 //   --bit-Tag-outline-disabled-border-color     rule, disabled, Outline variant                (default: --bit-Tag-disabled-border-color)
 //   --bit-Tag-text-color                        text and glyphs at rest, Text variant          (default: --bit-Tag-color)
@@ -74,6 +100,12 @@
 //   --bit-Tag-text-selected-color               text and glyphs, selected, Text variant        (default: --bit-Tag-selected-color)
 //   --bit-Tag-text-selected-background          background, selected, Text variant             (default: --bit-Tag-selected-background)
 //   --bit-Tag-text-selected-border-color        rule, selected, Text variant                   (default: --bit-Tag-selected-border-color)
+//   --bit-Tag-text-selected-hover-color               text, selected and hovered, Text        (default: --bit-Tag-selected-hover-color)
+//   --bit-Tag-text-selected-hover-background          part, selected and hovered, Text        (default: --bit-Tag-selected-hover-background)
+//   --bit-Tag-text-selected-hover-border-color        rule, selected and hovered, Text        (default: --bit-Tag-selected-hover-border-color)
+//   --bit-Tag-text-selected-active-color              text, selected and pressed, Text        (default: --bit-Tag-selected-active-color)
+//   --bit-Tag-text-selected-active-background         part, selected and pressed, Text        (default: --bit-Tag-selected-active-background)
+//   --bit-Tag-text-selected-active-border-color       rule, selected and pressed, Text        (default: --bit-Tag-selected-active-border-color)
 //   --bit-Tag-text-disabled-background          background, disabled, Text variant             (default: --bit-Tag-disabled-background)
 //   --bit-Tag-text-disabled-border-color        rule, disabled, Text variant                   (default: --bit-Tag-disabled-border-color)
 //   --bit-Tag-focus-color              focus indicator                            (default: the text color)
@@ -169,7 +201,8 @@ $tag-private-properties:
     border-width: var(--bit-Tag-border-width, #{$shp-border-width});
     transition: color $mot-duration-short $mot-easing, border-color $mot-duration-short $mot-easing, background-color $mot-duration-short $mot-easing;
 
-    // A selected chip keeps the hover and pressed paint of its variant: every variant lays it over the content as a
+    // A selected chip keeps the hover and pressed paint of its variant until the variables of its own hover and press
+    // (--bit-Tag-selected-hover-* and -selected-active-*) replace it: every variant lays it over the content as a
     // translucent wash (see the variants below), which deepens whatever the chip is wearing underneath - a selected
     // chip included - so a filter chip still answers the pointer for as long as it is picked. An unfilled one reads its
     // text a step deeper over that deeper wash (see the variants below).
@@ -492,8 +525,9 @@ $tag-private-properties:
 
 // The hover and pressed paint of the content and of the dismiss button is resolved on each of them rather than on the
 // root (see the variants below), so a --bit-Tag-* hover or pressed variable set on Styles.Content or
-// Styles.DismissButton reaches the part it was set on. A selected tag hands them the text it reads over its wash, and
-// a disabled one takes it back, so a part a key holds :active (AllowDisabledFocus) keeps the disabled text.
+// Styles.DismissButton reaches the part it was set on. A selected tag hands them the background of its own hover and
+// press and the text it reads over it, and a disabled one takes the text back, so a part a key holds :active
+// (AllowDisabledFocus) keeps the disabled text.
 .bit-tag-int,
 .bit-tag-cls {
     --bit-tag-hover-bg: var(--bit-tag-v-hover-bg);
@@ -504,6 +538,8 @@ $tag-private-properties:
 
 .bit-tag-sel > .bit-tag-int,
 .bit-tag-sel > .bit-tag-cls {
+    --bit-tag-hover-bg: var(--bit-tag-v-sel-hover-bg);
+    --bit-tag-active-bg: var(--bit-tag-v-sel-active-bg);
     --bit-tag-wash-fg: var(--bit-tag-v-sel-wash-fg);
     --bit-tag-active-wash-fg: var(--bit-tag-v-sel-active-wash-fg);
 }
@@ -526,6 +562,11 @@ $tag-private-properties:
 // shared one, so a theme can give the three looks different colors from :root - an outline tag's neutral rule
 // without a ring around every filled tag - while a shared variable still re-skins all three at once. Both tiers sit
 // between the role and the default, so an explicit Color still wins over them.
+//
+// A selected tag reads the variables of its own hover and press ahead of the ones every tag shares, so a theme whose
+// hover paint is made for a tag at rest - an opaque neutral fill, say - need not lay it under the selected text. The
+// press is asked for before the selection: --bit-Tag-active-color goes with --bit-Tag-active-background, and the
+// selected hover text read ahead of it would be paired with a background it was not picked for.
 .bit-tag-fil {
     --bit-tag-v-fg: var(--bit-tag-clr-txt, var(--bit-Tag-fill-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-txt, #{$clr-pri-text}))));
     --bit-tag-v-bg: var(--bit-tag-clr, var(--bit-Tag-fill-background, var(--bit-Tag-background, var(--bit-tag-dft-clr, #{$clr-pri}))));
@@ -536,9 +577,9 @@ $tag-private-properties:
     --bit-tag-v-dis-bg: var(--bit-tag-clr-dis, var(--bit-Tag-fill-disabled-background, var(--bit-Tag-disabled-background, var(--bit-tag-dft-clr-dis, #{$clr-pri-dis}))));
     --bit-tag-v-dis-brd: var(--bit-tag-clr-dis, var(--bit-Tag-fill-disabled-border-color, var(--bit-Tag-disabled-border-color, var(--bit-tag-dft-clr-dis, #{$clr-pri-dis}))));
     --bit-tag-v-hover-brd: var(--bit-tag-clr, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-border-color, var(--bit-Tag-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))));
-    --bit-tag-v-sel-hover-brd: var(--bit-tag-clr-active, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr-active, #{$clr-pri-active}))))));
+    --bit-tag-v-sel-hover-brd: var(--bit-tag-clr-active, var(--bit-Tag-fill-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr-active, #{$clr-pri-active}))))))));
     --bit-tag-v-active-brd: var(--bit-tag-clr, var(--bit-Tag-fill-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-border-color, var(--bit-Tag-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))))));
-    --bit-tag-v-sel-active-brd: var(--bit-tag-clr-active, var(--bit-Tag-fill-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr-active, #{$clr-pri-active}))))))));
+    --bit-tag-v-sel-active-brd: var(--bit-tag-clr-active, var(--bit-Tag-fill-selected-active-border-color, var(--bit-Tag-selected-active-border-color, var(--bit-Tag-fill-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-fill-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-fill-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-fill-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr-active, #{$clr-pri-active}))))))))))));
     // A filled tag keeps the rule under the pointer and while it is pressed, until the hover and pressed variables
     // replace it; an explicit Color wins over those, keeping its own.
 }
@@ -549,9 +590,9 @@ $tag-private-properties:
     // a color set on the root keeps reaching the content - until the hover and pressed variables replace it. An
     // explicit Color wins over those and keeps the inherited text too (its --bit-tag-clr-fil-wash-fg is currentcolor).
     --bit-tag-v-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)));
-    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)));
+    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))));
     --bit-tag-v-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))));
-    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))));
+    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-fil-wash-fg, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, currentcolor)))))))));
     // A filled tag is already wearing the role color, so it answers the pointer by deepening it. The overlay is
     // composited from the text the part shows under the pointer - the hover or pressed variable, else the text at rest,
     // an explicit Color's included - so that it works over every role, including the neutral ones whose hover slot is
@@ -559,7 +600,9 @@ $tag-private-properties:
     // the same way. The role publishes no shade of its own for it, so the hover and pressed variables still replace it
     // under a Color.
     --bit-tag-v-hover-bg: var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, #{translucent(var(--bit-tag-clr-txt, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))), 12%)}));
+    --bit-tag-v-sel-hover-bg: var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, #{translucent(var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))), 12%)}))));
     --bit-tag-v-active-bg: var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, #{translucent(var(--bit-tag-clr-txt, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))), 20%)}));
+    --bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, #{translucent(var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))))))), 20%)}))));
 }
 
 // An overlay of the text color itself moves the fill towards the text, which costs the label its contrast exactly while
@@ -572,7 +615,9 @@ $tag-private-properties:
     .bit-tag-fil > .bit-tag-int,
     .bit-tag-fil > .bit-tag-cls {
         --bit-tag-v-hover-bg: var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, rgb(from var(--bit-tag-clr-txt, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))) calc(255 - r) calc(255 - g) calc(255 - b) / 12%)));
+        --bit-tag-v-sel-hover-bg: var(--bit-Tag-fill-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-fill-hover-background, var(--bit-Tag-hover-background, rgb(from var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))) calc(255 - r) calc(255 - g) calc(255 - b) / 12%)))));
         --bit-tag-v-active-bg: var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, rgb(from var(--bit-tag-clr-txt, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))) calc(255 - r) calc(255 - g) calc(255 - b) / 20%)));
+        --bit-tag-v-sel-active-bg: var(--bit-Tag-fill-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-fill-active-background, var(--bit-Tag-active-background, rgb(from var(--bit-tag-clr-txt, var(--bit-Tag-fill-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-fill-active-color, var(--bit-Tag-active-color, var(--bit-Tag-fill-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-fill-hover-color, var(--bit-Tag-hover-color, var(--bit-tag-fg)))))))))) calc(255 - r) calc(255 - g) calc(255 - b) / 20%)))));
     }
 }
 
@@ -593,19 +638,21 @@ $tag-private-properties:
     --bit-tag-v-dis-bg: var(--bit-Tag-outline-disabled-background, var(--bit-Tag-disabled-background, transparent));
     --bit-tag-v-dis-brd: var(--bit-tag-clr-dis, var(--bit-Tag-outline-disabled-border-color, var(--bit-Tag-disabled-border-color, var(--bit-tag-dft-clr-dis, #{$clr-pri-dis}))));
     --bit-tag-v-hover-brd: var(--bit-tag-clr, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-border-color, var(--bit-Tag-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))));
-    --bit-tag-v-sel-hover-brd: var(--bit-tag-clr, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))));
+    --bit-tag-v-sel-hover-brd: var(--bit-tag-clr, var(--bit-Tag-outline-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))))));
     --bit-tag-v-active-brd: var(--bit-tag-clr, var(--bit-Tag-outline-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-border-color, var(--bit-Tag-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))))));
-    --bit-tag-v-sel-active-brd: var(--bit-tag-clr, var(--bit-Tag-outline-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))))));
+    --bit-tag-v-sel-active-brd: var(--bit-tag-clr, var(--bit-Tag-outline-selected-active-border-color, var(--bit-Tag-selected-active-border-color, var(--bit-Tag-outline-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-outline-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-outline-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-outline-selected-border-color, var(--bit-Tag-selected-border-color, var(--bit-tag-dft-clr, #{$clr-pri}))))))))))));
 }
 
 .bit-tag-otl > .bit-tag-int,
 .bit-tag-otl > .bit-tag-cls {
     --bit-tag-v-hover-bg: var(--bit-tag-clr-tint, var(--bit-Tag-outline-hover-background, var(--bit-Tag-hover-background, var(--bit-tag-dft-clr-tint, #{$clr-pri-tint}))));
+    --bit-tag-v-sel-hover-bg: var(--bit-tag-clr-tint, var(--bit-Tag-outline-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-outline-hover-background, var(--bit-Tag-hover-background, var(--bit-tag-dft-clr-tint, #{$clr-pri-tint}))))));
     --bit-tag-v-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-outline-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{translucent($clr-pri, 16%)}))));
+    --bit-tag-v-sel-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-outline-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-outline-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{translucent($clr-pri, 16%)}))))));
     --bit-tag-v-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{$clr-pri-fg}))))));
-    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))));
+    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-outline-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))));
     --bit-tag-v-active-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-outline-active-color, var(--bit-Tag-active-color, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{$clr-pri-fg}))))))));
-    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-outline-active-color, var(--bit-Tag-active-color, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))));
+    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-outline-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-outline-active-color, var(--bit-Tag-active-color, var(--bit-Tag-outline-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-outline-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-outline-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-outline-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))))))));
 }
 
 .bit-tag-txt {
@@ -618,19 +665,21 @@ $tag-private-properties:
     --bit-tag-v-dis-bg: var(--bit-Tag-text-disabled-background, var(--bit-Tag-disabled-background, transparent));
     --bit-tag-v-dis-brd: var(--bit-Tag-text-disabled-border-color, var(--bit-Tag-disabled-border-color, transparent));
     --bit-tag-v-hover-brd: var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-border-color, var(--bit-Tag-border-color, transparent))));
-    --bit-tag-v-sel-hover-brd: var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-selected-border-color, var(--bit-Tag-selected-border-color, transparent))));
+    --bit-tag-v-sel-hover-brd: var(--bit-Tag-text-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-selected-border-color, var(--bit-Tag-selected-border-color, transparent))))));
     --bit-tag-v-active-brd: var(--bit-Tag-text-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-border-color, var(--bit-Tag-border-color, transparent))))));
-    --bit-tag-v-sel-active-brd: var(--bit-Tag-text-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-selected-border-color, var(--bit-Tag-selected-border-color, transparent))))));
+    --bit-tag-v-sel-active-brd: var(--bit-Tag-text-selected-active-border-color, var(--bit-Tag-selected-active-border-color, var(--bit-Tag-text-active-border-color, var(--bit-Tag-active-border-color, var(--bit-Tag-text-selected-hover-border-color, var(--bit-Tag-selected-hover-border-color, var(--bit-Tag-text-hover-border-color, var(--bit-Tag-hover-border-color, var(--bit-Tag-text-selected-border-color, var(--bit-Tag-selected-border-color, transparent))))))))));
 }
 
 .bit-tag-txt > .bit-tag-int,
 .bit-tag-txt > .bit-tag-cls {
     --bit-tag-v-hover-bg: var(--bit-tag-clr-tint, var(--bit-Tag-text-hover-background, var(--bit-Tag-hover-background, var(--bit-tag-dft-clr-tint, #{$clr-pri-tint}))));
+    --bit-tag-v-sel-hover-bg: var(--bit-tag-clr-tint, var(--bit-Tag-text-selected-hover-background, var(--bit-Tag-selected-hover-background, var(--bit-Tag-text-hover-background, var(--bit-Tag-hover-background, var(--bit-tag-dft-clr-tint, #{$clr-pri-tint}))))));
     --bit-tag-v-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-text-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{translucent($clr-pri, 16%)}))));
+    --bit-tag-v-sel-active-bg: var(--bit-tag-clr-tint-active, var(--bit-Tag-text-selected-active-background, var(--bit-Tag-selected-active-background, var(--bit-Tag-text-active-background, var(--bit-Tag-active-background, var(--bit-tag-dft-clr-tint-active, #{translucent($clr-pri, 16%)}))))));
     --bit-tag-v-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{$clr-pri-fg}))))));
-    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))));
+    --bit-tag-v-sel-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-text-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))));
     --bit-tag-v-active-wash-fg: var(--bit-tag-clr-sel-fg, var(--bit-Tag-text-active-color, var(--bit-Tag-active-color, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-fg, #{$clr-pri-fg}))))))));
-    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-text-active-color, var(--bit-Tag-active-color, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))));
+    --bit-tag-v-sel-active-wash-fg: var(--bit-tag-clr-sel-wash-fg, var(--bit-Tag-text-selected-active-color, var(--bit-Tag-selected-active-color, var(--bit-Tag-text-active-color, var(--bit-Tag-active-color, var(--bit-Tag-text-selected-hover-color, var(--bit-Tag-selected-hover-color, var(--bit-Tag-text-hover-color, var(--bit-Tag-hover-color, var(--bit-Tag-text-selected-color, var(--bit-Tag-selected-color, var(--bit-Tag-text-color, var(--bit-Tag-color, var(--bit-tag-dft-clr-sel-wash-fg, #{deep-wash-text($clr-pri-fg)}))))))))))))));
 }
 
 // Role classes are generated from the shared $bit-color-roles map (see color-role-maps.scss). Published only by an

@@ -26,6 +26,10 @@
 //   --bit-ToggleButton-disabled-color                 foreground when disabled                (default: $clr-pri-dis-text)
 //   --bit-ToggleButton-disabled-background            background when disabled                (default: per variant, $clr-pri-dis or transparent)
 //   --bit-ToggleButton-disabled-border-color          border color when disabled              (default: the disabled background)
+//   --bit-ToggleButton-fixed-color                    foreground of an unchecked FixedColor
+//                                                     toggle button, in every state but the
+//                                                     disabled one                            (default: per variant, the resting
+//                                                                                             or the hover foreground)
 //                                                     Each unchecked color above has a twin per variant, read ahead
 //                                                     of it, so a theme can set one look apart from the other two
 //                                                     (Color still wins over both; the checked state has one tier):
@@ -41,6 +45,7 @@
 //   --bit-ToggleButton-fill-disabled-color            foreground when disabled, Fill          (default: --bit-ToggleButton-disabled-color)
 //   --bit-ToggleButton-fill-disabled-background       background when disabled, Fill          (default: --bit-ToggleButton-disabled-background)
 //   --bit-ToggleButton-fill-disabled-border-color     border color when disabled, Fill        (default: --bit-ToggleButton-disabled-border-color)
+//   --bit-ToggleButton-fill-fixed-color               foreground with FixedColor, Fill        (default: --bit-ToggleButton-fixed-color)
 //   --bit-ToggleButton-outline-color                  foreground at rest, Outline             (default: --bit-ToggleButton-color)
 //   --bit-ToggleButton-outline-background             background at rest, Outline             (default: --bit-ToggleButton-background)
 //   --bit-ToggleButton-outline-border-color           border color at rest, Outline           (default: --bit-ToggleButton-border-color)
@@ -53,6 +58,7 @@
 //   --bit-ToggleButton-outline-disabled-color         foreground when disabled, Outline       (default: --bit-ToggleButton-disabled-color)
 //   --bit-ToggleButton-outline-disabled-background    background when disabled, Outline       (default: --bit-ToggleButton-disabled-background)
 //   --bit-ToggleButton-outline-disabled-border-color  border color when disabled, Outline     (default: --bit-ToggleButton-disabled-border-color)
+//   --bit-ToggleButton-outline-fixed-color            foreground with FixedColor, Outline     (default: --bit-ToggleButton-fixed-color)
 //   --bit-ToggleButton-text-color                     foreground at rest, Text                (default: --bit-ToggleButton-color)
 //   --bit-ToggleButton-text-background                background at rest, Text                (default: --bit-ToggleButton-background)
 //   --bit-ToggleButton-text-border-color              border color at rest, Text              (default: --bit-ToggleButton-border-color)
@@ -65,6 +71,7 @@
 //   --bit-ToggleButton-text-disabled-color            foreground when disabled, Text          (default: --bit-ToggleButton-disabled-color)
 //   --bit-ToggleButton-text-disabled-background       background when disabled, Text          (default: --bit-ToggleButton-disabled-background)
 //   --bit-ToggleButton-text-disabled-border-color     border color when disabled, Text        (default: --bit-ToggleButton-disabled-border-color)
+//   --bit-ToggleButton-text-fixed-color               foreground with FixedColor, Text        (default: --bit-ToggleButton-fixed-color)
 //   --bit-ToggleButton-checked-disabled-opacity       dimming of a disabled checked toggle
 //                                                     button, which keeps its own colors so
 //                                                     the state survives being disabled       (default: $opa-dis)
@@ -324,12 +331,18 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
 // shared ones, then the primary role an unset Color stands for: a Fill toggle button's resting foreground, which is
 // the on-color already, and an Outline or Text one's hover foreground - never its resting one
 // (--bit-ToggleButton-outline-color / -text-color), which is the role's own color and would vanish on the role fill
-// the hover paints.
+// the hover paints. With FixedColor the variant reads --bit-ToggleButton-fixed-color ahead of those, so a theme's hover
+// foreground, picked for the hover fill of its ordinary toggle buttons, need not be the one a fixed one wears at rest.
+// The class sits in :where(), which leaves the checked state below, at the same weight, the one that retargets it.
 .bit-tgb-fil {
     --bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-fill-color, var(--bit-ToggleButton-color, #{$clr-pri-text})));
     color: var(--bit-tgb-sfg, var(--bit-tgb-fg));
     border-color: var(--bit-tgb-sbr, var(--bit-tgb-clr, var(--bit-ToggleButton-fill-border-color, var(--bit-ToggleButton-border-color, var(--bit-ToggleButton-fill-background, var(--bit-ToggleButton-background, #{$clr-pri}))))));
     background-color: var(--bit-tgb-sbg, var(--bit-tgb-clr, var(--bit-ToggleButton-fill-background, var(--bit-ToggleButton-background, #{$clr-pri}))));
+
+    &:where(.bit-tgb-fxc) {
+        --bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-fill-fixed-color, var(--bit-ToggleButton-fixed-color, var(--bit-ToggleButton-fill-color, var(--bit-ToggleButton-color, #{$clr-pri-text})))));
+    }
 
     @media (hover: hover) {
         &:not(.bit-dis):not(.bit-tgb-lod):hover {
@@ -365,6 +378,10 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
     border-color: var(--bit-tgb-sbr, var(--bit-tgb-clr, var(--bit-ToggleButton-outline-border-color, var(--bit-ToggleButton-border-color, #{$clr-pri}))));
     background-color: var(--bit-tgb-sbg, var(--bit-ToggleButton-outline-background, var(--bit-ToggleButton-background, transparent)));
 
+    &:where(.bit-tgb-fxc) {
+        --bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-outline-fixed-color, var(--bit-ToggleButton-fixed-color, var(--bit-ToggleButton-outline-hover-color, var(--bit-ToggleButton-hover-color, #{$clr-pri-text})))));
+    }
+
     @media (hover: hover) {
         &:not(.bit-dis):not(.bit-tgb-lod):hover {
             --bit-tgb-sfg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-outline-hover-color, var(--bit-ToggleButton-hover-color, #{$clr-pri-text})));
@@ -395,6 +412,10 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
     color: var(--bit-tgb-sfg, var(--bit-tgb-clr-fg, var(--bit-ToggleButton-text-color, var(--bit-ToggleButton-color, #{$clr-pri}))));
     border-color: var(--bit-tgb-sbr, var(--bit-ToggleButton-text-border-color, var(--bit-ToggleButton-border-color, transparent)));
     background-color: var(--bit-tgb-sbg, var(--bit-ToggleButton-text-background, var(--bit-ToggleButton-background, transparent)));
+
+    &:where(.bit-tgb-fxc) {
+        --bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-text-fixed-color, var(--bit-ToggleButton-fixed-color, var(--bit-ToggleButton-text-hover-color, var(--bit-ToggleButton-hover-color, #{$clr-pri-text})))));
+    }
 
     @media (hover: hover) {
         &:not(.bit-dis):not(.bit-tgb-lod):hover {

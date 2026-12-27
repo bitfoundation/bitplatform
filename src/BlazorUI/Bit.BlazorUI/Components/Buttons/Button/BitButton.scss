@@ -14,6 +14,8 @@
 //   --bit-Button-disabled-color            foreground when disabled                       (default: $clr-pri-dis-text)
 //   --bit-Button-disabled-background       background when disabled                       (default: $clr-pri-dis filled, transparent otherwise)
 //   --bit-Button-disabled-border-color     border color when disabled                     (default: as the disabled background)
+//   --bit-Button-fixed-color               foreground of a FixedColor button, in every
+//                                          state but the disabled one                     (default: the rest foreground filled, the hover foreground otherwise)
 //                                          Each color above has a twin per variant, read ahead of it, so a theme
 //                                          can set one look apart from the other two (Color still wins over both):
 //   --bit-Button-fill-color                      foreground at rest, Fill variant               (default: --bit-Button-color)
@@ -28,6 +30,7 @@
 //   --bit-Button-fill-disabled-color             foreground when disabled, Fill variant         (default: --bit-Button-disabled-color)
 //   --bit-Button-fill-disabled-background        background when disabled, Fill variant         (default: --bit-Button-disabled-background)
 //   --bit-Button-fill-disabled-border-color      border color when disabled, Fill variant       (default: --bit-Button-disabled-border-color)
+//   --bit-Button-fill-fixed-color                foreground with FixedColor, Fill variant       (default: --bit-Button-fixed-color)
 //   --bit-Button-outline-color                   foreground at rest, Outline variant            (default: --bit-Button-color)
 //   --bit-Button-outline-background              background at rest, Outline variant            (default: --bit-Button-background)
 //   --bit-Button-outline-border-color            border color at rest, Outline variant          (default: --bit-Button-border-color)
@@ -40,6 +43,7 @@
 //   --bit-Button-outline-disabled-color          foreground when disabled, Outline variant      (default: --bit-Button-disabled-color)
 //   --bit-Button-outline-disabled-background     background when disabled, Outline variant      (default: --bit-Button-disabled-background)
 //   --bit-Button-outline-disabled-border-color   border color when disabled, Outline variant    (default: --bit-Button-disabled-border-color)
+//   --bit-Button-outline-fixed-color             foreground with FixedColor, Outline variant    (default: --bit-Button-fixed-color)
 //   --bit-Button-text-color                      foreground at rest, Text variant               (default: --bit-Button-color)
 //   --bit-Button-text-background                 background at rest, Text variant               (default: --bit-Button-background)
 //   --bit-Button-text-border-color               border color at rest, Text variant             (default: --bit-Button-border-color)
@@ -52,6 +56,7 @@
 //   --bit-Button-text-disabled-color             foreground when disabled, Text variant         (default: --bit-Button-disabled-color)
 //   --bit-Button-text-disabled-background        background when disabled, Text variant         (default: --bit-Button-disabled-background)
 //   --bit-Button-text-disabled-border-color      border color when disabled, Text variant       (default: --bit-Button-disabled-border-color)
+//   --bit-Button-text-fixed-color                foreground with FixedColor, Text variant       (default: --bit-Button-fixed-color)
 //   --bit-Button-focus-color               focus ring color                               (default: $clr-pri-focus)
 //   --bit-Button-radius                    corner radius of the box and its focus ring    (default: $shp-radius-button)
 //   --bit-Button-border-width              thickness of the border on every variant       (default: $shp-border-width)
@@ -805,6 +810,10 @@ $btn-lift: max(0px, var(--bit-Button-hover-lift, none));
 // resting foreground, which already is the on-color; an Outline or Text button's hover foreground, never its resting
 // one (--bit-Button-outline-color / -text-color), which is the role's color and would vanish on the role fill the
 // hover paints. An explicit Color's on-color is read before the public variables, as everywhere else on the button.
+//
+// --bit-Button-fixed-color is read ahead of those: the hover foreground is a theme's to pick for the hover fill of its
+// ordinary buttons (a neutral text over a neutral fill), and a FixedColor button, which wears its color at rest on a
+// surface of the role, would take that one with it otherwise.
 @mixin btn-fixed-color($color) {
     color: var(--bit-btn-sfg, #{$color});
 
@@ -820,15 +829,15 @@ $btn-lift: max(0px, var(--bit-Button-hover-lift, none));
 }
 
 .bit-btn-fil.bit-btn-fxc:not(.bit-dis) {
-    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-fill-color, var(--bit-Button-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))));
+    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-fill-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-fill-color, var(--bit-Button-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))))));
 }
 
 .bit-btn-otl.bit-btn-fxc:not(.bit-dis) {
-    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-outline-hover-color, var(--bit-Button-hover-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))));
+    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-outline-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-outline-hover-color, var(--bit-Button-hover-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))))));
 }
 
 .bit-btn-txt.bit-btn-fxc:not(.bit-dis) {
-    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-text-hover-color, var(--bit-Button-hover-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))));
+    @include btn-fixed-color(var(--bit-btn-clr-txt, var(--bit-Button-text-fixed-color, var(--bit-Button-fixed-color, var(--bit-Button-text-hover-color, var(--bit-Button-hover-color, var(--bit-btn-dft-clr-txt, #{$clr-pri-text})))))));
 }
 
 // An icon-only button is a square, the way every icon button in the library is: the side padding drops to the

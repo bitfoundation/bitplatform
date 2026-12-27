@@ -255,6 +255,14 @@
         <BitTag Id="cv-twin-outline" Text="Outline" Variant="BitVariant.Outline" />
         <BitTag Id="cv-twin-fill" Text="Fill" />
     </div>
+    <div class="tag-row" style="--bit-Tag-hover-background: rgb(240, 240, 240); --bit-Tag-active-background: rgb(220, 220, 220); --bit-Tag-selected-background: rgb(0, 90, 160); --bit-Tag-selected-color: rgb(255, 255, 255); --bit-Tag-selected-hover-background: rgb(0, 70, 130); --bit-Tag-selected-hover-color: rgb(250, 250, 200); --bit-Tag-selected-hover-border-color: rgb(1, 2, 3); --bit-Tag-selected-active-background: rgb(0, 50, 100); --bit-Tag-selected-active-color: rgb(200, 250, 250); --bit-Tag-selected-active-border-color: rgb(4, 5, 6); --bit-Tag-outline-selected-hover-background: rgb(0, 60, 60);">
+        <BitTag Id="cv-sel-fill" Text="Fill" Selected OnClick="HandleClick" OnDismiss="() => { }" />
+        <BitTag Id="cv-sel-outline" Text="Outline" Variant="BitVariant.Outline" Selected OnClick="HandleClick" />
+        <BitTag Id="cv-sel-rest" Text="At rest" OnClick="HandleClick" />
+    </div>
+    <div class="tag-row" style="--bit-Tag-hover-background: rgb(240, 240, 240); --bit-Tag-active-background: rgb(220, 220, 220);">
+        <BitTag Id="cv-sel-shared" Text="Shared" Selected OnClick="HandleClick" />
+    </div>
 </E2ESection>
 
 <E2ESection Id="base" Title="Base parameters">
