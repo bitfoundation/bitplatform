@@ -511,7 +511,7 @@
    is open; Callouts.ts carries what the root and its ancestors declare into it, so the public variables
    it reads (set on an ancestor or through its class, in Style or in Styles.Root) reach it like any inherited
    value. *@
-<div @onclick="CloseCalloutAndRestoreFocus"
+<div @onclick="HandleOnOverlayClick"
      style="@GetOverlayStyles()"
      id="@_overlayId"
      class="bit-drp-ovl @Classes?.Overlay"></div>

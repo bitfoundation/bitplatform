@@ -3952,6 +3952,178 @@ public class BitDropdownTests : BunitTestContext
         Assert.IsTrue(component.Instance.IsOpen);
     }
 
+    [TestMethod,
+      DataRow(false),
+      DataRow(true)
+    ]
+    public void BitDropdownDynamicShouldCommitTheTypedTextWhenItIsLeftWithTab(bool multiSelect)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var added = new List<BitDropdownItem<string>>();
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.MultiSelect, multiSelect);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> i) => added.Add(i));
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        // What was typed is kept as Enter would have kept it, and the list closes in either mode: the focus is moving on.
+        Assert.AreEqual("Kiwi", added.Single().Text);
+        Assert.AreEqual("Kiwi", (multiSelect ? component.Instance.SelectedItems.Single() : component.Instance.SelectedItem)?.Value);
+        Assert.IsFalse(component.Instance.IsOpen);
+        Assert.IsTrue(component.Find(".bit-drp-inp").GetAttribute("value").HasNoValue());
+
+        // The change event the browser raises on the blur restates a text that is committed already.
+        component.Find(".bit-drp-inp").Change("Kiwi");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        Assert.AreEqual(1, added.Count);
+        Assert.AreEqual("Kiwi", (multiSelect ? component.Instance.SelectedItems.Single() : component.Instance.SelectedItem)?.Value);
+    }
+
+    [TestMethod]
+    public void BitDropdownDynamicShouldSelectTheItemTheTypedTextNamesWhenItIsLeftWithTab()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var addCount = 0;
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++);
+        });
+
+        component.Find(".bit-drp-inp").Input("apple");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        Assert.AreEqual("f-app", component.Instance.Value);
+        Assert.AreEqual(0, addCount);
+    }
+
+    [TestMethod]
+    public void BitDropdownDynamicShouldCommitTheTypedTextWhenItIsLeftWithAClickOutside()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        BitDropdownItem<string>? added = null;
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.OnDynamicAdd, item => added = item);
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-ovl").Click();
+
+        Assert.AreEqual("Kiwi", added?.Text);
+        Assert.AreEqual("Kiwi", component.Instance.Value);
+        Assert.IsFalse(component.Instance.IsOpen);
+    }
+
+    [TestMethod,
+      DataRow(true),
+      DataRow(false)
+    ]
+    public void BitDropdownDynamicTabInTheResponsivePanelShouldCommitFromItsInputAlone(bool fromTheInput)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.toggle", _ => true).SetResult(true);
+
+        var addCount = 0;
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Responsive, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++);
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        component.Find(".bit-drp-wrp").Click();
+        component.Find(".bit-drp-icb").FocusIn();
+        component.Find(".bit-drp-icb").Input("App");
+
+        int CountFocuses() => Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+        var focuses = CountFocuses();
+
+        if (fromTheInput)
+        {
+            component.Find(".bit-drp-icb").KeyDown(Key.Tab);
+        }
+        else
+        {
+            // The arrow keys took the focus from the input to an option, whose text the typed one only led to.
+            component.Find(".bit-drp-icb").FocusOut();
+            component.FindAll("[role=option]").Last().KeyDown(Key.Tab);
+        }
+
+        Assert.AreEqual(fromTheInput ? 1 : 0, addCount);
+        Assert.AreEqual(fromTheInput ? "App" : null, component.Instance.Value);
+
+        // Either way the panel closes and hands the focus back to the field.
+        Assert.IsFalse(component.Instance.IsOpen);
+        Assert.AreEqual(focuses + 1, CountFocuses());
+    }
+
+    [TestMethod]
+    public void BitDropdownDynamicShouldStillDropTheTypedTextOnEscape()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var addCount = 0;
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            parameters.Add(p => p.OnDynamicAdd, (BitDropdownItem<string> _) => addCount++);
+            parameters.Add(p => p.DynamicValueGenerator, (BitDropdownItem<string>? item) => item?.Text ?? string.Empty);
+        });
+
+        component.Find(".bit-drp-inp").Input("Kiwi");
+        component.Find(".bit-drp-inp").KeyDown(Key.Escape);
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+
+        // Escape is the way to take a text back, so leaving the field afterwards has nothing to keep.
+        Assert.AreEqual(0, addCount);
+        Assert.IsNull(component.Instance.Value);
+        Assert.IsNull(component.Instance.SelectedItem);
+    }
+
+    [TestMethod]
+    public void BitDropdownComboWithoutDynamicShouldDropTheTypedTextWhenItIsLeft()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+        });
+
+        component.Find(".bit-drp-inp").Input("Apple");
+        component.Find(".bit-drp-inp").KeyDown(Key.Tab);
+        Assert.IsNull(component.Instance.Value);
+
+        component.Find(".bit-drp-inp").Input("Apple");
+        component.Find(".bit-drp-ovl").Click();
+        Assert.IsNull(component.Instance.Value);
+        Assert.IsFalse(component.Instance.IsOpen);
+    }
+
     [TestMethod]
     public void BitDropdownDynamicItemTextFormatShouldBeCustomizable()
     {

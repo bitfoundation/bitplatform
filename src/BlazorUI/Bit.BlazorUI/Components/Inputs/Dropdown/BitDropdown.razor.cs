@@ -213,7 +213,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The composite format of the accessible name of the remove button of a chip, which receives the
-    /// text of the item the chip stands for, for example "Remove {0}". Defaults to the English message.
+    /// text of the item the chip stands for, for example "Remove {0}". Default: <see cref="BitStrings.RemoveFormat"/>.
     /// </summary>
     [Parameter] public string? ChipsRemoveButtonAriaLabel { get; set; }
 
@@ -245,7 +245,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The accessible name (and the tooltip) of the clear button of the dropdown.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.ClearSelection"/>.
     /// </summary>
     [Parameter] public string? ClearButtonAriaLabel { get; set; }
 
@@ -298,7 +298,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The accessible name (and the tooltip) of the add button in the responsive ComboBox mode.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.Add"/>.
     /// </summary>
     [Parameter] public string? ComboBoxAddButtonAriaLabel { get; set; }
 
@@ -347,7 +347,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>
     /// It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list
     /// offers to create one out of it, so that adding an item is something the user can see and click
-    /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>).
+    /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>). Leaving the
+    /// input with Tab or with a click outside keeps the typed text the way Enter does; Escape drops it.
     /// </summary>
     [Parameter] public bool Dynamic { get; set; }
 
@@ -361,7 +362,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>
     /// The composite format of the row the callout offers to create a new item with in the
     /// <see cref="Dynamic"/> ComboBox mode, which receives the text the item would be created from,
-    /// for example "Add \"{0}\"". Defaults to the English message.
+    /// for example "Add \"{0}\"". Default: <see cref="BitStrings.AddItemFormat"/>.
     /// </summary>
     [Parameter] public string? DynamicItemTextFormat { get; set; }
 
@@ -597,7 +598,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// The composite format of the message announced to screen readers once <see cref="MaxSelectedItems"/>
     /// is reached, which receives that limit, for example "Maximum of {0} items selected". Reaching the
     /// limit disables the items that are not selected yet, which is a change only a sighted user can
-    /// notice on their own. Defaults to the English message.
+    /// notice on their own. Default: <see cref="BitStrings.MaxSelectedItemsFormat"/>.
     /// </summary>
     [Parameter] public string? MaxSelectedItemsText { get; set; }
 
@@ -612,8 +613,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <see cref="MinSearchLength"/>, which receives the number of characters that are still missing,
     /// for example "Type {0} more characters to search". It is what tells the user that the list they
     /// are looking at is the full one rather than the result of what they typed, and it is announced
-    /// to screen readers as well. Defaults to the English message; the hint is not shown at all while
-    /// nothing has been typed, where the full list needs no explaining.
+    /// to screen readers as well. The hint is not shown at all while nothing has been typed, where the
+    /// full list needs no explaining. Default: <see cref="BitStrings.MinSearchLengthFormat"/>, or
+    /// <see cref="BitStrings.OneMoreCharacterToSearch"/> when a single character is missing.
     /// </summary>
     [Parameter] public string? MinSearchLengthText { get; set; }
 
@@ -788,7 +790,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The accessible name (and the tooltip) of the close button in the responsive mode callout.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.Close"/>.
     /// </summary>
     [Parameter] public string? ResponsiveCloseButtonAriaLabel { get; set; }
 
@@ -807,13 +809,13 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public string? ResponsiveCloseIconName { get; set; }
 
     /// <summary>
-    /// The accessible name of the SearchBox input. Defaults to the English message.
+    /// The accessible name of the SearchBox input. Default: <see cref="BitStrings.SearchText"/>.
     /// </summary>
     [Parameter] public string? SearchBoxAriaLabel { get; set; }
 
     /// <summary>
     /// The accessible name (and the tooltip) of the clear button of the SearchBox.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.ClearText"/>.
     /// </summary>
     [Parameter] public string? SearchBoxClearButtonAriaLabel { get; set; }
 
@@ -872,7 +874,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>
     /// The composite format of the message announced to screen readers with the number of items the
-    /// current search produced, for example "{0} results available". Defaults to the English message.
+    /// current search produced, for example "{0} results available". Default:
+    /// <see cref="BitStrings.SearchResultsFormat"/>, or <see cref="BitStrings.OneSearchResult"/> for a single one.
     /// </summary>
     [Parameter] public string? SearchResultsText { get; set; }
 
@@ -884,6 +887,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>
     /// The composite format that replaces the joined item texts in the dropdown once more than
     /// <see cref="MaxDisplayedItems"/> items are selected, for example "{0} items selected".
+    /// Default: <see cref="BitStrings.SelectedItemsFormat"/>.
     /// </summary>
     [Parameter] public string? SelectedItemsTextFormat { get; set; }
 
@@ -2517,6 +2521,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         await RestoreFocusToTrigger();
     }
 
+    // The overlay lies over the page while the callout is open, so a click on it is the user leaving the dropdown.
+    private Task HandleOnOverlayClick() => CommitDynamicTextAndCloseCallout();
+
+    private async Task CommitDynamicTextAndCloseCallout()
+    {
+        if (IsOpen is false) return;
+
+        await CommitDynamicText();
+
+        // A single select commit has closed the callout already, which leaves only the focus to restore.
+        await CloseCallout();
+
+        if (IsOpen) return;
+
+        await RestoreFocusToTrigger();
+    }
+
     private async Task HandleOnClick(MouseEventArgs e)
     {
         if (Disabled) return;
@@ -2589,6 +2610,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // from the ComboBox input, whose keydown bubbles through the trigger.
         if (e.Key is "Tab")
         {
+            await CommitDynamicText();
             await CloseCallout();
             return;
         }
@@ -2754,7 +2776,16 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             case "Tab":
                 // The callout is rendered at the end of the document, so leaving it without moving the
                 // focus back to the dropdown would continue the tab order from an unrelated place.
-                await CloseCalloutAndRestoreFocus();
+                // The input of the responsive panel is left the way the one of the field is; a Tab on an
+                // option is not, the text being only the filter that led to it.
+                if (_inputComboHasFocus)
+                {
+                    await CommitDynamicTextAndCloseCallout();
+                }
+                else
+                {
+                    await CloseCalloutAndRestoreFocus();
+                }
                 break;
             default:
                 // Ctrl+A (or Cmd+A) selects all the items in multi select mode - and clears them when
@@ -3517,9 +3548,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var max = MaxSelectedItems!.Value;
 
-        return MaxSelectedItemsText is not null
-                ? string.Format(MaxSelectedItemsText, max)
-                : $"Maximum of {max} items selected";
+        return string.Format(MaxSelectedItemsText ?? BitStrings.Current.MaxSelectedItemsFormat, max);
     }
 
     private string GetSearchResultsText()
@@ -3533,9 +3562,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             ? _providerTotalItems ?? _lastShownItems.Count
             : GetDisplayItems().Count(i => GetItemType(i) == BitDropdownItemType.Normal && GetIsHidden(i) is false);
 
-        return SearchResultsText is not null
-                ? string.Format(SearchResultsText, count)
-                : count == 1 ? "1 result available" : $"{count} results available";
+        if (SearchResultsText is null && count == 1) return BitStrings.Current.OneSearchResult;
+
+        return string.Format(SearchResultsText ?? BitStrings.Current.SearchResultsFormat, count);
     }
 
     // The hint the callout shows while the typed text is still too short to filter by, so the full list
@@ -3553,9 +3582,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         var remaining = MinSearchLength - text!.Length;
         if (remaining <= 0) return null;
 
-        return MinSearchLengthText is not null
-                ? string.Format(MinSearchLengthText, remaining)
-                : remaining == 1 ? "Type 1 more character to search" : $"Type {remaining} more characters to search";
+        if (MinSearchLengthText is null && remaining == 1) return BitStrings.Current.OneMoreCharacterToSearch;
+
+        return string.Format(MinSearchLengthText ?? BitStrings.Current.MinSearchLengthFormat, remaining);
     }
 
     private bool HasNoVisibleItems()
@@ -4165,6 +4194,26 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
     }
 
+    // Leaving the input of a Dynamic ComboBox keeps what was typed into it, as Enter does: closing the callout drops
+    // the text (see OnSetIsOpen), and a new value would be lost without a sign. Without Dynamic the text is only a
+    // filter, which goes with the list. The text is the field's rather than the one in the DOM that Enter reads: the
+    // input events of the keys before the Tab have all been handled by now, and waiting for the browser here would let
+    // the close that follows drop the text first.
+    private async Task CommitDynamicText()
+    {
+        if (Combo is false || Dynamic is false) return;
+        if (ReadOnly || Disabled || InvalidValueBinding()) return;
+        if (_comboInputText.HasNoValue()) return;
+
+        // A debounced search may still be behind the text, and AutoSelectFirstMatch goes by the search.
+        _rateLimiter?.Reset();
+        SetSearchText(_comboInputText);
+
+        await AddDynamicItem();
+
+        await ClearComboBoxInput();
+    }
+
     private async Task AddDynamicItem()
     {
         if (ReadOnly) return;
@@ -4381,7 +4430,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private string GetDynamicItemDisplayText(string text)
     {
-        return DynamicItemTextFormat is not null ? string.Format(DynamicItemTextFormat, text) : $"Add \"{text}\"";
+        return string.Format(DynamicItemTextFormat ?? BitStrings.Current.AddItemFormat, text);
     }
 
     // Picking the row is the pointer equivalent of pressing Enter in the input, so it goes through the
@@ -4468,9 +4517,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         var text = GetText(item);
 
-        return ChipsRemoveButtonAriaLabel is not null
-                ? string.Format(ChipsRemoveButtonAriaLabel, text)
-                : $"Remove {text}";
+        return string.Format(ChipsRemoveButtonAriaLabel ?? BitStrings.Current.RemoveFormat, text);
     }
 
     private string? GetText()
@@ -4481,9 +4528,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // so a count of the selection says more than a truncated list of names.
         if (GetOverflowItemsCount() > 0)
         {
-            return SelectedItemsTextFormat is not null
-                    ? string.Format(SelectedItemsTextFormat, _selectedItems.Count)
-                    : $"{_selectedItems.Count} items selected";
+            return string.Format(SelectedItemsTextFormat ?? BitStrings.Current.SelectedItemsFormat, _selectedItems.Count);
         }
 
         return string.Join(MultiSelectDelimiter, _selectedItems.Select(GetText));

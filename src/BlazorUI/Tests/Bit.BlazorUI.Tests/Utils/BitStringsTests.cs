@@ -1,4 +1,5 @@
-﻿using Bunit;
+﻿using System.Collections.Generic;
+using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -25,6 +26,14 @@ public sealed class BitStringsTests : BunitTestContext
         public override string PageFormat => "Seite {0}";
         public override string NoItemsFound => "Keine Einträge";
         public override string NoResultsFound => "Keine Treffer";
+        public override string RemoveFormat => "{0} entfernen";
+        public override string AddItemFormat => "„{0}“ hinzufügen";
+        public override string OneSearchResult => "1 Treffer";
+        public override string SearchResultsFormat => "{0} Treffer gefunden";
+        public override string OneMoreCharacterToSearch => "Noch 1 Zeichen";
+        public override string MinSearchLengthFormat => "Noch {0} Zeichen eingeben";
+        public override string MaxSelectedItemsFormat => "Höchstens {0} Einträge";
+        public override string SelectedItemsFormat => "{0} Einträge ausgewählt";
     }
 
     [TestCleanup]
@@ -112,6 +121,49 @@ public sealed class BitStringsTests : BunitTestContext
         });
         Assert.AreEqual("Seitennavigation", pagination.Find("nav").GetAttribute("aria-label"));
         Assert.AreEqual("Seite 3", pagination.Find(".bit-pgn-sel").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void TranslatedStringsShouldReachTheDropdown()
+    {
+        BitStrings.Current = new GermanStrings();
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        List<BitDropdownItem<string>> items = [new() { Text = "Apfel", Value = "a" }, new() { Text = "Apfelsine", Value = "o" }, new() { Text = "Birne", Value = "b" }];
+
+        var combo = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Combo, true);
+            parameters.Add(p => p.Chips, true);
+            parameters.Add(p => p.Dynamic, true);
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.MinSearchLength, 3);
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.DefaultValues, new[] { "b" });
+        });
+        Assert.AreEqual("Birne entfernen", combo.Find(".bit-drp-crb").GetAttribute("aria-label"));
+
+        combo.Find(".bit-drp-inp").Input("A");
+        Assert.AreEqual("Noch 2 Zeichen eingeben", combo.Find(".bit-drp-shn").TextContent.Trim());
+        combo.Find(".bit-drp-inp").Input("Ap");
+        Assert.AreEqual("Noch 1 Zeichen", combo.Find(".bit-drp-shn").TextContent.Trim());
+        combo.Find(".bit-drp-inp").Input("Apf");
+        Assert.AreEqual("2 Treffer gefunden", combo.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual("„Apf“ hinzufügen", combo.Find(".bit-drp-dyn").TextContent.Trim());
+        combo.Find(".bit-drp-inp").Input("Apfels");
+        Assert.AreEqual("1 Treffer", combo.Find(".bit-drp-lvr").TextContent.Trim());
+
+        var limited = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.MaxDisplayedItems, 1);
+            parameters.Add(p => p.MaxSelectedItems, 2);
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.DefaultValues, new[] { "a", "b" });
+        });
+        Assert.AreEqual("Höchstens 2 Einträge", limited.Find(".bit-drp-lvr").TextContent.Trim());
+        Assert.AreEqual("2 Einträge ausgewählt", limited.Find(".bit-drp-tdp > [aria-hidden=true]").TextContent.Trim());
     }
 
     [TestMethod]

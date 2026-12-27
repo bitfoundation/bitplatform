@@ -97,7 +97,7 @@ public partial class BitDropdownDemo
             Name = "ChipsRemoveButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the accessible name of the remove button of a chip, which receives the text of the item the chip stands for, for example \"Remove {0}\". Defaults to the English message.",
+            Description = "The composite format of the accessible name of the remove button of a chip, which receives the text of the item the chip stands for, for example \"Remove {0}\". Default: BitStrings.RemoveFormat (\"Remove {0}\").",
         },
         new()
         {
@@ -136,7 +136,7 @@ public partial class BitDropdownDemo
             Name = "ClearButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the clear button of the dropdown. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the clear button of the dropdown. Default: BitStrings.ClearSelection (\"Clear selection\").",
         },
         new()
         {
@@ -189,7 +189,7 @@ public partial class BitDropdownDemo
             Name = "ComboBoxAddButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the add button in the responsive ComboBox mode. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the add button in the responsive ComboBox mode. Default: BitStrings.Add (\"Add\").",
         },
         new()
         {
@@ -249,7 +249,7 @@ public partial class BitDropdownDemo
             Name = "Dynamic",
             Type = "bool",
             DefaultValue = "false",
-            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it.",
+            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it. Leaving the input with Tab or with a click outside keeps the typed text the way Enter does; Escape drops it.",
         },
         new()
         {
@@ -263,7 +263,7 @@ public partial class BitDropdownDemo
             Name = "DynamicItemTextFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the row the callout offers to create a new item with in the Dynamic ComboBox mode, which receives the text the item would be created from, for example \"Add \\\"{0}\\\"\".",
+            Description = "The composite format of the row the callout offers to create a new item with in the Dynamic ComboBox mode, which receives the text the item would be created from. Default: BitStrings.AddItemFormat (\"Add \\\"{0}\\\"\").",
         },
         new()
         {
@@ -463,7 +463,7 @@ public partial class BitDropdownDemo
             Name = "LoadingText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text to render in the callout in place of the items while Loading is enabled. Defaults to \"Loading...\".",
+            Description = "The text to render in the callout in place of the items while Loading is enabled. Default: BitStrings.LoadingText (\"Loading...\").",
         },
         new()
         {
@@ -491,7 +491,7 @@ public partial class BitDropdownDemo
             Name = "MaxSelectedItemsText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the message announced to screen readers once MaxSelectedItems is reached, which receives that limit, for example \"Maximum of {0} items selected\". Defaults to the English message.",
+            Description = "The composite format of the message announced to screen readers once MaxSelectedItems is reached, which receives that limit, for example \"Maximum of {0} items selected\". Default: BitStrings.MaxSelectedItemsFormat.",
         },
         new()
         {
@@ -505,7 +505,7 @@ public partial class BitDropdownDemo
             Name = "MinSearchLengthText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the hint the callout shows while the typed text is still shorter than MinSearchLength, which receives the number of characters that are still missing, for example \"Type {0} more characters to search\". It is what tells the user that the list they are looking at is the full one rather than the result of what they typed, and it is announced to screen readers as well. Defaults to the English message; the hint is not shown at all while nothing has been typed, where the full list needs no explaining.",
+            Description = "The composite format of the hint the callout shows while the typed text is still shorter than MinSearchLength, which receives the number of characters that are still missing, for example \"Type {0} more characters to search\". It is what tells the user that the list they are looking at is the full one rather than the result of what they typed, and it is announced to screen readers as well. The hint is not shown at all while nothing has been typed, where the full list needs no explaining. Default: BitStrings.MinSearchLengthFormat, or BitStrings.OneMoreCharacterToSearch when a single character is missing.",
         },
         new()
         {
@@ -713,7 +713,7 @@ public partial class BitDropdownDemo
             Name = "ResponsiveCloseButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the close button in the responsive mode callout. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the close button in the responsive mode callout. Default: BitStrings.Close (\"Close\").",
         },
         new()
         {
@@ -736,14 +736,14 @@ public partial class BitDropdownDemo
             Name = "SearchBoxAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name of the SearchBox input. Defaults to the English message.",
+            Description = "The accessible name of the SearchBox input. Default: BitStrings.SearchText (\"Search text\").",
         },
         new()
         {
             Name = "SearchBoxClearButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the clear button of the SearchBox. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the clear button of the SearchBox. Default: BitStrings.ClearText (\"Clear text\").",
         },
         new()
         {
@@ -812,7 +812,7 @@ public partial class BitDropdownDemo
             Name = "SearchResultsText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the message announced to screen readers with the number of items the current search produced, for example \"{0} results available\". Defaults to the English message.",
+            Description = "The composite format of the message announced to screen readers with the number of items the current search produced, for example \"{0} results available\". Default: BitStrings.SearchResultsFormat, or BitStrings.OneSearchResult for a single one.",
         },
         new()
         {
@@ -826,7 +826,7 @@ public partial class BitDropdownDemo
             Name = "SelectedItemsTextFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format that replaces the joined item texts in the dropdown once more than MaxDisplayedItems items are selected, for example \"{0} items selected\".",
+            Description = "The composite format that replaces the joined item texts in the dropdown once more than MaxDisplayedItems items are selected. Default: BitStrings.SelectedItemsFormat (\"{0} items selected\").",
         },
         new()
         {
