@@ -558,6 +558,32 @@ $scheme-nesting-depth: 4;
 }
 
 /*
+ * icon-glyph-box
+ * --------------------------------------------------
+ * Keeps the box of an <i> icon at the size of its glyph, with the glyph centered in it.
+ *   - The glyph is drawn in the ::before of the icon, which an icon set may give a font of its own. Inline, it shares
+ *     its line with the font of the icon itself, and two fonts have two baselines: the line comes out taller than its
+ *     line-height of 1 - while either font is still loading, or for good - and the button grows with it. As a block, the
+ *     glyph has a line to itself, of its own font only.
+ *   - Nothing is declared on the icon, so its size stays its own: a padding or a border given to it still grows its box,
+ *     and an icon class that draws an image rather than a glyph keeps the height it sets. A height of 1em on the icon
+ *     would break both, and would leave the glyph below the center.
+ *   - The :is(i) adds the weight that wins over the ::before of an icon library linked after the components, such as the
+ *     inline-block of Bootstrap Icons.
+ *
+ * Usage:
+ *   .bit-xyz-ico {
+ *       line-height: 1;
+ *       @include icon-glyph-box;
+ *   }
+ */
+@mixin icon-glyph-box {
+    &:is(i)::before {
+        display: block;
+    }
+}
+
+/*
  * forced-hidden-border
  * --------------------------------------------------
  * A part that reserves a border's room with a transparent border - so that a state drawing it (a selection, an
