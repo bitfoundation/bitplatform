@@ -156,6 +156,7 @@
 <E2ESection Id="until-loads" Title="Initials until the image loads">
     <div class="prs-row">
         <BitPersona Id="until-loads-ok" PrimaryText="Saleh Khafan" Size="BitPersonaSize.Size72" ShowInitialsUntilImageLoads ImageUrl="@Img" />
+        <BitPersona Id="until-loads-fade" PrimaryText="Saleh Khafan" Size="BitPersonaSize.Size72" ShowInitialsUntilImageLoads ImageFadeIn ImageUrl="@Img" />
     </div>
 </E2ESection>
 
@@ -283,6 +284,20 @@
         <BitPersona Id="cv-inactive" Inactive PrimaryText="Ted Randall" />
         <BitPersona Id="cv-overlay" PrimaryText="Ted Randall" OnImageClick="HandleImageClick" OnActionClick="HandleActionClick" Size="BitPersonaSize.Size100" />
         <BitPersona Id="cv-disabled" PrimaryText="Ted Randall" SecondaryText="Disabled" Disabled />
+    </div>
+    <div class="prs-row" style="--bit-Persona-coin-background: rgb(230, 230, 230);">
+        <BitPersona Id="cv-bg-outline" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Outline" />
+        <BitPersona Id="cv-bg-text" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Text" />
+    </div>
+    <div class="prs-row" style="--bit-Persona-coin-background: rgb(230, 230, 230); --bit-Persona-coin-color: rgb(20, 20, 20); --bit-Persona-coin-foreground: rgb(60, 60, 60);">
+        <BitPersona Id="cv-fg-fill" PrimaryText="Saleh Khafan" />
+        <BitPersona Id="cv-fg-outline" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Outline" />
+        <BitPersona Id="cv-fg-text" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Text" />
+        <BitPersona Id="cv-fg-explicit" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Outline" CoinColor="BitColor.Error" />
+    </div>
+    <div class="prs-row" style="--bit-Persona-coin-background: var(--bit-clr-bg-ter); --bit-Persona-coin-foreground: var(--bit-clr-bg-ter);">
+        <BitPersona Id="cv-forced-outline" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Outline" />
+        <BitPersona Id="cv-forced-text" PrimaryText="Saleh Khafan" CoinVariant="BitVariant.Text" />
     </div>
     <div style="background-color: rgb(240, 240, 200); --bit-Persona-surface-color: rgb(240, 240, 200);">
         <BitPersona Id="cv-surface" PrimaryText="Saleh Khafan" Size="BitPersonaSize.Size56" Presence="BitPersonaPresence.Offline" Active />

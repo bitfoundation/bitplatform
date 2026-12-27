@@ -2,14 +2,17 @@
 
 public partial class _BitDropdownOptionDemo
 {
-    private readonly BitDropdownParams<BitDropdownOption<string>, string>[] dropdownParams =
+    private readonly IBitComponentParams[] dropdownParams =
     [
-        new()
+        new BitDropdownParams
         {
-            Placeholder = "Select an item",
             ShowClearButton = true,
             ShowSearchBox = true,
             SearchBoxPlaceholder = "Search the list",
+        },
+        new BitDropdownParams<BitDropdownOption<string>, string>
+        {
+            Placeholder = "Select an item",
         }
     ];
 

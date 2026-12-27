@@ -428,6 +428,7 @@ public class ComponentCatalogTests : McpTestBase
     [DataRow("BitTextShimmer", "BitTextShimmerParams")]
     [DataRow("BitTextRotator", "BitTextRotatorParams")]
     [DataRow("BitTextField", "BitTextFieldParams")]
+    [DataRow("BitDropdown", "BitDropdownParams")]
     [DataRow("BitMarkdownEditor", "BitMarkdownEditorParams")]
     [DataRow("BitPdfViewer", "BitPdfViewerParams")]
     [DataRow("BitAccordionList", "BitAccordionListParams")]
@@ -476,6 +477,25 @@ public class ComponentCatalogTests : McpTestBase
         var without = await CallAsync("GetBitBlazorUIComponent", new { name = "BitPdfReaderLegacy" });
 
         Assert.DoesNotContain("## Cascading parameters", without, "A component that takes no params object claims one.");
+    }
+
+    /// <summary>
+    /// The dropdown reads two params classes of one name: the generic one, for the dropdowns of its type arguments, and one
+    /// without any, for every dropdown. Its answer names both, and each name resolves to its own class.
+    /// </summary>
+    [TestMethod]
+    public async Task The_dropdown_names_the_params_object_that_reaches_every_dropdown()
+    {
+        var answer = await CallAsync("GetBitBlazorUIComponent", new { name = "BitDropdown" });
+        var general = await CallAsync("GetBitBlazorUIType", new { typeName = "BitDropdownParams" });
+        var typed = await CallAsync("GetBitBlazorUIType", new { typeName = "BitDropdownParams<TItem, TValue>" });
+
+        using var scope = Assert.Scope();
+
+        StringAssert.Contains(answer, "`BitDropdownParams`, without any, reaches every `BitDropdown`", "BitDropdown does not name the params object of every dropdown.");
+        StringAssert.Contains(general, "ShowSearchBox", "BitDropdownParams does not list its members.");
+        Assert.DoesNotContain("| `NameSelectors` |", general, "BitDropdownParams resolves to the generic class.");
+        StringAssert.Contains(typed, "| `NameSelectors` |", "BitDropdownParams<TItem, TValue> resolves to the class without type arguments.");
     }
 
     /// <summary>

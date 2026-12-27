@@ -115,7 +115,9 @@ public sealed class BitParamsScope
     /// component can read it as: a params object of another type under the same name - a
     /// <c>BitDropdownParams&lt;TItem, TValue&gt;</c> of other type arguments - is not. The nearest
     /// <see cref="BitParams"/> holding one is the one it comes from, merged over the one of the same type its
-    /// ancestors hold; of several of one <see cref="BitParams"/>, the one listed last.
+    /// ancestors hold; of several of one <see cref="BitParams"/>, the one listed last. A params object for every type
+    /// argument - a <see cref="BitDropdownParams"/> - is a type of its own here, asked for by that type; the components of
+    /// the packages take it along with theirs.
     /// </remarks>
     /// <typeparam name="TParams">The type the component reads the params object as.</typeparam>
     /// <param name="name">
@@ -148,7 +150,23 @@ public sealed class BitParamsScope
     /// between hides it - and a deferred params object beyond it, which is never made for it, counts as one it can read
     /// unless it is made already.
     /// </summary>
-    internal bool TryGet(string? name, Func<object, bool> canRead, out object? value)
+    internal bool TryGet(string? name, Func<object, bool> canRead, out object? value) => TryGet(name, canRead, null, out value);
+
+    /// <summary>
+    /// <see cref="TryGet(string?, Func{object, bool}, out object?)"/> for a component of a generic type, which also reads
+    /// the params object that fits every type argument (<see cref="IBitGeneralParams"/>): where the chain lists one, what
+    /// it takes is every params object it can read merged into one of its own type, level by level, so that the nearest
+    /// <see cref="BitParams"/> setting a parameter wins and, of one <see cref="BitParams"/>, a params object of the
+    /// component's own type arguments wins over a general one, and of either kind the one listed last.
+    /// </summary>
+    /// <param name="name">The name the component reads its params object by.</param>
+    /// <param name="canRead">Which params objects the component can read, the general one included.</param>
+    /// <param name="specialize">
+    /// Makes a params object of the component's own type out of a general one, and answers null for any other; null for a
+    /// component that reads no general one.
+    /// </param>
+    /// <param name="value">The params object.</param>
+    internal bool TryGet(string? name, Func<object, bool> canRead, Func<object, IBitComponentParams?>? specialize, out object? value)
     {
         name = string.IsNullOrWhiteSpace(name) ? null : name;
 
@@ -169,7 +187,7 @@ public sealed class BitParamsScope
             }
             else if (group?.Find(canRead) is { } entry)
             {
-                value = entry.GetValue();
+                value = specialize is not null && scope.ListsGeneral(name!) ? scope.GetSpecialized(name!, canRead, specialize) : entry.GetValue();
                 return true;
             }
 
@@ -178,6 +196,27 @@ public sealed class BitParamsScope
 
         value = null;
         return false;
+    }
+
+    // Whether this scope, or one it takes params objects from, lists a general params object under the name.
+    private bool ListsGeneral(string name)
+    {
+        for (var scope = this; scope is not null; scope = scope._parent)
+        {
+            if (scope._named.GetValueOrDefault(name)?.ListsGeneral() is true) return true;
+        }
+
+        return false;
+    }
+
+    private IBitComponentParams? GetSpecialized(string name, Func<object, bool> canRead, Func<object, IBitComponentParams?> specialize)
+    {
+        for (var scope = this; scope is not null; scope = scope._parent)
+        {
+            if (scope._named.GetValueOrDefault(name) is { } group) return group.GetSpecialized(canRead, specialize);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -341,6 +380,16 @@ public sealed class BitParamsScope
     internal static bool IsCopy(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out _);
 
     /// <summary>
+    /// Marks a params object made for the components reading it, which nothing else holds to change, as such a copy.
+    /// </summary>
+    internal static IBitComponentParams AsCopy(IBitComponentParams parameters)
+    {
+        _copies.Add(parameters, new());
+
+        return parameters;
+    }
+
+    /// <summary>
     /// What is kept with a copy a scope merged (see <see cref="IsCopy"/>), or null for any other params object.
     /// </summary>
     internal static BitParamsCopy? CopyOf(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out var copy) ? copy : null;
@@ -426,13 +475,17 @@ public sealed class BitParamsScope
     /// <summary>
     /// Creates a copy of <paramref name="overlay"/> in which every parameter it leaves unset is taken from
     /// <paramref name="basis"/>, a params object of the same type, if there is one. A type that cannot be copied -
-    /// one without a public parameterless constructor - is used as is.
+    /// one without a public parameterless constructor - is used as is. The parameters that take one icon are one setting
+    /// (<see cref="BitCascadeMap.SettingOf"/>): with any of them set on the overlay, none is taken from the basis.
     /// </summary>
-    private static IBitComponentParams Merge(IBitComponentParams? basis, IBitComponentParams overlay)
+    /// <param name="basis">What the overlay leaves unset is taken from.</param>
+    /// <param name="overlay">The params object to copy.</param>
+    /// <param name="type">The type of the copy when it is not the overlay's own: one the overlay derives from.</param>
+    private static IBitComponentParams Merge(IBitComponentParams? basis, IBitComponentParams overlay, Type? type = null)
     {
         // The params types of the packages have their merge generated, which is what a WebAssembly app's start goes
         // through: the reflection below is for the types of an app's own, and the ones derived from those of the packages.
-        var result = (overlay as IBitGeneratedParams)?.MergeOver(basis) ?? MergeByReflection(basis, overlay);
+        var result = (overlay as IBitGeneratedParams)?.MergeOver(basis) ?? MergeByReflectionAs(type ?? overlay.GetType(), basis, overlay);
 
         if (ReferenceEquals(result, overlay) is false)
         {
@@ -445,10 +498,11 @@ public sealed class BitParamsScope
     /// <summary>
     /// <see cref="Merge"/> read off the type by reflection, for a params type the source generator has not written it for.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "A params object is of a type an app created, which the DynamicDependency of its constructor preserves.")]
-    internal static IBitComponentParams MergeByReflection(IBitComponentParams? basis, IBitComponentParams overlay)
+    internal static IBitComponentParams MergeByReflection(IBitComponentParams? basis, IBitComponentParams overlay) => MergeByReflectionAs(overlay.GetType(), basis, overlay);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "A params object is of a type an app created, which the DynamicDependency of its constructor preserves.")]
+    private static IBitComponentParams MergeByReflectionAs(Type type, IBitComponentParams? basis, IBitComponentParams overlay)
     {
-        var type = overlay.GetType();
         var properties = GetCopyableProperties(type);
 
         if (properties is null) return overlay;
@@ -463,7 +517,7 @@ public sealed class BitParamsScope
         foreach (var property in properties)
         {
             var value = property.GetValue(overlay);
-            var basisValue = basis is null ? null : property.GetValue(basis);
+            var basisValue = basis is null || IsPickedOtherwise(property) ? null : property.GetValue(basis);
 
             // A dictionary is merged entry by entry, so that a nested params object only adds to the attributes of
             // the one around it.
@@ -475,6 +529,22 @@ public sealed class BitParamsScope
         }
 
         return result;
+
+        // Whether the overlay sets the setting the property is part of through another one: an XIconName of its own is not
+        // joined by the XIcon of the basis, which the component would draw in its place.
+        bool IsPickedOtherwise(PropertyInfo property)
+        {
+            var setting = BitCascadeMap.SettingOf(property.Name);
+
+            foreach (var other in properties)
+            {
+                if (ReferenceEquals(other, property) is false
+                    && BitCascadeMap.SettingOf(other.Name) == setting
+                    && BitCascadeExtensions.IsSupplied(other.GetValue(overlay))) return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
@@ -508,7 +578,7 @@ public sealed class BitParamsScope
     /// Whether the snapshot is the one the generated code of a params type of the packages took, rather than one taken by
     /// reflection of a type of an app's own, or of one derived from a type of the packages.
     /// </param>
-    private static object? TakeSnapshot(IBitComponentParams item, out bool isGenerated)
+    internal static object? TakeSnapshot(IBitComponentParams item, out bool isGenerated)
     {
         isGenerated = false;
 
@@ -686,6 +756,16 @@ public sealed class BitParamsScope
 
 
 
+    // The type of the packages a params type of an app's own derives from, or the type itself.
+    private static Type PackageTypeOf(Type type)
+    {
+        while (typeof(IBitGeneratedParams).IsAssignableFrom(type.BaseType)) type = type.BaseType!;
+
+        return type;
+    }
+
+
+
     /// <summary>
     /// The params objects a scope lists under one name, or under none: an entry for each type they are of. A
     /// <see cref="BitDeferredParams"/> joins the entry of the type it makes once a component reads that name, as its
@@ -696,6 +776,10 @@ public sealed class BitParamsScope
         private readonly List<OwnEntry> _entries = [];
 
         private List<(int Index, BitDeferredParams Item, object? Snapshot)>? _pending;
+
+        // What the components reading a general params object beside their own were handed, by the test of what each can
+        // read, along with what the ancestors handed them: merged again only once that is another object.
+        private Dictionary<Func<object, bool>, (IBitComponentParams? Basis, IBitComponentParams Value)>? _specialized;
 
         public void Add(int index, IBitComponentParams item, object? snapshot)
         {
@@ -731,6 +815,54 @@ public sealed class BitParamsScope
             return found;
         }
 
+        public bool ListsGeneral()
+        {
+            MakePending();
+
+            return _entries.Exists(e => e.Sample is IBitGeneralParams);
+        }
+
+        /// <summary>
+        /// The params object of the component's own type a component reading both that type and a general one takes: what
+        /// the ancestors hand the component, under every general one the group lists, under every one of the component's
+        /// own type it lists - each kind in the order listed.
+        /// </summary>
+        public IBitComponentParams? GetSpecialized(Func<object, bool> canRead, Func<object, IBitComponentParams?> specialize)
+        {
+            MakePending();
+
+            var basis = BasisScope?.GetSpecialized(name!, canRead, specialize);
+
+            if (_specialized?.TryGetValue(canRead, out var known) is true && ReferenceEquals(known.Basis, basis)) return known.Value;
+
+            var listed = ListedFor(canRead);
+
+            if (listed.Count == 0) return basis;
+
+            var value = basis;
+            var isFixed = true;
+
+            foreach (var (_, item, _) in listed)
+            {
+                if (item is IBitGeneralParams) value = Merge(value, specialize(item)!);
+
+                isFixed &= CanBeCopied(item.GetType());
+            }
+
+            foreach (var (_, item, _) in listed)
+            {
+                // One of a type the app derived is merged as the type of the packages it derives from, the one the
+                // component reads, or it would be no basis of the others nor they of it.
+                if (item is not IBitGeneralParams) value = Merge(value, item, PackageTypeOf(item.GetType()));
+            }
+
+            // One that cannot be copied can change in place without its snapshot telling, so what is merged from it is
+            // merged anew each time it is asked for.
+            if (isFixed) (_specialized ??= [])[canRead] = (basis, value!);
+
+            return value;
+        }
+
         /// <summary>
         /// Whether an isolated <see cref="BitParams"/> below hides a params object of the group from a component reading
         /// params objects the given test accepts, told without making any: a deferred one not made yet stands for
@@ -760,6 +892,12 @@ public sealed class BitParamsScope
         {
             if (previous is null || ReferenceEquals(previous.BasisScope, BasisScope) is false || HasThePendingOf(previous) is false) return;
 
+            // Only what was merged from the very params objects still listed, so nothing keeps one that no longer is.
+            foreach (var (canRead, known) in previous._specialized ?? [])
+            {
+                if (ListsTheSameFor(canRead, previous)) (_specialized ??= [])[canRead] = known;
+            }
+
             foreach (var entry in _entries)
             {
                 var previousEntry = previous._entries.Find(e => e.Type == entry.Type);
@@ -774,6 +912,40 @@ public sealed class BitParamsScope
 
 
         private BitParamsScope? BasisScope { get; } = basisScope;
+
+        // A type of the packages always can, which is told without the reflection the others take.
+        private static bool CanBeCopied(Type type) => PackageTypeOf(type) == type || GetCopyableProperties(type) is not null;
+
+        // Every params object of the group the given test accepts, whatever its type, in the order they were listed.
+        private List<(int Index, IBitComponentParams Item, object? Snapshot)> ListedFor(Func<object, bool> canRead)
+        {
+            var listed = new List<(int Index, IBitComponentParams Item, object? Snapshot)>();
+
+            foreach (var entry in _entries)
+            {
+                if (canRead(entry.Sample)) entry.AddListedTo(listed);
+            }
+
+            listed.Sort(static (first, second) => first.Index.CompareTo(second.Index));
+
+            return listed;
+        }
+
+        private bool ListsTheSameFor(Func<object, bool> canRead, NameGroup previous)
+        {
+            var listed = ListedFor(canRead);
+            var previouslyListed = previous.ListedFor(canRead);
+
+            if (listed.Count != previouslyListed.Count) return false;
+
+            for (var i = 0; i < listed.Count; i++)
+            {
+                if (listed[i].Item.GetType() != previouslyListed[i].Item.GetType()) return false;
+                if (AreEqual(listed[i].Snapshot, previouslyListed[i].Snapshot) is false) return false;
+            }
+
+            return true;
+        }
 
         // The entry of the type a params object is merged as: the one it is of, or for a deferred one the one it made.
         private OwnEntry EntryOf(IBitComponentParams instance)
@@ -800,6 +972,8 @@ public sealed class BitParamsScope
                 _pending.RemoveAt(0);
 
                 EntryOf(made).Insert(index, item, snapshot);
+
+                _specialized = null;
             }
 
             _pending = null;
@@ -825,6 +999,10 @@ public sealed class BitParamsScope
         // Where each listed object stands in the BitParams' list, in that order.
         private readonly List<int> _indexes = [];
         private readonly List<IBitComponentParams> _items = [];
+
+        // The listed objects are only needed to merge them, and are not kept beyond it - except where a component may still
+        // merge them with those of other entries (NameGroup.GetSpecialized): the general ones and the generic ones beside.
+        private readonly bool _keepsItems = sample is IBitGeneralParams || PackageTypeOf(sample.GetType()).IsGenericType;
 
         private IBitComponentParams? _value;
         private OwnEntry? _takenOver;
@@ -861,6 +1039,14 @@ public sealed class BitParamsScope
             _takenOver = null;
         }
 
+        public void AddListedTo(List<(int Index, IBitComponentParams Item, object? Snapshot)> listed)
+        {
+            for (var i = 0; i < _items.Count; i++)
+            {
+                listed.Add((_indexes[i], _items[i] is BitDeferredParams deferred ? deferred.Make() : _items[i], Snapshots[i]));
+            }
+        }
+
         public void TakeOver(OwnEntry previous)
         {
             if (previous._value is not null)
@@ -885,7 +1071,7 @@ public sealed class BitParamsScope
             {
                 _value = _takenOver.GetValue();
                 _takenOver = null;
-                _items.Clear();
+                ReleaseItems();
                 return _value;
             }
 
@@ -908,10 +1094,14 @@ public sealed class BitParamsScope
                 value = Merge(value, item is BitDeferredParams deferred ? deferred.Make() : item);
             }
 
-            // The listed objects are only needed to merge them, and are not kept beyond it.
-            _items.Clear();
+            ReleaseItems();
 
             return value!;
+        }
+
+        private void ReleaseItems()
+        {
+            if (_keepsItems is false) _items.Clear();
         }
     }
 

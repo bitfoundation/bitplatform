@@ -86,6 +86,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // The number of values the selected items were last worked out from.
     private int _selectedValuesCount = -1;
     private IEqualityComparer<TValue>? _lastValueComparer;
+    private bool _lastMultiSelect;
     private Virtualize<TItem>? _virtualizeElement;
     private string _scrollContainerId = string.Empty;
     private string _dropdownTextContainerId = string.Empty;
@@ -127,7 +128,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// The intended use is to allow shared configuration or settings to be applied to multiple dropdown components through the <see cref="BitParams"/> component.
     /// <br />
     /// Only a <see cref="BitDropdownParams{TItem, TValue}"/> closed over this dropdown's own type arguments
-    /// is matched, so one <see cref="BitParams"/> can carry one object per pair of type arguments.
+    /// is matched, so one <see cref="BitParams"/> can carry one object per pair of type arguments. A
+    /// <see cref="BitDropdownParams"/>, which has none, reaches every dropdown: what it sets is merged into the object here.
     /// </remarks>
     [CascadingParameter(Name = BitDropdownParams<TItem, TValue>.ParamName)]
     public BitDropdownParams<TItem, TValue>? CascadingParameters { get; set; }
@@ -2038,17 +2040,20 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // a value that was selected before its item existed would never reach the trigger.
         // A new ValueComparer is the same story from the other side: the values did not change, but
         // which item each of them names did.
+        // So is another MultiSelect, which decides whether the Value or the Values names the selected items.
         // So is a Values the consumer adds to (or removes from) in place, whose hook does not fire either, and one
         // that cannot be counted, which may hold other values at every pass.
         var itemsCount = Items?.Count ?? -1;
         if (ReferenceEquals(_lastItemsReference, Items) is false ||
             _lastItemsCount != itemsCount ||
             valueComparerChanged ||
+            _lastMultiSelect != MultiSelect ||
             (MultiSelect && Values is not null && (valuesCount < 0 || valuesCount != _selectedValuesCount)))
         {
             _lastItemsReference = Items;
             _lastItemsCount = itemsCount;
             _lastValueComparer = ValueComparer;
+            _lastMultiSelect = MultiSelect;
             UpdateSelectedItemsFromValues();
         }
 
