@@ -17,6 +17,14 @@ public class BitTooltipTests : BunitTestContext
 
     private static PointerEventArgs Touch() => new() { PointerType = "touch" };
 
+    private static void Tap(IRenderedComponent<BitTooltip> component)
+    {
+        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerdown", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerup", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
+    }
+
 
 
     [TestMethod]
@@ -1654,6 +1662,115 @@ public class BitTooltipTests : BunitTestContext
 
         // A second tap, whose enter did nothing because the pointer never left, does toggle it.
         component.Find(".bit-ttp").TriggerEvent("onpointerup", Touch());
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    // Every tap of a finger is a whole sequence of its own - the enter, the down, the up and the leave - so the
+    // second one enters an anchor whose tooltip is already on the screen.
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(60_000)]
+    public void BitTooltipShowOnClickShouldBeToggledByEachTap(int touchHideDelay)
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, touchHideDelay);
+        });
+
+        foreach (var shown in new[] { true, false, true, false })
+        {
+            Tap(component);
+
+            Assert.AreEqual(shown, component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+        }
+    }
+
+    [TestMethod]
+    public async Task BitTooltipShowOnClickShownByATapShouldBeDismissedByAPressOutside()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        Tap(component);
+
+        // The mark the JS side looks for to report a press outside the component.
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk"));
+
+        await component.InvokeAsync(() => component.Instance._OnOutsidePress());
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk"));
+    }
+
+    // Without ShowOnClick a press outside is not one of the things that hide the tooltip.
+    [TestMethod]
+    public async Task BitTooltipShownByATapWithoutShowOnClickShouldSurviveAPressOutside()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        Tap(component);
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk"));
+
+        await component.InvokeAsync(() => component.Instance._OnOutsidePress());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
+    public void BitTooltipShowOnClickShownByALongPressShouldBeHiddenByTheNextTap()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchShowDelay, 50);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerdown", Touch());
+
+        component.WaitForAssertion(() =>
+            Assert.IsTrue(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk")));
+
+        // The up of the press that showed it does not take it away again.
+        component.Find(".bit-ttp").TriggerEvent("onpointerup", Touch());
+        component.Find(".bit-ttp").TriggerEvent("onpointerleave", Touch());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+
+        Tap(component);
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
+    public void BitTooltipHideOnClickShouldHideATooltipAnEarlierTapShowed()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.HideOnClick, true);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        Tap(component);
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+
+        Tap(component);
 
         Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
     }

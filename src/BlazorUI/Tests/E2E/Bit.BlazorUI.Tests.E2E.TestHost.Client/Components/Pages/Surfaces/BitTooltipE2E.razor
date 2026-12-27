@@ -46,7 +46,7 @@
     <span id="hideclick-anchor-clicks">@_hideClickAnchorClicks</span>
 </E2ESection>
 
-<E2ESection Id="touch" Title="TouchHideDelay, TouchShowDelay, NoTouch">
+<E2ESection Id="touch" Title="TouchHideDelay, TouchShowDelay, NoTouch, ShowOnClick">
     <div class="e2e-ttp-row">
         <BitTooltip Id="ttp-touch" Text="Shown by a tap" TouchHideDelay="800" OnShow="() => _touchShows++">
             <button id="ttp-touch-anchor" type="button" @onclick="() => _touchAnchorClicks++">Tap me</button>
@@ -57,6 +57,10 @@
         <BitTooltip Id="ttp-notouch" Text="Never shown by a touch" NoTouch>
             <button id="ttp-notouch-anchor" type="button" @onclick="() => _noTouchAnchorClicks++">No touch</button>
         </BitTooltip>
+        <BitTooltip Id="ttp-touchclick" Text="Toggled by a tap" ShowOnClick TouchHideDelay="0">
+            <button id="ttp-touchclick-anchor" type="button">Tap to toggle</button>
+        </BitTooltip>
+        <span id="away-touch" class="e2e-ttp-away">Away</span>
     </div>
     <span id="touch-shows">@_touchShows</span>
     <span id="touch-anchor-clicks">@_touchAnchorClicks</span>

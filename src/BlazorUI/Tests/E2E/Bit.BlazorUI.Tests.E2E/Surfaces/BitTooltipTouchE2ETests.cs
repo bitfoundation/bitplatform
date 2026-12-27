@@ -5,7 +5,7 @@ namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 /// <summary>
 /// Drives BitTooltip (/e2e/tooltip) with a finger on a touch device: a tap shows the tooltip and TouchHideDelay takes it
 /// away again (the tap still pressing the anchor), TouchShowDelay turns the tooltip into a long press that a quick tap
-/// does not reach, and NoTouch leaves the tap to the anchor alone. The long press is held through the Chromium DevTools
+/// does not reach, NoTouch leaves the tap to the anchor alone, and ShowOnClick makes each tap toggle it. The long press is held through the Chromium DevTools
 /// protocol, which is the one way to keep a real touch down; the other engines skip that test.
 /// </summary>
 [TestClass]
@@ -91,6 +91,26 @@ public class BitTooltipTouchE2ETests : E2ETestBase
         await Expect(Page.Locator("#notouch-anchor-clicks")).ToHaveTextAsync("1");
         await NextFramesAsync();
         await Expect(Tip("ttp-notouch")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task ShowOnClick_ATapOnTheAnchorTogglesIt_AndATapOutsideHidesIt()
+    {
+        await OpenAsync(Url);
+
+        var anchor = Page.Locator("#ttp-touchclick-anchor");
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeVisibleAsync();
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeHiddenAsync();
+
+        await anchor.TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeVisibleAsync();
+
+        await Page.Locator("#away-touch").TapAsync();
+        await Expect(Tip("ttp-touchclick")).ToBeHiddenAsync();
     }
 
     [TestMethod]

@@ -47,7 +47,7 @@ public partial class BitTooltip : BitComponentBase
     // that shows the tooltip would be taken for a click on it as well and undo itself.
     private bool _isShownByTouch;
 
-    // Whether the tooltip on the screen is one a click or a keyboard press of the anchor opened. Such a
+    // Whether the tooltip on the screen is one a click, a tap or a keyboard press of the anchor opened. Such a
     // tooltip is not held by a pointer or a focus that can end, so what dismisses it is the next thing the
     // user does somewhere else on the page - which the focus leaving the anchor is what both a click
     // outside it and a Tab away from it come down to.
@@ -633,7 +633,7 @@ public partial class BitTooltip : BitComponentBase
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
-    private async Task ShowAfterDelay(int delay)
+    private async Task ShowAfterDelay(int delay, bool byTouch = false)
     {
         if (Disabled) return;
 
@@ -662,6 +662,16 @@ public partial class BitTooltip : BitComponentBase
             // still waiting for the dispatcher - can no longer fault the delay, only take the source out of the
             // field, so a waiter that no longer owns it was called off all the same.
             if (owned is false || IsDisposed || Disabled) return;
+        }
+
+        // Only the tap that puts the tooltip on the screen is noted, never one that finds it already there: the
+        // up of that one is a press like any other. With ShowOnClick the tap is also the press that opened the
+        // tooltip, so the next one and a press outside dismiss it. Both are noted ahead of the render, which
+        // tells the JS side about the latter.
+        if (byTouch && Shown is false)
+        {
+            _isShownByTouch = true;
+            _isShownByClick = ShowOnClick;
         }
 
         await SetShown(true);
@@ -774,15 +784,13 @@ public partial class BitTooltip : BitComponentBase
         // lasted long enough to be a request of its own - and then hides itself after a while instead.
         if (IsTouch(e))
         {
-            await ShowAfterDelay(TouchShowDelay);
+            await ShowAfterDelay(TouchShowDelay, byTouch: true);
 
             // The press ended before the tooltip was due, so the leave that ended it took the waiting show
             // with it: there is nothing on the screen to hide again, and the tap that ended it is a tap
             // like any other - the up it ends with is not the one that has to be kept from undoing a
             // tooltip nothing put on the screen.
             if (Shown is false) return;
-
-            _isShownByTouch = true;
 
             if (TouchHideDelay > 0)
             {
