@@ -7,12 +7,13 @@
 @inject Bit.Butil.AudioSession audioSession
 @inject Bit.Butil.SharedStorage sharedStorage
 @inject Bit.Butil.WebNN webNN
+@inject Bit.Butil.WebAssembly webAssembly
 
 <PageTitle>Butil - Platform Samples</PageTitle>
 
 <PageHeader Category="Platform"
             Title="Platform"
-            Lead="The CSS Typed OM, custom-element state, invoker commands, text fragments, audio session, shared storage and WebNN."
+            Lead="The CSS Typed OM, custom-element state, invoker commands, text fragments, audio session, shared storage, WebNN and the WebAssembly feature checks."
             MdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/CSS_Typed_OM_API" />
 
 <pre>
@@ -87,6 +88,15 @@ await _box.SetStyleValue("width", 40, "percent");
             <button @onclick="CreateNeuralContext">WebNN.CreateContext</button>
         </div>
     </DemoCard>
+
+    <DemoCard Title="WebAssembly features" Api="IsSupported / IsFeatureSupported / GetSupportedFeatures / Validate"
+              Description="Whether this browser can run the .NET runtime, and what else its WebAssembly engine has.">
+        <div class="controls">
+            <button @onclick="CheckDotNetNeeds">What .NET needs</button>
+            <button @onclick="ListWasmFeatures">GetSupportedFeatures</button>
+            <button class="secondary" @onclick="ValidateWasmModule">Validate an empty module</button>
+        </div>
+    </DemoCard>
 </div>
 
 <DemoConsole @ref="output" Title="platform output" />
@@ -102,6 +112,20 @@ await _box.SetStyleValue("width", 40, "percent");
 
     private ButilSubscription? _commandSub;
     private ButilSubscription? _audioSub;
+
+    private async Task CheckDotNetNeeds()
+    {
+        await output.Success("IsSupported →", await webAssembly.IsSupported());
+        await output.Success("Simd →", await webAssembly.IsFeatureSupported(WebAssemblyFeature.Simd));
+        await output.Success("LegacyExceptions (.NET 10) →", await webAssembly.IsFeatureSupported(WebAssemblyFeature.LegacyExceptions));
+        await output.Success("Exnref (.NET 11) →", await webAssembly.IsFeatureSupported(WebAssemblyFeature.Exnref));
+    }
+
+    private async Task ListWasmFeatures()
+        => await output.Success("GetSupportedFeatures →", string.Join(", ", await webAssembly.GetSupportedFeatures()));
+
+    private async Task ValidateWasmModule()
+        => await output.Success("Validate →", await webAssembly.Validate([0, 97, 115, 109, 1, 0, 0, 0]));
 
     private async Task Supports()
         => await output.Success("Supports(display, grid) →", await css.Supports("display", "grid"));

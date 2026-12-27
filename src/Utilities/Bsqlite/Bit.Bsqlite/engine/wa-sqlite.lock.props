@@ -17,6 +17,8 @@
   <PropertyGroup>
     <WaSqliteVersion>v1.2.0</WaSqliteVersion>
     <WaSqliteRepository>https://raw.githubusercontent.com/rhashimoto/wa-sqlite</WaSqliteRepository>
+    <!-- The same tag through another CDN, for what the first one fails to serve. The checksums below hold for both. -->
+    <WaSqliteMirror>https://cdn.jsdelivr.net/gh/rhashimoto/wa-sqlite</WaSqliteMirror>
   </PropertyGroup>
 
   <ItemGroup Label="Engine builds">

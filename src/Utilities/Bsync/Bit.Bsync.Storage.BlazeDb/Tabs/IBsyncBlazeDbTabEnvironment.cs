@@ -14,6 +14,12 @@ internal interface IBsyncBlazeDbTabEnvironment
     /// <summary>The account's storage for reading only, without the writer lock, or null when the database does not exist yet.</summary>
     Task<IBlazeDbStorage?> CreateReadOnlyStorageAsync(string account, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Notes that this tab has the account's database open (shared with the other tabs), or, <paramref name="exclusive"/>, that
+    /// no tab may, until the result is disposed. Null when another tab's hold does not allow it.
+    /// </summary>
+    Task<IAsyncDisposable?> TryHoldAsync(string account, bool exclusive, CancellationToken cancellationToken);
+
     /// <summary>The channel between the tabs sharing the account's database.</summary>
     Task<IBsyncBlazeDbTabChannel> OpenChannelAsync(string account, CancellationToken cancellationToken);
 }

@@ -742,6 +742,30 @@ public sealed class BlazorIntegrationTests
         await WaitUntil(() => harness.Transport.Attempts == attempts + 1, "attempt after Retry-After");
     }
 
+    [TestMethod(DisplayName = "I08: once a Retry-After has passed, a requested sync ends the rest of the backoff, however long that is")]
+    public async Task RequestAfterRetryAfterEndsTheBackoff()
+    {
+        var harness = new LocalHarness();
+        await using var _ = harness.Session;
+        harness.Transports["alice"] = new SwitchableTransport(new ServerRefTransport(harness.Server)) { Failure = Unreachable(TimeSpan.FromSeconds(1)) };
+        await harness.Collection.QueryAsync();
+        await WaitUntil(() => harness.Collection.Status.State == BsyncState.Offline, "offline");
+
+        // The backoff alone doubles to at least 16 seconds here; every attempt must come within 3.
+        for (var failure = 0; failure < 6; failure++)
+        {
+            var attempts = harness.Transport.Attempts;
+            for (var step = 0; step < 15 && harness.Transport.Attempts == attempts; step++)
+            {
+                harness.Session.RequestSync();
+                harness.Time.Advance(TimeSpan.FromMilliseconds(200));
+                await Task.Delay(40);
+            }
+
+            Assert.AreEqual(attempts + 1, harness.Transport.Attempts);
+        }
+    }
+
     [TestMethod(DisplayName = "I08: backoff is capped, jittered and never shorter than Retry-After")]
     public void BackoffBounds()
     {

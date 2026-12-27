@@ -10,7 +10,7 @@ namespace Bit.Bsync;
 /// Uses a dedicated backing cache, account metadata and a shared physical lock namespace. Never access backing bytes directly.
 /// Plaintext exists in memory only; a read authenticates the entire object before exposing a seekable memory stream.
 /// </summary>
-public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobStorageOverhead, IBsyncBlobSizeLimit
+public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobStorageOverhead, IBsyncBlobSizeLimit, IBsyncImportStagingCollector
 {
     private const string Prefix = "encrypted-blob/v1/";
     private const string GarbagePrefix = "encrypted-blob-gc/v1/";
@@ -43,6 +43,11 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
 
     /// <inheritdoc />
     public Task<long> GetStoredBytesAsync(CancellationToken cancellationToken = default) => ((IBsyncBlobCacheInventory)_backing).GetStoredBytesAsync(cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>The backing cache's staging, which holds envelopes; none when it keeps no such staging.</remarks>
+    public Task<long> CollectAbandonedImportsAsync(TimeSpan minimumAge, int limit = 128, CancellationToken cancellationToken = default) =>
+        _backing is IBsyncImportStagingCollector staging ? staging.CollectAbandonedImportsAsync(minimumAge, limit, cancellationToken) : Task.FromResult(0L);
 
     /// <inheritdoc />
     /// <remarks>
@@ -226,6 +231,70 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
     }
 
     /// <summary>
+    /// <see cref="MigrateAsync"/> for a source that may be damaged: returns <see langword="false"/> when it no longer holds
+    /// the content. An envelope an interrupted migration left is replaced unread, since the verified content is at hand.
+    /// </summary>
+    internal async Task<bool> TryMigrateAsync(IBsyncBlobCache source, string sha256, CancellationToken cancellationToken)
+    {
+        // Read again before giving content up: it is about to be deleted.
+        if ((await ReadVerifiedAsync(source, sha256, cancellationToken).ConfigureAwait(false) ?? await ReadVerifiedAsync(source, sha256, cancellationToken).ConfigureAwait(false)) is not { } bytes) return false;
+        try
+        {
+            await using var held = await _locks.AcquireAsync(LockName, cancellationToken).ConfigureAwait(false);
+            var (record, state) = await ReadAsync(sha256, cancellationToken).ConfigureAwait(false);
+            var complete = await EncryptAsync(sha256, bytes, true, cancellationToken).ConfigureAwait(false);
+            await CommitAsync(sha256, record, state with { Complete = complete }, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private async Task<byte[]?> ReadVerifiedAsync(IBsyncBlobCache source, string sha256, CancellationToken cancellationToken)
+    {
+        await using var stream = await source.OpenReadAsync(sha256, cancellationToken).ConfigureAwait(false);
+        if (stream is null) return null;
+        var bytes = await ReadBoundedAsync(stream, _maximum, plaintext: true, cancellationToken).ConfigureAwait(false);
+        if (Hash(bytes) == sha256) return bytes;
+        CryptographicOperations.ZeroMemory(bytes);
+        return null;
+    }
+
+    /// <summary>
+    /// <see cref="RotateAsync"/> for a cache whose storage may have lost or damaged some of its envelopes: those parts are
+    /// dropped (nothing can read them), so one of them does not keep the others under the old key. A part whose envelope is
+    /// as it was written but does not open still fails. Parts that have the write key already are left alone.
+    /// </summary>
+    internal async Task RotateReadableAsync(string sha256, CancellationToken cancellationToken)
+    {
+        await using var held = await _locks.AcquireAsync(LockName, cancellationToken).ConfigureAwait(false);
+        var (record, state) = await ReadAsync(sha256, cancellationToken).ConfigureAwait(false);
+        var next = state with
+        {
+            Complete = await RotatePartAsync(sha256, state.Complete, true, cancellationToken).ConfigureAwait(false),
+            Partial = await RotatePartAsync(sha256, state.Partial, false, cancellationToken).ConfigureAwait(false),
+        };
+        if (record is not null && next != state) await CommitAsync(sha256, record, next, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<BsyncEncryptedBlobPart?> RotatePartAsync(string sha256, BsyncEncryptedBlobPart? part, bool complete, CancellationToken cancellationToken)
+    {
+        if (part is null || (part.KeyId == _writeKey.KeyId && part.KeyVersion == _writeKey.Version)) return part;
+        if (!await IsStoredAsync(part, cancellationToken).ConfigureAwait(false) && !await IsStoredAsync(part, cancellationToken).ConfigureAwait(false)) return null;
+        var bytes = await DecryptAsync(sha256, part, complete, cancellationToken).ConfigureAwait(false);
+        try { return await EncryptAsync(sha256, bytes, complete, cancellationToken).ConfigureAwait(false); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    /// <summary>Whether the part's envelope is stored as it was written.</summary>
+    private async Task<bool> IsStoredAsync(BsyncEncryptedBlobPart part, CancellationToken cancellationToken)
+    {
+        await using var stream = await _backing.OpenReadAsync(part.CipherHash, cancellationToken).ConfigureAwait(false);
+        if (stream is null) return false;
+        var envelope = await ReadBoundedAsync(stream, checked(_maximum + 28), plaintext: false, cancellationToken).ConfigureAwait(false);
+        return envelope.Length == part.Length + 28 && Hash(envelope) == part.CipherHash;
+    }
+
+    /// <summary>
     /// Reclaims only journaled encrypted envelopes no current record references. Unknown backing objects/partials are preserved.
     /// All metadata is validated before any deletion. Bounded to 10,000 records per namespace; larger caches fail explicitly.
     /// </summary>
@@ -233,7 +302,7 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
     {
         await using var held = await _locks.AcquireAsync(LockName, cancellationToken).ConfigureAwait(false);
         var active = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var record in await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false))
+        foreach (var record in await RecordsAsync(Prefix, cancellationToken, MaximumReconciled).ConfigureAwait(false))
         {
             var state = Parse(record);
             foreach (var (part, complete) in new[] { (state.Complete, true), (state.Partial, false) })
@@ -244,7 +313,14 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
                 active.Add(part.CipherHash);
             }
         }
-        var garbage = await RecordsAsync(GarbagePrefix, cancellationToken).ConfigureAwait(false);
+        return await RemoveAbandonedAsync(active, await RecordsAsync(GarbagePrefix, cancellationToken, MaximumReconciled).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    private const int MaximumReconciled = 10000;
+
+    /// <summary>Removes the journaled envelopes no part names, with their journal records. The caller holds the lock.</summary>
+    private async Task<int> RemoveAbandonedAsync(HashSet<string> active, List<BsyncOrchestrationRecord> garbage, CancellationToken cancellationToken)
+    {
         foreach (var record in garbage) { ValidateHash(record.Key[GarbagePrefix.Length..]); if (record.Payload != "1") throw new InvalidDataException("Unsupported encryption journal schema."); }
         var removed = 0;
         foreach (var record in garbage.Where(record => !active.Contains(record.Key[GarbagePrefix.Length..])))
@@ -258,6 +334,26 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         }
         return removed;
     }
+
+    /// <summary>The hashes of every object a record names, unfinished transfers included, without decrypting any.</summary>
+    internal async Task<IReadOnlyList<string>> ListRecordedAsync(CancellationToken cancellationToken) =>
+        (await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false)).Select(record => record.Key[Prefix.Length..]).ToArray();
+
+    /// <summary>
+    /// <see cref="ReconcileAsync"/> without decrypting anything and for a cache of any size: removes the envelopes the journal
+    /// names and no record does, what a crash or a full device leaves between two writes. An envelope a record names stays,
+    /// readable or not.
+    /// </summary>
+    internal async Task ReconcileAbandonedAsync(CancellationToken cancellationToken)
+    {
+        await using var held = await _locks.AcquireAsync(LockName, cancellationToken).ConfigureAwait(false);
+        var active = (await RecordsAsync(Prefix, cancellationToken).ConfigureAwait(false)).Select(Parse)
+            .SelectMany(state => new[] { state.Complete?.CipherHash, state.Partial?.CipherHash }).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        await RemoveAbandonedAsync(active, await RecordsAsync(GarbagePrefix, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What this cache keeps in the metadata store, for deleting an account's attachments without their key.</summary>
+    internal static IReadOnlyList<string> MetadataPrefixes { get; } = [Prefix, GarbagePrefix];
 
     private async Task<BsyncEncryptedBlobPart> EncryptAsync(string hash, byte[] bytes, bool complete, CancellationToken ct)
     {
@@ -343,14 +439,14 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         }
     }
 
-    private async Task<List<BsyncOrchestrationRecord>> RecordsAsync(string prefix, CancellationToken ct)
+    private async Task<List<BsyncOrchestrationRecord>> RecordsAsync(string prefix, CancellationToken ct, int maximum = int.MaxValue)
     {
         List<BsyncOrchestrationRecord> records = []; string? after = null;
         while (true)
         {
             var page = await _metadata.ReadPageAsync(prefix, after, 1000, ct).ConfigureAwait(false);
             records.AddRange(page);
-            if (records.Count > 10000) throw new IOException("Encrypted cache maintenance exceeds 10,000-record bound.");
+            if (records.Count > maximum) throw new IOException("Encrypted cache maintenance exceeds 10,000-record bound.");
             if (page.Count < 1000) return records;
             after = page[^1].Key;
         }

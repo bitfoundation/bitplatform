@@ -18,6 +18,22 @@ only in this file.
 
 ## 12.0.0
 
+### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
+
+No name changes, and most apps have nothing to do. The pager used to wrap onto a second row where its parts did not fit. It
+now leaves parts out instead, by the width the range and the page size leave to its buttons: first the page number, which
+screen readers still read, and then the First page and Last page buttons, which are gone for everyone (`display: none`) and
+no longer a tab stop. On a phone that is usually the case. The range, the page size, Previous page and Next page stay at any
+width, and one of the two buttons that has the focus stays until the focus leaves it.
+
+- A browser test that presses First page or Last page at a phone's width uses Previous page and Next page instead, or a wider
+  viewport. To offer those jumps there, call `GoToPageAsync` from a button of your own.
+- `.bit-dtg-pager` is a grid container rather than a wrapping flex one, so a `flex-wrap` or `justify-content` written on it
+  through `Styles.Pager` or `Classes.Pager` no longer does what it did.
+
+A pager button that disables itself by reaching the first or the last page now hands the focus to Next page or Previous page,
+where it used to drop to the document.
+
 ### The `Color` of `BitDialog` paints the Ok button alone ([#15958](https://github.com/bitfoundation/bitplatform/issues/15958))
 
 No name changes. A `Color` on `BitDialog` (or on `BitDialogParams`) used to paint the Cancel button as well, so a dialog

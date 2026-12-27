@@ -33,6 +33,9 @@ If you are targeting Interactive Server and images are central to your applicati
   their own.
 - To send less, load what `e.File.RequestImageFileAsync("image/jpeg", 1600, 1600)` returns instead of `e.File`: Blazor has
   the browser shrink the photo before the upload. Re-encoding it drops its metadata.
+- Load picked files with `LoadAsync(file)` or `BmageImageSource.FromBrowserFile`, which open each file only when it is
+  read. A stream you open yourself starts arriving at once, and the circuit answers nothing else until it is read: load it
+  before any other JavaScript interop, and open one at a time.
 - Prefer the headless API on the server for bulk work, and use the browser only for what needs a browser.
 - Consider whether the client project with WebAssembly is a better fit for the image-heavy pages.
 

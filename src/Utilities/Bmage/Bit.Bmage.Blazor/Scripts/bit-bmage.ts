@@ -19,10 +19,13 @@ interface DotNetObject {
 class ByteResult {
     private _bytes: Uint8Array | null;
     private _info: Record<string, unknown>;
+    private _released?: () => void;
 
-    constructor(bytes: Uint8Array, info?: Record<string, unknown>) {
+    /** released is called once .NET is done with the result. */
+    constructor(bytes: Uint8Array, info?: Record<string, unknown>, released?: () => void) {
         this._bytes = bytes;
         this._info = info ?? {};
+        this._released = released;
     }
     /** Small JSON descriptor: dimensions, mime type and so on. */
     info() {
@@ -36,6 +39,7 @@ class ByteResult {
     /** Releases the payload so the browser can reclaim it without waiting for GC. */
     dispose() {
         this._bytes = null;
+        this._released?.();
     }
 }
 
@@ -663,20 +667,20 @@ function probeMaxCanvasArea() {
 }
 
 /**
- * Reads the first image on the clipboard, or null when there is none. One larger than maxBytes is not read at all: the
- * result carries only its size, flagged tooLarge.
+ * Reads the first image on the clipboard, or null when there is none. An SVG, which .NET refuses, is only taken when there
+ * is nothing else: a picture copied as both comes with the SVG first in Chromium. One larger than maxBytes
+ * is not read at all: the result carries only its size, flagged tooLarge.
  */
 export async function readClipboardImage(maxBytes?: number) {
     if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('This browser does not support reading images from the clipboard.');
     const items = await navigator.clipboard.read();
-    for (const item of items) {
-        const type = item.types.find((t) => t.startsWith('image/'));
-        if (!type) continue;
-        const blob = await item.getType(type);
-        if (maxBytes && blob.size > maxBytes) return new ByteResult(new Uint8Array(0), { mimeType: type, tooLarge: true, size: blob.size });
-        return new ByteResult(new Uint8Array(await blobToArrayBuffer(blob)), { mimeType: type });
-    }
-    return null;
+    const images = items.flatMap((item) => item.types.filter((t) => t.startsWith('image/')).map((type) => ({ item, type })));
+    const image = images.find((i) => i.type !== 'image/svg+xml') ?? images[0];
+    if (!image) return null;
+    const { item, type } = image;
+    const blob = await item.getType(type);
+    if (maxBytes && blob.size > maxBytes) return new ByteResult(new Uint8Array(0), { mimeType: type, tooLarge: true, size: blob.size });
+    return new ByteResult(new Uint8Array(await blobToArrayBuffer(blob)), { mimeType: type });
 }
 
 let pasteListenerId = 0;
@@ -741,9 +745,37 @@ export async function writeClipboardImage(bytes: any, mimeType: string) {
     await navigator.clipboard.write([new ClipboardItem({ [mimeType]: blob })]);
 }
 
-/** Fetches a remote image. Subject to CORS; the caller decides whether credentials are sent. */
-export async function fetchImage(url: string, withCredentials: boolean, maxBytes: number) {
-    const response = await fetch(url, { credentials: withCredentials ? 'include' : 'omit', mode: 'cors' });
+// What stops each fetch .NET may still cancel, by the id it gave it: the download while it runs, and after that the
+// result, until .NET releases it. .NET never receives the result of a call it cancelled, so only the page can drop it.
+const fetches = new Map<string, () => void>();
+
+/**
+ * Fetches a remote image. Subject to CORS; the caller decides whether credentials are sent. One given an id can be
+ * stopped with cancelFetch.
+ */
+export async function fetchImage(url: string, withCredentials: boolean, maxBytes: number, id?: string) {
+    if (!id) return await fetchBytes(url, withCredentials, maxBytes);
+    const controller = new AbortController();
+    fetches.set(id, () => controller.abort());
+    let result: ByteResult | null = null;
+    try {
+        result = await fetchBytes(url, withCredentials, maxBytes, controller.signal, () => fetches.delete(id));
+        // Cancelled as the last of it arrived.
+        if (controller.signal.aborted) result = null;
+        return result;
+    } finally {
+        if (result) fetches.set(id, () => result!.dispose());
+        else fetches.delete(id);
+    }
+}
+
+/** Stops the download of a fetchImage call .NET no longer waits for, or drops the file when it is complete. */
+export function cancelFetch(id: string) {
+    fetches.get(id)?.();
+}
+
+async function fetchBytes(url: string, withCredentials: boolean, maxBytes: number, signal?: AbortSignal, released?: () => void) {
+    const response = await fetch(url, { credentials: withCredentials ? 'include' : 'omit', mode: 'cors', signal });
     if (!response.ok) throw new Error(`Fetching the image failed with HTTP ${response.status}.`);
     // Only the body is counted: Content-Length gives the encoded length, which is not the size of the bytes read.
     const chunks: Uint8Array[] = [];
@@ -766,7 +798,7 @@ export async function fetchImage(url: string, withCredentials: boolean, maxBytes
         bytes.set(chunk, offset);
         offset += chunk.byteLength;
     }
-    return new ByteResult(bytes, { mimeType: (response.headers.get('Content-Type') ?? '').toLowerCase() });
+    return new ByteResult(bytes, { mimeType: (response.headers.get('Content-Type') ?? '').toLowerCase() }, released);
 }
 
 /** Triggers a browser download of the given bytes. */

@@ -309,6 +309,57 @@ public sealed class PostgreSqlAuthorityTests
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => _database.AuthorityAsync(configure: o => With(o, "Bad-Channel", true)));
     }
 
+    [TestMethod(DisplayName = "P7: disposing sends every announcement, also while an earlier batch is still being sent")]
+    public async Task DisposingFinishesEveryAnnouncement()
+    {
+        // The authority's connections find this pg_notify before PostgreSQL's own: it holds the first scope's back until the test lets go.
+        await using var holder = await _database.DataSource.OpenConnectionAsync();
+        await RunAsync("""
+            CREATE FUNCTION public.pg_notify(channel text, payload text) RETURNS void LANGUAGE plpgsql AS $$
+            BEGIN
+                IF payload LIKE '%first%' THEN PERFORM pg_advisory_xact_lock(16054); END IF;
+                PERFORM pg_catalog.pg_notify(channel, payload);
+            END $$
+            """);
+        await RunAsync("SELECT pg_advisory_lock(16054)");
+        await using var listener = await _database.DataSource.OpenConnectionAsync();
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        listener.Notification += (_, e) => heard.Enqueue(e.Payload);
+        await using (var listen = new NpgsqlCommand("LISTEN bsync_commits", listener))
+        {
+            await listen.ExecuteNonQueryAsync();
+        }
+
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_database.ConnectionString) { SearchPath = "public,pg_catalog" }.ToString());
+        var authority = await _database.AuthorityAsync(source: source);
+        await authority.UpsertAsync("first", new Note { Id = "n1" });
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (await RunAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted") is not 1L)
+        {
+            Assert.IsTrue(DateTime.UtcNow < deadline, "The first batch was not sent.");
+            await Task.Delay(20);
+        }
+
+        await authority.UpsertAsync("second", new Note { Id = "n2" });
+        var disposing = authority.DisposeAsync().AsTask();
+        await Task.Delay(1000);
+        Assert.IsFalse(disposing.IsCompleted, "The first batch is still being sent.");
+        await RunAsync("SELECT pg_advisory_unlock(16054)");
+        await disposing.WaitAsync(TimeSpan.FromSeconds(10));
+        while (heard.Count < 2)
+        {
+            Assert.IsTrue(await listener.WaitAsync(TimeSpan.FromSeconds(10)), "A commit was not announced.");
+        }
+
+        Assert.IsTrue(heard.Any(payload => payload.Contains("first", StringComparison.Ordinal)) && heard.Any(payload => payload.Contains("second", StringComparison.Ordinal)));
+
+        async Task<object?> RunAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, holder);
+            return await command.ExecuteScalarAsync();
+        }
+    }
+
     [TestMethod(DisplayName = "P7: a publication in a caller's transaction is announced on the same instance once it commits; a throwing subscriber stops nothing")]
     public async Task CallerTransactionPublicationHintsSameInstance()
     {

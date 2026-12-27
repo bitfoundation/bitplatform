@@ -47,6 +47,12 @@
             <BitDataGridColumn Property="i => i.Name" />
         </BitDataGrid>
     </div>
+    <div style="width: 360px;">
+        <BitDataGrid TItem="Item" Id="grid-phone-many" Items="@_items1234" Pageable="true" PageSize="10" AriaLabel="Phone, many rows">
+            <BitDataGridColumn Property="i => i.Id" />
+            <BitDataGridColumn Property="i => i.Name" />
+        </BitDataGrid>
+    </div>
 </E2ESection>
 
 <E2ESection Id="shrink" Title="A pager in a grid as wide as its content">
@@ -149,6 +155,7 @@
 
     private readonly List<Item> _items5 = CreateItems(5);
     private readonly List<Item> _items95 = CreateItems(95);
+    private readonly List<Item> _items1234 = CreateItems(1234);
     private readonly List<Item> _noItems = [];
 
     // A long and a short value of each direction.

@@ -80,7 +80,7 @@ public sealed class BitFluentIconsTests
     [TestMethod]
     public void TheFontShouldHoldExactlyTheGlyphsTheRulesDraw()
     {
-        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/FluentSystemIcons-Resizable\.\d+\.\d+\.\d+\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
+        Assert.IsTrue(Regex.IsMatch(Set.Font!, @"^fonts/FluentSystemIcons-Resizable\.\d+\.\d+\.\d+\.[\da-f]{8}\.woff2$"), $"The icon set does not name the font its @font-face loads: {Set.Font}.");
 
         var drawn = Rules.Value.Values.SelectMany(IconFontSubsetter.Codepoints).Distinct().ToList();
         var cmap = TrueTypeSubsetter.ReadCmap(Font.Value.Tables["cmap"]);

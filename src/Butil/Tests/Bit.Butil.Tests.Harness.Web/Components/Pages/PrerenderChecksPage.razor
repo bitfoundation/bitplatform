@@ -14,6 +14,9 @@
 @* With no runtime there is no user to verify, so the answer has to be no rather than whatever the defaults add up to. *@
 <p id="check-webauthn-verify">@_webAuthnVerified</p>
 
+@* A secret is told from none by null alone: an empty one would be used as a key. *@
+<p id="check-webauthn-prf">@_webAuthnSecret</p>
+
 @* Both promise an inactive payload, which a caller reads without a null check. *@
 <p id="check-push-get">@_pushGet</p>
 <p id="check-push-subscribe">@_pushSubscribe</p>
@@ -22,12 +25,14 @@
     public const string Route = "/prerender-checks";
 
     private bool? _webAuthnVerified;
+    private string? _webAuthnSecret;
     private string? _pushGet;
     private string? _pushSubscribe;
 
     protected override async Task OnInitializedAsync()
     {
         _webAuthnVerified = await WebAuthn.Verify();
+        _webAuthnSecret = await WebAuthn.GetPrfSecret([1]) is { } secret ? $"{secret.Length} bytes" : "null";
         _pushGet = Describe(await Push.GetSubscription());
         _pushSubscribe = Describe(await Push.Subscribe("key"));
     }

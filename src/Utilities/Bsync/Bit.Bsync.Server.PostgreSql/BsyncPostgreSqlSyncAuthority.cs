@@ -47,10 +47,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     where TDocument : class, IBsyncEntity
 {
     /// <summary>The <c>NOTIFY</c> channel used for commit hints.</summary>
-    public const string Channel = "bsync_commits";
-
-    // Commits are announced after this delay, so a burst of commits in one scope costs one NOTIFY.
-    private static readonly TimeSpan NotifyDelay = TimeSpan.FromMilliseconds(20);
+    public const string Channel = BsyncPostgreSqlCommitChannel.DefaultName;
 
     // The push whose write handler may be running on this flow (see ActivePush).
     private static readonly AsyncLocal<ActivePush?> CurrentPush = new();
@@ -76,8 +73,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     private Action<BsyncAuthorityCommit>? _committed;
     private CancellationTokenSource? _listening;
     private Task? _listener;
-    private HashSet<string>? _pendingNotify;
+    private readonly HashSet<string> _pendingNotify = new(StringComparer.Ordinal);
     private Task _notifying = Task.CompletedTask;
+    private bool _notifies;
     private volatile string _epoch = string.Empty;
 
     private BsyncPostgreSqlSyncAuthority(BsyncPostgreSqlSyncAuthorityOptions<TDocument> options)
@@ -115,12 +113,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             throw new ArgumentException("Readers and PrincipalKey are set together.", nameof(options));
         }
 
-        if (options.NotifyChannel is not { Length: > 0 and <= 63 } channel
-            || !(char.IsAsciiLetterLower(channel[0]) || channel[0] == '_')
-            || !channel.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_'))
-        {
-            throw new ArgumentException("NotifyChannel uses 1..63 lower-case letters, digits and underscores, and starts with a letter or underscore.", nameof(options));
-        }
+        BsyncPostgreSqlCommitChannel.Validate(options.NotifyChannel, nameof(options));
 
         if (options.Rules is not null && options.Readers is not null)
         {
@@ -160,6 +153,18 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             throw new BsyncProtocolException("The pull limit must be at least 1.");
         }
 
+        try
+        {
+            return await PullCoreAsync(context, request, others, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && IsTransient(error))
+        {
+            throw Unavailable(error);
+        }
+    }
+
+    private async Task<BsyncPullResult<TDocument>> PullCoreAsync(BsyncCallContext context, BsyncPullRequest request, HashSet<string>? others, CancellationToken cancellationToken)
+    {
         var limit = Math.Min(request.BatchSize, _options.MaxPageSize);
 
         // One connection and one snapshot (P6): the epoch, the feed and its documents are read consistently.
@@ -402,6 +407,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             Announce(new BsyncAuthorityCommit(context.Scope, committed) { Principals = principals });
         }
 
+        BsyncOperationFailures.Report(outcomes);
         return new BsyncPushResult<TDocument>(outcomes);
     }
 
@@ -769,7 +775,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         {
             permitted = _options.CanWrite is not { } canWrite || canWrite(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (IsDeterministic(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -779,12 +785,12 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             return BsyncPushOutcome<TDocument>.Rejected(opId, BsyncPushErrorCodes.Forbidden);
         }
 
-        if (_options.Rules?.CheckWrite(context, operation) is { } outside)
+        if (_options.Rules?.CheckWrite(context, operation, IsDeterministic) is { } outside)
         {
             return outside;
         }
 
-        if (BsyncReaderChanges.Check(context, operation, current?.Document, granted, _readers, _options.CanChangeReaders) is { } refused)
+        if (BsyncReaderChanges.Check(context, operation, current?.Document, granted, _readers, _options.CanChangeReaders, IsDeterministic) is { } refused)
         {
             return refused;
         }
@@ -794,7 +800,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         {
             invalid = _options.Validator?.Invoke(context, operation, current?.Document);
         }
-        catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+        catch (Exception failure) when (IsDeterministic(failure))
         {
             return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
         }
@@ -824,9 +830,20 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 decision = await handler.HandleAsync(new BsyncWriteContext<TDocument>(context, offered, copy, connection, transaction), cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The write handler returned no decision.");
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (IsDeterministic(failure) || IsConstraintViolation(failure))
             {
-                await transaction.RollbackAsync("bs_op", cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await transaction.RollbackAsync("bs_op", cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception) when (connection.State != ConnectionState.Open)
+                {
+                    // The connection was lost with the transaction: the handler's failure is a symptom, not an answer. A
+                    // caller that cancelled gets its cancellation, not an outage.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw Unavailable(failure);
+                }
+
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure);
             }
 
@@ -873,7 +890,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             {
                 readers = compute(accepted).ToList();
             }
-            catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
+            catch (Exception failure) when (IsDeterministic(failure))
             {
                 if (savepoint)
                 {
@@ -1859,43 +1876,47 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
         lock (_notifyGate)
         {
-            if (_pendingNotify is not null)
+            _pendingNotify.Add(commit.Scope);
+            if (!_notifies)
             {
-                _pendingNotify.Add(commit.Scope);
-                return;
+                _notifies = true;
+                _notifying = Task.Run(SendNotificationsAsync);
+            }
+        }
+    }
+
+    // The only sender, until nothing is pending: what commits during a send goes with the next one, and disposing waits for all.
+    private async Task SendNotificationsAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(BsyncPostgreSqlCommitChannel.NotifyDelay).ConfigureAwait(false);
+            string[] scopes;
+            lock (_notifyGate)
+            {
+                if (_pendingNotify.Count == 0)
+                {
+                    _notifies = false;
+                    return;
+                }
+
+                scopes = [.. _pendingNotify];
+                _pendingNotify.Clear();
             }
 
-            _pendingNotify = new HashSet<string>(StringComparer.Ordinal) { commit.Scope };
-            _notifying = Task.Run(FlushNotificationsAsync);
+            try
+            {
+                await BsyncPostgreSqlCommitChannel.NotifyAsync(_source, _options.NotifyChannel, [.. scopes.Select(scope => Payload(scope, callerTransaction: false))]).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Hints are best effort (I13): other instances' clients reconcile on their own schedule.
+                _logger?.LogWarning(error, "Bsync could not announce commits of collection {Collection} to other instances.", _options.Collection);
+            }
         }
     }
 
-    private async Task FlushNotificationsAsync()
-    {
-        await Task.Delay(NotifyDelay).ConfigureAwait(false);
-        string[] scopes;
-        lock (_notifyGate)
-        {
-            scopes = [.. _pendingNotify!];
-            _pendingNotify = null;
-        }
-
-        try
-        {
-            await using var command = _source.CreateCommand("SELECT pg_notify($1, s) FROM unnest($2::text[]) AS s");
-            command.Parameters.Add(new() { Value = _options.NotifyChannel });
-            command.Parameters.Add(new() { Value = scopes.Select(scope => Payload(scope, callerTransaction: false)).ToArray() });
-            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is NpgsqlException or IOException or TimeoutException or InvalidOperationException)
-        {
-            // Hints are best effort (I13): other instances' clients reconcile on their own schedule.
-            _logger?.LogWarning(error, "Bsync could not announce commits of collection {Collection} to other instances.", _options.Collection);
-        }
-    }
-
-    private string Payload(string scope, bool callerTransaction) =>
-        callerTransaction ? $"{_instance}\u001f{_options.Collection}\u001f{scope}\u001fc" : $"{_instance}\u001f{_options.Collection}\u001f{scope}";
+    private string Payload(string scope, bool callerTransaction) => BsyncPostgreSqlCommitChannel.Payload(_instance, _options.Collection, scope, callerTransaction);
 
     private void Raise(BsyncAuthorityCommit commit)
     {
@@ -1919,57 +1940,21 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
     }
 
-    private async Task ListenAsync(CancellationToken stopping)
-    {
-        var delay = TimeSpan.FromMilliseconds(200);
-        while (!stopping.IsCancellationRequested)
-        {
-            try
+    private Task ListenAsync(CancellationToken stopping) =>
+        BsyncPostgreSqlCommitChannel.ListenAsync(
+            _source,
+            _options.NotifyChannel,
+            payload =>
             {
-                await using var connection = await _source.OpenConnectionAsync(stopping).ConfigureAwait(false);
-                connection.Notification += (_, e) =>
+                // Another instance's commit, or a caller transaction's commit from this one (P7).
+                if (BsyncPostgreSqlCommitChannel.Read(payload, _instance) is { } commit && commit.Collection == _options.Collection)
                 {
-                    var parts = e.Payload.Split('\u001f');
-
-                    // Another instance's commit, or a caller transaction's commit from this one (P7).
-                    if (parts.Length is 3 or 4 && parts[1] == _options.Collection && (parts[0] != _instance || (parts.Length == 4 && parts[3] == "c")))
-                    {
-                        Raise(new BsyncAuthorityCommit(parts[2], []));
-                    }
-                };
-                // Validated as a lower-case identifier, so quoting keeps the name exactly as pg_notify sends it.
-                await using (var listen = new NpgsqlCommand($"LISTEN \"{_options.NotifyChannel}\"", connection))
-                {
-                    await listen.ExecuteNonQueryAsync(stopping).ConfigureAwait(false);
+                    Raise(new BsyncAuthorityCommit(commit.Scope, []) { IsRemote = true });
                 }
-
-                delay = TimeSpan.FromMilliseconds(200);
-                while (!stopping.IsCancellationRequested)
-                {
-                    await connection.WaitAsync(stopping).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                // P7: any fault restarts the listener with backoff, and is logged; hints are best effort (protocol §8).
-                _logger?.LogWarning(error, "The Bsync commit listener of collection {Collection} failed; reconnecting in {Delay}.", _options.Collection, delay);
-                try
-                {
-                    await Task.Delay(delay, stopping).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-
-                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
-            }
-        }
-    }
+            },
+            $"collection {_options.Collection}",
+            _logger,
+            stopping);
 
     // ----------------------------------------------------------------------------------------------------------- helpers
 
@@ -2007,14 +1992,24 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }
-        catch (NpgsqlException error) when (IsTransient(error))
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && IsTransient(error))
         {
             // Nothing was committed; the client resends the same operations.
-            throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1));
+            throw Unavailable(error);
         }
     }
 
-    private static bool IsTransient(NpgsqlException error) =>
+    private static BsyncTransportException Unavailable(Exception error) =>
+        new(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, retryAfter: TimeSpan.FromSeconds(1), innerException: error);
+
+    /// <summary>Whether an operation's failure is lasting, so it rejects the operation (A3).</summary>
+    private static bool IsDeterministic(Exception error) => BsyncOperationFailures.IsDeterministic(error, IsTransient);
+
+    private static bool IsConstraintViolation(Exception error) => BsyncOperationFailures.IsConstraintViolation(error);
+
+    private static bool IsTransient(Exception error) => BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
+
+    private static bool IsTransientDatabaseError(DbException error) =>
         error.IsTransient
         || error is PostgresException
         {

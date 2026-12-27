@@ -119,6 +119,31 @@ public sealed class ComponentTests
         Assert.AreEqual(_notes.Status.State.ToString(), html);
     }
 
+    [TestMethod(DisplayName = "#16054: BsyncIssueList and BsyncDiagnosticsPanel render while the replica is locked")]
+    public async Task ComponentsRenderWhileLocked()
+    {
+        await _session.DisposeAsync();
+        _session = new BsyncSession<Note>(new BsyncSessionOptions<Note>
+        {
+            OpenReplica = (_, _) => throw new BsyncReplicaKeyUnavailableException(locked: true),
+            CreateTransport = _ => new BsyncInProcessTransport<Note>(_server.Server),
+            Cloner = NoteJson.Clone,
+        });
+        _notes = new BsyncLocalSyncCollection<Note>(_session, _ => Task.FromResult("account"));
+
+        Assert.Contains("nothing to settle", await RenderAsync(builder =>
+        {
+            builder.OpenComponent<BsyncIssueList<Note>>(0);
+            builder.AddComponentParameter(1, nameof(BsyncIssueList<Note>.Empty), (RenderFragment)(b => b.AddContent(0, "nothing to settle")));
+            builder.CloseComponent();
+        }));
+        Assert.Contains("Locked", await RenderAsync(builder =>
+        {
+            builder.OpenComponent<BsyncDiagnosticsPanel<Note>>(0);
+            builder.CloseComponent();
+        }));
+    }
+
     [TestMethod(DisplayName = "D6: BsyncIssueList shows Empty without issues and one item per rejected change")]
     public async Task IssuesAreListed()
     {

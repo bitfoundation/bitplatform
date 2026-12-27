@@ -127,7 +127,7 @@
 
     @if (PagingActive && (PagerPlacement is BitPlacement.Top or BitPlacement.TopAndBottom))
     {
-        @RenderPager
+        @RenderPager(true)
     }
 
     @* ------------------------------------------------------- Grid viewport *@
@@ -545,7 +545,7 @@
 
     @if (PagingActive && (PagerPlacement is not BitPlacement.Top))
     {
-        @RenderPager
+        @RenderPager(false)
     }
 </div>
 
@@ -1230,27 +1230,28 @@
         </div>
     };
 
-    private RenderFragment RenderPager => @<div class="bit-dtg-pager @Classes?.Pager" style="@Styles?.Pager">
+    private RenderFragment RenderPager(bool top) => @<div class="bit-dtg-pager @Classes?.Pager" style="@Styles?.Pager">
         <div class="bit-dtg-pager-info">
             @{
                 var from = TotalCount == 0 ? 0 : (CurrentPage - 1) * _effectivePageSize + 1;
                 var to = Math.Min(CurrentPage * _effectivePageSize, TotalCount);
             }
             <span>@(TotalCountPending ? null : string.Format(Strings.PagerRangeFormat, from, to, TotalCount))</span>
-            <select disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-page-size" aria-label="@Strings.RowsPerPageLabel" @onchange="e => { if (int.TryParse((string?)e.Value, out var ps)) return SetPageSizeAsync(ps); return Task.CompletedTask; }">
+            <select disabled="@(Disabled)" aria-disabled="@(Disabled ? "true" : null)" class="bit-dtg-page-size" aria-label="@Strings.RowsPerPageLabel" @bind:get="_effectivePageSize" @bind:set="SetPageSizeAsync">
                 @foreach (var size in EffectivePageSizeOptions)
                 {
-                    <option value="@size" selected="@(size == _effectivePageSize)">@string.Format(Strings.PerPageFormat, size)</option>
+                    @* Keyed, for a size that joins the options or leaves them would otherwise hand its element, selected or not, to the next. *@
+                    <option @key="size" value="@size">@string.Format(Strings.PerPageFormat, size)</option>
                 }
             </select>
         </div>
         <div class="bit-dtg-pager-buttons">
             @* The arrows are bidi-mirrored characters, so a right-to-left grid already points them the way its pages run. *@
-            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.FirstPageLabel" disabled="@PreviousPagesDisabled" aria-disabled="@(PreviousPagesDisabled ? "true" : null)" @onclick="() => GoToPageAsync(1)"><span aria-hidden="true">«</span></button>
-            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.PreviousPageLabel" disabled="@PreviousPagesDisabled" aria-disabled="@(PreviousPagesDisabled ? "true" : null)" @onclick="() => GoToPageAsync(CurrentPage - 1)"><span aria-hidden="true">‹</span></button>
+            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.FirstPageLabel" disabled="@PreviousPagesDisabled" aria-disabled="@(PreviousPagesDisabled ? "true" : null)" @onclick="() => GoToPageFromPagerAsync(1, top)"><span aria-hidden="true">«</span></button>
+            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.PreviousPageLabel" disabled="@PreviousPagesDisabled" aria-disabled="@(PreviousPagesDisabled ? "true" : null)" @onclick="() => GoToPageFromPagerAsync(CurrentPage - 1, top)"><span aria-hidden="true">‹</span></button>
             <span class="bit-dtg-pager-current">@(TotalCountPending ? null : string.Format(Strings.PagerPageFormat, CurrentPage, TotalPages))</span>
-            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.NextPageLabel" disabled="@NextPagesDisabled" aria-disabled="@(NextPagesDisabled ? "true" : null)" @onclick="() => GoToPageAsync(CurrentPage + 1)"><span aria-hidden="true">›</span></button>
-            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.LastPageLabel" disabled="@NextPagesDisabled" aria-disabled="@(NextPagesDisabled ? "true" : null)" @onclick="() => GoToPageAsync(TotalPages)"><span aria-hidden="true">»</span></button>
+            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.NextPageLabel" disabled="@NextPagesDisabled" aria-disabled="@(NextPagesDisabled ? "true" : null)" @onclick="() => GoToPageFromPagerAsync(CurrentPage + 1, top)"><span aria-hidden="true">›</span></button>
+            <button type="button" class="bit-dtg-btn bit-dtg-pager-btn" aria-label="@Strings.LastPageLabel" disabled="@NextPagesDisabled" aria-disabled="@(NextPagesDisabled ? "true" : null)" @onclick="() => GoToPageFromPagerAsync(TotalPages, top)"><span aria-hidden="true">»</span></button>
         </div>
     </div>;
 }

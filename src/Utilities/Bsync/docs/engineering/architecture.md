@@ -545,7 +545,14 @@ and removes the plain write-ahead log before the swap and closes only that file'
 survive on flash storage. An encrypted IndexedDB replica keeps a sealed `bsync:strict` marker once every value is sealed
 (a plain replica opened with a key is sealed in place first) and then refuses plain values (A8). `BsyncIndexedDbEncryption.RotateKeyAsync`
 re-encrypts under a new key behind an encrypted rotation-target marker, resumable after a crash; commits from handles
-opened before the rotation are refused (A15). Unmaintained SQLCipher
+opened before the rotation are refused (A15). BlazeDb encrypts whole files with their name as associated data; a small
+file sealed with the key (`bsync-key.blz`) tells a wrong key from damage, and an unencrypted one (`bsync-collections.blz`)
+names the collections a database may hold, so one whose key is gone is deleted only when nothing unasked goes with it. Its rotation, and encrypting a plain database,
+write every file with the new key beside the old ones, decide with one atomic write and then replace the old ones, which
+needs no more room than the second copy, so an interruption or a full device leaves the database in one key. In multi-tab
+mode every open tab holds a shared Web Lock on the database, and a key change takes it alone. An open database's key crosses
+tabs only with `ShareEncryptionKey`, and opens only the database there is: a new or plain one gets the application's own.
+Unmaintained SQLCipher
 bundle (R4) is tracked in [implementation plan](implementation-plan.md). **Status:** Accepted; opt-in.
 
 ### ADR-025: Encrypted blob envelopes (v1)
@@ -879,7 +886,7 @@ qualifier says where), **Partial** (gap stated), **Open**.
 | I16 | Truthful confirmation levels. | Partial | No server "current up to" watermark exposed. |
 | I17 | Schema compatibility; old clients cannot erase unknown fields. | Yes | With a schema history (`BsyncEndpointOptions.Migrations`, C5) the server keeps the stored members an older client does not send; otherwise with `[JsonExtensionData]`. Store schemas migrate forward; newer refused. |
 | I18 | Equal authorization and business rules on every host. | Enforced (reference) | All hosts call the same authority (`HostEquivalence`). |
-| I19 | Rejected or conflicting records do not block independent work. | Enforced (reference, PostgreSQL) | Parking, conflict budget, groups. Deterministic server exceptions still loop as 503 (A3). |
+| I19 | Rejected or conflicting records do not block independent work. | Enforced (reference, PostgreSQL) | Parking, conflict budget, groups. Deterministic server exceptions reject their operation (A3). |
 | I20 | Eventual convergence under stated assumptions after quiescence. | Partial | 60 seeded schedules, four policies, restores, groups; assumptions below. |
 | I21 | Readiness requires available, verified required content. | Partial | External deletion can race an already-open stream. |
 | I22 | An incomplete candidate never replaces a complete active package. | Enforced | One conditional pointer transaction. |

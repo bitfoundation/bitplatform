@@ -30,6 +30,7 @@
     <!-- Built and published (not referenced) so the tests can serve the WebAssembly harness. -->
     <ProjectReference Include="..\Bit.Bsync.Tests.BrowserHost\Bit.Bsync.Tests.BrowserHost.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\Samples\Wasm\Bit.Bsync.Samples.Wasm\Bit.Bsync.Samples.Wasm.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\Samples\Passkey\Bit.Bsync.Samples.Passkey\Bit.Bsync.Samples.Passkey.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\Samples\Auto\Bit.Bsync.Samples.Auto\Bit.Bsync.Samples.Auto.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\Samples\Tasks\Bit.Bsync.Samples.Tasks.Server\Bit.Bsync.Samples.Tasks.Server.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\Samples\Wpf\Bit.Bsync.Samples.Wpf.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Condition="'$(OS)' == 'Windows_NT'" />
@@ -55,6 +56,9 @@
     <MSBuild Projects="..\..\Samples\Wasm\Bit.Bsync.Samples.Wasm\Bit.Bsync.Samples.Wasm.csproj"
              Targets="Publish"
              Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)wasm-sample\" />
+    <MSBuild Projects="..\..\Samples\Passkey\Bit.Bsync.Samples.Passkey\Bit.Bsync.Samples.Passkey.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)passkey-sample\" />
     <MSBuild Projects="..\..\Samples\Auto\Bit.Bsync.Samples.Auto\Bit.Bsync.Samples.Auto.csproj"
              Targets="Publish"
              Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\$(OutDir)auto-sample\" />

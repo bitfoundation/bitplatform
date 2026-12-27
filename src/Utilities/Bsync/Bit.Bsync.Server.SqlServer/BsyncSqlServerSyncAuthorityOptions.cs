@@ -4,7 +4,7 @@ namespace Bit.Bsync;
 
 /// <summary>Configuration for <see cref="BsyncSqlServerSyncAuthority{TDocument}"/>.</summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed class BsyncSqlServerSyncAuthorityOptions<TDocument>
+public sealed record BsyncSqlServerSyncAuthorityOptions<TDocument>
     where TDocument : class, IBsyncEntity
 {
     /// <summary>
@@ -131,4 +131,7 @@ public sealed class BsyncSqlServerSyncAuthorityOptions<TDocument>
 
     /// <summary>Receives warnings, for example when commit polling fails or a commit subscriber throws. Optional.</summary>
     public Microsoft.Extensions.Logging.ILogger? Logger { get; init; }
+
+    /// <summary>The collection and schema only: a record would print <see cref="ConnectionString"/>, password included.</summary>
+    public override string ToString() => $"{nameof(BsyncSqlServerSyncAuthorityOptions<TDocument>)} {{ Collection = {Collection}, Schema = {Schema} }}";
 }

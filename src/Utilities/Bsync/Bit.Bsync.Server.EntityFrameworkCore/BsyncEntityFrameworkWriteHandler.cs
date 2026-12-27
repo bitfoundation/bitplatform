@@ -1,6 +1,7 @@
 ﻿using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Bit.Bsync;
 
@@ -34,6 +35,13 @@ public sealed class BsyncEntityFrameworkWriteHandler<
 
         await using var context = createContext(write.Connection);
         await context.Database.UseTransactionAsync(write.Transaction, cancellationToken).ConfigureAwait(false);
+
+        // The transaction is the authority's to retry: a retrying strategy of the application's context would refuse it.
+        return await new BsyncEnlistedExecutionStrategy(context).ExecuteAsync(ct => ApplyAsync(context, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<BsyncWriteDecision<TDocument>> ApplyAsync(TContext context, BsyncWriteContext<TDocument> write, CancellationToken cancellationToken)
+    {
         var mapping = set.Map(context.Model);
         var document = write.Submitted;
         if (!mapping.TryKeyOf(document.Id, out var key))
@@ -71,10 +79,35 @@ public sealed class BsyncEntityFrameworkWriteHandler<
         }
 
         // A replicated write is already in the feed: a BsyncPublishingInterceptor on this context must not publish it again.
-        using (BsyncPublishingInterceptor.Suppress())
+        try
         {
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            using (BsyncPublishingInterceptor.Suppress())
+            {
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
+        catch (DbUpdateConcurrencyException conflict)
+        {
+            foreach (var entry in conflict.Entries)
+            {
+                if (await ChangedMeanwhileAsync(entry, cancellationToken).ConfigureAwait(false))
+                {
+                    // The application wrote the row since it was read above: the resend is decided from what it left.
+                    return BsyncWriteDecision<TDocument>.RetryLater(BsyncPushErrorCodes.Unavailable, "The row was changed while this change was applied.");
+                }
+            }
+
+            throw;
+        }
+
         return BsyncWriteDecision<TDocument>.Accept(document);
     }
+
+    /// <summary>
+    /// Whether the row is gone or has another concurrency token than the one read. If not, the save affects no row for a
+    /// lasting reason (a trigger, a token the mapping overwrote), and a resend would fail the same way.
+    /// </summary>
+    private static async Task<bool> ChangedMeanwhileAsync(EntityEntry entry, CancellationToken cancellationToken) =>
+        await entry.GetDatabaseValuesAsync(cancellationToken).ConfigureAwait(false) is not { } stored
+        || entry.Metadata.GetProperties().Any(p => p.IsConcurrencyToken && !p.GetValueComparer().Equals(entry.OriginalValues[p], stored[p]));
 }

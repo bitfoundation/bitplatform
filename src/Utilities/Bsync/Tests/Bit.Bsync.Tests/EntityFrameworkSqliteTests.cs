@@ -41,6 +41,105 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
             ? new DbContextOptionsBuilder<NoteDb>().UseSqlite(_file.ConnectionString).Options
             : new DbContextOptionsBuilder<NoteDb>().UseSqlite(connection).Options;
 
+    [TestMethod(DisplayName = "#16054: the application's own saves are announced once they are committed, to this process and through the relay")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task OwnSavesAreRelayed(bool intercepted)
+    {
+        var relay = new RecordingRelay();
+        await using var authority = await RelayedAsync(relay);
+        var heard = new List<string>();
+        authority.Committed += commit => heard.Add(commit.Scope);
+        var projection = BsyncProjection.For(Rows, authority);
+        await using var db = new NoteDb(intercepted ? Intercepted(new BsyncPublishingInterceptor(projection)) : Options());
+        Task<int> Save() => intercepted ? db.SaveChangesAsync() : db.SaveChangesAndPublishAsync(projection);
+        db.Notes.Add(new NoteRow { Id = "r", Tenant = "team", Title = "saved" });
+        await Save();
+        Assert.AreSequenceEqual(["notes/team"], relay.Published);
+        Assert.AreSequenceEqual(["team"], heard);
+
+        // In the application's own transaction only the application knows when it commits.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Notes.Add(new NoteRow { Id = "s", Tenant = "team", Title = "not committed yet" });
+        await Save();
+        Assert.HasCount(1, relay.Published);
+        await transaction.CommitAsync();
+    }
+
+    [TestMethod(DisplayName = "#16054: a commit relay that cannot subscribe leaves the poll running, and is tried again")]
+    public async Task FailingRelayLeavesThePoll()
+    {
+        var relay = new RecordingRelay { Refuse = true };
+        await using var authority = await RelayedAsync(relay, TimeSpan.FromMilliseconds(50));
+        await using var other = await RelayedAsync(new RecordingRelay());
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        authority.Committed += commit => heard.Enqueue(commit.Scope);
+        for (var i = 0; heard.IsEmpty; i++)
+        {
+            Assert.IsLessThan(100, i, "The poll does not run.");
+            await other.UpsertAsync("team", new Note { Id = "n" + i });
+            await Task.Delay(50);
+        }
+
+        relay.Refuse = false;
+        authority.Committed += _ => { };
+        Assert.AreEqual(1, relay.Subscriptions);
+    }
+
+    [TestMethod(DisplayName = "#16054: a commit the application reports is relayed with or without ids; one from another process is not sent on")]
+    public async Task ReportedCommitsAreRelayedByOrigin()
+    {
+        var relay = new RecordingRelay();
+        await using var authority = await RelayedAsync(relay);
+        var heard = new List<BsyncAuthorityCommit>();
+        authority.Committed += heard.Add;
+        authority.NotifyCommitted(new BsyncAuthorityCommit("rebuilt", []));
+        authority.NotifyCommitted(new BsyncAuthorityCommit("written", ["n1"]));
+        authority.NotifyCommitted(new BsyncAuthorityCommit("bridged", ["n2"]) { IsRemote = true });
+        Assert.AreSequenceEqual(["notes/rebuilt", "notes/written"], relay.Published);
+
+        // What the relay reports keeps its origin, so a subscriber that passes it to another authority does not send it on.
+        relay.Committed!("elsewhere");
+        Assert.AreSequenceEqual(["rebuilt", "written", "bridged", "elsewhere"], heard.Select(commit => commit.Scope));
+        Assert.AreSequenceEqual([false, false, true, true], heard.Select(commit => commit.IsRemote));
+        Assert.HasCount(2, relay.Published);
+    }
+
+    private Task<BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>> RelayedAsync(IBsyncCommitRelay relay, TimeSpan poll = default) =>
+        BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = _file.Create,
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+            CommitRelay = relay,
+            CommitPollInterval = poll,
+        });
+
+    private sealed class RecordingRelay : IBsyncCommitRelay
+    {
+        public List<string> Published { get; } = [];
+
+        public bool Refuse { get; set; }
+
+        public int Subscriptions { get; private set; }
+
+        public Action<string>? Committed { get; private set; }
+
+        public void Publish(string collection, string scope) => Published.Add($"{collection}/{scope}");
+
+        public IDisposable Subscribe(string collection, Action<string> committed)
+        {
+            if (Refuse)
+            {
+                throw new InvalidOperationException("The message bus is down.");
+            }
+
+            Subscriptions++;
+            Committed = committed;
+            return new MemoryStream();
+        }
+    }
+
     [TestMethod(DisplayName = "D8 A3: when computing the readers of a handler's canonical document fails, the handler's own writes roll back with the rejected operation")]
     public async Task RejectedCanonicalDocumentRollsBackHandlerWrites()
     {
@@ -66,6 +165,21 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
         Assert.IsEmpty(await authority.ListAsync(BsyncCallContext.Anonymous, 10));
         command.CommandText = "SELECT COUNT(*) FROM marker";
         Assert.AreEqual(0L, (long)(await command.ExecuteScalarAsync())!, "The handler's insert committed although the operation was rejected.");
+    }
+
+    [TestMethod(DisplayName = "D9 A3: SQLITE_BUSY and SQLITE_LOCKED while the write handler saves are transient, though the provider does not say so")]
+    [DataRow(5)]
+    [DataRow(6)]
+    public async Task BusyDatabaseWhileTheHandlerSavesIsRetryable(int code)
+    {
+        var fault = new FailingInsert(new SqliteException("database is locked", code));
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(new DbContextOptionsBuilder<NoteDb>(Options(connection)).AddInterceptors(fault).Options), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+        var document = new Note { Id = "d", UpdatedAt = new BsyncHlcTimestamp(1000, 0, "n") };
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op", "d", null, document)])));
+
+        Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
     }
 
     /// <summary>Writes a marker row in the authority's transaction and accepts a canonical document with another title.</summary>

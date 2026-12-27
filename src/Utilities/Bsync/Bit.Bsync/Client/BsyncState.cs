@@ -26,4 +26,12 @@ public enum BsyncState
 
     /// <summary>Replication is paused (for example while a native app is in the background) or not enabled; local work continues.</summary>
     Paused = 7,
+
+    /// <summary>
+    /// The replica is encrypted and its key is locked: the host's key callback threw
+    /// <see cref="BsyncReplicaKeyUnavailableException"/> with <see cref="BsyncReplicaKeyUnavailableException.Locked"/>. Nothing
+    /// is open and nothing is lost. Show the user a way to unlock the key, then use the collection again: every operation
+    /// opens the replica, and asks for the key, anew.
+    /// </summary>
+    Locked = 8,
 }

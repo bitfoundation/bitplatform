@@ -1,6 +1,11 @@
 static class Bit.Bsync.BsyncBrowserAttachments
+  const System.Int32 MaximumEncryptedFileBytes = 16777216
+  static System.Threading.Tasks.Task DeleteAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task RotateKeyAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Byte[] currentKey, System.Byte[] newKey, System.Threading.CancellationToken cancellationToken = default)
   static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, Bit.Bsync.IBsyncBlobTransport transport, Bit.Bsync.BsyncAttachmentOptions? options = null, System.Threading.CancellationToken cancellationToken = default)
   static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Net.Http.HttpClient http, Bit.Bsync.BsyncAttachmentOptions? options = null, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenEncryptedAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, Bit.Bsync.IBsyncBlobTransport transport, System.Byte[] encryptionKey, Bit.Bsync.BsyncAttachmentOptions? options = null, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncAttachments> OpenEncryptedAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Net.Http.HttpClient http, System.Byte[] encryptionKey, Bit.Bsync.BsyncAttachmentOptions? options = null, System.Threading.CancellationToken cancellationToken = default)
 sealed class Bit.Bsync.BsyncBrowserBlobCacheLock : Bit.Bsync.IBsyncBlobCacheLock, System.IAsyncDisposable
   System.Threading.Tasks.ValueTask DisposeAsync()
   System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireAsync(System.String name, System.Threading.CancellationToken cancellationToken = default)

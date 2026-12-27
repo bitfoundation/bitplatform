@@ -12,6 +12,7 @@
                 ShowArrow
                 Gap="8"
                 MaxHeight="@(Capped ? "4rem" : null)"
+                Header="@(Header ? _header : null)"
                 OnDismiss="() => _dismissed++"
                 OnOpen="() => _opened++">
         <Anchor><button id="res-trigger" type="button">Filters</button></Anchor>
@@ -20,6 +21,13 @@
                 <div>Filters</div>
                 <label><input id="res-active" type="checkbox" /> Active</label>
                 <div>Swipe to dismiss.</div>
+                @if (Long)
+                {
+                    @for (var i = 1; i <= 60; i++)
+                    {
+                        <div>Row @i</div>
+                    }
+                }
             </div>
         </Content>
     </BitCallout>
@@ -34,6 +42,10 @@
     [SupplyParameterFromQuery(Name = "panel")] public string? Panel { get; set; }
     [SupplyParameterFromQuery(Name = "rtl")] public bool Rtl { get; set; }
     [SupplyParameterFromQuery(Name = "capped")] public bool Capped { get; set; }
+    [SupplyParameterFromQuery(Name = "long")] public bool Long { get; set; }
+    [SupplyParameterFromQuery(Name = "header")] public bool Header { get; set; }
+
+    private readonly RenderFragment _header = @<div id="res-header">Header</div>;
 
     private int _dismissed;
     private int _opened;

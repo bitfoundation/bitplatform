@@ -6,7 +6,7 @@
     font-display: block;
     font-weight: normal;
     font-family: 'bit Fluent System Icons';
-    src: url('../fonts/FluentSystemIcons-Resizable.1.1.348.woff2') format("woff2");
+    src: url('../fonts/FluentSystemIcons-Resizable.1.1.348.89917192.woff2') format("woff2");
 }
 
 // Inside bit-icons="fluent", each BitIconName below is drawn by its Fluent glyph, and by the filled one where the icon or
@@ -608,8 +608,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PeopleSettings::before { content: "\ED9E"; }
 [bit-icons="fluent"] .bit-icon--Permissions::before { font-family: 'bit Fluent System Icons'; content: "\EDED"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Permissions::before { content: "\EDEC"; }
-[bit-icons="fluent"] .bit-icon--Phone::before { font-family: 'bit Fluent System Icons'; content: "\EE2F"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Phone::before { content: "\EE2E"; }
+[bit-icons="fluent"] .bit-icon--Phone::before { font-family: 'bit Fluent System Icons'; content: "\E394"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Phone::before { content: "\E393"; }
 [bit-icons="fluent"] .bit-icon--Photo2::before, [bit-icons="fluent"] .bit-icon-ex--Photo2::before, [bit-icons="fluent"] .bit-icon-ai--Photo2::before { font-family: 'bit Fluent System Icons'; content: "\EA52"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Photo2::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Photo2::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Photo2::before { content: "\EA51"; }
 [bit-icons="fluent"] .bit-icon--PhotoCollection::before { font-family: 'bit Fluent System Icons'; content: "\EA6A"; }

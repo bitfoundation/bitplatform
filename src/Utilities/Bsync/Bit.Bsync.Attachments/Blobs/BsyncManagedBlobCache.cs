@@ -36,6 +36,8 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
     private const string SummaryKey = "cache-index/summary";
     // Unpinned, nonempty entries keyed by last access then hash, so eviction reads the oldest without a scan (B2).
     private const string LruPrefix = "cache-index/lru/";
+    /// <summary>What a managed cache keeps in the metadata store, for deleting an account's attachments.</summary>
+    internal static IReadOnlyList<string> MetadataPrefixes { get; } = [Prefix, "cache-index/"];
     private static readonly System.Diagnostics.Metrics.Counter<long> CapacityRefusals = BsyncDiagnostics.Meter.CreateCounter<long>(
         "bsync.cache.capacity_refusals", "{operation}", "Writes refused because protected content/reservations exhaust the configured hard budget.");
     private static BsyncBlobCapacityException CapacityExceeded() { CapacityRefusals.Add(1); return new(); }

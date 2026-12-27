@@ -343,7 +343,7 @@ the same "removed entirely is not a defect" rule the verification already applie
 Run both from this folder, so they share the manifest:
 
 ```bash
-# untrimmed: all 137 [ButilService] classes present; writes interop-manifest.txt
+# untrimmed: all 138 [ButilService] classes present; writes interop-manifest.txt
 dotnet run -c Release
 
 # trimmed, TrimMode=full (what Blazor WebAssembly uses); checks against the manifest

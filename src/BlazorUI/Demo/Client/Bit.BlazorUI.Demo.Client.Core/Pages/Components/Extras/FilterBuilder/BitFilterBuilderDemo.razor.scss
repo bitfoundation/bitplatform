@@ -1,0 +1,8 @@
+﻿// The classes handed to the builder through Classes are reached from the example's own frame.
+.example-content ::deep .custom-group {
+    border-style: dashed;
+}
+
+.example-content ::deep .custom-logic {
+    font-weight: 600;
+}

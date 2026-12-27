@@ -42,7 +42,27 @@ public sealed class ServerObservabilityTests
             inner.Server.PullAsync(context, request, cancellationToken);
 
         public Task<BsyncPushResult<Note>> PushAsync(BsyncCallContext context, BsyncPushRequest<Note> request, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("connection to the database lost: secret connection string");
+            throw Error;
+
+        public Exception Error { get; init; } = new InvalidOperationException("connection to the database lost: secret connection string");
+    }
+
+    [TestMethod(DisplayName = "I08: the cause of an outage that the authority reports as unavailable is logged as an authority failure")]
+    public async Task CauseOfAnOutageIsLogged()
+    {
+        var logs = new Logs();
+        var cause = new TimeoutException("secret server name");
+        await using var host = await SyncTestHost.StartAsync(new Broken(InMemorySyncServerRef.Create())
+        {
+            Error = new BsyncTransportException(BsyncErrorCodes.Unavailable, "The database is temporarily unavailable.", isTransient: true, innerException: cause),
+        }, logs: logs);
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => host.Transport().PushAsync(new BsyncPushRequest<Note>(
+            [new BsyncPushOperation<Note>(Guid.NewGuid().ToString("N"), "n1", null, new Note { Id = "n1" })])));
+
+        Assert.AreEqual(BsyncErrorCodes.Unavailable, error.ErrorCode);
+        Assert.DoesNotContain("secret", error.Message, StringComparison.Ordinal);
+        Assert.AreSame(cause, Assert.ContainsSingle(e => e.Level == LogLevel.Error, logs.Entries).Error);
     }
 
     [TestMethod(DisplayName = "I08: an unexpected authority failure is logged and answered as a retryable 503, without leaking details")]

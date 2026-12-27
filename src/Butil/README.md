@@ -94,6 +94,7 @@ registering everything.
 | `ScreenOrientation` | Read, lock and observe the screen orientation |
 | `VisualViewport` | The visual viewport: scale, offsets, resize and scroll events |
 | `Performance` | High-resolution timing, marks, measures, `PerformanceObserver`, typed navigation / resource / long-task entries, Web Vitals |
+| `WebAssembly` | Whether the browser runs WebAssembly, and which of its features it has (SIMD, exception handling, threads, garbage collection, ...) - also [from a script, before Blazor starts](#checks-before-blazor-starts) |
 | `Reporting` | `ReportingObserver`: deprecation, intervention and crash reports |
 | `Console` | The full browser console API: log, table, group, time, count, profile |
 
@@ -216,7 +217,7 @@ registering everything.
 
 | Service | What it wraps |
 | --- | --- |
-| `WebAuthn` | Passkeys: create credentials and verify assertions |
+| `WebAuthn` | Passkeys: create credentials, verify assertions, and derive an encryption key (PRF) |
 | `Credentials` | The password and federated credential store behind `navigator.credentials` |
 | `FedCm` | Federated sign-in the browser mediates, without third-party cookies |
 | `WebOtp` | Autofill the one-time code out of an incoming SMS |
@@ -434,6 +435,26 @@ BitButil.UseFastInvoke();
 
 Everything wrapping a Promise-returning API keeps running asynchronously regardless, so this can't
 break those calls. On Blazor Server it's a no-op.
+
+### Checks before Blazor starts
+
+Whether a page can run on WebAssembly has to be known before Blazor starts, when no .NET code runs yet. The
+.NET 11 runtime needs SIMD and exception handling with `exnref` (.NET 10 needs the older form of it,
+`legacyExceptions`); in a browser without them a WebAssembly component never becomes interactive, while Blazor
+Server works there. The checks behind the `WebAssembly` service are synchronous, so a script of your own can call
+them as soon as `bit-butil.js` has loaded, with the names of `WebAssemblyFeature` in camelCase:
+
+```html
+<script src="_content/Bit.Butil/bit-butil.js"></script>
+<script>
+    const canRunDotNet = BitButil.webAssembly.isFeatureSupported('simd') &&
+                         BitButil.webAssembly.isFeatureSupported('exnref');
+</script>
+```
+
+Publish-time trimming only sees the calls your C# makes, so an app that trims its scripts names the module in
+[the csproj](#shipping-only-the-javascript-you-use): `<BitButilScriptModule Include="webAssembly" />`. An app on
+lazy scripts has no `bit-butil.js`: it loads `_content/Bit.Butil/modules/webAssembly.js` with the script tag instead.
 
 ---
 

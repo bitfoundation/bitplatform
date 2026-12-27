@@ -1,0 +1,406 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@* Plain form controls in nested groups (BL-57 §7, §10): a group is a header (all or any of its parts, the buttons that add
+   to it and remove it) over its parts, a condition a row of a field, an operator and the editor of a value. Each of them
+   is drawn behind a gate of its own, so a change draws again the condition it was made in and the headers of the groups
+   around it. Its buttons are neutral through the host default (bit-btn-dft-ter), so an app's variables of BitButton still
+   reach them, and read on the background of a nested group. The page's activation handlers follow the builder's Disabled (DisabledAwareHtmlAttributes). *@
+<div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
+     id="@_RootId"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir.ToHtmlDir()">
+    @NodesFragment([_root])
+
+    @{ var description = Description; }
+    @if (description.Length > 0)
+    {
+        @* The whole filter as a sentence, which describes the outermost group. *@
+        <div id="@($"{_Id}-dsc")" class="bit-flb-dsc">@description</div>
+    }
+
+    @* What screen readers hear of a change: a part added or removed, how many problems there are. *@
+    <div class="bit-flb-liv" aria-live="polite" aria-atomic="true">@_announcement</div>
+</div>
+
+@code {
+    private RenderFragment ContentOf(_BitFilterBuilderNode node)
+        => node is _BitFilterBuilderGroup group ? GroupContent(group) : ConditionContent((_BitFilterBuilderCondition)node);
+
+    private RenderFragment GroupContent(_BitFilterBuilderGroup group) =>
+        @<div role="group"
+              aria-label="@LabelOf(group)"
+              aria-describedby="@(group.Parent is null ? $"{_Id}-dsc" : null)"
+              style="@Styles?.Group"
+              class="bit-flb-grp @(group.Parent is null ? "bit-flb-otm" : "bit-flb-nst") @Classes?.Group">
+            <div style="@Styles?.GroupHeader" class="bit-flb-ghd @Classes?.GroupHeader">
+                <div style="@Styles?.Logic" class="bit-flb-lgc @Classes?.Logic">
+                    @* The words around the picker are for the eye: the group is named by the whole sentence. *@
+                    <span aria-hidden="true">@Words.LogicPrefix</span>
+                    <BitDropdown @ref="group.LogicPicker"
+                                 TItem="BitDropdownItem<string>"
+                                 TValue="string"
+                                 Items="LogicItems(group)"
+                                 Value="@LogicOf(group)"
+                                 ValueChanged="v => SetLogicAsync(group, v)"
+                                 AriaLabel="@Words.LogicLabel"
+                                 Disabled="Disabled"
+                                 NoValidate
+                                 FitWidth />
+                    <span aria-hidden="true">@Words.LogicSuffix</span>
+                </div>
+                <div class="bit-flb-act">
+                    <BitButton @ref="group.AddButton"
+                               IconName="Add"
+                               Size="BitSize.Small"
+                               Variant="BitVariant.Text"
+                               Disabled="@(CanAdd is false)"
+                               OnClick="() => AddConditionAsync(group)"
+                               Style="@Styles?.AddButton"
+                               Class="@($"bit-btn-dft-ter bit-flb-adc {Classes?.AddButton}")">@Words.AddCondition</BitButton>
+                    @if (group.Depth < EffectiveMaxDepth)
+                    {
+                        <BitButton IconName="Add"
+                                   Size="BitSize.Small"
+                                   Variant="BitVariant.Text"
+                                   Disabled="@(CanAddGroup is false)"
+                                   OnClick="() => AddGroupAsync(group)"
+                                   Style="@Styles?.AddButton"
+                                   Class="@($"bit-btn-dft-ter bit-flb-adg {Classes?.AddButton}")">@Words.AddGroup</BitButton>
+                    }
+                    @if (group.Parent is not null)
+                    {
+                        @RemoveButton(group, Words.RemoveGroup)
+                    }
+                </div>
+            </div>
+            @if (group.Children.Count > 0)
+            {
+                <div class="bit-flb-chd">
+                    @NodesFragment(group.Children)
+                </div>
+            }
+            else if (group.Parent is null)
+            {
+                <div style="@Styles?.Empty" class="bit-flb-emp @Classes?.Empty">
+                    @if (EmptyTemplate is not null)
+                    {
+                        @EmptyTemplate
+                    }
+                    else
+                    {
+                        @(EmptyText ?? Words.EmptyText)
+                    }
+                </div>
+            }
+            @IssueFragment(group)
+        </div>;
+
+    private RenderFragment RemoveButton(_BitFilterBuilderNode node, string label) =>
+        @<BitButton IconOnly
+                    IconName="Delete"
+                    Size="BitSize.Small"
+                    Variant="BitVariant.Text"
+                    Title="@label"
+                    AriaLabel="@label"
+                    Disabled="Disabled"
+                    OnClick="() => RemoveAsync(node)"
+                    Style="@Styles?.RemoveButton"
+                    Class="@($"bit-btn-dft-ter bit-flb-rem {Classes?.RemoveButton}")" />;
+
+    private RenderFragment IssueFragment(_BitFilterBuilderNode node) => __builder =>
+    {
+        @if (node.ShowIssue && IssueOf(node) is { } issue)
+        {
+            <div id="@IssueId(node)" style="@Styles?.Issue" class="bit-flb-iss @Classes?.Issue">@IssueText(issue)</div>
+        }
+    };
+
+    private RenderFragment ConditionContent(_BitFilterBuilderCondition condition) => __builder =>
+    {
+        var field = FieldOf(condition);
+        BitDataGridFilterIssueKind? issue = condition.ShowIssue ? IssueOf(condition) : null;
+        var issueText = issue is { } kind ? IssueText(kind) : null;
+        var fieldInvalid = issue is BitDataGridFilterIssueKind.MissingField or BitDataGridFilterIssueKind.UnknownField;
+        var operatorInvalid = issue is BitDataGridFilterIssueKind.MissingOperator or BitDataGridFilterIssueKind.OperatorNotAllowed;
+        var valueIssue = fieldInvalid || operatorInvalid ? null : issueText;
+
+        <div role="group"
+             aria-label="@LabelOf(condition)"
+             @onfocusin="() => HandleFocusIn(condition)"
+             @onfocusout="() => HandleFocusOut(condition)"
+             style="@Styles?.Condition"
+             class="bit-flb-cnd @Classes?.Condition">
+            <div class="bit-flb-row">
+                <div class="bit-flb-cts">
+                    <div style="@Styles?.Field" class="bit-flb-fld @Classes?.Field">
+                        <BitDropdown @ref="condition.FieldPicker"
+                                     TItem="BitDropdownItem<string>"
+                                     TValue="string"
+                                     Items="FieldItems(condition)"
+                                     Value="@condition.FieldId"
+                                     ValueChanged="v => SetFieldAsync(condition, v)"
+                                     AriaLabel="@Words.FieldLabel"
+                                     AriaDescription="@(fieldInvalid ? issueText : null)"
+                                     Placeholder="@Words.FieldPlaceholder"
+                                     ShowSearchBox="@(_fieldsById.Count > FieldsWithoutSearch)"
+                                     AutoFocusSearchBox
+                                     SearchBoxPlaceholder="@Words.FieldSearchPlaceholder"
+                                     Invalid="fieldInvalid"
+                                     Disabled="Disabled"
+                                     NoValidate
+                                     OnOpen="() => HandlePopupOpen(condition)"
+                                     OnClose="() => HandlePopupClose(condition)" />
+                    </div>
+                    @if (field is not null || condition.Operator is not BitDataGridFilterOperator.Unspecified)
+                    {
+                        <div style="@Styles?.Operator" class="bit-flb-opr @Classes?.Operator">
+                            <BitDropdown @ref="condition.OperatorPicker"
+                                         @key="condition.FieldId"
+                                         TItem="BitDropdownItem<string>"
+                                         TValue="string"
+                                         Items="OperatorItems(condition)"
+                                         Value="@(condition.Operator is BitDataGridFilterOperator.Unspecified ? null : condition.Operator.ToString())"
+                                         ValueChanged="v => SetOperatorAsync(condition, v)"
+                                         AriaLabel="@Words.OperatorLabel"
+                                         AriaDescription="@(operatorInvalid ? issueText : null)"
+                                         Placeholder="@Words.OperatorPlaceholder"
+                                         Invalid="operatorInvalid"
+                                         Disabled="Disabled"
+                                         NoValidate
+                                         OnOpen="() => HandlePopupOpen(condition)"
+                                         OnClose="() => HandlePopupClose(condition)" />
+                        </div>
+                    }
+                    @if (field is not null && ShapeOf(condition.Operator) is not _BitFilterBuilderShape.None)
+                    {
+                        <div @key="condition.Editors" style="@Styles?.Value" class="bit-flb-val @Classes?.Value">
+                            @ValueFragment(condition, field, valueIssue)
+                        </div>
+                    }
+                </div>
+                @RemoveButton(condition, Words.RemoveCondition)
+            </div>
+            @IssueFragment(condition)
+        </div>
+    };
+
+    // The value of a condition: one editor, or one for each bound of a range with a word between them.
+    private RenderFragment ValueFragment(_BitFilterBuilderCondition condition, BitDataGridFilterField field, string? issue) => __builder =>
+    {
+        // The editors a value is taken from: once these are replaced, what they still send is not taken.
+        var editors = condition.Editors;
+        if (ShapeOf(condition.Operator) is _BitFilterBuilderShape.Range)
+        {
+            BitDataGridFilterCondition.TryGetRange(condition.Value, out var from, out var to);
+            @EditorFragment(condition, field, editors[0], from, Words.FromLabel, issue, v => SetBoundAsync(condition, editors, 0, v))
+            <span class="bit-flb-sep">@Words.RangeSeparator</span>
+            @EditorFragment(condition, field, editors[1], to, Words.ToLabel, issue, v => SetBoundAsync(condition, editors, 1, v))
+        }
+        else
+        {
+            @EditorFragment(condition, field, editors[0], condition.Value, Words.ValueLabel, issue, v => SetValueAsync(condition, editors, v))
+        }
+    };
+
+    private RenderFragment EditorFragment(_BitFilterBuilderCondition condition, BitDataGridFilterField field, _BitFilterBuilderEditor editor,
+        object? value, string label, string? issue, Func<object?, Task> set) => __builder =>
+    {
+        var key = EditorOf(field);
+        var invalid = issue is not null;
+        var isSet = ShapeOf(condition.Operator) is _BitFilterBuilderShape.Set;
+        var isRange = ShapeOf(condition.Operator) is _BitFilterBuilderShape.Range;
+        var type = TypeOf(field);
+
+        if (ValueEditors?.TryGetValue(key, out var custom) is true && custom is not null)
+        {
+            @custom(new BitFilterBuilderValueContext(set)
+            {
+                AriaLabel = label,
+                Disabled = Disabled,
+                Field = field,
+                Issue = issue,
+                Operator = condition.Operator,
+                Value = value,
+            })
+        }
+        else if (key is OptionsEditor)
+        {
+            var (items, values, selected) = OptionItems(editor, field, value);
+            if (isSet)
+            {
+                <BitDropdown @ref="editor.Dropdown"
+                             TItem="BitDropdownItem<string>"
+                             TValue="string"
+                             Items="items"
+                             MultiSelect
+                             Values="selected"
+                             ValuesChanged="v => set(v?.Select(i => OptionAt(values, i)).ToList())"
+                             ShowSearchBox="@(items.Count > FieldsWithoutSearch)"
+                             AriaLabel="@label"
+                             AriaDescription="@issue"
+                             Invalid="invalid"
+                             Disabled="Disabled"
+                             NoValidate
+                             OnOpen="() => HandlePopupOpen(condition)"
+                             OnClose="() => HandlePopupClose(condition)" />
+            }
+            else
+            {
+                <BitDropdown @ref="editor.Dropdown"
+                             TItem="BitDropdownItem<string>"
+                             TValue="string"
+                             Items="items"
+                             Value="@selected.FirstOrDefault()"
+                             ValueChanged="v => set(OptionAt(values, v))"
+                             ShowSearchBox="@(items.Count > FieldsWithoutSearch)"
+                             AriaLabel="@label"
+                             AriaDescription="@issue"
+                             Invalid="invalid"
+                             Disabled="Disabled"
+                             NoValidate
+                             OnOpen="() => HandlePopupOpen(condition)"
+                             OnClose="() => HandlePopupClose(condition)" />
+            }
+        }
+        else if (isSet)
+        {
+            <BitTagsInput @ref="editor.Tags"
+                          Value="TagsOf(editor, field, value).Texts"
+                          ValueChanged="v => set(ReadTags(condition, editor, field, v))"
+                          Validator="t => TryReadTag(field, t, out _)"
+                          GetInvalidMessage="_ => Words.IssueInvalidValue"
+                          ShowInvalidMessage
+                          AriaLabel="@label"
+                          TagsAriaLabel="@label"
+                          InputHtmlAttributes="@(invalid ? IssueAttributes(condition) : null)"
+                          Disabled="Disabled"
+                          NoValidate />
+        }
+        else if (key is NumberEditor && IsWholeNumber(type))
+        {
+            var (min, max) = BoundsOf(type);
+            <BitNumberField @ref="editor.Long"
+                            TValue="long?"
+                            Value="ToLong(value)"
+                            ValueChanged="v => set(v)"
+                            Min="@min"
+                            Max="@max"
+                            Immediate
+                            DebounceTime="TypingDelay"
+                            AriaLabel="@label"
+                            AriaDescription="@issue"
+                            Invalid="invalid"
+                            Disabled="Disabled"
+                            NoValidate
+                            FullWidth />
+        }
+        else if (key is NumberEditor && (type == typeof(double) || type == typeof(float)))
+        {
+            <BitNumberField @ref="editor.Double"
+                            TValue="double?"
+                            Value="ToDouble(value)"
+                            ValueChanged="v => set(v)"
+                            Immediate
+                            DebounceTime="TypingDelay"
+                            AriaLabel="@label"
+                            AriaDescription="@issue"
+                            Invalid="invalid"
+                            Disabled="Disabled"
+                            NoValidate
+                            FullWidth />
+        }
+        else if (key is NumberEditor)
+        {
+            <BitNumberField @ref="editor.Decimal"
+                            TValue="decimal?"
+                            Value="ToDecimal(value)"
+                            ValueChanged="v => set(v)"
+                            Immediate
+                            DebounceTime="TypingDelay"
+                            AriaLabel="@label"
+                            AriaDescription="@issue"
+                            Invalid="invalid"
+                            Disabled="Disabled"
+                            NoValidate
+                            FullWidth />
+        }
+        else if (key is DateEditor or DateTimeEditor or DateTimeOffsetEditor)
+        {
+            <div class="bit-flb-dat">
+                <BitDatePicker @ref="editor.Date"
+                               Value="ToPicked(value)"
+                               ValueChanged="v => set(WithDay(field, value, v))"
+                               Placeholder=""
+                               ShowClearButton="isRange"
+                               AriaLabel="@label"
+                               AriaDescription="@issue"
+                               Invalid="invalid"
+                               Disabled="Disabled"
+                               NoValidate
+                               OnOpen="() => HandlePopupOpen(condition)"
+                               OnClose="() => HandlePopupClose(condition)" />
+                @if (key is not DateEditor)
+                {
+                    @* A day alone stands for all of it, so the time waits for a day and can be taken away again. *@
+                    <BitTimePicker Value="TimeOf(value)"
+                                   ValueChanged="v => set(WithTime(field, value, v))"
+                                   ShowInputClearButton
+                                   AriaLabel="@Format(Words.TimeLabelFormat, label)"
+                                   Disabled="@(Disabled || ToWall(value) is null)"
+                                   NoValidate
+                                   OnOpen="() => HandlePopupOpen(condition)"
+                                   OnClose="() => HandlePopupClose(condition)" />
+                }
+            </div>
+        }
+        else if (key is TimeEditor)
+        {
+            <BitTimePicker @ref="editor.Time"
+                           Value="ToTime(value)"
+                           ValueChanged="v => set(FromTime(v))"
+                           ShowInputClearButton="isRange"
+                           AriaLabel="@label"
+                           AriaDescription="@issue"
+                           Invalid="invalid"
+                           Disabled="Disabled"
+                           NoValidate
+                           OnOpen="() => HandlePopupOpen(condition)"
+                           OnClose="() => HandlePopupClose(condition)" />
+        }
+        else if (key is BooleanEditor)
+        {
+            <BitDropdown @ref="editor.Dropdown"
+                         TItem="BitDropdownItem<string>"
+                         TValue="string"
+                         Items="BooleanItems(editor)"
+                         Value="@(value is bool b ? (b ? TrueItem : FalseItem) : null)"
+                         ValueChanged="@((string? v) => set(v is null ? null : v == TrueItem))"
+                         AriaLabel="@label"
+                         AriaDescription="@issue"
+                         Invalid="invalid"
+                         Disabled="Disabled"
+                         NoValidate
+                         OnOpen="() => HandlePopupOpen(condition)"
+                         OnClose="() => HandlePopupClose(condition)" />
+        }
+        else
+        {
+            @* Text is taken as it is typed. Anything else typed as text (a Guid, a time span) is taken once it is all there,
+               since half of one can be another value already. *@
+            var immediate = type is null || type == typeof(string);
+            <BitTextField @ref="editor.Text"
+                          Value="@(value is null ? null : value as string ?? TagText(value))"
+                          ValueChanged="v => set(v)"
+                          Immediate="immediate"
+                          DebounceTime="@(immediate ? TypingDelay : 0)"
+                          AriaLabel="@label"
+                          AriaDescription="@issue"
+                          Invalid="invalid"
+                          Disabled="Disabled"
+                          NoValidate
+                          FullWidth />
+        }
+    };
+}

@@ -55,7 +55,7 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
     /// <inheritdoc />
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        if (eventData.Context is { } context && Suppressed.Value == 0 && !result.HasResult && Capture(context).Count > 0)
+        if (eventData.Context is { } context && Suppressed.Value == 0 && !result.HasResult && Capture(context, new BsyncPublishedScopes()).Count > 0)
         {
             throw new InvalidOperationException(
                 "Saving rows that Bsync publishes needs SaveChangesAsync: publishing to the sync feed is asynchronous.");
@@ -72,7 +72,8 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
             return result;
         }
 
-        var steps = Capture(context);
+        var published = new BsyncPublishedScopes();
+        var steps = Capture(context, published);
         if (steps.Count == 0)
         {
             return result;
@@ -80,11 +81,11 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
 
         // Saved, published and committed here, and the changes accepted only then; EF Core's own save is skipped.
         return InterceptionResult<int>.SuppressWithResult(
-            await BsyncDbContextExtensions.SaveAndPublishAsync(context, steps, cancellationToken).ConfigureAwait(false));
+            await BsyncDbContextExtensions.SaveAndPublishAsync(context, steps, published, cancellationToken).ConfigureAwait(false));
     }
 
-    private List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> Capture(DbContext context) =>
-        [.. _projections().SelectMany(p => p.Capture(context))];
+    private List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published) =>
+        [.. _projections().SelectMany(p => p.Capture(context, published))];
 
     private sealed class Restore : IDisposable
     {

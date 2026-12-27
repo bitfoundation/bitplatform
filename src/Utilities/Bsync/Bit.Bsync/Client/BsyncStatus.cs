@@ -2,7 +2,11 @@
 
 /// <summary>What a collection's synchronization is doing, for the UI.</summary>
 /// <param name="State">The overall state. Never <see cref="BsyncState.Synced"/> while conflicts or rejections wait for a decision.</param>
-/// <param name="Pending">Local changes not yet accepted by the server (including parked ones).</param>
+/// <param name="Pending">
+/// Local changes not yet accepted by the server (including parked ones). Counted in the open replica: 0 says nothing while
+/// none is open (<see cref="BsyncState.Locked"/>, <see cref="BsyncState.Stopped"/>, a replica that did not open), so before
+/// deleting such a replica ask the user as if there were some.
+/// </param>
 /// <param name="Detail">A short explanation for the UI, or <see langword="null"/>.</param>
 /// <param name="LastSynced">When a sync last completed without remaining work, if ever.</param>
 public sealed record BsyncStatus(BsyncState State, int Pending, string? Detail, DateTimeOffset? LastSynced)

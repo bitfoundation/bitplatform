@@ -27,11 +27,31 @@
              Text="Fetching wa-sqlite $(WaSqliteVersion) (@(_WaSqliteMissing->Count()) artifacts)." />
 
     <!-- An artifact named with a folder (examples/...) lands in that folder: DownloadFile creates only
-         the destination folder, so the folder goes there rather than into the file name. -->
+         the destination folder, so the folder goes there rather than into the file name.
+         Retries covers dropped connections and HTTP 408 and 500 only: DownloadFile gives up at once on a 503
+         or a 429, which raw.githubusercontent.com answers when it is busy. So a failure here is a warning, and
+         the mirror below is asked for whatever is still missing. -->
     <DownloadFile Condition="'@(_WaSqliteMissing)' != ''"
                   SourceUrl="$(WaSqliteRepository)/$(WaSqliteVersion)/%(_WaSqliteMissing.SourcePath)"
                   DestinationFolder="$(WaSqliteEngineDirectory)%(_WaSqliteMissing.RelativeDir)"
                   DestinationFileName="%(_WaSqliteMissing.Filename)%(_WaSqliteMissing.Extension)"
+                  Retries="3"
+                  SkipUnchangedFiles="false"
+                  ContinueOnError="WarnAndContinue" />
+
+    <ItemGroup>
+      <_WaSqliteUnfetched Include="@(_WaSqliteMissing)"
+                          Condition="!Exists('$(WaSqliteEngineDirectory)%(Identity)')" />
+    </ItemGroup>
+
+    <Message Importance="high"
+             Condition="'@(_WaSqliteUnfetched)' != ''"
+             Text="Fetching the remaining @(_WaSqliteUnfetched->Count()) wa-sqlite artifacts from $(WaSqliteMirror)." />
+
+    <DownloadFile Condition="'@(_WaSqliteUnfetched)' != ''"
+                  SourceUrl="$(WaSqliteMirror)@$(WaSqliteVersion)/%(_WaSqliteUnfetched.SourcePath)"
+                  DestinationFolder="$(WaSqliteEngineDirectory)%(_WaSqliteUnfetched.RelativeDir)"
+                  DestinationFileName="%(_WaSqliteUnfetched.Filename)%(_WaSqliteUnfetched.Extension)"
                   Retries="3"
                   SkipUnchangedFiles="false" />
   </Target>

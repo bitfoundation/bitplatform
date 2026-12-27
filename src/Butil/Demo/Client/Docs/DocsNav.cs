@@ -40,6 +40,7 @@ public static class DocsNav
             new("ScreenOrientation", "screen-orientation", "Read, lock and observe the screen orientation.", typeof(ScreenOrientationPage), ApiSupport.Partial),
             new("VisualViewport", "visual-viewport", "The visual viewport: scale, offsets and resize events.", typeof(VisualViewportPage)),
             new("Performance", "performance", "High-resolution timing, marks, measures, typed navigation/resource/long-task entries and Web Vitals.", typeof(PerformancePage), ApiSupport.Partial),
+            new("WebAssembly", "web-assembly", "Whether the browser runs WebAssembly, and which of its features it has - SIMD, exception handling, threads and more.", typeof(WebAssemblyPage), ApiSupport.Partial),
             new("Reporting", "reporting", "Observe deprecation, intervention and crash reports.", typeof(ReportingPage), ApiSupport.Chromium),
             new("Console", "console", "The full browser console API from C#: log, table, group, time.", typeof(ConsolePage)),
         ]),
@@ -177,7 +178,7 @@ public static class DocsNav
         ]),
         new("Identity & Permissions", "identity",
         [
-            new("WebAuthn", "web-authn", "Passkeys: create credentials and verify assertions.", typeof(WebAuthnPage), ApiSupport.Broad, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
+            new("WebAuthn", "web-authn", "Passkeys: create credentials, verify assertions, and derive an encryption key (PRF).", typeof(WebAuthnPage), ApiSupport.Broad, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
             new("Credentials", "credentials", "The password and federated credential store behind navigator.credentials.", typeof(CredentialsPage), ApiSupport.Chromium, ApiNeeds.SecureContext),
             new("FedCm", "fed-cm", "Federated sign-in the browser mediates, without third-party cookies.", typeof(FedCmPage), ApiSupport.Chromium, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
             new("WebOtp", "web-otp", "Autofill the one-time code out of an incoming SMS.", typeof(WebOtpPage), ApiSupport.ChromiumMobile, ApiNeeds.SecureContext | ApiNeeds.Permission),

@@ -1,0 +1,288 @@
+﻿namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.FilterBuilder;
+
+public partial class BitFilterBuilderDemo
+{
+    private const string Model = @"
+public enum Availability
+{
+    [Display(Name = ""In stock"")] InStock,
+    [Display(Name = ""On order"")] OnOrder,
+    Discontinued,
+}
+
+public class Product
+{
+    public string Name { get; set; } = """";
+    public string Category { get; set; } = """";
+    public decimal Price { get; set; }
+    public int? Rating { get; set; }
+    public DateOnly Released { get; set; }
+    public Availability Availability { get; set; }
+    public bool Featured { get; set; }
+}
+
+// A field for each property a filter can be about, with its type.
+private static readonly List<BitDataGridFilterField> fields = BitDataGridFilterField.From<Product>();";
+
+    private readonly string example1RazorCode = @"
+<BitFilterBuilder @bind-Value=""basicFilter"" Fields=""fields"" />
+<br />
+<div>@BitDataGridFilter.Describe(basicFilter, fields)</div>";
+    private readonly string example1CsharpCode = Model + @"
+
+private BitDataGridFilterGroup? basicFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.LessThan, Value = 100m },
+        new BitDataGridFilterGroup
+        {
+            Logic = BitDataGridFilterLogic.Or,
+            Children =
+            [
+                new BitDataGridFilterDescriptor { ColumnId = ""Featured"", Operator = BitDataGridFilterOperator.Equals, Value = true },
+                new BitDataGridFilterDescriptor { ColumnId = ""Rating"", Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = 4 },
+            ],
+        },
+    ],
+};";
+
+    private readonly string example2RazorCode = @"
+<BitFilterBuilder @bind-Value=""appliedFilter"" Fields=""fields"" />
+<ul>
+    @foreach (var product in BitDataGridFilter.Apply(products, appliedFilter, fields))
+    {
+        <li>@product.Name (@product.Category, @product.Price.ToString(""C0""))</li>
+    }
+</ul>";
+    private readonly string example2CsharpCode = Model + @"
+
+private static readonly Product[] products =
+[
+    new() { Name = ""Desk lamp"", Category = ""Lighting"", Price = 45, Rating = 4, Released = new(2024, 3, 12), Featured = true },
+    new() { Name = ""Floor lamp"", Category = ""Lighting"", Price = 120, Rating = 5, Released = new(2025, 9, 1) },
+    new() { Name = ""Office chair"", Category = ""Seating"", Price = 260, Rating = 3, Released = new(2023, 1, 20), Availability = Availability.OnOrder },
+    new() { Name = ""Stool"", Category = ""Seating"", Price = 60, Released = new(2025, 5, 5), Featured = true },
+    new() { Name = ""Bookcase"", Category = ""Storage"", Price = 180, Rating = 4, Released = new(2022, 11, 30), Availability = Availability.Discontinued },
+];
+
+private BitDataGridFilterGroup? appliedFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Name"", Operator = BitDataGridFilterOperator.Contains, Value = ""lamp"" }],
+};";
+
+    private readonly string example3RazorCode = @"
+<BitFilterBuilder @bind-Value=""fieldsFilter"" Fields=""orderFields"" />";
+    private readonly string example3CsharpCode = @"
+private static readonly BitDataGridFilterField[] orderFields =
+[
+    new() { Id = ""number"", Title = ""Order number"", ValueType = typeof(int), Path = ""Number"" },
+    new() { Id = ""placed"", Title = ""Placed on"", ValueType = typeof(DateTime), Path = ""PlacedAt"" },
+    new() { Id = ""customer"", Title = ""Name"", Group = ""Customer"", ValueType = typeof(string), Path = ""Customer.Name"" },
+    new()
+    {
+        Id = ""country"", Title = ""Country"", Group = ""Customer"", ValueType = typeof(string), Path = ""Customer.CountryCode"",
+        Operators = [BitDataGridFilterOperator.In, BitDataGridFilterOperator.NotIn],
+        Options = [new() { Text = ""France"", Value = ""FR"" }, new() { Text = ""Italy"", Value = ""IT"" }, new() { Text = ""Japan"", Value = ""JP"" }],
+    },
+];
+
+private BitDataGridFilterGroup? fieldsFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""country"", Operator = BitDataGridFilterOperator.In, Value = new[] { ""FR"", ""JP"" } },
+        new BitDataGridFilterDescriptor { ColumnId = ""placed"", Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = new DateTime(2026, 1, 1) },
+    ],
+};";
+
+    private readonly string example4RazorCode = @"
+<BitFilterBuilder @bind-Value=""editorsFilter"" Fields=""ratedFields"" ValueEditors=""valueEditors"" />
+
+@code {
+    private Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> valueEditors = [];
+
+    protected override void OnInitialized()
+    {
+        valueEditors = new()
+        {
+            [""stars""] = context =>
+                @<BitRating Max=""5""
+                            AllowZeroStars
+                            AriaLabel=""@context.AriaLabel""
+                            Disabled=""context.Disabled""
+                            Value=""@Convert.ToDouble(context.Value)""
+                            ValueChanged=""(double stars) => context.SetValueAsync(stars == 0 ? null : (int)stars)"" />,
+        };
+    }
+}";
+    private readonly string example4CsharpCode = @"
+private static readonly BitDataGridFilterField[] ratedFields =
+[
+    new() { Id = ""Name"", ValueType = typeof(string) },
+    new()
+    {
+        Id = ""Rating"",
+        ValueType = typeof(int?),
+        Editor = ""stars"",
+        // The stars show one value, so the operators that take a list of them are left out.
+        Operators = [BitDataGridFilterOperator.Equals, BitDataGridFilterOperator.GreaterThanOrEqual, BitDataGridFilterOperator.LessThanOrEqual, BitDataGridFilterOperator.Between, BitDataGridFilterOperator.IsEmpty],
+    },
+];
+
+private BitDataGridFilterGroup? editorsFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Rating"", Operator = BitDataGridFilterOperator.GreaterThanOrEqual, Value = 3 }],
+};";
+
+    private readonly string example5RazorCode = @"
+<BitFilterBuilder Fields=""fields"" DefaultValue=""flatFilter"" MaxDepth=""1"" />";
+    private readonly string example5CsharpCode = Model + @"
+
+private readonly BitDataGridFilterGroup flatFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = ""Seating"" }],
+};";
+
+    private readonly string example6RazorCode = @"
+<BitFilterBuilder @ref=""validatedBuilder"" @bind-Value=""validatedFilter"" Fields=""fields"" />
+<br />
+<BitButton OnClick=""Validate"">Validate</BitButton>
+<div>@validationMessage</div>";
+    private readonly string example6CsharpCode = Model + @"
+
+private BitFilterBuilder validatedBuilder = default!;
+private string? validationMessage;
+
+private BitDataGridFilterGroup? validatedFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Name"", Operator = BitDataGridFilterOperator.StartsWith },
+        new BitDataGridFilterDescriptor { ColumnId = """", Operator = BitDataGridFilterOperator.Unspecified },
+    ],
+};
+
+private async Task Validate()
+{
+    validationMessage = await validatedBuilder.ValidateAsync() ? ""The filter is ready."" : ""Some conditions need attention."";
+}";
+
+    private readonly string example7RazorCode = @"
+<BitFilterBuilder @bind-Value=""savedFilter"" Fields=""fields"" />
+<br />
+<BitButton OnClick=""Save"">Save</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""Load"">Load</BitButton>
+<br />
+<BitTextField Label=""Filter JSON"" Multiline Rows=""4"" @bind-Value=""json"" />
+<div>@loadMessage</div>";
+    private readonly string example7CsharpCode = Model + @"
+
+private string? json;
+private string? loadMessage;
+
+private BitDataGridFilterGroup? savedFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.Between, Value = new[] { 50m, 200m } }],
+};
+
+private void Save() => json = BitDataGridFilter.ToJson(savedFilter);
+
+private void Load()
+{
+    if (BitDataGridFilter.TryFromJson(json, fields, out var filter))
+    {
+        savedFilter = filter;
+        loadMessage = ""Loaded."";
+    }
+    else
+    {
+        loadMessage = ""This is not a filter."";
+    }
+}";
+
+    private readonly string example8RazorCode = @"
+<BitFilterBuilder Fields=""fields"" EmptyText=""No conditions yet: every product is shown."" />";
+    private readonly string example8CsharpCode = Model;
+
+    private readonly string example9RazorCode = @"
+<BitFilterBuilder Fields=""fields"" DefaultValue=""flatFilter"" Disabled />";
+    private readonly string example9CsharpCode = Model + @"
+
+private readonly BitDataGridFilterGroup flatFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = ""Seating"" }],
+};";
+
+    private readonly string example10RazorCode = @"
+<style>
+    .custom-group {
+        border-style: dashed;
+    }
+
+    .custom-logic {
+        font-weight: 600;
+    }
+</style>
+
+<BitFilterBuilder Fields=""fields""
+                  DefaultValue=""styledFilter""
+                  Style=""--bit-FilterBuilder-guide-color: var(--bit-clr-pri); --bit-FilterBuilder-nested-group-background: var(--bit-clr-pri-light);"" />
+<br />
+<BitFilterBuilder Fields=""fields""
+                  DefaultValue=""styledFilter""
+                  Classes=""@(new() { Group = ""custom-group"", Logic = ""custom-logic"" })"" />";
+    private readonly string example10CsharpCode = Model + @"
+
+private readonly BitDataGridFilterGroup styledFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Name"", Operator = BitDataGridFilterOperator.IsNotEmpty },
+        new BitDataGridFilterGroup
+        {
+            Logic = BitDataGridFilterLogic.Or,
+            Children = [new BitDataGridFilterDescriptor { ColumnId = ""Featured"", Operator = BitDataGridFilterOperator.Equals, Value = true }],
+        },
+    ],
+};";
+
+    private readonly string example11RazorCode = @"
+<BitFilterBuilder Fields=""rtlFields"" DefaultValue=""rtlFilter"" Strings=""persianStrings"" Dir=""BitDir.Rtl"" />";
+    private readonly string example11CsharpCode = @"
+private static readonly BitDataGridFilterField[] rtlFields =
+[
+    new() { Id = ""Name"", Title = ""نام"", ValueType = typeof(string) },
+    new() { Id = ""Price"", Title = ""قیمت"", ValueType = typeof(decimal) },
+];
+
+private readonly BitDataGridFilterGroup rtlFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Name"", Operator = BitDataGridFilterOperator.Contains, Value = ""چراغ"" },
+        new BitDataGridFilterGroup
+        {
+            Logic = BitDataGridFilterLogic.Or,
+            Children = [new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.LessThan, Value = 100m }],
+        },
+    ],
+};
+
+private readonly BitFilterBuilderStrings persianStrings = new()
+{
+    LogicPrefix = ""مطابق با"",
+    LogicSuffix = ""شرط‌های زیر"",
+    All = ""همه"",
+    Any = ""هر یک از"",
+    AllLabel = ""همه شرط‌های زیر"",
+    AnyLabel = ""هر یک از شرط‌های زیر"",
+    AddCondition = ""افزودن شرط"",
+    AddGroup = ""افزودن گروه"",
+    RemoveCondition = ""حذف شرط"",
+    RemoveGroup = ""حذف گروه"",
+    FieldPlaceholder = ""انتخاب فیلد"",
+    OperatorContains = ""شامل"",
+    OperatorLessThan = ""کمتر از"",
+};";
+}

@@ -22,6 +22,7 @@ namespace Bit.Bsync;
 public sealed class BsyncClientBuilder
 {
     private readonly List<Action> _collections = [];
+    private readonly List<string> _names = [];
     // How many collections share each route prefix: collections under one prefix share a pull batch per account.
     private readonly Dictionary<string, int> _collectionsPerPrefix = new(StringComparer.Ordinal);
 
@@ -45,6 +46,9 @@ public sealed class BsyncClientBuilder
 
     /// <summary>The replica storage, set by <see cref="UseStorage"/> or an extension such as <c>UseIndexedDb</c>.</summary>
     public IBsyncClientStorage? Storage { get; private set; }
+
+    /// <summary>The names of the collections added so far.</summary>
+    public IReadOnlyList<string> CollectionNames => [.. _names];
 
     /// <summary>The features every collection's session gets, in the order <see cref="AddSessionFeature"/> added them.</summary>
     public IReadOnlyList<IBsyncSessionFeature> SessionFeatures => _features;
@@ -245,6 +249,7 @@ public sealed class BsyncClientBuilder
         var collection = new BsyncCollection<TDocument>(name, documentType, BsyncLocalStoreIndexing.Validate(indexes));
         var schema = schemaId ?? DefaultSchemaId(name);
         _collectionsPerPrefix[prefix] = _collectionsPerPrefix.GetValueOrDefault(prefix) + 1;
+        _names.Add(name);
         _collections.Add(() => Services.AddSingleton(sp =>
         {
             // Each account's replica holds its own subscriptions: changes apply to the account whose replica is open.

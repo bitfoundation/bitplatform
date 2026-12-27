@@ -1,0 +1,180 @@
+@page "/web-assembly"
+@inject Bit.Butil.WebAssembly webAssembly
+
+<PageTitle>WebAssembly - Bit.Butil</PageTitle>
+
+<PageHeader Category="Screen & Diagnostics"
+            Title="WebAssembly"
+            Lead="Whether the browser runs WebAssembly, and which of its features it has: SIMD, exception handling, threads, garbage collection and the rest."
+            MdnUrl="https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface"
+            InjectAs="WebAssembly webAssembly" />
+
+<Callout Type="info" Title="Why a Blazor app asks">
+    The .NET runtime needs more than the first version of WebAssembly: <code>Simd</code>, and an exception
+    handling form that depends on the .NET version - <code>Exnref</code> for .NET 11,
+    <code>LegacyExceptions</code> for .NET 10. In a browser without them a WebAssembly component never becomes
+    interactive, while Blazor Server works there.
+</Callout>
+
+<Callout Type="warning" Title="Threads depends on the page too">
+    Without cross-origin isolation the browser withholds <code>SharedArrayBuffer</code>, so
+    <code>Threads</code> is reported as not supported even where the engine has it.
+</Callout>
+
+<div class="stack">
+    <DemoSection Title="Support check"
+                 Api="IsSupported"
+                 Description="Returns true when the browser has WebAssembly. It can be missing from a current one too, as in Safari's Lockdown Mode. During prerender/SSR the check returns false rather than throwing, so defer it to OnAfterRenderAsync."
+                 Code=@("""
+@inject Bit.Butil.WebAssembly webAssembly
+
+var supported = await webAssembly.IsSupported();
+""")>
+        <div class="controls">
+            <button @onclick="CheckSupported">IsSupported</button>
+        </div>
+        <DemoConsole @ref="supportOutput" Title="support check output" />
+    </DemoSection>
+
+    <DemoSection Title="Check for features"
+                 Api="IsFeatureSupported / GetSupportedFeatures"
+                 Description="IsFeatureSupported asks about one feature; GetSupportedFeatures returns all the browser has in a single call. Each check validates a tiny module that uses the feature, so the answer comes from the engine and not from its version."
+                 Code=@("""
+if (await webAssembly.IsFeatureSupported(WebAssemblyFeature.Exnref))
+{
+    // the .NET 11 runtime's exception handling works here
+}
+
+WebAssemblyFeature[] features = await webAssembly.GetSupportedFeatures();
+""")>
+        <div class="controls">
+            <label>Feature
+                <select @bind="_feature">
+                    @foreach (var feature in Enum.GetValues<WebAssemblyFeature>())
+                    {
+                        <option value="@feature">@feature</option>
+                    }
+                </select>
+            </label>
+            <button @onclick="CheckFeature">IsFeatureSupported</button>
+            <button class="secondary" @onclick="ListFeatures">GetSupportedFeatures</button>
+        </div>
+        <DemoConsole @ref="featureOutput" Title="feature output" />
+    </DemoSection>
+
+    <DemoSection Title="Validate a module"
+                 Api="Validate"
+                 Description="WebAssembly.validate itself: whether the browser finds the bytes of a module valid, without compiling them. Pass a small module using a feature the enum doesn't have yet to check for that feature."
+                 Code=@("""
+// The smallest valid module: "\0asm", then version 1.
+byte[] module = [0, 97, 115, 109, 1, 0, 0, 0];
+
+var valid = await webAssembly.Validate(module);
+""")>
+        <div class="controls">
+            <button @onclick="ValidateEmptyModule">Validate an empty module</button>
+            <button class="secondary" @onclick="ValidateBrokenModule">Validate a broken one</button>
+        </div>
+        <DemoConsole @ref="validateOutput" Title="validate output" />
+    </DemoSection>
+
+    <DemoSection Title="Before Blazor starts"
+                 Api="BitButil.webAssembly"
+                 Description="Where a page runs is decided before Blazor starts, when no .NET code runs yet. The same functions are callable from a script of your own, synchronously, as soon as bit-butil.js has loaded, with the feature names in camelCase. An unknown name is reported as not supported. Publish-time trimming cannot see a call made from JavaScript, so name the module in the csproj of the project you publish."
+                 Language="xml"
+                 Code=@("""
+<!-- the host page -->
+<script src="_content/Bit.Butil/bit-butil.js"></script>
+<script>
+    const canRunDotNet = BitButil.webAssembly.isFeatureSupported('simd') &&
+                         BitButil.webAssembly.isFeatureSupported('exnref');
+</script>
+
+<!-- the csproj -->
+<ItemGroup>
+    <BitButilScriptModule Include="webAssembly" />
+</ItemGroup>
+""") />
+</div>
+
+<ApiTable Title="API reference">
+    <ApiMember Name="IsSupported"
+               Signature="ValueTask<bool> IsSupported()"
+               Description="True when the browser has WebAssembly. Returns default (false) during prerender/SSR instead of throwing." />
+    <ApiMember Name="IsFeatureSupported"
+               Signature="ValueTask<bool> IsFeatureSupported(WebAssemblyFeature feature)"
+               Description="Whether the browser has one WebAssembly feature." />
+    <ApiMember Name="GetSupportedFeatures"
+               Signature="ValueTask<WebAssemblyFeature[]> GetSupportedFeatures()"
+               Description="Every feature the browser has, in one call." />
+    <ApiMember Name="Validate"
+               Signature="ValueTask<bool> Validate(byte[] module)"
+               Description="Whether the browser finds a binary module valid, without compiling it." />
+    <ApiMember Name="WebAssemblyFeature"
+               Signature="enum WebAssemblyFeature { Simd, RelaxedSimd, LegacyExceptions, Exnref, Threads, BulkMemory, TailCall, GarbageCollection, TypedFunctionReferences, ReferenceTypes, Memory64, MultiMemory, MultiValue, MutableGlobals, SaturatedFloatToInt, SignExtensions, ExtendedConst, WideArithmetic }"
+               Description="The features that can be checked for." />
+</ApiTable>
+
+@code {
+    private DemoConsole supportOutput = default!;
+    private DemoConsole featureOutput = default!;
+    private DemoConsole validateOutput = default!;
+
+    private WebAssemblyFeature _feature = WebAssemblyFeature.Exnref;
+
+    private async Task CheckSupported()
+    {
+        try
+        {
+            await supportOutput.Success("IsSupported →", await webAssembly.IsSupported());
+        }
+        catch (Exception ex)
+        {
+            await supportOutput.Error("IsSupported failed →", ex.Message);
+        }
+    }
+
+    private async Task CheckFeature()
+    {
+        try
+        {
+            await featureOutput.Success($"IsFeatureSupported({_feature}) →", await webAssembly.IsFeatureSupported(_feature));
+        }
+        catch (Exception ex)
+        {
+            await featureOutput.Error("IsFeatureSupported failed →", ex.Message);
+        }
+    }
+
+    private async Task ListFeatures()
+    {
+        try
+        {
+            var features = await webAssembly.GetSupportedFeatures();
+            var missing = Enum.GetValues<WebAssemblyFeature>().Except(features).ToArray();
+
+            await featureOutput.Success("GetSupportedFeatures →", string.Join(", ", features));
+            if (missing.Length > 0) await featureOutput.Info("Missing here →", string.Join(", ", missing));
+        }
+        catch (Exception ex)
+        {
+            await featureOutput.Error("GetSupportedFeatures failed →", ex.Message);
+        }
+    }
+
+    private Task ValidateEmptyModule() => Validate([0, 97, 115, 109, 1, 0, 0, 0]);
+
+    private Task ValidateBrokenModule() => Validate([0, 97, 115, 109, 1, 0, 0]);
+
+    private async Task Validate(byte[] module)
+    {
+        try
+        {
+            await validateOutput.Success($"Validate({module.Length} bytes) →", await webAssembly.Validate(module));
+        }
+        catch (Exception ex)
+        {
+            await validateOutput.Error("Validate failed →", ex.Message);
+        }
+    }
+}

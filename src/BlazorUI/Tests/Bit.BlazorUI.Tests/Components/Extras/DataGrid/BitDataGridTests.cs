@@ -2568,8 +2568,7 @@ public class BitDataGridTests : BunitTestContext
         });
 
         var options = component.FindAll(".bit-dtg-page-size option");
-        var selected = options.Single(o => o.HasAttribute("selected"));
-        Assert.AreEqual("8", selected.GetAttribute("value"));
+        Assert.AreEqual("8", component.Find(".bit-dtg-page-size").GetAttribute("value"));
         CollectionAssert.AreEqual(new[] { "8", "10", "20", "50", "100" },
             options.Select(o => o.GetAttribute("value")).ToArray());
     }
