@@ -1762,6 +1762,33 @@ public class BitTooltipTests : BunitTestContext
         Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
     }
 
+    [TestMethod]
+    public async Task BitTooltipTakenOverByThePageDuringALongPressShouldNotBeNotedAsShownByIt()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnClick, true);
+            parameters.Add(p => p.TouchShowDelay, 1000);
+            parameters.Add(p => p.TouchHideDelay, 0);
+        });
+
+        // The handler runs until the delay is over.
+        var press = component.Find(".bit-ttp").TriggerEventAsync("onpointerenter", Touch());
+
+        component.Render(parameters => parameters.Add(p => p.Shown, false));
+
+        await press;
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+
+        // The tooltip the page shows is the page's, not one a press outside dismisses.
+        component.Render(parameters => parameters.Add(p => p.Shown, true));
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").HasAttribute("data-bit-ttp-clk"));
+    }
+
     // The browser moves the focus of a tap with the mouse events that follow the touch ones, so the focus leaves
     // the anchor only after the up and the leave of the tap on the text.
     [TestMethod]

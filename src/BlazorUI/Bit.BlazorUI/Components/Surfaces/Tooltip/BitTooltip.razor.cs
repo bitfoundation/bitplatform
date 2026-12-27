@@ -670,8 +670,9 @@ public partial class BitTooltip : BitComponentBase
 
             // A leave (or a newer show) that came once the delay had already run out - while its continuation was
             // still waiting for the dispatcher - can no longer fault the delay, only take the source out of the
-            // field, so a waiter that no longer owns it was called off all the same.
-            if (owned is false || IsDisposed || Disabled) return;
+            // field, so a waiter that no longer owns it was called off all the same. The page may also have taken
+            // the shown state over meanwhile, and a show it refuses must not be noted below as one a tap made.
+            if (owned is false || IsDisposed || Disabled || IsControlledExternally) return;
         }
 
         // Only the tap that puts the tooltip on the screen is noted, never one that finds it already there: the
