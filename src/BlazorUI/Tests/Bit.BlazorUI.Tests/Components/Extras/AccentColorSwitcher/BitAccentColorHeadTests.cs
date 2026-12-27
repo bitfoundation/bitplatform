@@ -310,6 +310,24 @@ public class BitAccentColorHeadTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitAccentColorHeadShouldCarryTheVersionOfTheDerivation()
+    {
+        var component = RenderComponent<BitAccentColorHead>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig
+            {
+                FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StaticCss,
+                Persistence = BitAccentColorPersistence.All,
+                DeriveTokensVersion = "shop & co",
+            });
+            parameters.Add(p => p.StylesheetHref, "/accent-colors.css");
+        });
+
+        Assert.AreEqual($"/accent-colors.css?v={BitAccentColorSsr.Version}%2Bshop%20%26%20co", component.Find("link").GetAttribute("href"));
+        StringAssert.Contains(component.Markup, BitAccentColorSsr.BuildInlineHeadScriptBody(BitAccentColorPersistence.All, "shop & co"), StringComparison.Ordinal);
+    }
+
+    [TestMethod]
     public void BitAccentColorHeadShouldHonorACustomAccentList()
     {
         var component = RenderComponent<BitAccentColorHead>(parameters =>

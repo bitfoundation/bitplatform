@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -478,6 +479,117 @@ public class BitAccentColorServiceTests : BunitTestContext
 
         Assert.AreEqual(0, calls);
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.clear"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldApplyTheRegisteredDerivationBeforeInitialization()
+    {
+        Context.Services.AddBitBlazorUIExtrasServices(accentColor: options =>
+            options.DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
+
+        // An app with a color picker of its own and no switcher on the page never initializes the service.
+        await Context.Services.GetRequiredService<BitAccentColorService>().ApplyAsync(BitAccentColorPresets.Purple);
+
+        var applied = GetAppliedTokens();
+        Assert.AreEqual("#65558f", applied["--bit-clr-pri"]);
+        Assert.IsFalse(applied.ContainsKey("--bit-clr-bg-pri"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotKeepTheRegisteredDerivationUnderAnExplicitConfig()
+    {
+        Context.Services.AddBitBlazorUIExtrasServices(accentColor: options =>
+            options.DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
+
+        var service = Context.Services.GetRequiredService<BitAccentColorService>();
+        await service.InitializeAsync(new BitAccentColorConfig());
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        Assert.IsTrue(GetAppliedTokens().ContainsKey("--bit-clr-bg-pri"), "An explicit config outranks the registered one as a whole.");
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldApplyNothingForADerivationThatReturnsNull()
+    {
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig { DeriveTokens = static (_, _) => null! });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        Assert.AreEqual(BitAccentColorPresets.Purple, service.ActiveAccent);
+        Assert.AreEqual(0, GetAppliedTokens().Count);
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldStampTheSnapshotWithTheVersionOfTheDerivation()
+    {
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss,
+            Persistence = BitAccentColorPersistence.All,
+            DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" },
+            DeriveTokensVersion = "shop-2",
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var apply = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.AccentColor.apply");
+        Assert.AreEqual($"{BitAccentColorSsr.Version}+shop-2", apply.Arguments[2]);
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldDeriveAgainForTheOtherScheme()
+    {
+        var calls = new List<(string Seed, bool IsDark)>();
+
+        var service = GetService();
+        await service.InitializeAsync(RecordingConfig(calls));
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        RaiseThemeChanged("fluent-dark", "fluent-light");
+
+        var seed = BitAccentColorPresets.Purple.ToLowerInvariant();
+        CollectionAssert.AreEqual(new[] { (seed, false), (seed, true) }, calls);
+        Assert.AreEqual(2, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Theme.applyTheme"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotDeriveTheNeutralAccentPickedWhileASchemeSwitchWaits()
+    {
+        var calls = new List<(string Seed, bool IsDark)>();
+        // Left unanswered on purpose: the first pick holds the transition gate until the browser answers it.
+        var applyTheme = Context.JSInterop.SetupVoid("BitBlazorUI.Theme.applyTheme", _ => true);
+
+        var service = GetService();
+        await service.InitializeAsync(RecordingConfig(calls));
+
+        var purple = service.ApplyAsync(BitAccentColorPresets.Purple);
+        RaiseThemeChanged("fluent-dark", "fluent-light");
+        var blue = service.ApplyAsync(BitAccentColorPresets.Blue);
+
+        applyTheme.SetVoidResult();
+        await Task.WhenAll(purple, blue);
+
+        Assert.AreEqual((BitAccentColorPresets.Purple.ToLowerInvariant(), false), calls.Single(),
+            "The scheme switch finds the neutral accent once it gets the gate, and has nothing to derive for it.");
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.clear"));
+    }
+
+    private static BitAccentColorConfig RecordingConfig(List<(string Seed, bool IsDark)> calls) => new()
+    {
+        DeriveTokens = (seed, isDark) =>
+        {
+            calls.Add((seed, isDark));
+            return new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" };
+        }
+    };
+
+    /// <summary>Plays the part of the theme script reporting a change of the document's theme.</summary>
+    private void RaiseThemeChanged(string newTheme, string oldTheme)
+    {
+        typeof(BitThemeNotifications).GetMethod("Raise", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(Context.Services.GetRequiredService<BitThemeNotifications>(), [newTheme, oldTheme]);
     }
 
     [TestMethod]

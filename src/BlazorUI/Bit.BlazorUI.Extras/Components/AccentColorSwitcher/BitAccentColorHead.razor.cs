@@ -82,8 +82,8 @@ public partial class BitAccentColorHead : ComponentBase
 
     /// <summary>
     /// StaticCss strategy only: when set, the all-accents stylesheet is referenced as an external
-    /// stylesheet at this href (with the library version appended as a cache-buster) instead of
-    /// being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers (see the
+    /// stylesheet at this href (with the library version, and the DeriveTokensVersion of the config when
+    /// it has one, appended as a cache-buster) instead of being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers (see the
     /// AccentColorSwitcher demo page), handing it the Accents and the DeriveTokens of the config.
     /// Use a root-relative href (e.g. "/accent-colors.css"): this
     /// component sits at the top of head, before any base element, so a relative href would resolve
@@ -118,6 +118,6 @@ public partial class BitAccentColorHead : ComponentBase
     private string GetVersionedStylesheetHref()
     {
         var separator = StylesheetHref!.Contains('?') ? '&' : '?';
-        return $"{StylesheetHref}{separator}v={BitAccentColorSsr.Version}";
+        return $"{StylesheetHref}{separator}v={Uri.EscapeDataString(BitAccentColorSsr.GetCssVersion(_config?.DeriveTokensVersion))}";
     }
 }

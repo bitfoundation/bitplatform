@@ -488,12 +488,12 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
     public async Task DeriveTokens_TheAppsOwnTokens_PaintTheRuntimeAndTheFirstPaint(string mode)
     {
         await OpenAsync($"/e2e/accent-color-switcher/{mode}");
-        var surface = await SettledBackgroundAsync("#probe-surface");
+        var secondary = await SettledBackgroundAsync("#probe-secondary");
 
         await Swatches("acs-persist").Nth(1).ClickAsync();
         await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
-        // A token the app does not derive keeps the stylesheet's value, where the generated palette tints it.
-        Assert.AreEqual(surface, await SettledBackgroundAsync("#probe-surface"));
+        // A token the app does not derive keeps the stylesheet's value, where the generated palette moves it.
+        Assert.AreEqual(secondary, await SettledBackgroundAsync("#probe-secondary"));
 
         await Page.EvaluateAsync("() => BitBlazorUI.Theme.set('fluent-dark')");
         await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(207, 189, 254)");
@@ -505,7 +505,7 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
         await ReloadAsync("Loading");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("bit-accent", new Regex("6750a4", RegexOptions.IgnoreCase));
         await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
-        Assert.AreEqual(surface, await SettledBackgroundAsync("#probe-surface"));
+        Assert.AreEqual(secondary, await SettledBackgroundAsync("#probe-secondary"));
     }
 
     [TestMethod]
