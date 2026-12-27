@@ -138,6 +138,18 @@ public partial class BitDataGridParams : BitComponentBaseParams, IBitComponentPa
     public bool? ExpandDetailOnRowClick { get; set; }
 
     /// <summary>
+    /// The icon of the Filter builder button, from an external icon library. Takes precedence over
+    /// <see cref="FilterBuilderIconName"/> when both are set, and is not applied to a grid that sets its own FilterBuilderIcon
+    /// or FilterBuilderIconName.
+    /// </summary>
+    public BitIconInfo? FilterBuilderIcon { get; set; }
+
+    /// <summary>
+    /// The name of the icon of the Filter builder button, from the Fluent UI icon set.
+    /// </summary>
+    public string? FilterBuilderIconName { get; set; }
+
+    /// <summary>
     /// How long, in milliseconds, a text or number filter box waits after the last keystroke before it applies.
     /// </summary>
     public int? FilterDebounce { get; set; }
@@ -419,6 +431,16 @@ public partial class BitDataGridParams : BitComponentBaseParams, IBitComponentPa
         if (ExpandDetailOnRowClick.HasValue)
         {
             bitDataGrid.TakeFromCascade(nameof(ExpandDetailOnRowClick), ExpandDetailOnRowClick.Value, static d => d.ExpandDetailOnRowClick, static (d, v) => d.ExpandDetailOnRowClick = v);
+        }
+
+        if (FilterBuilderIcon is not null)
+        {
+            bitDataGrid.TakeFromCascade(nameof(FilterBuilderIcon), FilterBuilderIcon, static d => d.FilterBuilderIcon, static (d, v) => d.FilterBuilderIcon = v);
+        }
+
+        if (FilterBuilderIconName.HasValue())
+        {
+            bitDataGrid.TakeFromCascade(nameof(FilterBuilderIconName), FilterBuilderIconName, static d => d.FilterBuilderIconName, static (d, v) => d.FilterBuilderIconName = v);
         }
 
         if (FilterDebounce.HasValue)

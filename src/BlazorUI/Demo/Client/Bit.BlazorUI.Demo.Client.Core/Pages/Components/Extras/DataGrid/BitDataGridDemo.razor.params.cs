@@ -6,6 +6,8 @@ public partial class BitDataGridDemo
     [
         new() { Name = "AddRowIcon", Type = "BitIconInfo?", DefaultValue = "null", Description = "The icon of the Add row button from an external icon library (ligature sets such as Material Icons included), shown beside its text or alone with ToolbarIconOnly. Takes precedence over AddRowIconName." },
         new() { Name = "AddRowIconName", Type = "string?", DefaultValue = "null", Description = "The name of the icon of the Add row button from the Fluent UI icon set of Bit.BlazorUI.Icons, whose stylesheet the app links, e.g. BitIconName.CirclePlus." },
+        new() { Name = "AdvancedFilter", Type = "BitDataGridFilterGroup?", DefaultValue = "null", Description = "The filter tree (two-way bindable): conditions and groups of them, which a row has to match along with the search and the column filters. A condition names a column by its id, or one of the FilterFields. OnRead and OnLoadMore receive it as the request's AdvancedFilter. Not applied to a lazy tree. A BitDataGridFilterBuilder beside the columns lets people edit it.", LinkType = LinkType.Link, Href = "#BitDataGridFilterGroup" },
+        new() { Name = "AdvancedFilterChanged", Type = "EventCallback<BitDataGridFilterGroup?>", DefaultValue = "", Description = "Raised with the new filter tree when the filter builder, Clear filters or the programmatic API changes it; null once there is none." },
         new() { Name = "AllowUnsorted", Type = "bool", DefaultValue = "true", Description = "Whether a third header click removes the sort (ascending → descending → unsorted). Overridable per column." },
         new() { Name = "AriaDescribedBy", Type = "string?", DefaultValue = "null", Description = "Id of the element that describes the grid." },
         new() { Name = "AriaLabelledBy", Type = "string?", DefaultValue = "null", Description = "Id of the element that names the grid, in place of AriaLabel." },
@@ -35,7 +37,10 @@ public partial class BitDataGridDemo
         new() { Name = "ExpandedDetailItemsChanged", Type = "EventCallback<IReadOnlyList<TItem>>", DefaultValue = "", Description = "Raised when the expanded detail rows change." },
         new() { Name = "ExportFileName", Type = "string?", DefaultValue = "null", Description = "Base name of the export files, e.g. \"orders\" for orders.csv. Defaults to \"export\"." },
         new() { Name = "Filterable", Type = "bool", DefaultValue = "false", Description = "Renders a per-column filter row. A tree is pruned to the matching branches; not available on a lazy tree." },
+        new() { Name = "FilterBuilderIcon", Type = "BitIconInfo?", DefaultValue = "null", Description = "The icon of the Filter builder button from an external icon library, shown beside its text or alone with ToolbarIconOnly. Takes precedence over FilterBuilderIconName." },
+        new() { Name = "FilterBuilderIconName", Type = "string?", DefaultValue = "null", Description = "The name of the icon of the Filter builder button from the Fluent UI icon set of Bit.BlazorUI.Icons, e.g. BitIconName.QueryList." },
         new() { Name = "FilterDebounce", Type = "int", DefaultValue = "300", Description = "Delay (ms) before a text/number filter applies; 0 applies each keystroke, a negative value only Enter or blur." },
+        new() { Name = "FilterFields", Type = "IEnumerable<BitDataGridFilterField>?", DefaultValue = "null", Description = "Fields the AdvancedFilter and the filter builder have beside those of the columns: a property no column shows, or one that takes the place of the column's of the same id. Every column with a Property / Field is a field unless its Filterable is false.", LinkType = LinkType.Link, Href = "#BitDataGridFilterField" },
         new() { Name = "FilterOperators", Type = "bool", DefaultValue = "false", Description = "Shows an operator dropdown next to the text/number/date filters (contains, starts with, =, ≠, >, <, is blank, is any of, ...)." },
         new() { Name = "Groupable", Type = "bool", DefaultValue = "false", Description = "Adds a group-by toggle to the headers of the bound columns; grouping by several columns nests the groups. In-memory lists only: not with OnRead, OnLoadMore, an IQueryable or a tree. Overridable per column." },
         new() { Name = "GroupsInitiallyCollapsed", Type = "bool", DefaultValue = "false", Description = "Groups start collapsed instead of expanded." },
@@ -97,12 +102,12 @@ public partial class BitDataGridDemo
         new() { Name = "ShowHeader", Type = "bool", DefaultValue = "true", Description = "Renders the header rows (titles, header groups and the filter row)." },
         new() { Name = "ShowRowNumbers", Type = "bool", DefaultValue = "false", Description = "Renders a leading gutter numbering the rows by their position in the whole dataset, across pages and batches. Never exported or copied." },
         new() { Name = "ShowSearchBox", Type = "bool", DefaultValue = "false", Description = "Renders a toolbar quick-search box filtering the rows across every searchable column, ignoring case. Sent as BitDataGridReadRequest.Search in server/infinite modes; not available on a lazy tree (ChildrenProvider, OnLoadChildren)." },
-        new() { Name = "ShowToolbar", Type = "bool", DefaultValue = "false", Description = "Renders the toolbar with its Clear filters button. Search, export, the column chooser, Add and ToolbarTemplate show it on their own." },
+        new() { Name = "ShowToolbar", Type = "bool", DefaultValue = "false", Description = "Renders the toolbar with its Clear filters button. Search, the filter builder, export, the column chooser, Add and ToolbarTemplate show it on their own." },
         new() { Name = "Sortable", Type = "bool", DefaultValue = "true", Description = "Enables column sorting by clicking headers. Overridable per column." },
         new() { Name = "Strings", Type = "BitDataGridStrings", DefaultValue = "new()", Description = "All user-visible strings; assign a customized instance to localize.", LinkType = LinkType.Link, Href = "#BitDataGridStrings" },
         new() { Name = "Striped", Type = "bool", DefaultValue = "true", Description = "Renders alternate-row striping." },
         new() { Name = "Styles", Type = "BitDataGridClassStyles?", DefaultValue = "null", Description = "Custom CSS styles for the parts of the grid.", LinkType = LinkType.Link, Href = "#class-styles" },
-        new() { Name = "ToolbarIconOnly", Type = "bool", DefaultValue = "false", Description = "Renders the toolbar's buttons (Add row, Clear filters, the exports, Columns) as icons alone; each one's localized text stays its accessible name and is shown in a tooltip on hover, focus and touch. A button given no icon draws a built-in one (Add, ClearFilter, TextDocument, ExcelDocument, ColumnOptions) that needs no icon package." },
+        new() { Name = "ToolbarIconOnly", Type = "bool", DefaultValue = "false", Description = "Renders the toolbar's buttons (Add row, Clear filters, Filter builder, the exports, Columns) as icons alone; each one's localized text stays its accessible name and is shown in a tooltip on hover, focus and touch. A button given no icon draws a built-in one (Add, ClearFilter, Filter, TextDocument, ExcelDocument, ColumnOptions) that needs no icon package." },
         new() { Name = "ToolbarTemplate", Type = "RenderFragment?", DefaultValue = "null", Description = "Custom content at the toolbar's start." },
         new() { Name = "TreeInitiallyExpanded", Type = "bool", DefaultValue = "false", Description = "Whether the tree nodes start expanded. Ignored in lazy mode." },
         new() { Name = "Virtualize", Type = "bool", DefaultValue = "false", Description = "Renders only the visible rows. Requires Height and RowHeight; server mode without paging fetches the rows as they scroll in. A grouped view is virtualized too, its group rows RowHeight tall on one line. Ignores RowHeightSelector, WrapCellText and the height of expanded detail rows." },
@@ -118,7 +123,10 @@ public partial class BitDataGridDemo
         new() { Name = "ApplyFilterAsync", Type = "Task", DefaultValue = "", Description = "ApplyFilterAsync(columnId, operator, value) - applies a filter, replacing the column's existing one." },
         new() { Name = "ApplyRangeFilterAsync", Type = "Task", DefaultValue = "", Description = "ApplyRangeFilterAsync(columnId, from, toExclusive) - applies a half-open range filter (>= from AND < toExclusive) as two comparison filters." },
         new() { Name = "ClearFilterAsync", Type = "Task", DefaultValue = "", Description = "ClearFilterAsync(columnId) - removes a column's filters." },
-        new() { Name = "ClearFiltersAsync", Type = "Task", DefaultValue = "", Description = "Removes all the column filters." },
+        new() { Name = "ClearFiltersAsync", Type = "Task", DefaultValue = "", Description = "Removes all the column filters and the AdvancedFilter." },
+        new() { Name = "ApplyAdvancedFilterAsync", Type = "Task", DefaultValue = "", Description = "ApplyAdvancedFilterAsync(filter) - applies a filter tree in place of the one there is and goes to the first page; null removes it." },
+        new() { Name = "ClearAdvancedFilterAsync", Type = "Task", DefaultValue = "", Description = "Removes the AdvancedFilter alone." },
+        new() { Name = "ActiveAdvancedFilter", Type = "BitDataGridFilterGroup?", DefaultValue = "null", Description = "A copy of the filter tree applied, or null.", LinkType = LinkType.Link, Href = "#BitDataGridFilterGroup" },
         new() { Name = "GroupByAsync", Type = "Task", DefaultValue = "", Description = "GroupByAsync(columnId) - adds the column as the next grouping level." },
         new() { Name = "UngroupAsync", Type = "Task", DefaultValue = "", Description = "UngroupAsync(columnId) - removes the column's grouping level." },
         new() { Name = "ClearGroupsAsync", Type = "Task", DefaultValue = "", Description = "Removes all the groupings." },
@@ -137,7 +145,7 @@ public partial class BitDataGridDemo
         new() { Name = "GetViewItems", Type = "IReadOnlyList<TItem>", DefaultValue = "", Description = "The rows of the view across every page, in display order. Server/infinite modes return only the loaded rows; use GetViewItemsAsync there." },
         new() { Name = "GetViewItemsAsync", Type = "Task<IReadOnlyList<TItem>>", DefaultValue = "", Description = "GetViewItemsAsync(cancellationToken) - the rows of the view across every page in every mode; server/infinite modes read them with an unpaged request (Take = null)." },
         new() { Name = "RevealItemAsync", Type = "Task<bool>", DefaultValue = "", Description = "RevealItemAsync(item) - pages to, expands to and scrolls to a row of the view; false when the row is not in it." },
-        new() { Name = "GetState", Type = "BitDataGridState", DefaultValue = "", Description = "Captures the user-adjustable state (page, search, sorts, filters, groups, column layout) as a serializable snapshot.", LinkType = LinkType.Link, Href = "#BitDataGridState" },
+        new() { Name = "GetState", Type = "BitDataGridState", DefaultValue = "", Description = "Captures the user-adjustable state (page, search, sorts, filters, the advanced filter, groups, column layout) as a serializable snapshot.", LinkType = LinkType.Link, Href = "#BitDataGridState" },
         new() { Name = "ApplyStateAsync", Type = "Task", DefaultValue = "", Description = "ApplyStateAsync(state) - restores a GetState snapshot.", LinkType = LinkType.Link, Href = "#BitDataGridState" },
         new() { Name = "ExportCsvAsync", Type = "Task", DefaultValue = "", Description = "ExportCsvAsync(selectedOnly) - downloads all the matching rows (or the selected ones) as CSV, in every data mode." },
         new() { Name = "ToCsv", Type = "string", DefaultValue = "", Description = "ToCsv(selectedOnly) - builds the CSV synchronously; server/infinite modes cover only the loaded rows (use ToCsvAsync)." },
@@ -212,6 +220,8 @@ public partial class BitDataGridDemo
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the root element." },
                 new() { Name = "Toolbar", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the toolbar." },
                 new() { Name = "ColumnChooser", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the column chooser." },
+                new() { Name = "FilterBuilder", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the filter builder's panel." },
+                new() { Name = "FilterBuilderActions", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the row of the filter builder's Apply, Clear and Cancel buttons." },
                 new() { Name = "Viewport", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the scrolling viewport." },
                 new() { Name = "HeaderRow", Type = "string?", DefaultValue = "null", Description = "Custom class or style of the column titles row." },
                 new() { Name = "HeaderCell", Type = "string?", DefaultValue = "null", Description = "Custom class or style of each header cell, before the column's HeaderClass." },
@@ -286,11 +296,56 @@ public partial class BitDataGridDemo
         },
         new()
         {
+            Id = "BitDataGridFilterBuilder",
+            Title = "BitDataGridFilterBuilder",
+            Description = "Adds the Filter builder button and its panel to a BitDataGrid, placed in its child content beside the columns. Its texts and icon are the grid's.",
+            Parameters =
+            [
+                new() { Name = "MaxDepth", Type = "int", DefaultValue = "3", Description = "How deep groups can nest, the outermost one being the first; 1 for a plain list of conditions." },
+                new() { Name = "Presets", Type = "IEnumerable<BitFilterBuilderPreset>?", DefaultValue = "null", Description = "Ready-made filters, listed in a menu of the builder; picking one replaces the filter being built." },
+                new() { Name = "ShowNegate", Type = "bool", DefaultValue = "false", Description = "Whether a group can also match when none, or not all, of its conditions do." },
+                new() { Name = "ShowSummary", Type = "bool", DefaultValue = "false", Description = "Whether the filter being built is written out as a sentence under the builder." },
+                new() { Name = "ValueEditors", Type = "IReadOnlyDictionary<string, RenderFragment<BitFilterBuilderValueContext>>?", DefaultValue = "null", Description = "The app's own value editors by key, for the fields whose Editor names one." },
+            ],
+        },
+        new()
+        {
+            Id = "BitDataGridFilterGroup",
+            Title = "BitDataGridFilterGroup",
+            Description = "A group of the filter tree. BitDataGridFilter applies, checks, describes and stores one; the FilterBuilder page documents it.",
+            Parameters =
+            [
+                new() { Name = "Children", Type = "List<BitDataGridFilterNode>", DefaultValue = "[]", Description = "The parts of the group: conditions (BitDataGridFilterDescriptor) and groups (BitDataGridFilterGroup).", LinkType = LinkType.Link, Href = "#BitDataGridFilterDescriptor" },
+                new() { Name = "Logic", Type = "BitDataGridFilterLogic", DefaultValue = "BitDataGridFilterLogic.And", Description = "Whether a row has to match all of the parts (And) or any of them (Or)." },
+                new() { Name = "Negated", Type = "bool", DefaultValue = "false", Description = "Whether the group keeps the rows it would otherwise leave out." },
+            ],
+        },
+        new()
+        {
+            Id = "BitDataGridFilterField",
+            Title = "BitDataGridFilterField",
+            Description = "Something the filter tree can be about, for FilterFields. BitDataGridFilterField.From<TItem>() lists the simple properties of a type.",
+            Parameters =
+            [
+                new() { Name = "Id", Type = "string", DefaultValue = "", Description = "What a condition names the field by. Required." },
+                new() { Name = "DataType", Type = "BitDataGridColumnDataType", DefaultValue = "BitDataGridColumnDataType.Auto", Description = "The kind of its values, read off ValueType while Auto.", LinkType = LinkType.Link, Href = "#BitDataGridColumnDataType" },
+                new() { Name = "Editor", Type = "string?", DefaultValue = "null", Description = "The key of the app's own value editor, in the builder's ValueEditors." },
+                new() { Name = "Group", Type = "string?", DefaultValue = "null", Description = "The heading the field is listed under." },
+                new() { Name = "Operators", Type = "IReadOnlyList<BitDataGridFilterOperator>?", DefaultValue = "null", Description = "The operators offered and applied; null for all the type has.", LinkType = LinkType.Link, Href = "#BitDataGridFilterOperator" },
+                new() { Name = "Options", Type = "IReadOnlyList<BitDataGridFilterOption>?", DefaultValue = "null", Description = "The values to pick from, instead of an editor." },
+                new() { Name = "Path", Type = "string?", DefaultValue = "null", Description = "The property it reads, \"Supplier.Name\" for a nested one; the Id when null." },
+                new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "What people see; made from the Id when null." },
+                new() { Name = "ValueType", Type = "Type?", DefaultValue = "null", Description = "The type of the property." },
+            ],
+        },
+        new()
+        {
             Id = "BitDataGridReadRequest",
             Title = "BitDataGridReadRequest",
             Description = "What the grid asks of OnRead/OnLoadMore.",
             Parameters =
             [
+                new() { Name = "AdvancedFilter", Type = "BitDataGridFilterGroup?", DefaultValue = "null", Description = "The grid's filter tree, or null; BitDataGridFilter.Apply(source, request.AdvancedFilter, fields) applies it, with the fields the handler allows.", LinkType = LinkType.Link, Href = "#BitDataGridFilterGroup" },
                 new() { Name = "Skip", Type = "int", DefaultValue = "0", Description = "Zero-based number of items to skip." },
                 new() { Name = "Take", Type = "int?", DefaultValue = "null", Description = "Maximum number of items to return; null means all." },
                 new() { Name = "Sorts", Type = "IReadOnlyList<BitDataGridSortDescriptor>", DefaultValue = "[]", Description = "The active sorts, by priority.", LinkType = LinkType.Link, Href = "#BitDataGridSortDescriptor" },
@@ -455,6 +510,7 @@ public partial class BitDataGridDemo
                 new() { Name = "Search", Type = "string?", DefaultValue = "null", Description = "The quick-search term, or null." },
                 new() { Name = "Sorts", Type = "List<BitDataGridSortDescriptor>", DefaultValue = "[]", Description = "The active sorts.", LinkType = LinkType.Link, Href = "#BitDataGridSortDescriptor" },
                 new() { Name = "Filters", Type = "List<BitDataGridFilterDescriptor>", DefaultValue = "[]", Description = "The active filters.", LinkType = LinkType.Link, Href = "#BitDataGridFilterDescriptor" },
+                new() { Name = "AdvancedFilter", Type = "BitDataGridFilterGroup?", DefaultValue = "null", Description = "The filter tree applied, or null.", LinkType = LinkType.Link, Href = "#BitDataGridFilterGroup" },
                 new() { Name = "Groups", Type = "List<BitDataGridGroupDescriptor>", DefaultValue = "[]", Description = "The active groups." },
                 new() { Name = "GroupsCollapsed", Type = "bool", DefaultValue = "false", Description = "Whether the groups were collapsed by default." },
                 new() { Name = "GroupExpansionOverrides", Type = "List<string>", DefaultValue = "[]", Description = "The paths of the groups whose expansion differs from GroupsCollapsed. Tree expansion is not captured." },
@@ -491,7 +547,7 @@ public partial class BitDataGridDemo
                 new() { Name = "PagerPageFormat", Type = "string", DefaultValue = "\"Page {0} of {1}\"", Description = "Pager page summary format." },
                 new() { Name = "InvalidValueError", Type = "string", DefaultValue = "\"Invalid value for {0}.\"", Description = "Shown when an edited value can't be converted." },
                 new() { Name = "SearchPlaceholder", Type = "string", DefaultValue = "\"Search…\"", Description = "The quick-search placeholder." },
-                new() { Name = "…", Type = "string", DefaultValue = "", Description = "Plus 85 more: button texts, labels, placeholders, operator and option texts, tooltips, aggregate formats and live announcements." },
+                new() { Name = "…", Type = "string", DefaultValue = "", Description = "Plus 92 more: button texts, labels, placeholders, operator and option texts, tooltips, aggregate formats and live announcements." },
             ],
         },
     ];

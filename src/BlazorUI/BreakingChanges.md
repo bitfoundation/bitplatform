@@ -18,6 +18,25 @@ only in this file.
 
 ## 12.0.0
 
+### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
+
+No name changes. A column filter with `Equals` or `NotEquals` on text compared it exactly when `Items` is an `IQueryable`, while
+the same filter over a list, and every other text operator over either, ignored case. The two now agree: both sides are lowered
+with `ToLower()`, as `Contains` already lowered them, so a provider such as EF Core translates the filter to
+`LOWER(column) = @value`.
+
+- A database whose collation ignores case gives the same rows as before. One that tells case apart now finds more of them with
+  `Equals`, and fewer with `NotEquals`: "not apple" leaves out "Apple" too.
+- A plain index on the column cannot serve `LOWER(column)`. Where such a filter runs over a large table, index the expression,
+  or filter the query yourself before handing it to the grid.
+
+### An `Immediate` `BitNumberField` commits a number still waiting as the focus leaves it ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
+
+No name changes. With `Immediate` and a `DebounceTime` or a `ThrottleTime`, a number typed right before the field was left
+reached the bound value only once that time had passed, and the field showed the old value until then. A form saved by the
+press that took the focus away was saved without it. The field now commits it as the focus leaves, as `BitTextField` does:
+`ValueChanged` and `OnChange` are raised earlier, once, and before `OnFocusOut`, which waits for their handlers.
+
 ### The items of `BitMenuButton` are in the regular weight ([#15819](https://github.com/bitfoundation/bitplatform/issues/15819))
 
 No name changes. The items of a menu, those of `BitContextMenu` included, used to take the weight a theme gives the label of

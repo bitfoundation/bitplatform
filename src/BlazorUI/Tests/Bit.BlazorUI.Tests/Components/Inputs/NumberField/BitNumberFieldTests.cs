@@ -3776,22 +3776,65 @@ public class BitNumberFieldTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNumberFieldShouldShowTheCommittedValueAgainOnceTheFieldIsLeft()
+    [DataRow(true, DisplayName = "DebounceTime")]
+    [DataRow(false, DisplayName = "ThrottleTime")]
+    public async Task BitNumberFieldImmediateShouldCommitThePendingTypedTextOnceTheFieldIsLeft(bool debounce)
     {
-        // ... and the text kept visible for that pending commit is history the moment the field is
-        // left, where the committed (and possibly formatted) value is what must show.
+        // ... and leaving the field commits it at once, before OnFocusOut: what is pressed next - a Save button, say -
+        // reads the number that was typed. From there on the committed (and formatted) value is what shows.
+        var raised = new List<int?>();
+        int? atFocusOut = null;
+        IRenderedComponent<BitNumberField<int?>> component = default!;
+        component = RenderComponent<BitNumberField<int?>>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, debounce ? 200 : 0);
+            parameters.Add(p => p.ThrottleTime, debounce ? 0 : 200);
+            parameters.Add(p => p.NumberFormat, "N1");
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.DefaultValue, 5);
+            parameters.Add(p => p.ValueChanged, raised.Add);
+            parameters.Add(p => p.OnFocusOut, () => atFocusOut = component.Instance.Value);
+        });
+
+        var input = component.Find("input");
+        input.FocusIn();
+        // Raised in one turn of the dispatcher, where the wait of the last one cannot run out in between.
+        List<Task> typing = [];
+        await component.InvokeAsync(() =>
+        {
+            typing.Add(input.InputAsync(new ChangeEventArgs { Value = "1" }));
+            typing.Add(input.InputAsync(new ChangeEventArgs { Value = "12" }));
+            input.FocusOut();
+        });
+
+        Assert.AreEqual(12, atFocusOut);
+        Assert.AreEqual("12.0", component.Find("input").GetAttribute("value"));
+
+        // The wait that was cut short commits nothing more.
+        await Task.Delay(300);
+        Assert.AreEqual(1, raised.Count(v => v == 12));
+    }
+
+    [TestMethod]
+    public void BitNumberFieldLeftWithNothingPendingShouldCommitNothing()
+    {
+        var raised = 0;
         var component = RenderComponent<BitNumberField<int?>>(parameters =>
         {
             parameters.Add(p => p.Immediate, true);
-            parameters.Add(p => p.DebounceTime, 3000);
             parameters.Add(p => p.DefaultValue, 5);
+            parameters.Add(p => p.ValueChanged, () => raised++);
         });
 
         component.Find("input").FocusIn();
         component.Find("input").Input(new ChangeEventArgs { Value = "12" });
         component.Find("input").FocusOut();
+        component.Find("input").FocusIn();
+        component.Find("input").FocusOut();
 
-        Assert.AreEqual("5", component.Find("input").GetAttribute("value"));
+        Assert.AreEqual(1, raised);
+        Assert.AreEqual(12, component.Instance.Value);
     }
 
     [TestMethod]

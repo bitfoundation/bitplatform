@@ -21,6 +21,16 @@ public class BitDataGridClassStyles
     public string? ColumnChooser { get; set; }
 
     /// <summary>
+    /// Custom class or style applied to the root of the filter builder's panel (see <see cref="BitDataGridFilterBuilder{TItem}"/>).
+    /// </summary>
+    public string? FilterBuilder { get; set; }
+
+    /// <summary>
+    /// Custom class or style applied to the row of the filter builder's Apply, Clear and Cancel buttons.
+    /// </summary>
+    public string? FilterBuilderActions { get; set; }
+
+    /// <summary>
     /// Custom class or style applied to the scrolling viewport that holds the rows.
     /// </summary>
     public string? Viewport { get; set; }

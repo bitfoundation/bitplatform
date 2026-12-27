@@ -347,6 +347,13 @@ internal static class BitDataGridQueryableProcessor
         if (!accessor.TryConvertValue(filter.Value, out var converted) || converted is null) return null;
         var operand = Expression.Constant(converted, member.Type);
 
+        // Text ignores case, as it does in memory, in a set and in a filter tree.
+        if (converted is string text && filter.Operator is BitDataGridFilterOperator.Equals or BitDataGridFilterOperator.NotEquals
+            && member.Type == typeof(string))
+        {
+            return BuildTextEquality(member, text, negate: filter.Operator == BitDataGridFilterOperator.NotEquals);
+        }
+
         // The date filter editor emits a calendar day at midnight; the in-memory pipeline gives
         // Equals/NotEquals on DateTime/DateTimeOffset whole-day semantics for such operands
         // (BitDataGridDataProcessor.TryDateOnlyEquals). Mirror that here so paging/export over an
@@ -376,6 +383,16 @@ internal static class BitDataGridQueryableProcessor
             // filter instead of surfacing an expression-construction error.
             return null;
         }
+    }
+
+    // Both sides are lowered with the same culture-aware ToLower(), as BuildStringMatch does; a null row value equals no
+    // text and differs from every one.
+    private static Expression BuildTextEquality(Expression member, string text, bool negate)
+    {
+        var toLower = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
+        var isNull = Expression.Equal(member, Expression.Constant(null, typeof(string)));
+        var equal = Expression.Equal(Expression.Call(member, toLower), Expression.Constant(text.ToLower()));
+        return negate ? Expression.OrElse(isNull, Expression.Not(equal)) : Expression.AndAlso(Expression.Not(isNull), equal);
     }
 
     private static readonly PropertyInfo DateTimeDate = typeof(DateTime).GetProperty(nameof(DateTime.Date))!;
