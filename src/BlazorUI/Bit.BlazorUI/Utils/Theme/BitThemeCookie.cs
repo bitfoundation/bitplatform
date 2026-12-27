@@ -26,7 +26,8 @@ public static class BitThemeCookie
     /// <c>"&lt;light&gt; &lt;dark&gt;"</c>, or <c>light</c> / <c>dark</c> while the preference is that theme
     /// of the page's own pair. Hand it to <see cref="BitThemeSsrOptions.PersistedThemePair"/> (and
     /// <see cref="BitThemeHead.PersistedThemePair"/>, <c>BitThemeSwitcher.InitialThemePair</c>) so the
-    /// server paints the visitor's design system too.
+    /// server paints the visitor's design system too - it is all that is stored of a visitor who picked a
+    /// design system and no theme.
     /// </summary>
     public const string PairCookieName = "bit-theme-pair";
 }

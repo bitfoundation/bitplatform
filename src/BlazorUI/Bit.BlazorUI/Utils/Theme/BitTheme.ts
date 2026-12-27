@@ -94,7 +94,7 @@ namespace BitBlazorUI {
     }
 
     interface ThemeSetOptions {
-        /** When true, startup init so resolved light/dark does not disable OS sync from bit-theme-system. */
+        /** When true, startup init: resolved light/dark does not disable OS sync from bit-theme-system, and init stores what is to be stored. */
         fromInit?: boolean;
         /** Reserved for internal OS refresh paths (same as normal set without touching follow-system flags). */
         internalOsRefresh?: boolean;
@@ -230,9 +230,6 @@ namespace BitBlazorUI {
         public static init(options: ThemeOptions) {
             Object.assign(Theme._initOptions, options);
 
-            let deferPersist = false;
-            let deferPersistCookie = false;
-
             if (Theme._initOptions.onChange) {
                 Theme._onThemeChange = Theme._initOptions.onChange;
             }
@@ -266,10 +263,11 @@ namespace BitBlazorUI {
             // A stored pair the page has since come to declare itself, or no longer offers, is no pick of
             // the visitor's any more: it is dropped from storage too, so a later change of the page's pair
             // reaches them again, and a preference of it is carried onto the active pair as the scheme it
-            // was. set() below stores the scheme marker, or the pair in use, in its place.
+            // was. The pair in use, if there is one, takes its place, and a preference's scheme marker is
+            // stored below.
             if (stored.pair && (!storedPair || !Theme._runtimePair)) {
                 stored.scheme = persisted === stored.pair[1] ? 'dark' : persisted === stored.pair[0] ? 'light' : null;
-                Theme.writePersistedPair(null);
+                Theme.writePersistedPair(Theme.pairStoreValue(null));
             }
             Theme._lightTheme = Theme._runtimePair ? Theme._runtimePair[0] : Theme._configuredLightTheme;
             Theme._darkTheme = Theme._runtimePair ? Theme._runtimePair[1] : Theme._configuredDarkTheme;
@@ -279,13 +277,11 @@ namespace BitBlazorUI {
                 Theme.writePairAttributes();
             }
 
-            let theme = Theme._initOptions.theme || Theme._initOptions.default || Theme._lightTheme;
+            let theme = Theme.getPageTheme();
 
-            // A `system` opt-in comes from the JS `system: true` option / bit-theme-system attribute,
-            // OR from the base theme itself resolving to the "system" keyword (bit-theme="system" or
-            // bit-theme-default="system"). Capture it once so first-paint resolution, the persist
-            // deferral below and runtime OS-follow all treat these spellings identically.
-            const systemRequested = Theme._initOptions.system || theme === Theme.SYSTEM_THEME;
+            // Captured once so first-paint resolution and runtime OS-follow treat every spelling of the
+            // `system` opt-in (see getPageTheme) identically.
+            const systemRequested = theme === Theme.SYSTEM_THEME;
 
             // Resolve the first-paint theme with the SAME precedence as the SSR inline script in
             // BitThemeSsr.cs (BuildInlineScriptBody): a `system` opt-in follows the OS and takes
@@ -298,9 +294,6 @@ namespace BitBlazorUI {
             // wrong theme. Keeping the two code paths in lockstep avoids that.
             if (systemRequested) {
                 theme = Theme.isSystemDark() ? Theme._darkTheme : Theme._lightTheme;
-            } else if (Theme._runtimePair) {
-                // The page's base names a theme of the pair it declares; the visitor's pair stands in for it.
-                theme = Theme.fitToPair(theme);
             }
 
             // Restore a previously persisted preference. getPersisted() reads localStorage first and
@@ -311,7 +304,7 @@ namespace BitBlazorUI {
                 if (persisted) {
                     // A preference stored as the light or dark theme of the page's pair follows that pair
                     // - the app may have switched presets since - so the visitor keeps their light or dark
-                    // choice; set() below then stores what it resolved to. So does one the page no longer
+                    // choice, and what it resolved to is stored below. So does one the page no longer
                     // offers, going by its name's "dark" ending as the stylesheets classify it. Anything
                     // else is restored as it is: a theme pinned outside the pair is a choice of its own.
                     theme = persisted !== Theme.SYSTEM_THEME && stored.scheme
@@ -320,16 +313,6 @@ namespace BitBlazorUI {
                     // An explicit persisted preset (anything other than "system") means the user pinned a theme;
                     // stop following the OS even when <html bit-theme-system> is present.
                     Theme._stopFollowingSystem = persisted !== Theme.SYSTEM_THEME;
-                } else if (systemRequested) {
-                    // System mode is enabled but no value has been persisted yet. Avoid writing the
-                    // resolved light/dark theme to storage during the initial set() - otherwise the next
-                    // init would treat that concrete value as an explicit user choice and stop following
-                    // the OS. Disable BOTH stores for the initial set() and re-enable them afterwards so
-                    // SYSTEM_THEME remains the effective persisted indicator until the user picks one.
-                    deferPersist = Theme._persist;
-                    deferPersistCookie = Theme._persistCookie;
-                    Theme._persist = false;
-                    Theme._persistCookie = false;
                 }
             }
 
@@ -343,15 +326,29 @@ namespace BitBlazorUI {
                 Theme._runtimeFollowSystem = true;
             }
 
+            // Only what the visitor picked is stored: the page's own theme, or the one the OS resolved to, would
+            // read as an explicit choice at the next init, which then neither follows the OS nor takes a new
+            // default of the page. A preference only the cookie holds stays in the cookie.
+            if (persisted) {
+                const persist = Theme._persist;
+                Theme._persist = !!Theme.readStoredPreference();
+                Theme.writePersisted(theme);
+                Theme._persist = persist;
+            } else if (Theme._runtimePair && !storedPair) {
+                // A pair picked before this init turned persistence on (a storage consent) is in memory alone.
+                Theme.writePersistedPair(Theme.pairStoreValue(null));
+            } else if (Theme._runtimePair && Theme._persistCookie) {
+                // A visitor who picked a pair and no theme has the pair alone stored. The server reads it from
+                // the cookie, which can be gone (it expires) while localStorage still holds it. Another pair there
+                // stays: it can be the newer pick, of a visit whose write to localStorage failed (over quota).
+                const value = Theme.pairStoreValue(null);
+                const cookiePair = Theme.parsePairValue(Theme.readCookie(PAIR_COOKIE_NAME)).pair;
+                if (!cookiePair || !Theme.isAvailablePair(cookiePair) || cookiePair.join(' ') === value) {
+                    Theme.writeCookie(PAIR_COOKIE_NAME, value);
+                }
+            }
+
             Theme.set(theme, { fromInit: true });
-
-            if (deferPersist) {
-                Theme._persist = true;
-            }
-
-            if (deferPersistCookie) {
-                Theme._persistCookie = true;
-            }
 
             // After the first set(), so the tag is read from the theme this init resolved rather than
             // the one being replaced. An omitted key leaves the feature as it is (the self-init below
@@ -464,7 +461,7 @@ namespace BitBlazorUI {
             if (!resolved) return Theme._currentTheme;
             Theme._currentTheme = resolved;
 
-            if (options?.fromOtherTab !== true) {
+            if (!fromInit && options?.fromOtherTab !== true) {
                 Theme.writePersisted(themeName);
             }
 
@@ -600,9 +597,14 @@ namespace BitBlazorUI {
                             : /dark$/.test(current) ? dark : light;
 
             if (persist) {
-                // The visitor's pinned theme moves with it, so the next visit restores the same scheme.
+                // The visitor's pinned theme moves with it, so the next visit restores the same scheme. With none
+                // pinned the next init starts from the page's own theme, so the theme is pinned only where that
+                // would not land on it: a page theme outside the declared pair just picked, one naming no scheme
+                // ("brand"), or a theme written onto the page from outside the library.
                 const persisted = Theme.getPersisted();
-                const pinned = persisted && persisted !== Theme.SYSTEM_THEME ? target : null;
+                const pin = persisted ? persisted !== Theme.SYSTEM_THEME
+                    : !Theme.shouldFollowSystem() && Theme.getPageTheme() !== target;
+                const pinned = pin ? target : null;
 
                 // The pair before the preference, so another tab adopts the pair first and then reads the
                 // preference against it. The configured pair is stored as no pair at all (a scheme marker
@@ -614,6 +616,23 @@ namespace BitBlazorUI {
             }
 
             Theme.applyResolvedTheme(target);
+        }
+
+        /**
+         * The theme init starts from when no preference is stored: "system" for a page that opts into following
+         * the OS - the `system: true` option / bit-theme-system attribute, or a base theme that is itself the
+         * keyword (bit-theme="system", bit-theme-default="system") - else the page's base theme, which names a
+         * theme of the pair the page declares, so the visitor's pair stands in for it while one is active.
+         *
+         * The first-paint script and the server write what they resolved onto bit-theme, so on a later visit the
+         * base can be a theme of the visitor's pair already. applyPair then pins a switch back to the declared
+         * pair, whose theme the page may not start on - storing one theme too many rather than losing the pick.
+         */
+        private static getPageTheme() {
+            const theme = Theme._initOptions.system
+                ? Theme.SYSTEM_THEME
+                : Theme._initOptions.theme || Theme._initOptions.default || Theme._lightTheme;
+            return Theme._runtimePair ? Theme.fitToPair(theme) : theme;
         }
 
         /**
@@ -870,16 +889,23 @@ namespace BitBlazorUI {
             return matchMedia('(prefers-color-scheme: dark)').matches;
         }
 
-        public static getPersisted() {
-            if (Theme._persist) {
-                // Mirror the write side: localStorage.getItem can throw under the same conditions as
-                // setItem (Safari private mode, blocked storage, etc.). Treat failure as "no persisted
-                // value" so the rest of the resolution chain (system / default / lightTheme) takes over.
-                try {
-                    const stored = localStorage.getItem(Theme.THEME_STORAGE_KEY);
-                    if (stored) return stored;
-                } catch { /* fall through to cookie / null */ }
+        /** The preference localStorage holds, or null - also when persistence is off or the storage is unavailable. */
+        private static readStoredPreference(): string | null {
+            if (!Theme._persist) return null;
+
+            // Mirror the write side: localStorage.getItem can throw under the same conditions as
+            // setItem (Safari private mode, blocked storage, etc.). Treat failure as "no persisted
+            // value" so the rest of the resolution chain (system / default / lightTheme) takes over.
+            try {
+                return localStorage.getItem(Theme.THEME_STORAGE_KEY) || null;
+            } catch {
+                return null;
             }
+        }
+
+        public static getPersisted() {
+            const stored = Theme.readStoredPreference();
+            if (stored) return stored;
 
             // Cookie-only persistence (or localStorage unavailable): read the same preference the
             // server uses so the client and server agree on the stored choice.

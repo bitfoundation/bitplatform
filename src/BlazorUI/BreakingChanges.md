@@ -18,6 +18,35 @@ only in this file.
 
 ## 12.0.0
 
+### A theme is stored only once the visitor picks one ([#16142](https://github.com/bitfoundation/bitplatform/issues/16142))
+
+No name changes, and most apps have nothing to do. On a page with `bit-theme-persist` or `bit-theme-persist-cookie` that
+doesn't follow the OS, the first visit used to store the page's own theme (`bit-theme` or `bit-theme-default`) as if the
+visitor had picked it. Nothing is stored now until they do, so a later change of the page's default reaches a visitor who
+never picked a theme - unless an earlier version has already stored the default for them, which can't be told from a pick
+and is kept as one. A preference that only the cookie holds is painted as before, and is no longer copied into
+`localStorage`.
+
+`BitThemeManager.GetCurrentPersistedThemeAsync()` and `BitBlazorUI.Theme.getPersisted()` return `null` for such a visitor,
+as they already did on a page that follows the OS. To know the theme on the page, call `GetCurrentThemeAsync()` or
+`BitBlazorUI.Theme.get()`.
+
+**An app that renders the theme on the server and lets its visitors pick a design system** (`BitThemeSwitcher`,
+`SetThemePairAsync`, `BitBlazorUI.Theme.setPair`) has to read the `bit-theme-pair` cookie too, if it reads only
+`bit-theme-preference`. A visitor who picks a design system and no theme has the pair stored alone, so the preference cookie
+is absent where it used to hold a theme of that design system, and the server would paint the page's default until the script
+runs. Pass the cookie as `PersistedThemePair`, and as the `InitialThemePair` of a `BitThemeSwitcher` that is given
+`InitialTheme`:
+
+```csharp
+var cookies = HttpContext.Request.Cookies;
+var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.PreferenceCookieName], new BitThemeSsrOptions
+{
+    DefaultTheme = BitThemePresets.Fluent2Light, // what was passed as defaultTheme
+    PersistedThemePair = cookies[BitThemeCookie.PairCookieName],
+});
+```
+
 ### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
 
 No name changes. A column filter with `Equals` or `NotEquals` on text compared it exactly when `Items` is an `IQueryable`, while
