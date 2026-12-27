@@ -101,7 +101,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
 
     /// <summary>
     /// The composite format of the accessible name of the remove button of a chip, which receives the
-    /// text of the item the chip stands for, for example "Remove {0}". Defaults to the English message.
+    /// text of the item the chip stands for, for example "Remove {0}". Default: <see cref="BitStrings.RemoveFormat"/>.
     /// </summary>
     public string? ChipsRemoveButtonAriaLabel { get; set; }
 
@@ -126,7 +126,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
 
     /// <summary>
     /// The accessible name (and the tooltip) of the clear button of the dropdown.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.ClearSelection"/>.
     /// </summary>
     public string? ClearButtonAriaLabel { get; set; }
 
@@ -174,7 +174,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
 
     /// <summary>
     /// The accessible name (and the tooltip) of the add button in the responsive ComboBox mode.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.Add"/>.
     /// </summary>
     public string? ComboBoxAddButtonAriaLabel { get; set; }
 
@@ -212,14 +212,16 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     /// <summary>
     /// It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list
     /// offers to create one out of it, so that adding an item is something the user can see and click
-    /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>).
+    /// rather than a shortcut they have to know about (see <see cref="DynamicItemTextFormat"/>). Leaving the
+    /// input with Tab or with a click outside keeps the typed text the way Enter does; anything else that closes
+    /// the list (Escape, a scroll of the page, the close button or the swipe of the responsive panel) drops it.
     /// </summary>
     public bool? Dynamic { get; set; }
 
     /// <summary>
     /// The composite format of the row the callout offers to create a new item with in the
     /// <see cref="Dynamic"/> ComboBox mode, which receives the text the item would be created from,
-    /// for example "Add \"{0}\"". Defaults to the English message.
+    /// for example "Add \"{0}\"". Default: <see cref="BitStrings.AddItemFormat"/>.
     /// </summary>
     public string? DynamicItemTextFormat { get; set; }
 
@@ -338,7 +340,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     /// The composite format of the message announced to screen readers once <see cref="MaxSelectedItems"/>
     /// is reached, which receives that limit, for example "Maximum of {0} items selected". Reaching the
     /// limit disables the items that are not selected yet, which is a change only a sighted user can
-    /// notice on their own. Defaults to the English message.
+    /// notice on their own. Default: <see cref="BitStrings.MaxSelectedItemsFormat"/>.
     /// </summary>
     public string? MaxSelectedItemsText { get; set; }
 
@@ -353,8 +355,9 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     /// <see cref="MinSearchLength"/>, which receives the number of characters that are still missing,
     /// for example "Type {0} more characters to search". It is what tells the user that the list they
     /// are looking at is the full one rather than the result of what they typed, and it is announced
-    /// to screen readers as well. Defaults to the English message; the hint is not shown at all while
-    /// nothing has been typed, where the full list needs no explaining.
+    /// to screen readers as well. The hint is not shown at all while nothing has been typed, where the
+    /// full list needs no explaining. Default: <see cref="BitStrings.MinSearchLengthFormat"/>, or
+    /// <see cref="BitStrings.OneMoreCharacterToSearch"/> when a single character is missing.
     /// </summary>
     public string? MinSearchLengthText { get; set; }
 
@@ -444,7 +447,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
 
     /// <summary>
     /// The accessible name (and the tooltip) of the close button in the responsive mode callout.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.Close"/>.
     /// </summary>
     public string? ResponsiveCloseButtonAriaLabel { get; set; }
 
@@ -463,13 +466,13 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     public string? ResponsiveCloseIconName { get; set; }
 
     /// <summary>
-    /// The accessible name of the SearchBox input. Defaults to the English message.
+    /// The accessible name of the SearchBox input. Default: <see cref="BitStrings.SearchText"/>.
     /// </summary>
     public string? SearchBoxAriaLabel { get; set; }
 
     /// <summary>
     /// The accessible name (and the tooltip) of the clear button of the SearchBox.
-    /// Defaults to the English message.
+    /// Default: <see cref="BitStrings.ClearText"/>.
     /// </summary>
     public string? SearchBoxClearButtonAriaLabel { get; set; }
 
@@ -522,7 +525,8 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
 
     /// <summary>
     /// The composite format of the message announced to screen readers with the number of items the
-    /// current search produced, for example "{0} results available". Defaults to the English message.
+    /// current search produced, for example "{0} results available". Default:
+    /// <see cref="BitStrings.SearchResultsFormat"/>, or <see cref="BitStrings.OneSearchResult"/> for a single one.
     /// </summary>
     public string? SearchResultsText { get; set; }
 
@@ -534,6 +538,7 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     /// <summary>
     /// The composite format that replaces the joined item texts in the dropdown once more than
     /// <see cref="MaxDisplayedItems"/> items are selected, for example "{0} items selected".
+    /// Default: <see cref="BitStrings.SelectedItemsFormat"/>.
     /// </summary>
     public string? SelectedItemsTextFormat { get; set; }
 

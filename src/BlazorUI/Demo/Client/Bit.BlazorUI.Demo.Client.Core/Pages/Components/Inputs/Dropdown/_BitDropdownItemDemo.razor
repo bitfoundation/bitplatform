@@ -1011,7 +1011,8 @@
         While the typed text names nothing the list offers to create an item out of it as its first row, so adding one
         is something to see and click rather than a shortcut to know about; the row is what the enter key would take,
         it is reached with the arrow keys like any other option, and it disappears the moment the text names something
-        the list already holds.
+        the list already holds. Leaving the input with the tab key or with a click outside keeps the text the same way
+        the enter key does, while closing the list any other way, as with the escape key, drops it.
     </div>
     <br />
     <div class="example-content">
@@ -1105,7 +1106,8 @@
             </li>
             <li>
                 <b>Tab</b> - closes the callout and moves on, from the trigger just as much as from inside it, so a
-                popup revealed without the focus is never left behind when the focus leaves the dropdown.
+                popup revealed without the focus is never left behind when the focus leaves the dropdown. With <b>Dynamic</b>,
+                a text typed into the ComboBox input is committed on the way out.
             </li>
             <li>
                 <b>Ctrl+A</b> / <b>Cmd+A</b> - in multi select mode selects every item the current search shows, or

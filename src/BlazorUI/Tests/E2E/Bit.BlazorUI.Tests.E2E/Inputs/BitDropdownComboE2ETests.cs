@@ -5,7 +5,8 @@
 /// stop, filtering and OnSearch as it is typed, the commit target cue with aria-activedescendant, Enter on an exact and
 /// a partial term with and without AutoSelectFirstMatch, the arrow keys and typing handing the focus back to the input,
 /// Escape dropping the term before ClearOnEscape clears, the clear button, Backspace removing the last selection, the
-/// Dynamic mode (DynamicValueGenerator, OnDynamicAdd, DynamicItemTextFormat, DynamicItemTemplate), TokenSeparators,
+/// Dynamic mode (DynamicValueGenerator, OnDynamicAdd, DynamicItemTextFormat, DynamicItemTemplate, the text kept as the
+/// input is left with Tab or a click outside), TokenSeparators,
 /// FindItemFunction with ExistsSelectedItemFunction, AutoClearSearch, SelectTextOnFocus, the read-only and disabled
 /// states, Tab closing the list, FocusComboInputAsync / FocusAsync / ComboInputElement, and an Immediate debounce.
 /// </summary>
@@ -333,6 +334,169 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
 
         await Expect(Page.Locator("#dyn-multi-add-count")).ToHaveTextAsync("1");
         await Expect(Page.Locator("#dd-combo-dyn-multi .bit-drp-chp")).ToHaveCountAsync(1);
+    }
+
+    [TestMethod]
+    public async Task Dynamic_Tab_KeepsTheTypedText_AndMovesOn()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-dyn");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("Kiwi");
+        await Page.Keyboard.PressAsync("Tab");
+
+        await Expect(Page.Locator("#dyn-value")).ToHaveTextAsync("dyn-kiwi");
+        await Expect(Page.Locator("#dyn-add-count")).ToHaveTextAsync("1");
+        await Expect(Page.Locator("#dyn-add-last")).ToHaveTextAsync("Kiwi");
+        await Expect(Page.Locator("#dd-combo-dyn .bit-drp-tdp")).ToHaveTextAsync("Kiwi");
+        await Expect(await CalloutAsync("dd-combo-dyn")).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("");
+
+        // The commit leaves the focus where the Tab took it.
+        await Expect(ComboInput("dd-combo-dyn-multi")).ToBeFocusedAsync();
+
+        await ComboInput("dd-combo-dyn-multi").PressSequentiallyAsync("Mango");
+        await Page.Keyboard.PressAsync("Tab");
+
+        await Expect(Page.Locator("#dyn-multi-values")).ToHaveTextAsync("dyn-mango");
+        await Expect(Page.Locator("#dyn-multi-add-count")).ToHaveTextAsync("1");
+        await Expect(await CalloutAsync("dd-combo-dyn-multi")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task Dynamic_AClickOutside_KeepsTheTypedText_AndEscapeDropsIt()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-dyn");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("Fig");
+
+        var callout = await CalloutAsync("dd-combo-dyn");
+        await Expect(callout).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(Page.Locator("#dyn-add-count")).ToHaveTextAsync("0");
+
+        await input.PressSequentiallyAsync("Kiwi");
+        await Expect(callout).ToBeVisibleAsync();
+        await Page.Mouse.ClickAsync(2, 2);
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(Page.Locator("#dyn-value")).ToHaveTextAsync("dyn-kiwi");
+        await Expect(Page.Locator("#dyn-add-count")).ToHaveTextAsync("1");
+    }
+
+    [TestMethod]
+    public async Task Dynamic_AClickOutside_DropsTheTextThatWasOnlyTheFilterOfAPick()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-dyn-multi");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("an");
+
+        var callout = await CalloutAsync("dd-combo-dyn-multi");
+        await Option(callout, "Banana").ClickAsync();
+        await Expect(Page.Locator("#dyn-multi-values")).ToHaveTextAsync("f-ban");
+        await Page.Mouse.ClickAsync(2, 2);
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(Page.Locator("#dyn-multi-values")).ToHaveTextAsync("f-ban");
+        await Expect(Page.Locator("#dyn-multi-add-count")).ToHaveTextAsync("0");
+
+        // The same goes for a text the arrow keys left for an option.
+        input = ComboInput("dd-combo-dyn");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("App");
+        callout = await CalloutAsync("dd-combo-dyn");
+        await Expect(Option(callout, "Apple")).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(callout.Locator("[role=option]:focus")).ToHaveCountAsync(1);
+        await Page.Mouse.ClickAsync(2, 2);
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(Page.Locator("#dyn-value")).ToHaveTextAsync("");
+        await Expect(Page.Locator("#dyn-add-count")).ToHaveTextAsync("0");
+    }
+
+    [TestMethod]
+    public async Task Dynamic_AClickOnTheFieldItself_AddsNothing()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-dyn");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("Kwii");
+
+        var callout = await CalloutAsync("dd-combo-dyn");
+        await Expect(callout).ToBeVisibleAsync();
+
+        // The overlay lies over the field, so the click is made by its place on the page.
+        var box = await BoxAsync(input);
+        await Page.Mouse.ClickAsync(box.X + 5, box.Y + box.Height / 2);
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dyn-value")).ToHaveTextAsync("");
+        await Expect(Page.Locator("#dyn-add-count")).ToHaveTextAsync("0");
+    }
+
+    [TestMethod]
+    public async Task Dynamic_ASlowOnDynamicAdd_HoldsNeitherTheListNorTheFocus()
+    {
+        await OpenAsync(Url);
+
+        var input = ComboInput("dd-combo-dyn-slow");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("Kiwi");
+
+        var callout = await CalloutAsync("dd-combo-dyn-slow");
+        await Expect(callout).ToBeVisibleAsync();
+        await Page.Mouse.ClickAsync(2, 2);
+
+        // The list is gone and the item is shown while the save is still running.
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(Page.Locator("#dyn-slow-value")).ToHaveTextAsync("dyn-kiwi");
+        await Expect(Page.Locator("#dyn-slow-saved")).ToHaveTextAsync("False");
+
+        var after = Page.Locator("#after-dyn-slow");
+        await after.ClickAsync();
+        await Expect(after).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dyn-slow-saved")).ToHaveTextAsync("False");
+
+        // Dispatched rather than clicked, which would move the focus itself.
+        await Page.Locator("#btn-dyn-slow-release").DispatchEventAsync("click");
+
+        await Expect(Page.Locator("#dyn-slow-saved")).ToHaveTextAsync("True");
+        await Expect(after).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dd-combo-dyn-slow .bit-drp-tdp")).ToHaveTextAsync("Kiwi");
+    }
+
+    [TestMethod]
+    public async Task Dynamic_InsideACallout_AClickOutsideBoth_KeepsTheTypedText()
+    {
+        await OpenAsync(Url);
+
+        await Page.Locator("#dyn-nested-anchor").ClickAsync();
+        var input = ComboInput("dd-combo-dyn-nested");
+        // The input is on the page all along, hidden until the script shows the callout, and a hidden one takes no focus:
+        // what is typed before that goes nowhere.
+        await Expect(input).ToBeVisibleAsync();
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("Kiwi");
+
+        var callout = await CalloutAsync("dd-combo-dyn-nested");
+        await Expect(callout).ToBeVisibleAsync();
+        await Page.Mouse.ClickAsync(2, 2);
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(input).ToBeHiddenAsync();
+        await Expect(Page.Locator("#dyn-nested-value")).ToHaveTextAsync("dyn-kiwi");
+        await Expect(Page.Locator("#dyn-nested-add-count")).ToHaveTextAsync("1");
     }
 
     [TestMethod]

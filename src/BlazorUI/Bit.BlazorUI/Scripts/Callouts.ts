@@ -177,6 +177,8 @@
             component ??= document.getElementById(componentId);
             if (component == null) return false;
 
+            Callouts._clickDismissed.delete(calloutId);
+
             Callouts.settleAnchor(component);
 
             // WebKit brings the element a focus() lands on into view at its next rendering update rather than at once,
@@ -1308,11 +1310,23 @@
             // Only the innermost one goes, which its overlay does on its own.
             if (keep === Callouts._stack.length - 2) return false;
 
+            Callouts._clickDismissed = new Set(Callouts._stack.slice(keep + 1).map(entry => entry.calloutId));
+
             while (Callouts._stack.length > keep + 1) {
                 Callouts.closeTop();
             }
 
             return true;
+        }
+
+        // The callouts the last of these clicks dismissed, until their component asks or they open again.
+        export let _clickDismissed = new Set<string>();
+
+        // Whether the callout was dismissed by a click outside it rather than by a scroll, a resize or another callout,
+        // which its CloseCallout callback does not say: a component that keeps what the user typed when they leave it (a
+        // Dynamic BitDropdown) asks here. The answer is given once.
+        export function takeClickDismissal(calloutId: string): boolean {
+            return Callouts._clickDismissed.delete(calloutId);
         }
 
         export const _focusLeaves = new Map<string, AbortController>();

@@ -96,8 +96,8 @@ public class BitStrings
 
     /// <summary>
     /// The name of a button that removes a named item, <c>{0}</c> being its name: the fallback of
-    /// <see cref="BitTagsInput.DismissAriaLabelFormat"/>, <see cref="BitPivot.DismissAriaLabelFormat"/> and
-    /// <see cref="BitTag.DismissLabelFormat"/>.
+    /// <see cref="BitTagsInput.DismissAriaLabelFormat"/>, <see cref="BitPivot.DismissAriaLabelFormat"/>,
+    /// <see cref="BitTag.DismissLabelFormat"/> and <see cref="BitDropdown{TItem, TValue}.ChipsRemoveButtonAriaLabel"/>.
     /// </summary>
     public virtual string RemoveFormat => "Remove {0}";
 
@@ -185,6 +185,49 @@ public class BitStrings
     /// The text of the select-all option: the fallback of <see cref="BitDropdown{TItem, TValue}.SelectAllText"/>.
     /// </summary>
     public virtual string SelectAll => "Select all";
+
+    /// <summary>
+    /// The text of the row that offers to create an item out of the typed text, <c>{0}</c> being that text: the fallback
+    /// of <see cref="BitDropdown{TItem, TValue}.DynamicItemTextFormat"/>.
+    /// </summary>
+    public virtual string AddItemFormat => "Add \"{0}\"";
+
+    /// <summary>
+    /// What a screen reader announces once a search left a single item: the fallback of
+    /// <see cref="BitDropdown{TItem, TValue}.SearchResultsText"/> for one result.
+    /// </summary>
+    public virtual string OneSearchResult => "1 result available";
+
+    /// <summary>
+    /// What a screen reader announces once a search is done, <c>{0}</c> being how many items it left: the fallback of
+    /// <see cref="BitDropdown{TItem, TValue}.SearchResultsText"/> for any number but one (see <see cref="OneSearchResult"/>).
+    /// </summary>
+    public virtual string SearchResultsFormat => "{0} results available";
+
+    /// <summary>
+    /// The hint shown while the typed text is a single character short of a search: the fallback of
+    /// <see cref="BitDropdown{TItem, TValue}.MinSearchLengthText"/> for one missing character.
+    /// </summary>
+    public virtual string OneMoreCharacterToSearch => "Type 1 more character to search";
+
+    /// <summary>
+    /// The hint shown while the typed text is too short to search by, <c>{0}</c> being how many characters are missing:
+    /// the fallback of <see cref="BitDropdown{TItem, TValue}.MinSearchLengthText"/> for any number but one (see
+    /// <see cref="OneMoreCharacterToSearch"/>).
+    /// </summary>
+    public virtual string MinSearchLengthFormat => "Type {0} more characters to search";
+
+    /// <summary>
+    /// What a screen reader announces once no more items can be selected, <c>{0}</c> being the most allowed: the fallback
+    /// of <see cref="BitDropdown{TItem, TValue}.MaxSelectedItemsText"/>.
+    /// </summary>
+    public virtual string MaxSelectedItemsFormat => "Maximum of {0} items selected";
+
+    /// <summary>
+    /// The text that stands for a selection too long to list, <c>{0}</c> being how many items are selected: the fallback
+    /// of <see cref="BitDropdown{TItem, TValue}.SelectedItemsTextFormat"/>.
+    /// </summary>
+    public virtual string SelectedItemsFormat => "{0} items selected";
 
 
 

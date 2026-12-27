@@ -18,6 +18,23 @@ only in this file.
 
 ## 12.0.0
 
+### A `Dynamic` `BitDropdown` keeps the typed text when it is left ([#15910](https://github.com/bitfoundation/bitplatform/issues/15910))
+
+No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the
+input was left with Tab or with a click outside, and only Enter or the add row kept it. Leaving the input now commits the
+text as Enter does: it selects the item the text names, or creates one and raises `OnDynamicAdd`. A text that was only the
+filter an item was picked with is still dropped, and so is one whose list is closed any other way (Escape, a scroll of the
+page, the close button of the responsive panel) or by a click on the dropdown itself. A ComboBox without `Dynamic` still
+drops it either way.
+
+- An `OnDynamicAdd` that does something costly or final (saving the item right away) now also runs when the user tabs on.
+- A browser test that types into such a dropdown and leaves it presses Escape first to add nothing.
+
+The add row, the search, selection limit and minimum length messages, the count of the selected items and the remove buttons
+of the chips now take their default from `BitStrings` (`AddItemFormat`, `SearchResultsFormat`, `OneSearchResult`,
+`MinSearchLengthFormat`, `OneMoreCharacterToSearch`, `MaxSelectedItemsFormat`, `SelectedItemsFormat` and `RemoveFormat`), with
+the same English as before. An app that already translates `RemoveFormat` sees it on the chips too.
+
 ### A theme is stored only once the visitor picks one ([#16142](https://github.com/bitfoundation/bitplatform/issues/16142))
 
 No name changes, and most apps have nothing to do. On a page with `bit-theme-persist` or `bit-theme-persist-cookie` that

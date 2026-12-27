@@ -106,6 +106,41 @@
     <p>Value: <span id="dyn-tpl-value">@_dynTplValue</span></p>
 </E2ESection>
 
+<E2ESection Id="combo-dynamic-slow" Title="Dynamic with a slow OnDynamicAdd">
+    <BitDropdown Id="dd-combo-dyn-slow"
+                 TItem="BitDropdownItem<string>" TValue="string"
+                 Label="Dynamic slow"
+                 Combo
+                 Dynamic
+                 DynamicValueGenerator="GenerateValue"
+                 Items="@L("combo-dyn-slow")"
+                 @bind-Value="_dynSlowValue"
+                 OnDynamicAdd="SaveSlowly" />
+    <input id="after-dyn-slow" />
+    <button id="btn-dyn-slow-release" @onclick="() => _dynSlowSave.TrySetResult()">Finish the save</button>
+    <p>Value: <span id="dyn-slow-value">@_dynSlowValue</span> | Saved: <span id="dyn-slow-saved">@_dynSlowSaved</span></p>
+</E2ESection>
+
+<E2ESection Id="combo-dynamic-nested" Title="Dynamic inside a BitCallout">
+    <BitCallout Id="dyn-nested-callout">
+        <Anchor><button id="dyn-nested-anchor">Filter</button></Anchor>
+        <Content>
+            <div style="padding:16px;width:260px;height:120px">
+                <BitDropdown Id="dd-combo-dyn-nested"
+                             TItem="BitDropdownItem<string>" TValue="string"
+                             Label="Dynamic nested"
+                             Combo
+                             Dynamic
+                             DynamicValueGenerator="GenerateValue"
+                             Items="@L("combo-dyn-nested")"
+                             @bind-Value="_dynNestedValue"
+                             OnDynamicAdd="() => _dynNestedAddCount++" />
+            </div>
+        </Content>
+    </BitCallout>
+    <p>Value: <span id="dyn-nested-value">@_dynNestedValue</span> | OnDynamicAdd: <span id="dyn-nested-add-count">@_dynNestedAddCount</span></p>
+</E2ESection>
+
 <E2ESection Id="combo-tokens" Title="TokenSeparators">
     <BitDropdown Id="dd-combo-tokens"
                  TItem="BitDropdownItem<string>" TValue="string"
@@ -255,6 +290,18 @@
     private IEnumerable<string?>? _dynMultiValues = [];
     private int _dynMultiAddCount;
     private string? _dynTplValue;
+    private string? _dynSlowValue;
+    private bool _dynSlowSaved;
+    // The save runs until the test finishes it, so what is checked meanwhile does not race a delay.
+    private readonly TaskCompletionSource _dynSlowSave = new();
+    private string? _dynNestedValue;
+    private int _dynNestedAddCount;
+
+    private async Task SaveSlowly()
+    {
+        await _dynSlowSave.Task;
+        _dynSlowSaved = true;
+    }
 
     private IEnumerable<string?>? _tokenValues = [];
 

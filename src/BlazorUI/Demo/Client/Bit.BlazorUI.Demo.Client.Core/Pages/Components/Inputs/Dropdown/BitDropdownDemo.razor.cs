@@ -11,7 +11,7 @@ public partial class BitDropdownDemo
             Name = "AriaDescription",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Detailed description of the dropdown for the benefit of screen readers. It is rendered into a visually hidden element that the dropdown references through its aria-describedby attribute, which is what lets a field carry an instruction too long to show next to it. It is read after Description, so the two can be used together.",
+            Description = "Detailed description of the dropdown for the benefit of screen readers. It is rendered into a visually hidden element that the dropdown references through its aria-describedby attribute. It is read after Description, so the two can be used together.",
         },
         new()
         {
@@ -97,7 +97,7 @@ public partial class BitDropdownDemo
             Name = "ChipsRemoveButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the accessible name of the remove button of a chip, which receives the text of the item the chip stands for, for example \"Remove {0}\". Defaults to the English message.",
+            Description = "The composite format of the accessible name of the remove button of a chip, which receives the text of the item the chip stands for, for example \"Remove {0}\". Default: BitStrings.RemoveFormat (\"Remove {0}\").",
         },
         new()
         {
@@ -136,7 +136,7 @@ public partial class BitDropdownDemo
             Name = "ClearButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the clear button of the dropdown. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the clear button of the dropdown. Default: BitStrings.ClearSelection (\"Clear selection\").",
         },
         new()
         {
@@ -166,7 +166,7 @@ public partial class BitDropdownDemo
             Name = "CloseOnSelect",
             Type = "bool?",
             DefaultValue = "null",
-            Description = "Determines whether picking an item in the callout closes it. It defaults to the behavior each mode expects: a single select dropdown closes, because the pick is the whole interaction, while a multi select one stays open so the next item can be picked right away. Set it explicitly to keep a single select callout open (a long list the user keeps trying options from) or to close a multi select one after every pick.",
+            Description = "Determines whether picking an item in the callout closes it. By default a single select dropdown closes and a multi select one stays open. Set it explicitly to keep a single select callout open (a long list the user keeps trying options from) or to close a multi select one after every pick.",
         },
         new()
         {
@@ -189,7 +189,7 @@ public partial class BitDropdownDemo
             Name = "ComboBoxAddButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the add button in the responsive ComboBox mode. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the add button in the responsive ComboBox mode. Default: BitStrings.Add (\"Add\").",
         },
         new()
         {
@@ -249,7 +249,7 @@ public partial class BitDropdownDemo
             Name = "Dynamic",
             Type = "bool",
             DefaultValue = "false",
-            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it.",
+            Description = "It is allowed to add a new item in the ComboBox mode. While the typed text names no item the list offers to create one out of it. Leaving the input with Tab or with a click outside keeps the typed text the way Enter does; anything else that closes the list (Escape, a scroll of the page, the close button or the swipe of the responsive panel) drops it.",
         },
         new()
         {
@@ -263,7 +263,7 @@ public partial class BitDropdownDemo
             Name = "DynamicItemTextFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the row the callout offers to create a new item with in the Dynamic ComboBox mode, which receives the text the item would be created from, for example \"Add \\\"{0}\\\"\".",
+            Description = "The composite format of the row the callout offers to create a new item with in the Dynamic ComboBox mode, which receives the text the item would be created from. Default: BitStrings.AddItemFormat (\"Add \\\"{0}\\\"\").",
         },
         new()
         {
@@ -291,7 +291,7 @@ public partial class BitDropdownDemo
             Name = "ErrorMessage",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The message shown under the dropdown when the selection was rejected, which is what turns a red frame into something the user can act on. Setting it marks the dropdown invalid on its own - the same look and the same aria-invalid attribute Invalid gives it - and the message is referenced by the dropdown through its aria-describedby attribute and announced by its live region, so it reaches a screen reader the moment it shows up rather than only on the next focus. A dropdown inside an EditForm already gets its messages from the cascading EditContext through the ValidationMessage component.",
+            Description = "The message shown under the dropdown when the selection was rejected. Setting it marks the dropdown invalid on its own - the same look and the same aria-invalid attribute Invalid gives it - and the message is referenced by the dropdown through its aria-describedby attribute and announced by its live region, so it reaches a screen reader the moment it shows up rather than only on the next focus. A dropdown inside an EditForm already gets its messages from the cascading EditContext through the ValidationMessage component.",
         },
         new()
         {
@@ -340,7 +340,7 @@ public partial class BitDropdownDemo
             Name = "HideSelectedItems",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Removes the already selected items from the callout, which suits a multi select dropdown whose selection is visible as chips and whose list is therefore only about what is left to pick. A group header left naming nothing, and a divider left without items on one of its sides, are removed along with them. It has no effect when the items come from an ItemsProvider, which hands over the window it was asked for and is the only place that can leave the selected items out of it.",
+            Description = "Removes the already selected items from the callout, which suits a multi select dropdown showing its selection as chips. A group header left naming nothing, and a divider left without items on one of its sides, are removed along with them. It has no effect when the items come from an ItemsProvider, which hands over the window it was asked for and is the only place that can leave the selected items out of it.",
         },
         new()
         {
@@ -414,7 +414,7 @@ public partial class BitDropdownDemo
             Name = "ItemsProvider",
             Type = "BitDropdownItemsProvider<TItem>?",
             DefaultValue = "null",
-            Description = "The function providing items to the list for virtualization. It loads the items on demand, in the windows the user actually scrolls to, and receives the current search text so the filtering happens at the source instead of over an already loaded list. It requires Virtualize to be enabled, which is what requests the windows.",
+            Description = "The function providing items to the list for virtualization. It loads the items on demand, in the windows the user actually scrolls to, and receives the current search text so the filtering happens at the source. It requires Virtualize to be enabled.",
         },
         new()
         {
@@ -463,7 +463,7 @@ public partial class BitDropdownDemo
             Name = "LoadingText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text to render in the callout in place of the items while Loading is enabled. Defaults to \"Loading...\".",
+            Description = "The text to render in the callout in place of the items while Loading is enabled. Default: BitStrings.LoadingText (\"Loading...\").",
         },
         new()
         {
@@ -491,7 +491,7 @@ public partial class BitDropdownDemo
             Name = "MaxSelectedItemsText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the message announced to screen readers once MaxSelectedItems is reached, which receives that limit, for example \"Maximum of {0} items selected\". Defaults to the English message.",
+            Description = "The composite format of the message announced to screen readers once MaxSelectedItems is reached, which receives that limit, for example \"Maximum of {0} items selected\". Default: BitStrings.MaxSelectedItemsFormat.",
         },
         new()
         {
@@ -505,7 +505,7 @@ public partial class BitDropdownDemo
             Name = "MinSearchLengthText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the hint the callout shows while the typed text is still shorter than MinSearchLength, which receives the number of characters that are still missing, for example \"Type {0} more characters to search\". It is what tells the user that the list they are looking at is the full one rather than the result of what they typed, and it is announced to screen readers as well. Defaults to the English message; the hint is not shown at all while nothing has been typed, where the full list needs no explaining.",
+            Description = "The composite format of the hint the callout shows while the typed text is still shorter than MinSearchLength, which receives the number of characters that are still missing, for example \"Type {0} more characters to search\". It is announced to screen readers as well, and not shown while nothing has been typed. Default: BitStrings.MinSearchLengthFormat, or BitStrings.OneMoreCharacterToSearch when a single character is missing.",
         },
         new()
         {
@@ -563,7 +563,7 @@ public partial class BitDropdownDemo
             Name = "NoWrapNavigation",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Stops the arrow keys at the ends of the item list instead of letting them wrap around from the last item to the first one and back, which suits a long list where the wrap is more likely to read as the focus having been lost than as a deliberate jump. The type-ahead still wraps, since it looks for the item that matches rather than for the one that comes next. It has no effect in virtualize mode, where the ends of the rendered window are not the ends of the list and the focus stops at them either way.",
+            Description = "Stops the arrow keys at the ends of the item list instead of letting them wrap around from the last item to the first one and back, which suits a long list. The type-ahead still wraps, since it looks for the item that matches rather than for the one that comes next. It has no effect in virtualize mode, where the ends of the rendered window are not the ends of the list and the focus stops at them either way.",
         },
         new()
         {
@@ -713,7 +713,7 @@ public partial class BitDropdownDemo
             Name = "ResponsiveCloseButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the close button in the responsive mode callout. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the close button in the responsive mode callout. Default: BitStrings.Close (\"Close\").",
         },
         new()
         {
@@ -736,14 +736,14 @@ public partial class BitDropdownDemo
             Name = "SearchBoxAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name of the SearchBox input. Defaults to the English message.",
+            Description = "The accessible name of the SearchBox input. Default: BitStrings.SearchText (\"Search text\").",
         },
         new()
         {
             Name = "SearchBoxClearButtonAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name (and the tooltip) of the clear button of the SearchBox. Defaults to the English message.",
+            Description = "The accessible name (and the tooltip) of the clear button of the SearchBox. Default: BitStrings.ClearText (\"Clear text\").",
         },
         new()
         {
@@ -812,7 +812,7 @@ public partial class BitDropdownDemo
             Name = "SearchResultsText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format of the message announced to screen readers with the number of items the current search produced, for example \"{0} results available\". Defaults to the English message.",
+            Description = "The composite format of the message announced to screen readers with the number of items the current search produced, for example \"{0} results available\". Default: BitStrings.SearchResultsFormat, or BitStrings.OneSearchResult for a single one.",
         },
         new()
         {
@@ -826,14 +826,14 @@ public partial class BitDropdownDemo
             Name = "SelectedItemsTextFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The composite format that replaces the joined item texts in the dropdown once more than MaxDisplayedItems items are selected, for example \"{0} items selected\".",
+            Description = "The composite format that replaces the joined item texts in the dropdown once more than MaxDisplayedItems items are selected. Default: BitStrings.SelectedItemsFormat (\"{0} items selected\").",
         },
         new()
         {
             Name = "SelectTextOnFocus",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Selects the text already in the ComboBox input whenever it takes the focus, so that typing replaces the term that is there instead of appending to it - which is what a field the user comes back to in order to search for something else needs. It has no effect outside of the ComboBox mode, and none while the input is empty, where there is nothing to select.",
+            Description = "Selects the text already in the ComboBox input whenever it takes the focus, so that typing replaces the term that is there instead of appending to it. It has no effect outside of the ComboBox mode, and none while the input is empty.",
         },
         new()
         {
