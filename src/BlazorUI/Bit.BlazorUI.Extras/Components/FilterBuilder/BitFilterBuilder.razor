@@ -25,43 +25,8 @@
 </div>
 
 @code {
-    private string Description
-    {
-        get
-        {
-            if (_description is { } cached && cached.Version == _root.Version && cached.Key == _renderKey && ReferenceEquals(_describedRoot, _root)) return cached.Text;
-
-            var text = BitDataGridFilter.Describe(ToFilter(), _fields, Words);
-            _describedRoot = _root;
-            _description = (_root.Version, _renderKey, text);
-            return text;
-        }
-    }
-    private _BitFilterBuilderGroup? _describedRoot;
-
     private RenderFragment ContentOf(_BitFilterBuilderNode node)
         => node is _BitFilterBuilderGroup group ? GroupContent(group) : ConditionContent((_BitFilterBuilderCondition)node);
-
-    private string GroupLabel(_BitFilterBuilderGroup group)
-    {
-        if (group.Parent is null && AriaLabel.HasValue()) return AriaLabel!;
-
-        var label = LogicOf(group) switch
-        {
-            LogicAny => Words.AnyLabel,
-            LogicNone => Words.NoneLabel,
-            LogicNotAll => Words.NotAllLabel,
-            _ => Words.AllLabel,
-        };
-
-        return group.Parent is null ? label : Format(Words.NestedGroupLabelFormat, label, group.Depth);
-    }
-
-    private string ConditionLabel(_BitFilterBuilderCondition condition)
-    {
-        var conditions = condition.Parent?.Children.OfType<_BitFilterBuilderCondition>().ToList() ?? [];
-        return Format(Words.ConditionLabelFormat, conditions.IndexOf(condition) + 1, conditions.Count);
-    }
 
     private RenderFragment GroupContent(_BitFilterBuilderGroup group) =>
         @<div role="group"
@@ -224,16 +189,18 @@
     // The value of a condition: one editor, or one for each bound of a range with a word between them.
     private RenderFragment ValueFragment(_BitFilterBuilderCondition condition, BitDataGridFilterField field, string? issue) => __builder =>
     {
+        // The editors a value is taken from: once these are replaced, what they still send is not taken.
+        var editors = condition.Editors;
         if (ShapeOf(condition.Operator) is _BitFilterBuilderShape.Range)
         {
             BitDataGridFilterCondition.TryGetRange(condition.Value, out var from, out var to);
-            @EditorFragment(condition, field, condition.Editors[0], from, Words.FromLabel, issue, v => SetBoundAsync(condition, 0, v))
+            @EditorFragment(condition, field, editors[0], from, Words.FromLabel, issue, v => SetBoundAsync(condition, editors, 0, v))
             <span class="bit-flb-sep">@Words.RangeSeparator</span>
-            @EditorFragment(condition, field, condition.Editors[1], to, Words.ToLabel, issue, v => SetBoundAsync(condition, 1, v))
+            @EditorFragment(condition, field, editors[1], to, Words.ToLabel, issue, v => SetBoundAsync(condition, editors, 1, v))
         }
         else
         {
-            @EditorFragment(condition, field, condition.Editors[0], condition.Value, Words.ValueLabel, issue, v => SetValueAsync(condition, v))
+            @EditorFragment(condition, field, editors[0], condition.Value, Words.ValueLabel, issue, v => SetValueAsync(condition, editors, v))
         }
     };
 
@@ -300,8 +267,8 @@
         else if (isSet)
         {
             <BitTagsInput @ref="editor.Tags"
-                          Value="TagTexts(editor, value)"
-                          ValueChanged="v => SetTagsAsync(condition, field, v)"
+                          Value="TagsOf(editor, field, value).Texts"
+                          ValueChanged="v => set(ReadTags(condition, editor, field, v))"
                           Validator="t => TryReadTag(field, t, out _)"
                           GetInvalidMessage="_ => Words.IssueInvalidValue"
                           ShowInvalidMessage
@@ -436,17 +403,4 @@
                           FullWidth />
         }
     };
-
-    private Dictionary<string, object> IssueAttributes(_BitFilterBuilderCondition condition)
-        => new() { ["aria-invalid"] = "true", ["aria-describedby"] = IssueId(condition) };
-
-    private List<BitDropdownItem<string>> BooleanItems(_BitFilterBuilderEditor editor)
-    {
-        var key = _renderKey.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (editor.Options is { } cached && cached.Key == key) return cached.Items;
-
-        List<BitDropdownItem<string>> items = [new() { Text = Words.True, Value = TrueItem }, new() { Text = Words.False, Value = FalseItem }];
-        editor.Options = (key, null, items, [], []);
-        return items;
-    }
 }

@@ -120,7 +120,14 @@ private BitDataGridFilterGroup? fieldsFilter = new()
 private static readonly BitDataGridFilterField[] ratedFields =
 [
     new() { Id = ""Name"", ValueType = typeof(string) },
-    new() { Id = ""Rating"", ValueType = typeof(int?), Editor = ""stars"" },
+    new()
+    {
+        Id = ""Rating"",
+        ValueType = typeof(int?),
+        Editor = ""stars"",
+        // The stars show one value, so the operators that take a list of them are left out.
+        Operators = [BitDataGridFilterOperator.Equals, BitDataGridFilterOperator.GreaterThanOrEqual, BitDataGridFilterOperator.LessThanOrEqual, BitDataGridFilterOperator.Between, BitDataGridFilterOperator.IsEmpty],
+    },
 ];
 
 private BitDataGridFilterGroup? editorsFilter = new()

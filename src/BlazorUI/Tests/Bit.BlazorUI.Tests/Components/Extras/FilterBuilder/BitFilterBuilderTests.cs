@@ -437,6 +437,113 @@ public class BitFilterBuilderTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task ASetEditedAsTags_KeepsTheTimeTheKindAndTheOffsetOfItsDates()
+    {
+        BitDataGridFilterField[] fields =
+        [
+            new() { Id = "Created", ValueType = typeof(DateTime), Operators = [BitDataGridFilterOperator.In] },
+            new() { Id = "Sent", ValueType = typeof(DateTimeOffset), Operators = [BitDataGridFilterOperator.In] },
+            new() { Id = "Day", ValueType = typeof(DateOnly), Operators = [BitDataGridFilterOperator.In] },
+        ];
+        var created = new DateTime(2026, 3, 4, 10, 30, 15, 123, DateTimeKind.Utc);
+        var sent = new DateTimeOffset(2026, 3, 4, 10, 30, 0, TimeSpan.FromHours(5));
+        var builder = RenderBuilder(All(
+            Where("Created", BitDataGridFilterOperator.In, new List<object?> { created, new DateTime(2026, 3, 4), new DateTime(2026, 3, 4, 8, 15, 0) }),
+            Where("Sent", BitDataGridFilterOperator.In, new List<object?> { sent, sent.AddHours(1) }),
+            Where("Day", BitDataGridFilterOperator.In, new List<object?> { new DateOnly(2026, 3, 4) })), fields: fields);
+
+        // Each tag says all of its value: two times of one day are two tags, and what a tag says is read back as that value.
+        var texts = Tags(0).Value!.ToArray();
+        Assert.AreEqual(3, texts.Distinct().Count());
+        Assert.AreEqual(new DateTime(2026, 3, 4).ToString("d", CultureInfo.CurrentCulture), texts[1]);
+        Assert.AreEqual(new DateTime(2026, 3, 4, 8, 15, 0).ToString("g", CultureInfo.CurrentCulture), texts[2]);
+        Assert.AreEqual(new DateOnly(2026, 3, 4).ToString("d", CultureInfo.CurrentCulture), Tags(2).Value!.Single());
+
+        await AddAsync(0, new DateTime(2026, 5, 6, 7, 45, 0).ToString("g", CultureInfo.CurrentCulture));
+        var dates = (List<object?>)Leaf(Last).Value!;
+        CollectionAssert.AreEqual(new object?[] { created, new DateTime(2026, 3, 4), new DateTime(2026, 3, 4, 8, 15, 0), new DateTime(2026, 5, 6, 7, 45, 0) }, dates);
+        Assert.AreEqual(DateTimeKind.Utc, ((DateTime)dates[0]!).Kind);
+
+        // What the tags of the offsets say, given to a set that has none of them, makes the same values.
+        var offsets = Tags(1).Value!.ToArray();
+        await AddAsync(1, "2026-05-06 07:45 +02:00");
+        var instants = ((List<object?>)Leaf(Last, 1).Value!).Cast<DateTimeOffset>().ToArray();
+        Assert.IsTrue(instants[0].EqualsExact(sent) && instants[1].EqualsExact(sent.AddHours(1)));
+        Assert.IsTrue(instants[2].EqualsExact(new DateTimeOffset(2026, 5, 6, 7, 45, 0, TimeSpan.FromHours(2))));
+        await builder.InvokeAsync(() => Tags(1).ValueChanged.InvokeAsync([]));
+        await builder.InvokeAsync(() => Tags(1).ValueChanged.InvokeAsync(offsets));
+        instants = [.. ((List<object?>)Leaf(Last, 1).Value!).Cast<DateTimeOffset>()];
+        Assert.IsTrue(instants[0].EqualsExact(sent) && instants[1].EqualsExact(sent.AddHours(1)));
+
+        BitTagsInput Tags(int index) => builder.FindComponents<BitTagsInput>()[index].Instance;
+        Task AddAsync(int index, string text) => builder.InvokeAsync(() => Tags(index).ValueChanged.InvokeAsync([.. Tags(index).Value!, text]));
+    }
+
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("de-DE")]
+    [DataRow("fa-IR")]
+    [DataRow("ar-SA")]
+    public async Task TheTagOfADate_IsReadBackAsIt_InEveryCulture(string name)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+            BitDataGridFilterField[] fields =
+            [
+                new() { Id = "Created", ValueType = typeof(DateTime), Operators = [BitDataGridFilterOperator.In] },
+                new() { Id = "Sent", ValueType = typeof(DateTimeOffset), Operators = [BitDataGridFilterOperator.In] },
+            ];
+            var dates = new List<object?> { new DateTime(2026, 3, 4), new DateTime(2026, 3, 4, 10, 30, 0), new DateTime(2026, 3, 4, 10, 30, 15), new DateTime(2026, 3, 4, 10, 30, 15, 7) };
+            var instants = dates.ConvertAll(d => (object?)new DateTimeOffset((DateTime)d!, TimeSpan.FromHours(-3)));
+            var builder = RenderBuilder(All(Where("Created", BitDataGridFilterOperator.In, dates), Where("Sent", BitDataGridFilterOperator.In, instants)), fields: fields);
+
+            for (var i = 0; i < 2; i++)
+            {
+                var tags = builder.FindComponents<BitTagsInput>()[i].Instance;
+                var texts = tags.Value!.ToArray();
+                Assert.IsTrue(texts.All(tags.Validator!), string.Join(" | ", texts));
+                await builder.InvokeAsync(() => tags.ValueChanged.InvokeAsync([]));
+                await builder.InvokeAsync(() => tags.ValueChanged.InvokeAsync(texts));
+                CollectionAssert.AreEqual(i == 0 ? dates : instants, (List<object?>)Leaf(Last, i).Value!);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public async Task ANullInASet_IsATagOfItsOwn_KeptUntilItIsRemoved()
+    {
+        var builder = RenderBuilder(All(
+            Where("Stock", BitDataGridFilterOperator.In, new List<object?> { null, 1 }), Where("Name", BitDataGridFilterOperator.In, new List<object?> { null, "blank" }),
+            Where("Rank", BitDataGridFilterOperator.In, new List<object?> { null, (byte)1 })));
+
+        var stock = Tags(0).Value!.ToArray();
+        Assert.AreEqual(2, stock.Length);
+        StringAssert.Contains(stock[0], "blank");
+        await SetAsync(0, [.. stock, "2"]);
+        CollectionAssert.AreEqual(new object?[] { null, 1, 2 }, (List<object?>)Leaf(Last).Value!);
+        await SetAsync(0, ["1", "2"]);
+        CollectionAssert.AreEqual(new object?[] { 1, 2 }, (List<object?>)Leaf(Last).Value!);
+
+        // The word typed as text is that text, not the null.
+        var names = Tags(1).Value!.ToArray();
+        Assert.AreNotEqual(names[0], names[1]);
+        await SetAsync(1, [names[1]]);
+        CollectionAssert.AreEqual(new object?[] { "blank" }, (List<object?>)Leaf(Last, 1).Value!);
+
+        // Where a row always has a value a null matches nothing, and is not shown as if it did.
+        CollectionAssert.AreEqual(new[] { "1" }, Tags(2).Value!.ToArray());
+
+        BitTagsInput Tags(int index) => builder.FindComponents<BitTagsInput>()[index].Instance;
+        Task SetAsync(int index, List<string> tags) => builder.InvokeAsync(() => Tags(index).ValueChanged.InvokeAsync(tags));
+    }
+
+    [TestMethod]
     public async Task AnEditorOfTheApp_IsUsedByTheFieldsNamingItsKey_AndOnceForEachBound()
     {
         BitDataGridFilterField[] fields = [new() { Id = "Stars", ValueType = typeof(int), Editor = "stars" }];
@@ -464,6 +571,100 @@ public class BitFilterBuilderTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "From", "To" }, builder.FindAll(".stars").Select(s => s.GetAttribute("aria-label")).ToArray());
         await builder.InvokeAsync(() => contexts[^1].SetValueAsync(8));
         CollectionAssert.AreEqual(new object?[] { 5, 8 }, (List<object?>)Leaf(Last).Value!);
+    }
+
+    [TestMethod]
+    public async Task AnEditorOfTheApp_IsGivenValuesOfTheFieldsType_AndTheOnesThatCannotBeAsTheyAre()
+    {
+        BitDataGridFilterField[] fields =
+        [
+            new() { Id = "Stars", ValueType = typeof(int), Editor = "stars" }, new() { Id = "Day", ValueType = typeof(DateOnly?), Editor = "stars" },
+            new() { Id = "Opens", ValueType = typeof(TimeOnly) },
+        ];
+        var values = new List<object?>();
+        var editors = new Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> { ["stars"] = context => _ => values.Add(context.Value) };
+        var json = BitDataGridFilter.ToJson(All(
+            Where("Stars", BitDataGridFilterOperator.Equals, 3), Where("Stars", BitDataGridFilterOperator.Between, new List<object?> { 1, null }),
+            Where("Stars", BitDataGridFilterOperator.In, new List<object?> { 1, "x" }), Where("Day", BitDataGridFilterOperator.Equals, new DateOnly(2026, 1, 2)),
+            Where("Day", BitDataGridFilterOperator.Equals, "someday"), Where("Opens", BitDataGridFilterOperator.Equals, new TimeOnly(9, 30))));
+
+        var builder = RenderBuilder(BitDataGridFilter.FromJson(json), p => p.Add(c => c.ValueEditors, editors), fields);
+        AssertValues();
+        Assert.AreEqual(new TimeSpan(9, 30, 0), builder.FindComponent<BitTimePicker>().Instance.Value);
+
+        // Fields that come after the filter type its values too.
+        builder = RenderBuilder(BitDataGridFilter.FromJson(json), p => p.Add(c => c.ValueEditors, editors), []);
+        values.Clear();
+        builder.Render(p => p.Add(c => c.Fields, fields));
+        AssertValues();
+
+        // And so does another filter set by the page.
+        builder = RenderComponent<BitFilterBuilder>(p => p.Add(c => c.Fields, fields).Add(c => c.ValueEditors, editors).Add(c => c.Value, null));
+        values.Clear();
+        builder.Render(p => p.Add(c => c.Value, BitDataGridFilter.FromJson(json)));
+        AssertValues();
+
+        void AssertValues()
+        {
+            Assert.AreEqual(3, values[0]);
+            Assert.AreEqual(1, values[1]);
+            Assert.IsNull(values[2]);
+            CollectionAssert.AreEqual(new object?[] { 1, "x" }, (List<object?>)values[3]!);
+            Assert.AreEqual(new DateOnly(2026, 1, 2), values[4]);
+            Assert.AreEqual("someday", values[5]);
+        }
+    }
+
+    [TestMethod]
+    public async Task AnEditorOfTheApp_ThatAnswersLate_ChangesNothingOnceItsConditionIsAboutSomethingElseOrGone()
+    {
+        BitDataGridFilterField[] fields = [new() { Id = "Stars", ValueType = typeof(int), Editor = "stars" }, new() { Id = "Hearts", ValueType = typeof(int), Editor = "stars" }];
+        BitFilterBuilderValueContext context = null!;
+        var editors = new Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> { ["stars"] = c => _ => context = c };
+        var builder = RenderBuilder(All(Any(Where("Stars", BitDataGridFilterOperator.Equals, 3))), p => p.Add(c => c.ValueEditors, editors), fields);
+
+        // The one drawn before another change of the same value is still that value's editor.
+        var early = context;
+        await SetAsync(early, 4);
+        await SetAsync(early, 5);
+        Assert.AreEqual(5, Leaf(Group()).Value);
+
+        await RefusedAfterAsync(() => PickAsync(builder, "Operator", "LessThan"));
+        await RefusedAfterAsync(() => PickAsync(builder, "Field", "Hearts"));
+        await RefusedAfterAsync(() => PickAsync(builder, "Operator", "Between"));
+        await RefusedAfterAsync(() => PickAsync(builder, "Operator", "NotBetween"));
+        await SetAsync(context, 8);
+        CollectionAssert.AreEqual(new object?[] { 5, 8 }, (List<object?>)Leaf(Group()).Value!);
+
+        await RefusedAfterAsync(() => ClickAsync(builder.Find(".bit-flb-nst > .bit-flb-ghd .bit-flb-rem")));
+        await AddAsync();
+        await RefusedAfterAsync(() => ClickAsync(Condition(builder).QuerySelector(".bit-flb-rem")!));
+        await AddAsync();
+        await RefusedAfterAsync(() => builder.InvokeAsync(() => builder.Instance.ClearAsync()));
+        await AddAsync();
+        await RefusedAfterAsync(() =>
+        {
+            builder.Render(p => p.Add(c => c.Value, All(Where("Stars", BitDataGridFilterOperator.Equals, 1))));
+            return Task.CompletedTask;
+        });
+
+        BitDataGridFilterGroup Group() => (BitDataGridFilterGroup)Last.Children[0];
+        Task SetAsync(BitFilterBuilderValueContext c, object? value) => builder.InvokeAsync(() => c.SetValueAsync(value));
+
+        async Task AddAsync()
+        {
+            await ClickAsync(builder.Find(".bit-flb-adc"));
+            await PickAsync(builder, "Field", "Stars");
+        }
+
+        async Task RefusedAfterAsync(Func<Task> change)
+        {
+            var late = context;
+            await change();
+            var raised = _raised.Count;
+            await SetAsync(late, 9);
+            Assert.AreEqual(raised, _raised.Count);
+        }
     }
 
     [TestMethod]
@@ -641,6 +842,37 @@ public class BitFilterBuilderTests : BunitTestContext
         Assert.AreEqual("true", builder.Find(".bit-flb-adc").GetAttribute("aria-disabled"));
         await builder.Instance.AddConditionAsync();
         Assert.AreEqual(0, _raised.Count);
+    }
+
+    [TestMethod]
+    public async Task TheAddButtonsOfEveryGroup_FollowTheRoomLeft()
+    {
+        var full = All(Any(Where("Name", BitDataGridFilterOperator.IsEmpty)), Any([.. Enumerable.Range(0, BitDataGridFilter.MaxNodes - 4).Select(_ => Where("Name", BitDataGridFilterOperator.IsEmpty))]));
+        var builder = RenderBuilder(full);
+        CollectionAssert.AreEqual(new[] { true, true, true }, Disabled(".bit-flb-adc"));
+
+        // Room for a condition, and none yet for a group with one in it.
+        await ClickAsync(Condition(builder, 1).QuerySelector(".bit-flb-rem")!);
+        CollectionAssert.AreEqual(new[] { false, false, false }, Disabled(".bit-flb-adc"));
+        CollectionAssert.AreEqual(new[] { true, true, true }, Disabled(".bit-flb-adg"));
+        await ClickAsync(Condition(builder, 1).QuerySelector(".bit-flb-rem")!);
+        CollectionAssert.AreEqual(new[] { false, false, false }, Disabled(".bit-flb-adg"));
+
+        await ClickAsync(builder.FindAll(".bit-flb-adg")[1]);
+        CollectionAssert.AreEqual(new[] { true, true, true, true }, builder.FindAll(".bit-flb-adc").Select(b => b.GetAttribute("aria-disabled") == "true").ToArray());
+
+        bool[] Disabled(string button) => [.. builder.FindAll(button).Select(b => b.GetAttribute("aria-disabled") == "true")];
+    }
+
+    [TestMethod]
+    public void AnIdChanged_IsFollowedByWhatPointsAtIt()
+    {
+        var builder = RenderBuilder(All(Where("Price", BitDataGridFilterOperator.Equals, 3m)));
+
+        builder.Render(p => p.Add(c => c.Id, "products"));
+
+        Assert.AreEqual("products-dsc", builder.Find(".bit-flb-dsc").Id);
+        Assert.AreEqual("products-dsc", builder.Find(".bit-flb-otm").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]

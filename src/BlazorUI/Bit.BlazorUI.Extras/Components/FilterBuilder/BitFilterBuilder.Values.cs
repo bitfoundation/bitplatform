@@ -41,6 +41,18 @@ public partial class BitFilterBuilder
     private static object? Typed(BitDataGridFilterField? field, object? value)
         => field?.ValueType is { } type && value is not null && BitDataGridFilterCondition.TryCoerce(value, type, out var typed) ? typed : BitDataGridFilterCondition.Unwrap(value);
 
+    /// <summary>Turns what a condition was given to hold into values of its field's type, which its editors are promised and
+    /// JSON has none of. One that cannot be stays as it is, to be seen and reported.</summary>
+    private void TypeValue(_BitFilterBuilderCondition condition)
+    {
+        if (FieldOf(condition) is not { ValueType: not null } field) return;
+
+        var value = condition.Value is List<object?> items ? items.ConvertAll(Read) : Read(condition.Value);
+        if (SameValue(condition.Value, value) is false) condition.Value = value;
+
+        object? Read(object? v) => Typed(field, v) ?? v;
+    }
+
     private static bool SameValue(object? a, object? b)
         => a is List<object?> x && b is List<object?> y ? x.SequenceEqual(y) : Equals(a, b);
 
@@ -323,6 +335,16 @@ public partial class BitFilterBuilder
     private static bool IsWholeNumber(Type? type)
         => type is { IsEnum: false } && Type.GetTypeCode(type) is TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64;
 
+    private List<BitDropdownItem<string>> BooleanItems(_BitFilterBuilderEditor editor)
+    {
+        var key = _renderKey.ToString(CultureInfo.InvariantCulture);
+        if (editor.Options is { } cached && cached.Key == key) return cached.Items;
+
+        List<BitDropdownItem<string>> items = [new() { Text = Words.True, Value = TrueItem }, new() { Text = Words.False, Value = FalseItem }];
+        editor.Options = (key, null, items, [], []);
+        return items;
+    }
+
     // ---------------------------------------------------------------------------------- Dates and times
 
     /// <summary>A date as the clock on the wall shows it, whatever its kind or offset: a date is compared by the day and the
@@ -348,13 +370,16 @@ public partial class BitFilterBuilder
     {
         var type = TypeOf(field);
         if (type == typeof(DateOnly)) return DateOnly.FromDateTime(wall);
-        if (type == typeof(DateTimeOffset) || (type is null && field.EffectiveDataType is BitDataGridColumnDataType.DateTimeOffset))
+        if (HoldsOffset(field))
         {
             return replaced is DateTimeOffset { } old ? new DateTimeOffset(wall, old.Offset) : ToLocal(wall);
         }
 
         return replaced is DateTime { Kind: not DateTimeKind.Unspecified } dated ? DateTime.SpecifyKind(wall, dated.Kind) : wall;
     }
+
+    private static bool HoldsOffset(BitDataGridFilterField field)
+        => TypeOf(field) is { } type ? type == typeof(DateTimeOffset) : field.EffectiveDataType is BitDataGridColumnDataType.DateTimeOffset;
 
     private static object? WithDay(BitDataGridFilterField field, object? value, DateTimeOffset? picked)
         => picked is { } day ? FromWall(field, day.DateTime.Date + (ToWall(value)?.TimeOfDay ?? TimeSpan.Zero), value) : null;
@@ -376,26 +401,64 @@ public partial class BitFilterBuilder
 
     // ---------------------------------------------------------------------------------- Lists of values as tags
 
-    private static List<string> TagTexts(_BitFilterBuilderEditor editor, object? value)
+    /// <summary>The members of a list that are shown as tags, and the text of each. A null one, which matches the rows with no
+    /// value, is a tag too, to be seen and removed like any other; where a row always has a value it matches nothing, and is
+    /// left out.</summary>
+    private (List<object?> Members, List<string> Texts) TagsOf(_BitFilterBuilderEditor editor, BitDataGridFilterField field, object? value)
     {
-        var culture = CultureInfo.CurrentCulture.Name;
-        if (editor.TagTexts is { } cached && ReferenceEquals(cached.For, value) && cached.Culture == culture) return cached.Texts;
+        var key = FormattableString.Invariant($"{_renderKey}|{CultureInfo.CurrentCulture.Name}");
+        if (editor.TagTexts is { } cached && cached.Key == key && ReferenceEquals(cached.For, value)) return (cached.Members, cached.Texts);
 
-        var texts = (value as IEnumerable)?.Cast<object?>().Where(v => v is not null).Select(v => TagText(v!)).ToList() ?? [];
-        editor.TagTexts = (value, culture, texts);
-        return texts;
+        var members = (value as IEnumerable)?.Cast<object?>().Where(v => v is not null || field.ValueCanBeNull).ToList() ?? [];
+        // The space of no width before the word keeps the tag of a null apart from the same word typed as text.
+        var texts = members.ConvertAll(v => v is null ? "\u200B" + Words.BlankValue : TagText(v));
+        editor.TagTexts = (key, value, members, texts);
+        return (members, texts);
     }
 
     private static string TagText(object value) => value switch
     {
         string s => s,
-        DateTime d => d.ToString("d", CultureInfo.CurrentCulture),
-        DateTimeOffset d => d.ToString("d", CultureInfo.CurrentCulture),
+        DateTime d => DateText(d),
+        DateTimeOffset d => DateText(d),
         DateOnly d => d.ToString("d", CultureInfo.CurrentCulture),
         TimeOnly or TimeSpan or Guid => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
         IFormattable f => f.ToString(null, CultureInfo.CurrentCulture),
         _ => value.ToString() ?? "",
     };
+
+    /// <summary>A date in the shortest way of the current culture that <see cref="TryReadDate(string, out DateTime)"/> reads back
+    /// as the same one: its day alone at midnight, its time where it has one.</summary>
+    private static string DateText(DateTime value)
+    {
+        foreach (var format in (string[])["d", "g", "G"])
+        {
+            var text = value.ToString(format, CultureInfo.CurrentCulture);
+            if (TryReadDate(text, out DateTime read) && read == value) return text;
+        }
+
+        return value.ToString("O", CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc cref="DateText(DateTime)"/>
+    private static string DateText(DateTimeOffset value)
+    {
+        foreach (var (format, offset) in ((string, string)[])[("d", ""), ("g", " zzz"), ("G", " zzz")])
+        {
+            var text = value.ToString(format, CultureInfo.CurrentCulture) + (offset.Length > 0 ? value.ToString(offset, CultureInfo.InvariantCulture) : "");
+            if (TryReadDate(text, out DateTimeOffset read) && read.EqualsExact(value)) return text;
+        }
+
+        return value.ToString("O", CultureInfo.InvariantCulture);
+    }
+
+    private static bool TryReadDate(string text, out DateTime date)
+        => DateTime.TryParseExact(text, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date)
+           || DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.RoundtripKind, out date);
+
+    private static bool TryReadDate(string text, out DateTimeOffset date)
+        => DateTimeOffset.TryParseExact(text, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+           || DateTimeOffset.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out date);
 
     /// <summary>A typed tag as a value of the field, numbers and dates read in the current culture; false when it is none.</summary>
     private static bool TryReadTag(BitDataGridFilterField field, string text, out object? value)
@@ -421,8 +484,17 @@ public partial class BitFilterBuilder
         }
         else if (field.IsDate)
         {
-            if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out var d) is false) return false;
-            read = FromWall(field, d.Date, null);
+            var dayOnly = field.EffectiveDataType is BitDataGridColumnDataType.Date;
+            if (dayOnly is false && HoldsOffset(field))
+            {
+                if (TryReadDate(text, out DateTimeOffset instant) is false) return false;
+                read = instant;
+            }
+            else
+            {
+                if (TryReadDate(text, out DateTime d) is false) return false;
+                read = FromWall(field, dayOnly ? d.Date : d, null);
+            }
         }
 
         if (type is null)
@@ -434,6 +506,22 @@ public partial class BitFilterBuilder
         return BitDataGridFilterCondition.TryCoerce(read, type, out value) && value is not null;
     }
 
-    private Task SetTagsAsync(_BitFilterBuilderCondition condition, BitDataGridFilterField field, ICollection<string>? tags)
-        => SetValueAsync(condition, tags?.Select(t => TryReadTag(field, t, out var value) ? value : t).ToList());
+    /// <summary>The tags as a list of values: the very member a tag stands for where the condition holds it already, since its
+    /// text may say less than all of it (the kind of a date), and what is typed otherwise.</summary>
+    private List<object?>? ReadTags(_BitFilterBuilderCondition condition, _BitFilterBuilderEditor editor, BitDataGridFilterField field, ICollection<string>? tags)
+    {
+        if (tags is null) return null;
+
+        var (members, texts) = TagsOf(editor, field, condition.Value);
+        var left = members.Zip(texts).ToList();
+        return [.. tags.Select(tag =>
+        {
+            var index = left.FindIndex(m => m.Second == tag);
+            if (index < 0) return TryReadTag(field, tag, out var value) ? value : tag;
+
+            var member = left[index].First;
+            left.RemoveAt(index);
+            return member;
+        })];
+    }
 }

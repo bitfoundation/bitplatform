@@ -84,7 +84,8 @@
             <div>
                 The type of a field picks the editor of its values. <b>ValueEditors</b> registers editors of your own by key: a field
                 whose <b>Editor</b> names the key uses it, and a built-in key (<b>text</b>, <b>number</b>, <b>date</b>, ...) is
-                replaced everywhere. An editor shows the context's <b>Value</b> and hands a new one to <b>SetValueAsync</b>.
+                replaced everywhere. An editor shows the context's <b>Value</b> and hands a new one to <b>SetValueAsync</b>. For
+                <b>is any of</b> the value is a list, so the field of an editor of one value leaves it out of its <b>Operators</b>.
             </div>
             <br />
             <div class="example-content">

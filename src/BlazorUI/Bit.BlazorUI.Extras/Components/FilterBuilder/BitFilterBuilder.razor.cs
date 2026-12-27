@@ -44,8 +44,8 @@ public partial class BitFilterBuilder : BitComponentBase
     private Func<ValueTask>? _focusAfterRender;
     private readonly HashSet<string> _unknownEditors = new(StringComparer.Ordinal);
 
-    // The sentence of the filter, and the versions it was written for.
-    private (long Version, long Key, string Text)? _description;
+    // The sentence of the filter, and what it was written for: the tree and the versions of it and of the options.
+    private (_BitFilterBuilderGroup Root, long Version, long Key, string Text)? _description;
 
     [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
@@ -127,6 +127,7 @@ public partial class BitFilterBuilder : BitComponentBase
     {
         if (Disabled || (_root.Children.Count == 0 && _root is { Logic: BitDataGridFilterLogic.And, Negated: false })) return;
 
+        foreach (var child in _root.Children) child.Parent = null;
         _root.Children.Clear();
         _root.Logic = BitDataGridFilterLogic.And;
         _root.Negated = false;
@@ -143,11 +144,15 @@ public partial class BitFilterBuilder : BitComponentBase
             : () => FocusAddButtonAsync(_root));
 
     /// <summary>
-    /// Shows everything that is wrong with the filter, the conditions still being filled in included, and moves the focus
-    /// to the first of them. Use <see cref="BitDataGridFilter.Validate(BitDataGridFilterNode?, IEnumerable{BitDataGridFilterField})"/>
-    /// for the list of what is wrong.
+    /// Shows everything that is wrong with the filter as far as <see cref="Fields"/> say, the conditions still being filled
+    /// in included, and moves the focus to the first of them. Use
+    /// <see cref="BitDataGridFilter.Validate(BitDataGridFilterNode?, IEnumerable{BitDataGridFilterField})"/> for the list of
+    /// what is wrong. The builder does not know the rows, so a field whose path names no property of theirs goes unnoticed,
+    /// and its conditions are left out as the filter is applied:
+    /// <see cref="BitDataGridFilter.Validate{TItem}(BitDataGridFilterNode?, IEnumerable{BitDataGridFilterField})"/> checks
+    /// the filter against them.
     /// </summary>
-    /// <returns><see langword="true"/> when nothing is wrong: every part of the filter can be applied.</returns>
+    /// <returns><see langword="true"/> when nothing is wrong with the filter as far as its fields say.</returns>
     public async Task<bool> ValidateAsync()
     {
         var problems = 0;
@@ -200,12 +205,13 @@ public partial class BitFilterBuilder : BitComponentBase
     {
         base.OnParametersSet();
 
+        // The fields before the filter, whose values are read as theirs.
+        ReadOptions();
+
         if (ValueHasBeenSet && ReferenceEquals(Value, _current) is false && (_raising == 0 || _raised.Exists(f => ReferenceEquals(f, Value)) is false))
         {
             Load(Value);
         }
-
-        ReadOptions();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -229,6 +235,17 @@ public partial class BitFilterBuilder : BitComponentBase
 
     private bool CanAddGroup => Disabled is false && _count < BitDataGridFilter.MaxNodes - 1;
 
+    private string Description
+    {
+        get
+        {
+            if (_description is { } cached && ReferenceEquals(cached.Root, _root) && cached.Version == _root.Version && cached.Key == _renderKey) return cached.Text;
+
+            var text = BitDataGridFilter.Describe(ToFilter(), _fields, Words);
+            _description = (_root, _root.Version, _renderKey, text);
+            return text;
+        }
+    }
     private string IssueId(_BitFilterBuilderNode node) => FormattableString.Invariant($"{_Id}-iss-{NodeId(node)}");
 
     // A short number for a part, which its message is found by: the same for as long as the part is there.
@@ -253,7 +270,7 @@ public partial class BitFilterBuilder : BitComponentBase
     private void ReadOptions()
     {
         var fields = Fields?.Where(f => f?.Id is { Length: > 0 }).ToList() ?? [];
-        var options = new RenderOptions(Classes, Styles, Strings, ValueEditors, Disabled, MaxDepth, EmptyTemplate is null ? EmptyText ?? Words.EmptyText : null, CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture,
+        var options = new RenderOptions(_Id, Classes, Styles, Strings, ValueEditors, Disabled, MaxDepth, EmptyTemplate is null ? EmptyText ?? Words.EmptyText : null, CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture,
             [.. fields.Select(f => new FieldState(f.Id, f.DataType, f.Editor, f.Group, f.Operators, f.Options, f.Path, f.Title, f.ValueType))]);
 
         // An editor or an empty state of the app's own may show anything of the page, so there each of the page's renders is
@@ -264,18 +281,19 @@ public partial class BitFilterBuilder : BitComponentBase
         _options = options;
         _fields = fields;
         _fieldsById = BitDataGridFilterField.ById(fields);
+        foreach (var condition in _root.All().OfType<_BitFilterBuilderCondition>()) TypeValue(condition);
         _renderKey++;
     }
 
     private sealed record FieldState(string Id, BitDataGridColumnDataType DataType, string? Editor, string? Group,
         IReadOnlyList<BitDataGridFilterOperator>? Operators, IReadOnlyList<BitDataGridFilterOption>? Options, string? Path, string? Title, Type? ValueType);
 
-    private sealed class RenderOptions(BitFilterBuilderClassStyles? classes, BitFilterBuilderClassStyles? styles, BitFilterBuilderStrings? strings,
+    private sealed class RenderOptions(string id, BitFilterBuilderClassStyles? classes, BitFilterBuilderClassStyles? styles, BitFilterBuilderStrings? strings,
         object? editors, bool disabled, int maxDepth, string? emptyText, CultureInfo culture, CultureInfo uiCulture, FieldState[] fields)
     {
         private readonly object?[] _parts = [classes, styles, strings, editors, culture, uiCulture];
         private readonly FieldState[] _fields = fields;
-        private readonly (bool, int, string?) _values = (disabled, maxDepth, emptyText);
+        private readonly (string, bool, int, string?) _values = (id, disabled, maxDepth, emptyText);
 
         public bool IsSame(RenderOptions? other)
         {
@@ -311,6 +329,27 @@ public partial class BitFilterBuilder : BitComponentBase
     private string LabelOf(_BitFilterBuilderNode node)
         => node is _BitFilterBuilderGroup group ? GroupLabel(group) : ConditionLabel((_BitFilterBuilderCondition)node);
 
+    private string GroupLabel(_BitFilterBuilderGroup group)
+    {
+        if (group.Parent is null && AriaLabel.HasValue()) return AriaLabel!;
+
+        var label = LogicOf(group) switch
+        {
+            LogicAny => Words.AnyLabel,
+            LogicNone => Words.NoneLabel,
+            LogicNotAll => Words.NotAllLabel,
+            _ => Words.AllLabel,
+        };
+
+        return group.Parent is null ? label : Format(Words.NestedGroupLabelFormat, label, group.Depth);
+    }
+
+    private string ConditionLabel(_BitFilterBuilderCondition condition)
+    {
+        var conditions = condition.Parent?.Children.OfType<_BitFilterBuilderCondition>().ToList() ?? [];
+        return Format(Words.ConditionLabelFormat, conditions.IndexOf(condition) + 1, conditions.Count);
+    }
+
     // ---------------------------------------------------------------------------------- The filter in and out
 
     /// <summary>Shows <paramref name="filter"/>, every part of it a new one, its controls included.</summary>
@@ -335,14 +374,16 @@ public partial class BitFilterBuilder : BitComponentBase
                         break;
                     case BitDataGridFilterDescriptor d:
                         _count++;
-                        read.Add(new _BitFilterBuilderCondition
+                        var condition = new _BitFilterBuilderCondition
                         {
                             FieldId = d.ColumnId ?? string.Empty,
                             Operator = d.Operator,
                             Value = BitDataGridFilterCondition.Unwrap(d.Value) is System.Collections.IEnumerable items and not string
                                 ? items.Cast<object?>().Select(BitDataGridFilterCondition.Unwrap).ToList()
                                 : BitDataGridFilterCondition.Unwrap(d.Value),
-                        });
+                        };
+                        TypeValue(condition);
+                        read.Add(condition);
                         break;
                 }
             }
@@ -388,7 +429,14 @@ public partial class BitFilterBuilder : BitComponentBase
             return;
         }
 
+        var (couldAdd, couldAddGroup) = (CanAdd, CanAddGroup);
         _count = _root.All().Count();
+        if (couldAdd != CanAdd || couldAddGroup != CanAddGroup)
+        {
+            // The room for more parts is the whole filter's, so the buttons of every group follow it.
+            foreach (var group in _root.All().OfType<_BitFilterBuilderGroup>()) group.Changed();
+        }
+
         var filter = ToFilter();
         if (_raising++ == 0) _raised.Add(_current);
         _raised.Add(filter);
@@ -454,6 +502,7 @@ public partial class BitFilterBuilder : BitComponentBase
         if (index < 0) return;
 
         parent.Children.RemoveAt(index);
+        node.Parent = null;
         if (node is _BitFilterBuilderGroup)
         {
             Announce(Words.GroupRemoved);
@@ -503,9 +552,14 @@ public partial class BitFilterBuilder : BitComponentBase
         await CommitAsync(condition);
     }
 
-    private async Task SetValueAsync(_BitFilterBuilderCondition condition, object? value)
+    /// <summary>
+    /// Takes a value from one of <paramref name="editors"/>, those the condition had when it was drawn. An editor may send it
+    /// late, one of the app's own that waits for something first: by then the condition may be about another field or
+    /// operator, which has editors of its own, or gone, and the value is no answer to it any more.
+    /// </summary>
+    private async Task SetValueAsync(_BitFilterBuilderCondition condition, _BitFilterBuilderEditor[] editors, object? value)
     {
-        if (Disabled || condition.Parent is null) return;
+        if (Disabled || ReferenceEquals(editors, condition.Editors) is false || ReferenceEquals(condition.Root, _root) is false) return;
 
         var field = FieldOf(condition);
         value = value is System.Collections.IEnumerable items and not string
@@ -518,7 +572,7 @@ public partial class BitFilterBuilder : BitComponentBase
         await CommitAsync(condition);
     }
 
-    private Task SetBoundAsync(_BitFilterBuilderCondition condition, int index, object? value)
+    private Task SetBoundAsync(_BitFilterBuilderCondition condition, _BitFilterBuilderEditor[] editors, int index, object? value)
     {
         BitDataGridFilterCondition.TryGetRange(condition.Value, out var from, out var to);
         if (index == 0) from = value;
@@ -526,7 +580,7 @@ public partial class BitFilterBuilder : BitComponentBase
 
         if (from is "") from = null;
         if (to is "") to = null;
-        return SetValueAsync(condition, from is null && to is null ? null : new List<object?> { from, to });
+        return SetValueAsync(condition, editors, from is null && to is null ? null : new List<object?> { from, to });
     }
 
     // ---------------------------------------------------------------------------------- What is wrong
@@ -549,6 +603,9 @@ public partial class BitFilterBuilder : BitComponentBase
         BitDataGridFilterIssueKind.EmptyGroup => Words.IssueEmptyGroup,
         _ => Words.IssueInvalidValue,
     };
+
+    private Dictionary<string, object> IssueAttributes(_BitFilterBuilderCondition condition)
+        => new() { ["aria-invalid"] = "true", ["aria-describedby"] = IssueId(condition) };
 
     private void HandleFocusIn(_BitFilterBuilderCondition condition) => condition.FocusToken++;
 

@@ -106,7 +106,7 @@ public partial class BitFilterBuilderDemo
         new() { Name = "AddConditionAsync", Type = "Task", DefaultValue = "", Description = "Adds a condition at the end of the outermost group and moves the focus to its field picker." },
         new() { Name = "ClearAsync", Type = "Task", DefaultValue = "", Description = "Removes every condition and group, leaving an empty filter." },
         new() { Name = "FocusAsync", Type = "ValueTask", DefaultValue = "", Description = "Moves the focus to the first condition's field picker, or to the button that adds one when there is none." },
-        new() { Name = "ValidateAsync", Type = "Task<bool>", DefaultValue = "", Description = "Shows everything that is wrong with the filter, the conditions still being filled in included, and moves the focus to the first of them. Answers true when nothing is wrong. BitDataGridFilter.Validate lists what is wrong." },
+        new() { Name = "ValidateAsync", Type = "Task<bool>", DefaultValue = "", Description = "Shows everything that is wrong with the filter, the conditions still being filled in included, and moves the focus to the first of them. Answers true when nothing is wrong as far as the fields say. BitDataGridFilter.Validate lists what is wrong, and BitDataGridFilter.Validate<TItem> also checks the fields against the rows, which the builder does not know." },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
@@ -442,7 +442,14 @@ public partial class BitFilterBuilderDemo
     private static readonly BitDataGridFilterField[] ratedFields =
     [
         new() { Id = "Name", ValueType = typeof(string) },
-        new() { Id = "Rating", ValueType = typeof(int?), Editor = "stars" },
+        new()
+        {
+            Id = "Rating",
+            ValueType = typeof(int?),
+            Editor = "stars",
+            // The stars show one value, so the operators that take a list of them are left out.
+            Operators = [BitDataGridFilterOperator.Equals, BitDataGridFilterOperator.GreaterThanOrEqual, BitDataGridFilterOperator.LessThanOrEqual, BitDataGridFilterOperator.Between, BitDataGridFilterOperator.IsEmpty],
+        },
     ];
 
     private BitDataGridFilterGroup? editorsFilter = new()

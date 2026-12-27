@@ -311,7 +311,7 @@ public class BitFilterBuilderE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Axe_EveryBuilder_AndAnOpenList_HasNoWcagAOrAAViolation()
+    public async Task Axe_EveryBuilder_AndAnOpenListAndCalendar_HasNoWcagAOrAAViolation()
     {
         await OpenAsync(Url);
 
@@ -322,8 +322,27 @@ public class BitFilterBuilderE2ETests : E2ETestBase
 
         await PickAsync(Field(Conditions().First), "State");
         await PickAsync(Operator(Conditions().First), "is any of");
-        await AssertNoAxeViolationsAsync("#bound");
+        var values = Conditions().First.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true });
+        await values.ClickAsync();
+        await Expect(values).ToHaveAttributeAsync("aria-expanded", "true");
+        await AssertPopupHasNoAxeViolationsAsync(values, Page.GetByRole(AriaRole.Option, new() { Name = "Waiting", Exact = true }));
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(values).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(values).ToBeFocusedAsync();
+
         await PickAsync(Field(Conditions().First), "Created");
+        await Conditions().First.Locator(".bit-flb-val input").First.ClickAsync();
+        await AssertPopupHasNoAxeViolationsAsync(Conditions().First.Locator(".bit-dtp-wrp"), Page.Locator("[id*='-day-'][id$='-15']"));
+    }
+
+    // The popup of a picker is moved to the body while it is open, out of the section the builder is in, so it is scanned by
+    // its own root, named after the element that opens it, besides the section.
+    private async Task AssertPopupHasNoAxeViolationsAsync(ILocator opener, ILocator part)
+    {
+        var popup = $"[id='{await opener.GetAttributeAsync("id")}-callout']";
+        await Expect(Page.Locator(popup)).ToBeVisibleAsync();
+        await Expect(Page.Locator(popup).Locator(part).First).ToBeVisibleAsync();
+        await AssertNoAxeViolationsAsync(popup);
         await AssertNoAxeViolationsAsync("#bound");
     }
 }

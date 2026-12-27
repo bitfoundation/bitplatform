@@ -7,8 +7,11 @@
 /// </summary>
 internal abstract class _BitFilterBuilderNode
 {
-    /// <summary>The group the part is in; null for the outermost one.</summary>
+    /// <summary>The group the part is in; null for the outermost one, and for one taken out of its group.</summary>
     public _BitFilterBuilderGroup? Parent { get; set; }
+
+    /// <summary>The outermost part around it: the tree's own while the part is in the tree.</summary>
+    public _BitFilterBuilderNode Root => Parent?.Root ?? this;
 
     /// <summary>Whether what is wrong with the part is shown: not while it is still being filled in.</summary>
     public bool ShowIssue { get; set; }
@@ -112,6 +115,6 @@ internal sealed class _BitFilterBuilderEditor
     // The options the dropdown lists, with the value each stands for, made for one version of the fields and one value.
     public (string Key, object? For, List<BitDropdownItem<string>> Items, List<object?> Values, List<string> Selected)? Options { get; set; }
 
-    // The texts of the tags, made for one list of values.
-    public (object? For, string Culture, List<string> Texts)? TagTexts { get; set; }
+    // The members of a list of values that are shown as tags, and the text of each, made for one list of values.
+    public (string Key, object? For, List<object?> Members, List<string> Texts)? TagTexts { get; set; }
 }
