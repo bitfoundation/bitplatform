@@ -64,6 +64,9 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
         _nullGuard = nullGuard;
     }
 
+    /// <summary><see cref="GetValue"/> as the delegate itself, for what reads it off many rows.</summary>
+    public Func<TItem, object?> Getter => _getter;
+
     public object? GetValue(TItem item) => _getter(item);
 
     public void SetValue(TItem item, object? value)

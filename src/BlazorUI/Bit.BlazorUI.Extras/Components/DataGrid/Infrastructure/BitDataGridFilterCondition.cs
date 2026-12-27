@@ -276,73 +276,123 @@ internal sealed class BitDataGridFilterCondition
 
     // ------------------------------------------------------------------------------------------------- In memory
 
-    /// <summary>Whether a property value matches the condition; the values compared the way the expression of
-    /// <see cref="BitDataGridFilterExpressions"/> compares them, nulls included.</summary>
-    public bool Matches(object? value)
+    /// <summary>
+    /// The condition as a test of one row, whose value <paramref name="read"/> reads; the values compared the way the
+    /// expression of <see cref="BitDataGridFilterExpressions"/> compares them, nulls included. What the operator, the type
+    /// and the operand decide is decided here, once, and nothing of it again for each row.
+    /// </summary>
+    public Func<TItem, bool> Compile<TItem>(Func<TItem, object?> read)
     {
         switch (Operator)
         {
             case BitDataGridFilterOperator.IsEmpty:
-                return IsEmpty(value);
+                return item => IsEmpty(read(item));
             case BitDataGridFilterOperator.IsNotEmpty:
-                return IsEmpty(value) is false;
+                return item => IsEmpty(read(item)) is false;
             case BitDataGridFilterOperator.Contains:
+            {
+                var term = (string)Value!;
+                return item => read(item) is string text && text.Contains(term, StringComparison.OrdinalIgnoreCase);
+            }
             case BitDataGridFilterOperator.DoesNotContain:
+            {
+                var term = (string)Value!;
+                return item => read(item) is not string text || text.Contains(term, StringComparison.OrdinalIgnoreCase) is false;
+            }
             case BitDataGridFilterOperator.StartsWith:
+            {
+                var term = (string)Value!;
+                return item => read(item) is string text && text.StartsWith(term, StringComparison.OrdinalIgnoreCase);
+            }
             case BitDataGridFilterOperator.EndsWith:
             {
-                if (value is not string text) return Operator is BitDataGridFilterOperator.DoesNotContain;
                 var term = (string)Value!;
-                return Operator switch
-                {
-                    BitDataGridFilterOperator.Contains => text.Contains(term, StringComparison.OrdinalIgnoreCase),
-                    BitDataGridFilterOperator.DoesNotContain => text.Contains(term, StringComparison.OrdinalIgnoreCase) is false,
-                    BitDataGridFilterOperator.StartsWith => text.StartsWith(term, StringComparison.OrdinalIgnoreCase),
-                    _ => text.EndsWith(term, StringComparison.OrdinalIgnoreCase),
-                };
+                return item => read(item) is string text && text.EndsWith(term, StringComparison.OrdinalIgnoreCase);
             }
             case BitDataGridFilterOperator.Equals:
-                return value is not null && IsSingleEqual(value);
+                return CompileEqual(read);
             case BitDataGridFilterOperator.NotEquals:
-                return value is null || IsSingleEqual(value) is false;
-            case BitDataGridFilterOperator.GreaterThan:
-                return value is not null && Compare(value, Value!) > 0;
-            case BitDataGridFilterOperator.GreaterThanOrEqual:
-                return value is not null && Compare(value, Value!) >= 0;
-            case BitDataGridFilterOperator.LessThan:
-                return value is not null && Compare(value, Value!) < 0;
-            case BitDataGridFilterOperator.LessThanOrEqual:
-                return value is not null && Compare(value, Value!) <= 0;
+            {
+                var equal = CompileEqual(read);
+                return item => equal(item) is false;
+            }
             case BitDataGridFilterOperator.In:
-                return InSet(value);
+                return CompileInSet(read);
             case BitDataGridFilterOperator.NotIn:
-                return InSet(value) is false;
+            {
+                var inSet = CompileInSet(read);
+                return item => inSet(item) is false;
+            }
             case BitDataGridFilterOperator.Between:
-                return value is not null && InRange(value);
+            {
+                var inRange = CompileInRange();
+                return item => read(item) is { } value && inRange(value);
+            }
             case BitDataGridFilterOperator.NotBetween:
-                return value is not null && InRange(value) is false;
+            {
+                var inRange = CompileInRange();
+                return item => read(item) is { } value && inRange(value) is false;
+            }
+            case BitDataGridFilterOperator.GreaterThan:
+            case BitDataGridFilterOperator.GreaterThanOrEqual:
+            case BitDataGridFilterOperator.LessThan:
+            case BitDataGridFilterOperator.LessThanOrEqual:
+                return CompileOrdering(read);
             default:
-                return true;
+                return static _ => true;
         }
     }
 
     private static bool IsEmpty(object? value) => value is null || value is string { Length: 0 };
 
-    private bool InSet(object? value)
+    // A single value: a null is equal to none, and neither is NaN, by ==, which is what the expression compares by.
+    private Func<TItem, bool> CompileEqual<TItem>(Func<TItem, object?> read)
     {
-        foreach (var member in Set)
+        var operand = Value!;
+        if (operand is string term) return item => read(item) is string text && string.Equals(text, term, StringComparison.OrdinalIgnoreCase);
+
+        if (Day)
         {
-            if (member is null)
-            {
-                if (value is null) return true;
-            }
-            else if (value is not null && AreEqual(value, member, IsMidnight(member)))
-            {
-                return true;
-            }
+            var day = DateOf(operand);
+            return item => read(item) is { } value && DateOf(value) == day;
         }
 
-        return false;
+        if (IsNaN(operand)) return static _ => false;
+
+        return item => operand.Equals(read(item));
+    }
+
+    private Func<TItem, bool> CompileOrdering<TItem>(Func<TItem, object?> read)
+    {
+        var operand = (IComparable)Value!;
+        if (IsFloating)
+        {
+            // Any order with NaN is null, which none of these holds for.
+            return Operator switch
+            {
+                BitDataGridFilterOperator.GreaterThan => item => read(item) is { } value && Compare(value, operand) > 0,
+                BitDataGridFilterOperator.GreaterThanOrEqual => item => read(item) is { } value && Compare(value, operand) >= 0,
+                BitDataGridFilterOperator.LessThan => item => read(item) is { } value && Compare(value, operand) < 0,
+                _ => item => read(item) is { } value && Compare(value, operand) <= 0,
+            };
+        }
+
+        // The operand is compared with the value rather than the value with it, so the signs are the other way around.
+        return Operator switch
+        {
+            BitDataGridFilterOperator.GreaterThan => item => read(item) is { } value && operand.CompareTo(value) < 0,
+            BitDataGridFilterOperator.GreaterThanOrEqual => item => read(item) is { } value && operand.CompareTo(value) <= 0,
+            BitDataGridFilterOperator.LessThan => item => read(item) is { } value && operand.CompareTo(value) > 0,
+            _ => item => read(item) is { } value && operand.CompareTo(value) >= 0,
+        };
+    }
+
+    private Func<object, bool> CompileInRange()
+    {
+        if (IsFloating || (From is not null && FromDay) || (To is not null && ToDay)) return InRange;
+
+        var (from, to) = ((IComparable?)From, (IComparable?)To);
+        return value => (from is null || from.CompareTo(value) <= 0) && (to is null || to.CompareTo(value) >= 0);
     }
 
     private bool InRange(object value)
@@ -352,16 +402,26 @@ internal sealed class BitDataGridFilterCondition
         return true;
     }
 
-    // NaN equals nothing by ==, which is what the expression compares by; a set goes by Equals, as Enumerable.Contains
-    // does there, and does find it.
-    private bool IsSingleEqual(object value) => IsNaN(value) is false && AreEqual(value, Value!, Day);
-
-    private static bool AreEqual(object value, object operand, bool day)
+    // The members are looked up rather than gone through, so a row costs the same however many there are. A set goes by
+    // Equals, as Enumerable.Contains does in the expression, so unlike a single value it finds NaN.
+    private Func<TItem, bool> CompileInSet<TItem>(Func<TItem, object?> read)
     {
-        if (value is string text) return string.Equals(text, operand as string, StringComparison.OrdinalIgnoreCase);
-        if (day) return DateOf(value) == DateOf(operand);
-        return value.Equals(operand);
+        var withNull = Array.IndexOf(Set, null) >= 0;
+        if (Underlying == typeof(string))
+        {
+            var texts = Set.OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return item => read(item) is string text ? texts.Contains(text) : withNull;
+        }
+
+        // A date at midnight stands for its whole day.
+        var days = Set.Where(m => m is not null && IsMidnight(m)).Select(m => DateOf(m!)).ToHashSet();
+        var values = Set.Where(m => m is not null && IsMidnight(m) is false).ToHashSet();
+        if (days.Count == 0) return item => read(item) is { } value ? values.Contains(value) : withNull;
+
+        return item => read(item) is { } value ? days.Contains(DateOf(value)) || values.Contains(value) : withNull;
     }
+
+    private bool IsFloating => Underlying == typeof(double) || Underlying == typeof(float);
 
     // Null when either is NaN, so that no ordering holds, as with the operators of the expression; CompareTo ranks NaN
     // below every number.

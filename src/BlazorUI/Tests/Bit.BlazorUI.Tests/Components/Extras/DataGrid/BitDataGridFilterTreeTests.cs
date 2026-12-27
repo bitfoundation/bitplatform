@@ -354,6 +354,40 @@ public class BitDataGridFilterTreeTests
     }
 
     [TestMethod]
+    public void ASetHoldsTheMembersOfEveryKindItIsGiven()
+    {
+        // Days and moments together: a member at midnight is its whole day, another one the moment alone.
+        CollectionAssert.AreEqual(new[] { 1, 5 }, Ids(C("Date", BitDataGridFilterOperator.In, new List<object?> { new DateTime(2024, 1, 1), new DateTime(2023, 12, 31, 23, 0, 0), new DateTime(2024, 1, 31, 17, 0, 0) })));
+        CollectionAssert.AreEqual(new[] { 1, 3 }, Ids(C("Date", BitDataGridFilterOperator.In, new List<object?> { null, new DateTime(2024, 1, 1) })));
+        CollectionAssert.AreEqual(new[] { 2, 4, 5 }, Ids(C("Date", BitDataGridFilterOperator.NotIn, new List<object?> { null, new DateTime(2024, 1, 1) })));
+
+        // Text by its letters alone, and a member said twice.
+        CollectionAssert.AreEqual(new[] { 1, 2 }, Ids(C("Name", BitDataGridFilterOperator.In, new[] { "APPLE", "apple", "Banana" })));
+        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, Ids(C("Name", BitDataGridFilterOperator.In, new[] { "APPLE", null, "Banana" })));
+
+        // A decimal by its value, however it is written, among many.
+        CollectionAssert.AreEqual(new[] { 1, 3, 4 }, Ids(C("Price", BitDataGridFilterOperator.In, Enumerable.Range(0, 500).Select(i => (object?)(i * 0.50m)).Where(v => v is not 20m).ToList())));
+        CollectionAssert.AreEqual(new[] { 2, 4 }, Ids(C("Level", BitDataGridFilterOperator.In, new[] { Level.Medium, Level.Medium })));
+    }
+
+    [TestMethod]
+    public void OverAnIQueryable_TheWholeTreeIsOneWhere()
+    {
+        var rows = Rows().AsQueryable();
+        var filter = All(
+            C("Name", BitDataGridFilterOperator.Contains, "a"), C("Price", BitDataGridFilterOperator.LessThan, 100m), C("Stock", BitDataGridFilterOperator.Between, new[] { 0, 50 }), C("Active", BitDataGridFilterOperator.Equals, true),
+            Any(C("Level", BitDataGridFilterOperator.In, new[] { Level.Low }), C("City", BitDataGridFilterOperator.IsEmpty), C("Name", BitDataGridFilterOperator.StartsWith, "ap")),
+            Any(C("Date", BitDataGridFilterOperator.GreaterThan, new DateTime(2020, 1, 1)), C("Name", BitDataGridFilterOperator.EndsWith, "e"), C("Price", BitDataGridFilterOperator.IsNotEmpty)));
+
+        var call = (System.Linq.Expressions.MethodCallExpression)BitDataGridFilter.Apply(rows, filter, Fields).Expression;
+        Assert.AreEqual(nameof(Queryable.Where), call.Method.Name);
+        Assert.AreSame(rows.Expression, call.Arguments[0]);
+
+        // Nothing to apply leaves the source as it is.
+        Assert.AreSame(rows, BitDataGridFilter.Apply(rows, All(C("Name", BitDataGridFilterOperator.Contains)), Fields));
+    }
+
+    [TestMethod]
     public void TextIgnoresCaseAlikeInEveryCulture()
     {
         var fields = BitDataGridFilterField.From<Reading>();
@@ -590,6 +624,8 @@ public class BitDataGridFilterTreeTests
     public void JsonPastTheLimitsOrOfANewerVersionIsRefused()
     {
         Assert.ThrowsExactly<NotSupportedException>(() => BitDataGridFilter.FromJson("{\"v\":2,\"rules\":[]}"));
+        // Read by the serializer - a request sent to a server - it is the exception of any other JSON that does not fit.
+        Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<BitDataGridFilterGroup>("{\"v\":2,\"rules\":[]}"));
         Assert.IsFalse(BitDataGridFilter.TryFromJson("{\"v\":2,\"rules\":[]}", null, out _));
 
         string Nest(int levels) => string.Concat(Enumerable.Repeat("{\"rules\":[", levels)) + string.Concat(Enumerable.Repeat("]}", levels));

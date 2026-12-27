@@ -710,7 +710,7 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
             p.Add(c => c.AdvancedFilterChanged, raised.Add);
         }, builder: true);
 
-        Assert.AreEqual("Filter builder. Conditions applied: 2", BuilderButton(grid)!.GetAttribute("aria-label"));
+        Assert.AreEqual("Filter builder: 2 applied", BuilderButton(grid)!.GetAttribute("aria-label"));
         await OpenBuilderAsync(grid);
         Assert.IsTrue(PanelOpen(grid));
         Assert.AreEqual(2, grid.FindAll(".bit-flb-cnd").Count);
@@ -727,7 +727,7 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
         Assert.AreEqual(1, raised.Count);
         Assert.AreEqual(2, filter.Children.Count);
         StringAssert.Contains(Said(grid), "Filter applied. Rows: 1");
-        Assert.AreEqual("Filter builder. Conditions applied: 1", BuilderButton(grid)!.GetAttribute("aria-label"));
+        Assert.AreEqual("Filter builder: 1 applied", BuilderButton(grid)!.GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -850,9 +850,9 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
         }, builder: true);
 
         var button = BuilderButton(grid)!;
-        Assert.AreEqual("Filter builder. Conditions applied: 2", button.GetAttribute("aria-label"));
+        Assert.AreEqual("Filter builder: 2 applied", button.GetAttribute("aria-label"));
         Assert.IsTrue(button.QuerySelector("i")!.ClassList.Contains("bit-icon-ex--Filter"));
         Assert.AreEqual("true", button.QuerySelector(".bit-dtg-btn-cnt")!.GetAttribute("aria-hidden"));
-        StringAssert.Contains(button.Closest(".bit-ttp")!.QuerySelector("[role=tooltip]")!.TextContent, "Conditions applied: 2");
+        StringAssert.Contains(button.Closest(".bit-ttp")!.QuerySelector("[role=tooltip]")!.TextContent, ": 2 applied");
     }
 }

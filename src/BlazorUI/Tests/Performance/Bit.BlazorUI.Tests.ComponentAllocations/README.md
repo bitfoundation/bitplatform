@@ -70,7 +70,8 @@ Four groups of scenarios run only when they, or their group, are named:
   instance that list again with a new `Class` and `Style`, which is a parent re-render over the same items.
 - **`extras`** (`ExtrasScenarios.cs`): `BitDataGrid[200x6]` (200 rows, 6 `Field` columns, the same `Items` in the
   rebuild pass, so a parent re-render with the same items) and `BitChart[line 3000]` (a line chart of 3,000 points, which
-  recomputes its whole scene in every parameter pass), then the other components of the package. These need
+  recomputes its whole scene in every parameter pass), the same grid with a filter tree of 10 conditions that keeps every
+  row (`BitDataGrid[200x6, advanced filter]`), then the other components of the package. These need
   `Bit.BlazorUI.Extras`, which the harness references through `BlazorUIExtrasProject` (below), and run with its services
   registered.
 - **`ai`** (`AiScenarios.cs`): the components of `Bit.BlazorUI.AI` over finished content - a message, a tool call, a chat

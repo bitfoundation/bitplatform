@@ -33,8 +33,8 @@
 
     private RenderFragment GroupContent(_BitFilterBuilderGroup group) =>
         @<div role="group"
-              aria-label="@LabelOf(group)"
-              aria-describedby="@(group.Parent is null ? $"{_Id}-dsc" : null)"
+              aria-label="@group.Label"
+              aria-describedby="@(group.Parent is null ? $"{_Id}-dsc" : group.ShowIssue && IssueOf(group) is not null ? IssueId(group) : null)"
               style="@Styles?.Group"
               class="bit-flb-grp @(group.Parent is null ? "bit-flb-otm" : "bit-flb-nst") @Classes?.Group">
             <div style="@Styles?.GroupHeader" class="bit-flb-ghd @Classes?.GroupHeader">
@@ -146,7 +146,7 @@
         var valueIssue = fieldInvalid || operatorInvalid ? null : issueText;
 
         <div role="group"
-             aria-label="@LabelOf(condition)"
+             aria-label="@condition.Label"
              @onfocusin="() => HandleFocusIn(condition)"
              @onfocusout="() => HandleFocusOut(condition)"
              style="@Styles?.Condition"

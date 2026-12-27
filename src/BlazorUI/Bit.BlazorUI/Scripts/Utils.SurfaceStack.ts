@@ -58,10 +58,13 @@
 
             let changed = stack.some(s => !s.isConnected || !s.matches(Utils.SURFACES));
             let appeared = force;
+            // Every node added to any page comes by here, so whether there is a surface in it at all is asked once, before
+            // looking through each of them.
+            const present = document.querySelector(Utils.SURFACES) !== null;
 
             for (const record of records) {
                 if (record.type === 'childList') {
-                    appeared ||= Array.from(record.addedNodes).some(n => n instanceof Element
+                    appeared ||= present && Array.from(record.addedNodes).some(n => n instanceof Element
                         && (n.matches(Utils.SURFACES) || n.querySelector(Utils.SURFACES) !== null));
                     continue;
                 }

@@ -293,12 +293,162 @@ private void Load()
 }";
 
     private readonly string example11RazorCode = @"
-<BitFilterBuilder Fields=""fields"" EmptyText=""No conditions yet: every product is shown."" />";
-    private readonly string example11CsharpCode = Model;
+<BitFilterBuilder @ref=""serverBuilder"" @bind-Value=""serverFilter"" Fields=""serverFields"" />
+<br />
+<BitButton OnClick=""Search"" AutoLoading>Search</BitButton>
+<div role=""status"">@serverMessage</div>
+<ul>
+    @foreach (var product in serverProducts)
+    {
+        <li>@product.Name (@product.Price.ToString(""C0""))</li>
+    }
+</ul>";
+    private readonly string example11CsharpCode = @"
+[Inject] private HttpClient HttpClient { get; set; } = default!;
+
+private static readonly BitDataGridFilterField[] serverFields =
+[
+    new() { Id = ""Id"", Title = ""Number"", ValueType = typeof(int) },
+    new() { Id = ""Name"", ValueType = typeof(string) },
+    new() { Id = ""Price"", ValueType = typeof(decimal) },
+];
+
+private BitFilterBuilder serverBuilder = default!;
+private IList<ProductDto> serverProducts = [];
+private string? serverMessage;
+
+private BitDataGridFilterGroup? serverFilter = new()
+{
+    Children =
+    [
+        new BitDataGridFilterDescriptor { ColumnId = ""Name"", Operator = BitDataGridFilterOperator.EndsWith, Value = ""7"" },
+        new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.Between, Value = new[] { 10m, 20m } },
+    ],
+};
+
+private async Task Search()
+{
+    // Shows what is still missing, which the server would refuse.
+    if (await serverBuilder.ValidateAsync() is false) return;
+
+    try
+    {
+        using var content = new StringContent(BitDataGridFilter.ToJson(serverFilter), Encoding.UTF8, ""application/json"");
+        using var response = await HttpClient.PostAsync(""api/Products/FilterProducts"", content);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync(AppJsonContext.Default.PagedResultProductDto);
+        serverProducts = result?.Items ?? [];
+        serverMessage = $""{result?.TotalCount:N0} products match; the first {serverProducts.Count}:"";
+    }
+    catch
+    {
+        serverProducts = [];
+        serverMessage = ""The server did not answer."";
+    }
+}
+
+// The server, an ASP.NET Core controller. What a filter may name is said here, whatever the page lists.
+private static readonly BitDataGridFilterField[] _filterFields =
+[
+    new() { Id = ""Id"", ValueType = typeof(int) },
+    new() { Id = ""Name"", ValueType = typeof(string) },
+    new() { Id = ""Price"", ValueType = typeof(decimal) },
+];
+
+[HttpPost]
+[RequestSizeLimit(4 * 1024)]
+public async Task<ActionResult<PagedResult<ProductDto>>> FilterProducts(BitDataGridFilterGroup? filter)
+{
+    if (BitDataGridFilter.Validate<ProductDto>(filter, _filterFields).Count > 0) return BadRequest();
+
+    // One WHERE in the database.
+    var query = BitDataGridFilter.Apply(_dbContext.Products, filter, _filterFields);
+
+    return new PagedResult<ProductDto>(await query.OrderBy(p => p.Id).Take(5).ToArrayAsync(), await query.CountAsync());
+}";
 
     private readonly string example12RazorCode = @"
-<BitFilterBuilder Fields=""fields"" DefaultValue=""summaryFilter"" ReadOnly ShowSummary />";
+<BitFilterBuilder @bind-Value=""viewFilter"" Fields=""fields"" Presets=""views"" Strings=""viewStrings"" />
+<br />
+<BitTextField Label=""View name"" @bind-Value=""viewName"" Immediate />
+<br />
+<BitButton OnClick=""SaveView"" Disabled=""string.IsNullOrWhiteSpace(viewName)"">Save the view</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""DeleteView"" Disabled=""@(views.Exists(v => v.Name == viewName) is false)"">Delete the view</BitButton>
+<div role=""status"">@viewMessage</div>";
     private readonly string example12CsharpCode = Model + @"
+
+[Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+
+private const string ViewsKey = ""my-app.product-views"";
+
+private readonly BitFilterBuilderStrings viewStrings = new() { Presets = ""Saved views"" };
+private List<BitFilterBuilderPreset> views = [];
+private string? viewName;
+private string? viewMessage;
+
+private BitDataGridFilterGroup? viewFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = ""Lighting"" }],
+};
+
+protected override async Task OnAfterRenderAsync(bool firstRender)
+{
+    if (firstRender is false) return;
+
+    try
+    {
+        var stored = await JSRuntime.InvokeAsync<string?>(""localStorage.getItem"", ViewsKey);
+        if (stored is null) return;
+
+        var read = new List<BitFilterBuilderPreset>();
+        foreach (var (name, view) in JsonNode.Parse(stored)?.AsObject() ?? [])
+        {
+            if (BitDataGridFilter.TryFromJson(view?.ToJsonString(), fields, out var filter)) read.Add(new() { Name = name, Filter = filter });
+        }
+
+        views = read;
+        StateHasChanged();
+    }
+    catch (Exception e) when (e is JSException or JsonException or InvalidOperationException) { } // no storage, or not what was saved
+}
+
+private Task SaveView()
+{
+    // A view of the same name is replaced.
+    views = [.. views.Where(v => v.Name != viewName), new() { Name = viewName, Filter = BitDataGridFilter.Clone(viewFilter) }];
+    return StoreViews($""{viewName} is saved."");
+}
+
+private Task DeleteView()
+{
+    views = [.. views.Where(v => v.Name != viewName)];
+    return StoreViews($""{viewName} is deleted."");
+}
+
+private async Task StoreViews(string message)
+{
+    try
+    {
+        var stored = new JsonObject();
+        foreach (var view in views) stored[view.Name!] = JsonNode.Parse(BitDataGridFilter.ToJson(view.Filter));
+
+        await JSRuntime.InvokeVoidAsync(""localStorage.setItem"", ViewsKey, stored.ToJsonString());
+        viewMessage = message;
+        viewName = null;
+    }
+    catch (JSException)
+    {
+        viewMessage = ""This browser stores nothing, so the views last until the page is left."";
+    }
+}";
+
+    private readonly string example13RazorCode = @"
+<BitFilterBuilder Fields=""fields"" EmptyText=""No conditions yet: every product is shown."" />";
+    private readonly string example13CsharpCode = Model;
+
+    private readonly string example14RazorCode = @"
+<BitFilterBuilder Fields=""fields"" DefaultValue=""summaryFilter"" ReadOnly ShowSummary />";
+    private readonly string example14CsharpCode = Model + @"
 
 private readonly BitDataGridFilterGroup summaryFilter = new()
 {
@@ -317,16 +467,16 @@ private readonly BitDataGridFilterGroup summaryFilter = new()
     ],
 };";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example15RazorCode = @"
 <BitFilterBuilder Fields=""fields"" DefaultValue=""flatFilter"" Disabled />";
-    private readonly string example13CsharpCode = Model + @"
+    private readonly string example15CsharpCode = Model + @"
 
 private readonly BitDataGridFilterGroup flatFilter = new()
 {
     Children = [new BitDataGridFilterDescriptor { ColumnId = ""Category"", Operator = BitDataGridFilterOperator.Equals, Value = ""Seating"" }],
 };";
 
-    private readonly string example14RazorCode = @"
+    private readonly string example16RazorCode = @"
 <style>
     .custom-group {
         border-style: dashed;
@@ -344,7 +494,7 @@ private readonly BitDataGridFilterGroup flatFilter = new()
 <BitFilterBuilder Fields=""fields""
                   DefaultValue=""styledFilter""
                   Classes=""@(new() { Group = ""custom-group"", Logic = ""custom-logic"" })"" />";
-    private readonly string example14CsharpCode = Model + @"
+    private readonly string example16CsharpCode = Model + @"
 
 private readonly BitDataGridFilterGroup styledFilter = new()
 {
@@ -359,9 +509,9 @@ private readonly BitDataGridFilterGroup styledFilter = new()
     ],
 };";
 
-    private readonly string example15RazorCode = @"
+    private readonly string example17RazorCode = @"
 <BitFilterBuilder Fields=""rtlFields"" DefaultValue=""rtlFilter"" Strings=""persianStrings"" Dir=""BitDir.Rtl"" />";
-    private readonly string example15CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private static readonly BitDataGridFilterField[] rtlFields =
 [
     new() { Id = ""Name"", Title = ""نام"", ValueType = typeof(string) },
