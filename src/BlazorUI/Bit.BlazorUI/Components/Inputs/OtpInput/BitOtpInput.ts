@@ -48,7 +48,10 @@
 
                 const answered = OtpInput.answers.get(input) ?? 0;
 
-                setTimeout(() => {
+                // On window, the event's last stop after Blazor's listener on document, rather than in a timer, which a
+                // busy page runs after the next key: that key would land behind this one in the same box.
+                window.addEventListener('input', (ev: Event) => {
+                    if (ev !== e) return;
                     if ((OtpInput.answers.get(input) ?? 0) !== answered) return;
                     if (document.activeElement !== input) return;
 
@@ -57,7 +60,7 @@
 
                     next.focus();
                     OtpInput.advancedFrom.set(next, input);
-                });
+                }, { once: true, signal });
             }, { signal });
 
             // The mouseup that ends a click puts the caret where it landed and drops the selection the

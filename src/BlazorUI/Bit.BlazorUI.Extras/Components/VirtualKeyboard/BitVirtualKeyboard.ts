@@ -673,11 +673,16 @@
             if (key.mt && key.mt.length > 0 && alternate === false) {
                 const previous = this.multiTapCycling(index) ? this.multiTap! : null;
                 const item = previous ? BitVirtualKeyboardEngine.nextMultiTap(key.mt.length, previous.item) : 0;
+                const target = this.target;
                 // the next item replaces the one the last tap typed in one edit, which the input takes or refuses as a whole:
                 // refused, the last item stays
                 const typed = this.insert(text, previous ? previous.typed.length : 0) ?? (previous ? previous.typed : '');
                 const now = this.caretState();
-                this.multiTap = { key: index, item, time: Date.now(), typed, target: this.target, value: now.value, caret: now.end };
+                // an input that moves the focus on as it is typed into (a box of a BitOtpInput) leaves the keyboard on
+                // another one, which holds nothing of this tap to replace: the next tap types there anew
+                this.multiTap = this.target === target
+                    ? { key: index, item, time: Date.now(), typed, target, value: now.value, caret: now.end }
+                    : null;
             } else {
                 this.multiTap = null;
                 this.pendingDead = null;

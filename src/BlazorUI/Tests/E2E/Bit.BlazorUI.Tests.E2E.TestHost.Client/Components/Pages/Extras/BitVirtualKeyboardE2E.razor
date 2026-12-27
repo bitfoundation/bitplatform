@@ -86,6 +86,16 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="multitap" Title="A multitap key">
+    <input id="mt-in" aria-label="Multitap" />
+    <BitOtpInput Id="mt-otp" Length="4" @bind-Value="_mtOtpValue" />
+    <span id="mt-otp-out">@_mtOtpValue</span>
+    @* The timeout is long, so that a slow machine still taps twice within it. *@
+    <div style="width: 400px;">
+        <BitVirtualKeyboard Id="vkb-mt" FollowFocus TargetSelector="#mt-in, #mt-otp input" Layout="_mtLayout" MultiTapTimeout="20000" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="atm" Title="ATM pad, its own Value">
     <span id="atm-out">@_atmValue</span>
     <div style="width: 400px;">
@@ -140,6 +150,15 @@
     private string? _deValue;
     private ElementReference _cpTarget;
     private string? _cpValue;
+
+    private string? _mtOtpValue;
+    private readonly BitVirtualKeyboardLayout _mtLayout = new()
+    {
+        Id = "multitap",
+        Name = "Multitap",
+        Keys = new() { ["a"] = new() { MultiTap = ["a", "b", "c"] } },
+        Layers = [new() { Id = "base", Rows = ["a 1 2"] }],
+    };
 
     private string? _atmValue;
     private ElementReference _guardTarget;

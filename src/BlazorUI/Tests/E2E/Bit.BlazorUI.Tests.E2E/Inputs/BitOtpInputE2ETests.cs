@@ -212,6 +212,28 @@ public class BitOtpInputE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Typing_ACodeFastOnABusyPage_KeepsEveryCharacterInItsBox()
+    {
+        await SlowDownTheConnectionAsync();
+
+        // A busy page runs a timer that is due only after the keys typed meanwhile: every timer with no delay of its own
+        // is held back for longer than two keys are apart, so a focus moved on in one gets there late every time (#15921).
+        await Page.Context.AddInitScriptAsync($$"""
+            (() => {
+                const setTimer = window.setTimeout;
+                window.setTimeout = (handler, delay, ...args) => setTimer(handler, delay || {{FastTypingDelay * 3}}, ...args);
+            })();
+            """);
+        await OpenAsync(Url);
+
+        await StartTypingAsync("otp-basic");
+        await TypeFastAsync(Box("otp-basic", 0), "12345");
+
+        await Expect(Text("basic-value")).ToHaveTextAsync("[12345]");
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4", "5" }, await ValuesAsync("otp-basic"));
+    }
+
+    [TestMethod]
     public async Task Backspace_ClearsTheBoxItIsPressedIn_OnAnEmptyBoxTheOneBeforeIt()
     {
         await OpenAsync(Url);

@@ -3,7 +3,7 @@
 /// <summary>
 /// Drives BitVirtualKeyboard at /e2e/virtual-keyboard in a real browser: typing into its own Value and into an input at
 /// the caret, keeping the focus in the input, the events @bind hears, Backspace by code point or emoji, the OS keyboard
-/// kept away, Shift and the layers, dead keys, long press, follow focus with a docked keyboard and Escape, the purpose
+/// kept away, Shift and the layers, dead keys, long press, multitap, follow focus with a docked keyboard and Escape, the purpose
 /// read off the input, a type=number input, the grid of a right-to-left layout, and axe.
 /// </summary>
 [TestClass]
@@ -124,6 +124,24 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
         await Key("vkb-target", "Shift").DblClickAsync();
         await PressAsync("vkb-target", "E", "R");
         Assert.AreEqual("QwER", await ValueAsync("tgt"), "a locked Shift stays");
+    }
+
+    [TestMethod]
+    public async Task AMultiTapKey_CyclesInOneInput_ButTypesAnewInTheBoxAnOtpInputMovesTheFocusTo()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#mt-in").FocusAsync();
+        await PressAsync("vkb-mt", "a", "a");
+        Assert.AreEqual("b", await ValueAsync("mt-in"), "a second tap takes the next text of the key");
+
+        var boxes = Page.Locator("#mt-otp input.bit-otp-inp");
+        await boxes.Nth(0).FocusAsync();
+        await PressAsync("vkb-mt", "a");
+        await Expect(boxes.Nth(1)).ToBeFocusedAsync();
+        await PressAsync("vkb-mt", "a");
+        await Expect(boxes.Nth(2)).ToBeFocusedAsync();
+        await Expect(Page.Locator("#mt-otp-out")).ToHaveTextAsync("aa");
     }
 
     [TestMethod]
