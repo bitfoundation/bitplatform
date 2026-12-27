@@ -859,6 +859,10 @@
   <Folder Name="/Utilities/Bsync/Samples/Background/">
     <Project Path="Utilities/Bsync/Samples/Background/Bit.Bsync.Samples.Background.Native/Bit.Bsync.Samples.Background.Native.csproj" />
   </Folder>
+  <Folder Name="/Utilities/Bsync/Samples/Passkey/">
+    <Project Path="Utilities/Bsync/Samples/Passkey/Bit.Bsync.Samples.Passkey.Client/Bit.Bsync.Samples.Passkey.Client.csproj" />
+    <Project Path="Utilities/Bsync/Samples/Passkey/Bit.Bsync.Samples.Passkey/Bit.Bsync.Samples.Passkey.csproj" />
+  </Folder>
   <Folder Name="/Utilities/Bsync/Samples/Server/">
     <Project Path="Utilities/Bsync/Samples/Server/Bit.Bsync.Samples.Server.csproj" />
   </Folder>

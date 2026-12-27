@@ -6,7 +6,7 @@ namespace Bit.Bsync;
 /// <summary>Configuration for <see cref="BsyncEntityFrameworkSyncAuthority{TDocument, TContext}"/>.</summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 /// <typeparam name="TContext">The application's context, whose model has the Bsync tables (<see cref="BitBsyncServerEntityFrameworkCore.AddBitBsync"/>).</typeparam>
-public sealed class BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext>
+public sealed record BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext>
     where TDocument : class, IBsyncEntity
     where TContext : DbContext
 {
@@ -106,11 +106,19 @@ public sealed class BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext
     public TimeSpan CommitPollInterval { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// Announces this instance's commits to the other server processes of the database, and theirs to this one, at once;
+    /// the poll (<see cref="CommitPollInterval"/>) stays beside it and finds what it lost. Optional;
+    /// <c>UseEntityFrameworkCore</c> sets the container's, which <c>UsePostgreSqlCommitHints</c> of
+    /// Bit.Bsync.Server.PostgreSql registers.
+    /// </summary>
+    public IBsyncCommitRelay? CommitRelay { get; init; }
+
+    /// <summary>
     /// How long a retention lease (<see cref="IBsyncRetentionState.TryAcquireRetentionLeaseAsync"/>) lasts when its holder
     /// stops without releasing it. Longer than one retention run. Default 15 minutes.
     /// </summary>
     public TimeSpan RetentionLeaseDuration { get; init; } = TimeSpan.FromMinutes(15);
 
-    /// <summary>Receives warnings, for example when polling for commits fails. Optional.</summary>
+    /// <summary>Receives warnings, for example when polling for commits fails. Optional; <c>UseEntityFrameworkCore</c> sets the container's.</summary>
     public Microsoft.Extensions.Logging.ILogger? Logger { get; init; }
 }

@@ -63,12 +63,13 @@ public sealed partial class BsyncCoordinator
             }
             catch (BsyncReplicaKeyUnavailableException error)
             {
-                await StopAccountCoreAsync().ConfigureAwait(false);
+                // The collections keep saying why, so a page bound to the status can offer to unlock the key.
+                await StopAccountCoreAsync(keepFailures: true).ConfigureAwait(false);
                 return new(error.Locked ? BsyncAccountOpenState.Locked : BsyncAccountOpenState.KeyUnavailable, account, null);
             }
             catch (BsyncLocalStoreUnavailableException)
             {
-                await StopAccountCoreAsync().ConfigureAwait(false);
+                await StopAccountCoreAsync(keepFailures: true).ConfigureAwait(false);
                 return new(BsyncAccountOpenState.StorageUnavailable, account, null);
             }
             catch (BsyncReplicaMigrationPendingException)
@@ -254,10 +255,17 @@ public sealed partial class BsyncCoordinator
         var journal = JsonSerializer.Deserialize(record.Payload, BsyncAccountLifecycleJson.Default.BsyncAccountDeletionJournal)!;
         if (journal.Version != 1 || !journal.Resources.SequenceEqual(ResourceNames()))
             throw new InvalidOperationException("Deletion schema/resource registration changed; retain the journal and restore the registered resources.");
+        // Collections already completed are named too: their replicas are gone, so nothing else keeps a shared database.
+        var together = journal.Resources.Except(journal.Completed, StringComparer.Ordinal).Any(IsCollection)
+            ? await DeleteTogetherAsync(account.StorageKey, Snapshot(), token).ConfigureAwait(false)
+            : [];
         foreach (var name in journal.Resources.Except(journal.Completed, StringComparer.Ordinal))
         {
-            if (name.StartsWith("collection/", StringComparison.Ordinal))
-                await Snapshot().Single(m => "collection/" + m.Coordination.Name == name).Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
+            if (IsCollection(name))
+            {
+                var member = Snapshot().Single(m => "collection/" + m.Coordination.Name == name);
+                if (!together.Contains(member)) await member.Session.DeleteReplicaAsync(account.StorageKey, token).ConfigureAwait(false);
+            }
             else
             {
                 var resource = _options.AccountResources.Single(r => "resource/" + r.Name == name);
@@ -271,6 +279,8 @@ public sealed partial class BsyncCoordinator
         }
         // Keep a completed tombstone until explicit open, so repeated deletes remain idempotent after process restart.
     }
+
+    private static bool IsCollection(string resource) => resource.StartsWith("collection/", StringComparison.Ordinal);
 
     private async Task<BsyncAccountPendingWork> PendingWorkCoreAsync(CancellationToken token)
     {
@@ -310,10 +320,17 @@ public sealed partial class BsyncCoordinator
             foreach (var resource in _options.AccountResources) await resource.StopAsync(account, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task StopAccountCoreAsync()
+    /// <param name="keepFailures">Whether a collection whose replica did not open goes on reporting that as its status.</param>
+    private async Task StopAccountCoreAsync(bool keepFailures = false)
     {
         await SuspendAccountCoreAsync().ConfigureAwait(false);
-        foreach (var member in Snapshot()) await member.Session.StopAsync().ConfigureAwait(false);
+        foreach (var member in Snapshot())
+            await (keepFailures ? member.Session.CloseReplicaAsync() : member.Session.StopAsync()).ConfigureAwait(false);
+        await ForgetAccountAsync().ConfigureAwait(false);
+    }
+
+    private async Task ForgetAccountAsync()
+    {
         _account = null;
         if (_accountAccess is { } access) { await access.DisposeAsync().ConfigureAwait(false); _accountAccess = null; }
     }

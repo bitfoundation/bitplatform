@@ -16,7 +16,8 @@ public sealed class BsyncLocalStoreUnavailableException : Exception
 
     /// <summary>
     /// One of <c>unavailable</c>, <c>quota</c>, <c>blocked</c>, <c>outdated</c>, <c>closed</c>,
-    /// <c>stale-generation</c> or <c>error</c>.
+    /// <c>stale-generation</c>, <c>key</c> (the replica is encrypted with another key, or no key was given; the data is
+    /// intact and opens with the right one) or <c>error</c> (it cannot be read, for example because it is damaged).
     /// </summary>
     public string Reason { get; }
 }

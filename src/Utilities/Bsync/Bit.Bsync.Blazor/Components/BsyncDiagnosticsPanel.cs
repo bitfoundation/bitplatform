@@ -46,6 +46,11 @@ public sealed class BsyncDiagnosticsPanel<TDocument> : ComponentBase, IDisposabl
         {
             _issues = null;
         }
+        catch (Exception error) when (error is BsyncReplicaKeyUnavailableException or BsyncLocalStoreUnavailableException)
+        {
+            // The replica does not open (its key is locked, say): the status shows why. Read again when that changes.
+            _issues = null;
+        }
     }
 
     /// <inheritdoc />

@@ -216,7 +216,7 @@ registering everything.
 
 | Service | What it wraps |
 | --- | --- |
-| `WebAuthn` | Passkeys: create credentials and verify assertions |
+| `WebAuthn` | Passkeys: create credentials, verify assertions, and derive an encryption key (PRF) |
 | `Credentials` | The password and federated credential store behind `navigator.credentials` |
 | `FedCm` | Federated sign-in the browser mediates, without third-party cookies |
 | `WebOtp` | Autofill the one-time code out of an incoming SMS |

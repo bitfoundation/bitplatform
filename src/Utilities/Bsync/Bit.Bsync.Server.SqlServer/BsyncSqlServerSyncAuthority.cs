@@ -994,7 +994,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
                 foreach (var scope in changed)
                 {
-                    Raise(new BsyncAuthorityCommit(scope, []));
+                    Raise(new BsyncAuthorityCommit(scope, []) { IsRemote = true });
                 }
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested)

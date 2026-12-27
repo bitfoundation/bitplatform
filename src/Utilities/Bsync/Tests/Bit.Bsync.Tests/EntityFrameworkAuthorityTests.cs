@@ -286,12 +286,16 @@ public sealed class EntityFrameworkAuthorityTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddPooledDbContextFactory<BsyncTablesDb>(options => options.UseSqlite(file.ConnectionString), poolSize: 1);
+        BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>? configured = null;
         services.AddBitBsyncServerServices(bsync => bsync
-            .UseEntityFrameworkCore<BsyncTablesDb>()
+            .UseEntityFrameworkCore<BsyncTablesDb>(configure: options =>
+                configured = (BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>)options with { CommitPollInterval = TimeSpan.FromSeconds(1) })
             .AddCollection<Note>("notes", NoteJsonContext.Default));
         await using var provider = services.BuildServiceProvider();
         var authority = provider.GetRequiredService<IBsyncAuthority<Note>>();
         var publisher = (IBsyncPublisher<Note>)authority;
+        Assert.IsNotNull(configured?.Logger, "The authority logs to the container's logger.");
+        Assert.AreEqual(("notes", TimeSpan.FromSeconds(1)), (configured.Collection, configured.CommitPollInterval));
 
         await using (var connection = new SqliteConnection(file.ConnectionString))
         {

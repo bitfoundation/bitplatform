@@ -12,6 +12,11 @@ const blobPersistence = new WeakMap();
 const snapshots = new Map();
 const verifications = new Map();
 const compatibilityLimit = 16 * 1024 * 1024;
+// A store whose files move into an encrypted one is opened at the retired version from then on. Every version of this
+// script, those that know nothing of encryption included, opens a store at the current one, which the browser then refuses.
+const currentVersion = 3;
+const retiredVersion = 4;
+const retired = new Set<any>();
 
 // One Blob handle per stored object in this realm. In WebKit the data of a Blob read from IndexedDB (and of an object
 // stored from the Blob of its partial pieces) is freed once another Blob sharing it is garbage-collected, so a reader then
@@ -93,7 +98,7 @@ async function open(name: any) {
   if (typeof indexedDB === "undefined" || indexedDB === null) throw fail("unavailable", "IndexedDB is not available in this browser context.");
   const db = await new Promise<any>((resolve, reject) => {
     let abandoned = false;
-    const req = indexedDB.open(`bsync-blobs-${name}`, 3);
+    const req = indexedDB.open(`bsync-blobs-${name}`, retired.has(name) ? retiredVersion : currentVersion);
     req.onupgradeneeded = event => {
       if (abandoned) { req.transaction!.abort(); return; }
       if (event.oldVersion === 0) req.result.createObjectStore("blobs");
@@ -425,8 +430,40 @@ export async function requestPersistence() {
   return !!(navigator.storage?.persist && await navigator.storage.persist());
 }
 
+// Keeps every other tab, whatever version of the application it runs, out of the store for good; its content stays for this
+// realm to move until releaseRetired. Repeatable: also after a reload, on a store that is retired already.
+export function retire(name: any) {
+  databases.get(name)?.close();
+  databases.delete(name);
+  retired.add(name);
+  return run(name, () => true);
+}
+
+// Empties a retired store and leaves it retired: deleting it would let an older version create it again.
+export function clearRetired(name: any) {
+  forgetStore(name);
+  return run(name, async (db: any) => {
+    const tx = db.transaction(["blobs", "capacity"], "readwrite", { durability: "strict" });
+    const completion = done(tx);
+    tx.objectStore("blobs").clear();
+    tx.objectStore("capacity").clear();
+    tx.objectStore("capacity").put({ version: 1, ready: true, total: 0, after: null }, ["state"]);
+    await completion;
+    return true;
+  });
+}
+
+// This realm is done with a retired store. Were it to keep the version in mind, it would create the store anew at that one,
+// closed to the other tabs, once the account's attachments were deleted and opened again.
+export function releaseRetired(name: any) {
+  databases.get(name)?.close();
+  databases.delete(name);
+  retired.delete(name);
+}
+
 export async function clear(name: any) {
   forgetStore(name);
+  retired.delete(name);
   try {
     const db = databases.get(name);
     if (db) {

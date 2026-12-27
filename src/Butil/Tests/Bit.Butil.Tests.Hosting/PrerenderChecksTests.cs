@@ -33,6 +33,21 @@ public class PrerenderChecksTests
     [DataRow(Modes.Ssr)]
     [DataRow(Modes.Server)]
     [DataRow(Modes.WebAssembly)]
+    public async Task WebAuthn_gives_no_secret_during_a_static_render(string mode)
+    {
+        using var response = await HarnessHostFactory.Shared(mode).CreateClient().GetAsync("/prerender-checks");
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+
+        // An empty array would pass the caller's null check and become a key anybody can derive.
+        Assert.AreEqual("null", RenderedHtml.TextOf(html, "check-webauthn-prf"));
+    }
+
+    [TestMethod]
+    [DataRow(Modes.Ssr)]
+    [DataRow(Modes.Server)]
+    [DataRow(Modes.WebAssembly)]
     public async Task Push_answers_with_an_inactive_payload_during_a_static_render(string mode)
     {
         using var response = await HarnessHostFactory.Shared(mode).CreateClient().GetAsync("/prerender-checks");

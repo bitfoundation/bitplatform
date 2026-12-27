@@ -25,11 +25,13 @@ static class Bit.Bsync.BsyncEntityFrameworkCollectionExtensions
   static Bit.Bsync.BsyncServerCollection<TDocument> WithEntityFramework<TDocument, TEntity, TContext>(Bit.Bsync.BsyncServerCollection<TDocument> collection, System.Func<System.Data.Common.DbConnection, TContext> createContext, Bit.Bsync.BsyncEntitySet<TDocument, TEntity> set) where TDocument : class, Bit.Bsync.IBsyncEntity where TEntity : class where TContext : Microsoft.EntityFrameworkCore.DbContext
 sealed class Bit.Bsync.BsyncEntityFrameworkSchemaException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
   ctor(System.String message, System.Exception? innerException = null)
-sealed class Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> where TDocument : class, Bit.Bsync.IBsyncEntity where TContext : Microsoft.EntityFrameworkCore.DbContext
+record Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> where TDocument : class, Bit.Bsync.IBsyncEntity where TContext : Microsoft.EntityFrameworkCore.DbContext
   Bit.Bsync.BsyncRules<TDocument>? Rules { get; init; }
+  Bit.Bsync.IBsyncCommitRelay? CommitRelay { get; init; }
   Bit.Bsync.IBsyncPhysicalClock? PhysicalClock { get; init; }
   Bit.Bsync.IBsyncWriteHandler<TDocument>? WriteHandler { get; init; }
   Microsoft.Extensions.Logging.ILogger? Logger { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext>? other)
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument?, System.Boolean>? CanWrite { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<TDocument>, TDocument?, System.String?>? Validator { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<TDocument>, System.Boolean>? CanChangeReaders { get; init; }
@@ -49,6 +51,9 @@ sealed class Bit.Bsync.BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TCont
   System.TimeSpan RetentionLeaseDuration { get; init; }
   System.TimeSpan? CommandTimeout { get; init; }
   ctor()
+  virtual System.Boolean Equals(System.Object? obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
 sealed class Bit.Bsync.BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : Bit.Bsync.IBsyncAdministration, Bit.Bsync.IBsyncAuthority<TDocument>, Bit.Bsync.IBsyncCommitNotifier, Bit.Bsync.IBsyncDocumentReader<TDocument>, Bit.Bsync.IBsyncPublisher<TDocument>, Bit.Bsync.IBsyncRetentionState, Bit.Bsync.IBsyncRetentionTarget, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity where TContext : Microsoft.EntityFrameworkCore.DbContext
   Bit.Bsync.BsyncAuthorityLimits Limits { get; }
   System.Boolean HintsBypassReadFilter { get; }

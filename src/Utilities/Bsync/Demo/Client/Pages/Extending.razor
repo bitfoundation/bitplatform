@@ -79,7 +79,12 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
     .UseStorage(<span class="k">new</span> MyStorage(dataDirectory))
     .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));</pre>
     <p class="bb-card-desc">
-        Two more hooks are optional. <code>CreateReplicaAsync</code> builds the replica from the store and its identity; override it to
+        Three more hooks are optional. <code>DeleteReplicasAsync</code> deletes several collections of an account at once without reading
+        them, for a storage that keeps them in one encrypted database: it lets an account be deleted without its key. Return the names it
+        deleted, and delete the database only when it holds no other collection: an earlier version of the app may have registered one, so
+        record their names where they can be read without the key. <code>DeleteReplicaAsync</code> does not run for those names,
+        unless the application changed the session's <code>DeleteReplica</code>, and must then find nothing to delete without needing the key.
+        <code>CreateReplicaAsync</code> builds the replica from the store and its identity; override it to
         report <code>PersistentStorage</code>, <code>EstimateStorage</code> or <code>RequestPersistence</code>, as the browser stores do.
         <code>ConfigureSession</code> adds what a host needs beyond the replica: when several instances (tabs, processes) can open the same
         replica, a replication lease (<code>AcquireLease</code>), a peer channel (<code>OpenPeerChannel</code>) and platform wake-ups
@@ -107,7 +112,7 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <li><strong>Identity.</strong> Created with the replica and deleted with it: a replica created again must get a new incarnation. Change it when the storage may be a copy.</li>
         <li><strong>Ordinal everything.</strong> Ids, index keys and paging compare by UTF-16 code unit.</li>
         <li><strong>Accounts stay apart.</strong> Never read another account's rows; deleting one account's replica never touches another's.</li>
-        <li><strong>Say why it failed.</strong> <code>quota</code>, <code>blocked</code>, <code>outdated</code>, <code>closed</code> or <code>error</code>; refuse a layout a newer version wrote without changing it.</li>
+        <li><strong>Say why it failed.</strong> <code>quota</code>, <code>blocked</code>, <code>outdated</code>, <code>closed</code>, <code>key</code> (another key encrypted it) or <code>error</code>; refuse a layout a newer version wrote without changing it.</li>
         <li><strong>Several instances.</strong> Serialize their writes, or give one of them the replica and refuse the others, and set a lease when only one may replicate.</li>
     </ul>
 </div>
@@ -179,6 +184,16 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         issue the same ones, and refuse to publish a document of the same push (the conformance case <code>ADR-014</code> checks both);
         ignore reader ids that are not valid ids (<code>BsyncIds.IsValid</code>) everywhere readers are compared or stored; never trust the
         client's scope.
+    </p>
+    <p class="bb-card-desc">
+        <strong>Hints between servers.</strong> The EF Core authority finds the commits of other server processes by polling. Register an
+        <code>IBsyncCommitRelay</code> over your own message bus and it announces them at once; <code>UsePostgreSqlCommitHints</code>
+        (<code>Bit.Bsync.Server.PostgreSql</code>) registers one on <code>LISTEN</code>/<code>NOTIFY</code>. A relay carries hints only: it may
+        lose, repeat or delay one, <code>Publish</code> returns at once and never throws for a failed delivery, and a process does not get
+        its own back. Commits of a transaction the application owns reach it through <code>NotifyCommitted</code>, with the changed ids or
+        without; pass a commit another process reported to you with <code>IsRemote = true</code>, so it is not sent on. A hint names a
+        collection and a scope, not whose documents changed: on the other processes it wakes every stream of the scope, also for users who
+        cannot read the changed document, and whoever can listen on your bus sees those names and when commits happen.
     </p>
 </div>
 

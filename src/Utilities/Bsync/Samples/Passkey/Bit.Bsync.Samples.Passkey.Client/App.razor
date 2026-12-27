@@ -1,0 +1,186 @@
+﻿@using System.Buffers.Text
+@using System.Security.Cryptography
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using Bit.Bsync
+@using Microsoft.JSInterop
+@inject IBsyncCollection<Note> Notes
+@inject BsyncSession<Note> Session
+@inject ReplicaKey Key
+@inject Bit.Butil.WebAuthn WebAuthn
+@inject Bit.Butil.LocalStorage LocalStorage
+
+<main>
+    <h1>Private notes</h1>
+    <p>Your notes are encrypted on this device with a key only your passkey can derive. Unlocking works offline.</p>
+
+    @if (_opened)
+    {
+        <NotesPanel />
+        <button type="button" data-testid="lock" disabled="@_busy" @onclick="LockAsync">Lock</button>
+    }
+    else if (_loaded && _passkey is null)
+    {
+        <button type="button" data-testid="create-passkey" disabled="@_busy" @onclick="CreatePasskeyAsync">Create a passkey</button>
+    }
+    else if (_loaded)
+    {
+        <p>State: <strong data-testid="state">@Notes.Status.State</strong></p>
+        <button type="button" data-testid="unlock" disabled="@_busy" @onclick="UnlockAsync">Unlock with passkey</button>
+        <details>
+            <summary data-testid="passkey-gone">My passkey is gone</summary>
+            <p>Without it nobody can read what this device stored. Start again with a new passkey: your notes are downloaded from the server. Changes that were never synced are lost.</p>
+            <button type="button" data-testid="start-again" disabled="@_busy" @onclick="StartAgainAsync">Delete this device's copy and start again</button>
+        </details>
+    }
+
+    <p role="status" data-testid="message">@_message</p>
+</main>
+
+@code {
+    // The salt is not a secret, but another one gives another key: never change it. The id says which passkey to ask.
+    private static readonly byte[] Salt = "bsync-passkey-sample/notes/1"u8.ToArray();
+    private const string PasskeyItem = "bsync-passkey-sample/passkey";
+
+    private string? _passkey;
+    private string? _message;
+    private bool _loaded;
+    private bool _opened;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _passkey = await LocalStorage.GetItem(PasskeyItem);
+        if (_passkey is not null)
+        {
+            // Opens at once when another tab is unlocked; otherwise the notes are Locked until the button is pressed.
+            await OpenAsync();
+        }
+
+        _loaded = true;
+    }
+
+    private async Task OpenAsync()
+    {
+        try
+        {
+            await Notes.QueryAsync(new BsyncQuery<Note> { Limit = 1 });
+            _opened = true;
+            _message = null;
+        }
+        catch (BsyncReplicaKeyUnavailableException)
+        {
+            // Notes.Status.State is Locked now, which is what the page shows.
+        }
+        catch (BsyncLocalStoreUnavailableException error)
+        {
+            Key.Clear();
+            _message = error.Reason switch
+            {
+                "key" => "This passkey did not encrypt the notes on this device.",
+                "blocked" => "Another tab is using the notes. Close it and try again.",
+                _ => $"The notes on this device cannot be opened ({error.Reason}).",
+            };
+        }
+    }
+
+    private Task UnlockAsync() => RunAsync(async () =>
+    {
+        // Prompts for the fingerprint, face or PIN: only ever from a button.
+        if (await WebAuthn.GetPrfSecret(Salt, _passkey) is not { } secret)
+        {
+            _message = "This passkey cannot derive a key (its provider lacks the WebAuthn PRF extension).";
+            return;
+        }
+
+        Key.Set(secret);
+        await OpenAsync();
+    });
+
+    private Task CreatePasskeyAsync() => RunAsync(CreateAsync);
+
+    private async Task CreateAsync()
+    {
+        // Another tab may have created one since this page loaded: the notes are encrypted with that one.
+        if (await LocalStorage.GetItem(PasskeyItem) is { } existing)
+        {
+            _passkey = existing;
+            await OpenAsync();
+            return;
+        }
+
+        var options = new JsonObject
+        {
+            ["challenge"] = Random(32), // nobody verifies this passkey: it only derives the key
+            ["rp"] = new JsonObject { ["name"] = "Private notes" },
+            ["user"] = new JsonObject { ["id"] = Random(16), ["name"] = "Private notes", ["displayName"] = "Private notes" },
+            ["pubKeyCredParams"] = new JsonArray(Algorithm(-7), Algorithm(-257)),
+            ["authenticatorSelection"] = new JsonObject { ["residentKey"] = "required", ["userVerification"] = "required" },
+            ["extensions"] = new JsonObject { ["prf"] = new JsonObject() },
+        };
+        using var document = JsonDocument.Parse(options.ToJsonString());
+        var passkey = (await WebAuthn.CreateCredential(document.RootElement)).GetProperty("rawId").GetString()!;
+        if (await WebAuthn.GetPrfSecret(Salt, passkey) is not { } secret)
+        {
+            _message = "This passkey cannot derive a key. Create one with another provider.";
+            return;
+        }
+
+        await LocalStorage.SetItem(PasskeyItem, passkey);
+        _passkey = passkey;
+        Key.Set(secret);
+        await OpenAsync();
+
+        static string Random(int bytes) => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(bytes));
+
+        static JsonObject Algorithm(int id) => new() { ["alg"] = id, ["type"] = "public-key" };
+    }
+
+    private Task StartAgainAsync() => RunAsync(async () =>
+    {
+        try
+        {
+            // Needs no key. The next open finds nothing here and downloads the notes.
+            await Session.DeleteReplicaAsync(ReplicaKey.Account);
+        }
+        catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "blocked")
+        {
+            _message = "Another tab is using the notes. Close it and try again.";
+            return;
+        }
+
+        await LocalStorage.RemoveItem(PasskeyItem);
+        _passkey = null;
+        await CreateAsync();
+    });
+
+    private Task LockAsync() => RunAsync(async () =>
+    {
+        // The key and the list go first: the list would open the notes again. (With several collections, let a
+        // BsyncCoordinator do it: LockAsync.)
+        Key.Clear();
+        _opened = false;
+        StateHasChanged();
+        await Task.Yield();
+        await Session.StopAsync();
+        await OpenAsync(); // Locked, unless another tab is still unlocked
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _message) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (JSException)
+        {
+            // Browsers do not tell a cancelled prompt from a missing passkey.
+            _message = "No passkey was used: the prompt was cancelled, or this device does not have the passkey.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

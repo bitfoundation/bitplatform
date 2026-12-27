@@ -26,6 +26,11 @@ var got     = await webAuthn.GetCredential(new { challenge = "..." });
         <button @onclick="Get">Get</button>
     </DemoCard>
 
+    <DemoCard Title="Derive an encryption key" Api="GetPrfSecret"
+              Description="Ask a passkey for the 32-byte secret it derives from a salt with the PRF extension. Create one above first.">
+        <button @onclick="GetPrfSecret">Get PRF secret</button>
+    </DemoCard>
+
     <DemoCard Title="Verify support" Api="Verify"
               Description="Check whether a user-verifying platform authenticator is available.">
         <button class="secondary" @onclick="Verify">Verify</button>
@@ -36,6 +41,7 @@ var got     = await webAuthn.GetCredential(new { challenge = "..." });
 
 @code {
     private DemoConsole output = default!;
+    private string? createdId;
 
     private async Task Create()
     {
@@ -46,9 +52,11 @@ var got     = await webAuthn.GetCredential(new { challenge = "..." });
                 challenge = "testChallenge",
                 rp = new { name = "testRp" },
                 user = new { id = "userId", name = "testUser", displayName = "testUser" },
-                pubKeyCredParams = new object[] { new { alg = -7, type = "public-key" } }
+                pubKeyCredParams = new object[] { new { alg = -7, type = "public-key" } },
+                extensions = new { prf = new { } }
             });
 
+            createdId = result.GetProperty("rawId").GetString();
             await output.Success("Created credential id →", result.GetProperty("id"));
         }
         catch (Exception ex)
@@ -67,6 +75,19 @@ var got     = await webAuthn.GetCredential(new { challenge = "..." });
         catch (Exception ex)
         {
             await output.Error("Get failed →", ex.Message);
+        }
+    }
+
+    private async Task GetPrfSecret()
+    {
+        try
+        {
+            var secret = await webAuthn.GetPrfSecret("butil-sample/prf/v1"u8.ToArray(), createdId);
+            await output.Success("PRF secret →", secret is null ? "null (not supported)" : $"{secret.Length} bytes");
+        }
+        catch (Exception ex)
+        {
+            await output.Error("PRF failed →", ex.Message);
         }
     }
 

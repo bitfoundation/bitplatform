@@ -177,7 +177,7 @@ public static class DocsNav
         ]),
         new("Identity & Permissions", "identity",
         [
-            new("WebAuthn", "web-authn", "Passkeys: create credentials and verify assertions.", typeof(WebAuthnPage), ApiSupport.Broad, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
+            new("WebAuthn", "web-authn", "Passkeys: create credentials, verify assertions, and derive an encryption key (PRF).", typeof(WebAuthnPage), ApiSupport.Broad, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
             new("Credentials", "credentials", "The password and federated credential store behind navigator.credentials.", typeof(CredentialsPage), ApiSupport.Chromium, ApiNeeds.SecureContext),
             new("FedCm", "fed-cm", "Federated sign-in the browser mediates, without third-party cookies.", typeof(FedCmPage), ApiSupport.Chromium, ApiNeeds.SecureContext | ApiNeeds.UserGesture),
             new("WebOtp", "web-otp", "Autofill the one-time code out of an incoming SMS.", typeof(WebOtpPage), ApiSupport.ChromiumMobile, ApiNeeds.SecureContext | ApiNeeds.Permission),

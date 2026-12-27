@@ -85,6 +85,26 @@ public sealed class BsyncBrowserBlobStore : IBsyncBlobCacheReplacement, IBsyncBl
         return new BsyncBrowserBlobStore(module, name);
     }
 
+    /// <summary>
+    /// Opens a store whose content moves somewhere else, and keeps everyone else out of it for good: tabs that have it open
+    /// lose it, and a build of the application from before encrypted attachments, which knows of no lock or marker, fails to
+    /// open it. Can be repeated. Call <see cref="ReleaseRetiredAsync"/> when done.
+    /// </summary>
+    internal static async Task<BsyncBrowserBlobStore> RetireAsync(IJSRuntime js, string name, CancellationToken cancellationToken)
+    {
+        var store = await OpenAsync(js, name, cancellationToken).ConfigureAwait(false);
+        await BsyncIndexedDbLocalStore<NoDocument>.Call(() => store._module.InvokeAsync<bool>("retire", CancellationToken.None, name)).ConfigureAwait(false);
+        return store;
+    }
+
+    /// <summary>Deletes what is left in a store opened with <see cref="RetireAsync"/>, which stays closed to everyone else.</summary>
+    internal Task ClearRetiredAsync() =>
+        BsyncIndexedDbLocalStore<NoDocument>.Call(() => _module.InvokeAsync<bool>("clearRetired", CancellationToken.None, Name));
+
+    /// <summary>Closes a store opened with <see cref="RetireAsync"/>: this tab does not open it any more either.</summary>
+    internal Task ReleaseRetiredAsync() =>
+        BsyncIndexedDbLocalStore<NoDocument>.Call(() => _module.InvokeVoidAsync("releaseRetired", CancellationToken.None, Name));
+
     /// <summary>Deletes every blob of a store (sign-out wipe).</summary>
     public static async Task DeleteAllAsync(IJSRuntime js, string name, CancellationToken cancellationToken = default)
     {
