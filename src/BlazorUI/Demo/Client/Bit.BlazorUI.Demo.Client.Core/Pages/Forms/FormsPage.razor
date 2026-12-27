@@ -165,13 +165,9 @@
         new BitDatePickerParams { ShowValidationMessage = true },
         new BitChoiceGroupParams { ShowValidationMessage = true },
         new BitCheckboxParams { ShowValidationMessage = true },
-        new BitDropdownParams&lt;BitDropdownItem&lt;string&gt;, string&gt; { ShowValidationMessage = true },
+        new BitDropdownParams { ShowValidationMessage = true },
     ];
 }</BitCodeBlock>
-            <p>
-                A <code>BitDropdownParams</code> reaches only the dropdowns of its own type arguments, so a form with
-                dropdowns of other item or value types adds one for each pair.
-            </p>
             <p>
                 The messages belong to the <code>EditContext</code>, so the components of the framework show them too:
                 <code>&lt;ValidationSummary /&gt;</code> lists them all above the form, and

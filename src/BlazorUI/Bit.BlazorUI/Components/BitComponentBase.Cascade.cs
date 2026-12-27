@@ -74,12 +74,16 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
     /// <param name="current">What the component's cascading parameter holds.</param>
     /// <param name="name">The name the component reads its params object by.</param>
     /// <param name="canRead">Which params objects the component can read: a static lambda, the same one every time.</param>
-    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead)
+    /// <param name="specialize">
+    /// Makes a params object of the component's own type out of one for every type argument
+    /// (<see cref="IBitGeneralParams"/>), for a generic component that reads one: a static lambda too.
+    /// </param>
+    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead, Func<object, IBitComponentParams?>? specialize = null)
     {
         // Where every component outside a BitParams stays.
         if (cascade is null && CascadingParamsHost is null && _paramsHostReader is null) return current;
 
-        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead);
+        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead, specialize);
     }
 
     void IBitParamsHostReader.RefreshParamsFromHost()

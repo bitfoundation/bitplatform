@@ -479,6 +479,25 @@ public class ComponentCatalogTests : McpTestBase
     }
 
     /// <summary>
+    /// The dropdown reads two params classes of one name: the generic one, for the dropdowns of its type arguments, and one
+    /// without any, for every dropdown. Its answer names both, and each name resolves to its own class.
+    /// </summary>
+    [TestMethod]
+    public async Task The_dropdown_names_the_params_object_that_reaches_every_dropdown()
+    {
+        var answer = await CallAsync("GetBitBlazorUIComponent", new { name = "BitDropdown" });
+        var general = await CallAsync("GetBitBlazorUIType", new { typeName = "BitDropdownParams" });
+        var typed = await CallAsync("GetBitBlazorUIType", new { typeName = "BitDropdownParams<TItem, TValue>" });
+
+        using var scope = Assert.Scope();
+
+        StringAssert.Contains(answer, "`BitDropdownParams`, without any, reaches every `BitDropdown`", "BitDropdown does not name the params object of every dropdown.");
+        StringAssert.Contains(general, "ShowSearchBox", "BitDropdownParams does not list its members.");
+        Assert.DoesNotContain("NameSelectors { get", general, "BitDropdownParams resolves to the generic class.");
+        StringAssert.Contains(typed, "NameSelectors", "BitDropdownParams<TItem, TValue> resolves to the class without type arguments.");
+    }
+
+    /// <summary>
     /// A service named after the component it shows says that component's params object reaches the
     /// modals it shows: the service has no markup of its own and no <c>[CascadingParameter]</c> to read
     /// it off, so without this an agent has no way to learn that one <c>BitParams</c> around the

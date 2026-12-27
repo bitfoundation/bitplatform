@@ -14,6 +14,8 @@ namespace Bit.BlazorUI;
 /// The type arguments are the ones of the dropdowns this object is cascaded to, so one
 /// <see cref="BitParams"/> can carry a separate object per pair of type arguments: each of them cascades
 /// under the same <see cref="ParamName"/> and a dropdown picks the one its own type arguments match.
+/// What every dropdown should take, whatever its type arguments, goes on a <see cref="BitDropdownParams"/>, whose
+/// parameters are taken for each one this object leaves unset.
 /// </remarks>
 /// <typeparam name="TItem">The type of the items of the dropdowns these parameters are provided for.</typeparam>
 /// <typeparam name="TValue">The type of the value of the dropdowns these parameters are provided for.</typeparam>

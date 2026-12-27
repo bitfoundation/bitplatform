@@ -56,8 +56,8 @@ internal sealed class BitParamsHost
 
             if (changes.TryGetValue(key, out var changed) is false)
             {
-                var wasFound = previous.TryGet(reader.Name, reader.CanRead, out var before);
-                var isFound = scope.TryGet(reader.Name, reader.CanRead, out var after);
+                var wasFound = previous.TryGet(reader.Name, reader.CanRead, reader.Specialize, out var before);
+                var isFound = scope.TryGet(reader.Name, reader.CanRead, reader.Specialize, out var after);
 
                 // A params object a scope merged from exactly what the one before it merged it from is the very same
                 // object, so a reference that stayed the same is a params object that did not change.
@@ -112,6 +112,8 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
 
     public Func<object, bool> CanRead { get; private set; } = static _ => false;
 
+    public Func<object, IBitComponentParams?>? Specialize { get; private set; }
+
     /// <summary>
     /// What the component got under the name on its latest pass: nothing, or the scope of a <see cref="BitParams"/>
     /// farther up that cascades one under it.
@@ -139,13 +141,18 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
     /// <param name="current">What the component's own cascading parameter holds.</param>
     /// <param name="name">The name the component reads its params object by.</param>
     /// <param name="canRead">Which params objects the component can read.</param>
+    /// <param name="specialize">
+    /// Makes a params object of the component's own type out of a general one (<see cref="IBitGeneralParams"/>), for a
+    /// component that reads one.
+    /// </param>
     public static object? Take(ref BitParamsHostReader? reader,
                                IBitParamsHostReader owner,
                                BitParamsHost? host,
                                object? cascade,
                                object? current,
                                string name,
-                               Func<object, bool> canRead)
+                               Func<object, bool> canRead,
+                               Func<object, IBitComponentParams?>? specialize = null)
     {
         var own = reader is { IsRefreshing: true } ? reader._own : current;
 
@@ -153,13 +160,13 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
         if (cascade is not (null or BitParamsScope))
         {
             reader?.Leave();
-            return own;
+            return specialize?.Invoke(cascade) ?? own;
         }
 
         if (host?.Scope is not { } scope)
         {
             reader?.Leave();
-            return cascade is BitParamsScope bound && bound.TryGet(name, canRead, out var boundValue) ? boundValue : own;
+            return cascade is BitParamsScope bound && bound.TryGet(name, canRead, specialize, out var boundValue) ? boundValue : own;
         }
 
         // The scope of the nearest BitParams, under the name: its CascadingValue tells the component of every change.
@@ -172,10 +179,10 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
             // Nothing under the name, or the scope of a BitParams farther up: the nearest BitParams may list the name now,
             // or start to, without a CascadingValue of it the component could read it by. No CascadingValue of the app's
             // own lies between the two, or the component would have got that.
-            (reader ??= new(owner)).Join(host, cascade, own, name, canRead);
+            (reader ??= new(owner)).Join(host, cascade, own, name, canRead, specialize);
         }
 
-        return scope.TryGet(name, canRead, out var value) ? value : own;
+        return scope.TryGet(name, canRead, specialize, out var value) ? value : own;
     }
 
 
@@ -210,7 +217,7 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
 
 
 
-    private void Join(BitParamsHost host, object? cascade, object? own, string name, Func<object, bool> canRead)
+    private void Join(BitParamsHost host, object? cascade, object? own, string name, Func<object, bool> canRead, Func<object, IBitComponentParams?>? specialize)
     {
         if (ReferenceEquals(_host, host) is false)
         {
@@ -223,5 +230,6 @@ internal sealed class BitParamsHostReader(IBitParamsHostReader owner)
         Cascade = cascade;
         Name = name;
         CanRead = canRead;
+        Specialize = specialize;
     }
 }

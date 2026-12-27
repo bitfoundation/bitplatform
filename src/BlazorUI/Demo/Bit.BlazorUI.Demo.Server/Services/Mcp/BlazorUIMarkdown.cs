@@ -869,6 +869,21 @@ public static class BlazorUIMarkdown
         {
             builder.AppendLine($"Not on it, so they are written on the instance itself: {string.Join(", ", missing.Select(n => $"`{n}`"))}.").AppendLine();
         }
+
+        // A generic params class reaches only the instances of its own type arguments, so one of the same name without
+        // any is what sets the defaults of them all.
+        if (component.CascadingParams.IsGenericType)
+        {
+            var type = component.CascadingParams;
+            var general = type.Assembly.GetType($"{type.Namespace}.{type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]}");
+
+            if (general is not null && typeof(IBitComponentParams).IsAssignableFrom(general))
+            {
+                var typedOnly = carried.Where(n => general.GetProperty(n) is null).Order(StringComparer.Ordinal);
+
+                builder.AppendLine($"`{name}` reaches only the instances of its own type arguments. `{general.Name}`, without any, reaches every `{component.Name}`: it carries the same parameters but {string.Join(", ", typedOnly.Select(n => $"`{n}`"))}, and in one `BitParams` what `{name}` sets wins over it.").AppendLine();
+            }
+        }
     }
 
     /// <summary>

@@ -96,6 +96,7 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var tracksSetByMarkup = inheritsFromBit && CanAccessBitComponentBaseMember(containingType, compilation, bitComponentBaseType!, "IsSetByMarkup");
         var takesParametersDictionary = inheritsFromBit && CanAccessBitComponentBaseMember(containingType, compilation, bitComponentBaseType!, "TakeParametersDictionary");
         var isCascadedParams = tracksSetByMarkup && IsCascadedParams(prop, compilation);
+        var generalParams = isCascadedParams ? GetGeneralParams(prop, compilation) : null;
 
         return new BlazorParameter(
             ContainingTypeFullName: containingType.ToDisplayString(),
@@ -116,7 +117,9 @@ public class ComponentSourceGenerator : IIncrementalGenerator
             TakesParametersDictionary: takesParametersDictionary,
             IsCascadedParams: isCascadedParams,
             CascadedParamsTypeName: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
-            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null);
+            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null,
+            GeneralParamsTypeName: generalParams?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            GeneralParamsTypeArguments: generalParams is null ? null : string.Join(", ", ((INamedTypeSymbol)prop.Type).TypeArguments.Select(a => a.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
     }
 
     /// <summary>
@@ -164,6 +167,20 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var isCascading = prop.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Microsoft.AspNetCore.Components.CascadingParameterAttribute");
 
         return isCascading && prop.Type.AllInterfaces.Contains(paramsType, SymbolEqualityComparer.Default);
+    }
+
+    /// <summary>
+    /// The params type a component of a generic type reads beside its own whatever its type arguments: the one of the same
+    /// name with none, if it is an IBitGeneralParams.
+    /// </summary>
+    private static INamedTypeSymbol? GetGeneralParams(IPropertySymbol prop, Compilation compilation)
+    {
+        if (prop.Type is not INamedTypeSymbol { IsGenericType: true } type) return null;
+
+        var marker = compilation.GetTypeByMetadataName("Bit.BlazorUI.IBitGeneralParams");
+        var general = compilation.GetTypeByMetadataName($"{type.ContainingNamespace.ToDisplayString()}.{type.Name}");
+
+        return marker is not null && general is not null && general.AllInterfaces.Contains(marker, SymbolEqualityComparer.Default) ? general : null;
     }
 
     /// <summary>
@@ -469,12 +486,20 @@ namespace {namespaceName}
             // this class can read, whatever CascadingValue of the app's own farther up the pass above assigned. Any other
             // value there is the app's own, which the pass above assigned to the params property too (see
             // BitComponentBase.TakeParams).
+            var canRead = $"static p => p is {taken.CascadedParamsTypeName}";
+
+            // A params object for every type argument reaches the component as one of its own (see IBitGeneralParams).
+            if (taken.GeneralParamsTypeName is { } general)
+            {
+                canRead += $" or {general}, static p => (p as {general})?.For<{taken.GeneralParamsTypeArguments}>()";
+            }
+
             builder.AppendLine("");
             builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override void TakeParamsFromScope()
         {{
-            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, static p => p is {taken.CascadedParamsTypeName});
+            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, {canRead});
         }}");
         }
 

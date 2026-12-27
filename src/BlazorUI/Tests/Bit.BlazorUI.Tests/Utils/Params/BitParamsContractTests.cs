@@ -30,7 +30,10 @@ public class BitParamsContractTests
     {
         var read = Readers().Select(r => Definition(r.Cascade.PropertyType)).ToHashSet();
 
-        var unread = ParamsTypes().Where(t => read.Contains(t) is false).Select(t => t.Name).ToArray();
+        // One for every type argument is read beside the generic one of its name and merged into it (IBitGeneralParams).
+        var unread = ParamsTypes().Where(t => read.Contains(t) is false)
+                                  .Where(t => t.GetInterface("IBitGeneralParams") is null || read.Any(r => r.IsGenericType && r.Namespace == t.Namespace && r.Name.StartsWith($"{t.Name}`", StringComparison.Ordinal)) is false)
+                                  .Select(t => t.Name).ToArray();
 
         Assert.AreEqual(0, unread.Length, $"Read by no component: {string.Join(", ", unread)}");
     }

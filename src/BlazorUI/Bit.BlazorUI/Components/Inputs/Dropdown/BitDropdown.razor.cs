@@ -127,7 +127,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// The intended use is to allow shared configuration or settings to be applied to multiple dropdown components through the <see cref="BitParams"/> component.
     /// <br />
     /// Only a <see cref="BitDropdownParams{TItem, TValue}"/> closed over this dropdown's own type arguments
-    /// is matched, so one <see cref="BitParams"/> can carry one object per pair of type arguments.
+    /// is matched, so one <see cref="BitParams"/> can carry one object per pair of type arguments. A
+    /// <see cref="BitDropdownParams"/>, which has none, reaches every dropdown: what it sets is merged into the object here.
     /// </remarks>
     [CascadingParameter(Name = BitDropdownParams<TItem, TValue>.ParamName)]
     public BitDropdownParams<TItem, TValue>? CascadingParameters { get; set; }
