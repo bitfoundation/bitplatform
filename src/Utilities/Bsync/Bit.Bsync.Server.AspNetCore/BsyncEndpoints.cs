@@ -507,6 +507,7 @@ public static class BsyncEndpoints
         // authority's principals or subscriptions) throws while the stream is set up.
         IDisposable? subscription = null;
         var counted = false;
+        var holding = true;
         var recheck = new BsyncStreamRecheck(options.TimeProvider);
         try
         {
@@ -524,6 +525,9 @@ public static class BsyncEndpoints
             }
             catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
             {
+                // Before the answer goes out: the client may open the stream again as soon as it sees it.
+                options.CloseStream(caller);
+                holding = false;
                 await StreamSetupFailedAsync(http, site, error);
                 return;
             }
@@ -570,7 +574,11 @@ public static class BsyncEndpoints
         finally
         {
             subscription?.Dispose();
-            options.CloseStream(caller);
+            if (holding)
+            {
+                options.CloseStream(caller);
+            }
+
             if (counted)
             {
                 HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
@@ -743,6 +751,7 @@ public static class BsyncEndpoints
         // From here on the slot is given back however the stream ends (see HintsAsync).
         var subscriptions = new List<IDisposable>();
         var counted = false;
+        var holding = true;
         try
         {
             // P3: a bounded wake-up plus the set of collections due, so a burst of commits never queues without limit; each
@@ -775,6 +784,9 @@ public static class BsyncEndpoints
             }
             catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
             {
+                // Before the answer goes out: the client may open the stream again as soon as it sees it.
+                options.CloseStream(caller);
+                holding = false;
                 await StreamSetupFailedAsync(http, site, error);
                 return;
             }
@@ -839,7 +851,11 @@ public static class BsyncEndpoints
                 subscription.Dispose();
             }
 
-            options.CloseStream(caller);
+            if (holding)
+            {
+                options.CloseStream(caller);
+            }
+
             if (counted)
             {
                 HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
@@ -1334,6 +1350,7 @@ public static class BsyncEndpoints
         // From here on the slot is given back however the stream ends (see HintsAsync).
         var subscriptions = new List<IDisposable>();
         var counted = false;
+        var holding = true;
         try
         {
             // P3: a bounded wake-up plus the set of collections due, as the multiplexed hint stream.
@@ -1377,6 +1394,9 @@ public static class BsyncEndpoints
             }
             catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
             {
+                // Before the answer goes out: the client may open the stream again as soon as it sees it.
+                options.CloseStream(caller);
+                holding = false;
                 await StreamSetupFailedAsync(http, site, error);
                 return;
             }
@@ -1518,7 +1538,11 @@ public static class BsyncEndpoints
                 subscription.Dispose();
             }
 
-            options.CloseStream(caller);
+            if (holding)
+            {
+                options.CloseStream(caller);
+            }
+
             if (counted)
             {
                 HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));

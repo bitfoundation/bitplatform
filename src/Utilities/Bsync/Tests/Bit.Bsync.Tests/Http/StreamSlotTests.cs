@@ -19,6 +19,9 @@ public sealed class StreamSlotTests
     {
         public volatile bool Throw;
 
+        /// <summary>Runs once, right before the next response starts: the client has seen nothing of it yet.</summary>
+        public Func<Task>? Answering;
+
         public event Action<BsyncAuthorityCommit>? Committed
         {
             add { }
@@ -43,6 +46,12 @@ public sealed class StreamSlotTests
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         var app = builder.Build();
+        var authority = new Faulty(InMemorySyncServerRef.Create().Server);
+        app.Use((http, next) =>
+        {
+            http.Response.OnStarting(() => Interlocked.Exchange(ref authority.Answering, null)?.Invoke() ?? Task.CompletedTask);
+            return next(http);
+        });
 
         // X-Principal names the caller; X-Unnamed signs in a principal that names no user.
         app.Use((http, next) =>
@@ -58,7 +67,6 @@ public sealed class StreamSlotTests
 
             return next(http);
         });
-        var authority = new Faulty(InMemorySyncServerRef.Create().Server);
         app.MapBitBsyncCollections(new BsyncEndpointOptions
         {
             SupportedSchemas = new HashSet<string>([SyncTestHost.SchemaId], StringComparer.Ordinal),
@@ -98,6 +106,15 @@ public sealed class StreamSlotTests
         var (app, authority) = await StartAsync(maxStreams: 1);
         await using var _ = app;
 
+        // Reopens while the refusal is about to go out: a client may retry as soon as it sees the 503, so the slot must
+        // be free by then, not only once the failed request has ended on the server.
+        HttpStatusCode? reopened = null;
+        authority.Answering = async () =>
+        {
+            authority.Throw = false;
+            using var response = await OpenAsync(app, route);
+            reopened = response.StatusCode;
+        };
         authority.Throw = true;
         HttpStatusCode? failed;
         try
@@ -110,11 +127,8 @@ public sealed class StreamSlotTests
             failed = null; // the exception reached the host
         }
 
-        authority.Throw = false;
-        using var reopened = await OpenAsync(app, route);
-
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, failed);
-        Assert.AreEqual(HttpStatusCode.OK, reopened.StatusCode, "The failed stream's slot was not given back.");
+        Assert.AreEqual(HttpStatusCode.OK, reopened, "The failed stream's slot was not given back.");
     }
 
     [TestMethod(DisplayName = "P3 A6: callers that name no user and have no remote address do not share one budget of streams")]
