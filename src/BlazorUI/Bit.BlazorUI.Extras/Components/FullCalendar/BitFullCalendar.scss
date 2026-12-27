@@ -763,10 +763,16 @@ $bfc-private-properties: evt-color, now-hour-gap;
    how far below the current-time line the hour is (negative above it); from it, the distance between the middles of the
    two texts: this one's is half a line under its top, the current time's half a dot under the line. Nearer than 1em, the
    label is clipped away - all of it or none, never a part, and with nothing painted over it, so it is gone on a
-   translucent surface too. */
+   translucent surface too. The 999 alone would leave a part of it at a fraction of a pixel within the 1em; round() takes
+   that for none (behind @supports, as a value with a var() in it is not dropped for the one before it). */
 .bit-bfc-time-slot-label-near-now {
     $distance: calc(var(--bit-bfc-now-hour-gap) - 7px + 0.675em - #{rem2(5px)});
-    clip-path: inset(0 -100vw clamp(-2em, (1em - max(#{$distance}, -1 * #{$distance})) * 999, 100%) -100vw);
+    $clip: calc((1em - max(#{$distance}, -1 * #{$distance})) * 999);
+    clip-path: inset(0 -100vw clamp(-2em, #{$clip}, 100%) -100vw);
+
+    @supports (width: round(down, 1px, 1%)) {
+        clip-path: inset(0 -100vw clamp(-2em, round(down, #{$clip}, 100%), 100%) -100vw);
+    }
 }
 
 .bit-bfc-timegrid {

@@ -160,6 +160,8 @@
         ("now-narrow-gutter", ClockAt(10, 55), new() { StartOfDayHour = 9, Use24HourFormat = false }, BitDir.Ltr, "--bit-FullCalendar-time-gutter-width:30px"),
         ("now-wide-gutter", ClockAt(10, 55), new() { StartOfDayHour = 9 }, BitDir.Ltr, "--bit-FullCalendar-time-gutter-width:160px"),
         ("now-compact", ClockAt(10, 27), new(), BitDir.Ltr, "--bit-FullCalendar-hour-height:20px"),
+        // 15.75px below the line, a fraction of a pixel within the distance a label is hidden from.
+        ("now-boundary", ClockAt(10, 54), new() { StartOfDayHour = 9 }, BitDir.Ltr, "--bit-FullCalendar-hour-height:157.5px"),
     ];
 
     private static TimeProvider ClockAt(int hour, int minute) => new PinnedClock(new DateTimeOffset(2025, 7, 16, hour, minute, 0, TimeSpan.Zero));

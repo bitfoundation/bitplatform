@@ -294,6 +294,7 @@ public partial class BitFullCalendarE2ETests
     [DataRow("now-narrow-gutter", "10:55 AM", "11 AM")]
     [DataRow("now-wide-gutter", "10:55", "11:00")]
     [DataRow("now-compact", "10:27", "11:00")]
+    [DataRow("now-boundary", "10:54", "")]
     public async Task Now_TheHourLabelTheCurrentTimeIsDrawnOver_IsHiddenAsAWhole(string id, string time, string hidden)
     {
         await OpenAsync(GridPage);
