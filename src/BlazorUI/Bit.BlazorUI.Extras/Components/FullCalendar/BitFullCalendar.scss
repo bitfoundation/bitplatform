@@ -35,7 +35,7 @@
 // --bit-FullCalendar-month-cell-min-height    minimum height of a month-grid day
 // --bit-FullCalendar-dialog-max-width         maximum width of the built-in dialogs
 
-$bfc-private-properties: evt-color;
+$bfc-private-properties: evt-color, now-hour-gap;
 
 /* ===== CSS Variables =====
    The calendar maps its internal --bit-bfc-* custom properties onto the Bit BlazorUI theme tokens
@@ -751,8 +751,28 @@ $bfc-private-properties: evt-color;
     font-size: $tg-fs-xs;
     color: var(--bit-bfc-text-muted);
     font-weight: $tg-fw-medium;
+    /* One line of a height of its own, whatever the page's line-height and the width of the gutter: the rule below
+       knows where the text is from it. */
+    line-height: 1.35;
+    white-space: nowrap;
     position: relative;
     top: -7px;
+}
+
+/* An hour next to the current time gives way to it while the two are drawn over each other. --bit-bfc-now-hour-gap is
+   how far below the current-time line the hour is (negative above it); from it, the distance between the middles of the
+   two texts: this one's is half a line under its top, the current time's half a dot under the line. Nearer than 1em, the
+   label is clipped away - all of it or none, never a part, and with nothing painted over it, so it is gone on a
+   translucent surface too. The 999 alone would leave a part of it at a fraction of a pixel within the 1em; round() takes
+   that for none (behind @supports, as a value with a var() in it is not dropped for the one before it). */
+.bit-bfc-time-slot-label-near-now {
+    $distance: calc(var(--bit-bfc-now-hour-gap) - 7px + 0.675em - #{rem2(5px)});
+    $clip: calc((1em - max(#{$distance}, -1 * #{$distance})) * 999);
+    clip-path: inset(0 -100vw clamp(-2em, #{$clip}, 100%) -100vw);
+
+    @supports (width: round(down, 1px, 1%)) {
+        clip-path: inset(0 -100vw clamp(-2em, round(down, #{$clip}, 100%), 100%) -100vw);
+    }
 }
 
 .bit-bfc-timegrid {
@@ -1060,7 +1080,10 @@ $bfc-private-properties: evt-color;
 
 .bit-bfc-timeline-label {
     position: absolute;
-    inset-inline-start: -54px;
+    /* Centered in the gutter as the hour labels are, so it is read in their column whatever the width of the gutter. */
+    inset-inline-start: calc(-1 * var(--bit-bfc-time-gutter));
+    min-width: calc(var(--bit-bfc-time-gutter) - #{$shp-border-width});
+    text-align: center;
     font-size: $tg-fs-2xs;
     font-weight: $tg-fw-semibold;
     color: var(--bit-bfc-timeline-color);

@@ -258,9 +258,10 @@ public partial class _BitFcDayView : IDisposable
         if (State is null)
             return;
 
-        // The "Happening now" panel is derived from the calendar's clock; refresh once a minute so it
-        // doesn't go stale during long sessions. The callback can fire after disposal, so guard
-        // against re-rendering a disposed component.
+        // The "Happening now" panel and the hour labels next to the current time are derived from the
+        // calendar's clock; refresh as it shows a new minute so they don't go stale during long sessions
+        // and the labels keep up with the current-time line. The callback can fire after disposal, so
+        // guard against re-rendering a disposed component.
         _nowTimer = new Timer(_ =>
         {
             if (_isDisposed)
@@ -271,7 +272,7 @@ public partial class _BitFcDayView : IDisposable
                     return;
                 StateHasChanged();
             });
-        }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        }, null, BitFullCalendarHelpers.GetTimeToNextMinute(State.Now), TimeSpan.FromMinutes(1));
     }
 
     private async Task SelectEvent(BitFullCalendarEvent ev)

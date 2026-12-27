@@ -64,6 +64,20 @@
                      DefaultView="BitFullCalendarView.Day" />
 </E2ESection>
 
+@* The clock of each is pinned to a time of its own, near an hour or far from one. *@
+<E2ESection Id="now" Title="Current time near an hour">
+    @foreach (var (id, clock, settings, dir, style) in _nowCases)
+    {
+        <BitFullCalendar Id="@id"
+                         Dir="dir"
+                         Style="@style"
+                         CultureName="en-US"
+                         TimeProvider="clock"
+                         Settings="settings"
+                         DefaultView="BitFullCalendarView.Day" />
+    }
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -132,6 +146,25 @@
     private string? _allDayChange;
 
     private readonly BitFullCalendarSettings _noRangeSettings = new() { AllowRangeSelection = false, ShowCurrentTimeIndicator = false, StartOfDayHour = 9 };
+
+    private static readonly (string Id, TimeProvider Clock, BitFullCalendarSettings Settings, BitDir Dir, string? Style)[] _nowCases =
+    [
+        ("now-before", ClockAt(10, 55), new() { StartOfDayHour = 9 }, BitDir.Ltr, null),
+        ("now-on", ClockAt(11, 0), new() { StartOfDayHour = 9 }, BitDir.Ltr, null),
+        ("now-after", ClockAt(11, 3), new() { StartOfDayHour = 9, Use24HourFormat = false }, BitDir.Ltr, null),
+        ("now-rtl", ClockAt(10, 55), new() { StartOfDayHour = 9, Use24HourFormat = false }, BitDir.Rtl, null),
+        ("now-short-hours", ClockAt(10, 48), new() { VisibleStartHour = 8 }, BitDir.Ltr, "--bit-FullCalendar-hour-height:40px;--bit-FullCalendar-time-gutter-width:90px"),
+        ("now-far", ClockAt(10, 48), new() { StartOfDayHour = 9 }, BitDir.Ltr, null),
+        ("now-translucent", ClockAt(10, 55), new() { StartOfDayHour = 9 }, BitDir.Ltr, "--bit-FullCalendar-background:transparent"),
+        ("now-tall-lines", ClockAt(10, 55), new() { StartOfDayHour = 9 }, BitDir.Ltr, "line-height:28px"),
+        ("now-narrow-gutter", ClockAt(10, 55), new() { StartOfDayHour = 9, Use24HourFormat = false }, BitDir.Ltr, "--bit-FullCalendar-time-gutter-width:30px"),
+        ("now-wide-gutter", ClockAt(10, 55), new() { StartOfDayHour = 9 }, BitDir.Ltr, "--bit-FullCalendar-time-gutter-width:160px"),
+        ("now-compact", ClockAt(10, 27), new(), BitDir.Ltr, "--bit-FullCalendar-hour-height:20px"),
+        // 15.75px below the line, a fraction of a pixel within the distance a label is hidden from.
+        ("now-boundary", ClockAt(10, 54), new() { StartOfDayHour = 9 }, BitDir.Ltr, "--bit-FullCalendar-hour-height:157.5px"),
+    ];
+
+    private static TimeProvider ClockAt(int hour, int minute) => new PinnedClock(new DateTimeOffset(2025, 7, 16, hour, minute, 0, TimeSpan.Zero));
 
     /// <summary>
     /// Applies a change to the page's own list, the way an app keeps its store in step (the calendar re-syncs the list

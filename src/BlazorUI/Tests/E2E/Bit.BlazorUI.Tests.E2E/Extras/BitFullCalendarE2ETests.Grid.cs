@@ -279,4 +279,51 @@ public partial class BitFullCalendarE2ETests
         await Expect(StartTrigger(Dialog(cal))).ToHaveAttributeAsync("aria-label", "Start Date & Time: 7/16/2025 10:00");
         await Expect(EndTrigger(Dialog(cal))).ToHaveAttributeAsync("aria-label", "End Date & Time: 7/16/2025 10:30");
     }
+
+    // ---------------------------------------------------------------- the current time over an hour label
+
+    [TestMethod]
+    [DataRow("now-before", "10:55", "11:00")]
+    [DataRow("now-on", "11:00", "11:00")]
+    [DataRow("now-after", "11:03 AM", "11 AM")]
+    [DataRow("now-rtl", "10:55 AM", "11 AM")]
+    [DataRow("now-short-hours", "10:48", "11:00")]
+    [DataRow("now-far", "10:48", "")]
+    [DataRow("now-translucent", "10:55", "11:00")]
+    [DataRow("now-tall-lines", "10:55", "11:00")]
+    [DataRow("now-narrow-gutter", "10:55 AM", "11 AM")]
+    [DataRow("now-wide-gutter", "10:55", "11:00")]
+    [DataRow("now-compact", "10:27", "11:00")]
+    [DataRow("now-boundary", "10:54", "")]
+    public async Task Now_TheHourLabelTheCurrentTimeIsDrawnOver_IsHiddenAsAWhole(string id, string time, string hidden)
+    {
+        await OpenAsync(GridPage);
+        var cal = Page.Locator($"#{id}");
+        await Expect(cal.Locator(".bit-bfc-timeline-label")).ToHaveTextAsync(time);
+
+        // The hour labels the current time is drawn over, the ones hidden whole and the ones hidden only in part. Texts
+        // are measured by their glyphs, 0.8em around the middle of the line; what is clipped away is not hit by a point.
+        var labels = await cal.EvaluateAsync<string[]>("""
+            root => {
+                const text = e => {
+                    const range = document.createRange();
+                    range.selectNodeContents(e);
+                    const r = range.getBoundingClientRect(), half = parseFloat(getComputedStyle(e).fontSize) * 0.4, y = (r.top + r.bottom) / 2;
+                    return { left: r.left, right: r.right, top: y - half, bottom: y + half };
+                };
+                const now = root.querySelector('.bit-bfc-timeline-label');
+                const over = [], whole = [], part = [];
+                for (const hour of [...root.querySelectorAll('.bit-bfc-time-slot-label')].filter(e => e.textContent.trim())) {
+                    hour.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    const a = text(hour), b = text(now), name = hour.textContent.trim();
+                    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) over.push(name);
+                    const shown = [a.top, (a.top + a.bottom) / 2, a.bottom].filter(y => document.elementFromPoint((a.left + a.right) / 2, y) === hour).length;
+                    if (shown === 0) whole.push(name); else if (shown < 3) part.push(name);
+                }
+                return [over.join(), whole.join(), part.join()];
+            }
+            """);
+
+        CollectionAssert.AreEqual(new[] { hidden, hidden, "" }, labels, string.Join(" | ", labels));
+    }
 }

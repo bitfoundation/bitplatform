@@ -1807,6 +1807,12 @@ internal static class BitFullCalendarHelpers
     }
 
     /// <summary>
+    /// Time left until the clock shows its next minute, so what follows the clock ticks along with it.
+    /// </summary>
+    public static TimeSpan GetTimeToNextMinute(DateTime now)
+        => TimeSpan.FromMilliseconds(60_000 - ((now.Second * 1000) + now.Millisecond));
+
+    /// <summary>
     /// True when the current clock time falls inside the grid's visible hour window, so the
     /// indicator has a row to sit on.
     /// </summary>

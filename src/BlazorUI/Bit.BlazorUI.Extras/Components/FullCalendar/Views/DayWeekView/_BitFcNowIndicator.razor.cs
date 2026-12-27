@@ -20,13 +20,9 @@ public partial class _BitFcNowIndicator
         if (State is null)
             return;
 
-        UpdatePosition();
-
         // Align the first tick to the next clock-minute boundary so the "now" marker doesn't lag
         // by up to ~60s; subsequent ticks fire every minute.
-        var now = State.Now;
-        var msUntilNextMinute = 60_000 - ((now.Second * 1000) + now.Millisecond);
-        var dueTime = TimeSpan.FromMilliseconds(msUntilNextMinute);
+        var dueTime = BitFullCalendarHelpers.GetTimeToNextMinute(State.Now);
 
         _timer = new Timer(_ =>
         {
@@ -47,6 +43,9 @@ public partial class _BitFcNowIndicator
             });
         }, null, dueTime, TimeSpan.FromMinutes(1));
     }
+
+    // With every render of the view too, so the line is where the hour labels the view renders with it take it to be.
+    protected override void OnParametersSet() => UpdatePosition();
 
     private void UpdatePosition()
     {

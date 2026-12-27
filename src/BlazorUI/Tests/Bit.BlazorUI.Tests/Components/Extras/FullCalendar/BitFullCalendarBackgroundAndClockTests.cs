@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -95,6 +96,77 @@ public class BitFullCalendarBackgroundAndClockTests : BunitTestContext
         Assert.AreEqual(0, notified);
         Assert.AreEqual(Anchor, component.Instance.State.SelectedDate);
     }
+
+    // The stylesheet hides the label of an hour the current time is drawn over by these distances, in hours below the
+    // current-time line.
+    [TestMethod]
+    [DataRow(0, 10, 55, "en-US", "10:00 -0.9167|11:00 0.0833")]
+    [DataRow(0, 11, 0, "en-US", "11:00 0.0000")]
+    [DataRow(0, 11, 3, "en-US", "11:00 -0.0500|12:00 0.9500")]
+    [DataRow(0, 11, 3, "fa-IR", "11:00 -0.0500|12:00 0.9500")]
+    [DataRow(8, 10, 27, "en-US", "10:00 -0.4500|11:00 0.5500")]
+    public void BitFullCalendarHourLabelsShouldTellHowFarFromTheCurrentTimeTheyAre(int startHour, int hour, int minute, string culture, string expected)
+    {
+        var component = RenderDayAt(new BitFullCalendarSettings { VisibleStartHour = startHour }, hour, minute, culture);
+
+        var labels = component.FindAll(".bit-bfc-time-slot-label-near-now").Select(l =>
+        {
+            var gap = Regex.Match(l.GetAttribute("style")!, @"^--bit-bfc-now-hour-gap:calc\(var\(--bit-bfc-hour-height, 96px\) \* (-?[\d.]+)\);$");
+            return $"{l.TextContent.Trim()} {gap.Groups[1].Value}";
+        });
+
+        Assert.AreEqual(expected, string.Join("|", labels));
+        Assert.AreEqual(expected.Split('|').Length, component.FindAll(".bit-bfc-time-slot-label[style]").Count);
+    }
+
+    [TestMethod]
+    public void BitFullCalendarHourLabelsShouldNotGiveWayToACurrentTimeThatIsNotDrawn()
+    {
+        var component = RenderDayAt(new BitFullCalendarSettings { ShowCurrentTimeIndicator = false }, 10, 55);
+
+        Assert.AreEqual(0, component.FindAll(".bit-bfc-time-slot-label-near-now").Count);
+    }
+
+    // The week view draws the current time inside today's column, away from the hour labels.
+    [TestMethod]
+    public void BitFullCalendarHourLabelsOfTheWeekViewShouldNotGiveWayToTheCurrentTime()
+    {
+        var component = RenderDayAt(new BitFullCalendarSettings(), 10, 55, view: BitFullCalendarView.Week);
+
+        Assert.AreEqual(1, component.FindAll(".bit-bfc-timeline").Count);
+        Assert.AreEqual(0, component.FindAll(".bit-bfc-time-slot-label-near-now").Count);
+    }
+
+    [TestMethod]
+    public void BitFullCalendarNowIndicatorShouldFollowAChangeOfTheVisibleHours()
+    {
+        var component = RenderDayAt(new BitFullCalendarSettings(), 10, 30);
+
+        component.Render(p => p.Add(x => x.Settings, new BitFullCalendarSettings { VisibleStartHour = 8 }));
+
+        component.WaitForAssertion(() => StringAssert.Contains(component.Find(".bit-bfc-timeline").GetAttribute("style"), "* 2.5000)"));
+    }
+
+    [TestMethod]
+    [DataRow(0, 0, 60_000)]
+    [DataRow(12, 250, 47_750)]
+    [DataRow(59, 999, 1)]
+    public void GetTimeToNextMinuteShouldEndAsTheClockShowsANewMinute(int second, int millisecond, int expected)
+    {
+        var now = Anchor.AddHours(10).AddSeconds(second).AddMilliseconds(millisecond);
+
+        Assert.AreEqual(expected, BitFullCalendarHelpers.GetTimeToNextMinute(now).TotalMilliseconds);
+    }
+
+    private IRenderedComponent<BitFullCalendar> RenderDayAt(BitFullCalendarSettings settings, int hour, int minute, string culture = "en-US",
+                                                            BitFullCalendarView view = BitFullCalendarView.Day)
+        => RenderComponent<BitFullCalendar>(p =>
+        {
+            p.Add(x => x.CultureName, culture);
+            p.Add(x => x.DefaultView, view);
+            p.Add(x => x.Settings, settings);
+            p.Add(x => x.TimeProvider, new FixedTimeProvider(Anchor.AddHours(hour).AddMinutes(minute)));
+        });
 
     #endregion
 

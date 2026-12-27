@@ -9,4 +9,10 @@ namespace Bit.BlazorUI;
 public partial class _BitFcTimeColumn
 {
     [CascadingParameter] public BitFullCalendarState? State { get; set; }
+
+    /// <summary>
+    /// Where the current time is drawn beside the labels, in hours from the first one; null where it is not (the week
+    /// view draws it inside today's column).
+    /// </summary>
+    [Parameter] public double? NowOffsetHours { get; set; }
 }
