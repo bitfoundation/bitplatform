@@ -224,6 +224,24 @@ public class BitNavBarTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNavBarShouldMarkTheItemsOfAFilledBar()
+    {
+        var component = RenderComponent<BitNavBar<BitNavBarOption>>(parameters =>
+        {
+            parameters.AddChildContent<BitNavBarOption>(option => option.Add(o => o.Text, "One"));
+        });
+
+        // The filled bar's own color variables are read by the class of the item, which follows the parameter.
+        Assert.IsFalse(component.Find(".bit-nbr-itm").ClassList.Contains("bit-nbr-ifl"));
+
+        component.Render(parameters => parameters.Add(p => p.Filled, true));
+        Assert.IsTrue(component.Find(".bit-nbr-itm").ClassList.Contains("bit-nbr-ifl"));
+
+        component.Render(parameters => parameters.Add(p => p.Filled, false));
+        Assert.IsFalse(component.Find(".bit-nbr-itm").ClassList.Contains("bit-nbr-ifl"));
+    }
+
+    [TestMethod]
     public void BitNavBarShouldNotRenderTheFilledClassByDefault()
     {
         var component = RenderComponent<BitNavBar<BitNavBarOption>>();

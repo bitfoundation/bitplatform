@@ -82,6 +82,12 @@ public partial class BitToggleButtonStylesheetTests
         var onColor = variant == "fill" ? "color" : "hover-color";
         StringAssert.Contains(block, $"--bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-{variant}-{onColor}, var(--bit-ToggleButton-{onColor}, #{{$clr-pri-text}})));");
 
+        // With FixedColor the variable of its own is read ahead of those, so a theme's hover color for ordinary toggle
+        // buttons need not recolor the fixed ones (#15913). The class adds no weight, so the checked state still retargets it.
+        StringAssert.Contains(SourceFiles.GetScssBlock(block, "&:where(.bit-tgb-fxc) {"),
+                              $"--bit-tgb-fg: var(--bit-tgb-clr-txt, var(--bit-ToggleButton-{variant}-fixed-color, var(--bit-ToggleButton-fixed-color, var(--bit-ToggleButton-{variant}-{onColor}, var(--bit-ToggleButton-{onColor}, #{{$clr-pri-text}})))));");
+        Assert.IsTrue(stylesheet.IndexOf($"\n{selector} {{", System.StringComparison.Ordinal) < stylesheet.IndexOf("\n.bit-tgb-chk {", System.StringComparison.Ordinal), "The checked state is declared ahead of the variants it retargets.");
+
         // A variant reads a shared color variable only right behind its own twin, and never the tier of another variant.
         Assert.IsFalse(Regex.IsMatch(block, $@"(?<!var\(--bit-ToggleButton-{variant}-[a-z-]+, )var\(--bit-ToggleButton-(?:hover-|active-|disabled-)?(?:color|background|border-color)\b"),
                        $"{selector} reads a shared color variable without its own tier ahead of it.");

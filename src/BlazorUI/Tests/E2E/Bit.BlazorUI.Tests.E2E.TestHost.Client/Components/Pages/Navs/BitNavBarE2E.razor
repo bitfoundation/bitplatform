@@ -264,6 +264,12 @@
             <BitNavBar Id="nbr-vars" Items="_varsItems" Indicator="BitNavBarIndicator.Line" Mode="BitNavMode.Manual" DefaultSelectedItem="_varsItems[0]" />
             <BitNavBar Id="nbr-vars-explicit" Items="_varsExplicitItems" Color="BitColor.Success" Size="BitSize.Small" Indicator="BitNavBarIndicator.Line" Mode="BitNavMode.Manual" DefaultSelectedItem="_varsExplicitItems[0]" />
         </div>
+        <div style="--bit-NavBar-item-hover-color: rgb(30, 30, 30); --bit-NavBar-item-hover-background: rgb(240, 240, 240); --bit-NavBar-selected-color: rgb(0, 60, 120); --bit-NavBar-selected-background: rgb(220, 230, 240); --bit-NavBar-indicator-color: rgb(0, 150, 0); --bit-NavBar-fill-item-hover-color: rgb(250, 250, 250); --bit-NavBar-fill-item-hover-background: rgb(0, 80, 140); --bit-NavBar-fill-selected-color: rgb(255, 255, 200); --bit-NavBar-fill-selected-background: rgb(0, 40, 80); --bit-NavBar-fill-indicator-color: rgb(255, 200, 0);">
+            <BitNavBar Id="nbr-tier-plain" Items="_tierPlainItems" Indicator="BitNavBarIndicator.Line" Mode="BitNavMode.Manual" DefaultSelectedItem="_tierPlainItems[0]" />
+            <BitNavBar Id="nbr-tier-filled" Items="_tierFilledItems" Filled Indicator="BitNavBarIndicator.Line" Mode="BitNavMode.Manual" DefaultSelectedItem="_tierFilledItems[0]" />
+            <BitNavBar Id="nbr-tier-pill" Items="_tierPillItems" Filled Indicator="BitNavBarIndicator.Pill" Mode="BitNavMode.Manual" DefaultSelectedItem="_tierPillItems[0]" />
+            <BitNavBar Id="nbr-tier-explicit" Items="_tierExplicitItems" Filled Color="BitColor.Success" Mode="BitNavMode.Manual" DefaultSelectedItem="_tierExplicitItems[0]" />
+        </div>
         <div style="--bit-NavBar-focus-color: rgb(255, 0, 255);">
             <BitNavBar Id="nbr-focus-color" Items="_focusColorItems" Mode="BitNavMode.Manual" />
         </div>
@@ -534,6 +540,10 @@
         new() { Text = "Off", IconName = BitIconName.Blocked, IsDisabled = true },
     ];
     private readonly List<BitNavBarItem> _varsExplicitItems = [new() { Text = "Selected", IconName = BitIconName.Mail }, new() { Text = "Other", IconName = BitIconName.Home }];
+    private readonly List<BitNavBarItem> _tierPlainItems = [new() { Text = "Selected", IconName = BitIconName.Mail }, new() { Text = "Other", IconName = BitIconName.Home }];
+    private readonly List<BitNavBarItem> _tierFilledItems = [new() { Text = "Selected", IconName = BitIconName.Mail }, new() { Text = "Other", IconName = BitIconName.Home }, new() { Text = "Styled", IconName = BitIconName.Home, Style = "--bit-NavBar-fill-item-hover-background: rgb(90, 0, 90);" }];
+    private readonly List<BitNavBarItem> _tierPillItems = [new() { Text = "Selected", IconName = BitIconName.Mail }, new() { Text = "Other", IconName = BitIconName.Home }];
+    private readonly List<BitNavBarItem> _tierExplicitItems = [new() { Text = "Selected", IconName = BitIconName.Mail }, new() { Text = "Other", IconName = BitIconName.Home }];
     private readonly List<BitNavBarItem> _focusColorItems = Four();
 
     private BitVisibility _visibility = BitVisibility.Visible;

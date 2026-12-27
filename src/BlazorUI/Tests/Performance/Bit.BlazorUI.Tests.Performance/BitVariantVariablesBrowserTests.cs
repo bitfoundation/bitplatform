@@ -37,9 +37,9 @@ public partial class BitVariantVariablesBrowserTests : PerformanceTestBase
     ];
 
     // The words of a twin that only a state the static page is not in paints (a pointer over it, a press, the focus, a
-    // filled box, an error, a selected tag), and the knobs that are no color or width. Each of these is pinned by the
+    // filled box, an error, a selected tag) or a flag it does not set (FixedColor), and the knobs that are no color or width. Each of these is pinned by the
     // stylesheet contract tests; the states a part's own style must reach are driven by the scenario tests below.
-    private static readonly Regex NotAtRest = new(@"(^|-)(hover|active|focus|invalid|filled|selected|toggle|blur|opacity|translucent)(-|$)", RegexOptions.Compiled);
+    private static readonly Regex NotAtRest = new(@"(^|-)(hover|active|focus|invalid|filled|selected|fixed|toggle|blur|opacity|translucent)(-|$)", RegexOptions.Compiled);
 
     // Twins whose part is not rendered by the static page: the remove buttons of a FileInput only exist once files are
     // picked, which AVariableOnAFileInputPartReachesItWhileDisabled does. And a name that only looks like a twin:
@@ -194,6 +194,14 @@ public partial class BitVariantVariablesBrowserTests : PerformanceTestBase
 
                 await button.HoverAsync();
                 Assert.AreEqual(OtherSentinel, await Css(button, "color"), $"The {variant} {component} with FixedColor shifts under the pointer.");
+
+                // The variable of its own keeps it apart from the hover color of the ordinary ones, at rest and hovered.
+                await SetVariables(($"--bit-{component}-{variant}-hover-color", OtherSentinel), ($"--bit-{component}-fixed-color", Sentinel));
+                Assert.AreEqual(Sentinel, await Css(button, "color"), $"The hovered {variant} {component} with FixedColor ignores its own color.");
+                await Page.Mouse.MoveAsync(0, 0);
+                Assert.AreEqual(Sentinel, await Css(button, "color"), $"The {variant} {component} with FixedColor ignores its own color.");
+                await SetVariables(($"--bit-{component}-fixed-color", OtherSentinel), ($"--bit-{component}-{variant}-fixed-color", Sentinel));
+                Assert.AreEqual(Sentinel, await Css(button, "color"), $"The shared fixed color wins over the {variant} {component}'s own.");
             }
 
             // A filled one keeps its resting foreground, which is its on-color already.
