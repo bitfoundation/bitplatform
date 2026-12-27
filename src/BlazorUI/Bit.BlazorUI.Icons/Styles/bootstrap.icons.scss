@@ -328,8 +328,8 @@
 [bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileImage::before { content: "\10F39B"; }
 [bit-icons="bootstrap"] .bit-icon--FileSass::before { font-family: 'bit Bootstrap Icons'; content: "\F75F"; }
 [bit-icons="bootstrap"] .bit-icon--FileSQL::before { font-family: 'bit Bootstrap Icons'; content: "\F7F5"; }
-[bit-icons="bootstrap"] .bit-icon--Filter::before { font-family: 'bit Bootstrap Icons'; content: "\F3E1"; }
-[bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before { content: "\10F3E1"; }
+[bit-icons="bootstrap"] .bit-icon--Filter::before, [bit-icons="bootstrap"] .bit-icon-ex--Filter::before { font-family: 'bit Bootstrap Icons'; content: "\F3E1"; }
+[bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before, [bit-icons="bootstrap"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Filter::before { content: "\10F3E1"; }
 [bit-icons="bootstrap"] .bit-icon--FilterSolid::before { font-family: 'bit Bootstrap Icons'; content: "\10F3E1"; }
 [bit-icons="bootstrap"] .bit-icon--Fingerprint::before { font-family: 'bit Bootstrap Icons'; content: "\F671"; }
 [bit-icons="bootstrap"] .bit-icon--Flag::before { font-family: 'bit Bootstrap Icons'; content: "\F3CC"; }

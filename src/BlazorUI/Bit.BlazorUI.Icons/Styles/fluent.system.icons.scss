@@ -357,8 +357,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileImage::before { content: "\E740"; }
 [bit-icons="fluent"] .bit-icon--FileSass::before { font-family: 'bit Fluent System Icons'; content: "\E799"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileSass::before { content: "\E798"; }
-[bit-icons="fluent"] .bit-icon--Filter::before { font-family: 'bit Fluent System Icons'; content: "\E8A7"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before { content: "\E8A6"; }
+[bit-icons="fluent"] .bit-icon--Filter::before, [bit-icons="fluent"] .bit-icon-ex--Filter::before { font-family: 'bit Fluent System Icons'; content: "\E8A7"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Filter::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Filter::before { content: "\E8A6"; }
 [bit-icons="fluent"] .bit-icon--FilterSolid::before { font-family: 'bit Fluent System Icons'; content: "\E8A6"; }
 [bit-icons="fluent"] .bit-icon--Fingerprint::before { font-family: 'bit Fluent System Icons'; content: "\E8AF"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Fingerprint::before { content: "\E8AE"; }

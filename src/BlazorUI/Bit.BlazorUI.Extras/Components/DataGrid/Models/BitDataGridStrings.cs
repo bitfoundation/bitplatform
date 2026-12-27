@@ -52,6 +52,23 @@ public class BitDataGridStrings
     /// <summary>Toolbar button that clears all active filters.</summary>
     public string ClearFiltersText { get; set; } = "Clear filters";
 
+    /// <summary>Toolbar button that opens the filter builder, and the title of the builder's panel.</summary>
+    public string FilterBuilderText { get; set; } = "Filter builder";
+
+    /// <summary>Accessible name of the filter builder's button while conditions are applied, which show as a number beside
+    /// it. {0} = <see cref="FilterBuilderText"/>, {1} = the number of conditions.</summary>
+    public string FilterBuilderCountFormat { get; set; } = "{0}. Conditions applied: {1}";
+
+    /// <summary>Button of the filter builder's panel that applies the filter and closes it.</summary>
+    public string FilterBuilderApplyText { get; set; } = "Apply";
+
+    /// <summary>Button of the filter builder's panel that empties the filter being built.</summary>
+    public string FilterBuilderClearText { get; set; } = "Clear";
+
+    /// <summary>The words of the filter builder itself: its operators, its buttons and what it says of a filter. English
+    /// when null.</summary>
+    public BitFilterBuilderStrings? FilterBuilder { get; set; }
+
     /// <summary>Toolbar button that downloads the CSV export.</summary>
     public string ExportCsvText { get; set; } = "Export CSV";
 
@@ -278,6 +295,13 @@ public class BitDataGridStrings
 
     /// <summary>A filter or search announcement with the number of rows it leaves. {0} = the announcement, {1} = row count.</summary>
     public string AnnouncementResultsFormat { get; set; } = "{0}. Rows: {1}";
+
+    /// <summary>Announced when a filter tree (<c>AdvancedFilter</c>) is applied from the filter builder or by code.</summary>
+    public string AnnouncementAdvancedFiltered { get; set; } = "Filter applied";
+
+    /// <summary>Announced when the filter tree alone is removed.</summary>
+    public string AnnouncementAdvancedFilterCleared { get; set; } = "Filter cleared";
+
     /// <summary>{0} = column title.</summary>
     public string AnnouncementGrouped { get; set; } = "Grouped by {0}";
     /// <summary>{0} = column title.</summary>

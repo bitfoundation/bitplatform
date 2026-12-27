@@ -1096,6 +1096,28 @@ button.bit-dtg-htext {
     line-height: 1;
 }
 
+/* The number of conditions the filter builder's button applies. */
+.bit-dtg-btn-cnt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: rem2(18px);
+    height: rem2(18px);
+    padding: 0 spacing(0.5);
+    font-size: $tg-fs-xs;
+    line-height: 1;
+    color: $clr-pri-text;
+    background: $clr-pri;
+    border-radius: $shp-radius-full;
+}
+
+/* The buttons under the filter builder, whose panel is outside the grid's root. */
+.bit-dtg-fba {
+    display: flex;
+    flex-wrap: wrap;
+    gap: spacing(1);
+}
+
 /* The command buttons share the row with the data, so they take the small control height. */
 .bit-dtg-cell-command {
     gap: spacing(0.75);

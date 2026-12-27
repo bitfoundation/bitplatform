@@ -1984,7 +1984,16 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         _hasFocus = false;
 
-        _uncommittedImmediateText = null;
+        // Leaving the field ends the edit, so text still waiting out a DebounceTime or ThrottleTime is committed here
+        // rather than that much later: a form saved, or a filter applied, by the very press that took the focus away
+        // reads the number that was typed.
+        var commit = Task.CompletedTask;
+        if (_uncommittedImmediateText is { } pending)
+        {
+            _uncommittedImmediateText = null;
+            ResetInputRateLimiter();
+            commit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = pending });
+        }
 
         // The browser put the formatted text back itself, if it was still untouched (see GetInputValueAsString).
         _plainTextSwappedInBrowser = false;
@@ -1998,6 +2007,11 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         ClassBuilder.Reset();
         StyleBuilder.Reset();
+
+        await commit;
+
+        if (IsDisposed) return;
+
         await OnFocusOut.InvokeAsync(e);
     }
 

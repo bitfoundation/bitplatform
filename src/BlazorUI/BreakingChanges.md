@@ -18,6 +18,24 @@ only in this file.
 
 ## 12.0.0
 
+### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+No name changes. A column filter with `Equals` or `NotEquals` on text compared it exactly when `Items` is an `IQueryable`, while
+the same filter over a list, and every other text operator over either, ignored case. The two now agree: both sides are lowered
+with `ToLower()`, as `Contains` already lowered them, so a provider such as EF Core translates the filter to
+`LOWER(column) = @value`.
+
+- A database whose collation ignores case gives the same rows as before. One that tells case apart now finds more of them.
+- A plain index on the column cannot serve `LOWER(column)`. Where such a filter runs over a large table, index the expression,
+  or filter the query yourself before handing it to the grid.
+
+### An `Immediate` `BitNumberField` commits a number still waiting as the focus leaves it ([#ISSUE](https://github.com/bitfoundation/bitplatform/issues/ISSUE))
+
+No name changes. With `Immediate` and a `DebounceTime` or a `ThrottleTime`, a number typed right before the field was left
+reached the bound value only once that time had passed, and the field showed the old value until then. A form saved by the
+press that took the focus away was saved without it. The field now commits it as the focus leaves, as `BitTextField` does:
+`ValueChanged` and `OnChange` are raised earlier, once, and before `OnFocusOut`, which waits for their handlers.
+
 ### The pager of `BitDataGrid` keeps to one row in a narrow grid ([#16036](https://github.com/bitfoundation/bitplatform/issues/16036))
 
 No name changes, and most apps have nothing to do. The pager used to wrap onto a second row where its parts did not fit. It

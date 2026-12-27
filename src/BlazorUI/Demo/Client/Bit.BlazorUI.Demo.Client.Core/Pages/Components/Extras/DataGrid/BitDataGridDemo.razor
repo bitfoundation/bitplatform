@@ -46,7 +46,7 @@
     <Examples>
 
         <DemoTopic Title="Overview"
-                   Description="Binding the rows and declaring the columns, sorting, the filter row and paging, quick search, row selection, and keyboard cell navigation with clipboard copy.">
+                   Description="Binding the rows and declaring the columns, sorting, the filter row and paging, quick search, the filter builder, row selection, and keyboard cell navigation with clipboard copy.">
             <DemoExample Title="Basic &amp; sorting" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
                 <div>
                     Bind <b>Items</b> and declare the columns; <b>Property</b> binds a column with a typed selector. A header click sorts
@@ -65,7 +65,7 @@
                     Sorting is on by default: <b>Sortable="false"</b> turns it off for the grid, or for one column when set on it.
                     <b>MultiSort</b> (default <code>true</code>) is what lets the modifier click add a column rather than replace the sort, and a
                     column's <b>SortDescendingFirst</b> makes its first click sort descending. A column bound to nothing (a template-only column)
-                    sorts only through <b>SortBy</b> - see <BitLink Underlined Href="/components/datagrid/editing#example8">Templates</BitLink>.
+                    sorts only through <b>SortBy</b> - see <BitLink Underlined Href="/components/datagrid/editing#example9">Templates</BitLink>.
                     Without <b>AriaLabel</b> or <b>AriaLabelledBy</b> the grid is named by <b>Strings.GridLabel</b> ("Data grid"), and
                     <b>AriaDescribedBy</b> adds a description read after the name.
                 </div>
@@ -163,7 +163,51 @@
                 <BitText>@(string.IsNullOrEmpty(searchTerm) ? "No search term." : $"Searching for \"{searchTerm}\".")</BitText>
             </DemoExample>
 
-            <DemoExample Title="Selection" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <DemoExample Title="Advanced filter" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+                <div>
+                    A <b>BitDataGridFilterBuilder</b> beside the columns adds a <i>Filter builder</i> button to the toolbar. It opens a panel
+                    where conditions, and groups of them that match all or any, make up one filter. The rows change once <i>Apply</i> is
+                    pressed, and the button then shows how many conditions are applied.
+                    <br /><br />
+                    The filter is the grid's <b>AdvancedFilter</b>, two-way bindable, so code can set it too. A row has to match it along with
+                    the column filters and the quick search, and <i>Clear filters</i> removes it with them. A condition can name any column with a
+                    <b>Property</b> or <b>Field</b>, hidden or not, unless its <b>Filterable</b> is <i>false</i> (ID here).
+                    <b>FilterFields</b> adds a property no column shows - Supplier here - or replaces what a column offers. The builder takes
+                    <b>Presets</b>, <b>ShowSummary</b>, <b>ShowNegate</b>, <b>MaxDepth</b> and <b>ValueEditors</b> as the
+                    <BitLink Underlined Href="/components/filterbuilder">FilterBuilder</BitLink> does.
+                    <br /><br />
+                    It works in every data mode but a lazily loaded tree. A tree keeps the branches with a match, an IQueryable gets one more
+                    <i>Where</i>, and exports hold the filtered rows. <b>GetState</b> keeps the filter with the rest of the state.
+                </div>
+                <br />
+                <BitDataGrid Items="@advancedProducts" Height="430px" Pageable="true" PageSize="10"
+                             @bind-AdvancedFilter="advancedFilter" FilterFields="advancedFields">
+                    <BitDataGridColumn Property="p => p.Id" Title="ID" Width="70px" Align="BitTextAlign.End" Filterable="false" />
+                    <BitDataGridColumn Property="p => p.Name" Width="220px" />
+                    <BitDataGridColumn Property="p => p.Category" />
+                    <BitDataGridColumn Property="p => p.Price" Format="C2" Align="BitTextAlign.End" />
+                    <BitDataGridColumn Property="p => p.Stock" Align="BitTextAlign.End" />
+                    <BitDataGridColumn Property="p => p.ReleaseDate" Title="Released" Format="yyyy-MM-dd" />
+                    <BitDataGridFilterBuilder Presets="advancedPresets" ShowSummary />
+                </BitDataGrid>
+                <br /><br />
+                <div>
+                    With <b>OnRead</b> and <b>OnLoadMore</b> the filter comes as the request's <b>AdvancedFilter</b>, and
+                    <b>BitDataGridFilter.Apply</b> runs it over a list or an IQueryable. The fields the handler lists decide what may be
+                    filtered by, so a request from a browser reads no property the server did not list. <b>MaxDepth="1"</b> makes the
+                    builder a plain list of conditions, with no groups.
+                </div>
+                <br />
+                <BitDataGrid OnRead="LoadAdvancedData" Height="300px" Pageable="true" PageSize="5">
+                    <BitDataGridColumn Property="p => p.Id" Title="ID" Width="70px" Align="BitTextAlign.End" />
+                    <BitDataGridColumn Property="p => p.Name" Width="220px" />
+                    <BitDataGridColumn Property="p => p.Category" />
+                    <BitDataGridColumn Property="p => p.Price" Format="C2" Align="BitTextAlign.End" />
+                    <BitDataGridFilterBuilder MaxDepth="1" />
+                </BitDataGrid>
+            </DemoExample>
+
+            <DemoExample Title="Selection" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
                 <div>
                     <b>SelectionMode</b> picks a row click (Single, which makes the cells navigable so Space selects too) or checkboxes with a
                     select-all box (Multiple); Shift+click selects a range.
@@ -205,7 +249,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Keyboard &amp; clipboard" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <DemoExample Title="Keyboard &amp; clipboard" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
                 <div>
                     <b>CellNavigation</b> makes the cells a single tab stop (the APG grid pattern): the arrows, Home/End, Ctrl+Home/End and
                     Page Up/Down move between them, Space toggles the row, Shift+Space extends the range and Ctrl+A selects every row - so the
@@ -216,7 +260,7 @@
                     Cell <b>EditMode</b>. With it off, no cell takes the focus and the grid is announced as a plain table (a tree stays a
                     <i>treegrid</i>). In an editable grid Enter or F2 opens the focused cell's editor, typing into a text or number cell opens it
                     with what was typed, and Delete deletes the row (see
-                    <BitLink Underlined Href="/components/datagrid/editing#example6">Inline editing</BitLink>). With <b>VirtualizeColumns</b> the arrows
+                    <BitLink Underlined Href="/components/datagrid/editing#example7">Inline editing</BitLink>). With <b>VirtualizeColumns</b> the arrows
                     only reach the columns that are rendered.
                     <br /><br />
                     Copying takes the selected rows, or the focused row when nothing is selected, with a header line of the column titles.
@@ -247,7 +291,7 @@
 
         <DemoTopic Title="Editing, grouping & templates" Route="editing"
                    Description="Inline row and cell editing with validation, grouping with group and footer aggregates, cell, header and footer templates with custom sort keys, and master-detail rows.">
-            <DemoExample Title="Inline editing" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <DemoExample Title="Inline editing" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
                 <div>
                     <b>Editable</b> adds a command column and <b>NewItemFactory</b> an <i>Add</i> button. Editors follow each column's type,
                     edits are buffered until saved, and <b>Validate</b> blocks an invalid value (clear a name, or enter a negative price).
@@ -298,7 +342,7 @@
                 <BitText>@editStatus</BitText>
             </DemoExample>
 
-            <DemoExample Title="Grouping &amp; aggregates" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <DemoExample Title="Grouping &amp; aggregates" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
                 <div>
                     <b>Groupable</b> adds a ⊞ toggle to the headers; group by Category, then Supplier, for nested groups. Each group shows its
                     columns' <b>Aggregate</b>, <b>ShowFooter</b> shows the grand totals, and <b>AggregateBy</b> computes a custom one.
@@ -337,7 +381,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Templates" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <DemoExample Title="Templates" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
                 <div>
                     <b>Template</b>, <b>HeaderTemplate</b> and <b>FooterTemplate</b> render any markup. A template-only column sorts by its
                     <b>SortBy</b> key, and <b>Comparer</b> replaces the ordering itself - Stock sorts in-stock rows first.
@@ -350,7 +394,7 @@
                     <br /><br />
                     A template-only column (no <b>Property</b> or <b>Field</b>, like Value) has no value of its own: give it a
                     <b>ColumnId</b>, since its id is otherwise generated, and know that it is not filtered, grouped, searched or exported
-                    unless you give it an <b>ExportValue</b> (see <BitLink Underlined Href="/components/datagrid/data#example21">Export</BitLink>).
+                    unless you give it an <b>ExportValue</b> (see <BitLink Underlined Href="/components/datagrid/data#example22">Export</BitLink>).
                     <b>SortBy</b> and <b>Comparer</b> run in memory only: an IQueryable sorts a bound column by its property and cannot sort
                     a template-only one, and <b>OnRead</b> / <b>OnLoadMore</b> receive the column id to sort by - a template-only column
                     takes part there with <b>ServerSortable</b> and a <b>ColumnId</b>. <b>SortBy</b> on a bound column replaces its value
@@ -389,7 +433,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Detail rows" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <DemoExample Title="Detail rows" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
                 <div>
                     <b>DetailTemplate</b> renders anything under a row - here a nested grid. A row opens from its ▸ toggle, from a click on
                     the row (<b>ExpandDetailOnRowClick</b>) or from code; <b>ShowDetailToggle="false"</b> hides the toggle column,
@@ -437,7 +481,7 @@
 
         <DemoTopic Title="Columns & styling" Route="columns"
                    Description="Resizing, reordering, hiding, freezing and grouping columns, column spans, borders, stripes and row numbers, row and cell styles with tooltips, text wrapping and row height, and the empty and loading states.">
-            <DemoExample Title="Column layout" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <DemoExample Title="Column layout" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
                 <div>
                     <b>Resizable</b>: drag a header's edge, double-click it to fit the content, or focus it and use the arrow keys (Home/End go
                     to <b>MinWidth</b>/<b>MaxWidth</b>, Enter fits). <b>Reorderable</b>: drag a header, press Ctrl+←/→ on it, or use the arrows in
@@ -471,7 +515,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Column spanning" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <DemoExample Title="Column spanning" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
                 <div>
                     <b>ColSpan</b> lets a cell cover the next columns of its row: a discontinued product's name spans Category, and a premium
                     price spans Stock. Assistive technologies get the span through <i>aria-colspan</i>.
@@ -515,7 +559,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Borders, striping &amp; row numbers" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <DemoExample Title="Borders, striping &amp; row numbers" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
                 <div>
                     <b>Bordered</b>, <b>Striped</b> and <b>Hoverable</b> are on by default. <b>ShowRowNumbers</b> numbers the rows by their place
                     in the whole data set - page 2 starts at 9 - and is never exported.
@@ -523,7 +567,7 @@
                     <b>Bordered</b> draws the outer border and the lines between columns; the lines between rows are drawn either way.
                     <b>Striped</b> shades every other row and <b>Hoverable</b> highlights the row under the pointer. Their colors are the
                     <b>--bit-DataGrid-border-color</b>, <b>-stripe-background</b> and <b>-hover-background</b> CSS variables (see
-                    <BitLink Underlined Href="/components/datagrid/localization#example31">Style &amp; Class</BitLink>). Row numbers keep counting
+                    <BitLink Underlined Href="/components/datagrid/localization#example32">Style &amp; Class</BitLink>). Row numbers keep counting
                     across pages, a virtualized window and infinite-scroll batches, and are left out of the clipboard as well as the exports.
                 </div>
                 <br />
@@ -545,7 +589,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Row &amp; cell styling" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" CodeFiles="@example13CodeFiles" Id="example13">
+            <DemoExample Title="Row &amp; cell styling" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" CodeFiles="@example14CodeFiles" Id="example14">
                 <div>
                     <b>RowClass</b> and <b>RowStyle</b> style a row from its data - out-of-stock rows turn red, premium ones bold;
                     a column's <b>CellClassSelector</b> and <b>CellStyleSelector</b> do the same for its own cells - low stock in amber.
@@ -581,14 +625,14 @@
                 </div>
             </DemoExample>
 
-            <DemoExample Title="Text wrapping &amp; row height" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <DemoExample Title="Text wrapping &amp; row height" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
                 <div>
                     <b>WrapCellText</b> wraps long values (and headers) instead of cutting them off, and the row grows to fit; a column overrides it
                     with <b>WrapText</b>. <b>RowHeight</b> (36) is every row's minimum height, and <b>RowHeightSelector</b> sets it per row - premium
                     products here. Wrapping is off while <b>Virtualize</b> is on, which needs every row at exactly RowHeight.
                     <br /><br />
                     Without wrapping, a value too long for its column is cut off with an ellipsis; <b>ShowCellTooltips</b> (in
-                    <BitLink Underlined Href="#example13">Row &amp; cell styling</BitLink>) keeps it readable instead. <b>WrapText="false"</b> keeps a
+                    <BitLink Underlined Href="#example14">Row &amp; cell styling</BitLink>) keeps it readable instead. <b>WrapText="false"</b> keeps a
                     column on one line while the grid wraps, as the ID, Price and Stock columns do here, and <b>WrapText="true"</b> wraps
                     one column of a grid that does not. Both heights are in pixels and are minimums: a row still grows to fit wrapped
                     text. While <b>Virtualize</b> is on, <b>RowHeightSelector</b> is ignored as well and <b>RowHeight</b> is every row's
@@ -609,7 +653,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Empty &amp; loading states" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <DemoExample Title="Empty &amp; loading states" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
                 <div>
                     With no rows the grid shows a message, or your <b>EmptyTemplate</b>. <b>Loading</b> shows a spinner - or your
                     <b>LoadingTemplate</b> - in place of the rows and marks the grid <i>aria-busy</i>.
@@ -652,7 +696,7 @@
 
         <DemoTopic Title="Data & performance" Route="data"
                    Description="The data modes - eager and lazily loaded trees, row and column virtualization, server-side paging with OnRead, infinite scrolling, IQueryable sources - and CSV and Excel export.">
-            <DemoExample Title="Tree data" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <DemoExample Title="Tree data" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
                 <div>
                     <b>ChildrenSelector</b> turns <b>Items</b> into the roots of a tree (a <i>treegrid</i> whose rows carry their level and
                     expanded state). Sorting keeps the hierarchy, and a search or filter prunes it to the matching branches.
@@ -703,7 +747,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Virtualization" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17" PreventRenderForMcpClient>
+            <DemoExample Title="Virtualization" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18" PreventRenderForMcpClient>
                 <div>
                     <b>Virtualize</b> renders only the rows in view (it needs a <b>Height</b>), and <b>VirtualizeColumns</b> does the same for
                     columns, which then need pixel widths. This grid has 42 columns; try 100,000 rows. A grouped view is virtualized
@@ -713,7 +757,7 @@
                     <b>Virtualize</b> is on: <b>RowHeightSelector</b> and <b>WrapCellText</b> are ignored, and an open detail row is not
                     accounted for - use paging with detail rows. Without a <b>Height</b> the grid has no viewport of its own to scroll.
                     With <b>OnRead</b> and no pager, the rows are read from your code window by window as they scroll in (see
-                    <BitLink Underlined Href="#example18">Server-side data</BitLink>).
+                    <BitLink Underlined Href="#example19">Server-side data</BitLink>).
                     <br /><br />
                     <b>VirtualizeColumns</b> replaces the columns scrolled out of view with spacers. It places them from their pixel
                     widths - a column with another unit falls back to a default width - and is not applied while a column has a
@@ -742,7 +786,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Server-side data" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+            <DemoExample Title="Server-side data" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
                 <div>
                     <b>OnRead</b> hands sorting, filtering, searching and paging to your code: each request carries the page window, the
                     descriptors, the search term and a <i>CancellationToken</i> the grid cancels when a newer request replaces it. Return the
@@ -820,7 +864,7 @@
                 <BitText>@serverLastError</BitText>
             </DemoExample>
 
-            <DemoExample Title="Infinite scrolling" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+            <DemoExample Title="Infinite scrolling" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
                 <div>
                     <b>OnLoadMore</b> appends the next <b>LoadMoreBatchSize</b> rows as the user nears the end - no total, no pager - and stops at a
                     short batch. It needs a <b>Height</b>. An export asks once for every row with <i>Take = null</i>.
@@ -846,7 +890,7 @@
                 <BitText>@infiniteLog</BitText>
             </DemoExample>
 
-            <DemoExample Title="IQueryable data source" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
+            <DemoExample Title="IQueryable data source" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
                 <div>
                     Bind an <b>IQueryable&lt;T&gt;</b> - an EF Core <i>DbSet</i>, say - and the filters, sorts, search and paging become an
                     expression the provider runs at the source, so only the current page is materialized.
@@ -872,7 +916,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Export" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
+            <DemoExample Title="Export" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
                 <div>
                     <b>ShowCsvExport</b> and <b>ShowExcelExport</b> download every matching row (not just the page) as CSV or a real .xlsx with
                     typed cells, an AutoFilter, frozen panes for <b>Frozen</b> columns and merged cells for <b>ColSpan</b>;
@@ -923,9 +967,9 @@
                 <br />
                 <div>
                     <b>ToolbarIconOnly</b> renders the toolbar's buttons as icons for a compact toolbar - the exports, Columns, Clear
-                    filters (once a filter is on) and Add row - their text kept as the accessible name and shown in a tooltip on hover,
+                    filters (once a filter is on), Filter builder and Add row - their text kept as the accessible name and shown in a tooltip on hover,
                     focus and touch. A button with no icon of its own draws a built-in one; <b>CsvExportIconName</b>,
-                    <b>ExcelExportIconName</b>, <b>ColumnChooserIconName</b>, <b>ClearFiltersIconName</b> and <b>AddRowIconName</b>
+                    <b>ExcelExportIconName</b>, <b>ColumnChooserIconName</b>, <b>ClearFiltersIconName</b>, <b>FilterBuilderIconName</b> and <b>AddRowIconName</b>
                     (or their <b>...Icon</b> twins for an external icon library) pick another, also shown beside the text when it is not
                     hidden.
                 </div>
@@ -942,7 +986,7 @@
 
         <DemoTopic Title="Interaction & state" Route="interaction"
                    Description="Dragging rows into a new order, row and cell events with a custom context menu, the programmatic API and its change events, and saving and restoring the grid's state.">
-            <DemoExample Title="Row reordering" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
+            <DemoExample Title="Row reordering" RazorCode="@example23RazorCode" CsharpCode="@example23CsharpCode" Id="example23">
                 <div>
                     <b>RowReorderable</b> adds a ⠿ handle: drag it onto another row (mouse, touch or pen), or focus it and press ↑/↓. The grid
                     moves the item in the bound list and raises <b>OnRowReorder</b>. It pauses while the view is sorted, filtered or grouped.
@@ -966,7 +1010,7 @@
                 <BitText>@reorderLog</BitText>
             </DemoExample>
 
-            <DemoExample Title="Cell events &amp; context menu" RazorCode="@example23RazorCode" CsharpCode="@example23CsharpCode" CodeFiles="@example23CodeFiles" Id="example23">
+            <DemoExample Title="Cell events &amp; context menu" RazorCode="@example24RazorCode" CsharpCode="@example24CsharpCode" CodeFiles="@example24CodeFiles" Id="example24">
                 <div>
                     <b>OnCellClick</b>, <b>OnCellDoubleClick</b> and <b>OnCellContextMenu</b> report the row, the column, the value and the mouse
                     event; right-click a cell for a custom menu. <b>OnRowClick</b> and <b>OnRowDoubleClick</b> report the row alone.
@@ -1011,7 +1055,7 @@
                 }
             </DemoExample>
 
-            <DemoExample Title="Programmatic control" RazorCode="@example24RazorCode" CsharpCode="@example24CsharpCode" Id="example24">
+            <DemoExample Title="Programmatic control" RazorCode="@example25RazorCode" CsharpCode="@example25CsharpCode" Id="example25">
                 <div>
                     Everything the UI does is public API: <b>SortByAsync</b>, <b>ApplyFilterAsync</b>, <b>GroupByAsync</b>, <b>GoToPageAsync</b>,
                     <b>SetPageSizeAsync</b>, <b>MoveColumnAsync</b>, <b>SearchAsync</b>, <b>RefreshAsync</b> and more. <b>OnSortChange</b>,
@@ -1066,14 +1110,14 @@
                 <BitText>@apiViewLog</BitText>
             </DemoExample>
 
-            <DemoExample Title="State persistence" RazorCode="@example25RazorCode" CsharpCode="@example25CsharpCode" Id="example25">
+            <DemoExample Title="State persistence" RazorCode="@example26RazorCode" CsharpCode="@example26CsharpCode" Id="example26">
                 <div>
-                    <b>OnStateChange</b> hands over a <b>GetState</b> snapshot - page and page size, search, sorts, filters, groups and which are
+                    <b>OnStateChange</b> hands over a <b>GetState</b> snapshot - page and page size, search, sorts, filters, the advanced filter, groups and which are
                     open, and each column's order, width and visibility - after every change. Store it, then give it to <b>ApplyStateAsync</b>
                     on a new grid; recreate this one to see. A JSON round trip is fine: filter values are converted back to their column's type.
                     <br /><br />
                     The snapshot is a plain <b>BitDataGridState</b> - <b>CurrentPage</b>, <b>PageSize</b> (null while the
-                    <b>PageSize</b> parameter applies), <b>Search</b>, <b>Sorts</b>, <b>Filters</b>, <b>Groups</b>, <b>GroupsCollapsed</b>
+                    <b>PageSize</b> parameter applies), <b>Search</b>, <b>Sorts</b>, <b>Filters</b>, <b>AdvancedFilter</b>, <b>Groups</b>, <b>GroupsCollapsed</b>
                     with the <b>GroupExpansionOverrides</b>, and a <b>BitDataGridColumnState</b> per column (<b>ColumnId</b>,
                     <b>Visible</b>, the resized <b>Width</b> and the <b>Order</b>) - so it serializes as it is, to local storage or a
                     user profile. It does not hold the selection, the open detail rows or the open tree nodes (a tree node is known only
@@ -1105,7 +1149,7 @@
 
         <DemoTopic Title="Localization & appearance" Route="localization"
                    Description="Translating the grid's texts and its values, the disabled grid, app-wide defaults through BitParams, the pager and toolbar layout, Style & Class with the CSS variables, and right-to-left grids.">
-            <DemoExample Title="Localization" RazorCode="@example26RazorCode" CsharpCode="@example26CsharpCode" Id="example26">
+            <DemoExample Title="Localization" RazorCode="@example27RazorCode" CsharpCode="@example27CsharpCode" Id="example27">
                 <div>
                     Every string the grid renders or announces - pager, messages, placeholders, buttons, accessible names and live-region
                     announcements - comes from <b>Strings</b>. Override what you need; the rest keeps its English default.
@@ -1114,12 +1158,12 @@
                     kept (<b>PagerRangeFormat</b> takes the first row, the last row and the total). <b>EmptyText</b> and
                     <b>NoMatchesText</b> default to <b>BitStrings.Current</b>, so an app that localizes BitStrings already has them. Hand the
                     same instance to every grid of an app through <b>BitParams</b> (see
-                    <BitLink Underlined Href="#example28">Cascading parameters</BitLink>).
+                    <BitLink Underlined Href="#example29">Cascading parameters</BitLink>).
                     <br /><br />
                     The column titles are yours: set <b>Title</b> in the user's language, since the default is the property name.
                     <b>Format</b> writes numbers and dates in the current culture (the Preis column's <code>C2</code> writes the page culture's currency), and
                     a cell's values themselves can be translated with <b>ValueText</b> (see
-                    <BitLink Underlined Href="#example29">Value text</BitLink>).
+                    <BitLink Underlined Href="#example30">Value text</BitLink>).
                 </div>
                 <br />
                 <BitDataGrid Items="@localizedProducts" Height="420px" Strings="@germanStrings"
@@ -1131,7 +1175,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Disabled" RazorCode="@example27RazorCode" CsharpCode="@example27CsharpCode" Id="example27">
+            <DemoExample Title="Disabled" RazorCode="@example28RazorCode" CsharpCode="@example28CsharpCode" Id="example28">
                 <div>
                     <b>Disabled</b> keeps the data readable - a focused cell still moves and copies - but disables every control and
                     gesture in the grid, which reports <i>aria-disabled</i>.
@@ -1156,7 +1200,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Cascading parameters" RazorCode="@example28RazorCode" CsharpCode="@example28CsharpCode" Id="example28">
+            <DemoExample Title="Cascading parameters" RazorCode="@example29RazorCode" CsharpCode="@example29CsharpCode" Id="example29">
                 <div>
                     <b>BitParams</b> carries a <b>BitDataGridParams</b> to every grid under it - the defaults an app wants everywhere,
                     <b>Strings</b> included. Both grids here take row numbers, a filter row and pages of 5 from it; they are defaults, not
@@ -1188,7 +1232,7 @@
                 </BitParams>
             </DemoExample>
 
-            <DemoExample Title="Value text" RazorCode="@example29RazorCode" CsharpCode="@example29CsharpCode" Id="example29">
+            <DemoExample Title="Value text" RazorCode="@example30RazorCode" CsharpCode="@example30CsharpCode" Id="example30">
                 <div>
                     <b>ValueText</b> sets the text a column's values are shown as - a translated or friendlier name for each member of an
                     enum, a word for a boolean - without changing the data. It receives a non-null value of the bound property and
@@ -1220,7 +1264,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Pager &amp; toolbar" RazorCode="@example30RazorCode" CsharpCode="@example30CsharpCode" Id="example30">
+            <DemoExample Title="Pager &amp; toolbar" RazorCode="@example31RazorCode" CsharpCode="@example31CsharpCode" Id="example31">
                 <div>
                     <b>PagerPlacement</b> puts the pager below the rows (<i>Bottom</i>, the default), above them (<i>Top</i>) or both
                     (<i>TopAndBottom</i>); any other <b>BitPlacement</b> value is Bottom. <b>PageSizeOptions</b> are the sizes the pager's
@@ -1236,7 +1280,7 @@
                     <br /><br />
                     <b>ShowHeader="false"</b> hides the header rows - the column titles, the <b>Group</b> headers and the filter row - for a
                     grid read as a plain list. Without headers there is nothing to click to sort, resize or reorder a column, so those are
-                    left to the API (<BitLink Underlined Href="/components/datagrid/interaction#example24">Programmatic control</BitLink>).
+                    left to the API (<BitLink Underlined Href="/components/datagrid/interaction#example25">Programmatic control</BitLink>).
                 </div>
                 <br />
                 <BitDataGrid Items="@pagerProducts" Height="360px" ShowHeader="pagerShowHeader"
@@ -1262,12 +1306,12 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="Style &amp; Class" RazorCode="@example31RazorCode" CsharpCode="@example31CsharpCode" CodeFiles="@example31CodeFiles" Id="example31">
+            <DemoExample Title="Style &amp; Class" RazorCode="@example32RazorCode" CsharpCode="@example32CsharpCode" CodeFiles="@example32CodeFiles" Id="example32">
                 <div>
                     <b>Style</b> and <b>Class</b> land on the root; <b>Styles</b> and <b>Classes</b> reach each part on its own - the toolbar, the
                     header row and cells, the rows, a selected row, the cells, the footer, the pager and more.
                     <br /><br />
-                    The parts are <b>Root</b>, <b>Toolbar</b>, <b>ColumnChooser</b>, <b>Viewport</b> (the scrolling area), <b>HeaderRow</b>,
+                    The parts are <b>Root</b>, <b>Toolbar</b>, <b>ColumnChooser</b>, <b>FilterBuilder</b> (its panel), <b>FilterBuilderActions</b>, <b>Viewport</b> (the scrolling area), <b>HeaderRow</b>,
                     <b>HeaderCell</b>, <b>FilterRow</b>, <b>Row</b>, <b>SelectedRow</b>, <b>Cell</b>, <b>GroupRow</b>, <b>DetailRow</b>,
                     <b>FooterRow</b>, <b>Pager</b>, <b>Empty</b>, <b>Loading</b> and <b>ReadError</b>. A part's class comes before the
                     per-row and per-column ones (<b>RowClass</b>, a column's <b>HeaderClass</b> and <b>CellClass</b>), which therefore win
@@ -1312,7 +1356,7 @@
                 </BitDataGrid>
             </DemoExample>
 
-            <DemoExample Title="RTL" RazorCode="@example32RazorCode" CsharpCode="@example32CsharpCode" Id="example32" PreventRenderForMcpClient>
+            <DemoExample Title="RTL" RazorCode="@example33RazorCode" CsharpCode="@example33CsharpCode" Id="example33" PreventRenderForMcpClient>
                 <div>
                     <b>Dir="BitDir.Rtl"</b> mirrors the grid: frozen columns, arrows and keyboard navigation follow the reading direction.
                     Without it, the grid takes a cascaded <b>BitDir</b>, or else the page's direction.
