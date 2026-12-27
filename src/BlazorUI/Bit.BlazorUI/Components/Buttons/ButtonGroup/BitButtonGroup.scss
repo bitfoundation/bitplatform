@@ -464,8 +464,12 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 
 // The icon, the spinner and the selection indicator share one slot of exactly this size, so an icon
 // replaced by a spinner - or a check mark appearing - moves nothing around it.
+// The glyph is drawn in the ::before of the icon, which an icon set gives a font of its own. While either font is still
+// loading - and for good where the two sit differently on the line - their baselines differ, and the line holding both
+// is taller than the line-height of 1. The height keeps the box, and with it the button, at the size of the icon.
 .bit-btg-ico {
     flex: none;
+    height: 1em;
     line-height: 1;
     font-size: var(--bit-btg-itm-ics);
 }

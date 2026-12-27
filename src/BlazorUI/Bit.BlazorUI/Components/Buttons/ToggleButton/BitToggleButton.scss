@@ -178,6 +178,10 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
     // its size class there and square everywhere else. Pinned to the glyph itself, the box is the same on all
     // three, and the padding around it is what the size class actually controls.
     line-height: 1;
+    // An icon set draws the glyph, in the ::before, with a font of its own. While either font is still loading - and for
+    // good where the two sit differently on the line - their baselines differ, and the line holding both is taller than
+    // the line-height, so the height is what keeps the box at the size of the icon.
+    height: 1em;
     text-align: center;
     font-size: var(--bit-tgb-ico);
 }
@@ -187,6 +191,7 @@ $tgb-private-properties: clr-txt, clr, clr-fg, clr-hover, clr-active, clr-focus,
 }
 
 .bit-tgb-chm {
+    height: 1em;
     flex-shrink: 0;
     line-height: 1;
     text-align: center;

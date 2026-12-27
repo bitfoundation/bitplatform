@@ -139,6 +139,13 @@ $acb-private-properties: clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text,
     transition: color $mot-duration-short $mot-easing;
 }
 
+// The glyph is drawn in the ::before of the icon, which an icon set gives a font of its own. While either font is still
+// loading - and for good where the two sit differently on the line - their baselines differ, and the line holding both
+// is taller than the line-height of 1. The height keeps the box, and with it the button, at the size of the icon.
+.bit-acb-ico {
+    height: 1em;
+}
+
 .bit-acb-ict {
     display: inline-flex;
     align-items: center;

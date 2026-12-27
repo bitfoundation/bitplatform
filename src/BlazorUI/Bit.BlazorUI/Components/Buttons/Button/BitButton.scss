@@ -214,7 +214,11 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     font-size: var(--bit-btn-sct-fontsize, var(--bit-Button-secondary-font-size, #{$tg-fs-xs}));
 }
 
+// The glyph is drawn in the ::before of the icon, which an icon set gives a font of its own. While either font is still
+// loading - and for good where the two sit differently on the line - their baselines differ, and the line holding both
+// is taller than the line-height of 1. The height keeps the box, and with it the button, at the size of the icon.
 .bit-btn-icn {
+    height: 1em;
     line-height: 1;
     flex-shrink: 0;
     font-size: var(--bit-btn-icn-size, var(--bit-Button-icon-size, #{$siz-icon-md}));

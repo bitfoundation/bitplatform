@@ -214,8 +214,13 @@ $mnb-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-dark, 
     @include spinner-ring(var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md})), currentcolor, $clr-brd-sec);
 }
 
+// The glyph is drawn in the ::before of the icon, which an icon set gives a font of its own. While either font is still
+// loading - and for good where the two sit differently on the line - their baselines differ, and the line holding both
+// is taller than the line-height of 1. The height keeps the box, and with it the button, at the size of the icon - and
+// the row of an item, whose icons below set it as well.
 .bit-mnb-ico,
 .bit-mnb-chv {
+    height: 1em;
     line-height: 1;
     flex-shrink: 0;
     font-size: var(--bit-mnb-icon-size, var(--bit-MenuButton-icon-size, #{$siz-icon-md}));
@@ -629,6 +634,7 @@ $mnb-cal-private-properties: cal-bg;
 }
 
 .bit-mnb-iic {
+    height: 1em;
     line-height: 1;
     flex-shrink: 0;
     color: inherit;
@@ -638,6 +644,7 @@ $mnb-cal-private-properties: cal-bg;
 // The check column of a checkable item. It is reserved on every item of a menu that has one, so the labels of
 // the checked and the unchecked items line up with each other instead of shifting as the state changes.
 .bit-mnb-ick {
+    height: 1em;
     flex-shrink: 0;
     line-height: 1;
     visibility: hidden;
@@ -654,6 +661,7 @@ $mnb-cal-private-properties: cal-bg;
 // text is already there, which it then simply follows - and mirrored in a right-to-left menu, so one icon
 // serves both directions.
 .bit-mnb-sch {
+    height: 1em;
     line-height: 1;
     flex-shrink: 0;
     color: inherit;
