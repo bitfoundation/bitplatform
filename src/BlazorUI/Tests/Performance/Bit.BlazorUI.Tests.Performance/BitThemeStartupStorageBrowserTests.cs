@@ -75,6 +75,22 @@ public class BitThemeStartupStorageBrowserTests : PerformanceTestBase
         Assert.AreEqual("fluent2-dark", await Cookie("bit-theme-preference"));
     }
 
+    [TestMethod]
+    public async Task AThemeAHandlerPicksAsThePageStarts_IsStored()
+    {
+        await Page.AddInitScriptAsync("""
+            document.addEventListener('bit-theme-change', () => {
+                if (BitBlazorUI.Theme.get() !== 'fluent2-dark') BitBlazorUI.Theme.set('fluent2-dark');
+            });
+            """);
+
+        await Open($"{Both}&default=fluent2-light");
+
+        await AssertTheme("fluent2-dark");
+        Assert.AreEqual("fluent2-dark", await Stored("bit-current-theme"));
+        Assert.AreEqual("fluent2-dark", await Cookie("bit-theme-preference"));
+    }
+
     private async Task AssertNothingIsStored()
     {
         Assert.IsNull(await Stored("bit-current-theme"));

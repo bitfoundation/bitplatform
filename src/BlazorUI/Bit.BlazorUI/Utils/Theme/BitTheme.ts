@@ -94,7 +94,7 @@ namespace BitBlazorUI {
     }
 
     interface ThemeSetOptions {
-        /** When true, startup init so resolved light/dark does not disable OS sync from bit-theme-system. */
+        /** When true, startup init: resolved light/dark does not disable OS sync from bit-theme-system, and init stores what is to be stored. */
         fromInit?: boolean;
         /** Reserved for internal OS refresh paths (same as normal set without touching follow-system flags). */
         internalOsRefresh?: boolean;
@@ -222,9 +222,6 @@ namespace BitBlazorUI {
         public static init(options: ThemeOptions) {
             Object.assign(Theme._initOptions, options);
 
-            let deferPersist = false;
-            let deferPersistCookie = false;
-
             if (Theme._initOptions.onChange) {
                 Theme._onThemeChange = Theme._initOptions.onChange;
             }
@@ -258,8 +255,8 @@ namespace BitBlazorUI {
             // A stored pair the page has since come to declare itself, or no longer offers, is no pick of
             // the visitor's any more: it is dropped from storage too, so a later change of the page's pair
             // reaches them again, and a preference of it is carried onto the active pair as the scheme it
-            // was. The pair in use, if there is one, takes its place, and set() below stores the scheme marker
-            // of a preference.
+            // was. The pair in use, if there is one, takes its place, and a preference's scheme marker is
+            // stored below.
             if (stored.pair && (!storedPair || !Theme._runtimePair)) {
                 stored.scheme = persisted === stored.pair[1] ? 'dark' : persisted === stored.pair[0] ? 'light' : null;
                 Theme.writePersistedPair(Theme.pairStoreValue(null));
@@ -304,7 +301,7 @@ namespace BitBlazorUI {
                 if (persisted) {
                     // A preference stored as the light or dark theme of the page's pair follows that pair
                     // - the app may have switched presets since - so the visitor keeps their light or dark
-                    // choice; set() below then stores what it resolved to. So does one the page no longer
+                    // choice, and what it resolved to is stored below. So does one the page no longer
                     // offers, going by its name's "dark" ending as the stylesheets classify it. Anything
                     // else is restored as it is: a theme pinned outside the pair is a choice of its own.
                     theme = persisted !== Theme.SYSTEM_THEME && stored.scheme
@@ -314,15 +311,6 @@ namespace BitBlazorUI {
                     // stop following the OS even when <html bit-theme-system> is present.
                     Theme._stopFollowingSystem = persisted !== Theme.SYSTEM_THEME;
                 }
-
-                // The initial set() stores only what the visitor picked. With nothing persisted yet, both
-                // stores are off for it: the page's own theme, or the one the OS resolved to, would read as
-                // an explicit choice at the next init, which then neither follows the OS nor takes a new
-                // default of the page. A preference only the cookie holds stays in the cookie.
-                deferPersist = Theme._persist && !Theme.readStoredPreference();
-                deferPersistCookie = Theme._persistCookie && !persisted;
-                if (deferPersist) Theme._persist = false;
-                if (deferPersistCookie) Theme._persistCookie = false;
             }
 
             // Any `system` opt-in (system: true, bit-theme="system" or bit-theme-default="system")
@@ -335,15 +323,17 @@ namespace BitBlazorUI {
                 Theme._runtimeFollowSystem = true;
             }
 
+            // Only what the visitor picked is stored: the page's own theme, or the one the OS resolved to, would
+            // read as an explicit choice at the next init, which then neither follows the OS nor takes a new
+            // default of the page. A preference only the cookie holds stays in the cookie.
+            if (persisted) {
+                const persist = Theme._persist;
+                Theme._persist = !!Theme.readStoredPreference();
+                Theme.writePersisted(theme);
+                Theme._persist = persist;
+            }
+
             Theme.set(theme, { fromInit: true });
-
-            if (deferPersist) {
-                Theme._persist = true;
-            }
-
-            if (deferPersistCookie) {
-                Theme._persistCookie = true;
-            }
 
             // After the first set(), so the tag is read from the theme this init resolved rather than
             // the one being replaced. An omitted key leaves the feature as it is (the self-init below
@@ -456,7 +446,7 @@ namespace BitBlazorUI {
             if (!resolved) return Theme._currentTheme;
             Theme._currentTheme = resolved;
 
-            if (options?.fromOtherTab !== true) {
+            if (!fromInit && options?.fromOtherTab !== true) {
                 Theme.writePersisted(themeName);
             }
 
