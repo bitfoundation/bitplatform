@@ -125,7 +125,7 @@ public partial class BitDiffViewerDemo
             Name = "OnChangesComputed",
             Type = "EventCallback<BitDiffResult>",
             DefaultValue = "",
-            Description = "The callback raised after the viewer has drawn a new comparison - its texts or its options changed - with the comparison: its changes and the counts of the added and removed lines.",
+            Description = "The callback raised after the viewer has drawn a new comparison - its texts or its options changed - with the comparison: its changes and the counts of the added and removed lines. On WebAssembly, the lines of long texts past the first ones may still get their colors after it.",
             LinkType = LinkType.Link,
             Href = "#diff-result",
         },
