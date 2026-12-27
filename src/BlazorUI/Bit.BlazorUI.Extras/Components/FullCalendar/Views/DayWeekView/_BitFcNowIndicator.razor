@@ -8,9 +8,8 @@
 }
 
 @* Positioned against --bit-bfc-hour-height, the same custom property the hour rows are sized from,
-   so re-scaling the grid keeps the marker on the clock time it reports. The stylesheet hides the label of the nearest
-   hour while the current time is drawn over it, from how far away that hour is. *@
-<div class="bit-bfc-timeline" style="top:@BitFullCalendarHelpers.HoursToCssLength(_offsetHours);--bit-bfc-now-hour-gap:@BitFullCalendarHelpers.HoursToCssLength(Math.Round(_offsetHours) - _offsetHours);">
+   so re-scaling the grid keeps the marker on the clock time it reports. *@
+<div class="bit-bfc-timeline" style="top:@BitFullCalendarHelpers.HoursToCssLength(_offsetHours);">
     <span class="bit-bfc-timeline-label">@BitFullCalendarHelpers.FormatTime(State.Now, State.Use24HourFormat, State.Culture)</span>
     <span class="bit-bfc-timeline-dot"></span>
     <span class="bit-bfc-timeline-line"></span>

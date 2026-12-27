@@ -45,7 +45,7 @@
         <_BitFcDayViewMultiDayEventsRow MultiDayEvents="MultiDayEvents" Date="State.SelectedDate" EventTemplate="EventTemplate" />
 
         <div id="@_scrollContainerId" class="bit-bfc-timegrid-wrapper">
-            <_BitFcTimeColumn />
+            <_BitFcTimeColumn NowOffsetHours="@(showNowIndicator ? BitFullCalendarHelpers.GetCurrentTimeLineOffsetHours(State.VisibleStartHour, State.Now) : null)" />
             @* A press that is released outside a slot has to end the range selection too, or the
                highlight would stay latched to the pointer. Heard only while a range is being picked. *@
             <div class="bit-bfc-timegrid" style="--bit-bfc-visible-hours:@(visibleHours.Length);"

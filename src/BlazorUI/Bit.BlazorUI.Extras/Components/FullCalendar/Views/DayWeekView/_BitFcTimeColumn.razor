@@ -9,7 +9,12 @@
 <div class="bit-bfc-time-column">
     @foreach (var hour in State.VisibleHours)
     {
-        <div class="bit-bfc-time-slot-label">
+        @* How far below the current-time line the hour is, for the two hours the current time is between: the stylesheet
+           hides the label of one the current time is drawn over, as only it knows how tall an hour is. *@
+        var hoursFromNow = hour - State.VisibleStartHour - NowOffsetHours;
+        var isNearNow = hoursFromNow is > -1 and < 1;
+        <div class="bit-bfc-time-slot-label @(isNearNow ? "bit-bfc-time-slot-label-near-now" : null)"
+             style="@(isNearNow ? $"--bit-bfc-now-hour-gap:{BitFullCalendarHelpers.HoursToCssLength(hoursFromNow!.Value)};" : null)">
             @* The very first label would sit above the grid's top edge, so it is left out - the row
                it belongs to starts the grid and needs no boundary marker. *@
             @if (hour > State.VisibleStartHour)

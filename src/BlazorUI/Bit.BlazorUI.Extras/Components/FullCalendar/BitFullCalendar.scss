@@ -751,8 +751,22 @@ $bfc-private-properties: evt-color, now-hour-gap;
     font-size: $tg-fs-xs;
     color: var(--bit-bfc-text-muted);
     font-weight: $tg-fw-medium;
+    /* One line of a height of its own, whatever the page's line-height and the width of the gutter: the rule below
+       knows where the text is from it. */
+    line-height: 1.35;
+    white-space: nowrap;
     position: relative;
     top: -7px;
+}
+
+/* An hour next to the current time gives way to it while the two are drawn over each other. --bit-bfc-now-hour-gap is
+   how far below the current-time line the hour is (negative above it); from it, the distance between the middles of the
+   two texts: this one's is half a line under its top, the current time's half a dot under the line. Nearer than 1em, the
+   label is clipped away - all of it or none, never a part, and with nothing painted over it, so it is gone on a
+   translucent surface too. */
+.bit-bfc-time-slot-label-near-now {
+    $distance: calc(var(--bit-bfc-now-hour-gap) - 7px + 0.675em - #{rem2(5px)});
+    clip-path: inset(0 -100vw clamp(-2em, (1em - max(#{$distance}, -1 * #{$distance})) * 999, 100%) -100vw);
 }
 
 .bit-bfc-timegrid {
@@ -1041,24 +1055,6 @@ $bfc-private-properties: evt-color, now-hour-gap;
     align-items: center;
 }
 
-/* Covers the hour label the current time is drawn over, as a whole: its height is all or nothing, so the label is never
-   left cut in half. --bit-bfc-now-hour-gap is how far below the line the nearest hour is (negative above it), and the
-   4px are how much lower than an hour label, from the time each stands for, the current time is drawn. */
-.bit-bfc-timeline::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: calc(var(--bit-bfc-now-hour-gap) - 8px);
-    inset-inline-end: 100%;
-    margin-inline-end: $shp-border-width;
-    width: calc(var(--bit-bfc-time-gutter) - #{$shp-border-width});
-    height: clamp(0px, (1.2em - max(var(--bit-bfc-now-hour-gap) - 4px, 4px - var(--bit-bfc-now-hour-gap))) * 999, 1.5em);
-    font-size: $tg-fs-xs;
-    background: var(--bit-bfc-bg);
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-}
-
 .bit-bfc-timeline-dot {
     width: rem2(10px);
     height: rem2(10px);
@@ -1078,7 +1074,10 @@ $bfc-private-properties: evt-color, now-hour-gap;
 
 .bit-bfc-timeline-label {
     position: absolute;
-    inset-inline-start: -54px;
+    /* Centered in the gutter as the hour labels are, so it is read in their column whatever the width of the gutter. */
+    inset-inline-start: calc(-1 * var(--bit-bfc-time-gutter));
+    min-width: calc(var(--bit-bfc-time-gutter) - #{$shp-border-width});
+    text-align: center;
     font-size: $tg-fs-2xs;
     font-weight: $tg-fw-semibold;
     color: var(--bit-bfc-timeline-color);

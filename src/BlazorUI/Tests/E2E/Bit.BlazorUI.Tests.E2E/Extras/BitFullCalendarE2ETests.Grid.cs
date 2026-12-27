@@ -283,41 +283,46 @@ public partial class BitFullCalendarE2ETests
     // ---------------------------------------------------------------- the current time over an hour label
 
     [TestMethod]
-    [DataRow("now-before", "10:55", true)]
-    [DataRow("now-on", "11:00", true)]
-    [DataRow("now-after", "11:03 AM", true)]
-    [DataRow("now-rtl", "10:55 AM", true)]
-    [DataRow("now-short-hours", "10:48", true)]
-    [DataRow("now-far", "10:48", false)]
-    public async Task Now_TheHourLabelTheCurrentTimeIsDrawnOver_IsHiddenAsAWhole(string id, string time, bool hidden)
+    [DataRow("now-before", "10:55", "11:00")]
+    [DataRow("now-on", "11:00", "11:00")]
+    [DataRow("now-after", "11:03 AM", "11 AM")]
+    [DataRow("now-rtl", "10:55 AM", "11 AM")]
+    [DataRow("now-short-hours", "10:48", "11:00")]
+    [DataRow("now-far", "10:48", "")]
+    [DataRow("now-translucent", "10:55", "11:00")]
+    [DataRow("now-tall-lines", "10:55", "11:00")]
+    [DataRow("now-narrow-gutter", "10:55 AM", "11 AM")]
+    [DataRow("now-wide-gutter", "10:55", "11:00")]
+    [DataRow("now-compact", "10:27", "11:00")]
+    public async Task Now_TheHourLabelTheCurrentTimeIsDrawnOver_IsHiddenAsAWhole(string id, string time, string hidden)
     {
         await OpenAsync(GridPage);
         var cal = Page.Locator($"#{id}");
         await Expect(cal.Locator(".bit-bfc-timeline-label")).ToHaveTextAsync(time);
 
-        // the text of every hour label against the current time's and against the cover (a pseudo-element, placed off
-        // the line): how many the current time touches, how many are hidden whole, and how many only in part
-        var counts = await cal.EvaluateAsync<int[]>("""
+        // The hour labels the current time is drawn over, the ones hidden whole and the ones hidden only in part. Texts
+        // are measured by their glyphs, 0.8em around the middle of the line; what is clipped away is not hit by a point.
+        var labels = await cal.EvaluateAsync<string[]>("""
             root => {
-                const text = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
-                const line = root.querySelector('.bit-bfc-timeline');
-                const box = line.getBoundingClientRect();
-                const style = getComputedStyle(line, '::before');
-                const left = box.left + parseFloat(style.left), top = box.top + parseFloat(style.top);
-                const cover = { left, top, right: left + parseFloat(style.width), bottom: top + parseFloat(style.height) };
-                const opaque = style.backgroundColor === getComputedStyle(root).backgroundColor;
-                const now = text(line.querySelector('.bit-bfc-timeline-label'));
-                const touch = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-                const hours = [...root.querySelectorAll('.bit-bfc-time-slot-label')].filter(e => e.textContent.trim()).map(text);
-                const whole = h => opaque && h.left >= cover.left && h.right <= cover.right && h.top >= cover.top && h.bottom <= cover.bottom;
-                return [
-                    hours.filter(h => touch(h, now)).length,
-                    hours.filter(whole).length,
-                    hours.filter(h => cover.bottom > cover.top && touch(h, cover) && !whole(h)).length,
-                ];
+                const text = e => {
+                    const range = document.createRange();
+                    range.selectNodeContents(e);
+                    const r = range.getBoundingClientRect(), half = parseFloat(getComputedStyle(e).fontSize) * 0.4, y = (r.top + r.bottom) / 2;
+                    return { left: r.left, right: r.right, top: y - half, bottom: y + half };
+                };
+                const now = root.querySelector('.bit-bfc-timeline-label');
+                const over = [], whole = [], part = [];
+                for (const hour of [...root.querySelectorAll('.bit-bfc-time-slot-label')].filter(e => e.textContent.trim())) {
+                    hour.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    const a = text(hour), b = text(now), name = hour.textContent.trim();
+                    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) over.push(name);
+                    const shown = [a.top, (a.top + a.bottom) / 2, a.bottom].filter(y => document.elementFromPoint((a.left + a.right) / 2, y) === hour).length;
+                    if (shown === 0) whole.push(name); else if (shown < 3) part.push(name);
+                }
+                return [over.join(), whole.join(), part.join()];
             }
             """);
 
-        CollectionAssert.AreEqual(hidden ? new[] { 1, 1, 0 } : [0, 0, 0], counts, string.Join(", ", counts));
+        CollectionAssert.AreEqual(new[] { hidden, hidden, "" }, labels, string.Join(" | ", labels));
     }
 }
