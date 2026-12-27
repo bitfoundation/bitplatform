@@ -117,6 +117,28 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="queued-press" Title="Keys waiting for the handler of the ones before them">
+    <input id="qp-pass" type="password" aria-label="Password moved on from, keys waiting" />
+    <input id="qp-text" aria-label="Text moved on to, keys waiting" />
+    <span id="qp-out">@_qpInputs</span>
+    <span id="qp-handled">@_qpHandled</span>
+    <div style="width: 700px;">
+        <BitVirtualKeyboard Id="vkb-qp" Form="BitVirtualKeyboardForm.Full" FollowFocus TargetSelector="#qp-pass, #qp-text"
+                            OnKeyPress="HandleQueuedPress" OnInput='value => _qpInputs += $"[{value}]"' />
+    </div>
+    <input id="rp-in" @ref="_rpTarget" aria-label="Replaced text" />
+    <div style="width: 700px;">
+        <BitVirtualKeyboard Id="vkb-rp" Form="BitVirtualKeyboardForm.Full" Target="_rpTarget" OnKeyPress="HandleReplacedPress" />
+    </div>
+    <input id="sl-in" @ref="_slTarget" aria-label="Another layout" />
+    <button id="btn-sl-layout" type="button" @onclick="() => _slLayout = _slSecondLayout">Another layout</button>
+    <button id="btn-sl-release" type="button" @onclick="() => _slFirstPress.TrySetResult()">Answer the first key</button>
+    <span id="sl-handled">@_slHandled</span>
+    <div style="width: 400px;">
+        <BitVirtualKeyboard Id="vkb-sl" Target="_slTarget" Layout="_slLayout" OnKeyPress="HandleStalePress" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="atm" Title="ATM pad, its own Value">
     <span id="atm-out">@_atmValue</span>
     <div style="width: 400px;">
@@ -191,6 +213,36 @@
     }
 
     private string? _pmInputs;
+
+    private string? _qpInputs;
+    private int _qpHandled;
+    private async Task HandleQueuedPress(BitVirtualKeyboardKeyPressArgs args)
+    {
+        await Task.Delay(300);
+        _qpHandled++;
+    }
+
+    // The first key is answered last, so the ones behind it wait with their text already replaced.
+    private ElementReference _rpTarget;
+    private int _rpPresses;
+    private async Task HandleReplacedPress(BitVirtualKeyboardKeyPressArgs args)
+    {
+        if (_rpPresses++ == 0) await Task.Delay(600);
+        args.Text = args.Text?.ToUpperInvariant();
+    }
+
+    // The first key is answered only once the page asks for it.
+    private ElementReference _slTarget;
+    private int _slPresses;
+    private int _slHandled;
+    private readonly TaskCompletionSource _slFirstPress = new();
+    private async Task HandleStalePress(BitVirtualKeyboardKeyPressArgs args)
+    {
+        if (_slPresses++ == 0) await _slFirstPress.Task;
+        _slHandled++;
+    }
+    private static readonly BitVirtualKeyboardLayout _slSecondLayout = new() { Id = "stale-second", Name = "Second", Layers = [new() { Id = "base", Rows = ["b 1 2"] }] };
+    private BitVirtualKeyboardLayout _slLayout = new() { Id = "stale-first", Name = "First", Layers = [new() { Id = "base", Rows = ["a 1 2"] }] };
 
     private string? _atmValue;
     private ElementReference _guardTarget;

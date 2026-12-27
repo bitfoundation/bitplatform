@@ -71,12 +71,16 @@ public partial class BitOtpInput : BitInputBase<string?>
     // Set from a refused key until the focus is put back for it. On Blazor Server the script has moved the focus on by
     // the time the key is refused, so the keys typed before the answer gets there arrive from inputs further along than
     // they belong to: Cursor is the input the next of them goes to, Index the input the latest one was typed into and
-    // Text what that input held then.
-    private (int Index, string Text, int Cursor)? _keysAfterRefusal;
+    // Text what that input held then. A click on an input meanwhile starts it over there: Index and Cursor are the input
+    // clicked, and Text is null until a key is typed into it.
+    private (int Index, string? Text, int Cursor)? _keysAfterRefusal;
 
     // How many input events in a row the same input has raised since the focus was last put on it, which tells the script
     // the key an answer is for (see BitOtpInput.ts focusAfterInput).
     private (int Index, int Count) _keysInInput;
+
+    // How many clicks on the inputs the script has told of, which tells it the clicks made since a key it is answered.
+    private int _clicks;
 
 
 
@@ -556,6 +560,25 @@ public partial class BitOtpInput : BitInputBase<string?>
         // The whole code was taken out of the inputs at once, wherever the caret happened to be, so the
         // typing carries on at the start of an empty code rather than in the middle of one.
         await FocusAsync();
+    }
+
+    [JSInvokable("ClickInput")]
+    public void _ClickInput(int index, int clicks)
+    {
+        if (IsDisposing) return;
+
+        _clicks = clicks;
+
+        // A Sequential code takes the typing back to its first empty input whichever input after it is clicked.
+        if (Sequential && Array.FindIndex(_inputValues, v => v.HasNoValue()) is var emptyIndex && emptyIndex >= 0 && emptyIndex < index) return;
+
+        // The keys typed from here on belong to the input the user picked, not to where a refused key before it leads. The
+        // render answering that key may still write over them in the browser, though, so they are answered like the ones after
+        // a refusal, which has the script show them again.
+        if (_keysAfterRefusal is not null)
+        {
+            _keysAfterRefusal = (index, null, index);
+        }
     }
 
 
@@ -1229,7 +1252,7 @@ public partial class BitOtpInput : BitInputBase<string?>
                     int nextIndex = targetIndex + 1;
                     if (nextIndex < _length)
                     {
-                        await FocusAfterInput(nextIndex, index, keys: null);
+                        await FocusAfterInput(nextIndex, index, keys: null, GetClicks());
                     }
 
                     await OnInput.InvokeAsync((e, index));
@@ -1274,8 +1297,11 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// for it: into the input after the one of the key before, where the script had moved the focus on to, or into the
     /// very same one, behind that key or (once a render has taken it back out) on its own.
     /// </summary>
-    private static string? GetKeyAfterRefusal(int previousIndex, string previousText, int index, string text)
+    private static string? GetKeyAfterRefusal(int previousIndex, string? previousText, int index, string text)
     {
+        // A key typed right after a click is one of the input clicked alone.
+        if (previousText is null) return index == previousIndex && text.Length == 1 ? text : null;
+
         if (index != previousIndex && index != previousIndex + 1) return null;
 
         var key = index == previousIndex && text.Length > previousText.Length && text.StartsWith(previousText, StringComparison.Ordinal)
@@ -1562,6 +1588,7 @@ public partial class BitOtpInput : BitInputBase<string?>
     private async Task FocusAfterRefusedInput(int targetIndex, int index, int inputEvent)
     {
         var keys = _keysInInput.Count;
+        var clicks = GetClicks();
 
         // On WebAssembly this still runs within the event of the key, so the script is told before it moves the focus on.
         if (OperatingSystem.IsBrowser())
@@ -1573,9 +1600,10 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         if (IsDisposed || IsStaleIndex(targetIndex) || IsStaleIndex(index)) return;
 
-        var overtaken = await FocusAfterInput(targetIndex, index, keys);
+        var overtaken = await FocusAfterInput(targetIndex, index, keys, clicks);
 
-        // The keys typed before the focus was put right have all been heard of by now, as the browser reports in order.
+        // The keys typed before the focus was put right have all been heard of by now, as the browser reports in order. A
+        // call that failed put nothing right, so the next key is still typed where the script had moved the focus on to.
         if (overtaken is false && _inputEventSequence == inputEvent)
         {
             _keysAfterRefusal = null;
@@ -1583,13 +1611,17 @@ public partial class BitOtpInput : BitInputBase<string?>
         }
     }
 
-    private async Task<bool> FocusAfterInput(int targetIndex, int index, int? keys)
+    // A Sequential code still being filled is not typed where it is clicked (see _ClickInput), so its answers stand.
+    private int? GetClicks() => Sequential && _inputValues.Any(v => v.HasNoValue()) ? null : _clicks;
+
+    /// <returns>Whether the key was overtaken, or null when the script did not get to act on the call.</returns>
+    private async Task<bool?> FocusAfterInput(int targetIndex, int index, int? keys, int? clicks)
     {
-        var overtaken = false;
+        bool? overtaken = null;
 
         await ElementReferenceExtensions.FocusSafelyAsync(async () =>
         {
-            overtaken = await _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index], keys, GetInputValue(index));
+            overtaken = await _js.BitOtpInputFocusAfterInput(_inputRefs[targetIndex], _inputRefs[index], keys, GetInputValue(index), clicks);
         });
 
         return overtaken;

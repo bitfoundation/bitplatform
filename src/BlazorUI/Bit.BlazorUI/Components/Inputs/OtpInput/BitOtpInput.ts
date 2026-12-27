@@ -11,6 +11,9 @@
         private static advancedTo: HTMLInputElement | null = null;
         // How many keys each input has been typed since the focus got to it, or was put on it by an answer of .NET.
         private static typedKeys = new WeakMap<HTMLInputElement, number>();
+        // How many times the user has clicked an input of each component, by its root element, and whether a key has been typed
+        // since the last of them.
+        private static clicks = new WeakMap<Element, { count: number, typed: boolean }>();
 
         /**
          * The listeners are delegated to the root element instead of being attached to every input, so
@@ -25,6 +28,8 @@
             const abortCtrl = new AbortController();
             OtpInput.abortControllers[id] = abortCtrl;
             const signal = abortCtrl.signal;
+
+            OtpInput.clicks.delete(root);
 
             // focusin instead of focus, since only the former bubbles up to the root element.
             root.addEventListener('focusin', (e: Event) => {
@@ -52,6 +57,9 @@
             root.addEventListener('input', (e: Event) => {
                 const input = OtpInput.getInput(e);
                 if (!input) return;
+
+                const clicks = OtpInput.clicks.get(root);
+                if (clicks) clicks.typed = true;
 
                 OtpInput.advancedFrom.delete(input);
                 if (document.activeElement === input) OtpInput.typedKeys.set(input, (OtpInput.typedKeys.get(input) ?? 0) + 1);
@@ -84,6 +92,21 @@
 
                 window.addEventListener('input', onWindowInput, { signal });
                 const timer = window.setTimeout(advance);
+            }, { signal });
+
+            // A click says where the typing goes on, whatever the keys before it still lead to: .NET is told, ahead of the
+            // keys typed after it, and the answers to the keys before it leave the focus alone (focusAfterInput). mousedown
+            // rather than pointerdown, which a touch that only scrolls the page raises too.
+            root.addEventListener('mousedown', (e: MouseEvent) => {
+                const input = OtpInput.getInput(e);
+                if (!input) return;
+
+                const count = (OtpInput.clicks.get(root)?.count ?? 0) + 1;
+                OtpInput.clicks.set(root, { count, typed: false });
+
+                dotnetObj.invokeMethodAsync('ClickInput', OtpInput.getIndex(root, input), count).catch(() => {
+                    // the component may already be disposed at this point, which is not an error here.
+                });
             }, { signal });
 
             // The mouseup that ends a click puts the caret where it landed and drops the selection the
@@ -192,13 +215,20 @@
          *
          * keys, when given, is how many keys the input had been typed by that key: more of them since leave the focus to
          * their own answers. Returns whether keys typed since have overtaken this one, so .NET knows the next ones it hears
-         * of were typed before the focus was put right. text, given along with keys, is what the input shows once that key is
-         * its last: a render answering an earlier key may have written over it, which Blazor does not know of.
+         * of were typed before the focus was put right, or null when there was no input to act on. text, given along with keys,
+         * is what the input shows once that key is its last: a render answering an earlier key may have written over it, which
+         * Blazor does not know of.
+         *
+         * clicks, when given, is how many clicks .NET had heard of by that key: one more since leaves the focus where the user
+         * put it, and the keys typed after it are the ones that have overtaken this one.
          */
-        public static focusAfterInput(to: HTMLInputElement, from: HTMLInputElement, keys: number | null, text: string | null): boolean {
-            if (!to || !from) return false;
+        public static focusAfterInput(to: HTMLInputElement, from: HTMLInputElement, keys: number | null, text: string | null, clicks: number | null): boolean | null {
+            if (!to || !from) return null;
 
             OtpInput.answerInput(from);
+
+            const clicked = OtpInput.clicks.get(from.closest('.bit-otp')!);
+            if (clicks !== null && clicked && clicks < clicked.count) return clicked.typed;
 
             const active = document.activeElement as HTMLInputElement;
             if (active === from) {

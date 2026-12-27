@@ -738,6 +738,28 @@ public class BitOtpInputE2ETests : E2ETestBase
         Assert.AreEqual("1,2,3,6,5", string.Join(",", await ValuesAsync("otp-refuse-filled")));
     }
 
+    [TestMethod,
+        DataRow(0, "1,8,7,6,5"),
+        DataRow(1, "9,1,7,6,5"),
+        DataRow(3, "9,8,7,1,5")
+    ]
+    public async Task Type_AKeyTypedIntoAClickedBoxBeforeARefusalIsAnswered_StaysInThatBox(int clicked, string expected)
+    {
+        await HoldBackTheConnectionAsync(1000);
+        await OpenAsync(Url);
+
+        // The answer to the refused key arrives after the click, and after the key typed into the box clicked.
+        await StartTypingAsync("otp-refuse-filled");
+        await Page.Keyboard.TypeAsync("x");
+        await Box("otp-refuse-filled", clicked).ClickAsync();
+        await Page.Keyboard.TypeAsync("1");
+
+        // every answer is in by then
+        await Page.WaitForTimeoutAsync(2500);
+        Assert.AreEqual(expected, string.Join(",", await ValuesAsync("otp-refuse-filled")));
+        await Expect(Box("otp-refuse-filled", clicked + 1)).ToBeFocusedAsync();
+    }
+
     [TestMethod]
     public async Task UppercaseAndLowercase_FoldTheCaseBeforeThePatternIsAsked()
     {

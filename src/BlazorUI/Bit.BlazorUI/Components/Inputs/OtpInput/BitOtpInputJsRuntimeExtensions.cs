@@ -24,10 +24,11 @@ internal static class BitOtpInputJsRuntimeExtensions
 
     /// <param name="keys">How many keys the input had been typed by the one answered, or null to answer it regardless.</param>
     /// <param name="text">What the input shows after that key, written only along with <paramref name="keys"/>.</param>
-    /// <returns>Whether keys typed since have overtaken the one answered.</returns>
-    internal static ValueTask<bool> BitOtpInputFocusAfterInput(this IJSRuntime jsRuntime, ElementReference to, ElementReference from, int? keys, string? text)
+    /// <param name="clicks">How many clicks on the inputs came before that key, or null to answer it whatever was clicked since.</param>
+    /// <returns>Whether keys typed since have overtaken the one answered, or null when the call was not acted on.</returns>
+    internal static ValueTask<bool?> BitOtpInputFocusAfterInput(this IJSRuntime jsRuntime, ElementReference to, ElementReference from, int? keys, string? text, int? clicks)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.OtpInput.focusAfterInput", to, from, keys, text);
+        return jsRuntime.Invoke<bool?>("BitBlazorUI.OtpInput.focusAfterInput", to, from, keys, text, clicks);
     }
 
     internal static ValueTask BitOtpInputSubmit(this IJSRuntime jsRuntime, ElementReference root)

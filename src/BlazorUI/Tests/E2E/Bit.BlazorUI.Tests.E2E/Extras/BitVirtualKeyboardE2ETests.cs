@@ -545,6 +545,58 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AKeyWaitingForItsHandler_IsNotTypedIntoAPlainInput_WhenItWasPressedInAPassword()
+    {
+        await OpenAsync(Route);
+
+        await Page.EvaluateAsync("() => document.getElementById('qp-pass').addEventListener('input', () => document.getElementById('qp-text').focus())");
+
+        await Page.Locator("#qp-pass").FocusAsync();
+        await Key("vkb-qp", "q").ScrollIntoViewIfNeededAsync();
+        await SyncedAsync("vkb-qp");
+        await TapTogetherAsync("vkb-qp", "q", "w");
+
+        await Expect(Page.Locator("#qp-handled")).ToHaveTextAsync("2");
+        await Expect(Page.Locator("#qp-text")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(300);
+        Assert.AreEqual("q", await ValueAsync("qp-pass"));
+        Assert.AreEqual("", await ValueAsync("qp-text"));
+        await Expect(Page.Locator("#qp-out")).ToHaveTextAsync("");
+    }
+
+    [TestMethod]
+    public async Task ATextTheHandlerReplaced_IsNotTyped_WhenTheInputBecomesAPasswordBeforeItsTurn()
+    {
+        await OpenAsync(Route);
+
+        await Page.EvaluateAsync("() => { const el = document.getElementById('rp-in'); el.addEventListener('input', () => el.type = 'password'); }");
+
+        await Key("vkb-rp", "q").ScrollIntoViewIfNeededAsync();
+        await SyncedAsync("vkb-rp");
+        await TapTogetherAsync("vkb-rp", "q", "w");
+
+        await Expect(Page.Locator("#rp-in")).ToHaveValueAsync("Qw");
+    }
+
+    [TestMethod]
+    public async Task AKeyOfANewLayout_DoesNotWaitForTheHandlerOfAKeyOfTheOneBefore()
+    {
+        await OpenAsync(Route);
+
+        await PressAsync("vkb-sl", "a");
+        await Page.Locator("#btn-sl-layout").ClickAsync();
+        await Expect(Key("vkb-sl", "b")).ToBeVisibleAsync();
+        await PressAsync("vkb-sl", "b");
+        await Expect(Page.Locator("#sl-in")).ToHaveValueAsync("b");
+
+        // the key of the layout that is gone is dropped once it is answered
+        await Page.Locator("#btn-sl-release").ClickAsync();
+        await Expect(Page.Locator("#sl-handled")).ToHaveTextAsync("2");
+        await Page.WaitForTimeoutAsync(300);
+        Assert.AreEqual("b", await ValueAsync("sl-in"));
+    }
+
+    [TestMethod]
     public async Task TypingIntoItsValue_TheKeysAreAGridTheArrowsMoveThrough()
     {
         await OpenAsync(Route);
