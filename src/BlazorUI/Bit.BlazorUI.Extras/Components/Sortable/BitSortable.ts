@@ -1778,10 +1778,32 @@ namespace BitBlazorUI {
                 return a <= b ? [a, b] : [b, a];
             };
 
+            const differentRowCol = (e: ItemEntry): boolean => !!slot && !inRowColumn(layoutBox(slot.el), layoutBox(e.el), vertical);
+            const startTarget = (e: ItemEntry): void => {
+                targetBeforeFirstSwap = layoutStart(e.el, vertical);
+                pastFirstInvertThresh = false;
+                // Without a slot (a list the item is not in yet) the inverted zones decide.
+                isCircumstantialInvert = !slot || (invertSwap && !differentRowCol(e));
+            };
+            const passed = (e: ItemEntry, dir: SwapDir): void => {
+                lastTarget = e.el;
+                lastDirection = dir;
+                ignoreWhileAnimating = e.el;
+            };
+
             const target = entries.find(e => e !== slot && over(e.rect));
             if (!target) {
                 lastTarget = null;
-                return nearestSlot(entries, slot, x, y, pointer, span);
+                const nearest = nearestSlot(entries, slot, x, y, pointer, span);
+                if (!nearest) return -1;
+                const { entry, dir } = nearest;
+                // A move past the nearest item is remembered as one made over it: a taller item than the dragged one is under
+                // the pointer once the two have moved, and taken for a new target it would put the dragged item back.
+                if (!slot || dir === (isBefore(slot, entry) ? 1 : -1)) {
+                    startTarget(entry);
+                    passed(entry, dir);
+                }
+                return dir === 1 ? entry.index + 1 : entry.index;
             }
 
             // The item just passed, while it still slides away: the pointer has not left it yet. (SortableJS also skips
@@ -1789,14 +1811,7 @@ namespace BitBlazorUI {
             // items that wrap to another row answer as soon as they are laid out there.)
             if (target.el === ignoreWhileAnimating && animations.has(target.el)) return -1;
 
-            const differentLevel = !slot;
-            const differentRowCol = !!slot && !inRowColumn(layoutBox(slot.el), layoutBox(target.el), vertical);
-
-            if (lastTarget !== target.el) {
-                targetBeforeFirstSwap = layoutStart(target.el, vertical);
-                pastFirstInvertThresh = false;
-                isCircumstantialInvert = (!differentRowCol && invertSwap) || differentLevel;
-            }
+            if (lastTarget !== target.el) startTarget(target);
 
             const isLastTarget = lastTarget === target.el;
             const targetMoveDistance = isLastTarget ? Math.abs(targetBeforeFirstSwap - layoutStart(target.el, vertical)) : 0;
@@ -1804,13 +1819,12 @@ namespace BitBlazorUI {
             const insertDirection = (): SwapDir => {
                 // Only reached with a slot: without one (a list the item is not in yet) the inverted zones decide.
                 if (!current) return 1;
-                const before = isPlaceholder(current) ? current.gap <= target.index : current.index < target.index;
-                return before ? 1 : -1;
+                return isBefore(current, target) ? 1 : -1;
             };
 
             const [s1, s2] = span(target.rect);
             const dir = swapDirection(pointer, s1, s2,
-                differentRowCol ? 1 : swapThreshold, invertedSwapThreshold,
+                differentRowCol(target) ? 1 : swapThreshold, invertedSwapThreshold,
                 isCircumstantialInvert, isLastTarget, targetMoveDistance, insertDirection);
             if (dir === 0) return -1;
 
@@ -1824,14 +1838,17 @@ namespace BitBlazorUI {
                 }
             }
 
-            lastTarget = target.el;
-            lastDirection = dir;
-            ignoreWhileAnimating = target.el;
+            passed(target, dir);
             return dir === 1 ? target.index + 1 : target.index;
         }
 
         function isPlaceholder(slot: Slot): slot is PlaceholderEntry {
             return (slot as PlaceholderEntry).gap !== undefined;
+        }
+
+        /** Whether the dragged item (or its placeholder) comes before `entry` in the list. */
+        function isBefore(slot: Slot, entry: ItemEntry): boolean {
+            return isPlaceholder(slot) ? slot.gap <= entry.index : slot.index < entry.index;
         }
 
         /**
@@ -1878,9 +1895,9 @@ namespace BitBlazorUI {
             return 0;
         }
 
-        /** Not over any item: insert next to the nearest one, on the pointer's side. */
+        /** Not over any item: the nearest one, and the side of it the pointer is on, to insert at; null to keep the order. */
         function nearestSlot(entries: ItemEntry[], slot: Slot | null, x: number, y: number, pointer: number,
-            span: (r: DOMRect) => [number, number]): number {
+            span: (r: DOMRect) => [number, number]): { entry: ItemEntry; dir: 1 | -1 } | null {
             let best = Infinity;
             let nearest: ItemEntry = entries[0];
             for (const e of entries) {
@@ -1888,11 +1905,11 @@ namespace BitBlazorUI {
                 if (d < best) { best = d; nearest = e; }
             }
             if (slot && isPlaceholder(slot)) {
-                if (distanceSquared(slot.rect, x, y) < best) return -1; // nearest to the placeholder: keep it
+                if (distanceSquared(slot.rect, x, y) < best) return null; // nearest to the placeholder: keep it
             }
-            if (nearest === slot) return -1;
+            if (nearest === slot) return null;
             const [s1, s2] = span(nearest.rect);
-            return pointer < (s1 + s2) / 2 ? nearest.index : nearest.index + 1;
+            return { entry: nearest, dir: pointer < (s1 + s2) / 2 ? -1 : 1 };
         }
 
         function distanceSquared(r: DOMRect, x: number, y: number): number {

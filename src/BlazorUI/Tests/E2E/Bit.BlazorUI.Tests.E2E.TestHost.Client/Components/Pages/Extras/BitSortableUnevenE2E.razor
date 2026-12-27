@@ -1,0 +1,55 @@
+﻿@page "/e2e/sortable/uneven"
+
+@* BitSortable with Direction="Horizontal" whose items of different heights stand in one column, as a row of widgets does
+   on a phone: an item dragged through the gap between two others is moved past a taller one, which is then under the
+   pointer. *@
+
+<PageTitle>BitSortable uneven items E2E</PageTitle>
+
+<BitSortableE2EStyles />
+
+<style>
+    .uneven-list {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        padding: 8px;
+        background: #f4f4f4;
+    }
+
+    .uneven-item {
+        box-sizing: border-box;
+        padding: 10px 14px;
+        background: #ffffff;
+        border: 1px solid #c8c8c8;
+        color: #1a1a1a;
+    }
+</style>
+
+<h1>BitSortable uneven items</h1>
+
+<E2ESection Id="uneven" Title="Items of different heights">
+    <div class="srt-cols">
+        <div class="srt-col">
+            <BitSortable @bind-Items="_source" TItem="string" Group="uneven" Id="uneven-source" AriaLabel="Source"
+                         Direction="BitSortableDirection.Horizontal" ForceFallback="true" Class="uneven-list">
+                <ItemTemplate Context="item"><div class="uneven-item" style="height:100px">@item</div></ItemTemplate>
+            </BitSortable>
+        </div>
+        <div class="srt-col">
+            <BitSortable @bind-Items="_items" TItem="string" Group="uneven" Id="uneven-list" AriaLabel="Widgets"
+                         Direction="BitSortableDirection.Horizontal" ForceFallback="true" Class="uneven-list">
+                <ItemTemplate Context="item"><div class="uneven-item" style="height:@(item == "Tall" ? "400px" : "250px")">@item</div></ItemTemplate>
+            </BitSortable>
+        </div>
+    </div>
+    <p class="demo-order">Source: <span id="uneven-source-order">@string.Join(", ", _source)</span></p>
+    <p class="demo-order">Widgets: <span id="uneven-order">@string.Join(", ", _items)</span></p>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private IList<string> _source = new List<string> { "New", "Other" };
+    private IList<string> _items = new List<string> { "First", "Tall", "Last" };
+}

@@ -1,10 +1,11 @@
 ﻿namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitSortable laid out in two dimensions and its swap zones, on /e2e/sortable/grid and /e2e/sortable/thresholds: a
+/// BitSortable laid out in two dimensions and its swap zones, on /e2e/sortable/grid, /e2e/sortable/thresholds and
+/// /e2e/sortable/uneven: a
 /// CSS grid reorders across its rows in both directions; with a small SwapThreshold the edge of an item is a dead zone
 /// while its middle swaps, and with the full threshold the same edge swaps; InvertSwap makes the middle of an item dead
-/// and its far edge sort the dragged item past it.
+/// and its far edge sort the dragged item past it; an item that the gap beside a taller one moved past it stays there.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -89,6 +90,55 @@ public class BitSortableLayoutE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task UnevenItems_ReachedThroughTheGap_KeepTheItemPastTheTallerOne()
+    {
+        await OpenAsync("/e2e/sortable/uneven");
+        var tall = await BoxAsync(Item("uneven-list", "Tall"));
+
+        // Up, in the left half: just below Tall, the gap moves Last before it. Tall is the taller of the two, so it is under
+        // the pointer again once it has moved down, and neither resting there nor moving on over it puts Last back.
+        await PressAsync((await BoxAsync(Item("uneven-list", "Last"))).At(0.25, 0.5));
+        await MoveAsync(new Point(tall.At(0.25, 0).X, tall.Bottom + 6));
+        await AssertLabelsAsync("uneven-list", ["First", "Last", "Tall"], because: "the item went back when the gap had moved it up");
+        await MoveAsync(new Point(tall.At(0.25, 0).X, tall.Bottom - 40), steps: 4);
+        await AssertLabelsAsync("uneven-list", ["First", "Last", "Tall"], because: "the item went back as the pointer moved on over Tall");
+        await ReleaseAsync();
+        await AssertOrderAsync("uneven-list", "uneven-order", "First", "Last", "Tall");
+
+        // Down, in the right half: just above Tall, the gap moves Last after it, and Tall comes up under the pointer.
+        tall = await BoxAsync(Item("uneven-list", "Tall"));
+        await PressAsync((await BoxAsync(Item("uneven-list", "Last"))).At(0.75, 0.5));
+        await MoveAsync(new Point(tall.At(0.75, 0).X, tall.Y - 6));
+        await AssertLabelsAsync("uneven-list", ["First", "Tall", "Last"], because: "the item went back when the gap had moved it down");
+        await MoveAsync(new Point(tall.At(0.75, 0).X, tall.Y + 20), steps: 4);
+        await AssertLabelsAsync("uneven-list", ["First", "Tall", "Last"], because: "the item went back as the pointer moved on over Tall");
+
+        // Past the middle of Tall, against the way it was passed: the item still goes back when it is asked to.
+        await MoveAsync(new Point(tall.At(0.25, 0).X, tall.Y + 20), steps: 4);
+        await AssertLabelsAsync("uneven-list", ["First", "Last", "Tall"], because: "the other half of Tall did not take the item back");
+        await ReleaseAsync();
+    }
+
+    [TestMethod]
+    public async Task UnevenItems_AnItemOfAnotherList_StaysWhereTheGapPutIt()
+    {
+        await OpenAsync("/e2e/sortable/uneven");
+        var tall = await BoxAsync(Item("uneven-list", "Tall"));
+
+        // Level with the gap below Tall first, then into it from the left, over no item on the way: the placeholder goes
+        // before Tall, which then lies under the pointer.
+        var from = (await BoxAsync(Item("uneven-source", "New"))).Centre;
+        await PressAsync(from);
+        await MoveAsync(new Point(from.X, tall.Bottom + 6));
+        await MoveAsync(new Point(tall.At(0.25, 0).X, tall.Bottom + 6));
+        await MoveAsync(new Point(tall.At(0.25, 0).X, tall.Bottom - 10), steps: 4);
+        await AssertLabelsAsync("uneven-list", ["First", "[placeholder: New]", "Tall", "Last"], withPlaceholder: true);
+        await ReleaseAsync();
+        await AssertOrderAsync("uneven-list", "uneven-order", "First", "New", "Tall", "Last");
+        await AssertOrderAsync("uneven-source", "uneven-source-order", "Other");
+    }
+
+    [TestMethod]
     public async Task Axe_EachPage_HasNoWcagAOrAAViolation()
     {
         await OpenAsync("/e2e/sortable/grid");
@@ -96,6 +146,9 @@ public class BitSortableLayoutE2ETests : BitSortableE2ETestBase
 
         await OpenAsync("/e2e/sortable/thresholds");
         await AssertNoAxeViolationsAsync("#thresholds");
+
+        await OpenAsync("/e2e/sortable/uneven");
+        await AssertNoAxeViolationsAsync("#uneven");
     }
 
     // Sets one of the threshold sliders and waits until the page has taken the new value.
