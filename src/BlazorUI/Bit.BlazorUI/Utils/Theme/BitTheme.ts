@@ -269,13 +269,11 @@ namespace BitBlazorUI {
                 Theme.writePairAttributes();
             }
 
-            let theme = Theme._initOptions.theme || Theme._initOptions.default || Theme._lightTheme;
+            let theme = Theme.getPageTheme();
 
-            // A `system` opt-in comes from the JS `system: true` option / bit-theme-system attribute,
-            // OR from the base theme itself resolving to the "system" keyword (bit-theme="system" or
-            // bit-theme-default="system"). Capture it once so first-paint resolution and runtime
-            // OS-follow treat these spellings identically.
-            const systemRequested = Theme._initOptions.system || theme === Theme.SYSTEM_THEME;
+            // Captured once so first-paint resolution and runtime OS-follow treat every spelling of the
+            // `system` opt-in (see getPageTheme) identically.
+            const systemRequested = theme === Theme.SYSTEM_THEME;
 
             // Resolve the first-paint theme with the SAME precedence as the SSR inline script in
             // BitThemeSsr.cs (BuildInlineScriptBody): a `system` opt-in follows the OS and takes
@@ -288,9 +286,6 @@ namespace BitBlazorUI {
             // wrong theme. Keeping the two code paths in lockstep avoids that.
             if (systemRequested) {
                 theme = Theme.isSystemDark() ? Theme._darkTheme : Theme._lightTheme;
-            } else if (Theme._runtimePair) {
-                // The page's base names a theme of the pair it declares; the visitor's pair stands in for it.
-                theme = Theme.fitToPair(theme);
             }
 
             // Restore a previously persisted preference. getPersisted() reads localStorage first and
@@ -331,7 +326,10 @@ namespace BitBlazorUI {
                 Theme._persist = !!Theme.readStoredPreference();
                 Theme.writePersisted(theme);
                 Theme._persist = persist;
-            } else if (storedPair && Theme._runtimePair && Theme._persistCookie) {
+            } else if (Theme._runtimePair && !storedPair) {
+                // A pair picked before this init turned persistence on (a storage consent) is in memory alone.
+                Theme.writePersistedPair(Theme.pairStoreValue(null));
+            } else if (Theme._runtimePair && Theme._persistCookie) {
                 // A visitor who picked a pair and no theme has the pair alone stored. The server reads it from
                 // the cookie, which can be gone (it expires) while localStorage still holds it.
                 Theme.writeCookie(PAIR_COOKIE_NAME, Theme.pairStoreValue(null));
@@ -587,11 +585,12 @@ namespace BitBlazorUI {
 
             if (persist) {
                 // The visitor's pinned theme moves with it, so the next visit restores the same scheme. With none
-                // pinned the next init fits the page's own theme to the pair, so the theme is pinned only where
-                // that would not land on it: "fluent" or "brand" names no scheme, and init keeps it as it is.
+                // pinned the next init starts from the page's own theme, so the theme is pinned only where that
+                // would not land on it: a page theme outside the declared pair just picked, one naming no scheme
+                // ("brand"), or a theme written onto the page from outside the library.
                 const persisted = Theme.getPersisted();
                 const pin = persisted ? persisted !== Theme.SYSTEM_THEME
-                    : !Theme.shouldFollowSystem() && Theme.fitToPair(current) !== target;
+                    : !Theme.shouldFollowSystem() && Theme.getPageTheme() !== target;
                 const pinned = pin ? target : null;
 
                 // The pair before the preference, so another tab adopts the pair first and then reads the
@@ -604,6 +603,23 @@ namespace BitBlazorUI {
             }
 
             Theme.applyResolvedTheme(target);
+        }
+
+        /**
+         * The theme init starts from when no preference is stored: "system" for a page that opts into following
+         * the OS - the `system: true` option / bit-theme-system attribute, or a base theme that is itself the
+         * keyword (bit-theme="system", bit-theme-default="system") - else the page's base theme, which names a
+         * theme of the pair the page declares, so the visitor's pair stands in for it while one is active.
+         *
+         * The first-paint script and the server write what they resolved onto bit-theme, so on a later visit the
+         * base can be a theme of the visitor's pair already. applyPair then pins a switch back to the declared
+         * pair, whose theme the page may not start on - storing one theme too many rather than losing the pick.
+         */
+        private static getPageTheme() {
+            const theme = Theme._initOptions.system
+                ? Theme.SYSTEM_THEME
+                : Theme._initOptions.theme || Theme._initOptions.default || Theme._lightTheme;
+            return Theme._runtimePair ? Theme.fitToPair(theme) : theme;
         }
 
         /**

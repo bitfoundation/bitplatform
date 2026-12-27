@@ -31,6 +31,22 @@ and is kept as one. A preference that only the cookie holds is painted as before
 as they already did on a page that follows the OS. To know the theme on the page, call `GetCurrentThemeAsync()` or
 `BitBlazorUI.Theme.get()`.
 
+**An app that renders the theme on the server and lets its visitors pick a design system** (`BitThemeSwitcher`,
+`SetThemePairAsync`, `BitBlazorUI.Theme.setPair`) has to read the `bit-theme-pair` cookie too, if it reads only
+`bit-theme-preference`. A visitor who picks a design system and no theme has the pair stored alone, so the preference cookie
+is absent where it used to hold a theme of that design system, and the server would paint the page's default until the script
+runs. Pass the cookie as `PersistedThemePair`, and as the `InitialThemePair` of a `BitThemeSwitcher` that is given
+`InitialTheme`:
+
+```csharp
+var cookies = HttpContext.Request.Cookies;
+var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.PreferenceCookieName], new BitThemeSsrOptions
+{
+    DefaultTheme = BitThemePresets.Fluent2Light, // what was passed as defaultTheme
+    PersistedThemePair = cookies[BitThemeCookie.PairCookieName],
+});
+```
+
 ### `--bit-Persona-coin-background` no longer colors the initials of an unfilled coin ([#15841](https://github.com/bitfoundation/bitplatform/issues/15841))
 
 No name changes. The initials and the icon of a `BitPersona` coin with `CoinVariant="BitVariant.Outline"` or

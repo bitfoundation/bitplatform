@@ -110,6 +110,75 @@ public class BitThemeStartupStorageBrowserTests : PerformanceTestBase
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "On the first visit")]
+    [DataRow(true, DisplayName = "On a later visit, in another design system")]
+    public async Task TheDeclaredPairPickedOverADefaultOutsideIt_IsStillPaintedOnTheNextVisit(bool later)
+    {
+        // The page declares no pair, so its own is light / dark, and starts on a theme of another design system.
+        const string setup = "persist=1&cookie=1&default=fluent2-dark";
+        await Open(setup);
+        await AssertTheme("fluent2-dark");
+        if (later)
+        {
+            await PickMaterial();
+            await Open(setup);
+            await AssertTheme("material-dark");
+        }
+
+        await Page.EvaluateAsync("BitBlazorUI.Theme.setPair('light', 'dark')");
+        await AssertTheme("dark");
+
+        await Open(setup);
+        await AssertTheme("dark");
+        StringAssert.Contains(await ServerRender(setup), "bit-theme=\"dark\"");
+    }
+
+    [TestMethod]
+    public async Task APairPickedOverAThemeWrittenFromOutside_KeepsItsSchemeOnTheNextVisit()
+    {
+        await Open($"{Both}&default=fluent2-light");
+        await Page.EvaluateAsync("document.documentElement.setAttribute('bit-theme', 'fluent2-dark')");
+        await PickMaterial();
+        await AssertTheme("material-dark");
+
+        await Open($"{Both}&default=fluent2-light");
+        await AssertTheme("material-dark");
+    }
+
+    [TestMethod]
+    public async Task APairPickedAndTakenBack_StoresNothing()
+    {
+        await Open($"{Both}&default=fluent2-dark");
+        await PickMaterial();
+        await Page.EvaluateAsync("BitBlazorUI.Theme.setPair('fluent2-light', 'fluent2-dark')");
+
+        await AssertTheme("fluent2-dark");
+        await AssertNothingIsStored();
+    }
+
+    [TestMethod]
+    [DataRow("&default=fluent2-light", DisplayName = "Over the page's own theme")]
+    [DataRow("", DisplayName = "While following the OS")]
+    public async Task APairPickedBeforePersistenceIsTurnedOn_IsStoredOnceItIs(string theme)
+    {
+        // The page asks for consent before it stores anything.
+        await Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await Open($"light=fluent2-light&dark=fluent2-dark{theme}");
+        await PickMaterial();
+        await AssertNothingIsStored();
+
+        await Page.EvaluateAsync("BitBlazorUI.Theme.init({ persist: true, persistCookie: true })");
+
+        await AssertTheme("material-light");
+        Assert.AreEqual("material-light material-dark", await Stored("bit-theme-pair"));
+        Assert.IsNotNull(await Cookie("bit-theme-pair"));
+        Assert.IsNull(await Stored("bit-current-theme"));
+
+        await Open($"{Both}{theme}");
+        await AssertTheme("material-light");
+    }
+
+    [TestMethod]
     public async Task APairPickedWithoutATheme_PinsNoTheme()
     {
         await Open($"{Both}&default=fluent2-dark");

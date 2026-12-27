@@ -1830,7 +1830,21 @@ var preference = Context.Request.Cookies[BitThemeCookie.PreferenceCookieName];
 BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.FluentLight);</BitCodeBlock>
 
                 <BitText>
-                    Both arguments are normalized (trimmed, lower-cased) and validated against a strict <code>[a-z0-9-]</code> theme-name pattern; anything else is ignored and treated as missing, so a tampered cookie cannot inject markup into your document.
+                    An app that lets its visitors pick a design system (<code>BitThemeSwitcher</code>, <code>SetThemePairAsync</code>) reads the <code>bit-theme-pair</code> cookie as well. A visitor who picked a design system and no theme has the pair stored alone, with no preference beside it, so the preference cookie by itself would have the server paint the page's default until the script runs:
+                </BitText>
+
+                <BitCodeBlock Language="csharp" ShowLanguage="false">BitThemeSsr.BuildRootThemeAttributes(preference, new BitThemeSsrOptions
+{
+    DefaultTheme = BitThemePresets.FluentLight,
+    PersistedThemePair = Context.Request.Cookies[BitThemeCookie.PairCookieName],
+});</BitCodeBlock>
+
+                <BitText>
+                    Hand the same cookie to <code>BitThemeSwitcher.InitialThemePair</code>, beside the <code>InitialTheme</code> it takes the preference as, so the switcher prerenders the picked design system too.
+                </BitText>
+
+                <BitText>
+                    The names are normalized (trimmed, lower-cased) and validated against a strict <code>[a-z0-9-]</code> theme-name pattern; anything else is ignored and treated as missing, so a tampered cookie cannot inject markup into your document.
                 </BitText>
 
                 <BitText>
