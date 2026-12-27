@@ -183,7 +183,7 @@ public partial class BitParamsDemo
                     Name = "Get<TParams>(string? name)",
                     Type = "TParams?",
                     DefaultValue = "",
-                    Description = "The params object a component reading a TParams by the given name takes: the one of the nearest BitParams holding one, merged over its ancestors' one, or null when there is none.",
+                    Description = "The params object a component reading a TParams by the given name takes: the one of the nearest BitParams holding one, merged over its ancestors' one, or null when there is none. A BitDropdownParams without type arguments is asked for by its own type: it is not part of what the one of a dropdown's type arguments returns.",
                 }
             ]
         },

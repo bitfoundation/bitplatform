@@ -74,21 +74,36 @@ public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHo
     /// <param name="current">What the component's cascading parameter holds.</param>
     /// <param name="name">The name the component reads its params object by.</param>
     /// <param name="canRead">Which params objects the component can read: a static lambda, the same one every time.</param>
-    /// <param name="specialize">
-    /// Makes a params object of the component's own type out of one for every type argument
-    /// (<see cref="IBitGeneralParams"/>), for a generic component that reads one: a static lambda too.
-    /// </param>
-    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead, Func<object, IBitComponentParams?>? specialize = null)
+    // The generated code of the other packages calls this very signature, so a published one of them needs it to stay.
+    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead)
+    {
+        return TakeParams(cascade, current, null, name, canRead, null);
+    }
+
+    /// <summary>
+    /// <see cref="TakeParams(object?, object?, string, Func{object, bool})"/> for a generic component, which also reads the
+    /// params object for every type argument (<see cref="IBitGeneralParams"/>).
+    /// </summary>
+    /// <param name="cascade">What the component got under the name: a scope, a params object of the app's own, or nothing.</param>
+    /// <param name="current">What the component's cascading parameter holds.</param>
+    /// <param name="general">The general params object of the nearest CascadingValue of the app's own holding one, if any.</param>
+    /// <param name="name">The name the component reads its params object by.</param>
+    /// <param name="canRead">Which params objects the component can read, the general one included: a static lambda.</param>
+    /// <param name="specialize">Makes a params object of the component's own type out of a general one: a static lambda too.</param>
+    private protected object? TakeParams(object? cascade, object? current, object? general, string name, Func<object, bool> canRead, Func<object, IBitComponentParams?>? specialize)
     {
         // Where every component outside a BitParams stays.
         if (cascade is null && CascadingParamsHost is null && _paramsHostReader is null) return current;
 
-        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead, specialize);
+        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, general, name, canRead, specialize);
     }
 
     void IBitParamsHostReader.RefreshParamsFromHost()
     {
         if (_isInitialized is false || IsDisposing || IsDisposed) return;
+
+        // A pass clears the attributes and collects the markup's anew, which there is no markup to do from here.
+        RemoveCascadedHtmlAttributes();
 
         TakeParamsFromScope();
 

@@ -422,8 +422,8 @@ public partial class BitDropdownParams<[DynamicallyAccessedMembers(DynamicallyAc
     public bool? NoBorder { get; set; }
 
     /// <summary>
-    /// The text to render in the callout when the current search has no result.
-    /// Falls back to the <see cref="EmptyText"/> when not set.
+    /// The text to render in the callout when the current search matched none of the items. Default:
+    /// <see cref="BitStrings.NoResultsFound"/>.
     /// </summary>
     public string? NoResultsText { get; set; }
 

@@ -863,7 +863,9 @@ public static class BlazorUIMarkdown
             return;
         }
 
-        builder.AppendLine($"`{name}` carries {carried.Count} of this component's parameters again as nullables{inherits} - and a `BitParams` provides one to a whole subtree: `<BitParams Parameters=\"@(new[] {{ new {name} {{ /* the shared ones */ }} }})\">`. Every `{component.Name}` below it takes each parameter it did not write for itself from there - a default rather than an override, parameter by parameter, so one instance steps out of the group it is in by writing that one parameter and nothing else, and a nested `BitParams` likewise replaces only the parameters its own `{name}` sets. `GetBitBlazorUIType(typeName: \"{name}\")` lists its members; `GetBitBlazorUIComponent(name: \"BitParams\")` is the component that provides them.").AppendLine();
+        var reached = component.CascadingParams.IsGenericType ? $"`{component.Name}` of its type arguments" : $"`{component.Name}`";
+
+        builder.AppendLine($"`{name}` carries {carried.Count} of this component's parameters again as nullables{inherits} - and a `BitParams` provides one to a whole subtree: `<BitParams Parameters=\"@(new[] {{ new {name} {{ /* the shared ones */ }} }})\">`. Every {reached} below it takes each parameter it did not write for itself from there - a default rather than an override, parameter by parameter, so one instance steps out of the group it is in by writing that one parameter and nothing else, and a nested `BitParams` likewise replaces only the parameters its own `{name}` sets. `GetBitBlazorUIType(typeName: \"{name}\")` lists its members; `GetBitBlazorUIComponent(name: \"BitParams\")` is the component that provides them.").AppendLine();
 
         if (missing.Length > 0)
         {
@@ -881,7 +883,7 @@ public static class BlazorUIMarkdown
             {
                 var typedOnly = carried.Where(n => general.GetProperty(n) is null).Order(StringComparer.Ordinal);
 
-                builder.AppendLine($"`{name}` reaches only the instances of its own type arguments. `{general.Name}`, without any, reaches every `{component.Name}`: it carries the same parameters but {string.Join(", ", typedOnly.Select(n => $"`{n}`"))}, and in one `BitParams` what `{name}` sets wins over it.").AppendLine();
+                builder.AppendLine($"`{general.Name}`, without any, reaches every `{component.Name}`: it carries the same parameters but {string.Join(", ", typedOnly.Select(n => $"`{n}`"))}, and in one `BitParams` what `{name}` sets wins over it. `GetBitBlazorUIType(typeName: \"{general.Name}\")` lists its members.").AppendLine();
             }
         }
     }

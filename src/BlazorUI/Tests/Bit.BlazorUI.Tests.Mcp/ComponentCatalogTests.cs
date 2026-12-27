@@ -428,6 +428,7 @@ public class ComponentCatalogTests : McpTestBase
     [DataRow("BitTextShimmer", "BitTextShimmerParams")]
     [DataRow("BitTextRotator", "BitTextRotatorParams")]
     [DataRow("BitTextField", "BitTextFieldParams")]
+    [DataRow("BitDropdown", "BitDropdownParams")]
     [DataRow("BitMarkdownEditor", "BitMarkdownEditorParams")]
     [DataRow("BitPdfViewer", "BitPdfViewerParams")]
     [DataRow("BitAccordionList", "BitAccordionListParams")]
@@ -493,8 +494,8 @@ public class ComponentCatalogTests : McpTestBase
 
         StringAssert.Contains(answer, "`BitDropdownParams`, without any, reaches every `BitDropdown`", "BitDropdown does not name the params object of every dropdown.");
         StringAssert.Contains(general, "ShowSearchBox", "BitDropdownParams does not list its members.");
-        Assert.DoesNotContain("NameSelectors { get", general, "BitDropdownParams resolves to the generic class.");
-        StringAssert.Contains(typed, "NameSelectors", "BitDropdownParams<TItem, TValue> resolves to the class without type arguments.");
+        Assert.DoesNotContain("| `NameSelectors` |", general, "BitDropdownParams resolves to the generic class.");
+        StringAssert.Contains(typed, "| `NameSelectors` |", "BitDropdownParams<TItem, TValue> resolves to the class without type arguments.");
     }
 
     /// <summary>

@@ -194,6 +194,64 @@ public class BitParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ASetterTurningNullIntoADefaultShouldNotHideWhatTheOuterParamsSet()
+    {
+        var component = RenderComponent<BitParams>(outer =>
+        {
+            outer.Add(p => p.Parameters, [new DefaultingParams { Title = "Orders" }]);
+            outer.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Parameters, [new DefaultingParams { Note = "nested" }]);
+                inner.AddChildContent<DefaultingParamsReader>();
+            });
+        });
+
+        Assert.AreEqual("Orders nested", component.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void AnIconShouldBeOneSettingBetweenParamsObjects()
+    {
+        var component = RenderComponent<BitParams>(outer =>
+        {
+            outer.Add(p => p.Parameters, [new BitButtonParams { Icon = BitIconInfo.Css("outer-icon") }, new WideButtonParams { Icon = BitIconInfo.Css("outer-icon") }]);
+            outer.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Parameters, [new BitButtonParams { IconName = "Inner" }, new WideButtonParams { IconName = "Inner" }]);
+                inner.AddChildContent<StaticButtonHost>();
+            });
+        });
+
+        Assert.IsNull(component.FindComponent<BitButton>().Instance.Icon);
+        Assert.AreEqual("Inner", component.FindComponent<BitButton>().Instance.IconName);
+        Assert.IsFalse(component.Markup.Contains("outer-icon"));
+    }
+
+    [TestMethod]
+    public void AttributesOfParamsListedAfterTheFirstRenderShouldFollowThem()
+    {
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, []);
+            parameters.AddChildContent<StaticAttributedButtonHost>();
+        });
+
+        void Set(params IBitComponentParams[] list) => component.Render(parameters => parameters.Add(p => p.Parameters, list));
+        string? Attribute(string name) => component.Find("button").GetAttribute(name);
+
+        Set(new BitButtonParams { HtmlAttributes = new() { ["data-x"] = "1", ["data-own"] = "params" } });
+        Assert.AreEqual("1", Attribute("data-x"));
+        Assert.AreEqual("markup", Attribute("data-own"));
+
+        Set(new BitButtonParams { HtmlAttributes = new() { ["data-x"] = "2" } });
+        Assert.AreEqual("2", Attribute("data-x"));
+
+        Set();
+        Assert.IsNull(Attribute("data-x"));
+        Assert.AreEqual("markup", Attribute("data-own"));
+    }
+
+    [TestMethod]
     public void NestedParamsShouldMergeDictionaries()
     {
         var component = RenderComponent<BitParams>(builder =>
@@ -1427,6 +1485,34 @@ public class BitParamsTests : BunitTestContext
             builder.OpenComponent<BitTextField>(0);
             builder.AddComponentParameter(1, nameof(BitTextField.Label), "Name");
             builder.AddComponentParameter(2, nameof(BitTextField.Placeholder), Placeholder);
+            builder.CloseComponent();
+        }
+    }
+
+    public sealed class DefaultingParams : IBitComponentParams
+    {
+        private string? _title;
+
+        public string Name => "Defaulting";
+
+        public string? Title { get => _title; set => _title = value ?? "Untitled"; }
+
+        public string? Note { get; set; }
+    }
+
+    private sealed class DefaultingParamsReader : ComponentBase
+    {
+        [CascadingParameter(Name = "Defaulting")] public DefaultingParams? Params { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, $"{Params?.Title} {Params?.Note}");
+    }
+
+    private sealed class StaticAttributedButtonHost : ComponentBase
+    {
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<BitButton>(0);
+            builder.AddAttribute(1, "data-own", "markup");
             builder.CloseComponent();
         }
     }

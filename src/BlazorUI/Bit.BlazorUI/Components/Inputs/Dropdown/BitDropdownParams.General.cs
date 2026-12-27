@@ -6,15 +6,19 @@ namespace Bit.BlazorUI;
 /// The parameters for every <see cref="BitDropdown{TItem, TValue}"/> component, whatever its type arguments.
 /// </summary>
 /// <remarks>
-/// It carries the parameters of <see cref="BitDropdownParams{TItem, TValue}"/> that say nothing about the item and the
+/// It carries the parameters of <c>BitDropdownParams&lt;TItem, TValue&gt;</c> that say nothing about the item and the
 /// value types - the classes, the styles, the texts, the icons, the search settings and the like - so one object gives
 /// every dropdown under a <see cref="BitParams"/> the same look. The ones that do (Items, ItemsProvider, NameSelectors,
-/// ValueComparer and the functions reading an item) are only on <see cref="BitDropdownParams{TItem, TValue}"/>.
+/// ValueComparer and the functions reading an item) are only on <c>BitDropdownParams&lt;TItem, TValue&gt;</c>.
 /// <br />
 /// The two are used together: of one <see cref="BitParams"/>, a parameter the object of the dropdown's own type arguments
 /// sets wins over the one set here, wherever each is listed, and the rest are taken from here. A nested
 /// <see cref="BitParams"/> refines the one around it as always, so what either object of it sets wins over both of the
-/// outer one.
+/// outer one. Where a dropdown can read more than one object of a kind - one of a type derived from it listed beside it -
+/// each is merged over the ones listed before it.
+/// <br />
+/// It is also taken from a CascadingValue of the app's own of this type and <see cref="ParamName"/>, by every dropdown no
+/// nearer <see cref="BitParams"/> or CascadingValue of that name hands an object it can read.
 /// </remarks>
 public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralParams
 {
@@ -370,8 +374,8 @@ public partial class BitDropdownParams : BitComponentBaseParams, IBitGeneralPara
     public bool? NoBorder { get; set; }
 
     /// <summary>
-    /// The text to render in the callout when the current search has no result.
-    /// Falls back to the <see cref="EmptyText"/> when not set.
+    /// The text to render in the callout when the current search matched none of the items. Default:
+    /// <see cref="BitStrings.NoResultsFound"/>.
     /// </summary>
     public string? NoResultsText { get; set; }
 

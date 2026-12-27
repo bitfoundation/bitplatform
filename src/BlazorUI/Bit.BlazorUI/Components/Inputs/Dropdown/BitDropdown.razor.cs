@@ -86,6 +86,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // The number of values the selected items were last worked out from.
     private int _selectedValuesCount = -1;
     private IEqualityComparer<TValue>? _lastValueComparer;
+    private bool _lastMultiSelect;
     private Virtualize<TItem>? _virtualizeElement;
     private string _scrollContainerId = string.Empty;
     private string _dropdownTextContainerId = string.Empty;
@@ -2039,17 +2040,20 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // a value that was selected before its item existed would never reach the trigger.
         // A new ValueComparer is the same story from the other side: the values did not change, but
         // which item each of them names did.
+        // So is another MultiSelect, which decides whether the Value or the Values names the selected items.
         // So is a Values the consumer adds to (or removes from) in place, whose hook does not fire either, and one
         // that cannot be counted, which may hold other values at every pass.
         var itemsCount = Items?.Count ?? -1;
         if (ReferenceEquals(_lastItemsReference, Items) is false ||
             _lastItemsCount != itemsCount ||
             valueComparerChanged ||
+            _lastMultiSelect != MultiSelect ||
             (MultiSelect && Values is not null && (valuesCount < 0 || valuesCount != _selectedValuesCount)))
         {
             _lastItemsReference = Items;
             _lastItemsCount = itemsCount;
             _lastValueComparer = ValueComparer;
+            _lastMultiSelect = MultiSelect;
             UpdateSelectedItemsFromValues();
         }
 

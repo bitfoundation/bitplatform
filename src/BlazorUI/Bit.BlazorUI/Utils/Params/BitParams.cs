@@ -24,6 +24,9 @@ namespace Bit.BlazorUI;
 /// <see cref="BitDropdownParams"/>, which has none and reaches every dropdown. Of one <see cref="BitParams"/>, what the
 /// first sets wins wherever each is listed; what either of a nested one sets wins over both of the outer one.
 /// <br />
+/// The parameters that take one icon - an XIcon, its XIconName, its XIconUrl, ... - are one setting between params objects
+/// too: a nested one setting any of them takes none of the others from the outer one.
+/// <br />
 /// A params object is merged only when the first component reading it asks for it, and a <see cref="BitDeferredParams"/>
 /// is made only then, so of the params of many components a <see cref="BitParams"/> builds only the ones the components
 /// it renders read. A <see cref="BitDeferredParams"/> also lets it hold the params of a component whose assembly is
