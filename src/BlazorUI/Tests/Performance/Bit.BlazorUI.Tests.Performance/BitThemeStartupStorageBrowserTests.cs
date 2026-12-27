@@ -237,6 +237,42 @@ public class BitThemeStartupStorageBrowserTests : PerformanceTestBase
         Assert.IsNotNull(await Cookie("bit-theme-pair"));
     }
 
+    [TestMethod]
+    [DataRow("", DisplayName = "While following the OS")]
+    [DataRow("&default=fluent2-light", DisplayName = "Over the page's own theme")]
+    public async Task ANewerPairOnlyTheCookieTook_IsNotReplacedByTheOneLocalStorageStillHolds(string theme)
+    {
+        var setup = $"{Both}{theme}";
+        await Open(setup);
+        await Page.EvaluateAsync("BitBlazorUI.Theme.setPair('cupertino-light', 'cupertino-dark')");
+
+        // The storage is full: the next pick reaches the cookie alone.
+        await Page.EvaluateAsync("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }");
+        await PickMaterial();
+        Assert.AreEqual("cupertino-light cupertino-dark", await Stored("bit-theme-pair"));
+        var picked = await Cookie("bit-theme-pair");
+        StringAssert.Contains(picked, "material-light");
+
+        await Open(setup);
+
+        Assert.AreEqual(picked, await Cookie("bit-theme-pair"));
+    }
+
+    [TestMethod]
+    public async Task APairInTheCookieThePageNoLongerOffers_IsReplacedByTheOneLocalStorageHolds()
+    {
+        var setup = $"{Both}&default=fluent2-light&available=fluent2-light,fluent2-dark,material-light,material-dark";
+        await Open(setup);
+        await PickMaterial();
+        var picked = await Cookie("bit-theme-pair");
+        await Page.EvaluateAsync("document.cookie = 'bit-theme-pair=' + encodeURIComponent('gone-light gone-dark') + '; path=/'");
+
+        await Open(setup);
+
+        await AssertTheme("material-light");
+        Assert.AreEqual(picked, await Cookie("bit-theme-pair"));
+    }
+
     private async Task AssertNothingIsStored()
     {
         Assert.IsNull(await Stored("bit-current-theme"));

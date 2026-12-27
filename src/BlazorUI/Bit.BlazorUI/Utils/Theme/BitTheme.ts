@@ -331,8 +331,13 @@ namespace BitBlazorUI {
                 Theme.writePersistedPair(Theme.pairStoreValue(null));
             } else if (Theme._runtimePair && Theme._persistCookie) {
                 // A visitor who picked a pair and no theme has the pair alone stored. The server reads it from
-                // the cookie, which can be gone (it expires) while localStorage still holds it.
-                Theme.writeCookie(PAIR_COOKIE_NAME, Theme.pairStoreValue(null));
+                // the cookie, which can be gone (it expires) while localStorage still holds it. Another pair there
+                // stays: it can be the newer pick, of a visit whose write to localStorage failed (over quota).
+                const value = Theme.pairStoreValue(null);
+                const cookiePair = Theme.parsePairValue(Theme.readCookie(PAIR_COOKIE_NAME)).pair;
+                if (!cookiePair || !Theme.isAvailablePair(cookiePair) || cookiePair.join(' ') === value) {
+                    Theme.writeCookie(PAIR_COOKIE_NAME, value);
+                }
             }
 
             Theme.set(theme, { fromInit: true });
