@@ -136,7 +136,29 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Accessibility" RazorCode="@example7RazorCode" Id="example7">
+        <DemoExample Title="DeriveTokens" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                By default BitThemeFactory derives the whole palette from the picked color. A design system whose
+                color roles come from the seed differently - Material 3's tonal schemes, for example - derives them
+                itself with the DeriveTokens of the config: it receives the accent as a lower-case #rrggbb hex and
+                whether the theme is dark, and returns the CSS custom properties to apply.
+            </div>
+            <br />
+            <div>
+                Those replace the generated palette altogether, in the runtime overrides and in the first-paint CSS
+                of both strategies alike, and a token left out keeps the stylesheet's value. Its result is cached per
+                accent, so it has to be a pure function of its two arguments. It is not called for the packaged
+                palette's own primary (BitAccentColorPresets.Blue), which stays the "no override" accent and leaves
+                the app's own stylesheets to paint.
+            </div>
+            <br />
+            <div>
+                Like the rest of the config it is app-wide state fixed by the first initialization, so there is no
+                live sample of it here.
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Accessibility" RazorCode="@example8RazorCode" Id="example8">
             <div>
                 The BitAccentColorSwitcher renders a group of native buttons, one swatch per accent. The group has
                 <b>role="group"</b> and is named "Accent color", unless the <b>AriaLabel</b> parameter or an
@@ -178,7 +200,7 @@
             <BitAccentColorSwitcher />
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" Id="example8">
+        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" Id="example9">
             <div>Use Style, Class, Styles and Classes to customize the switcher:</div>
             <br />
             <BitAccentColorSwitcher Style="padding:0.5rem;border:1px dashed gray;border-radius:0.5rem" />

@@ -58,6 +58,13 @@ public partial class BitAccentColorSwitcherDemo
                 },
                 new()
                 {
+                    Name = "DeriveTokens",
+                    Type = "Func<string, bool, IReadOnlyDictionary<string, string>>?",
+                    DefaultValue = "null",
+                    Description = "Derives the theme tokens from an accent, for a design system whose color roles do not come from its seed the way BitThemeFactory derives them. Receives the accent as a lower-case #rrggbb hex and whether the theme is dark, and returns the CSS custom properties to apply, which replace the generated palette altogether in the runtime overrides and in the first-paint CSS alike. It has to be a pure function of its arguments (the CSS built from it is cached per accent), and it is not called for BitAccentColorPresets.Blue, the \"no override\" accent. When null, BitThemeFactory derives the whole palette.",
+                },
+                new()
+                {
                     Name = "FirstPaintStrategy",
                     Type = "BitAccentColorFirstPaintStrategy",
                     DefaultValue = "BitAccentColorFirstPaintStrategy.None",
@@ -273,16 +280,16 @@ public partial class BitAccentColorSwitcherDemo
                 new()
                 {
                     Name = "BuildStaticCss",
-                    Type = "string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents = null)",
+                    Type = "string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents = null, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens = null)",
                     DefaultValue = "",
-                    Description = "The accent-agnostic stylesheet of the StaticCss mode: every offered accent's palette, scoped to its bit-accent attribute value and split dark/light on bit-theme. Identical for every visitor, so serve it as a long-cached static asset.",
+                    Description = "The accent-agnostic stylesheet of the StaticCss mode: every offered accent's palette, scoped to its bit-accent attribute value and split dark/light on bit-theme. Identical for every visitor, so serve it as a long-cached static asset. Hand it the DeriveTokens of the config when the app has one.",
                 },
                 new()
                 {
                     Name = "BuildPrerenderCss",
-                    Type = "string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents = null)",
+                    Type = "string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents = null, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens = null)",
                     DefaultValue = "",
-                    Description = "The per-request style the server emits (as <style id=\"@BitAccentColorNames.StyleElementId\">) so an origin-rendered page paints the persisted accent immediately - the server half of the StoredCss mode. Mark that style with @BitAccentColorNames.StyleAccentAttribute=\"<token>\" and follow it with PrerenderCssGuardScript.",
+                    Description = "The per-request style the server emits (as <style id=\"@BitAccentColorNames.StyleElementId\">) so an origin-rendered page paints the persisted accent immediately - the server half of the StoredCss mode. Mark that style with @BitAccentColorNames.StyleAccentAttribute=\"<token>\" and follow it with PrerenderCssGuardScript. Hand it the DeriveTokens of the config when the app has one.",
                 },
                 new()
                 {
@@ -523,10 +530,39 @@ app.MapGet(""/accent-colors.css"", context =>
 services.AddCascadingValue(""PrerenderedAccentColor"", sp =>
     sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Cookies[BitAccentColorNames.CookieName]);";
 
-    private readonly string example7RazorCode = @"
-<BitAccentColorSwitcher />";
+    private readonly string example7CsharpCode = @"
+services.AddBitBlazorUIExtrasServices(accentColor: options =>
+{
+    options.FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss;
+    options.Persistence = BitAccentColorPersistence.All;
+    options.DeriveTokens = MyDesignSystem.DeriveTokens;
+});
+
+public static class MyDesignSystem
+{
+    public static IReadOnlyDictionary<string, string> DeriveTokens(string seed, bool isDark)
+    {
+        // Your own scheme of the seed, e.g. from an implementation of Material Color Utilities:
+        var scheme = TonalSpotScheme.FromSeed(seed, isDark);
+
+        return new Dictionary<string, string>
+        {
+            [BitCss.Var.Color.Primary.Main] = scheme.Primary,
+            [BitCss.Var.Color.Primary.Text] = scheme.OnPrimary,
+            [BitCss.Var.Color.Secondary.Main] = scheme.SecondaryContainer,
+            [BitCss.Var.Color.Background.Primary.Main] = scheme.Surface,
+            // ...
+        };
+    }
+}
+
+// A host serving the StaticCss stylesheet itself hands the same function to it:
+BitAccentColorSsr.BuildStaticCss(accents, MyDesignSystem.DeriveTokens);";
 
     private readonly string example8RazorCode = @"
+<BitAccentColorSwitcher />";
+
+    private readonly string example9RazorCode = @"
 <style>
     .custom-swatch {
         border-radius: 0.25rem;

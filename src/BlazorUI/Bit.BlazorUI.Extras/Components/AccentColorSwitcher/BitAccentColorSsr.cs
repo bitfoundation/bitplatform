@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
 
@@ -50,21 +51,40 @@ public static class BitAccentColorSsr
         return metadataStart < 0 ? informational : informational[..metadataStart];
     }
 
-    /// <summary>
-    /// Rendered per-accent palette declarations, keyed by accent hex. Deriving a palette from a seed
-    /// is real work (OKLCH conversions over ~280 tokens), and the same declarations feed the static
-    /// stylesheet, the prerender style and the stored snapshot, so they are built once per accent.
-    /// </summary>
-    private static readonly ConcurrentDictionary<string, (string Dark, string Light)> _declarations = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The CSS rendered from the palettes of one derivation.</summary>
+    private sealed class PaletteCssCache
+    {
+        /// <summary>
+        /// Rendered per-accent palette declarations, keyed by accent hex. Deriving a palette from a seed
+        /// is real work (OKLCH conversions over ~280 tokens), and the same declarations feed the static
+        /// stylesheet, the prerender style and the stored snapshot, so they are built once per accent.
+        /// </summary>
+        public ConcurrentDictionary<string, (string Dark, string Light)> Declarations { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Rendered <see cref="BuildStaticCss"/> output, keyed by the joined accent tokens.</summary>
-    private static readonly ConcurrentDictionary<string, string> _staticCss = new(StringComparer.Ordinal);
+        /// <summary>Rendered <see cref="BuildStaticCss"/> output, keyed by the joined accent tokens.</summary>
+        public ConcurrentDictionary<string, string> StaticCss { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>The CSS of the palettes <see cref="BitThemeFactory"/> derives.</summary>
+    private static readonly PaletteCssCache _factoryCss = new();
+
+    /// <summary>
+    /// The CSS of the palettes each <see cref="BitAccentColorConfig.DeriveTokens"/> derives. Keyed weakly
+    /// by the delegate, so one created per request takes its cache (and whatever it captured) with it
+    /// instead of being pinned for the process lifetime.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Func<string, bool, IReadOnlyDictionary<string, string>>, PaletteCssCache> _derivedCss = new();
+
+    private static PaletteCssCache GetPaletteCssCache(Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    {
+        return deriveTokens is null ? _factoryCss : _derivedCss.GetValue(deriveTokens, static _ => new());
+    }
 
     /// <summary>Rendered <see cref="BuildSwatchMarkerCss"/> output, keyed by the joined accent tokens.</summary>
     private static readonly ConcurrentDictionary<string, string> _swatchMarkerCss = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The number of distinct accent sets <see cref="_staticCss"/> and <see cref="_swatchMarkerCss"/>
+    /// The number of distinct accent sets <see cref="PaletteCssCache.StaticCss"/> and <see cref="_swatchMarkerCss"/>
     /// keep rendered output for. An app states its accents once, so a handful of sets covers every
     /// normal setup; the cap is what keeps a per-request or per-tenant accent list - or a switcher
     /// rendering with accents of its own - from pinning one full stylesheet per variation in a
@@ -255,6 +275,10 @@ public static class BitAccentColorSsr
     /// palette's own primary (<see cref="BitAccentColorPresets.Blue"/>) needs no override and is
     /// skipped, as is an accent whose color is not hex at all.
     /// </param>
+    /// <param name="deriveTokens">
+    /// The <see cref="BitAccentColorConfig.DeriveTokens"/> of the app's configuration, so the stylesheet
+    /// paints what the runtime applies; <see langword="null"/> uses <see cref="BitThemeFactory"/>.
+    /// </param>
     /// <remarks>
     /// <para>
     /// The doubled <c>:root:root</c> is there for specificity, not for matching: the packaged
@@ -270,7 +294,7 @@ public static class BitAccentColorSsr
     /// enough of them turn every call into a full re-render.
     /// </para>
     /// </remarks>
-    public static string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents = null)
+    public static string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents = null, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens = null)
     {
         var items = (accents ?? BitAccentColorSwitcher.DefaultAccents)
                     .Select(a => (Token: NormalizeToken(a.Color), Hex: a.Color))
@@ -280,12 +304,12 @@ public static class BitAccentColorSsr
 
         var cacheKey = string.Join(',', items.Select(a => a.Token));
 
-        return GetOrBuild(_staticCss, cacheKey, () =>
+        return GetOrBuild(GetPaletteCssCache(deriveTokens).StaticCss, cacheKey, () =>
         {
             var builder = new System.Text.StringBuilder();
             foreach (var (token, hex) in items)
             {
-                var (dark, light) = GetDeclarations(hex!);
+                var (dark, light) = GetDeclarations(hex!, deriveTokens);
                 builder.Append($":root:root[{BitAccentColorNames.Attribute}=\"{token}\"][{BitThemeAttributeNames.Theme}$=dark]{{{dark}}}");
                 builder.Append($":root:root[{BitAccentColorNames.Attribute}=\"{token}\"]:not([{BitThemeAttributeNames.Theme}$=dark]){{{light}}}");
             }
@@ -379,7 +403,11 @@ public static class BitAccentColorSsr
     /// a recognized accent is ever handed to <see cref="BitThemeFactory"/> - a tampered value cannot
     /// trigger palette derivation for arbitrary input, nor grow the cache unboundedly.
     /// </param>
-    public static string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents = null)
+    /// <param name="deriveTokens">
+    /// The <see cref="BitAccentColorConfig.DeriveTokens"/> of the app's configuration, so the style
+    /// paints what the runtime applies; <see langword="null"/> uses <see cref="BitThemeFactory"/>.
+    /// </param>
+    public static string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents = null, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens = null)
     {
         var token = NormalizeToken(persistedAccent);
         if (token is null || token == NormalizeToken(BitAccentColorPresets.Blue)) return null;
@@ -387,7 +415,7 @@ public static class BitAccentColorSsr
         var match = (accents ?? BitAccentColorSwitcher.DefaultAccents).FirstOrDefault(a => NormalizeToken(a.Color) == token);
         if (match is null) return null;
 
-        return BuildSnapshotCss(match.Color);
+        return BuildSnapshotCss(match.Color, deriveTokens);
     }
 
     /// <summary>
@@ -395,9 +423,9 @@ public static class BitAccentColorSsr
     /// <see cref="BitAccentColorFirstPaintStrategy.StoredCss"/> snapshot: unlike the static stylesheet it carries a
     /// single accent, so it applies through the <c>bit-theme</c> split alone.
     /// </summary>
-    internal static string BuildSnapshotCss(string accentHex)
+    internal static string BuildSnapshotCss(string accentHex, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
     {
-        var (dark, light) = GetDeclarations(accentHex);
+        var (dark, light) = GetDeclarations(accentHex, deriveTokens);
 
         return $":root:root[{BitThemeAttributeNames.Theme}$=dark]{{{dark}}}" +
                $":root:root:not([{BitThemeAttributeNames.Theme}$=dark]){{{light}}}";
@@ -448,34 +476,82 @@ public static class BitAccentColorSsr
     /// </summary>
     private const int MaxCachedDeclarations = 64;
 
-    private static (string Dark, string Light) GetDeclarations(string accentHex)
+    private static (string Dark, string Light) GetDeclarations(string accentHex, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
     {
-        // The callers validate with NormalizeToken, which accepts a bare "8764b8" - the factory does
-        // not, so canonicalizing here is what keeps such an accent from throwing while the host
-        // page's <head> is being rendered. It also collapses every spelling of one accent onto a
-        // single cache entry. A value that is not hex at all is passed through for the factory to
-        // reject with its own message.
+        var declarations = GetPaletteCssCache(deriveTokens).Declarations;
+
+        // Collapses every spelling of one accent onto a single cache entry.
         var seed = CanonicalizeHex(accentHex) ?? accentHex;
 
         // The dark/light split matches the library's own [bit-theme$=dark] convention, so "fluent-dark"
         // and any other dark preset land on the dark palette too.
-        if (_declarations.TryGetValue(seed, out var cached)) return cached;
+        if (declarations.TryGetValue(seed, out var cached)) return cached;
 
-        var derived = (Declarations(BitThemeFactory.CreateDarkThemeFromSeed(seed)), Declarations(BitThemeFactory.CreateLightThemeFromSeed(seed)));
+        var derived = (Declarations(DeriveCssVariables(seed, isDark: true, deriveTokens)), Declarations(DeriveCssVariables(seed, isDark: false, deriveTokens)));
 
         // Past the cap the derivation is repeated per call instead of cached: correct either way,
         // and the repeating caller is by definition off the offered lists.
-        if (_declarations.Count < MaxCachedDeclarations)
+        if (declarations.Count < MaxCachedDeclarations)
         {
-            _declarations.TryAdd(seed, derived);
+            declarations.TryAdd(seed, derived);
         }
 
         return derived;
 
-        static string Declarations(BitTheme theme)
+        static string Declarations(Dictionary<string, string> cssVariables)
         {
-            return string.Concat(BitThemeUtilities.ToCssVariables(theme).Select(v => $"{v.Key}:{v.Value};"));
+            return string.Concat(cssVariables.Select(v => $"{v.Key}:{v.Value};"));
         }
+    }
+
+    /// <summary>
+    /// The custom properties an accent re-values in one scheme: what
+    /// <see cref="BitAccentColorConfig.DeriveTokens"/> returns when the app derives them itself, the
+    /// <see cref="BitThemeFactory"/> palette otherwise. The one derivation both the runtime overrides and
+    /// the first-paint CSS go through, so the two cannot paint an accent differently. The result is always
+    /// a fresh dictionary, the caller's to change.
+    /// </summary>
+    internal static Dictionary<string, string> DeriveCssVariables(string accentHex, bool isDark, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    {
+        // The callers validate with NormalizeToken, which accepts a bare "8764b8" - the factory does
+        // not, so canonicalizing here is what keeps such an accent from throwing while the host
+        // page's <head> is being rendered. A value that is not hex at all is passed through for the
+        // factory to reject with its own message.
+        var seed = CanonicalizeHex(accentHex) ?? accentHex;
+
+        if (deriveTokens is null)
+        {
+            // The whole-theme factory rather than the accent-only one: the point of the switcher is to
+            // show what a single brand color does to an entire product, so the surfaces, text, strokes
+            // and status colors all move with it instead of an accent changing under a fixed gray page.
+            return BitThemeMapper.MapToCssVariables(isDark ? BitThemeFactory.CreateDarkThemeFromSeed(seed) : BitThemeFactory.CreateLightThemeFromSeed(seed));
+        }
+
+        // Expanded to six digits, so an app's own color math has one shape to parse.
+        var tokens = deriveTokens(BitThemeColorContrast.TryNormalizeHex(seed, out var sixDigitHex) ? sixDigitHex : seed, isDark);
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (tokens is null) return result;
+
+        foreach (var (name, value) in tokens)
+        {
+            // The same screening the theme mapper applies to a BitTheme's values, plus the names, which
+            // only here come from outside the library: both are concatenated into a style element.
+            if (IsCustomPropertyName(name) is false) continue;
+            if (string.IsNullOrWhiteSpace(value) || BitThemeMapper.IsUnsafeCssTokenValue(value)) continue;
+
+            result[name] = value;
+        }
+
+        return result;
+    }
+
+    private static bool IsCustomPropertyName(string name)
+    {
+        return name.Length > 2
+            && name.StartsWith("--", StringComparison.Ordinal)
+            && name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
     }
 
     private static string BuildInlineScriptBody(BitAccentColorPersistence persistence)

@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -380,6 +381,124 @@ public class BitAccentColorServiceTests : BunitTestContext
 
         Assert.AreEqual(BitAccentColorPresets.Purple, service.ActiveAccent);
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.apply"));
+    }
+
+    [TestMethod,
+        DataRow("fluent-light", false),
+        DataRow("fluent-dark", true)]
+    public async Task BitAccentColorServiceShouldApplyTheTokensTheAppDerives(string themeName, bool expectedDark)
+    {
+        Context.JSInterop.Setup<string?>("BitBlazorUI.Theme.get").SetResult(themeName);
+
+        var calls = new List<(string Seed, bool IsDark)>();
+        var tokens = new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f", ["--app-role"] = "#e8def8" };
+
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            DeriveTokens = (seed, isDark) =>
+            {
+                calls.Add((seed, isDark));
+                return tokens;
+            }
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        Assert.AreEqual((BitAccentColorPresets.Purple.ToLowerInvariant(), expectedDark), calls.Single());
+
+        var applied = GetAppliedTokens();
+        Assert.AreEqual("#65558f", applied["--bit-clr-pri"]);
+        Assert.AreEqual("#e8def8", applied["--app-role"]);
+        Assert.IsFalse(applied.ContainsKey("--bit-clr-bg-pri"), "The derived tokens replace the generated palette, so a token left out keeps the stylesheet's value.");
+        // Applied below :root, so an alias of a re-valued token has to be re-declared next to it.
+        Assert.AreEqual("var(--bit-clr-pri)", applied[BitCss.Var.Semantic.AccentPrimary]);
+
+        Assert.AreEqual(2, tokens.Count, "The app's own dictionary is never written to.");
+    }
+
+    [TestMethod,
+        DataRow("abc", "#aabbcc"),
+        DataRow("ABCDEF", "#abcdef")]
+    public async Task BitAccentColorServiceShouldHandTheDerivationASixDigitHex(string accent, string expected)
+    {
+        string? received = null;
+
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            DeriveTokens = (seed, _) =>
+            {
+                received = seed;
+                return new Dictionary<string, string>();
+            }
+        });
+
+        await service.ApplyAsync(accent);
+
+        Assert.AreEqual(expected, received);
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldSnapshotTheTokensTheAppDerives()
+    {
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss,
+            Persistence = BitAccentColorPersistence.All,
+            DeriveTokens = static (_, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" }
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var apply = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.AccentColor.apply");
+        Assert.AreEqual(
+            $":root:root[{BitThemeAttributeNames.Theme}$=dark]{{--bit-clr-pri:#cfbdfe;}}:root:root:not([{BitThemeAttributeNames.Theme}$=dark]){{--bit-clr-pri:#65558f;}}",
+            apply.Arguments[1],
+            "The snapshot paints the next load, so it has to carry what the runtime applies.");
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotDeriveTheNeutralAccent()
+    {
+        var calls = 0;
+
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            DeriveTokens = (_, _) =>
+            {
+                calls++;
+                return new Dictionary<string, string>();
+            }
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Blue);
+
+        Assert.AreEqual(0, calls);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.clear"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldApplyTheFactoryPaletteWithoutADerivation()
+    {
+        var service = GetService();
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var applied = GetAppliedTokens();
+        foreach (var (name, value) in BitThemeUtilities.ToCssVariables(BitThemeFactory.CreateLightThemeFromSeed(BitAccentColorPresets.Purple)))
+        {
+            Assert.AreEqual(value, applied[name], name);
+        }
+    }
+
+    private IReadOnlyDictionary<string, string> GetAppliedTokens()
+    {
+        var invocation = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Theme.applyTheme");
+
+        return (IReadOnlyDictionary<string, string>)invocation.Arguments[0]!;
     }
 
     private sealed class FakeStore : IBitAccentColorStore

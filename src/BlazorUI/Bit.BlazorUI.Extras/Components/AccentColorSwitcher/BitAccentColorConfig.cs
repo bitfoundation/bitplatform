@@ -24,6 +24,37 @@ public class BitAccentColorConfig
     public IReadOnlyList<BitAccentColorItem>? Accents { get; set; }
 
     /// <summary>
+    /// Derives the theme tokens from an accent, for a design system whose color roles do not come
+    /// from its seed the way <see cref="BitThemeFactory"/> derives them (e.g. Material 3's tonal
+    /// schemes). Receives the accent as a lower-case <c>#rrggbb</c> hex and whether the theme is
+    /// dark, and returns the CSS custom properties to apply (<c>--bit-clr-pri</c> and the like, see
+    /// <see cref="BitCss.Var"/>), which replace the generated palette altogether: a token left out
+    /// keeps the stylesheet's value. The runtime overrides and the first-paint CSS of both CSS
+    /// strategies are built from it alike. When null, <see cref="BitThemeFactory"/> derives the
+    /// whole palette.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It has to be a pure function of its two arguments: the first-paint CSS built from it is cached
+    /// per accent for as long as the delegate lives, and the server and the client have to derive the
+    /// same values. An entry whose name is not a custom property, or whose value could escape its CSS
+    /// declaration, is dropped.
+    /// </para>
+    /// <para>
+    /// It is not called for <see cref="BitAccentColorPresets.Blue"/>, which stays the "no override"
+    /// accent: picking it clears the overrides and leaves the app's own stylesheets to paint.
+    /// </para>
+    /// <para>
+    /// The first-paint CSS a browser already holds is only invalidated by the library version, so
+    /// after changing what this returns, change the <see cref="BitAccentColorHead.StylesheetHref"/>
+    /// of a linked stylesheet too (e.g. a query of its own). A
+    /// <see cref="BitAccentColorFirstPaintStrategy.StoredCss"/> snapshot corrects itself on the
+    /// visitor's next load, once the client is up.
+    /// </para>
+    /// </remarks>
+    public Func<string, bool, IReadOnlyDictionary<string, string>>? DeriveTokens { get; set; }
+
+    /// <summary>
     /// How the accent palette reaches the very first paint of a page load, before any Blazor
     /// runtime is up: None (the default) applies the accent after hydration only, StaticCss keys a
     /// prebuilt all-accents stylesheet on the bit-accent root attribute, StoredCss keeps a snapshot

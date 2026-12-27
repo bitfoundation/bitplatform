@@ -195,9 +195,19 @@ public class BitThemeManager : IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
     public async ValueTask ApplyBitThemeAsync(BitTheme? bitTheme, ElementReference? element = null)
     {
+        await ApplyCssVariablesAsync(BitThemeMapper.MapToCssVariables(bitTheme ?? new BitTheme()), element);
+    }
+
+    /// <summary>
+    /// The half of <see cref="ApplyBitThemeAsync"/> past the mapping, for a caller that has the custom properties
+    /// themselves rather than a <see cref="BitTheme"/> to map them from. <paramref name="cssVariables"/> is augmented in
+    /// place with the re-declared aliases, so it has to be the caller's own copy, with its values already screened.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
+    internal async ValueTask ApplyCssVariablesAsync(Dictionary<string, string> cssVariables, ElementReference? element = null)
+    {
         await EnsureJsNotifierRegisteredAsync().ConfigureAwait(false);
 
-        var cssVariables = BitThemeMapper.MapToCssVariables(bitTheme ?? new BitTheme());
         BitThemeMapper.AugmentWithFocusRingReSubstitution(cssVariables);
         BitThemeMapper.AugmentWithSemanticAliasReSubstitution(cssVariables);
 

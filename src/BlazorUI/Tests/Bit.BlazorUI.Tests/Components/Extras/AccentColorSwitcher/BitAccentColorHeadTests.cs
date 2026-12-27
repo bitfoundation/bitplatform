@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -284,6 +285,28 @@ public class BitAccentColorHeadTests : BunitTestContext
         StringAssert.Contains(marker, $"[{BitAccentColorNames.SwatchAttribute}=\"dc143c\"]", StringComparison.Ordinal);
         Assert.IsFalse(marker.Contains(PurpleToken, StringComparison.Ordinal),
             "A custom accent list replaces the defaults here as everywhere else.");
+    }
+
+    [TestMethod,
+        DataRow(BitAccentColorFirstPaintStrategy.StaticCss),
+        DataRow(BitAccentColorFirstPaintStrategy.StoredCss)]
+    public void BitAccentColorHeadShouldPaintTheTokensTheAppDerives(BitAccentColorFirstPaintStrategy strategy)
+    {
+        var component = RenderComponent<BitAccentColorHead>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig
+            {
+                FirstPaintStrategy = strategy,
+                Persistence = BitAccentColorPersistence.All,
+                DeriveTokens = static (_, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" },
+            });
+            parameters.Add(p => p.PersistedAccent, PurpleToken);
+        });
+
+        StringAssert.Contains(component.Markup, "{--bit-clr-pri:#cfbdfe;}", StringComparison.Ordinal);
+        StringAssert.Contains(component.Markup, "{--bit-clr-pri:#65558f;}", StringComparison.Ordinal);
+        Assert.IsFalse(component.Markup.Contains("--bit-clr-bg-pri:", StringComparison.Ordinal),
+            "The generated palette must not reach the first paint of an app that derives its own.");
     }
 
     [TestMethod]
