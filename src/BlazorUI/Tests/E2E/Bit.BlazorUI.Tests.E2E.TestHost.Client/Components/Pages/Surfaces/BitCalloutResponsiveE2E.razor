@@ -26,6 +26,10 @@
                     @for (var i = 1; i <= 60; i++)
                     {
                         <div>Row @i</div>
+                        @if (Nested && i == 25)
+                        {
+                            <BitDropdown Id="res-nested" Items="_nestedItems" TItem="BitDropdownItem<string>" TValue="string" Placeholder="Pick one" />
+                        }
                     }
                 }
             </div>
@@ -44,6 +48,10 @@
     [SupplyParameterFromQuery(Name = "capped")] public bool Capped { get; set; }
     [SupplyParameterFromQuery(Name = "long")] public bool Long { get; set; }
     [SupplyParameterFromQuery(Name = "header")] public bool Header { get; set; }
+
+    [SupplyParameterFromQuery(Name = "nested")] public bool Nested { get; set; }
+
+    private readonly List<BitDropdownItem<string>> _nestedItems = [new() { Text = "First", Value = "1" }, new() { Text = "Second", Value = "2" }];
 
     private readonly RenderFragment _header = @<div id="res-header">Header</div>;
 

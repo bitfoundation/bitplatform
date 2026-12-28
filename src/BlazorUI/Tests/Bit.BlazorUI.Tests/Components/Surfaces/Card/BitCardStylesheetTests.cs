@@ -73,8 +73,9 @@ public partial class BitCardStylesheetTests
         StringAssert.Contains(actions, "justify-content: safe flex-end;");
         Assert.IsFalse(actions.Contains("flex-shrink", System.StringComparison.Ordinal), "The actions would stack beside the title of a header kept on one line.");
 
-        // They wrap only where they are all buttons and links: a control as wide as the slot would take a line for itself.
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hac) > .bit-crd-act:where(:not(:has(> :not(button, a, span)))) {"), "flex-wrap: wrap;");
+        // They wrap only where the header may, and where they are all as wide as their content: a control as wide as the slot
+        // would take a line for itself.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hac) > .bit-crd-act:where(:not(:has(> :not(#{$crd-act-inline})))) {"), "flex-wrap: inherit;");
     }
 
     [TestMethod]

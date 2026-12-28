@@ -94,6 +94,12 @@
         </BitCard>
     </div>
     <div id="crd-wrap-tiny-box" style="width: 180px; margin-top: 16px;">
+        <BitCard Id="crd-wrap-tiny-nowrap" Title="Weekly report" Styles="@(new() { Header = "flex-wrap: nowrap;" })">
+            <Actions>
+                <BitButton Id="crd-wrap-tiny-nowrap-edit" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Id="crd-wrap-tiny-nowrap-remove" Size="BitSize.Small" Style="width: 90px">Remove</BitButton>
+            </Actions>
+        </BitCard>
         <BitCard Id="crd-wrap-tiny" Title="Weekly report" IconName="Rocket">
             <Actions>
                 <BitButton Id="crd-wrap-tiny-edit" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
@@ -128,6 +134,27 @@
                 <BitButton Id="crd-wrap-nowrap-remove" Size="BitSize.Small" Style="width: 80px">Remove</BitButton>
             </Actions>
         </BitCard>
+        <BitCard Id="crd-wrap-mixed" Title="Weekly report">
+            <Actions>
+                <BitButton Id="crd-wrap-mixed-1" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Id="crd-wrap-mixed-2" Size="BitSize.Small" Style="width: 90px">Copy</BitButton>
+                <BitTooltip Text="Remove it"><BitButton Size="BitSize.Small" Style="width: 90px">Remove</BitButton></BitTooltip>
+                <BitDropMenu Id="crd-wrap-mixed-menu" Text="More" Style="width: 90px">Menu</BitDropMenu>
+            </Actions>
+        </BitCard>
+        <BitCard Id="crd-wrap-moved" FullWidth>
+            <Actions>
+                <BitButton Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Size="BitSize.Small" Style="width: 90px">Copy</BitButton>
+                <BitDropMenu Id="crd-wrap-moved-menu" Text="Filter" Style="width: 90px">
+                    <button type="button" id="crd-wrap-moved-tick" @onclick="@(() => _wrapMoved = true)">Only mine</button>
+                </BitDropMenu>
+                @if (_wrapMoved)
+                {
+                    <BitButton Id="crd-wrap-moved-clear" Size="BitSize.Small" Style="width: 60px">Go</BitButton>
+                }
+            </Actions>
+        </BitCard>
         <BitCard Id="crd-wrap-menu" FullWidth Title="Weekly report">
             <Actions>
                 <BitDropMenu Id="crd-wrap-menu-filter" Text="Filter" Style="width: 90px">
@@ -146,7 +173,7 @@
             <Actions><BitButton Id="crd-wrap-avatar-act" IconOnly IconName="More" AriaLabel="More" /></Actions>
         </BitCard>
         <BitCard Id="crd-wrap-none" Title="Weekly report">
-            <IconTemplate><div style="width: 116px; height: 48px; background: gray;"></div></IconTemplate>
+            <IconTemplate><div style="width: 120px; height: 48px; background: gray;"></div></IconTemplate>
             <Actions>@if (_wrapNever) { <BitButton>Edit</BitButton> }</Actions>
         </BitCard>
     </div>
@@ -557,6 +584,7 @@
     ];
 
     private bool _wrapNever;
+    private bool _wrapMoved;
     private bool _wrapFiltered;
     private string? _wrapLateTitle;
 

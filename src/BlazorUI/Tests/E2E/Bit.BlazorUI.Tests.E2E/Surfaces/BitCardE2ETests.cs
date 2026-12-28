@@ -190,6 +190,13 @@ public class BitCardE2ETests : E2ETestBase
         var last = await BoxAsync(El("crd-wrap-untitled-3"));
         Assert.IsTrue(last.Y > (await BoxAsync(El("crd-wrap-untitled-1"))).Y, "The actions of the card without a title did not wrap.");
         Assert.IsTrue(last.X + last.Width <= untitled.X + untitled.Width, "The actions run past the card without a title.");
+
+        // A menu and a tooltip among the buttons wrap with them.
+        Near((await BoxAsync(El("crd-wrap-more-box"))).Width, (await BoxAsync(El("crd-wrap-mixed"))).Width, "The card with a menu and a tooltip runs past its container");
+        Assert.IsTrue((await BoxAsync(El("crd-wrap-mixed-menu"))).Y > (await BoxAsync(El("crd-wrap-mixed-1"))).Y, "The menu did not wrap.");
+
+        // The actions of a header kept on one line do not wrap either, however narrow the card.
+        Near((await BoxAsync(El("crd-wrap-tiny-nowrap-edit"))).Y, (await BoxAsync(El("crd-wrap-tiny-nowrap-remove"))).Y, "The actions of a header kept on one line share it");
     }
 
     [TestMethod]
@@ -251,6 +258,27 @@ public class BitCardE2ETests : E2ETestBase
         var after = await BoxAsync(menu);
         Assert.IsTrue(after.Y >= before.Y + before.Height / 2, "The menu did not move under the title.");
         await PollAsync(async () => (await BoxAsync(tick)).Y, y => y >= after.Y + after.Height - 1, "The popup covers the button it was opened from.");
+    }
+
+    // The slot and the header are as large after the move as before it, so no resize tells of it.
+    [TestMethod]
+    public async Task Header_WhereAMenuIsMovedAlongItsLineWhileOpen_TakesItsPopupWithIt()
+    {
+        await OpenAsync(Url);
+
+        var menu = El("crd-wrap-moved-menu").Locator("button").First;
+        var tick = El("crd-wrap-moved-tick");
+        await menu.ClickAsync();
+        await Expect(tick).ToBeVisibleAsync();
+        await NextFramesAsync();
+        var before = await BoxAsync(menu);
+        var popup = await BoxAsync(tick);
+        await tick.ClickAsync();
+        await Expect(El("crd-wrap-moved-clear")).ToBeVisibleAsync();
+
+        var moved = (await BoxAsync(menu)).X - before.X;
+        Assert.IsTrue(moved < -20, $"The menu moved by {moved}px.");
+        await PollAsync(async () => (await BoxAsync(tick)).X - popup.X, x => Math.Abs(x - moved) <= 1.5, "The popup did not follow the menu.");
     }
 
     [TestMethod]

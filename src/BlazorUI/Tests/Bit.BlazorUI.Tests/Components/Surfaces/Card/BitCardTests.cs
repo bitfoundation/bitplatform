@@ -2047,8 +2047,8 @@ public class BitCardTests : BunitTestContext
             parameters.Add(p => p.OnClick, () => { });
         });
 
-        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find(".bit-crd").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
-        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find(".bit-crd-lnk").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find(".bit-crd").KeyDown(Key.Enter));
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find(".bit-crd-lnk").KeyDown(Key.Enter));
     }
 
     [TestMethod]
@@ -2240,7 +2240,7 @@ public class BitCardTests : BunitTestContext
             builder.CloseElement();
         });
 
-        component.Find(".slot-button").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        component.Find(".slot-button").KeyDown(Key.Enter);
 
         Assert.AreEqual(1, slotKeys);
         Assert.AreEqual(0, outerKeys);

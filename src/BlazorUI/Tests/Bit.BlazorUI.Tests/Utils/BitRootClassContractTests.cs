@@ -58,6 +58,7 @@ public class BitRootClassContractTests
         ["BitAiMessageActions"] = ["BitAiChatMessage"],
         ["BitAiPromptInput"] = ["BitButton"],
         ["BitAvatarGroup"] = ["BitPersona"],
+        ["BitCard"] = ["BitCallout", "BitDialog", "BitDropMenu", "BitMenuButton", "BitModal", "BitPanel", "BitTooltip"],
         ["BitCarousel"] = ["BitCarouselItem"],
         ["BitDialog"] = ["BitModal"],
         ["BitMarkdownEditor"] = ["BitMarkdownViewer"],
