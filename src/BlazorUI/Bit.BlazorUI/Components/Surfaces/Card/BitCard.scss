@@ -447,6 +447,25 @@ i.bit-crd-hic {
     gap: #{$crd-gap};
 }
 
+// Where the title and the actions do not fit side by side, the actions move to a second line. What decides it is the
+// basis of the title, not its text: a long title still wraps beside a single button, and only once less than the basis is
+// left for it do the actions go. The share of the header keeps a small button beside the title of a very narrow card, and
+// the max-width keeps a title shorter than the basis from claiming more room than it needs. On a line of their own the
+// actions may wrap in turn. A HeaderTemplate lays itself out, so its header is left on one line.
+.bit-crd-hdr:where(:has(> .bit-crd-htx + .bit-crd-act)) {
+    flex-wrap: wrap;
+}
+
+:where(.bit-crd-hdr:has(> .bit-crd-act)) > .bit-crd-htx {
+    max-width: max-content;
+    flex-basis: min(#{spacing(12)}, 50%);
+}
+
+:where(.bit-crd-hdr:has(> .bit-crd-htx)) > .bit-crd-act {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+}
+
 .bit-crd-bdy {
     min-width: 0;
     flex: 1 1 auto;

@@ -66,6 +66,41 @@
         <BitCard Id="crd-narrow-free" Width="400px">Wider on purpose.</BitCard>
         <BitCard Id="crd-narrow-wide"><div id="crd-narrow-wide-content" style="width: 400px">Cannot shrink.</div></BitCard>
     </div>
+    <div id="crd-wrap-box" style="width: 280px; margin-top: 16px;">
+        <BitCard Id="crd-wrap" Title="Weekly report" IconName="Rocket">
+            <Actions>
+                <BitButton Id="crd-wrap-edit" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Id="crd-wrap-remove" Size="BitSize.Small" Style="width: 90px">Remove</BitButton>
+            </Actions>
+            <ChildContent>The actions take a line of their own.</ChildContent>
+        </BitCard>
+        <BitCard Id="crd-wrap-rtl" Dir="BitDir.Rtl" Title="Weekly report" IconName="Rocket">
+            <Actions>
+                <BitButton Id="crd-wrap-rtl-edit" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Id="crd-wrap-rtl-remove" Size="BitSize.Small" Style="width: 90px">Remove</BitButton>
+            </Actions>
+            <ChildContent>The same, mirrored.</ChildContent>
+        </BitCard>
+        <BitCard Id="crd-wrap-long" Title="A long title that takes two lines beside a single button">
+            <Actions><BitButton Id="crd-wrap-long-act" Size="BitSize.Small" IconOnly IconName="More" AriaLabel="More" /></Actions>
+            <ChildContent>The title wraps, the button stays.</ChildContent>
+        </BitCard>
+        <BitCard Id="crd-wrap-short" Title="Hi">
+            <Actions><BitButton Id="crd-wrap-short-act" Size="BitSize.Small" Style="width: 90px">Edit</BitButton></Actions>
+        </BitCard>
+        <BitCard Id="crd-wrap-tpl">
+            <HeaderTemplate><span id="crd-wrap-tpl-text">A long custom header that takes two lines beside a single button</span></HeaderTemplate>
+            <Actions><BitButton Id="crd-wrap-tpl-act" Size="BitSize.Small" IconOnly IconName="More" AriaLabel="More" /></Actions>
+        </BitCard>
+    </div>
+    <div id="crd-wrap-tiny-box" style="width: 180px; margin-top: 16px;">
+        <BitCard Id="crd-wrap-tiny" Title="Weekly report" IconName="Rocket">
+            <Actions>
+                <BitButton Id="crd-wrap-tiny-edit" Size="BitSize.Small" Style="width: 90px">Edit</BitButton>
+                <BitButton Id="crd-wrap-tiny-remove" Size="BitSize.Small" Style="width: 90px">Remove</BitButton>
+            </Actions>
+        </BitCard>
+    </div>
     <div id="crd-fh-box" style="height: 150px; width: 200px; margin-top: 16px;">
         <BitCard Id="crd-fh" FullHeight>FullHeight.</BitCard>
     </div>

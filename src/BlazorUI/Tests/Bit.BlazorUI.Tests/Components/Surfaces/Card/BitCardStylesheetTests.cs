@@ -52,6 +52,25 @@ public partial class BitCardStylesheetTests
     }
 
     [TestMethod]
+    public void BitCardShouldMoveTheActionsUnderTheTitleWhereTheTwoDoNotFit()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Only beside a title of the card's own: a HeaderTemplate lays itself out.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-crd-hdr:where(:has(> .bit-crd-htx + .bit-crd-act)) {"), "flex-wrap: wrap;");
+
+        // The basis is the room the title keeps before the actions move, and the max-width lets a shorter title keep less.
+        var texts = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hdr:has(> .bit-crd-act)) > .bit-crd-htx {");
+        StringAssert.Contains(texts, "flex-basis: min(#{spacing(12)}, 50%);");
+        StringAssert.Contains(texts, "max-width: max-content;");
+
+        // On their own line the actions wrap rather than run past the card.
+        var actions = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hdr:has(> .bit-crd-htx)) > .bit-crd-act {");
+        StringAssert.Contains(actions, "flex-shrink: 1;");
+        StringAssert.Contains(actions, "flex-wrap: wrap;");
+    }
+
+    [TestMethod]
     public void BitCardShouldOnlyDrawTheAccentBarWhereItHasAColor()
     {
         var stylesheet = ReadStylesheet();

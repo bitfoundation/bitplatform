@@ -114,6 +114,67 @@ public class BitCardE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("crd-wrap", false)]
+    [DataRow("crd-wrap-rtl", true)]
+    public async Task Header_WhereTheTitleAndTheActionsDoNotFit_MovesTheActionsToASecondLine(string id, bool rtl)
+    {
+        await OpenAsync(Url);
+
+        var box = await BoxAsync(El("crd-wrap-box"));
+        var card = await BoxAsync(El(id));
+        Near(box.Width, card.Width, "The card runs past its container");
+
+        var icon = await BoxAsync(Part(id, "bit-crd-hic"));
+        var title = await BoxAsync(Part(id, "bit-crd-ttl"));
+        var edit = await BoxAsync(El($"{id}-edit"));
+        var remove = await BoxAsync(El($"{id}-remove"));
+
+        // The title keeps the line of the icon and the words whole; the actions share the line under it, at its end.
+        Assert.IsTrue(title.Y < icon.Y + icon.Height && icon.Y < title.Y + title.Height, "The title left the line of the icon.");
+        Assert.IsTrue(edit.Y >= title.Y + title.Height, "The actions are not under the title.");
+        Near(edit.Y, remove.Y, "The actions share a line");
+
+        var padding = Px(await StyleAsync(Part(id, "bit-crd-hdr"), "padding-inline-end"));
+        var gap = rtl ? remove.X - card.X : card.X + card.Width - remove.X - remove.Width;
+        Near(padding, gap, "The actions sit at the end of their line");
+    }
+
+    [TestMethod]
+    public async Task Header_WhereTheTitleCanWrapBesideTheActions_KeepsThemOnItsLine()
+    {
+        await OpenAsync(Url);
+
+        // A long title wraps beside a single button, and so does the text of a HeaderTemplate, which the card leaves alone.
+        foreach (var (text, action) in new[] { (Part("crd-wrap-long", "bit-crd-ttl"), El("crd-wrap-long-act")), (El("crd-wrap-tpl-text"), El("crd-wrap-tpl-act")) })
+        {
+            var title = await BoxAsync(text);
+            var button = await BoxAsync(action);
+            Assert.IsTrue(title.X + title.Width <= button.X, "The title runs under the action.");
+            Assert.IsTrue(button.Y < title.Y + title.Height && title.Y < button.Y + button.Height, "The action left the line of the title.");
+        }
+
+        // A title shorter than the room kept for one takes only its own width, so it does not push its action down.
+        var shortTitle = await BoxAsync(Part("crd-wrap-short", "bit-crd-ttl"));
+        var shortAction = await BoxAsync(El("crd-wrap-short-act"));
+        Assert.IsTrue(shortTitle.X + shortTitle.Width <= shortAction.X, "The action is not beside the short title.");
+        Assert.IsTrue((await BoxAsync(El("crd-wrap-short"))).Width < (await BoxAsync(El("crd-wrap-box"))).Width * 0.75, "The card is wider than its content.");
+    }
+
+    [TestMethod]
+    public async Task Header_WhereTheActionsDoNotFitOneLine_WrapsThemInsideTheCard()
+    {
+        await OpenAsync(Url);
+
+        var card = await BoxAsync(El("crd-wrap-tiny"));
+        Near((await BoxAsync(El("crd-wrap-tiny-box"))).Width, card.Width, "The card runs past its container");
+
+        var edit = await BoxAsync(El("crd-wrap-tiny-edit"));
+        var remove = await BoxAsync(El("crd-wrap-tiny-remove"));
+        Assert.IsTrue(remove.Y >= edit.Y + edit.Height, "The actions did not wrap.");
+        Assert.IsTrue(edit.X >= card.X && remove.X >= card.X && remove.X + remove.Width <= card.X + card.Width, "The actions run past the card.");
+    }
+
+    [TestMethod]
     public async Task ScrollableBody_OnASectionedCard_ScrollsOnlyTheBody()
     {
         await OpenAsync(Url);
