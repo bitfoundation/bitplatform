@@ -24,6 +24,22 @@ public partial class BitAccentColorSwitcherDemo
         },
         new()
         {
+            Name = "ItemAriaLabelFormat",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The accessible label of a swatch, as a composite format string whose {0} is the name of its accent color (the default value is \"Apply the {0} accent color\"). It is not used for an item that has no name, nor for one with an AriaLabel of its own.",
+        },
+        new()
+        {
+            Name = "ItemLabel",
+            Type = "Func<BitAccentColorItem, string?>?",
+            DefaultValue = "null",
+            Description = "The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its accessible label. The Name of the item is used where it is not set or returns nothing. The accents belong to the app-wide Config, which every visitor shares, so this is where their names are translated to the language of the current one.",
+            LinkType = LinkType.Link,
+            Href = "#accent-color-item",
+        },
+        new()
+        {
             Name = "OnChange",
             Type = "EventCallback<string>",
             DefaultValue = "",
@@ -102,14 +118,14 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "Name",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "The display name of the accent color, used as the swatch tooltip and accessible label.",
+                    Description = "The display name of the accent color, used as the swatch tooltip and accessible label. The ItemLabel of a switcher translates it.",
                 },
                 new()
                 {
                     Name = "AriaLabel",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "The accessible label of the swatch button. When not set, an English label is composed from Name (\"Apply the {Name} accent color\") - set this to localize it.",
+                    Description = "The accessible label of the swatch button. When not set, it is composed from the name with the ItemAriaLabelFormat of the switcher (\"Apply the {0} accent color\").",
                 },
                 new()
                 {
@@ -398,6 +414,16 @@ public partial class BitAccentColorSwitcherDemo
 
     private string? changedAccentColor;
 
+    private static string? GetGermanName(BitAccentColorItem item) => item.Name switch
+    {
+        "Default" => "Standard",
+        "Purple" => "Lila",
+        "Green" => "Grün",
+        "Teal" => "Blaugrün",
+        "Rose" => "Rosé",
+        _ => null
+    };
+
     private readonly BitAccentColorConfig customAccentsConfig = new()
     {
         Accents =
@@ -555,7 +581,21 @@ services.AddCascadingValue(""PrerenderedAccentColor"", sp =>
     sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Cookies[BitAccentColorNames.CookieName]);";
 
     private readonly string example7RazorCode = @"
-<BitAccentColorSwitcher />";
+<BitAccentColorSwitcher />
+
+<BitAccentColorSwitcher AriaLabel=""Akzentfarbe""
+                        ItemLabel=""GetGermanName""
+                        ItemAriaLabelFormat=""Akzentfarbe {0} anwenden"" />";
+    private readonly string example7CsharpCode = @"
+private static string? GetGermanName(BitAccentColorItem item) => item.Name switch
+{
+    ""Default"" => ""Standard"",
+    ""Purple"" => ""Lila"",
+    ""Green"" => ""Grün"",
+    ""Teal"" => ""Blaugrün"",
+    ""Rose"" => ""Rosé"",
+    _ => null
+};";
 
     private readonly string example8RazorCode = @"
 @* Nothing changes in the markup: the switcher and the BitAccentColorHead read the registered configuration. *@

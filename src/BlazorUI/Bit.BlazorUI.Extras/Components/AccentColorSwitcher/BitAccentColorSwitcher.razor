@@ -27,16 +27,17 @@
     {
         var token = BitAccentColorSsr.NormalizeToken(item.Color);
         var isActive = token == activeToken;
+        var name = GetSwatchName(item);
 
         <button @onclick="() => HandleOnClickAsync(item)"
                 type="button"
-                title="@item.Name"
+                title="@name"
                 disabled="@(Disabled)"
                 aria-disabled="@(Disabled ? "true" : null)"
                 bit-accent-swatch="@(tokenMarked ? token : null)"
                 class="@GetSwatchClass(isActive, classMarked)"
                 style="@GetSwatchStyle(item, isActive, classMarked)"
                 aria-pressed="@(isActive ? "true" : "false")"
-                aria-label="@GetSwatchAriaLabel(item)"></button>
+                aria-label="@GetSwatchAriaLabel(item, name)"></button>
     }
 </div>
