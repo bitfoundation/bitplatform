@@ -278,6 +278,11 @@ public static class BitAiChatClientExtensions
     /// unless the app's options already have a tool of that name: a declaration is not invocable on the server, so a call
     /// to it is handed back to the browser, which runs it.
     /// </para>
+    /// <para>
+    /// Declaring a tool under the name of one in <paramref name="options"/> gives the request no say over the latter: a
+    /// tool choice forcing a tool both have, or requiring some tool when both have every tool of the request, is dropped.
+    /// Set <see cref="ChatOptions.ToolMode"/> to force one of the app's own.
+    /// </para>
     /// </remarks>
     public static ChatOptions ToChatOptions(BitAiRequest request, ChatOptions? options = null)
     {
@@ -295,7 +300,8 @@ public static class BitAiChatClientExtensions
             result.Seed ??= asked.Seed;
             result.Instructions ??= asked.SystemPrompt;
             result.ResponseFormat ??= asked.ResponseFormat is { } format ? ToResponseFormat(format) : null;
-            result.ToolMode ??= asked.ToolChoice is { } choice ? ToToolMode(choice) : null;
+            // Read before the request's tools are merged in below, while the result's tools are the app's alone.
+            result.ToolMode ??= asked.ToolChoice is { } choice && !ForcesAppTool(choice, request.Tools, result.Tools) ? ToToolMode(choice) : null;
         }
 
         if (request.Tools.Count > 0)
@@ -531,6 +537,23 @@ public static class BitAiChatClientExtensions
         BitAiResponseFormatKind.Json or BitAiResponseFormatKind.JsonSchema => ChatResponseFormat.Json,
         _ => ChatResponseFormat.Text,
     };
+
+    // Whether a choice made over the request's own tools lands on the app's instead, since the app's tool takes the place of
+    // one the request declares under the same name. BitAiWireSerializer.ToRequest already dropped a choice of a tool the
+    // browser did not declare, so one that names none of the request's tools comes from the app's own code and is kept.
+    private static bool ForcesAppTool(BitAiToolChoice choice, IReadOnlyList<BitAiToolDefinition> requestTools, IList<AITool>? appTools)
+    {
+        if (appTools is not { Count: > 0 }) return false;
+
+        return choice.Mode switch
+        {
+            "specific" => requestTools.Any(t => string.Equals(t.Name, choice.ToolName, StringComparison.Ordinal)) && IsAppTool(choice.ToolName),
+            "required" => requestTools.Count > 0 && requestTools.All(t => IsAppTool(t.Name)),
+            _ => false,
+        };
+
+        bool IsAppTool(string? name) => appTools.Any(t => string.Equals(t.Name, name, StringComparison.Ordinal));
+    }
 
     private static ChatToolMode ToToolMode(BitAiToolChoice choice) => choice.Mode switch
     {

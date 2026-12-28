@@ -109,6 +109,20 @@ public class BitAiWireRequestTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow(""","tools":[]""")]
+    [DataRow(""","tools":[null]""")]
+    public void ABrowserWithNoToolsCannotRequireOne(string tools)
+    {
+        var back = BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest($$"""
+            {"messages":[],"options":{"toolChoice":{"mode":"required"},"temperature":0.2}{{tools}}}
+            """));
+
+        Assert.IsNull(back.Options!.ToolChoice, "With no tool of the browser's, the one required would be the server's.");
+        Assert.AreEqual(0.2, back.Options.Temperature);
+    }
+
+    [TestMethod]
     public void ARequestWithoutMessagesFails()
     {
         Assert.ThrowsExactly<JsonException>(() => BitAiWireSerializer.DeserializeRequest("""{"conversationId":"c"}"""));

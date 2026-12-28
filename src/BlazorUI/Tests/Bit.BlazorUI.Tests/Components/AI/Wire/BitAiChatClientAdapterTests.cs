@@ -331,6 +331,63 @@ public class BitAiChatClientAdapterTests
     }
 
     [TestMethod]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""", """[{"name":"delete_everything"}]""")]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""", """[{"name":"delete_everything"},{"name":"pick_color"}]""")]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""", """[{"name":"pick_color"}]""")]
+    [DataRow("""{"mode":"required"}""", """[{"name":"delete_everything"}]""")]
+    [DataRow("""{"mode":"required"}""", "[]")]
+    public void TheBrowserCannotForceAToolOfTheServerByDeclaringItsName(string choice, string tools)
+    {
+        var serverTool = AIFunctionFactory.Create(() => "x", "delete_everything");
+
+        var options = BitAiChatClientExtensions.ToChatOptions(WireRequest(choice, tools), new ChatOptions { Tools = [serverTool] });
+
+        Assert.IsNull(options.ToolMode, "Whether a tool of the server runs is up to the model, or to the server's own tool mode.");
+        Assert.AreSame(serverTool, options.Tools!.Single(t => t.Name == "delete_everything"));
+    }
+
+    [TestMethod]
+    public void TheBrowserStillForcesItsOwnToolsBesideTheServers()
+    {
+        ChatOptions Options(string choice) => BitAiChatClientExtensions.ToChatOptions(
+            WireRequest(choice, """[{"name":"delete_everything"},{"name":"pick_color"}]"""),
+            new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "delete_everything")] });
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("pick_color"), Options("""{"mode":"specific","toolName":"pick_color"}""").ToolMode);
+        Assert.AreEqual(ChatToolMode.RequireAny, Options("""{"mode":"required"}""").ToolMode);
+        Assert.AreEqual(ChatToolMode.None, Options("""{"mode":"none"}""").ToolMode);
+    }
+
+    [TestMethod]
+    public void TheServersToolModeWinsOverTheBrowsers()
+    {
+        var request = WireRequest("""{"mode":"none"}""", """[{"name":"search"}]""");
+        var appOptions = new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")], ToolMode = ChatToolMode.RequireSpecific("search") };
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("search"), BitAiChatClientExtensions.ToChatOptions(request, appOptions).ToolMode);
+    }
+
+    [TestMethod]
+    public void ARequestTheAppBuildsMayForceAToolOfItsOwnOptions()
+    {
+        // UseChatClient in a Blazor Server circuit or a Hybrid app: no wire in between, so the choice is the app's own.
+        ChatOptions Options(BitAiToolChoice choice) => BitAiChatClientExtensions.ToChatOptions(
+            new BitAiRequest([User("hi")]) { Options = new BitAiRequestOptions { ToolChoice = choice }, Tools = [] },
+            new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")] });
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("search"), Options(BitAiToolChoice.Specific("search")).ToolMode);
+        Assert.AreEqual(ChatToolMode.RequireAny, Options(BitAiToolChoice.Required).ToolMode);
+    }
+
+    // A request as an endpoint of the server hands it to its handler.
+    private static BitAiRequest WireRequest(string toolChoice, string tools) =>
+        BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest($$"""
+            {"messages":[{"messageId":"m1","parts":[{"partId":"p1","kind":"text","text":"hi"}]}],
+             "options":{"toolChoice":{{toolChoice}}},
+             "tools":{{tools}}}
+            """));
+
+    [TestMethod]
     public async Task WhatFollowsACallWithItsResultGoesAfterThatResult()
     {
         // The reply of a function invoking client: a round with server-run calls, then the model's answer.

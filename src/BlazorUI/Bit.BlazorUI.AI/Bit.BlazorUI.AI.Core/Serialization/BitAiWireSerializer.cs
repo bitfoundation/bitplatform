@@ -163,9 +163,14 @@ public static class BitAiWireSerializer
     /// message stays one, and every other role (<c>system</c>, <c>developer</c>, <c>tool</c>, a custom one) comes back as
     /// a <see cref="BitAiRole.User"/> message. For the same reason the request's <see cref="BitAiRequestOptions.SystemPrompt"/>
     /// is dropped, and a <see cref="BitAiToolChoice"/> forcing a specific tool is kept only when that tool is one of the
-    /// request's own <see cref="BitAiRequest.Tools"/> (a tool the browser runs): the browser can neither speak with the
-    /// authority of the system nor force a function of the server. The server's instructions and tool choice belong in its
-    /// own chat options.
+    /// request's own <see cref="BitAiRequest.Tools"/> (a tool the browser runs), and one requiring some tool only when the
+    /// request has any: the browser can neither speak with the authority of the system nor force a function of the server.
+    /// The server's instructions and tool choice belong in its own chat options.
+    /// </para>
+    /// <para>
+    /// The names of the request's tools are the browser's claim, and one may be the name of a function of the server. A
+    /// handler that maps the request itself, rather than through <c>ToChatOptions</c> of the Bit.BlazorUI.AI.ChatClient
+    /// package, must not let a tool choice naming such a tool force the server's.
     /// </para>
     /// </remarks>
     public static BitAiRequest ToRequest(
@@ -205,8 +210,14 @@ public static class BitAiWireSerializer
     {
         if (options is null) return null;
 
-        var forcesServerTool = options.ToolChoice is { ToolName: { } toolName }
-                               && !tools.Any(t => string.Equals(t.Name, toolName, StringComparison.Ordinal));
+        // A browser tool sharing its name with a server one is told apart where the server's tools are known (ToChatOptions
+        // of the ChatClient package).
+        var forcesServerTool = options.ToolChoice switch
+        {
+            { ToolName: { } toolName } => !tools.Any(t => string.Equals(t.Name, toolName, StringComparison.Ordinal)),
+            { Mode: "required" } => tools.Length is 0,
+            _ => false,
+        };
 
         if (options.SystemPrompt is null && !forcesServerTool) return options;
 
