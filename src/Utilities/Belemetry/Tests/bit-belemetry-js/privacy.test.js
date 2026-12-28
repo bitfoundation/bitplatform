@@ -145,6 +145,49 @@ describe('applyPrivacy', () => {
         expect(body('Are you sure? and/or?x=1 1/2?')).toBe('Are you sure? and/or?x=1 1/2?');
     });
 
+    it("redacts the URLs in an exception's text and a span's status, a frame keeping its line and column (the C# cases)", () => {
+        const record = log({
+            attributes: {
+                'exception.message': 'GET https://x.test/a?token=abc from 10.0.0.9 failed',
+                'exception.stacktrace': 'Error: no answer from /b?code=1\n'
+                    + '    at HTMLButtonElement.onclick (https://x.test/confirm?token=abc:12:34)\n'
+                    + '    at eval (eval at run (https://x.test/confirm?page=2&token=abc:5:6), <anonymous>:1:1)\n'
+                    + 'run@http://10.0.0.5:5000/app.js?v=2:7:8\n'
+                    + '    at https://x.test/app.js:9:10\n'
+                    + '    at old (https://x.test/confirm?token=abc:12)',
+            },
+        });
+        const stack = 'Error: no answer from /b?code=REDACTED\n'
+            + '    at HTMLButtonElement.onclick (https://x.test/confirm?token=REDACTED:12:34)\n'
+            + '    at eval (eval at run (https://x.test/confirm?page=2&token=REDACTED:5:6), <anonymous>:1:1)\n'
+            + 'run@http://10.0.0.5:5000/app.js?v=2:7:8\n'
+            + '    at https://x.test/app.js:9:10\n'
+            + '    at old (https://x.test/confirm?token=REDACTED:12)';
+        applyPrivacy(record, privacy());
+        expect(record.attributes).toEqual({ 'exception.message': 'GET https://x.test/a?token=REDACTED from [ip] failed', 'exception.stacktrace': stack });
+
+        // A relayed record goes through the same rules again on the server.
+        applyPrivacy(record, privacy());
+        expect(record.attributes['exception.stacktrace']).toBe(stack);
+
+        const failed = span({ status: { code: 2, message: 'GET https://x.test/a?token=abc:12:34' }, events: [{ name: 'exception', time: 1, attributes: { 'exception.message': '/b?code=1' } }] });
+        applyPrivacy(failed, privacy({ scrubPatterns: false }));
+        expect(failed.status.message).toBe('GET https://x.test/a?token=REDACTED');
+        expect(failed.events[0].attributes['exception.message']).toBe('/b?code=REDACTED');
+    });
+
+    it('redacts a bearer token after a space in a URL (the C# cases)', () => {
+        const body = text => {
+            const record = log({ body: text });
+            applyPrivacy(record, privacy());
+            return record.body;
+        };
+        expect(body('GET https://x.test/a?note=Bearer abc.DEF-123 failed')).toBe('GET https://x.test/a?note=Bearer [token] failed');
+        expect(body('GET https://x.test/a?token=Bearer abc.DEF-123')).toBe('GET https://x.test/a?token=REDACTED [token]');
+        // A URL after the word is still redacted as one.
+        expect(body('Bearer https://x.test/a?token=abc')).toBe('Bearer https://x.test/a?token=REDACTED');
+    });
+
     it('redacts http.target as a URL, kept relative (as the C# side does)', () => {
         const record = log({ attributes: { 'http.target': '/orders?token=abc&page=2#access_token=z' } });
         applyPrivacy(record, privacy({ stripFragment: false }));

@@ -44,7 +44,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     public void Apply(BelemetrySpan span)
     {
         ApplyToAttributes(span.Attributes);
-        if (span.StatusMessage is not null) span.StatusMessage = Scrub(span.StatusMessage);
+        if (span.StatusMessage is not null) span.StatusMessage = CleanBody(span.StatusMessage);
         if (LooksLikeUrl(span.Name)) span.Name = RedactUrl(span.Name);
         foreach (var e in span.Events) ApplyToAttributes(e.Attributes);
         foreach (var link in span.Links) ApplyToAttributes(link.Attributes);
@@ -57,30 +57,37 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     }
 
     /// <summary>
-    /// Applies the privacy rules to a log body in one pass: the absolute URLs in it, and the relative paths with a query
-    /// ("Redirecting to /callback?code=..."), get a URL attribute's rules (<see cref="RedactUrl"/>: parameter redaction,
-    /// then scrubbing after the host, which names the server called), and the text around them is scrubbed. ASP.NET
+    /// Applies the privacy rules to a log body, a span's status message or an exception's text in one pass: the absolute
+    /// URLs in it, and the relative paths with a query ("Redirecting to /callback?code=..."), get a URL attribute's rules
+    /// (<see cref="RedactUrl"/>: parameter redaction, then scrubbing after the host, which names the server called), and
+    /// the text around them is scrubbed. A stack trace's URLs keep their line and column. ASP.NET
     /// Core's "Request starting HTTP/1.1 GET https://host/path?token=..." and HttpClient's "Sending HTTP request GET
     /// https://..." put the query string the span's <c>url.query</c> redacts into the message. Returns the same instance
     /// when nothing changed. Matches the script.
     /// </summary>
-    public string CleanBody(string body)
+    public string CleanBody(string body, bool isStackTrace = false)
     {
         if (body.Contains("://", StringComparison.Ordinal) is false && body.Contains('?', StringComparison.Ordinal) is false) return Scrub(body);
+
+        var given = body;
+        // Before the text is split: a URL ends at the space inside "?note=Bearer ...", which would part the word from its token.
+        if (options.ScrubPatterns && body.Contains("bearer", StringComparison.OrdinalIgnoreCase)) body = BearerRegex().Replace(body, "Bearer [token]");
 
         StringBuilder? builder = null;
         var last = 0;
         foreach (var match in UrlInTextRegex().EnumerateMatches(body))
         {
             builder ??= new StringBuilder(body.Length);
-            builder.Append(Scrub(body[last..match.Index])).Append(RedactUrl(body.Substring(match.Index, match.Length)));
+            var url = body.Substring(match.Index, match.Length);
+            var position = isStackTrace ? FramePositionRegex().Match(url).Value : string.Empty;
+            builder.Append(Scrub(body[last..match.Index])).Append(RedactUrl(url[..^position.Length])).Append(position);
             last = match.Index + match.Length;
         }
 
         if (builder is null) return Scrub(body);
 
         var cleaned = builder.Append(Scrub(body[last..])).ToString();
-        return string.Equals(cleaned, body, StringComparison.Ordinal) ? body : cleaned;
+        return string.Equals(cleaned, given, StringComparison.Ordinal) ? given : cleaned;
     }
 
     /// <summary>Whether <paramref name="key"/> is one of <see cref="BelemetryPrivacyOptions.BlockedAttributes"/>: the enrichment step does not add a blocked id.</summary>
@@ -124,6 +131,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
                     // The convention leaves the '?' out, but not every instrumentation does.
                     next = RedactQueryValue(query);
                     break;
+                case KeyRule.Text or KeyRule.StackTrace when value is string message:
+                    next = CleanBody(message, isStackTrace: rule == KeyRule.StackTrace);
+                    break;
                 case KeyRule.Url or KeyRule.Query when value is string[] values:
                     next = RedactAll(values, rule);
                     break;
@@ -153,6 +163,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         Host,
         Url,
         Query,
+        Text,
+        StackTrace,
         Version,
     }
 
@@ -169,6 +181,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
              : _hostAttributes.Contains(key) ? KeyRule.Host
              : _urlAttributes.Contains(key) ? KeyRule.Url
              : _queryAttributes.Contains(key) ? KeyRule.Query
+             : key is BelemetrySemanticConventions.ExceptionMessage ? KeyRule.Text
+             : key is BelemetrySemanticConventions.ExceptionStacktrace ? KeyRule.StackTrace
              : IsVersionKey(key) ? KeyRule.Version
              : KeyRule.None;
 
@@ -414,6 +428,11 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(QuotedUrl + "|" + BareUrl, RegexOptions.CultureInvariant)]
     private static partial Regex UrlInTextRegex();
 
+    // The line, and mostly a column, that end a stack frame's URL, with what closes the frame
+    // ("https://host/path?token=...:12:34)"): no part of the URL's last parameter. Matches the script's FRAME_POSITION.
+    [GeneratedRegex(@":[0-9]+(?::[0-9]+)?[),]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FramePositionRegex();
+
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 
@@ -421,7 +440,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*", RegexOptions.CultureInvariant)]
     private static partial Regex JwtRegex();
 
-    [GeneratedRegex(@"\bBearer\s+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // Not a URL after the word: its scheme is no token, and without it the rest is no URL to redact.
+    [GeneratedRegex(@"\bBearer\s+(?![a-z][a-z0-9+.\-]*://)[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BearerRegex();
 
     [GeneratedRegex(@"\b(?:\d[ \-]?){12,18}\d\b", RegexOptions.CultureInvariant)]

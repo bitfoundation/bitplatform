@@ -74,8 +74,9 @@
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Query parameters</h3>
     <p>
         The values of the parameters in <code>RedactQueryParameters</code> are replaced with <code>REDACTED</code> in
-        every URL attribute (<code>url.full</code>, <code>page.referrer</code>, ...), matched case-insensitively and
-        after URL decoding. The parameter stays, so a dashboard can still tell the requests apart. The default list:
+        every URL attribute (<code>url.full</code>, <code>page.referrer</code>, ...) and in the URLs inside log bodies,
+        span status messages and exceptions, matched case-insensitively and after URL decoding. The parameter stays, so a
+        dashboard can still tell the requests apart. The default list:
     </p>
     <div class="demo-badges">
         @foreach (var name in _defaultRedacted)
