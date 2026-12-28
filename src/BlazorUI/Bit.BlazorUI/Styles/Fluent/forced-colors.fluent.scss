@@ -5,13 +5,16 @@
 // palette hexes would silently beat the system-palette remap. Tripling `:root` lifts this block
 // to (0,3,0) so it wins over any packaged (or similarly-specific app) palette block, while inline
 // theme overrides (an explicit runtime choice) still take precedence as inline style always does.
+// On the document element it takes six: the first-paint rules of an accent (BitAccentColorSsr in the Extras) are
+// (0,3,0), one more for the bit-accent attribute of the static stylesheet and one more for an app's design system
+// attribute, so up to (0,5,0), and no accent may repaint the system palette.
 // The `[bit-theme]` twin covers scoped-preset elements, whose OWN palette declarations would
 // otherwise beat these values arriving only by inheritance from :root. The `[bit-theme-overlay]` one
 // covers the element of an inline theme overlay, on which every theme re-declares its family aliases
 // (theme-overlay.scss) from up to (0,4,0) - in a bundle linked after this one, for the Extras presets -
 // so it carries one more :root than those.
 @media (forced-colors: active) {
-    :root:root:root,
+    :root:root:root:root:root:root,
     :root:root:root [bit-theme],
     :root:root:root:root [bit-theme-overlay] {
         --bit-clr-fg-pri: CanvasText;
@@ -111,7 +114,7 @@
 // remaps must out-specify the (0,2,0) shapes/colors palette selectors, and reach scoped-preset
 // elements whose own palette declarations would beat inherited values.
 @media (prefers-contrast: more) {
-    :root:root:root,
+    :root:root:root:root:root:root,
     :root:root:root [bit-theme] {
         //2px instead of the default 1px (0.0625rem)
         --bit-shp-brd-width: 0.125rem;

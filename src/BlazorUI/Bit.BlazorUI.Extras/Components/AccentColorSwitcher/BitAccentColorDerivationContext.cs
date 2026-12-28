@@ -27,5 +27,10 @@ public sealed class BitAccentColorDerivationContext
     /// Null while the first-paint CSS is built, which all the themes of a scheme share: colors that depend on
     /// this name change once the page hydrates.
     /// </summary>
+    /// <remarks>
+    /// It may decide the values of the tokens, never which of them are returned: the first-paint CSS stays in the page
+    /// once it hydrates, so a token returned for a null name and left out for this one keeps its first-paint value
+    /// for the whole visit.
+    /// </remarks>
     public string? ThemeName { get; init; }
 }

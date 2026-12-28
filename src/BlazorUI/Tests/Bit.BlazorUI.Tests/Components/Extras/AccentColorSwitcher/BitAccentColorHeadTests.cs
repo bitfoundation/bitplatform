@@ -331,6 +331,32 @@ public class BitAccentColorHeadTests : BunitTestContext
         StringAssert.Contains(component.Markup, $":not([data-design-system=\"material\"])[{BitThemeAttributeNames.Theme}$=dark]{{--ds:none;}}", StringComparison.Ordinal);
     }
 
+    [TestMethod,
+        DataRow(BitAccentColorFirstPaintStrategy.StaticCss),
+        DataRow(BitAccentColorFirstPaintStrategy.StoredCss)]
+    public void BitAccentColorHeadShouldReportAMalformedDesignSystemAttributeOnceRatherThanThrow(BitAccentColorFirstPaintStrategy strategy)
+    {
+        var log = TestMisuseLog.AddTo(Context.Services);
+
+        var component = RenderComponent<BitAccentColorHead>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig
+            {
+                FirstPaintStrategy = strategy,
+                Persistence = BitAccentColorPersistence.All,
+                DesignSystemAttribute = "data-ds ",
+                DesignSystems = ["material"],
+                DeriveTokens = static context => new Dictionary<string, string> { ["--ds"] = context.DesignSystem ?? "none" },
+            });
+            parameters.Add(p => p.PersistedAccent, PurpleToken);
+        });
+        component.Render(parameters => parameters.Add(p => p.Nonce, "n"));
+
+        StringAssert.Contains(component.Markup, "{--ds:none;}", StringComparison.Ordinal);
+        Assert.IsFalse(component.Markup.Contains("data-ds", StringComparison.Ordinal));
+        StringAssert.Contains(log.Warnings.Single(), "BitAccentColorHead");
+    }
+
     [TestMethod]
     public void BitAccentColorHeadShouldCarryTheVersionOfTheDerivation()
     {

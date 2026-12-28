@@ -48,9 +48,11 @@ public class BitAccentColorConfig
     /// </para>
     /// <para>
     /// The packaged stylesheets build some tokens from others: the tooltip colors from the surfaces and the
-    /// text, <c>--bit-shd-focus-ring</c> from the page background and the primary focus color, the
-    /// <c>--bit-sem-*</c> tokens. When a returned token feeds one of those, the runtime declares the packaged
-    /// recipe of it again next to the overrides, over a value the app's own stylesheet gives it - so return
+    /// text, <c>--bit-shd-focus-ring</c> from the page background and the primary focus color, the text color and the
+    /// tint of each role (<c>--bit-clr-pri-fg</c>, <c>--bit-clr-pri-tint</c>) from the role, the shadows
+    /// (<c>--bit-shd-card</c> and the rest of <c>--bit-shd-*</c>) from the callout shadow, the tertiary border and the
+    /// text, the <c>--bit-sem-*</c> tokens. When a returned token feeds one of those, the packaged recipe of it is
+    /// declared again next to the runtime overrides, over a value the app's own stylesheet gives it - so return
     /// that alias too when the app has its own. The focus colors are the other way around: Fluent's
     /// <c>--bit-clr-pri-focus</c> follows <c>--bit-clr-pri</c> in the first-paint CSS but not under the
     /// runtime overrides, so return the focus color along with the role color.
@@ -90,9 +92,15 @@ public class BitAccentColorConfig
     /// derived alike.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// It is read each time the accent is applied. An app that changes it on a live page calls
-    /// <see cref="BitAccentColorService.ApplyAsync"/> with the <see cref="BitAccentColorService.ActiveAccent"/>
-    /// afterwards, to apply the accent for the new design system.
+    /// <see cref="BitAccentColorService.ReapplyAsync"/> afterwards, to derive the accent for the new design system.
+    /// </para>
+    /// <para>
+    /// An enhanced navigation (Blazor's in statically rendered pages) needs no call, as the accent follows it to the
+    /// design system of the next page. It does take every attribute off the root element that the server did not render,
+    /// so an app that sets this one from a script sets it again in a listener of Blazor's <c>enhancedload</c>.
+    /// </para>
     /// </remarks>
     public string? DesignSystemAttribute { get; set; }
 

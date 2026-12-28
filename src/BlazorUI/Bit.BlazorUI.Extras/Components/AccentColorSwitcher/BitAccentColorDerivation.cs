@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 
 namespace Bit.BlazorUI;
 
@@ -21,9 +22,11 @@ internal sealed class BitAccentColorDerivation
         Attribute = attribute;
         _designSystems = designSystems;
 
-        // The pages of no listed design system come last, and match none of the others' rules.
+        // The pages of no listed design system come last, and match none of the others' rules. One :not() of them all
+        // rather than one each: it weighs a single attribute, like the others' selectors, however many there are, which
+        // is what the high-contrast blocks (forced-colors.fluent.scss) are written to outrank.
         Scopes = [.. designSystems.Select(d => new Scope(d, AttributeSelector(d))),
-                  new Scope(null, string.Concat(designSystems.Select(d => $":not({AttributeSelector(d)})")))];
+                  new Scope(null, designSystems.Length is 0 ? string.Empty : $":not({string.Join(',', designSystems.Select(AttributeSelector))})")];
     }
 
     /// <summary>The app's own derivation, null for the one of <see cref="BitThemeFactory"/>.</summary>
@@ -38,25 +41,33 @@ internal sealed class BitAccentColorDerivation
     /// </summary>
     public IReadOnlyList<Scope> Scopes { get; }
 
-    public static BitAccentColorDerivation Create(BitAccentColorConfig? config)
-    {
-        return Create(config?.DeriveTokens, config?.DesignSystemAttribute, config?.DesignSystems);
-    }
-
-    /// <exception cref="ArgumentException"><paramref name="attribute"/> is not an attribute name.</exception>
-    public static BitAccentColorDerivation Create(Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? attribute, IEnumerable<string>? designSystems)
+    /// <param name="config">The configuration, null for the derivation of <see cref="BitThemeFactory"/>.</param>
+    /// <param name="onMalformedAttribute">
+    /// Told what is wrong with a <see cref="BitAccentColorConfig.DesignSystemAttribute"/> that is no attribute name,
+    /// which is then taken as unset. Without one, such a name throws.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The attribute is not an attribute name, and there is no <paramref name="onMalformedAttribute"/>.
+    /// </exception>
+    public static BitAccentColorDerivation Create(BitAccentColorConfig? config, Action<string>? onMalformedAttribute = null)
     {
         // The factory palette is the same for all of them, so there is nothing to tell apart.
-        if (deriveTokens is null) return Factory;
+        if (config?.DeriveTokens is not { } deriveTokens) return Factory;
 
-        var names = designSystems?.Where(d => string.IsNullOrEmpty(d) is false).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        var attribute = config.DesignSystemAttribute;
+        var names = config.DesignSystems?.Where(d => string.IsNullOrEmpty(d) is false).Distinct(StringComparer.Ordinal).ToArray() ?? [];
 
         if (string.IsNullOrWhiteSpace(attribute) || names.Length is 0) return new(deriveTokens, null, []);
 
-        // It is written into a selector, and dropping a misspelled one would paint every design system alike.
+        // It is written into a selector.
         if (char.IsAsciiLetter(attribute[0]) is false || attribute.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') is false)
         {
-            throw new ArgumentException($"'{attribute}' cannot be the {nameof(BitAccentColorConfig.DesignSystemAttribute)}: it has to start with an ASCII letter and hold only ASCII letters, digits, '-' and '_'.", nameof(attribute));
+            var message = $"'{attribute}' cannot be the {nameof(BitAccentColorConfig.DesignSystemAttribute)}: it has to start with an ASCII letter and hold only ASCII letters, digits, '-' and '_'.";
+
+            if (onMalformedAttribute is null) throw new ArgumentException(message, nameof(config));
+
+            onMalformedAttribute($"{message} Every page is derived with a null {nameof(BitAccentColorDerivationContext.DesignSystem)}.");
+            return new(deriveTokens, null, []);
         }
 
         return new(deriveTokens, attribute, names);
@@ -79,7 +90,7 @@ internal sealed class BitAccentColorDerivation
         {
             // Escaped by code point, so a quote cannot end the string nor a '<' end the style element.
             if (char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or >= '\u0080') builder.Append(ch);
-            else builder.Append($"\\{(int)ch:x} ");
+            else builder.Append(CultureInfo.InvariantCulture, $"\\{(int)ch:x} ");
         }
 
         return builder.Append("\"]").ToString();

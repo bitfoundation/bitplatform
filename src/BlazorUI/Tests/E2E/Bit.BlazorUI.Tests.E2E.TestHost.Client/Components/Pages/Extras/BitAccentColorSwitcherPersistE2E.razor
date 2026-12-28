@@ -37,6 +37,7 @@
 <E2ESection Id="persist" Title="Persisted across a reload">
     <BitAccentColorSwitcher Id="acs-persist" Config="_config" OnChange="c => _lastColor = c" />
     <div>OnChange color: <span id="persist-last-color">@_lastColor</span></div>
+    <button id="btn-reapply" type="button" @onclick="AccentColorService.ReapplyAsync">Reapply</button>
 </E2ESection>
 
 <E2EStatus />
@@ -88,7 +89,8 @@
         [BitCss.Var.Color.Primary.Main] = context.IsDark ? "#CFBDFE" : "#65558F",
     };
 
-    private static BitAccentColorConfig DesignSystemsConfig(BitAccentColorFirstPaintStrategy strategy) => new()
+    // The static page with the switcher as an island (BitAccentColorSwitcherIslandE2E) is set up the same.
+    internal static BitAccentColorConfig DesignSystemsConfig(BitAccentColorFirstPaintStrategy strategy) => new()
     {
         Persistence = BitAccentColorPersistence.LocalStorage,
         FirstPaintStrategy = strategy,
@@ -101,7 +103,7 @@
     private static IReadOnlyDictionary<string, string>? DeriveDesignSystemTokens(BitAccentColorDerivationContext context) => context.DesignSystem switch
     {
         "material" => DeriveTokens(context),
-        "glass" => new Dictionary<string, string> { [BitCss.Var.Color.Primary.Main] = context.IsDark ? "#4FA3F4" : "#1276C6" },
+        "glass" => new Dictionary<string, string> { [BitCss.Var.Color.Primary.Main] = context.IsDark ? "#E07A5F" : "#9C3D1F" },
         _ => null,
     };
 

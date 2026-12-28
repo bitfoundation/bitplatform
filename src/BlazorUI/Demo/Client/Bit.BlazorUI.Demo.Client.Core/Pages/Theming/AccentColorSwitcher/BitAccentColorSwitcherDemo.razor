@@ -196,8 +196,9 @@
                 Those replace the generated palette altogether, in the runtime overrides and in the first-paint CSS
                 of both strategies alike, and a token left out keeps the stylesheet's value. The exception is a token
                 built from a returned one: once hydrated, the tooltip colors, the focus ring and the --bit-sem-*
-                tokens take the packaged recipe again, so return them too when your stylesheet has its own - and
-                return the focus color along with a role color, as the sample does.
+                tokens take the packaged recipe again, and so do the text color and the tint of a role (--bit-clr-pri-fg,
+                --bit-clr-pri-tint) and the shadows (--bit-shd-card and the like), so return them too when your
+                stylesheet has its own - and return the focus color along with a role color, as the sample does.
             </div>
             <br />
             <div>
@@ -213,6 +214,12 @@
                 DesignSystems of the config. DeriveTokens then receives the DesignSystem of the page, and the
                 first-paint CSS is scoped by the attribute, so no design system is painted with the tokens of another.
                 A page with any other value, or without the attribute, is derived with a null DesignSystem.
+            </div>
+            <br />
+            <div>
+                After changing the attribute on a live page, call the ReapplyAsync of BitAccentColorService. An enhanced
+                navigation needs no call, but it takes an attribute the server did not render off the root element: a
+                script that sets it has to set it again on Blazor's enhancedload event.
             </div>
             <br />
             <div>
