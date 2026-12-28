@@ -19,6 +19,10 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     // Attributes that hold a query string alone: url.query, and the QueryString of ASP.NET Core's request logs.
     private static readonly HashSet<string> _queryAttributes = new([BelemetrySemanticConventions.UrlQuery, "QueryString"], StringComparer.Ordinal);
 
+    // Attributes that hold a URL's path alone, which can hold a URL of its own ("/login/%2Fcallback%3Fcode%3D..."): the page's
+    // path, its template (the path's when no route matches), and the paths of ASP.NET Core's request logs and scope.
+    private static readonly HashSet<string> _pathAttributes = new([BelemetrySemanticConventions.UrlPath, BelemetrySemanticConventions.UrlTemplate, "Path", "RequestPath"], StringComparer.Ordinal);
+
     // Untouched by every rule but BlockedAttributes, as in the script: the ids the enrichment step adds (and the browser
     // adds before relaying) are governed by consent - an app that sets an e-mail address as the user id with
     // UserTracking consent meant to. Blocking one is the operator's explicit choice, and wins.
@@ -60,35 +64,47 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     /// Applies the privacy rules to a log body, a span's status message or an exception's text in one pass: the absolute
     /// URLs in it, and the relative paths with a query ("Redirecting to /callback?code=..."), get a URL attribute's rules
     /// (<see cref="RedactUrl"/>: parameter redaction, then scrubbing after the host, which names the server called), and
-    /// the text around them is scrubbed. A stack trace's URLs keep their line and column. ASP.NET
+    /// the text around them is scrubbed. The URL of a JavaScript stack frame keeps its line and column. ASP.NET
     /// Core's "Request starting HTTP/1.1 GET https://host/path?token=..." and HttpClient's "Sending HTTP request GET
     /// https://..." put the query string the span's <c>url.query</c> redacts into the message. Returns the same instance
     /// when nothing changed. Matches the script.
     /// </summary>
-    public string CleanBody(string body, bool isStackTrace = false)
+    public string CleanBody(string body)
     {
-        if (body.Contains("://", StringComparison.Ordinal) is false && body.Contains('?', StringComparison.Ordinal) is false) return Scrub(body);
-
-        var given = body;
-        // Before the text is split: a URL ends at the space inside "?note=Bearer ...", which would part the word from its token.
-        if (options.ScrubPatterns && body.Contains("bearer", StringComparison.OrdinalIgnoreCase)) body = BearerRegex().Replace(body, "Bearer [token]");
+        if (body.Contains("://", StringComparison.Ordinal) is false && body.AsSpan().IndexOfAny('?', '%') < 0) return Scrub(body);
 
         StringBuilder? builder = null;
         var last = 0;
+        var isFrameLine = false;
+        var afterBearer = false;
         foreach (var match in UrlInTextRegex().EnumerateMatches(body))
         {
             builder ??= new StringBuilder(body.Length);
             var url = body.Substring(match.Index, match.Length);
-            var position = isStackTrace ? FramePositionRegex().Match(url).Value : string.Empty;
-            builder.Append(Scrub(body[last..match.Index])).Append(RedactUrl(url[..^position.Length])).Append(position);
+            var before = body[last..match.Index];
+
+            // Digits after a colon are a position in a frame only: elsewhere they can end a parameter's value.
+            if (last == 0 || before.Contains('\n')) isFrameLine = before.AsSpan(before.LastIndexOf('\n') + 1).TrimStart().StartsWith("at ", StringComparison.Ordinal);
+            var isFrame = isFrameLine || before.EndsWith('@') || before.EndsWith("@blob:", StringComparison.Ordinal);
+            var position = isFrame ? FramePositionRegex().Match(url).Value : string.Empty;
+
+            builder.Append(ScrubBetweenUrls(before, afterBearer)).Append(RedactUrl(url[..^position.Length])).Append(position);
+            afterBearer = BearerAtEndRegex().IsMatch(url);
             last = match.Index + match.Length;
         }
 
         if (builder is null) return Scrub(body);
 
-        var cleaned = builder.Append(Scrub(body[last..])).ToString();
-        return string.Equals(cleaned, given, StringComparison.Ordinal) ? given : cleaned;
+        var cleaned = builder.Append(ScrubBetweenUrls(body[last..], afterBearer)).ToString();
+        return string.Equals(cleaned, body, StringComparison.Ordinal) ? body : cleaned;
     }
+
+    /// <summary>
+    /// Scrubs the text around the URLs. A URL ends at the space inside <c>?note=Bearer ...</c>, which parts the word from its
+    /// token: after such a URL (<paramref name="afterBearer"/>) the text starts with the token.
+    /// </summary>
+    private string ScrubBetweenUrls(string text, bool afterBearer) =>
+        Scrub(afterBearer && options.ScrubPatterns ? TokenAtStartRegex().Replace(text, " [token]") : text);
 
     /// <summary>Whether <paramref name="key"/> is one of <see cref="BelemetryPrivacyOptions.BlockedAttributes"/>: the enrichment step does not add a blocked id.</summary>
     public bool IsBlocked(string key) => _blocked.Count > 0 && _blocked.Contains(key);
@@ -131,10 +147,13 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
                     // The convention leaves the '?' out, but not every instrumentation does.
                     next = RedactQueryValue(query);
                     break;
-                case KeyRule.Text or KeyRule.StackTrace when value is string message:
-                    next = CleanBody(message, isStackTrace: rule == KeyRule.StackTrace);
+                case KeyRule.Path when value is string path:
+                    next = RedactPathValue(path);
                     break;
-                case KeyRule.Url or KeyRule.Query when value is string[] values:
+                case KeyRule.Text when value is string message:
+                    next = CleanBody(message);
+                    break;
+                case KeyRule.Url or KeyRule.Query or KeyRule.Path or KeyRule.Text when value is string[] values:
                     next = RedactAll(values, rule);
                     break;
                 default:
@@ -163,8 +182,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         Host,
         Url,
         Query,
+        Path,
         Text,
-        StackTrace,
         Version,
     }
 
@@ -181,8 +200,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
              : _hostAttributes.Contains(key) ? KeyRule.Host
              : _urlAttributes.Contains(key) ? KeyRule.Url
              : _queryAttributes.Contains(key) ? KeyRule.Query
-             : key is BelemetrySemanticConventions.ExceptionMessage ? KeyRule.Text
-             : key is BelemetrySemanticConventions.ExceptionStacktrace ? KeyRule.StackTrace
+             : _pathAttributes.Contains(key) ? KeyRule.Path
+             : key is BelemetrySemanticConventions.ExceptionMessage or BelemetrySemanticConventions.ExceptionStacktrace ? KeyRule.Text
              : IsVersionKey(key) ? KeyRule.Version
              : KeyRule.None;
 
@@ -235,7 +254,13 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         for (var i = 0; i < values.Length; i++)
         {
             if (string.IsNullOrEmpty(values[i])) continue;
-            var value = rule == KeyRule.Url ? RedactUrl(values[i]) : RedactQueryValue(values[i]);
+            var value = rule switch
+            {
+                KeyRule.Url => RedactUrl(values[i]),
+                KeyRule.Path => RedactPathValue(values[i]),
+                KeyRule.Text => CleanBody(values[i]),
+                _ => RedactQueryValue(values[i]),
+            };
             if (string.Equals(value, values[i], StringComparison.Ordinal)) continue;
             redacted ??= (string[])values.Clone();
             redacted[i] = value;
@@ -244,16 +269,21 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         return redacted ?? values;
     }
 
-    private string RedactQueryValue(string query) => Scrub(query.StartsWith('?') ? "?" + RedactQuery(query[1..]) : RedactQuery(query));
+    private string RedactQueryValue(string query) => Scrub(DropHeldCredentials(RedactQuery(query)));
+
+    private string RedactPathValue(string path) => Scrub(DropHeldCredentials(RedactPath(path)));
+
+    /// <summary>Drops the credentials of the URLs that a path or a query holds, as given or percent-encoded.</summary>
+    private static string DropHeldCredentials(string text) => text.AsSpan().IndexOfAny('@', '%') < 0 ? text : HeldCredentialsRegex().Replace(text, "$1");
 
     /// <summary>Redacts sensitive query parameters, strips the query or fragment as configured, then scrubs patterns.</summary>
     public string RedactUrl(string url)
     {
         if (string.IsNullOrEmpty(url)) return url;
 
-        // Most URLs carry no query, no fragment and no credentials, and nothing a pattern could match anywhere in them:
+        // Most URLs carry no query, no fragment, no credentials and nothing encoded, and nothing a pattern could match anywhere in them:
         // there is nothing to rebuild (measured by PrivacyBenchmarks).
-        if (url.AsSpan().IndexOfAny('?', '#', '@') < 0 && (options.ScrubPatterns is false || MayMatchPattern(url) is false)) return url;
+        if (url.AsSpan().IndexOfAny(['?', '#', '@', '%']) < 0 && (options.ScrubPatterns is false || MayMatchPattern(url) is false)) return url;
 
         var fragmentIndex = url.IndexOf('#', StringComparison.Ordinal);
         var fragment = fragmentIndex >= 0 ? url[fragmentIndex..] : string.Empty;
@@ -263,7 +293,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         var path = queryIndex >= 0 ? withoutFragment[..queryIndex] : withoutFragment;
         var query = queryIndex >= 0 ? withoutFragment[(queryIndex + 1)..] : null;
 
-        var builder = new StringBuilder(path);
+        var pathStart = PathStart(path);
+        var builder = new StringBuilder(url.Length).Append(path, 0, pathStart).Append(RedactPath(path[pathStart..]));
 
         if (query is not null && options.StripQueryString is false)
         {
@@ -273,7 +304,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         if (fragment.Length > 0 && options.StripFragment is false)
         {
             // OAuth implicit flows put tokens in the fragment as a query string (#access_token=...).
-            builder.Append('#').Append(fragment.Contains('=', StringComparison.Ordinal) ? RedactQuery(fragment[1..]) : fragment[1..]);
+            builder.Append('#').Append(RedactQuery(fragment[1..]));
         }
 
         return ScrubUrl(builder.ToString());
@@ -281,41 +312,99 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
 
     /// <summary>
     /// Scrubs a URL after its host: the host (an IP literal included) names the server that was called, not the user,
-    /// and "http://[ip]:5000/" would hide which backend failed. Credentials in the authority are always dropped.
+    /// and "http://[ip]:5000/" would hide which backend failed. Credentials are always dropped, those of a URL it holds too.
     /// </summary>
     private string ScrubUrl(string url)
     {
-        var schemeEnd = url.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd < 0) return Scrub(url);
+        var pathStart = PathStart(url);
+        var rest = Scrub(DropHeldCredentials(url[pathStart..]));
+        if (pathStart == 0) return rest;
 
-        var authorityStart = schemeEnd + 3;
-        var pathStart = url.IndexOfAny(['/', '?', '#'], authorityStart);
-        if (pathStart < 0) pathStart = url.Length;
-
+        var authorityStart = url.IndexOf("://", StringComparison.Ordinal) + 3;
         var authority = url[authorityStart..pathStart];
         var at = authority.LastIndexOf('@');
         if (at >= 0) authority = authority[(at + 1)..];
 
-        return string.Concat(url.AsSpan(0, authorityStart), authority, Scrub(url[pathStart..]));
+        return string.Concat(url.AsSpan(0, authorityStart), authority, rest);
     }
 
+    /// <summary>Where the path of a URL starts, or what follows its host without one; 0 for a URL without a host.</summary>
+    private static int PathStart(string url)
+    {
+        var schemeEnd = url.IndexOf("://", StringComparison.Ordinal);
+        // A "://" after the path or the query began is that of a URL in a parameter ("/login?returnUrl=https://..."): no host here.
+        if (schemeEnd < 0 || url.AsSpan(0, schemeEnd).IndexOfAny('/', '?', '#') >= 0) return 0;
+
+        var pathStart = url.IndexOfAny(['/', '?', '#'], schemeEnd + 3);
+        return pathStart < 0 ? url.Length : pathStart;
+    }
+
+    /// <summary>
+    /// Redacts the parameters of a URL that a path holds (<c>/login/%2Fcallback%3Fcode%3D...</c>): they start at its question
+    /// mark or its number sign, before which nothing is a parameter. A decoded path has them as given.
+    /// </summary>
+    private string RedactPath(string path)
+    {
+        foreach (var match in QueryStartRegex().EnumerateMatches(path)) return string.Concat(path.AsSpan(0, match.Index), RedactQuery(path[match.Index..]));
+        return path;
+    }
+
+    /// <summary>
+    /// Replaces the value of every configured parameter in a query string or a fragment, and in the URLs its other
+    /// parameters hold, as given (<c>next=https://host/a?token=...</c>) or percent-encoded, more than once too
+    /// (<c>returnUrl=%2Fcallback%3Fcode%3D...</c>). Matches the script's redactQuery.
+    /// </summary>
     private string RedactQuery(string query)
     {
         if (_redactKeys.Count == 0 || query.Length == 0) return query;
 
-        var parts = query.Split('&');
-        for (var i = 0; i < parts.Length; i++)
+        StringBuilder? builder = null;
+        var copied = 0; // What precedes it is in the builder already.
+        var hidden = -1; // How often the redacted parameter whose value is being passed over is encoded; -1 for none.
+        int separator = 0, start = 0, level = 0;
+        var isQuestion = false;
+
+        foreach (var next in QuerySeparatorRegex().EnumerateMatches(query))
         {
-            var eq = parts[i].IndexOf('=', StringComparison.Ordinal);
-            if (eq <= 0) continue;
-
-            // A fragment route can carry a query of its own ("#/callback?access_token=..."): the name starts after it.
-            var start = parts[i].LastIndexOf('?', eq - 1) + 1;
-            var name = Uri.UnescapeDataString(parts[i][start..eq].Replace('+', ' '));
-            if (_redactKeys.Contains(name)) parts[i] = parts[i][..(eq + 1)] + Redacted;
+            Part(next.Index);
+            separator = next.Index;
+            start = next.Index + next.Length;
+            level = (next.Length - 1) / 2;
+            isQuestion = query[start - 1] is '?' or 'F' or 'f';
         }
+        Part(query.Length);
 
-        return string.Join('&', parts);
+        if (builder is null) return query;
+        return (hidden >= 0 ? builder : builder.Append(query, copied, query.Length - copied)).ToString();
+
+        // What is between two separators: a parameter, or a path.
+        void Part(int end)
+        {
+            if (hidden >= 0)
+            {
+                // A value ends at the next parameter of its own URL, or of one that holds it: a '?' or a separator encoded
+                // once more is part of it.
+                if (isQuestion || level > hidden) return;
+                hidden = -1;
+                copied = separator;
+            }
+
+            foreach (var equals in QueryEqualsRegex().EnumerateMatches(query.AsSpan(start, end - start)))
+            {
+                if (_redactKeys.Contains(DecodeName(query.Substring(start, equals.Index), level)) is false) return;
+                builder = (builder ?? new StringBuilder(query.Length)).Append(query, copied, start + equals.Index + equals.Length - copied).Append(Redacted);
+                hidden = level;
+                return;
+            }
+        }
+    }
+
+    /// <summary>A parameter's name, decoded once and once more per encoding of the URL it is in.</summary>
+    private static string DecodeName(string name, int level)
+    {
+        name = name.Replace('+', ' ');
+        for (var i = 0; i <= Math.Min(level, 4) && name.Contains('%', StringComparison.Ordinal); i++) name = Uri.UnescapeDataString(name);
+        return name;
     }
 
     /// <summary>
@@ -413,41 +502,70 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         return digits is >= 13 and <= 19 && sum % 10 == 0;
     }
 
-    private static bool LooksLikeUrl(string value) => value.Contains("://", StringComparison.Ordinal) || value.Contains('?', StringComparison.Ordinal);
+    private static bool LooksLikeUrl(string value) => value.Contains("://", StringComparison.Ordinal) || value.Contains('?', StringComparison.Ordinal) || QueryStartRegex().IsMatch(value);
 
-    // A URL in free text: an absolute one (a scheme and "://"), or a relative path with a query after a space, a quote, a
+    // A URL in free text: an absolute one (a scheme and "://"), or a relative path with a query (an encoded one too) after a space, a quote, a
     // bracket, '=', ',' or ';' ("/callback?code=..."), up to whitespace, a double quote or an angle bracket. A comma
     // before another absolute URL ends it ("https://a?x=1,https://b?token=2" is two). An apostrophe ends it only when
-    // one opened it ('https://x/a?token=1'): elsewhere it is part of the URL (https://x/O'Reilly?token=1). Matches the
-    // script's URL_IN_TEXT.
-    private const string Scheme = @"[A-Za-z][A-Za-z0-9+.\-]*://";
+    // one opened it ('https://x/a?token=1'): elsewhere it is part of the URL (https://x/O'Reilly?token=1). A scheme's
+    // length is bounded: without it, a long run of dotted text is scanned to its end from each of its words. It needs no word
+    // boundary before it, so a URL right after a long word or a digit is still one. Matches the script's URL_IN_TEXT.
+    private const string Scheme = @"[A-Za-z][A-Za-z0-9+.\-]{0,30}://";
     private const string NextUrl = ",(?!" + Scheme + ")";
-    private const string QuotedUrl = @"(?<=')(?:\b" + Scheme + @"(?:[^\s""'<>,]|" + NextUrl + @")+|/[^\s""'<>?#,]*\?(?:[^\s""'<>,]|" + NextUrl + ")+)";
-    private const string BareUrl = @"(?<!')(?:\b" + Scheme + @"(?:[^\s""<>,]|" + NextUrl + @")+|(?<![^\s""(\[=,;])/[^\s""<>?#,]*\?(?:[^\s""<>,]|" + NextUrl + ")+)";
+    private const string QueryStart = @"(?:\?|%(?:25)*(?:3[Ff]|23))";
+    private const string QuotedUrl = @"(?<=')(?:" + Scheme + @"(?:[^\s""'<>,]|" + NextUrl + @")+|/[^\s""'<>?#,]*" + QueryStart + @"(?:[^\s""'<>,]|" + NextUrl + ")+)";
+    private const string BareUrl = @"(?<!')(?:" + Scheme + @"(?:[^\s""<>,]|" + NextUrl + @")+|(?<![^\s""(\[=,;])/[^\s""<>?#,]*" + QueryStart + @"(?:[^\s""<>,]|" + NextUrl + ")+)";
 
     [GeneratedRegex(QuotedUrl + "|" + BareUrl, RegexOptions.CultureInvariant)]
     private static partial Regex UrlInTextRegex();
 
     // The line, and mostly a column, that end a stack frame's URL, with what closes the frame
-    // ("https://host/path?token=...:12:34)"): no part of the URL's last parameter. Matches the script's FRAME_POSITION.
-    [GeneratedRegex(@":[0-9]+(?::[0-9]+)?[),]*\z", RegexOptions.CultureInvariant)]
+    // ("https://host/path?token=...:12:34)"): no part of the URL's last parameter. Too few digits for a card number, which
+    // is scrubbed. Matches the script's FRAME_POSITION.
+    [GeneratedRegex(@":[0-9]{1,9}(?::[0-9]{1,9})?[),]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex FramePositionRegex();
+
+    // What a parameter starts after, and what ends its name: as given, or percent-encoded, more than once too ("%253F").
+    [GeneratedRegex("[?&#]|%(?:25)*(?:3F|26|23)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex QuerySeparatorRegex();
+
+    // The credentials of a URL within one: from its "://" to the last '@' before its path, its query or the next parameter.
+    [GeneratedRegex("(://|%(?:25)*3A%(?:25)*2F%(?:25)*2F)(?:(?!%(?:25)*(?:2F|3F|23|26))[^/?#&])*(?:@|%(?:25)*40)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex HeldCredentialsRegex();
+
+    // Where the parameters of a URL that a path holds start.
+    [GeneratedRegex("[?#]|%(?:25)*(?:3F|23)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex QueryStartRegex();
+
+    [GeneratedRegex("=|%(?:25)*3D", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex QueryEqualsRegex();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 
+    // The word boundaries of the patterns below, as the script's \b reads them: only an ASCII letter, a digit or '_' is part of
+    // a word. .NET's \b takes any script's letters, and a value right after one ("é10.1.2.3") would be kept.
+    private const string WordStart = "(?<![A-Za-z0-9_])";
+    private const string WordEnd = "(?![A-Za-z0-9_])";
+
     // The signature may be empty: an unsigned token (alg "none") still carries its claims.
-    [GeneratedRegex(@"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(WordStart + @"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*", RegexOptions.CultureInvariant)]
     private static partial Regex JwtRegex();
 
-    // Not a URL after the word: its scheme is no token, and without it the rest is no URL to redact.
-    [GeneratedRegex(@"\bBearer\s+(?![a-z][a-z0-9+.\-]*://)[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(WordStart + @"Bearer\s+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BearerRegex();
 
-    [GeneratedRegex(@"\b(?:\d[ \-]?){12,18}\d\b", RegexOptions.CultureInvariant)]
+    // The two halves of a bearer token that a URL's end parted. On one line: the next line of a stack is a frame.
+    [GeneratedRegex(WordStart + @"Bearer\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex BearerAtEndRegex();
+
+    [GeneratedRegex(@"\A[ \t]+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenAtStartRegex();
+
+    [GeneratedRegex(WordStart + @"(?:[0-9][ \-]?){12,18}[0-9]" + WordEnd, RegexOptions.CultureInvariant)]
     private static partial Regex CardRegex();
 
     // The lookbehind keeps assembly versions in .NET stack traces ("Version=10.0.0.0") from reading as addresses.
-    [GeneratedRegex(@"(?<!Version=)\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(?<!Version=)" + WordStart + @"(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])" + WordEnd, RegexOptions.CultureInvariant)]
     private static partial Regex Ipv4Regex();
 }

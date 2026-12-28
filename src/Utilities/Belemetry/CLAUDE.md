@@ -251,11 +251,16 @@ Notes on the fields:
   `redactedAttributes` (whole key or last dot segment, case-insensitive; `prefix*`) gets
   `REDACTED`; `server.address` and `user_agent.original` are not pattern-scrubbed; the URL attributes (`Uri` of
   HttpClient's logs included), `url.query` and `QueryString` (ASP.NET Core's request logs) get parameter redaction, and
-  so do the URLs in a log body, a span's status message, `exception.message` and `exception.stacktrace` (whose frames
-  keep the `:line:column` that ends their URL) - absolute ones and relative paths with a query (`/callback?code=...`), a
+  so do the URLs in a log body, a span's status message, `exception.message` and `exception.stacktrace` (an array of them
+  too) - absolute ones and relative paths with a query (`/callback?code=...`), a
   comma before another absolute URL ending one and an apostrophe only when one opened it (`cleanBody`, `CleanBody`: one pass, the same
   regex, a relative path kept as given, a URL scrubbed after its host as a URL
-  attribute is, the text around it scrubbed); every other string (and string array) is pattern-scrubbed in the order bearer, JWT,
+  attribute is, the text around it scrubbed; the URL of a JavaScript frame - on a line that starts with `at `, or right
+  after an `@` - keeps the `:line:column` that ends it, any other URL's trailing digits are its last parameter's; a bearer
+  token that a URL's end parted from its word, `?note=Bearer abc`, is replaced too; parameter redaction, wherever it
+  applies, reaches the URLs that other parameters or the path hold, as given or percent-encoded, `returnUrl=%2Fcb%3Fcode%3D...`,
+  `/login/%2Fcb%3Fcode%3D...`; the attributes that hold a path alone - `url.path`, `url.template`, and `Path` and
+  `RequestPath` of ASP.NET Core's logs - get that too); every other string (and string array) is pattern-scrubbed in the order bearer, JWT,
   e-mail, card, IPv4 - except IPv4 for a key named like a version (last segment `version`, or ending `_version` or
   PascalCase `Version`). A card is Luhn-valid and neither starts with 0 nor repeats one digit (`IsCardNumber`,
   `isCardNumber`: an all-zero W3C parent id is no card). The card and IPv4 regexes only run with 13+ digits / 3+ dots (exact pre-checks), and a URL

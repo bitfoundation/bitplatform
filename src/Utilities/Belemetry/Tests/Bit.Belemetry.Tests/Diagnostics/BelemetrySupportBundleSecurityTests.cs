@@ -38,6 +38,36 @@ public class BelemetrySupportBundleSecurityTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnInnerExceptionsMessage_IsKept_WithTheParametersOfItsUrlsRedacted(bool scrubExport)
+    {
+        await using var host = DiagnosticsTestHost.Create(o => o.Privacy.ScrubPatterns = scrubExport);
+        host.Factory.CreateLogger("App").LogError(DiagnosticsTestHost.Thrown(() => new InvalidOperationException("outer",
+            new HttpRequestException("GET http://10.0.0.5:5000/a?token=s3cr3t from 10.0.0.9 for jane@example.com failed"))), "x");
+
+        var capture = await host.Diagnostics.CaptureAsync();
+        capture.Confirm();
+        var text = AllText(await capture.ExportAsync());
+
+        Assert.Contains("GET http://[ip]:5000/a?token=REDACTED from [ip] for [email] failed", text);
+        Assert.DoesNotContain("s3cr3t", text);
+    }
+
+    [TestMethod]
+    public async Task TheExceptionACaptureIsGiven_HasTheParametersOfItsUrlsRedacted()
+    {
+        await using var host = DiagnosticsTestHost.Create();
+
+        var capture = await host.Diagnostics.CaptureAsync(new() { Exception = DiagnosticsTestHost.Thrown(() => new HttpRequestException("GET https://x.test/a?token=s3cr3t failed")) });
+        capture.Confirm();
+        var text = AllText(await capture.ExportAsync());
+
+        Assert.Contains("GET https://x.test/a?token=REDACTED failed", text);
+        Assert.DoesNotContain("s3cr3t", text);
+    }
+
+    [TestMethod]
     public async Task MaliciousValues_AreData_NeverMarkupOrLinks()
     {
         await using var host = DiagnosticsTestHost.Create();

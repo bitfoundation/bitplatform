@@ -145,6 +145,9 @@ public class BelemetryPrivacyTests
         Assert.AreEqual("GET https://x.test/a?token=REDACTED then /b?api_key=REDACTED&page=2 path=/c?secret=REDACTED",
                         privacy.CleanBody("GET https://x.test/a?token=1 then /b?api_key=k&page=2 path=/c?secret=s"));
 
+        var word = new string('a', 50);
+        Assert.AreEqual($"{word}https://x.test/a?token=REDACTED 7https://x.test/a?token=REDACTED", privacy.CleanBody($"{word}https://x.test/a?token=1 7https://x.test/a?token=2"), "Right after a word or a digit.");
+
         const string question = "Are you sure? and/or?x=1 1/2?";
         Assert.AreSame(question, privacy.CleanBody(question), "No path: a question mark alone, or a slash inside a word.");
     }
@@ -189,6 +192,153 @@ public class BelemetryPrivacyTests
         Assert.AreEqual("GET https://x.test/a?note=Bearer [token] failed", privacy.CleanBody("GET https://x.test/a?note=Bearer abc.DEF-123 failed"));
         Assert.AreEqual("GET https://x.test/a?token=REDACTED [token]", privacy.CleanBody("GET https://x.test/a?token=Bearer abc.DEF-123"));
         Assert.AreEqual("Bearer https://x.test/a?token=REDACTED", privacy.CleanBody("Bearer https://x.test/a?token=abc"), "A URL after the word is still redacted as one.");
+
+        // So is a relative one: its path is no token, and without it the rest is no URL to redact.
+        Assert.AreEqual("Bearer /callback?code=REDACTED", privacy.CleanBody("Bearer /callback?code=abc"));
+        Assert.AreEqual("Bearer [token]/cb?code=REDACTED", privacy.CleanBody("Bearer redirect=/cb?code=abc"));
+        Assert.AreEqual("token_type=Bearer\n/cb?code=REDACTED", privacy.CleanBody("token_type=Bearer\n/cb?code=abc"));
+        Assert.AreEqual("/a?type=Bearer [token]/cb?code=REDACTED", privacy.CleanBody("/a?type=Bearer redirect=/cb?code=abc"));
+        Assert.AreEqual("/a?type=Bearer\n    at f (https://x.test/a.js:1:2)", privacy.CleanBody("/a?type=Bearer\n    at f (https://x.test/a.js:1:2)"), "The next line holds no token.");
+        Assert.AreEqual("/a?type=Bearer abc", Create(o => o.ScrubPatterns = false).CleanBody("/a?type=Bearer abc"));
+    }
+
+    [TestMethod]
+    [DataRow("next=https://y.test/a?token=abc&page=2", "next=https://y.test/a?token=REDACTED&page=2")]
+    [DataRow("next=https://y.test/a?x=1?token=abc", "next=https://y.test/a?x=1?token=REDACTED")]
+    [DataRow("returnUrl=%2Fcallback%3Fcode%3Dabc%26state%3D1&page=2", "returnUrl=%2Fcallback%3Fcode%3DREDACTED%26state%3D1&page=2")]
+    [DataRow("returnUrl=%2fcallback%3fstate%3d1%26code%3dabc", "returnUrl=%2fcallback%3fstate%3d1%26code%3dREDACTED")]
+    [DataRow("a=%2Fb%3Fnext%3D%252Fc%253Ftoken%253Dabc%2526x%253D1%26y%3D2", "a=%2Fb%3Fnext%3D%252Fc%253Ftoken%253DREDACTED%2526x%253D1%26y%3D2")]
+    [DataRow("next=%2Fcb%23access%255Ftoken%3Dabc", "next=%2Fcb%23access%255Ftoken%3DREDACTED")]
+    [DataRow("token=a?b=1%26c%3D2&page=2", "token=REDACTED&page=2")]
+    [DataRow("q=what%3F&r=50%25&s=a%3Db", "q=what%3F&r=50%25&s=a%3Db")]
+    public void RedactsTheUrlsThatParametersHold(string query, string expected)
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+
+        Assert.AreEqual("https://x.test/p?" + expected, privacy.RedactUrl("https://x.test/p?" + query));
+        Assert.AreEqual("GET /p?" + expected + " failed", privacy.CleanBody("GET /p?" + query + " failed"));
+        var log = Records.Log();
+        log.Attributes.Set("url.query", query);
+        privacy.Apply(log);
+        privacy.Apply(log);
+        Assert.AreEqual(expected, log.Attributes["url.query"], "A relayed browser record goes through the rules twice.");
+    }
+
+    [TestMethod]
+    [DataRow("/login/%2Fcb%3Fcode%3Dabc%26state%3D1", "/login/%2Fcb%3Fcode%3DREDACTED%26state%3D1")]
+    [DataRow("/go/https%3a%2f%2fy.test%2fa%3ftoken%3dabc", "/go/https%3a%2f%2fy.test%2fa%3ftoken%3dREDACTED")]
+    [DataRow("/a/%252Fcb%253Fcode%253Dabc", "/a/%252Fcb%253Fcode%253DREDACTED")]
+    [DataRow("/a/%2Fcb%23access_token%3Dabc", "/a/%2Fcb%23access_token%3DREDACTED")]
+    [DataRow("/token%3Dabc/50%25/caf%C3%A9%20x", "/token%3Dabc/50%25/caf%C3%A9%20x")]
+    public void RedactsTheUrlsThatAPathHolds(string path, string expected)
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+        var log = Records.Log($"GET https://x.test{path} then {path} failed");
+        log.Attributes.Set("url.full", $"https://x.test{path}?token=abc").Set("url.path", path).Set("url.template", path).Set("RequestPath", path)
+            .Set("Path", Uri.UnescapeDataString(path)).Set("http.target", path);
+        var span = Records.Span(name: "GET " + path);
+
+        for (var i = 0; i < 2; i++)
+        {
+            privacy.Apply(log);
+            privacy.Apply(span);
+            Assert.AreEqual($"GET https://x.test{expected} then {expected} failed", log.Body);
+            Assert.AreEqual($"https://x.test{expected}?token=REDACTED", log.Attributes["url.full"]);
+            Assert.AreEqual(expected, log.Attributes["url.path"]);
+            Assert.AreEqual(expected, log.Attributes["url.template"]);
+            Assert.AreEqual(expected, log.Attributes["RequestPath"]);
+            Assert.AreEqual(Uri.UnescapeDataString(expected), log.Attributes["Path"], "Decoded, as ASP.NET Core logs it.");
+            Assert.AreEqual(expected, log.Attributes["http.target"]);
+            Assert.AreEqual("GET " + expected, span.Name);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("next=https://jane:pw@10.0.0.5/a&x=1@2", "next=https://10.0.0.5/a&x=1@2")]
+    [DataRow("next=https%3A%2F%2Fjane%3Apw%4010.0.0.5%2Fa%26x%3D1%402", "next=https%3A%2F%2F10.0.0.5%2Fa%26x%3D1%402")]
+    [DataRow("next=https%253a%252f%252fjane%253apw%2540y.test", "next=https%253a%252f%252fy.test")]
+    public void DropsTheCredentialsOfTheUrlsThatAUrlHolds(string query, string expected)
+    {
+        // The same cases as the script's tests.
+        var privacy = Create(o => o.ScrubPatterns = false);
+        var log = Records.Log($"GET /p?{query} failed");
+        log.Attributes.Set("url.full", "https://x.test/p?" + query).Set("url.query", query).Set("url.path", "/p/" + query);
+
+        privacy.Apply(log);
+
+        Assert.AreEqual($"GET /p?{expected} failed", log.Body);
+        Assert.AreEqual("https://x.test/p?" + expected, log.Attributes["url.full"]);
+        Assert.AreEqual(expected, log.Attributes["url.query"]);
+        Assert.AreEqual("/p/" + expected, log.Attributes["url.path"]);
+    }
+
+    [TestMethod]
+    public void ScrubsARelativeUrlWhoseParameterHoldsAnAbsoluteOne()
+    {
+        // The same case as the script's tests: the "://" is not this URL's, which has no host to keep.
+        Assert.AreEqual("GET /u/[email]?next=https://y.test/a", Create().CleanBody("GET /u/jane@example.com?next=https://y.test/a"));
+    }
+
+    [TestMethod]
+    [DataRow("é")]
+    [DataRow("آدرس")]
+    [DataRow("地址")]
+    public void ScrubsAValueRightNextToANonAsciiLetter(string word)
+    {
+        // The same cases as the script's tests: such a letter ends a word there.
+        var privacy = Create();
+
+        Assert.AreEqual($"{word}[ip]{word}", privacy.Scrub($"{word}10.1.2.3{word}"));
+        Assert.AreEqual($"{word}[card]{word}", privacy.Scrub($"{word}4111 1111 1111 1111{word}"));
+        Assert.AreEqual($"{word}Bearer [token]{word}", privacy.Scrub($"{word}Bearer abc.DEF{word}"));
+        Assert.AreEqual($"{word}[jwt]{word}", privacy.Scrub($"{word}eyJhbGci.eyJzdWIi.c2ln{word}"));
+        Assert.AreEqual($"/a?q={word}Bearer [token]", privacy.CleanBody($"/a?q={word}Bearer abc.DEF"));
+        Assert.AreEqual("v10.1.2.3 _10.1.2.3 10.1.2.3x", privacy.Scrub("v10.1.2.3 _10.1.2.3 10.1.2.3x"), "An ASCII one does not.");
+    }
+
+    [TestMethod]
+    public void KeepsAPositionInAStackFrameOnly()
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+
+        Assert.AreEqual("Error: GET https://x.test/a?token=REDACTED\n    at f (https://x.test/a?token=REDACTED:1:2)",
+                        privacy.CleanBody("Error: GET https://x.test/a?token=abc:123456\n    at f (https://x.test/a?token=abc:1:2)"), "In the message, the digits are the token's.");
+        Assert.AreEqual("f@https://x.test/a?token=REDACTED:1:2\n@blob:https://x.test/b?token=REDACTED:3:4", privacy.CleanBody("f@https://x.test/a?token=abc:1:2\n@blob:https://x.test/b?token=abc:3:4"));
+        Assert.AreEqual("    at f (https://x.test/card:[card])", privacy.CleanBody("    at f (https://x.test/card:4111111111111111)"), "Too long for a line.");
+    }
+
+    [TestMethod]
+    public void KeepsAUrlInATextAsGiven_WithoutItsCredentials()
+    {
+        // The same cases as the script's tests.
+        var privacy = Create(o => o.ScrubPatterns = false);
+
+        Assert.AreEqual("at webpack-internal:///./a.js?q=é&token=REDACTED:1:2", privacy.CleanBody("at webpack-internal:///./a.js?q=é&token=abc:1:2"));
+        Assert.AreEqual("GET https://x.test:port/a?token=REDACTED", privacy.CleanBody("GET https://x.test:port/a?token=abc"), "One no parser accepts.");
+        Assert.AreEqual("GET https://x.test/a", privacy.CleanBody("GET https://jane:pw@x.test/a"));
+    }
+
+    [TestMethod]
+    public void RedactsAnArrayOfExceptionTexts()
+    {
+        var log = Records.Log("failed");
+        log.Attributes.Set("exception.message", new[] { "GET https://x.test/a?token=abc", "plain" });
+
+        Create().Apply(log);
+
+        CollectionAssert.AreEqual(new[] { "GET https://x.test/a?token=REDACTED", "plain" }, (string[])log.Attributes["exception.message"]!);
+    }
+
+    [TestMethod]
+    [Timeout(10_000)]
+    public void ALongRunOfDottedText_IsReadInLinearTime()
+    {
+        var text = string.Concat(Enumerable.Repeat("a.", 2_000_000)) + "?";
+
+        Assert.AreSame(text, Create().CleanBody(text));
     }
 
     [TestMethod]

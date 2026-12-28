@@ -306,29 +306,34 @@ internal sealed class BelemetryDiagnosticEventFactory
         var type = attributes.GetString(BelemetrySemanticConventions.ExceptionType) ?? exception.GetType().FullName ?? exception.GetType().Name;
         var stackText = attributes.GetString(BelemetrySemanticConventions.ExceptionStacktrace);
         var inner = new List<BelemetryDiagnosticException>();
+        // What Inner compares messages with; not counted, as nothing of it is kept.
+        var uncounted = new BelemetrySanitizeCounters();
+        var safeStackText = exception.InnerException is null ? null : _sanitizer.Text(stackText, 0, ref uncounted);
         foreach (var item in InnerOf(exception))
         {
-            if (Inner(item, stackText, origin, ref counters, depth: 1) is { } converted) inner.Add(converted);
+            if (Inner(item, stackText, safeStackText, origin, ref counters, depth: 1) is { } converted) inner.Add(converted);
         }
 
         return Build(type, attributes.GetString(BelemetrySemanticConventions.ExceptionMessage), OuterStack(stackText), origin, inner, ref counters, classify: true);
     }
 
-    private BelemetryDiagnosticException? Inner(Exception exception, string? stackText, string origin, ref BelemetrySanitizeCounters counters, int depth)
+    private BelemetryDiagnosticException? Inner(Exception exception, string? stackText, string? safeStackText, string origin, ref BelemetrySanitizeCounters counters, int depth)
     {
         var inner = new List<BelemetryDiagnosticException>();
         if (depth < MaxInnerDepth)
         {
             foreach (var item in InnerOf(exception))
             {
-                if (Inner(item, stackText, origin, ref counters, depth + 1) is { } converted) inner.Add(converted);
+                if (Inner(item, stackText, safeStackText, origin, ref counters, depth + 1) is { } converted) inner.Add(converted);
             }
         }
 
-        // Held by the record's stack text as the export holds it: raw, or scrubbed by the privacy rules the same way.
+        // Held by the record's stack text as the export holds it: raw, or after the privacy rules. The export's rules can be
+        // looser than the sanitizer's (ScrubPatterns off, the host of a URL kept), so the two are compared sanitized.
+        var uncounted = new BelemetrySanitizeCounters();
         var message = exception.Message.Length > 0 && stackText is not null
                       && (stackText.Contains(exception.Message, StringComparison.Ordinal)
-                          || (_sanitizer.Text(exception.Message, 2048, ref counters) is { } scrubbed && stackText.Contains(scrubbed, StringComparison.Ordinal)))
+                          || (_sanitizer.Text(exception.Message, 0, ref uncounted) is { } safe && safeStackText?.Contains(safe, StringComparison.Ordinal) is true))
             ? exception.Message
             : null;
         return Build(exception.GetType().FullName ?? exception.GetType().Name, message, stackText is null ? null : exception.StackTrace, origin, inner, ref counters, classify: false);

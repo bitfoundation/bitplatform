@@ -80,14 +80,17 @@ internal sealed class BelemetryDiagnosticSanitizer
         return false;
     }
 
-    /// <summary>A text value scrubbed and cut to <paramref name="maxLength"/> characters.</summary>
+    /// <summary>
+    /// A text value cut to <paramref name="maxLength"/> characters (0 for no limit), the query parameters of the URLs in it
+    /// redacted and all of it scrubbed: the host of a URL too, which the export keeps and a bundle does not.
+    /// </summary>
     public string? Text(string? value, int maxLength, ref BelemetrySanitizeCounters counters)
     {
         if (value is null) return null;
 
         try
         {
-            var scrubbed = _privacy.Scrub(value);
+            var scrubbed = _privacy.Scrub(_privacy.CleanBody(value));
             if (ReferenceEquals(scrubbed, value) is false && string.Equals(scrubbed, value, StringComparison.Ordinal) is false) counters.Redactions++;
             if (maxLength > 0 && scrubbed.Length > maxLength)
             {
