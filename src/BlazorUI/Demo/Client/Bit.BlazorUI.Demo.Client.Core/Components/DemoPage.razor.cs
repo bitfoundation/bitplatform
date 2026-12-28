@@ -531,9 +531,14 @@ public partial class DemoPage
         _catalogItem = ComponentCatalog.Find(NavigationManager.Uri);
 
         // Exactly one of the four source parameters is set on any given page, and which one it is
-        // says both which package the component comes from and where its source lives.
+        // says both which package the component comes from and where its source lives. An Extras one
+        // names the family: the catalog says whether the component ships in Extras itself or in a
+        // package split out of it (Bit.BlazorUI.Extras.Scheduling), whose folder sits beside Extras.
+        var extrasPackage = _catalogItem?.Package is { } catalogPackage && catalogPackage.StartsWith("Bit.BlazorUI.Extras", StringComparison.Ordinal)
+                                ? catalogPackage
+                                : "Bit.BlazorUI.Extras";
         (_packageName, _sourceUrl) =
-            GitHubExtrasUrl.HasValue() ? ("Bit.BlazorUI.Extras", $"{REPO_URL}/blob/develop/src/BlazorUI/Bit.BlazorUI.Extras/Components/{GitHubExtrasUrl}")
+            GitHubExtrasUrl.HasValue() ? (extrasPackage, $"{REPO_URL}/blob/develop/src/BlazorUI/{extrasPackage}/Components/{GitHubExtrasUrl}")
             : GitHubLegacyUrl.HasValue() ? ("Bit.BlazorUI.Legacy", $"{REPO_URL}/blob/develop/src/BlazorUI/Bit.BlazorUI.Legacy/Components/{GitHubLegacyUrl}")
             : GitHubAIUrl.HasValue() ? ("Bit.BlazorUI.AI", $"{REPO_URL}/blob/develop/src/BlazorUI/Bit.BlazorUI.AI/Bit.BlazorUI.AI/Components/{GitHubAIUrl}")
             : GitHubUrl.HasValue() ? ("Bit.BlazorUI", $"{REPO_URL}/blob/develop/src/BlazorUI/Bit.BlazorUI/Components/{GitHubUrl}")

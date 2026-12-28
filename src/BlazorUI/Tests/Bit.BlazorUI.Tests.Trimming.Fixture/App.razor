@@ -16,6 +16,8 @@
    - bit-icons="bootstrap" around Add, Suitcase and two Home icons, one bit-icon-filled: drawn by the Bootstrap Icons glyphs
      of its bootstrap stylesheet, the filled Home from the font's plane 16 and Suitcase moved into the private use area;
    - BitErrorBoundary: one component of the Extras, none of whose vendor folders (flags, leaflet, openlayers) it loads.
+   - Nothing of the packages split out of Extras (Bit.BlazorUI.Extras.Editors, .Pdf and .Scheduling), which the app
+     references and links as an app upgrading would: their bundles are trimmed down to nothing.
    - BitAiCopyButton: one component of the AI package, drawn with a BitButton (kept anyway) and a glyph of the package's
      own font, with a script of its own kept through its interop identifier (AiCopyButton.copy).
    - scripts/fixture.js: a script of the app's own calling window.BitBlazorUI.PageVisibility, which keeps that script.
@@ -31,6 +33,9 @@
     @* In the order the getting-started page gives: the icons' stylesheet last, so its .bit-icon rule is the one in effect. *@
     <link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.extras.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras.Editors/styles/bit.blazorui.extras.editors.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras.Pdf/styles/bit.blazorui.extras.pdf.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras.Scheduling/styles/bit.blazorui.extras.scheduling.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css" />
@@ -49,6 +54,9 @@
     {
         <script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js"></script>
         <script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js"></script>
+        <script src="_content/Bit.BlazorUI.Extras.Editors/scripts/bit.blazorui.extras.editors.js"></script>
+        <script src="_content/Bit.BlazorUI.Extras.Pdf/scripts/bit.blazorui.extras.pdf.js"></script>
+        <script src="_content/Bit.BlazorUI.Extras.Scheduling/scripts/bit.blazorui.extras.scheduling.js"></script>
         <script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js"></script>
     }
     <script src="scripts/fixture.js"></script>

@@ -13,7 +13,7 @@ dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.PdfPerformance.dll 15 10 ../../../
 
 Pass additional PDF paths to include more fixtures. Use meaningful documents with actual page resources. Keep large/private fixtures and result files outside the checkout. The bundled `hello-world.pdf`, `sample-pdf.pdf`, and `article.pdf` are useful reproducible inputs. Include damaged xref/recovery workloads when changing raw scans.
 
-To compare revisions, use the same harness, SDK, runtime, configuration, fixtures, and machine. `PdfExtrasProject` can select the Extras project in another worktree without changing the harness:
+To compare revisions, use the same harness, SDK, runtime, configuration, fixtures, and machine. `PdfExtrasProject` can select the Extras project in another worktree without changing the harness; the engine ships in `Bit.BlazorUI.Extras.Pdf` from 12.0, and the harness references that project beside the Extras one where the worktree has it (`PdfPackageProject` names another):
 
 ```powershell
 dotnet build -c Release -p:GeneratePackageOnBuild=false -p:PdfExtrasProject=C:/path/to/baseline/src/BlazorUI/Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj -o C:/outside-checkout/baseline-benchmark

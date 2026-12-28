@@ -18,7 +18,7 @@ namespace Bit.BlazorUI.Tests.Utils.Theme;
 public partial class BitZIndexLayerContractTests
 {
     // The package folders, the AI one holding every AI package.
-    private static readonly string[] Packages = ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.AI"];
+    private static readonly string[] Packages = BitPackages.ComponentsAndLegacy;
 
     private static readonly string[] SkippedFolders = ["obj", "bin", "node_modules", "wwwroot"];
 

@@ -395,7 +395,7 @@ public class BitDisabledMarkupContractTests : BunitTestContext
 
     private sealed record ComponentTag(string File, string FullPath, string Markup, int Index, int Line, string Name, string Tag);
 
-    private static readonly string[] PackageFolders = ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.AI"];
+    private static readonly string[] PackageFolders = BitPackages.ComponentsAndLegacy;
 
     private static IEnumerable<string> EnumeratePackageFiles(string searchPattern)
     {

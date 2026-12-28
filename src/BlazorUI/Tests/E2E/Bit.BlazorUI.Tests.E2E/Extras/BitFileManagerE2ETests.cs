@@ -506,6 +506,7 @@ public class BitFileManagerE2ETests : E2ETestBase
     [TestMethod]
     public async Task TheDetailsPanePreviewsAPdfAtAnAddress_WhichTheBrowserReads()
     {
+        // In the PdfPreviewTemplate the page gives it: a BitPdfViewer, handed the bytes the browser read.
         await OpenAsync(Url);
 
         var response = await Page.RunAndWaitForResponseAsync(() => Tile("flm-views", "doc.pdf").ClickAsync(),

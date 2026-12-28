@@ -110,6 +110,26 @@ public sealed class BitLazyScriptsTests
     }
 
     [TestMethod]
+    public async Task WhatAScriptUsesOfTheCoreShouldBeImportedThoughABootScriptImportsItToo()
+    {
+        // Utils (Utils.notifyDotNet) is imported by BitScrollToTop, a boot script of the core: a trimmed app's boot module
+        // leaves BitScrollToTop out where no page writes its markup, so Utils has run only where it is imported for what
+        // uses it - here BitPdfViewer's script, of a package split out of Extras.
+        _ = typeof(BitPdfViewer).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        await js.InvokeVoid("BitBlazorUI.PdfViewer.registerScrollSpy");
+
+        var imports = js.Calls.Where(c => c.StartsWith("import ", StringComparison.Ordinal)).ToList();
+        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras.Pdf/scripts/modules/BitPdfViewer.js", imports.Last());
+        CollectionAssert.Contains(imports, $"import {CoreBoot}");
+        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI/scripts/modules/Utils.js");
+        Assert.IsLessThan(imports.IndexOf("import ./_content/Bit.BlazorUI.Extras.Pdf/scripts/modules/BitPdfViewer.js"),
+                          imports.IndexOf("import ./_content/Bit.BlazorUI/scripts/modules/Utils.js"), "Utils is imported after the script that uses it.");
+    }
+
+    [TestMethod]
     public async Task ACallOfAnythingButThePackagesShouldImportNothing()
     {
         BitBlazorUIScripts.UseLazyScripts();

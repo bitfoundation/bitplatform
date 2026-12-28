@@ -30,6 +30,9 @@ public static class Publisher
     public const string Hosted = "Tests/Bit.BlazorUI.Tests.Trimming.Hosted/Bit.BlazorUI.Tests.Trimming.Hosted.csproj";
     public const string HostedClient = "Tests/Bit.BlazorUI.Tests.Trimming.Hosted.Client/Bit.BlazorUI.Tests.Trimming.Hosted.Client.csproj";
     public const string LazyAi = "Tests/Bit.BlazorUI.Tests.Trimming.LazyAi/Bit.BlazorUI.Tests.Trimming.LazyAi.csproj";
+    public const string LazyScheduling = "Tests/Bit.BlazorUI.Tests.Trimming.LazyScheduling/Bit.BlazorUI.Tests.Trimming.LazyScheduling.csproj";
+    public const string LazyPdf = "Tests/Bit.BlazorUI.Tests.Trimming.LazyPdf/Bit.BlazorUI.Tests.Trimming.LazyPdf.csproj";
+    public const string LazyEditors = "Tests/Bit.BlazorUI.Tests.Trimming.LazyEditors/Bit.BlazorUI.Tests.Trimming.LazyEditors.csproj";
 
     /// <summary>Publishes in Release with the given MSBuild properties ("Name=Value"), or hands back the publish already made.</summary>
     public static PublishResult Publish(string project, params string[] properties)

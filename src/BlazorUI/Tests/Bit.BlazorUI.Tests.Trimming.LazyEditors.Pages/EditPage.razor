@@ -1,0 +1,17 @@
+﻿@page "/edit"
+
+@* Nothing of the Editors package is registered at startup, and nothing has to be: the editors and the viewer render with
+   the core's services alone. *@
+<div id="edit-ready">
+    <BitRichTextEditor @bind-Value="_html" />
+    <BitBlockEditor />
+    <BitMarkdownEditor @bind-Value="_markdown" />
+    <BitMarkdownViewer Markdown="@_markdown" />
+    <p id="markdown-length">@(_markdown?.Length ?? 0) characters</p>
+</div>
+
+@code {
+    private string? _html = "<p>Rich text</p>";
+
+    private string? _markdown = "# Lazy Markdown";
+}

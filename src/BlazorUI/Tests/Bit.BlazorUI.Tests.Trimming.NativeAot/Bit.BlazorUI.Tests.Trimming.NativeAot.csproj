@@ -2,7 +2,8 @@
 
     <!--
     A console app that exists to be published as native AOT - see NativeAotTrimmingTests in Bit.BlazorUI.Tests.Trimming,
-    which is the only thing that publishes it. It roots Bit.BlazorUI, Bit.BlazorUI.Extras and Bit.BlazorUI.AI whole, so
+    which is the only thing that publishes it. It roots Bit.BlazorUI, Bit.BlazorUI.Extras (and the packages split out of
+    it, Bit.BlazorUI.Extras.Editors, .Pdf and .Scheduling) and Bit.BlazorUI.AI whole, so
     ILC compiles and analyzes all of their code, and renders the components a Native AOT app keeps the most of, the
     generic ones over a reference type and a value type, so their generic code is compiled too.
 
@@ -26,9 +27,15 @@
     <ItemGroup>
         <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Editors\Bit.BlazorUI.Extras.Editors.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Pdf\Bit.BlazorUI.Extras.Pdf.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Scheduling\Bit.BlazorUI.Extras.Scheduling.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\Bit.BlazorUI.AI.csproj" />
         <TrimmerRootAssembly Include="Bit.BlazorUI" />
         <TrimmerRootAssembly Include="Bit.BlazorUI.Extras" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI.Extras.Editors" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI.Extras.Pdf" />
+        <TrimmerRootAssembly Include="Bit.BlazorUI.Extras.Scheduling" />
         <TrimmerRootAssembly Include="Bit.BlazorUI.AI" />
     </ItemGroup>
 

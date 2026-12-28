@@ -34,7 +34,8 @@ runs it: every built-in `BitAiEvent` and a request round-trip through the AI pac
 warning from the packages. The native AOT one is inconclusive on a machine without the platform linker.
 
 `NativeAotTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.NativeAot`, a console app compiled as native AOT that
-roots `Bit.BlazorUI`, `Bit.BlazorUI.Extras` and `Bit.BlazorUI.AI` and renders the components a native AOT app keeps the
+roots `Bit.BlazorUI`, `Bit.BlazorUI.Extras`, `Bit.BlazorUI.Extras.Editors`, `Bit.BlazorUI.Extras.Pdf`,
+`Bit.BlazorUI.Extras.Scheduling` and `Bit.BlazorUI.AI` and renders the components a native AOT app keeps the
 most of, and checks that neither ILC nor the analyzers of the packages' own build raise a trim or AOT warning about
 their code. It is inconclusive on a machine without the platform linker, which Native AOT looks for before ILC runs.
 
@@ -48,6 +49,24 @@ assemblies, its on-demand modules or its font (only the boot module and the modu
 load at startup), though the `BitParams` it starts with lists the chat's params object by its name alone in a
 `BitDeferredParams`, and that once the chat opens they come, the chat takes that params object, is styled and answers, and
 its copy button draws its glyph and reaches its script.
+
+`LazySchedulingTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.LazyScheduling`, the same shape for the Scheduling
+package, as the Trimming page's "Lazy-loading the Scheduling package" section sets it up:
+`Bit.BlazorUI.Extras.Scheduling` and `Bit.BlazorUI.Tests.Trimming.LazyScheduling.Pages` (the library holding the page that
+renders `BitFullCalendar` and `BitResourceTimeline`) are `BlazorWebAssemblyLazyLoad` assemblies, and the package has
+nothing to register. It checks the boot configuration lists them as lazy and carries no `Bit.BlazorUI.Extras`, that the
+publish keeps both components' stylesheets and modules, with no boot module or initializer, and - with
+`RUN_BROWSER_TESTS=1` - that the app starts without downloading the assembly or a script of the package, and that once
+the schedule opens they come, the calendar takes the params object the app's `BitParams` lists by its name alone, and
+the timeline loads its rows, selects a bar from the keyboard and hands it back, every component styled.
+
+`LazyPdfTrimmingTests` and `LazyEditorsTrimmingTests` do the same for the Pdf and Editors packages, as the Trimming
+page's "Lazy-loading the Pdf package" and "Lazy-loading the Editors package" sections set them up, with
+`Bit.BlazorUI.Tests.Trimming.LazyPdf` (whose page renders `BitPdfViewer` over a one-page PDF it makes in memory: the
+viewer takes the app's params object and draws the page) and `Bit.BlazorUI.Tests.Trimming.LazyEditors` (whose page
+renders `BitRichTextEditor`, `BitBlockEditor`, `BitMarkdownEditor` and `BitMarkdownViewer`, the core's `BitSortable`
+module kept for the block editor's script). Each of the three also opens its page straight from a link with a query or a
+fragment, in a browser of its own, which the router's `OnNavigateAsync` still loads the package for.
 
 `LazyScriptsTrimmingTests` publishes both apps with `BitBlazorUILazyScripts`: one module per script and the boot modules
 instead of the bundles, trimmed to what the app can reach, and - with `RUN_BROWSER_TESTS=1` - runs them (the WebAssembly
@@ -63,11 +82,13 @@ app, a standalone PWA whose own manifest must be left to the SDK.
 `Bit.BlazorUI: {package}/{bundle} -> {kept} of {all} pieces, {trimmed} of {full} bytes`), the pieces and bytes kept of
 the full bundle's, and the size of the Brotli and gzip copies the publish wrote of it - and, from `LazyAiTrimmingTests`' publish, what the AI
 package costs an app that lazy-loads it, part by part (`lazyAiPackage`: what it downloads as it starts and once the chat
-opens, the figures the Trimming page states). It writes them, with the commit,
+opens, the figures the Trimming page states), and the same of the Scheduling package from `LazySchedulingTrimmingTests`'
+(`lazySchedulingPackage`), the Pdf package from `LazyPdfTrimmingTests`' (`lazyPdfPackage`) and the Editors package from
+`LazyEditorsTrimmingTests`' (`lazyEditorsPackage`). It writes them, with the commit,
 the SDK and the OS, to `trimmed-bundle-sizes.json` in the run's results directory (`--results-directory`, `TestResults`
 beside the test app otherwise), which CI uploads with the TRX. No size fails it: it is there to follow the sizes from
 one run to the next. It reuses the publishes the other classes make, so it costs a run of the whole suite nothing. A change that moves the
-AI package's figures much updates the Trimming page's "What it costs" table.
+AI package's or a split's figures much updates the Trimming page's "What it costs" tables.
 
 ## Running
 

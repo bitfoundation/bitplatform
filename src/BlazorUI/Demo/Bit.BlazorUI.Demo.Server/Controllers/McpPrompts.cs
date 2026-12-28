@@ -159,7 +159,8 @@ public static class McpPrompts
                component still compiles and silently does nothing, so a clean build is not proof. Mind the fixes that
                invert a value (IsEnabled="false" is Disabled) or depend on the value written (a placement, a
                direction).
-            4. Build. The packages' analyzer reports what is left as BITBC001 and BITBC002 errors, each with its fix; call
+            4. Build. The packages' analyzer reports what is left as BITBC001, BITBC002 and BITBC003 errors, each with its
+               fix (a BITBC003 names the package a component or type moved to: add it); call
                `GetBitBlazorUIBreakingChanges` with `names` for any you want explained. Fix them all, then the remaining
                compiler errors - for a name that is not in the list, `GetBitBlazorUIComponent` or `GetBitBlazorUIType`
                says what exists now.

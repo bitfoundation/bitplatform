@@ -146,7 +146,14 @@ internal static class BitScriptLoader
         if (package.Boot is not null)
         {
             await Import(jsRuntime, state, UrlOf(package, package.Boot)).WaitAsync(cancellationToken).ConfigureAwait(false);
-            foreach (var booted in package.Modules.Where(m => m.Boot).SelectMany(m => m.Closure)) state.Loaded[booted] = true;
+
+            // The boot scripts themselves, and not what they import: the map is the untrimmed one, while a trimmed app's
+            // boot module imports only the boot scripts it kept (a 'markup' one whose markup the app never writes is left
+            // out), so the scripts only those import were never run. Within the package a script imports what it uses
+            // itself; a script of another package calling into one (Utils.notifyDotNet, from a package split out of
+            // Extras, when BitScrollToTop was trimmed away) has it imported here, at the cost of one import call where it
+            // had run after all.
+            foreach (var booted in package.Modules.Where(m => m.Boot)) state.Loaded[booted] = true;
 
             // A script the boot module imports (Utils.Keys, the theme) has nothing left to import.
             if (state.Loaded.ContainsKey(module)) return;

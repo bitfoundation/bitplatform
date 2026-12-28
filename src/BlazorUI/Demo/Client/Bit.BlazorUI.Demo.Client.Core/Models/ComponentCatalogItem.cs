@@ -63,9 +63,10 @@ public sealed class ComponentCatalogItem
     public required string IconName { get; init; }
 
     /// <summary>
-    /// The NuGet package the component ships in - "Bit.BlazorUI", "Bit.BlazorUI.Extras",
-    /// "Bit.BlazorUI.AI" or "Bit.BlazorUI.Legacy". Which package a component needs is one of the first things a reader
-    /// wants from an index, and until now it could only be learned by opening the page.
+    /// The NuGet package the component ships in - "Bit.BlazorUI", "Bit.BlazorUI.Extras", a package split out of
+    /// Extras ("Bit.BlazorUI.Extras.Editors", ".Pdf", ".Scheduling"), "Bit.BlazorUI.AI" or "Bit.BlazorUI.Legacy". Which package a
+    /// component needs is one of the first things a reader wants from an index, and until now it could only be
+    /// learned by opening the page.
     /// </summary>
     public required string Package { get; init; }
 
@@ -76,6 +77,9 @@ public sealed class ComponentCatalogItem
     public string? PackageBadge => Package switch
     {
         "Bit.BlazorUI.Extras" => "Extras",
+        "Bit.BlazorUI.Extras.Editors" => "Editors",
+        "Bit.BlazorUI.Extras.Pdf" => "Pdf",
+        "Bit.BlazorUI.Extras.Scheduling" => "Scheduling",
         "Bit.BlazorUI.AI" => "AI",
         "Bit.BlazorUI.Legacy" => "Legacy",
         _ => null

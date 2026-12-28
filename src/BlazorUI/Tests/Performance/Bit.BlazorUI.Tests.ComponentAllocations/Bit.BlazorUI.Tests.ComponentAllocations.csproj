@@ -10,6 +10,12 @@
         <BlazorUIProject Condition=" '$(BlazorUIProject)' == '' ">../../../Bit.BlazorUI/Bit.BlazorUI.csproj</BlazorUIProject>
         <!-- The same for the Extras project the extras scenarios measure; point both at the same worktree. -->
         <BlazorUIExtrasProject Condition=" '$(BlazorUIExtrasProject)' == '' ">../../../Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj</BlazorUIExtrasProject>
+        <!-- The packages split out of Extras in 12.0 (the editors, the PDF viewer, the scheduling components): beside the
+             Extras project of the same worktree, and only where they exist - in a worktree from before the split their
+             components are still in its Extras project. -->
+        <BlazorUIExtrasEditorsProject Condition=" '$(BlazorUIExtrasEditorsProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Editors/Bit.BlazorUI.Extras.Editors.csproj</BlazorUIExtrasEditorsProject>
+        <BlazorUIExtrasPdfProject Condition=" '$(BlazorUIExtrasPdfProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj</BlazorUIExtrasPdfProject>
+        <BlazorUIExtrasSchedulingProject Condition=" '$(BlazorUIExtrasSchedulingProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Scheduling/Bit.BlazorUI.Extras.Scheduling.csproj</BlazorUIExtrasSchedulingProject>
         <!-- And for the AI project the ai scenarios measure. -->
         <BlazorUIAIProject Condition=" '$(BlazorUIAIProject)' == '' ">../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/Bit.BlazorUI.AI.csproj</BlazorUIAIProject>
     </PropertyGroup>
@@ -17,6 +23,9 @@
     <ItemGroup>
         <ProjectReference Include="$(BlazorUIProject)" />
         <ProjectReference Include="$(BlazorUIExtrasProject)" />
+        <ProjectReference Include="$(BlazorUIExtrasEditorsProject)" Condition="Exists('$(BlazorUIExtrasEditorsProject)')" />
+        <ProjectReference Include="$(BlazorUIExtrasPdfProject)" Condition="Exists('$(BlazorUIExtrasPdfProject)')" />
+        <ProjectReference Include="$(BlazorUIExtrasSchedulingProject)" Condition="Exists('$(BlazorUIExtrasSchedulingProject)')" />
         <ProjectReference Include="$(BlazorUIAIProject)" />
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>

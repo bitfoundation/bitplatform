@@ -17,7 +17,7 @@ namespace Bit.BlazorUI.Tests.Utils.Theme;
 [TestClass]
 public partial class BitVisuallyHiddenContractTests
 {
-    private static readonly string[] Projects = ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.AI"];
+    private static readonly string[] Projects = BitPackages.ComponentsAndLegacy;
 
     [TestMethod]
     public void VisuallyHiddenShouldClipOnePixelOutOfTheFlow()
@@ -162,7 +162,7 @@ public partial class BitVisuallyHiddenContractTests
         // Markup built in C#, Razor or TypeScript with an inline style hides through a copy of the mixin, which no
         // include can reach. BitMarkdownRenderer's is the one there is, for a page without the stylesheet, and is pinned
         // to the mixin below; any other goes through a class of the component's stylesheet.
-        var allowed = SourceFiles.GetPath("Bit.BlazorUI.Extras", "Services", "Markdown", "Rendering", "BitMarkdownRenderer.cs");
+        var allowed = SourceFiles.GetPath("Bit.BlazorUI.Extras.Editors", "Services", "Markdown", "Rendering", "BitMarkdownRenderer.cs");
 
         var offenders = Projects
             .Select(project => SourceFiles.GetDirectory(project))
@@ -183,7 +183,7 @@ public partial class BitVisuallyHiddenContractTests
         // A standalone BitMarkdownViewer renders without its stylesheet, so its screen-reader-only text carries the
         // .bit-mdv-sr-only rule inline: the mixin's declarations, then the rule's own, in order.
         var mixin = SourceFiles.GetScssRules(ReadFunctions()).Single(rule => rule.Header == "@mixin visually-hidden");
-        var rule = SourceFiles.GetScssRules(SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "MarkdownViewer", "BitMarkdownViewer.scss"))
+        var rule = SourceFiles.GetScssRules(SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "MarkdownViewer", "BitMarkdownViewer.scss"))
                               .Single(rule => rule.Header.Contains(".bit-mdv-sr-only", StringComparison.Ordinal));
 
         Assert.AreEqual("@include visually-hidden", rule.Declarations[0]);

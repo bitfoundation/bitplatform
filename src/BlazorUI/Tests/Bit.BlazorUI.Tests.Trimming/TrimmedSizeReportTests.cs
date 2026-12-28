@@ -5,10 +5,10 @@ using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 namespace Bit.BlazorUI.Tests.Trimming;
 
 /// <summary>
-/// The bytes each fixture app keeps of every bundle, and what the AI package costs an app that lazy-loads it, written to
-/// trimmed-bundle-sizes.json in the run's results directory (--results-directory, which CI uploads; TestResults beside the
-/// test app otherwise), so the sizes can be followed from one run to the next. It is a record, not a limit: no size fails
-/// it, only a publish that failed or a report that no longer reads as the trimming's.
+/// The bytes each fixture app keeps of every bundle, and what the AI package and the ones split out of Extras cost an app that
+/// lazy-loads them, written to trimmed-bundle-sizes.json in the run's results directory (--results-directory, which CI
+/// uploads; TestResults beside the test app otherwise), so the sizes can be followed from one run to the next. It is a
+/// record, not a limit: no size fails it, only a publish that failed or a report that no longer reads as the trimming's.
 /// </summary>
 [TestClass]
 public sealed class TrimmedSizeReportTests
@@ -78,6 +78,21 @@ public sealed class TrimmedSizeReportTests
         lazyAi.AssertSucceeded();
         var aiParts = LazyAiTrimmingTests.MeasureAiPackage(lazyAi);
 
+        // The same of the Scheduling package (LazySchedulingTrimmingTests' publish): what it downloads as it starts and once
+        // its schedule opens.
+        var lazyScheduling = LazySchedulingTrimmingTests.Published;
+        lazyScheduling.AssertSucceeded();
+        var schedulingParts = LazySchedulingTrimmingTests.MeasureSchedulingPackage(lazyScheduling);
+
+        // And of the Pdf and Editors packages (LazyPdfTrimmingTests' and LazyEditorsTrimmingTests' publishes).
+        var lazyPdf = LazyPdfTrimmingTests.Published;
+        lazyPdf.AssertSucceeded();
+        var pdfParts = LazyPdfTrimmingTests.MeasurePdfPackage(lazyPdf);
+
+        var lazyEditors = LazyEditorsTrimmingTests.Published;
+        lazyEditors.AssertSucceeded();
+        var editorsParts = LazyEditorsTrimmingTests.MeasureEditorsPackage(lazyEditors);
+
         var report = new
         {
             GeneratedAt = DateTimeOffset.UtcNow,
@@ -94,6 +109,33 @@ public sealed class TrimmedSizeReportTests
                 StartupBrotliBytes = aiParts.Where(p => p.When == "startup").Sum(p => p.BrotliBytes),
                 ChatBrotliBytes = aiParts.Where(p => p.When == "chat").Sum(p => p.BrotliBytes),
                 TotalBrotliBytes = aiParts.Sum(p => p.BrotliBytes),
+            },
+            LazySchedulingPackage = new
+            {
+                App = "lazy-scheduling",
+                Project = Publisher.LazyScheduling,
+                Parts = schedulingParts,
+                StartupBrotliBytes = schedulingParts.Where(p => p.When == "startup").Sum(p => p.BrotliBytes),
+                ScheduleBrotliBytes = schedulingParts.Where(p => p.When == "schedule").Sum(p => p.BrotliBytes),
+                TotalBrotliBytes = schedulingParts.Sum(p => p.BrotliBytes),
+            },
+            LazyPdfPackage = new
+            {
+                App = "lazy-pdf",
+                Project = Publisher.LazyPdf,
+                Parts = pdfParts,
+                StartupBrotliBytes = pdfParts.Where(p => p.When == "startup").Sum(p => p.BrotliBytes),
+                DocumentBrotliBytes = pdfParts.Where(p => p.When == "document").Sum(p => p.BrotliBytes),
+                TotalBrotliBytes = pdfParts.Sum(p => p.BrotliBytes),
+            },
+            LazyEditorsPackage = new
+            {
+                App = "lazy-editors",
+                Project = Publisher.LazyEditors,
+                Parts = editorsParts,
+                StartupBrotliBytes = editorsParts.Where(p => p.When == "startup").Sum(p => p.BrotliBytes),
+                EditorBrotliBytes = editorsParts.Where(p => p.When == "editor").Sum(p => p.BrotliBytes),
+                TotalBrotliBytes = editorsParts.Sum(p => p.BrotliBytes),
             },
         };
 

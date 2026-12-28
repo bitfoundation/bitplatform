@@ -79,7 +79,7 @@
     <DemoExample Title="Deferred" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
         <div>
             A <b>BitDeferredParams</b> makes its params object only when the first component reading it renders - here, once the section is shown - so a BitParams can hold the params of every component an app uses and build only the ones its pages render.
-            Given the ParamName alone, it does not touch the params type until then: an app sets the params of a component whose assembly Blazor WebAssembly loads lazily (BlazorWebAssemblyLazyLoad), like the BitMarkdownViewer of Bit.BlazorUI.Extras, in a BitParams it renders at startup.
+            Given the ParamName alone, it does not touch the params type until then: an app sets the params of a component whose assembly Blazor WebAssembly loads lazily (BlazorWebAssemblyLazyLoad), like the BitMarkdownViewer of Bit.BlazorUI.Extras.Editors, in a BitParams it renders at startup.
         </div>
         <br />
         <BitToggle @bind-Value="showDeferred" Label="Show the section" Inline />

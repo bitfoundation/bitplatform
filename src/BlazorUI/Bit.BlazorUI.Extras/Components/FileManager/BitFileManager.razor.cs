@@ -351,11 +351,21 @@ public partial class BitFileManager : BitComponentBase
     [Parameter] public EventCallback<BitFileManagerOperationResult> OnOperationCompleted { get; set; }
 
     /// <summary>
+    /// What the details pane shows of a PDF: given the bytes the file manager read of it (<see cref="BitFileManagerPdfPreview"/>),
+    /// up to 16 MB, typically a <c>BitPdfViewer</c> of the Bit.BlazorUI.Extras.Pdf package -
+    /// <c>&lt;BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" /&gt;</c>.
+    /// Without it, a PDF is not read and shows the large icon of its kind. A PDF at an address is read by the browser, so
+    /// one of another origin has to allow the page's (CORS). <see cref="PreviewTemplate"/> replaces it, with every other
+    /// preview.
+    /// </summary>
+    [Parameter] public RenderFragment<BitFileManagerPdfPreview>? PdfPreviewTemplate { get; set; }
+
+    /// <summary>
     /// What the details pane shows of the current item in place of its preview. Without it, an image is shown in a
-    /// <see cref="BitImageViewer"/>, a PDF in a <see cref="BitPdfViewer"/>, text and code up to 256 KB in a
+    /// <see cref="BitImageViewer"/>, a PDF in the <see cref="PdfPreviewTemplate"/>, text and code up to 256 KB in a
     /// <see cref="BitCodeBlock"/>, and a sound or a video in the browser's own player, all read through the provider's
-    /// <see cref="BitFileManagerProvider.OpenAsync"/>; anything else shows the large icon of its kind. A PDF at an address
-    /// is read by the browser, up to 16 MB, so one of another origin has to allow the page's (CORS).
+    /// <see cref="BitFileManagerProvider.OpenAsync"/>; anything else, and a PDF without a PdfPreviewTemplate, shows the
+    /// large icon of its kind.
     /// </summary>
     [Parameter] public RenderFragment<BitFileManagerItem>? PreviewTemplate { get; set; }
 

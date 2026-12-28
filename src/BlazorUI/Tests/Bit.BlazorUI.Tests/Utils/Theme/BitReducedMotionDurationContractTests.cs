@@ -336,6 +336,6 @@ public sealed class BitReducedMotionDurationContractTests
     }
 
     private static IEnumerable<string> EnumerateComponentStylesheets()
-        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        => BitPackages.Components
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories));
 }

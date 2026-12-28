@@ -19,7 +19,7 @@ namespace Bit.BlazorUI.Tests.Utils.Trimming;
 [TestClass]
 public sealed class BitComponentNativeAotContractTests
 {
-    private static readonly Assembly[] Packages = [typeof(BitButton).Assembly, typeof(BitDataGrid<>).Assembly, typeof(BitAiChat).Assembly];
+    private static readonly Assembly[] Packages = BitPackages.ComponentAssemblies;
 
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 

@@ -217,7 +217,7 @@
     </PropertyGroup>
 
     <!--
-    The breaking-change analyzer (Bit.BlazorUI.Analyzers, BITBC001 / BITBC002): fails the build on a name of the packages
+    The breaking-change analyzer (Bit.BlazorUI.Analyzers, BITBC001 / BITBC002 / BITBC003): fails the build on a name of the packages
     that was removed or renamed since 10.5.0 and is still used - a parameter written on a component, a component's tag, a
     type or a member in C# - and says what to write instead. Most of these do not fail a build on their own: a component
     passes an attribute it does not take on to its element, so a removed parameter compiles and does nothing, and a

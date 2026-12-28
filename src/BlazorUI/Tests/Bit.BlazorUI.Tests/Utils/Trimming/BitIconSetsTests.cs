@@ -395,7 +395,7 @@ public sealed partial class BitIconSetsTests
             .SelectMany(s => Regex.Matches(SourceFiles.Read(s.Item1, "Styles", s.Item2), @"\.bit-icon(?:-ex|-ai)?--(?<name>[A-Za-z0-9]+)::before").Select(m => m.Groups["name"].Value));
 
     private static IEnumerable<string> ComponentSources()
-        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        => BitPackages.Components
             .SelectMany(p => Directory.EnumerateFiles(SourceFiles.GetDirectory(p), "*.*", SearchOption.AllDirectories))
             .Where(f => f.EndsWith(".razor", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".ts", StringComparison.Ordinal))
             .Where(f => f.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" or "node_modules" or "wwwroot") is false);

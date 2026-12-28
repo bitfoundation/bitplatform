@@ -13,47 +13,14 @@
         <RollForward>Major</RollForward>
         <EnableMSTestRunner>true</EnableMSTestRunner>
         <DefineConstants>$(DefineConstants);DEMO_SHARED_ENUM_DOCS_TESTS</DefineConstants>
-        <!-- Signed with the repository's key so Bit.BlazorUI.Extras can open its internals to these tests (a signed
-             assembly can name only a signed one in InternalsVisibleTo). -->
+        <!-- Signed with the repository's key so the packages can open their internals to these tests (a signed assembly
+             can name only a signed one in InternalsVisibleTo): the core's helpers (BitInternalColor, BitMask, BitTypeahead,
+             BitStringJoin, ...) and BitSortable's coordinator and browser-layer calls, the Extras' and its splits' parts. -->
         <SignAssembly>true</SignAssembly>
         <AssemblyOriginatorKeyFile>$([System.IO.Path]::GetFullPath($([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'AssemblyOriginatorKeyFile.snk'))\AssemblyOriginatorKeyFile.snk))</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
     <ItemGroup>
-      <Compile Include="..\..\Bit.BlazorUI\Components\Inputs\ColorPicker\BitInternalColor.cs" Link="Components\Inputs\ColorPicker\BitInternalColor.cs" />
-      <!-- The color model reads CSS color keywords through this table, so the linked copy above needs
-           its own copy of it rather than the library's internal one. -->
-      <Compile Include="..\..\Bit.BlazorUI\Components\Inputs\ColorPicker\BitCssNamedColors.cs" Link="Components\Inputs\ColorPicker\BitCssNamedColors.cs" />
-      <!-- Compile-linked so the derivation tests can verify OKLCH lightness/hue invariants with
-           the exact same conversion the library derives with (same pattern as BitInternalColor). -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\Theme\BitThemeOklch.cs" Link="Utils\Theme\BitThemeOklch.cs" />
-      <!-- Same pattern: the seed factory treats this transcription of the packaged stylesheets as the
-           source of truth for "the Fluent palette", so BitThemeFluentPaletteContractTests has to be
-           able to compare it against those stylesheets without opening the type up to the world. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\Theme\BitThemeFluentPalettes.cs" Link="Utils\Theme\BitThemeFluentPalettes.cs" />
-      <Compile Include="..\..\Bit.BlazorUI\Extensions\EnumExtensions.cs" Link="Extensions\EnumExtensions.cs" />
-      <Compile Include="..\..\Bit.BlazorUI\Extensions\StringExtensions.cs" Link="Extensions\StringExtensions.cs" />
-      <!-- Compile-linked so BitNewTabUtilsTests can pin the new-tab rule the anchors of the library
-           share (recognizing the target, hardening the rel, placing the announcement) without
-           InternalsVisibleTo. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitNewTabUtils.cs" Link="Utils\BitNewTabUtils.cs" />
-      <!-- Compile-linked so BitTypeaheadTests can pin the typeahead the lists, menus and trees of the
-           library share (what makes a term, where the search starts, what a term matches in which
-           culture) on a clock of their own, without InternalsVisibleTo. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitTypeahead.cs" Link="Utils\BitTypeahead.cs" />
-      <!-- What BitNewTabUtils turns a set of BitLinkRels flags into a rel with. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\Enums\BitLinkRelUtils.cs" Link="Utils\Enums\BitLinkRelUtils.cs" />
-      <!-- Compile-linked so BitPublicCssVariablesTests can pin how a style string is cut into declarations
-           (quotes, brackets, escapes) without InternalsVisibleTo. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitPublicCssVariables.cs" Link="Utils\BitPublicCssVariables.cs" />
-      <!-- Compile-linked so BitStringJoinTests can pin the joiner of the describedby, class and style values (what is
-           left out, what is handed back as it is, what it allocates), and BitHtmlEnumValuesTests the attribute value of
-           every member of the enums the components write, without InternalsVisibleTo. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitStringJoin.cs" Link="Utils\BitStringJoin.cs" />
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitHtmlEnumValues.cs" Link="Utils\BitHtmlEnumValues.cs" />
-      <!-- Compile-linked so BitMaskTests can read the mask engine of BitTextField and BitPhoneInput against the one that
-           parsed every call, and pin what it keeps and allocates, without InternalsVisibleTo. -->
-      <Compile Include="..\..\Bit.BlazorUI\Utils\BitMask.cs" Link="Utils\BitMask.cs" />
       <!-- Compile-linked so DemoSharedEnumsTests can call every shared enum table of the demo pages and
            compare what it builds against the enum, rather than reading the tables out of the source.
            These files carry their own usings, since this project has no implicit ones. The generated
@@ -109,6 +76,9 @@
         <ProjectReference Include="..\..\Bit.BlazorUI.Assets\Bit.BlazorUI.Assets.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Editors\Bit.BlazorUI.Extras.Editors.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Pdf\Bit.BlazorUI.Extras.Pdf.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Scheduling\Bit.BlazorUI.Extras.Scheduling.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Legacy\Bit.BlazorUI.Legacy.csproj" />
         <!-- The publish-time asset trimming: its task assembly for the tests of what it keeps, and the Icons package built
              for the pieces its manifest names (nothing here references its assembly). -->

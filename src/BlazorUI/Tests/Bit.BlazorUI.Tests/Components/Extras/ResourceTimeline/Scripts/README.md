@@ -1,9 +1,9 @@
 ﻿# BitResourceTimeline engine tests
 
 Tests for the BitResourceTimeline rendering engine - the TypeScript in
-`src/BlazorUI/Bit.BlazorUI.Extras/Components/ResourceTimeline/` - run against
-the modules the Extras build compiles it into
-(`Bit.BlazorUI.Extras/wwwroot/scripts/modules/BitResourceTimeline*.js`).
+`src/BlazorUI/Bit.BlazorUI.Extras.Scheduling/Components/ResourceTimeline/` - run against
+the modules the Scheduling package's build compiles it into
+(`Bit.BlazorUI.Extras.Scheduling/wwwroot/scripts/modules/BitResourceTimeline*.js`).
 
 ## Running them
 
@@ -11,7 +11,7 @@ the modules the Extras build compiles it into
 whole suite as part of `Bit.BlazorUI.Tests`, and fails with node's report when
 any of it fails. It is inconclusive only where no `node` can be started.
 
-To run them directly, build `Bit.BlazorUI.Extras` first (that is what writes the
+To run them directly, build `Bit.BlazorUI.Extras.Scheduling` first (that is what writes the
 modules - they are not checked in), then, from the repository root:
 
 ```bash

@@ -215,14 +215,20 @@
         <DemoExample Title="Details pane" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 <b>ShowDetails</b> shows the details pane: a preview of the current item and its properties (type, size, dates,
-                location), or a summary of a selection of many. An image is previewed in a BitImageViewer, a PDF in a
-                BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player,
-                all read through the provider's OpenAsync; the toolbar's Details pane button shows and hides it.
-                <b>PreviewTemplate</b> and <b>DetailsTemplate</b> replace either part.
+                location), or a summary of a selection of many. An image is previewed in a BitImageViewer, text and code up to
+                256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's
+                OpenAsync; the toolbar's Details pane button shows and hides it. A PDF is shown by <b>PdfPreviewTemplate</b>,
+                handed the bytes the file manager read - here, in a BitPdfViewer of the Bit.BlazorUI.Extras.Pdf package (open
+                Documents / Reports); without it, a PDF shows its icon. <b>PreviewTemplate</b> and <b>DetailsTemplate</b>
+                replace either part.
             </div>
             <br />
             <div class="example-content">
-                <BitFileManager Provider="files" @bind-ShowDetails="showDetails" />
+                <BitFileManager Provider="files" @bind-ShowDetails="showDetails">
+                    <PdfPreviewTemplate>
+                        <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+                    </PdfPreviewTemplate>
+                </BitFileManager>
                 <br />
                 <BitFileManager Provider="files" ShowDetails>
                     <DetailsTemplate Context="item">

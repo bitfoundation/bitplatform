@@ -167,7 +167,12 @@ private bool showTree = true;";
 private BitFileManagerView view = BitFileManagerView.Tiles;";
 
     private readonly string example12RazorCode = @"
-<BitFileManager Provider=""files"" @bind-ShowDetails=""showDetails"" />
+<BitFileManager Provider=""files"" @bind-ShowDetails=""showDetails"">
+    @* BitPdfViewer ships in the Bit.BlazorUI.Extras.Pdf package. *@
+    <PdfPreviewTemplate>
+        <BitPdfViewer Source=""BitPdfSource.FromBytes(context.Bytes, context.Item.Name)"" ShowToolbar=""false"" />
+    </PdfPreviewTemplate>
+</BitFileManager>
 
 <BitFileManager Provider=""files"" ShowDetails>
     <DetailsTemplate Context=""item"">

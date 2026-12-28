@@ -173,7 +173,7 @@ public partial class BitFileManager
 
     // The item the pane shows, read for its preview once it is another one: after a moment, so the items the arrow keys pass
     // are not read, and only where the provider can open it and the item says it may be read. A preview template reads
-    // nothing.
+    // nothing, and a PDF is read only for a PdfPreviewTemplate to show.
     private void StartPreview()
     {
         var item = PreviewTemplate is null && (_selected.Count < 2 || SelectionMode != BitSelectionMode.Multiple) ? PaneItem : null;
@@ -186,6 +186,7 @@ public partial class BitFileManager
 
         var kind = _BitFileManagerKinds.Of(item);
         if (_BitFileManagerKinds.Previews(kind) is false) return;
+        if (kind == _BitFileManagerKind.Pdf && PdfPreviewTemplate is null) return;
         if (provider.Capabilities.HasFlag(BitFileManagerCapabilities.Download) is false) return;
         if (item.Permissions.HasFlag(BitFileManagerPermissions.Read) is false) return;
 
@@ -290,7 +291,7 @@ public partial class BitFileManager
 
             if (kind == _BitFileManagerKind.Pdf)
             {
-                return await ReadPdfAsync(url, token) is { } pdf ? new(item, kind) { Pdf = BitPdfSource.FromBytes(pdf, item.Name) } : null;
+                return await ReadPdfAsync(url, token) is { } pdf ? new(item, kind) { Pdf = new(item, pdf) } : null;
             }
 
             return new(item, kind) { Url = url };
@@ -308,7 +309,7 @@ public partial class BitFileManager
                 : null;
         }
 
-        if (kind == _BitFileManagerKind.Pdf) return new(item, kind) { Pdf = BitPdfSource.FromBytes(bytes, item.Name) };
+        if (kind == _BitFileManagerKind.Pdf) return new(item, kind) { Pdf = new(item, bytes) };
 
         // An SVG needs its type to be drawn by an img; the browser reads the type of the rest off their bytes.
         var type = content.ContentType ?? item.ContentType ?? (_BitFileManagerKinds.Extension(item.Name) == "svg" ? "image/svg+xml" : string.Empty);
@@ -321,8 +322,8 @@ public partial class BitFileManager
     }
 
     // The bytes of a PDF at an address, read by the browser, which the address is for (BitFileManagerContent.Url). Handed the
-    // address, BitPdfViewer reads it with the app's HttpClient: on Blazor Server that is the server, which resolves a relative
-    // address otherwise, if at all, and reaches what the browser cannot.
+    // address, a viewer in the PdfPreviewTemplate would read it with the app's HttpClient: on Blazor Server that is the
+    // server, which resolves a relative address otherwise, if at all, and reaches what the browser cannot.
     private async Task<byte[]?> ReadPdfAsync(string url, CancellationToken token)
     {
         // Not cancelled with the token: the bytes the browser still hands over are let go of here.

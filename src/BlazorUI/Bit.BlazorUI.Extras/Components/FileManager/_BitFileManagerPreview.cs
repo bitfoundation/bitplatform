@@ -1,7 +1,8 @@
 ﻿namespace Bit.BlazorUI;
 
 // What a BitFileManager's details pane previews of an item (BL-56 §5): the address of an image, a sound or a video (the
-// provider's own, or one the browser made of the bytes it was sent), a PDF, or the text of a text or code file.
+// provider's own, or one the browser made of the bytes it was sent), the bytes of a PDF (for the PdfPreviewTemplate), or
+// the text of a text or code file.
 internal sealed class _BitFileManagerPreview(BitFileManagerItem item, _BitFileManagerKind kind)
 {
     public BitFileManagerItem Item { get; } = item;
@@ -10,7 +11,7 @@ internal sealed class _BitFileManagerPreview(BitFileManagerItem item, _BitFileMa
 
     public string? Url { get; init; }
 
-    public BitPdfSource? Pdf { get; init; }
+    public BitFileManagerPdfPreview? Pdf { get; init; }
 
     public string? Text { get; init; }
 

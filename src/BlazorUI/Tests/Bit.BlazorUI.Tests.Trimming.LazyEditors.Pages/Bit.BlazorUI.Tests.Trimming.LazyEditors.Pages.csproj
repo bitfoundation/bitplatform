@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+    <!-- The part of Bit.BlazorUI.Tests.Trimming.LazyEditors that is downloaded when its editor opens: the page that
+         renders BitRichTextEditor, BitBlockEditor, BitMarkdownEditor and BitMarkdownViewer. Lazy-loaded with the Editors package, so nothing the app starts
+         with references a type of it. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <SupportedPlatform Include="browser" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Editors\Bit.BlazorUI.Extras.Editors.csproj" />
+    </ItemGroup>
+
+</Project>

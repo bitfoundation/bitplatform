@@ -1,0 +1,11 @@
+[
+    {
+        "outputFile": "wwwroot/styles/bit.blazorui.extras.editors.css",
+        "inputFile": "Styles/bit.blazorui.extras.editors.scss",
+        "options": {
+            "relativeUrls": false,
+            "sourceMap": false
+        },
+        "minify": { "enabled": false }
+    }
+]

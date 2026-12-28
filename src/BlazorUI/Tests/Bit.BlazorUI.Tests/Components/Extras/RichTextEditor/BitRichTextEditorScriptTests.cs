@@ -10,7 +10,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 
 /// <summary>
 /// Runs the node:test suite of the BitRichTextEditor undo history - the Scripts/*.test.mjs files beside this one - against
-/// the module Bit.BlazorUI.Extras compiles it into (wwwroot/scripts/modules/BitRichTextEditorHistory.js), and fails with
+/// the module Bit.BlazorUI.Extras.Editors compiles it into (wwwroot/scripts/modules/BitRichTextEditorHistory.js), and fails with
 /// node's own report when any of it fails. The history's logic (typing runs, steps, the size limits) is plain JavaScript a
 /// bUnit render never runs. The test is inconclusive only where no Node.js can be started at all.
 /// </summary>
@@ -23,10 +23,10 @@ public sealed class BitRichTextEditorScriptTests
     public void TheHistoryScriptSuiteShouldPassAgainstTheCompiledModules()
     {
         var scripts = SourceFiles.GetDirectory("Tests", "Bit.BlazorUI.Tests", "Components", "Extras", "RichTextEditor", "Scripts");
-        var modules = SourceFiles.GetPath("Bit.BlazorUI.Extras", "wwwroot", "scripts", "modules");
+        var modules = SourceFiles.GetPath("Bit.BlazorUI.Extras.Editors", "wwwroot", "scripts", "modules");
         var history = Path.Combine(modules, "BitRichTextEditorHistory.js");
 
-        Assert.IsTrue(File.Exists(history), $"Missing {history}; building Bit.BlazorUI.Extras compiles the history's TypeScript into it.");
+        Assert.IsTrue(File.Exists(history), $"Missing {history}; building Bit.BlazorUI.Extras.Editors compiles the history's TypeScript into it.");
 
         var files = Directory.GetFiles(scripts, "*.test.mjs").OrderBy(f => f, StringComparer.Ordinal).ToArray();
 

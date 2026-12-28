@@ -28,10 +28,7 @@ namespace Bit.BlazorUI.Tests.Utils;
 [TestClass]
 public sealed class BitJsInvokableDisposalContractTests
 {
-    private static readonly Assembly[] Packages =
-    [
-        typeof(BitButton).Assembly, typeof(BitMap<>).Assembly, typeof(BitAiChat).Assembly, typeof(BitMarkdownEditorLegacy).Assembly
-    ];
+    private static readonly Assembly[] Packages = BitPackages.ComponentAssembliesAndLegacy;
 
     private static readonly FieldInfo IsDisposing = typeof(BitComponentBase).GetField("IsDisposing", BindingFlags.Instance | BindingFlags.NonPublic)!;
 

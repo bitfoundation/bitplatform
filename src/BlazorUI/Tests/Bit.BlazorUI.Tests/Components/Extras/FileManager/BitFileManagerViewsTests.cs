@@ -651,7 +651,7 @@ public class BitFileManagerViewsTests : BunitTestContext
     }
 
     [TestMethod]
-    public void APdfAtAnAddressIsReadByTheBrowser_AndHandedToTheViewerAsBytes()
+    public void APdfAtAnAddressIsReadByTheBrowser_AndHandedToThePdfPreviewTemplateAsBytes()
     {
         byte[] bytes = [1, 2, 3];
         var reference = new FakeStreamReference(bytes);
@@ -659,17 +659,65 @@ public class BitFileManagerViewsTests : BunitTestContext
         read.SetResult(reference);
         var provider = new BitFileManagerMemoryProvider();
         provider.AddFile("a.pdf", 3, contentUrl: "/files/a.pdf");
+        var previews = new List<BitFileManagerPdfPreview>();
+        var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true).Add(c => c.PdfPreviewTemplate, PdfTemplate(previews)));
+
+        Row(manager, "a.pdf").Click();
+
+        manager.WaitForAssertion(() => manager.Find(".bit-flm-pvw .bit-flm-ppd .pdf"), Wait);
+        var preview = previews.Last();
+        CollectionAssert.AreEqual(bytes, preview.Bytes, "A viewer handed the address would read it with the app's HttpClient: the server's, on Blazor Server.");
+        Assert.AreEqual("a.pdf", preview.Item.Name);
+        Assert.AreEqual("/files/a.pdf", read.Invocations.Single().Arguments[0]);
+        Assert.IsTrue(reference.Disposed);
+    }
+
+    [TestMethod]
+    public void WithoutAPdfPreviewTemplate_APdfIsNotRead_AndShowsTheIconOfItsKind()
+    {
+        // BitPdfViewer ships in Bit.BlazorUI.Extras.Pdf, which Extras does not reference: without a template to show it in,
+        // reading the PDF would be bytes downloaded for nothing.
+        var read = Context.JSInterop.Setup<IJSStreamReference?>("BitBlazorUI.FileManager.readUrl", _ => true);
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.pdf", 3, contentUrl: "/files/a.pdf");
         var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true));
 
         Row(manager, "a.pdf").Click();
 
-        manager.WaitForAssertion(() => manager.FindComponent<BitPdfViewer>(), Wait);
-        var source = manager.FindComponent<BitPdfViewer>().Instance.Source!;
-        Assert.IsNull(source.Url, "The viewer would read an address with the app's HttpClient: the server's, on Blazor Server.");
-        CollectionAssert.AreEqual(bytes, source.Bytes);
-        Assert.AreEqual("/files/a.pdf", read.Invocations.Single().Arguments[0]);
-        Assert.IsTrue(reference.Disposed);
+        Thread.Sleep(400);
+        manager.Render();
+        Assert.AreEqual(0, read.Invocations.Count);
+        Assert.AreEqual(0, manager.FindAll(".bit-flm-ppd").Count);
+        StringAssert.Contains(manager.Find(".bit-flm-pvw .bit-flm-pic").ClassName, "bit-icon--PDF");
     }
+
+    [TestMethod]
+    public void APdfPreviewTemplateIsHandedTheSamePreviewOnEveryRender_SoItsViewerKeepsTheDocument()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.pdf", 3, content: [1, 2, 3]);
+        var previews = new List<BitFileManagerPdfPreview>();
+        var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true).Add(c => c.PdfPreviewTemplate, PdfTemplate(previews)));
+
+        Row(manager, "a.pdf").Click();
+        manager.WaitForAssertion(() => manager.Find(".bit-flm-pvw .bit-flm-ppd .pdf"), Wait);
+        var count = previews.Count;
+
+        manager.Render(p => p.Add(c => c.EmptyText, "None"));
+        manager.Render(p => p.Add(c => c.EmptyText, "Nothing"));
+
+        Assert.IsTrue(previews.Count > count, "The pane rendered again.");
+        Assert.IsTrue(previews.All(preview => ReferenceEquals(preview, previews[0])));
+    }
+
+    private static RenderFragment<BitFileManagerPdfPreview> PdfTemplate(List<BitFileManagerPdfPreview> previews) => preview => builder =>
+    {
+        previews.Add(preview);
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "pdf");
+        builder.AddContent(2, preview.Bytes.Length);
+        builder.CloseElement();
+    };
 
     [TestMethod]
     public void TwoArrowsPressedBeforeTheDirectionIsKnown_EachMoveTheHandle()

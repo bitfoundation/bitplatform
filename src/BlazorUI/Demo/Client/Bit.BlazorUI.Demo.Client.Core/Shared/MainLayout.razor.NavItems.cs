@@ -86,6 +86,7 @@ public partial class MainLayout
             [
                 new() { Text = "BasicList", Url = "/components/basiclist", AdditionalUrls = ["/components/basic-list"] },
                 new() { Text = "Carousel", Url = "/components/carousel", Description = "SlideShow" },
+                new() { Text = "Sortable", Url = "/components/sortable", Description = "SortableList, ReorderableList, DragAndDropList", Data = "Drag and drop, Reorder, Sort, Kanban, Board, Backlog, To-do list, Playlist, Queue, Priority, Ranking, Form builder, Palette, Clone, Tree, Nested lists, Swap, Multi-drag, Drag handle, Keyboard, SortableJS", AdditionalUrls = ["/components/sortable-list"], Match = BitNavMatch.Prefix },
                 new() { Text = "Swiper", Url = "/components/swiper", Description = "TouchSlider" },
                 new() { Text = "Timeline", Url = "/components/timeline" },
             ]
@@ -209,7 +210,6 @@ public partial class MainLayout
                 new() { Text = "PopConfirm", Url = "/components/popconfirm", Description = "Popconfirm, ConfirmPopover, ConfirmPopup", Data = "Confirm, Confirmation, Are you sure, Delete confirmation, Inline confirm, Popover, Alert dialog", AdditionalUrls = ["/components/pop-confirm"] },
                 new() { Text = "ResourceTimeline", Url = "/components/resourcetimeline", Description = "ResourceScheduler, Gantt, ResourcePlanner", Data = "Timeline, Scheduler, Planner, Gantt chart, Roster, Allocations, Bookings, Shifts, Dispatch, Fleet, Crew, Rotations, Time zone, Zoom, Drag and drop, Canvas, SVG, HTML", Match = BitNavMatch.Prefix },
                 new() { Text = "RichTextEditor", Url = "/components/richtexteditor", Description = "WysiwygEditor, HtmlEditor", Data = "WYSIWYG, Rich text, HTML editor, Text editor, Content editor, Comment box, Formatting, Toolbar, Mentions", Match = BitNavMatch.Prefix },
-                new() { Text = "Sortable", Url = "/components/sortable", Description = "SortableList, ReorderableList, DragAndDropList", Data = "Drag and drop, Reorder, Sort, Kanban, Board, Backlog, To-do list, Playlist, Queue, Priority, Ranking, Form builder, Palette, Clone, Tree, Nested lists, Swap, Multi-drag, Drag handle, Keyboard, SortableJS", AdditionalUrls = ["/components/sortable-list"], Match = BitNavMatch.Prefix },
                 new() { Text = "TextRotator", Url = "/components/textrotator", Description = "RotatingText, WordRotator, TextLoop", Data = "Rotating words, Word cycle, Flip words, Hero headline, Changing text, Ticker", AdditionalUrls = ["/components/text-rotator"] },
                 new() { Text = "TextShimmer", Url = "/components/textshimmer", Description = "ShinyText, Skeleton, Loading, AI" },
                 new() { Text = "TileLayout", Url = "/components/tilelayout", Description = "DashboardLayout, TileGrid", Data = "Dashboard, Tiles, Widgets, Cards, Grid layout, Drag and drop, Reorder, Arrange, Panels, Gridstack" },

@@ -46,6 +46,20 @@ Install-Package Bit.BlazorUI.Extras
 
 5. Start using BlazorUI Extra components following its documents: https://blazorui.bitplatform.dev
 
+### The heaviest components have packages of their own
+
+Since 12.0.0, three groups ship in packages of their own, each referencing `Bit.BlazorUI` alone and needing nothing
+registered, so an app pays for them only where it uses them:
+
+- `Bit.BlazorUI.Extras.Editors`: `BitRichTextEditor`, `BitBlockEditor`, `BitMarkdownEditor`, `BitMarkdownViewer` and the
+  Markdown engine.
+- `Bit.BlazorUI.Extras.Pdf`: `BitPdfViewer` and its PDF engine. `BitFileManager` previews a PDF through its
+  `PdfPreviewTemplate`, in a viewer of that package.
+- `Bit.BlazorUI.Extras.Scheduling`: `BitFullCalendar` and `BitResourceTimeline`.
+
+An app using one of them adds its package and links its stylesheet; their names and namespace are the same.
+`BitSortable` moved the other way, into `Bit.BlazorUI`: nothing to change, this package forwards its types there.
+
 ### Design system presets
 
 This package also carries the Material and Cupertino design-system presets. They are override-only

@@ -2980,8 +2980,8 @@ public class BitResourceTimelineTests : BunitTestContext
     [TestMethod]
     public void BitResourceTimelineShouldCallEveryFunctionOfItsScriptWithItsIdFirst()
     {
-        var extensions = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimelineJsRuntimeExtensions.cs");
-        var facade = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
+        var extensions = SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", "BitResourceTimelineJsRuntimeExtensions.cs");
+        var facade = SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
 
         // A call that reads its result from JSON names its reader second: a JsonTypeInfo or a lambda.
         var calls = Regex.Matches(extensions, @"jsRuntime\.Invoke(?:Void|Json|Array)?(?:<[^>(]+>)?\(""BitBlazorUI\.ResourceTimeline\.(\w+)""(?:,\s*(?:BitResourceTimelineJsonContext\.Default\.\w+|\w+ => [\w.]+\(\)))?((?:,\s*[\w?.]+(?:\([\w.]*\))?)*)\)")

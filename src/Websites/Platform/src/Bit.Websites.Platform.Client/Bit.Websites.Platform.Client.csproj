@@ -66,6 +66,8 @@
         <ProjectReference Include="..\..\..\..\Butil\Bit.Butil\Bit.Butil.csproj" />
         <ProjectReference Include="..\..\..\..\BlazorUI\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\..\..\BlazorUI\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
+        <!-- BitMarkdownViewer (the AI chat panel), which ships in the Editors package split out of Extras. -->
+        <ProjectReference Include="..\..\..\..\BlazorUI\Bit.BlazorUI.Extras.Editors\Bit.BlazorUI.Extras.Editors.csproj" />
         <ProjectReference Include="..\..\..\..\BlazorUI\Bit.BlazorUI.Assets\Bit.BlazorUI.Assets.csproj" />
         <!-- Only built, for the targets imported below to run it on publish: nothing of it is referenced. -->
         <ProjectReference Include="..\..\..\..\Toolings\Minifier\Bit.Minifier\Bit.Minifier.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
@@ -144,6 +146,7 @@
     <Import Project="..\..\..\..\Butil\Bit.Butil\buildTransitive\Bit.Butil.targets" />
     <Import Project="..\..\..\..\BlazorUI\Bit.BlazorUI\buildTransitive\Bit.BlazorUI.targets" />
     <Import Project="..\..\..\..\BlazorUI\Bit.BlazorUI.Extras\buildTransitive\Bit.BlazorUI.Extras.targets" />
+    <Import Project="..\..\..\..\BlazorUI\Bit.BlazorUI.Extras.Editors\buildTransitive\Bit.BlazorUI.Extras.Editors.targets" />
     <Import Project="..\..\..\..\Toolings\Minifier\Bit.Minifier\buildTransitive\Bit.Minifier.targets" />
 
 </Project>

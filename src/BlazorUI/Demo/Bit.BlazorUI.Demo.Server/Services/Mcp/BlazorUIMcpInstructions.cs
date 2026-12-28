@@ -44,7 +44,7 @@ public static class BlazorUIMcpInstructions
         app, for its hosting model. The rest answer one thing each: GetBitBlazorUIType for any type a
         signature names, GetBitBlazorUIThemingGuide for anything about colors, tokens or dark mode,
         FindBitBlazorUIIcons for a glyph, and GetBitBlazorUIBreakingChanges when the app's packages were
-        upgraded or a build reports BITBC001 / BITBC002. Call GetBitBlazorUIComponent, GetBitBlazorUIType or
+        upgraded or a build reports BITBC001 / BITBC002 / BITBC003. Call GetBitBlazorUIComponent, GetBitBlazorUIType or
         GetBitBlazorUIThemingGuide with no argument to get the list of what each can return, rather than
         looking for a separate tool that lists them.
 

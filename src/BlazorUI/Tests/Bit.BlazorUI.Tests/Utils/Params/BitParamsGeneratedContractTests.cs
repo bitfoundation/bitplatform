@@ -17,7 +17,7 @@ namespace Bit.BlazorUI.Tests.Utils.Params;
 [TestClass]
 public class BitParamsGeneratedContractTests
 {
-    private static readonly Assembly[] Libraries = [typeof(BitButton).Assembly, typeof(BitMessageBox).Assembly, typeof(BitAiChat).Assembly];
+    private static readonly Assembly[] Libraries = BitPackages.ComponentAssemblies;
 
 
 

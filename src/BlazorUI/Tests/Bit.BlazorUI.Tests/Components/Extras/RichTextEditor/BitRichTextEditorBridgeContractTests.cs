@@ -41,12 +41,12 @@ public sealed class BitRichTextEditorBridgeContractTests
 
     private static string ReadTypeScript()
     {
-        return SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "RichTextEditor", "BitRichTextEditor.ts");
+        return SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "RichTextEditor", "BitRichTextEditor.ts");
     }
 
     private static string ReadCSharp(string fileName)
     {
-        return SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "RichTextEditor", fileName);
+        return SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "RichTextEditor", fileName);
     }
 
     /// <summary>The body of the bridge's updateOptions, which is where every option is read.</summary>

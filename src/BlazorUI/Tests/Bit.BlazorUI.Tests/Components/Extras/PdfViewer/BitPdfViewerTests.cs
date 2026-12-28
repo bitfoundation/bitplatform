@@ -1603,6 +1603,35 @@ public class BitPdfViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPdfViewerShouldKeepItsDocumentForANewSourceOverTheSameBuffer()
+    {
+        // What a BitFileManager's PdfPreviewTemplate hands the viewer on every render of its pane:
+        // BitPdfSource.FromBytes(context.Bytes, context.Item.Name), a new source over the same bytes (BitPdfSource.SameDocument).
+        var bytes = TestPdf.MultiPage(5);
+        var loaded = 0;
+        var component = RenderComponent<BitPdfViewer>(parameters =>
+        {
+            parameters.Add(p => p.Source, BitPdfSource.FromBytes(bytes, "report.pdf"));
+            parameters.Add(p => p.OnDocumentLoaded, EventCallback.Factory.Create(this, () => loaded++));
+        });
+
+        component.WaitForPages(5);
+        component.WaitForAssertion(() => Assert.AreEqual(1, loaded));
+        component.InvokeAsync(() => component.Instance.LastPage()).GetAwaiter().GetResult();
+
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes(bytes, "report.pdf")));
+
+        Assert.AreEqual(1, loaded, "The same document was opened again.");
+        Assert.AreEqual(5, component.Instance.CurrentPage, "The reader's place in the document was lost.");
+
+        // The same bytes in another buffer are another document, opened as such.
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes([.. bytes], "report.pdf")));
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, loaded));
+        Assert.AreEqual(1, component.Instance.CurrentPage);
+    }
+
+    [TestMethod]
     public void BitPdfViewerShouldOpenAnEncryptedDocumentWithAKnownPassword()
     {
         var component = RenderComponent<BitPdfViewer>(parameters =>

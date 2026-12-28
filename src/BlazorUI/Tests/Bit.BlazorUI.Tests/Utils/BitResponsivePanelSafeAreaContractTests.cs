@@ -234,7 +234,7 @@ public sealed class BitResponsivePanelSafeAreaContractTests
                             .Concat(ConsumerContentPanels.Select(p => Key(p.Project, p.Path)))
                             .ToHashSet(StringComparer.Ordinal);
 
-        var panels = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        var panels = BitPackages.Components
             .SelectMany(project =>
             {
                 var components = SourceFiles.GetDirectory(project, "Components");

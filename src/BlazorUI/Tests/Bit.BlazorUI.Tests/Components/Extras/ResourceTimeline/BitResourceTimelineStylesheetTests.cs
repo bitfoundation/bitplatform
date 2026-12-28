@@ -115,7 +115,7 @@ public partial class BitResourceTimelineStylesheetTests
     [TestMethod]
     public void BitResourceTimelineShouldStyleEveryPartItsMarkupAndScriptsRender()
     {
-        var folder = SourceFiles.GetDirectory("Bit.BlazorUI.Extras", "Components", "ResourceTimeline");
+        var folder = SourceFiles.GetDirectory("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline");
 
         var sources = new[] { "BitResourceTimeline.razor", "BitResourceTimeline.razor.cs" }.Select(f => SourceFiles.ReadFullPath(Path.Combine(folder, f)))
                                                                                            .Concat(Directory.EnumerateFiles(folder, "*.ts").Select(SourceFiles.ReadFullPath));
@@ -131,11 +131,11 @@ public partial class BitResourceTimelineStylesheetTests
     }
 
     [TestMethod]
-    public void BitResourceTimelineShouldBeImportedByTheExtrasStylesheet()
+    public void BitResourceTimelineShouldBeImportedByTheSchedulingStylesheet()
     {
-        var components = SourceFiles.StripScssComments(SourceFiles.Read("Bit.BlazorUI.Extras", "Styles", "extra-components.scss"));
+        var components = SourceFiles.StripScssComments(SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Styles", "scheduling-components.scss"));
 
-        StringAssert.Contains(components, "Components/ResourceTimeline/BitResourceTimeline.scss", "The Extras stylesheet does not import the stylesheet of the timeline.");
+        StringAssert.Contains(components, "Components/ResourceTimeline/BitResourceTimeline.scss", "The Scheduling stylesheet does not import the stylesheet of the timeline.");
     }
 
     [TestMethod]
@@ -151,9 +151,9 @@ public partial class BitResourceTimelineStylesheetTests
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
     }
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimeline.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", "BitResourceTimeline.scss");
 
-    private static string ReadScript(string file) => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", file);
+    private static string ReadScript(string file) => SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", file);
 
     [GeneratedRegex(@"^//\s+(--bit-ResourceTimeline-[a-z-]+)\s", RegexOptions.Multiline)]
     private static partial Regex DocumentedVariable();

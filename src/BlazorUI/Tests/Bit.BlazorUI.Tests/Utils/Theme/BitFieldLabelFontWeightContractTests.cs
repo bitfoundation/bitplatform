@@ -49,16 +49,16 @@ public sealed class BitFieldLabelFontWeightContractTests
         (".bit-tfl-lbl", "Bit.BlazorUI/Components/Inputs/TextField/BitTextField.scss"),
         (".bit-tpc-lbl", "Bit.BlazorUI/Components/Inputs/TimePicker/BitTimePicker.scss"),
         (".bit-tgl-lbl", "Bit.BlazorUI/Components/Inputs/Toggle/BitToggle.scss"),
-        (".bit-bfc-field-label", "Bit.BlazorUI.Extras/Components/FullCalendar/BitFullCalendar.scss"),
+        (".bit-bfc-field-label", "Bit.BlazorUI.Extras.Scheduling/Components/FullCalendar/BitFullCalendar.scss"),
         (".bit-cnp-lbl", "Bit.BlazorUI.Extras/Components/CountryPicker/BitCountryPicker.scss"),
         (".bit-cnp-rlb", "Bit.BlazorUI.Extras/Components/CountryPicker/BitCountryPicker.scss"),
         (".bit-tzp-lbl", "Bit.BlazorUI.Extras/Components/TimeZonePicker/BitTimeZonePicker.scss"),
         (".bit-tzp-rlb", "Bit.BlazorUI.Extras/Components/TimeZonePicker/BitTimeZonePicker.scss"),
-        (".bit-mde-lbl", "Bit.BlazorUI.Extras/Components/MarkdownEditor/BitMarkdownEditor.scss"),
+        (".bit-mde-lbl", "Bit.BlazorUI.Extras.Editors/Components/MarkdownEditor/BitMarkdownEditor.scss"),
         (".bit-phi-lbl", "Bit.BlazorUI.Extras/Components/PhoneInput/BitPhoneInput.scss"),
         (".bit-phi-rlb", "Bit.BlazorUI.Extras/Components/PhoneInput/BitPhoneInput.scss"),
-        (".bit-rte-lbl", "Bit.BlazorUI.Extras/Components/RichTextEditor/BitRichTextEditor.scss"),
-        (".bit-bke-lbl", "Bit.BlazorUI.Extras/Components/BlockEditor/BitBlockEditor.scss"),
+        (".bit-rte-lbl", "Bit.BlazorUI.Extras.Editors/Components/RichTextEditor/BitRichTextEditor.scss"),
+        (".bit-bke-lbl", "Bit.BlazorUI.Extras.Editors/Components/BlockEditor/BitBlockEditor.scss"),
         (".bit-cde-lbl", "Bit.BlazorUI.Extras/Components/CodeEditor/BitCodeEditor.scss"),
     ];
 
@@ -262,6 +262,6 @@ public sealed class BitFieldLabelFontWeightContractTests
     }
 
     private static IEnumerable<string> EnumerateComponentStylesheets()
-        => new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        => BitPackages.Components
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories));
 }

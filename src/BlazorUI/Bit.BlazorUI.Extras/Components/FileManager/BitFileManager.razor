@@ -837,7 +837,7 @@
             {
                 @PreviewTemplate(item)
             }
-            else if (_preview is { } preview && ReferenceEquals(preview.Item, item))
+            else if (_preview is { } preview && ReferenceEquals(preview.Item, item) && (preview.Pdf is null || PdfPreviewTemplate is not null))
             {
                 switch (preview.Kind)
                 {
@@ -845,7 +845,7 @@
                         <BitImageViewer Src="@preview.Url" Alt="@item.Name" Height="12rem" ShowFullScreenButton Class="bit-flm-pim" />
                         break;
                     case _BitFileManagerKind.Pdf:
-                        <BitPdfViewer Source="preview.Pdf" ShowToolbar="false" Class="bit-flm-ppd" />
+                        <div class="bit-flm-ppd">@PdfPreviewTemplate!(preview.Pdf!)</div>
                         break;
                     case _BitFileManagerKind.Audio:
                         <audio controls preload="metadata" src="@preview.Url" aria-label="@item.Name" class="bit-flm-pau"></audio>

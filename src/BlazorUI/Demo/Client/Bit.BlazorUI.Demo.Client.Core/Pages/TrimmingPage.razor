@@ -58,12 +58,12 @@
                         <tbody>
                             <tr>
                                 <th scope="row">Scripts</th>
-                                <td><code>bit.blazorui.js</code>, <code>bit.blazorui.extras.js</code>, <code>bit.blazorui.ai.js</code>, <code>bit.blazorui.legacy.js</code></td>
+                                <td><code>bit.blazorui.js</code>, <code>bit.blazorui.extras.js</code> and those of the packages split out of it (<code>bit.blazorui.extras.editors.js</code>, <code>.pdf.js</code>, <code>.scheduling.js</code>), <code>bit.blazorui.ai.js</code>, <code>bit.blazorui.legacy.js</code></td>
                                 <td>The scripts the app's code can call, the scripts those use, and the few every app needs</td>
                             </tr>
                             <tr>
                                 <th scope="row">Stylesheets</th>
-                                <td><code>bit.blazorui.css</code> and its <code>fluent</code>, <code>fluent-dark</code> and <code>fluent-light</code> variants, <code>bit.blazorui.extras.css</code>, <code>bit.blazorui.ai.css</code>, <code>bit.blazorui.legacy.css</code></td>
+                                <td><code>bit.blazorui.css</code> and its <code>fluent</code>, <code>fluent-dark</code> and <code>fluent-light</code> variants, <code>bit.blazorui.extras.css</code> and those of the packages split out of it (<code>bit.blazorui.extras.editors.css</code>, <code>.pdf.css</code>, <code>.scheduling.css</code>), <code>bit.blazorui.ai.css</code>, <code>bit.blazorui.legacy.css</code></td>
                                 <td>The stylesheets of the components the app can render, around the bundle's own general rules and theme</td>
                             </tr>
                             <tr>
@@ -499,6 +499,9 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     <BitCodeBlock Language="html" ShowLanguage="false">&lt;!-- No longer needed: -->
 &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Editors/scripts/bit.blazorui.extras.editors.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Pdf/scripts/bit.blazorui.extras.pdf.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Scheduling/scripts/bit.blazorui.extras.scheduling.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></BitCodeBlock>
                     <BitText Element="p">
@@ -886,6 +889,263 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                     <BitText Element="p">
                         So about 9 KB as the app starts, and some 300 KB the first time the chat opens, which an app that
                         loads the package eagerly downloads before its first page renders.
+                    </BitText>
+                </DocSection>
+            </DocSection>
+
+            <DocSection Id="lazy-scheduling" Title="Lazy-loading the Scheduling package"
+                        Description="A WebAssembly app whose calendar or planner is one page among many can download Bit.BlazorUI.Extras.Scheduling only when that page opens.">
+
+                <BitText Element="p">
+                    <code>BitFullCalendar</code> and <code>BitResourceTimeline</code> ship in a package of their own,
+                    split out of Extras, so an app pays for them only where it uses them. It references the core package
+                    alone and has nothing to register, so it lazy-loads the way the AI package does, with less to do: mark
+                    its assembly and the library holding the pages that schedule as lazy, and load them in the router. An
+                    app that also uses Extras at startup - its app shell, a theme preset - keeps Extras eager, and still
+                    leaves the scheduling components out of its first download.
+                </BitText>
+
+                <DocSection Level="3" Id="lazy-scheduling-setup" Title="Setting it up">
+                    <BitText Element="p">
+                        The same as <BitLink Href="/trimming#lazy-ai-setup">the AI package's</BitLink>, the marks again left
+                        out of an AOT build, which compiles every assembly into <code>dotnet.native.wasm</code> anyway:
+                    </BitText>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
+    &lt;BitBlazorUILazyScripts>true&lt;/BitBlazorUILazyScripts>
+&lt;/PropertyGroup>
+
+&lt;!-- An AOT build loads these with the app. -->
+&lt;ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+    &lt;BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Scheduling.wasm" />
+    &lt;BlazorWebAssemblyLazyLoad Include="MyApp.Schedule.wasm" />
+    &lt;RuntimeHostConfigurationOption Include="MyApp.LazyLoadsSchedule" Value="true" Trim="true" />
+&lt;/ItemGroup></BitCodeBlock>
+                    <BitCodeBlock Language="razor" ShowLanguage="false">@@using System.Reflection
+@@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@@inject LazyAssemblyLoader AssemblyLoader
+
+&lt;Router AppAssembly="typeof(App).Assembly"
+        AdditionalAssemblies="_lazyLoaded"
+        OnNavigateAsync="OnNavigateAsync">
+    &lt;Found Context="routeData">&lt;RouteView RouteData="routeData" />&lt;/Found>
+    &lt;Navigating>&lt;p>Loading the schedule...&lt;/p>&lt;/Navigating>
+&lt;/Router>
+
+@@code {
+    private static readonly bool LazyLoadsSchedule = AppContext.TryGetSwitch("MyApp.LazyLoadsSchedule", out var on) &amp;&amp; on;
+
+    private readonly List&lt;Assembly> _lazyLoaded = [];
+
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        var path = context.Path.Split('?', '#')[0].Trim('/');
+
+        if ((path.Equals("schedule", StringComparison.OrdinalIgnoreCase) || path.StartsWith("schedule/", StringComparison.OrdinalIgnoreCase))
+            &amp;&amp; _lazyLoaded.Count == 0)
+        {
+            IEnumerable&lt;Assembly> schedule = LazyLoadsSchedule
+                ? await AssemblyLoader.LoadAssembliesAsync(["Bit.BlazorUI.Extras.Scheduling.wasm", "MyApp.Schedule.wasm"])
+                : [Assembly.Load("MyApp.Schedule")];
+
+            _lazyLoaded.AddRange(schedule);
+        }
+    }
+}</BitCodeBlock>
+                    <BitText Element="p">
+                        <code>Program.cs</code> calls <code>AddBitBlazorUIServices</code> alone: the components need nothing
+                        of their own package registered, so nothing there names a type of it. A <code>BitParams</code> the
+                        app starts with sets their defaults by name, as for the AI package:
+                        <code>new BitDeferredParams(BitFullCalendarParams.ParamName, () => new BitFullCalendarParams { ... })</code>.
+                    </BitText>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-scheduling-assets" Title="Its stylesheet and scripts">
+                    <ul>
+                        <li><b>The stylesheet</b> stays linked in the host page: <code>_content/Bit.BlazorUI.Extras.Scheduling/styles/bit.blazorui.extras.scheduling.css</code>, trimmed to the components the app can render.</li>
+                        <li><b>No initializer and no boot module</b>: no script of the package runs as it loads, so with the lazy scripts nothing of it is imported until a component calls into its script - the calendar's and the timeline's modules on first use.</li>
+                        <li><b>In bundle mode</b> the <code>bit.blazorui.extras.scheduling.js</code> tag downloads the package's whole script at startup; the lazy scripts are what leave it to the page.</li>
+                    </ul>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-scheduling-size" Title="What it costs">
+                    <BitText Element="p">
+                        Measured in the trimming suite's app with a lazy-loaded schedule, a calendar and a timeline on one
+                        page (.NET 11, Release, Brotli as the publish compresses it); its run records the same figures each
+                        time, in <code>trimmed-bundle-sizes.json</code>:
+                    </BitText>
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What the Scheduling package costs">
+                        <table class="tr-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Part</th>
+                                    <th scope="col">Downloaded</th>
+                                    <th scope="col">Brotli</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Stylesheet (2 of 2 component pieces)</th>
+                                    <td>At startup</td>
+                                    <td>10.1 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>Bit.BlazorUI.Extras.Scheduling.wasm</code></th>
+                                    <td>When the schedule opens</td>
+                                    <td>223.1 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Script modules (9 kept)</th>
+                                    <td>On first use</td>
+                                    <td>50.1 KB at most</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <BitText Element="p">
+                        So about 10 KB as the app starts, some 225 KB the first time the schedule opens, and up to 50 KB of
+                        script as its components first call into it. An app that loads the package eagerly downloads the
+                        assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
+                        <code>dotnet.native.wasm</code> whether it is marked or not.
+                    </BitText>
+                </DocSection>
+            </DocSection>
+
+            <DocSection Id="lazy-pdf" Title="Lazy-loading the Pdf package"
+                        Description="A WebAssembly app that shows a PDF on one page among many can download Bit.BlazorUI.Extras.Pdf only when that page opens.">
+
+                <BitText Element="p">
+                    <code>BitPdfViewer</code> and the PDF engine it renders with ship in a package of their own, split out
+                    of Extras, so an app pays for them only where it uses them. It references the core package alone and
+                    has nothing to register - a source at an address is read with the app's <code>HttpClient</code> where
+                    there is one - so it lazy-loads exactly as <BitLink Href="/trimming#lazy-scheduling">the Scheduling
+                    package</BitLink> does: mark <code>Bit.BlazorUI.Extras.Pdf.wasm</code> and the library holding the
+                    pages that show a PDF as lazy, load them in the router's <code>OnNavigateAsync</code>, and leave the
+                    marks out of an AOT build. A <code>BitParams</code> the app starts with sets the viewer's defaults by
+                    name: <code>new BitDeferredParams(BitPdfViewerParams.ParamName, () => new BitPdfViewerParams { ... })</code>.
+                </BitText>
+
+                <BitText Element="p">
+                    <code>BitFileManager</code>, which stays in Extras, previews a PDF through its
+                    <code>PdfPreviewTemplate</code>: an app that lazy-loads the Pdf package keeps the viewer in that
+                    template on a page of the lazy library, or leaves the template out where the file manager is on a page
+                    the app starts with - a PDF then shows its icon, and nothing of the package is downloaded for it.
+                </BitText>
+
+                <DocSection Level="3" Id="lazy-pdf-assets" Title="Its stylesheet and scripts">
+                    <ul>
+                        <li><b>The stylesheet</b> stays linked in the host page: <code>_content/Bit.BlazorUI.Extras.Pdf/styles/bit.blazorui.extras.pdf.css</code>, trimmed to the components the app can render.</li>
+                        <li><b>No initializer and no boot module</b>, as for the Scheduling package: with the lazy scripts nothing of it is imported until the viewer first calls into its one module. The fonts a document embeds are read by the engine and written into the page as it renders; the package ships none.</li>
+                        <li><b>In bundle mode</b> the <code>bit.blazorui.extras.pdf.js</code> tag downloads the package's whole script at startup; the lazy scripts are what leave it to the page.</li>
+                    </ul>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-pdf-size" Title="What it costs">
+                    <BitText Element="p">
+                        Measured in the trimming suite's app with a lazy-loaded viewer of a one-page PDF (.NET 11, Release,
+                        Brotli as the publish compresses it); its run records the same figures each time, in
+                        <code>trimmed-bundle-sizes.json</code>:
+                    </BitText>
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What the Pdf package costs">
+                        <table class="tr-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Part</th>
+                                    <th scope="col">Downloaded</th>
+                                    <th scope="col">Brotli</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Stylesheet (1 of 1 component pieces)</th>
+                                    <td>At startup</td>
+                                    <td>3.8 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>Bit.BlazorUI.Extras.Pdf.wasm</code></th>
+                                    <td>When the document opens</td>
+                                    <td>225.8 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Script modules (1 kept)</th>
+                                    <td>On first use</td>
+                                    <td>8.8 KB at most</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <BitText Element="p">
+                        So about 4 KB as the app starts, some 226 KB the first time a document opens, and under 9 KB of script as the viewer first calls into it. An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
+                        <code>dotnet.native.wasm</code> whether it is marked or not.
+                    </BitText>
+                </DocSection>
+            </DocSection>
+
+            <DocSection Id="lazy-editors" Title="Lazy-loading the Editors package"
+                        Description="A WebAssembly app that edits or shows rich text and Markdown on some pages can download Bit.BlazorUI.Extras.Editors only when one of them opens.">
+
+                <BitText Element="p">
+                    <code>BitRichTextEditor</code>, <code>BitBlockEditor</code>, <code>BitMarkdownEditor</code>,
+                    <code>BitMarkdownViewer</code> and the Markdown engine they share ship in a package of their own, split
+                    out of Extras, so an app pays for them only where it uses them. It references the core package alone -
+                    <code>BitBlockEditor</code> drags its blocks on <code>BitSortable</code>, which is in the core - and has
+                    nothing to register, so it lazy-loads exactly as <BitLink Href="/trimming#lazy-scheduling">the
+                    Scheduling package</BitLink> does: mark <code>Bit.BlazorUI.Extras.Editors.wasm</code> and the library
+                    holding the pages that edit as lazy, load them in the router's <code>OnNavigateAsync</code>, and leave
+                    the marks out of an AOT build. A <code>BitParams</code> the app starts with sets their defaults by name:
+                    <code>new BitDeferredParams(BitMarkdownViewerParams.ParamName, () => new BitMarkdownViewerParams { ... })</code>.
+                </BitText>
+
+                <BitText Element="p">
+                    A <code>BitMarkdownViewer</code> on a page the app starts with - a help panel in the layout - loads the
+                    package at startup, and so gains nothing from the marks: lazy-load the package only where every page
+                    that renders one of its components is a lazy one.
+                </BitText>
+
+                <DocSection Level="3" Id="lazy-editors-assets" Title="Its stylesheet and scripts">
+                    <ul>
+                        <li><b>The stylesheet</b> stays linked in the host page: <code>_content/Bit.BlazorUI.Extras.Editors/styles/bit.blazorui.extras.editors.css</code>, trimmed to the components the app can render.</li>
+                        <li><b>No initializer and no boot module</b>, as for the Scheduling package: with the lazy scripts nothing of it is imported until a component first calls into its script. The block editor's module imports the core's <code>BitSortable</code> module with it, which the core package ships and trims like any of its own.</li>
+                        <li><b>In bundle mode</b> the <code>bit.blazorui.extras.editors.js</code> tag downloads the package's whole script at startup; the lazy scripts are what leave it to the page.</li>
+                    </ul>
+                </DocSection>
+
+                <DocSection Level="3" Id="lazy-editors-size" Title="What it costs">
+                    <BitText Element="p">
+                        Measured in the trimming suite's app with the four components lazy-loaded on one page (.NET 11,
+                        Release, Brotli as the publish compresses it); its run records the same figures each time, in
+                        <code>trimmed-bundle-sizes.json</code>:
+                    </BitText>
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What the Editors package costs">
+                        <table class="tr-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Part</th>
+                                    <th scope="col">Downloaded</th>
+                                    <th scope="col">Brotli</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Stylesheet (4 of 4 component pieces)</th>
+                                    <td>At startup</td>
+                                    <td>8.1 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>Bit.BlazorUI.Extras.Editors.wasm</code></th>
+                                    <td>When the editor opens</td>
+                                    <td>248.4 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Script modules (9 kept)</th>
+                                    <td>On first use</td>
+                                    <td>47.6 KB at most</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <BitText Element="p">
+                        So about 8 KB as the app starts, some 250 KB the first time an editor opens, and up to 48 KB of script as the components first call into it (the block editor's module brings the core's BitSortable module with it). An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
+                        <code>dotnet.native.wasm</code> whether it is marked or not.
                     </BitText>
                 </DocSection>
             </DocSection>

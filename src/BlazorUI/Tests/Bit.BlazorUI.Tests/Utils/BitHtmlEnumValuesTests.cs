@@ -46,7 +46,7 @@ public sealed class BitHtmlEnumValuesTests
         // An attribute of a bool is written as the literal "true" or "false", and of an enum through a table: the name
         // the runtime hands back is lowered into a new string each time, under the current culture where ToLower is
         // called without one.
-        var offenders = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        var offenders = BitPackages.Components
             .Select(package => SourceFiles.GetDirectory(SourceFiles.GetProjectFolder(package)))
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.razor", SearchOption.AllDirectories))
             .Where(path => Regex.IsMatch(File.ReadAllText(path), @"""[^""\r\n]*@[^""\r\n]*\.ToString\(\)\.ToLower"))

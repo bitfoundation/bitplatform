@@ -44,7 +44,7 @@ public static class ComponentCatalog
 
         Categories = categories;
         Items = [.. categories.SelectMany(c => c.Items)];
-        Packages = [.. categories.Select(c => c.Package).Distinct(StringComparer.Ordinal)];
+        Packages = [.. Items.Select(i => i.Package).Distinct(StringComparer.Ordinal)];
 
         // Position rather than the item itself, because the pager needs the neighbours too. Last
         // one wins is fine: no two nav entries share a Url, and a hypothetical duplicate would only
@@ -176,7 +176,7 @@ public static class ComponentCatalog
                 Keywords = navItem.Data?.ToString(),
                 Summary = summary,
                 IconName = _icons.GetValueOrDefault(itemName, categoryIcon),
-                Package = package,
+                Package = _packageOverrides.GetValueOrDefault(itemName, package),
                 // Built once here rather than on every keystroke of the gallery's search box: the
                 // catalog is ~150 items and the box filters on every character.
                 SearchText = $"{itemName} {name} {navItem.Description} {navItem.Data} {summary}".ToLowerInvariant()
@@ -191,6 +191,7 @@ public static class ComponentCatalog
                 IconName = categoryIcon,
                 Summary = blurb,
                 Package = package,
+                Packages = [.. items.Select(i => i.Package).Distinct(StringComparer.Ordinal)],
                 Items = items
             });
         }
@@ -223,10 +224,11 @@ public static class ComponentCatalog
 
     /// <summary>
     /// Which project a category's components are compiled into. Derived from the category rather
-    /// than listed per component, because the split is exactly the nav's own grouping: the Extras
-    /// group and the two theming switchers are the Extras package, the AI group is the AI package,
-    /// the Legacy group is the Legacy package, and everything else is the one assembly the core
-    /// stylesheet styles.
+    /// than listed per component, because the split is the nav's own grouping: the Extras group and
+    /// the two theming switchers are the Extras package, the AI group is the AI package, the Legacy
+    /// group is the Legacy package, and everything else is the one assembly the core stylesheet
+    /// styles. The components of the Extras group that ship in a package split out of Extras are the
+    /// exceptions, listed in <see cref="_packageOverrides"/>.
     /// </summary>
     private static string PackageOf(string category) => category switch
     {
@@ -234,6 +236,24 @@ public static class ComponentCatalog
         "AI" => "Bit.BlazorUI.AI",
         "Legacy" => "Bit.BlazorUI.Legacy",
         _ => "Bit.BlazorUI"
+    };
+
+    /// <summary>
+    /// The components of the Extras group that ship in a package of their own, split out of Extras
+    /// (Bit.BlazorUI.Extras.*), by their nav text. They stay in the group - the nav groups by what a
+    /// component is, and they are still the Extras family - while the card, the badge and the
+    /// component page name the package an app has to reference. Each is read off the assembly the
+    /// component is loaded from, as the MCP server reads it, so the name cannot drift from the package.
+    /// </summary>
+    private static readonly Dictionary<string, string> _packageOverrides = new(StringComparer.Ordinal)
+    {
+        ["BlockEditor"] = typeof(BitBlockEditor).Assembly.GetName().Name!,
+        ["FullCalendar"] = typeof(BitFullCalendar).Assembly.GetName().Name!,
+        ["MarkdownEditor"] = typeof(BitMarkdownEditor).Assembly.GetName().Name!,
+        ["MarkdownViewer"] = typeof(BitMarkdownViewer).Assembly.GetName().Name!,
+        ["PdfViewer"] = typeof(BitPdfViewer).Assembly.GetName().Name!,
+        ["ResourceTimeline"] = typeof(BitResourceTimeline).Assembly.GetName().Name!,
+        ["RichTextEditor"] = typeof(BitRichTextEditor).Assembly.GetName().Name!,
     };
 
 

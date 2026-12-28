@@ -162,9 +162,47 @@
                         <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
                     </div>
                     <p class="package-text">
-                        The heavier components - the data grid, the native charts, the map, the PDF viewer
-                        and the editors - together with the Fluent&nbsp;2, Material and Cupertino design
+                        The heavier components - the data grid, the native charts, the map, the file manager
+                        and the code editor - together with the Fluent&nbsp;2, Material and Cupertino design
                         system presets. Every component page says which package it comes from.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.Editors</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The editors - rich text, blocks and Markdown - and the Markdown viewer, split out of
+                        Extras so an app pays for them only where it uses them: it references the core package
+                        alone, registers nothing, and a WebAssembly app can download it with the pages that
+                        edit.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.Pdf</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The PDF viewer and the PDF engine it renders with, split out of Extras the same way: the
+                        core package alone beneath it, nothing registered, and a WebAssembly app can download it
+                        with the pages that show a PDF.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.Scheduling</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The scheduling components - the full calendar and the resource timeline - split out of
+                        Extras so an app pays for them only where it uses them: it references the core package
+                        alone, registers nothing, and a WebAssembly app can download it with the pages that
+                        schedule.
                     </p>
                 </div>
 

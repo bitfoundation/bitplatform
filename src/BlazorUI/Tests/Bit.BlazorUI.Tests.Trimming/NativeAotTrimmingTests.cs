@@ -4,9 +4,11 @@ using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 namespace Bit.BlazorUI.Tests.Trimming;
 
 /// <summary>
-/// Bit.BlazorUI, Bit.BlazorUI.Extras and Bit.BlazorUI.AI in a native AOT app (Bit.BlazorUI.Tests.Trimming.NativeAot): ILC,
-/// which analyzes the whole program, and the analyzers of the packages' own build raise no trim or AOT warning about
-/// their code, nor about what rendering one of their components brings into the app's.
+/// Bit.BlazorUI, Bit.BlazorUI.Extras, the packages split out of it (Bit.BlazorUI.Extras.Editors, .Pdf and .Scheduling)
+/// and Bit.BlazorUI.AI in a native AOT app
+/// (Bit.BlazorUI.Tests.Trimming.NativeAot): ILC, which analyzes the whole program, and the analyzers of the packages' own
+/// build raise no trim or AOT warning about their code, nor about what rendering one of their components brings into the
+/// app's.
 /// </summary>
 [TestClass]
 public sealed partial class NativeAotTrimmingTests

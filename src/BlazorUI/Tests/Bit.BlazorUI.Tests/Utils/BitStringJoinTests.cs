@@ -94,7 +94,7 @@ public sealed class BitStringJoinTests
         // string.Join(' ', new[] { ... }.Where(p => p.HasValue())) was the pattern of the describedby, class and style
         // values read per render; BitStringJoin.Join is its replacement.
         var pattern = new Regex(@"string\.Join\([^;]*?new\s*\[\]\s*\{[^;]*?\}\s*\.Where\(", RegexOptions.Singleline);
-        var offenders = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI", "Bit.BlazorUI.AI.Core" }
+        var offenders = BitPackages.Components.Append("Bit.BlazorUI.AI.Core")
             .Select(package => SourceFiles.GetDirectory(SourceFiles.GetProjectFolder(package)))
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))
             .Where(path => path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".razor", StringComparison.Ordinal))
