@@ -64,7 +64,7 @@
 
                 @if (Actions is not null)
                 {
-                    <div style="@Styles?.Actions" class="bit-msg-act@(_IsMultiline ? " bit-msg-mac" : "") @Classes?.Actions">@Actions</div>
+                    <div style="@Styles?.Actions" class="@_ActionsClass @Classes?.Actions">@Actions</div>
                 }
             </div>
 

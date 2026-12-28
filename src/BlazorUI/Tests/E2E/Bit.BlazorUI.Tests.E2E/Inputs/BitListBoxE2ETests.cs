@@ -5,8 +5,9 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// <summary>
 /// End-to-end tests of BitListBox (/e2e/listbox) in a real browser: the list as one tab stop whose arrow keys, Home, End
 /// and typeahead move the focus from item to item - with the selection in single select mode, without it in multi
-/// select mode where Space chooses - and never scroll the page; a long list keeping the item the keyboard is on in view;
-/// an EditForm validating it; axe; and forced colors.
+/// select mode where Space chooses - and never scroll the page; ranges with Shift and everything with Ctrl+A, without the
+/// browser selecting the text of the page; the focus following an item that is taken out of the list; a long list keeping
+/// the item the keyboard is on in view; an EditForm validating it; axe; and forced colors.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -111,6 +112,116 @@ public class BitListBoxE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AMultiSelectList_SelectsRangesAndEverything_WithoutScrollingOrSelectingThePage()
+    {
+        await OpenAsync(Url);
+
+        await Options("lbx-multi").Nth(0).FocusAsync();
+        var before = await ScrollYAsync();
+
+        async Task PressAsync(string key, int focused, string values)
+        {
+            await Page.Keyboard.PressAsync(key);
+            await Expect(Text("multi-values")).ToHaveTextAsync(values);
+            await Expect(Options("lbx-multi").Nth(focused)).ToBeFocusedAsync();
+            await NextFramesAsync();
+            Assert.AreEqual(before, await ScrollYAsync(), 1, $"the page stayed where it was on {key}.");
+            Assert.AreEqual("", await Page.EvaluateAsync<string>("() => getSelection().toString()"), $"no text of the page is selected on {key}.");
+        }
+
+        await PressAsync("Shift+ArrowDown", 1, "apple,avocado");
+        await PressAsync("Shift+ArrowDown", 3, "apple,avocado,blueberry"); // over the disabled Banana
+        await PressAsync("Shift+ArrowUp", 1, "apple,avocado");
+        await PressAsync("Control+Shift+End", 4, "apple,avocado,blueberry,cherry");
+        await PressAsync("Control+Shift+Home", 0, "apple");
+        await PressAsync("Control+a", 0, "apple,avocado,blueberry,cherry");
+        await PressAsync("Control+a", 0, "");
+        await PressAsync("Space", 0, "apple");
+        await PressAsync("ArrowDown", 1, "apple");
+        await PressAsync("Shift+Space", 1, "apple,avocado");
+    }
+
+    [TestMethod]
+    public async Task AShiftClick_SelectsARange_AndNoText()
+    {
+        await OpenAsync(Url);
+
+        await Options("lbx-multi").Nth(0).ClickAsync();
+        await Expect(Text("multi-values")).ToHaveTextAsync("apple");
+
+        await Options("lbx-multi").Nth(4).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+        await Expect(Text("multi-values")).ToHaveTextAsync("apple,avocado,blueberry,cherry");
+        await Expect(Options("lbx-multi").Nth(4)).ToBeFocusedAsync();
+        Assert.AreEqual("", await Page.EvaluateAsync<string>("() => getSelection().toString()"));
+
+        await Options("lbx-multi").Nth(1).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+        await Expect(Text("multi-values")).ToHaveTextAsync("apple,avocado");
+    }
+
+    [TestMethod]
+    public async Task TheFocus_FollowsAnItemThatIsTakenAway_DownToTheEmptyList()
+    {
+        await OpenAsync(Url);
+
+        // A double click acts on Butter, which takes it out: the focus that was on it goes to the next item.
+        await Options("lbx-act").Nth(1).DblClickAsync();
+        await Expect(Options("lbx-act")).ToHaveTextAsync(["Bread", "Jam"]);
+        await Expect(Options("lbx-act").Nth(1)).ToBeFocusedAsync();
+
+        // Jam is the last one, so the focus goes back to Bread, and on to the list itself once that is gone too.
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Options("lbx-act")).ToHaveTextAsync(["Bread"]);
+        await Expect(Options("lbx-act").Nth(0)).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Options("lbx-act")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#lbx-act .bit-lbx-emp")).ToHaveTextAsync("The basket is empty");
+        await Expect(Page.Locator("#lbx-act [role=listbox]")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task TheFocus_StaysWhereTheUserHasMovedIt_WhenAnItemIsTakenAway()
+    {
+        await OpenAsync(Url);
+
+        await Options("lbx-act").Nth(0).ClickAsync();
+        await Expect(Options("lbx-act").Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
+
+        // The item the keyboard was on goes, from a button that has the focus by then.
+        await Page.Locator("#btn-remove-first").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Options("lbx-act")).ToHaveTextAsync(["Butter", "Jam"]);
+        await NextFramesAsync();
+        await Expect(Page.Locator("#btn-remove-first")).ToBeFocusedAsync();
+
+        // With the focus on nothing at all, it is not the list's to take either.
+        await Options("lbx-act").Nth(0).FocusAsync();
+        await Page.EvaluateAsync("() => document.activeElement.blur()");
+        await NextFramesAsync();
+        await Page.EvaluateAsync("() => document.querySelector('#btn-remove-first').click()");
+        await Expect(Options("lbx-act")).ToHaveTextAsync(["Jam"]);
+        await NextFramesAsync();
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"), "the focus was not taken back.");
+    }
+
+    [TestMethod]
+    public async Task AnEmptyList_IsATabStop_ThatSaysItIsEmpty()
+    {
+        await OpenAsync(Url);
+
+        var list = Page.Locator("#lbx-empty [role=listbox]");
+
+        await Page.Locator("#before-empty").FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(list).ToBeFocusedAsync();
+
+        if (IsFirefox is false) await Expect(list).ToHaveAccessibleDescriptionAsync("No items found");
+
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Page.Locator("#after-empty")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
     public async Task ALongList_KeepsTheItemTheKeyboardIsOnInView()
     {
         await OpenAsync(Url);
@@ -175,6 +286,9 @@ public class BitListBoxE2ETests : E2ETestBase
         await AssertNoAxeViolationsAsync("#lbx-single");
         await AssertNoAxeViolationsAsync("#lbx-multi");
         await AssertNoAxeViolationsAsync("#lbx-long");
+        await AssertNoAxeViolationsAsync("#lbx-act");
+        await AssertNoAxeViolationsAsync("#lbx-template");
+        await AssertNoAxeViolationsAsync("#lbx-empty");
     }
 
     [TestMethod]

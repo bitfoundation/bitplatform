@@ -16,8 +16,8 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.ListBox;
 [TestClass]
 public class BitListBoxParamsTests : BunitTestContext
 {
-    // What makes one list box the one it is: its items, its values and its label, and what it tells the page - which
-    // are also typed by its item and value types, which the params are not.
+    // What makes one list box the one it is: its items, its values, its label and its templates, and what it tells the
+    // page - which are also typed by its item and value types, which the params are not.
     private static readonly string[] _notCascaded =
     [
         nameof(BitListBox<BitListBoxItem<string>, string>.CascadingParameters),
@@ -25,11 +25,14 @@ public class BitListBoxParamsTests : BunitTestContext
         nameof(BitListBox<BitListBoxItem<string>, string>.NameSelectors),
         nameof(BitListBox<BitListBoxItem<string>, string>.Options),
         nameof(BitListBox<BitListBoxItem<string>, string>.DefaultValues),
+        nameof(BitListBox<BitListBoxItem<string>, string>.EmptyTemplate),
         nameof(BitListBox<BitListBoxItem<string>, string>.ErrorMessage),
         nameof(BitListBox<BitListBoxItem<string>, string>.Invalid),
         nameof(BitListBox<BitListBoxItem<string>, string>.Items),
+        nameof(BitListBox<BitListBoxItem<string>, string>.ItemTemplate),
         nameof(BitListBox<BitListBoxItem<string>, string>.Label),
         nameof(BitListBox<BitListBoxItem<string>, string>.MultiSelect),
+        nameof(BitListBox<BitListBoxItem<string>, string>.OnActivateItem),
         nameof(BitListBox<BitListBoxItem<string>, string>.OnDeselectItem),
         nameof(BitListBox<BitListBoxItem<string>, string>.OnSelectItem),
         nameof(BitListBox<BitListBoxItem<string>, string>.Values),
@@ -122,5 +125,24 @@ public class BitListBoxParamsTests : BunitTestContext
 
         Assert.AreEqual("8rem", instance.MaxHeight);
         Assert.IsTrue(instance.ShowValidationMessage, "the cascaded value is taken where the list box sets none");
+    }
+
+    [TestMethod]
+    public void EmptyBitListBoxShouldTakeTheCascadedEmptyTextUnlessItHasItsOwn()
+    {
+        static void NoItems(RenderTreeBuilder builder) =>
+            builder.AddComponentParameter(2, nameof(BitListBox<BitListBoxItem<string>, string>.Items), new List<BitListBoxItem<string>>());
+
+        var listBoxParams = new BitListBoxParams { EmptyText = "Nothing yet" };
+
+        Assert.AreEqual("Nothing yet", RenderWithParams(listBoxParams, NoItems).Find(".bit-lbx-emp").TextContent.Trim());
+
+        var own = RenderWithParams(listBoxParams, builder =>
+        {
+            NoItems(builder);
+            builder.AddComponentParameter(3, nameof(BitListBox<BitListBoxItem<string>, string>.EmptyText), "All gone");
+        });
+
+        Assert.AreEqual("All gone", own.Find(".bit-lbx-emp").TextContent.Trim());
     }
 }

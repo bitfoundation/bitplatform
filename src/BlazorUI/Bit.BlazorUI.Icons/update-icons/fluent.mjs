@@ -35,7 +35,7 @@ const named = {
     // The core's own glyphs (Bit.BlazorUI/Styles/fabric.mdl2.bit.blazoui.scss).
     Accept: 'checkmark', CalendarMirrored: 'calendar', Cancel: 'dismiss', ChevronDownSmall: 'chevron_down',
     ChromeBackMirrored: 'arrow_right', Completed: 'checkmark_circle', DoubleChevronUp: 'chevron_double_up',
-    ErrorBadge: 'error_circle', FavoriteStar: 'star', FavoriteStarFill: 'star:filled', GotoToday: 'calendar_today',
+    ErrorBadge: 'dismiss_circle', FavoriteStar: 'star', FavoriteStarFill: 'star:filled', GotoToday: 'calendar_today',
     Hide3: 'eye_off', More: 'more_horizontal', Sort: 'arrow_sort', Up: 'arrow_up', View: 'eye',
     // The Extras' (fabric.mdl2.bit.blazoui.extras.scss).
     ChevronLeftEnd6: 'arrow_previous', ChevronLeftSmall: 'chevron_left', ClearFilter: 'filter_dismiss',
@@ -54,7 +54,8 @@ const named = {
     AddFriend: 'person_add', Back: 'arrow_left', Bold: 'text_bold', ChevronDownMed: 'chevron_down',
     ChevronLeftMed: 'chevron_left', ChevronRightMed: 'chevron_right', ChevronRightSmall: 'chevron_right',
     ChevronUpMed: 'chevron_up', ChevronUpSmall: 'chevron_up', Clear: 'dismiss', CompletedSolid: 'checkmark_circle:filled',
-    Contact: 'person', Emoji2: 'emoji', Error: 'error_circle', Forward: 'arrow_right', GlobalNavButton: 'navigation',
+    Contact: 'person', Diamond: 'premium', Emoji2: 'emoji', Error: 'error_circle', Forward: 'arrow_right',
+    GlobalNavButton: 'navigation',
     Help: 'question_circle', Hide: 'eye_off', Italic: 'text_italic', Lock: 'lock_closed', OpenInNewWindow: 'open',
     Paste: 'clipboard_paste', Redo: 'arrow_redo', Ringer: 'alert', ShoppingCart: 'cart', Sync: 'arrow_sync',
     Underline: 'text_underline', Undo: 'arrow_undo', Unlock: 'lock_open', Upload: 'arrow_upload', World: 'globe',
@@ -86,10 +87,10 @@ const named = {
     MobileSelected: 'phone_checkmark', NavigateForward: 'arrow_right', OpenInNewTab: 'window_new',
     OpenPane: 'panel_right_expand', OpenPaneMirrored: 'panel_left_expand', Org: 'organization', Package: 'box',
     PageLock: 'document_lock', PartlyCloudyDay: 'weather_partly_cloudy_day', PasswordField: 'password',
-    PaymentCard: 'payment', PDF: 'document_pdf', Permissions: 'person_key', Phone: 'call', PhotoCollection: 'image_multiple',
+    PaymentCard: 'payment', PDF: 'document_pdf', Permissions: 'key', Phone: 'call', PhotoCollection: 'image_multiple',
     Pinned: 'pin', Plug: 'plug_connected', PowerButton: 'power', Processing: 'arrow_sync_circle',
     ProcessingRun: 'play_circle', Product: 'cube', ProductCatalog: 'book_open', ProgressRingDots: 'spinner_ios',
-    Puzzle: 'puzzle_piece', RainShowersDay: 'weather_rain_showers_day', ReadingMode: 'immersive_reader',
+    Puzzle: 'puzzle_piece', RainShowersDay: 'weather_rain_showers_day', ReadingMode: 'book_open',
     RecurringTask: 'arrow_repeat_all', RecycleBin: 'bin_recycle', Remove: 'subtract', RemoveFrom: 'subtract_square',
     ReportDocument: 'document_data', Reset: 'arrow_reset', ReturnToSession: 'arrow_hook_up_right',
     RingerOff: 'alert_off', Robot: 'bot', Rotate: 'arrow_rotate_clockwise', Rotate90Clockwise: 'arrow_rotate_clockwise',
@@ -108,6 +109,19 @@ const named = {
     ViewAll: 'grid', ViewAll2: 'grid_dots', ViewDashboard: 'board', Volume3: 'speaker_2',
     VolumeDisabled: 'speaker_mute', WebComponents: 'web_asset', WebEnvironment: 'globe_desktop', Website: 'web_asset',
     WindowsLogo: 'grid:filled', WorkforceManagement: 'people_team', WorldClock: 'globe_clock',
+    // The ones bit Fabric names (src/Fabric of bitfoundation/bitfabric).
+    AccessibilityChecker: 'accessibility_checkmark', AreaChart: 'data_area', BarChart4: 'data_bar_vertical:filled',
+    BlockContact: 'person_prohibited', Blog: 'news', BranchCommit: 'branch', BrowserTab: 'tab_desktop',
+    Brush: 'paint_brush', ButtonControl: 'button', CityNext: 'city', CommandPrompt: 'window_console',
+    CompanyDirectory: 'book_contacts', ConstructionCone: 'road_cone', ConstructionConeSolid: 'road_cone:filled',
+    DesktopScreenshot: 'screenshot', Documentation: 'book', Education: 'hat_graduation', FieldReadOnly: 'edit_lock',
+    Lifesaver: 'person_support', MailCheck: 'mail_checkmark', NewFolder: 'folder_add', NUIFace: 'emoji',
+    PieDouble: 'data_pie', PlayResume: 'play', PostUpdate: 'send', Preview: 'eye', ProductRelease: 'box_arrow_up',
+    ProjectCollection: 'folder_open', Relationship: 'flowchart', ServerProcesses: 'server_play',
+    ShieldAlert: 'shield_error', ShowGrid: 'grid', SiteScan: 'globe_search', StatusErrorFull: 'dismiss_circle:filled',
+    SwitchUser: 'person_swap', SyncStatus: 'arrow_sync_checkmark', Task: 'clipboard_task', TaskManager: 'pulse',
+    ThisPC: 'desktop', TimelineMatrixView: 'timeline', UnknownSolid: 'question_circle:filled',
+    UserRemove: 'person_delete', VerifiedBrand: 'checkmark_starburst',
 };
 
 async function download(file) {

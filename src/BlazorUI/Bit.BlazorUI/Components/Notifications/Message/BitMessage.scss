@@ -301,12 +301,24 @@ $msg-private-properties:
 // line rather than being allowed to grow it. The cap follows the size of the message, but never falls below the
 // height of a control: what goes in here is buttons, and they keep their own default size whatever the message does.
 // The inset keeps the last of them off the edge of the message where nothing follows it, and apart from the round
-// buttons where something does; it is logical, so it follows the direction of the message.
+// buttons where something does; it is logical, so it follows the direction of the message. Actions of different heights
+// share a middle, and one too tall for the cap runs over the bottom of the line rather than over the top of the message.
 .bit-msg-act {
     display: flex;
+    gap: spacing(1);
+    align-self: center;
+    align-items: safe center;
     justify-content: flex-end;
     margin-inline-end: spacing(0.5);
     max-height: var(--bit-msg-act-maxheight, #{$siz-ctrl-md});
+}
+
+// The round buttons sit at the top of the message, which is taller than they are once it is large, holds several blocks
+// or is unfolded. The actions beside them are centered on their height rather than on the whole of the message, so the
+// two stay level, and unfolding the message moves neither.
+.bit-msg-abt {
+    align-self: start;
+    min-height: var(--bit-msg-btn-size, #{$siz-ctrl-md});
 }
 
 // The actions of a multiline message sit at the end of the content's last line, or on a row of their own below it where

@@ -129,7 +129,7 @@
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"
        download="@download"
-       href="@(Disabled ? null : Href)"
+       href="@(Disabled ? null : isHash ? GetInPageHref() : Href)"
        target="@renderedTarget"
        aria-current="@ariaCurrent"
        aria-disabled="@ariaDisabled"

@@ -64,6 +64,12 @@ public partial class _BitListBoxItemDemo
         }.Select(name => new BitListBoxItem<string> { Text = name, Value = name })
     ];
 
+    private readonly List<BitListBoxItem<string>> emptyItems = [];
+
+    private List<BitListBoxItem<string>> basketItems = [];
+
+    protected override void OnInitialized() => basketItems = basicItems;
+
     private readonly List<BitListBoxItem<string>> externalIconItems1 =
     [
         new() { Text = "Car", Icon = "fa-solid fa-car", Value = "car" },

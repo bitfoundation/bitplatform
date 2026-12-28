@@ -1824,6 +1824,42 @@ public class BitLinkTests : BunitTestContext
         Assert.IsFalse(component.Find(".bit-lnk").HasAttribute("aria-current"));
     }
 
+    [TestMethod,
+        DataRow("", "#section", "#section"),
+        DataRow("product/5/mug", "#section", "./product/5/mug#section"),
+        DataRow("product/5/mug", "#", "./product/5/mug#"),
+        DataRow("search?q=mug#top", "#section", "./search?q=mug#section"),
+        DataRow("/other.example/mug", "#section", ".//other.example/mug#section"),
+        DataRow("javascript:alert(1)", "#section", "./javascript:alert(1)#section")
+    ]
+    public void BitLinkShouldPointAnInPageLinkAtThePageItIsOn(string page, string href, string expected)
+    {
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(navigationManager.BaseUri + page);
+
+        var component = RenderComponent<BitLink>(parameters =>
+        {
+            parameters.Add(p => p.Href, href);
+        });
+
+        Assert.AreEqual(expected, component.Find(".bit-lnk").GetAttribute("href"));
+    }
+
+    [TestMethod]
+    public void BitLinkShouldRenderAnInPageLinkOutsideAPage()
+    {
+        Services.AddSingleton<NavigationManager>(new UninitializedNavigationManager());
+
+        var component = RenderComponent<BitLink>(parameters =>
+        {
+            parameters.Add(p => p.Href, "#section");
+        });
+
+        Assert.AreEqual("#section", component.Find(".bit-lnk").GetAttribute("href"));
+    }
+
+    private sealed class UninitializedNavigationManager : NavigationManager;
+
     [TestMethod]
     public void BitLinkShouldNotFollowTheUrlWithoutAMatch()
     {

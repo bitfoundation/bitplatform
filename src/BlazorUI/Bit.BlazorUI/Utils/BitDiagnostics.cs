@@ -22,8 +22,21 @@ internal static class BitDiagnostics
     {
         try
         {
-            var factory = services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory;
+            ReportMisuse(services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory, component, message);
+        }
+        catch
+        {
+            // A scope already disposed: see below.
+        }
+    }
 
+    /// <summary>
+    /// <see cref="ReportMisuse(IServiceProvider?, Type, string)"/> for a service that was handed the logger factory itself.
+    /// </summary>
+    public static void ReportMisuse(ILoggerFactory? factory, Type component, string message)
+    {
+        try
+        {
             factory?.CreateLogger(component).LogWarning("{Component}: {Message}", NameOf(component), message);
         }
         catch

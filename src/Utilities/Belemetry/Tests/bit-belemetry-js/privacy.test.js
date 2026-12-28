@@ -141,6 +141,10 @@ describe('applyPrivacy', () => {
         expect(body('GET https://x.test/a?token=1 then /b?api_key=k&page=2 path=/c?secret=s'))
             .toBe('GET https://x.test/a?token=REDACTED then /b?api_key=REDACTED&page=2 path=/c?secret=REDACTED');
 
+        // Right after a word or a digit.
+        const word = 'a'.repeat(50);
+        expect(body(`${word}https://x.test/a?token=1 7https://x.test/a?token=2`)).toBe(`${word}https://x.test/a?token=REDACTED 7https://x.test/a?token=REDACTED`);
+
         // No path: a question mark alone, or a slash inside a word.
         expect(body('Are you sure? and/or?x=1 1/2?')).toBe('Are you sure? and/or?x=1 1/2?');
     });
@@ -186,7 +190,194 @@ describe('applyPrivacy', () => {
         expect(body('GET https://x.test/a?token=Bearer abc.DEF-123')).toBe('GET https://x.test/a?token=REDACTED [token]');
         // A URL after the word is still redacted as one.
         expect(body('Bearer https://x.test/a?token=abc')).toBe('Bearer https://x.test/a?token=REDACTED');
+
+        // So is a relative one: its path is no token, and without it the rest is no URL to redact.
+        expect(body('Bearer /callback?code=abc')).toBe('Bearer /callback?code=REDACTED');
+        expect(body('Bearer redirect=/cb?code=abc')).toBe('Bearer [token]/cb?code=REDACTED');
+        expect(body('token_type=Bearer\n/cb?code=abc')).toBe('token_type=Bearer\n/cb?code=REDACTED');
+        expect(body('/a?type=Bearer redirect=/cb?code=abc')).toBe('/a?type=Bearer [token]/cb?code=REDACTED');
+        // The next line holds no token.
+        expect(body('/a?type=Bearer\n    at f (https://x.test/a.js:1:2)')).toBe('/a?type=Bearer\n    at f (https://x.test/a.js:1:2)');
+        expect(cleanBody('/a?type=Bearer abc', privacy({ scrubPatterns: false }))).toBe('/a?type=Bearer abc');
     });
+
+    it.each([
+        ['next=https://y.test/a?token=abc&page=2', 'next=https://y.test/a?token=REDACTED&page=2'],
+        ['next=https://y.test/a?x=1?token=abc', 'next=https://y.test/a?x=1?token=REDACTED'],
+        ['returnUrl=%2Fcallback%3Fcode%3Dabc%26state%3D1&page=2', 'returnUrl=%2Fcallback%3Fcode%3DREDACTED%26state%3D1&page=2'],
+        ['returnUrl=%2fcallback%3fstate%3d1%26code%3dabc', 'returnUrl=%2fcallback%3fstate%3d1%26code%3dREDACTED'],
+        ['a=%2Fb%3Fnext%3D%252Fc%253Ftoken%253Dabc%2526x%253D1%26y%3D2', 'a=%2Fb%3Fnext%3D%252Fc%253Ftoken%253DREDACTED%2526x%253D1%26y%3D2'],
+        ['next=%2Fcb%23access%255Ftoken%3Dabc', 'next=%2Fcb%23access%255Ftoken%3DREDACTED'],
+        ['token=a?b=1%26c%3D2&page=2', 'token=REDACTED&page=2'],
+        ['q=what%3F&r=50%25&s=a%3Db', 'q=what%3F&r=50%25&s=a%3Db'],
+        ['returnUrl=%2Fcb%3Fcode%3Dab%23cd%26state%3D1&page=2', 'returnUrl=%2Fcb%3Fcode%3DREDACTED%26state%3D1&page=2'],
+    ])('redacts the URLs that parameters hold: %s (the C# cases)', (query, expected) => {
+        const record = log({ body: `GET /p?${query} failed`, attributes: { 'url.full': `https://x.test/p?${query}`, 'url.query': query } });
+        // A relayed record goes through the same rules again on the server.
+        for (let i = 0; i < 2; i++) {
+            applyPrivacy(record, privacy());
+            expect(record.body).toBe(`GET /p?${expected} failed`);
+            expect(record.attributes).toEqual({ 'url.full': `https://x.test/p?${expected}`, 'url.query': expected });
+        }
+    });
+
+    it.each([
+        ['/login/%2Fcb%3Fcode%3Dabc%26state%3D1', '/login/%2Fcb%3Fcode%3DREDACTED%26state%3D1'],
+        ['/go/https%3a%2f%2fy.test%2fa%3ftoken%3dabc', '/go/https%3a%2f%2fy.test%2fa%3ftoken%3dREDACTED'],
+        ['/a/%252Fcb%253Fcode%253Dabc', '/a/%252Fcb%253Fcode%253DREDACTED'],
+        ['/a/%2Fcb%23access_token%3Dabc', '/a/%2Fcb%23access_token%3DREDACTED'],
+        ['/token%3Dabc/50%25/caf%C3%A9%20x', '/token%3Dabc/50%25/caf%C3%A9%20x'],
+    ])('redacts the URLs that a path holds: %s (the C# cases)', (path, expected) => {
+        const attributes = p => ({ 'url.full': `https://x.test${p}`, 'page.referrer': `https://x.test${p}?token=REDACTED`, 'url.path': p, 'url.template': p, RequestPath: p, 'http.target': p });
+        const record = log({ body: `GET https://x.test${path} then ${path} failed`, attributes: { ...attributes(path), Path: decodeURIComponent(path) } });
+        for (let i = 0; i < 2; i++) {
+            applyPrivacy(record, privacy());
+            expect(record.body).toBe(`GET https://x.test${expected} then ${expected} failed`);
+            expect(record.attributes).toEqual({ ...attributes(expected), Path: decodeURIComponent(expected) });
+        }
+    });
+
+    it.each([
+        ['next=https://jane:pw@10.0.0.5/a&x=1@2', 'next=https://10.0.0.5/a&x=1@2'],
+        ['next=https%3A%2F%2Fjane%3Apw%4010.0.0.5%2Fa%26x%3D1%402', 'next=https%3A%2F%2F10.0.0.5%2Fa%26x%3D1%402'],
+        ['next=https%253a%252f%252fjane%253apw%2540y.test', 'next=https%253a%252f%252fy.test'],
+        ['next=https:%2F%2Fjane:pw%40y.test%2Fa', 'next=https:%2F%2Fy.test%2Fa'],
+        ['next=https%3A//jane%3Apw%40y.test/a', 'next=https%3A//y.test/a'],
+        ['next=https://jane:p%2Fw@y.test/a', 'next=https://y.test/a'],
+        ['next=https%3A%2F%2Fjane%3Ap%252Fw%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%3A%2F%2Fjane%3Ap%2526w%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%3A%2F%2Fjane%3Ap%26w%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%253A%252F%252Fjane%253Ap%252523w%2540y.test', 'next=https%253A%252F%252Fy.test'],
+        ['next=https%3A%2F%2Fjane%3Ap%253Ftoken%253Dw%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['text=https%3A%2F%2Fy.test%20via%20%40jane', 'text=https%3A%2F%2Fy.test%20via%20%40jane'],
+        ['text=https%3A%2F%2Fy.test+via+%40jane', 'text=https%3A%2F%2Fy.test+via+%40jane'],
+        ['next=https%3A%2F%2Fy.test%2Fusers%2F@jane', 'next=https%3A%2F%2Fy.test%2Fusers%2F@jane'],
+        ['next=https%3A%2F%2Fy.test&by=@jane', 'next=https%3A%2F%2Fy.test&by=@jane'],
+    ])('drops the credentials of the URLs that a URL holds: %s (the C# cases)', (query, expected) => {
+        const attributes = q => ({ 'url.full': `https://x.test/p?${q}`, 'url.query': q, 'url.path': `/p/${q}` });
+        const record = log({ body: `GET /p?${query} failed`, attributes: attributes(query) });
+        applyPrivacy(record, privacy({ scrubPatterns: false }));
+        expect(record.body).toBe(`GET /p?${expected} failed`);
+        expect(record.attributes).toEqual(attributes(expected));
+    });
+
+    it('redacts a URL attribute that no parser accepts', () => {
+        expect(redactUrl('https://jane:pw@x.test:port/a?token=abc', privacy())).toBe('https://x.test:port/a?token=REDACTED');
+    });
+
+    it('redacts a value with a number sign in it whole (the C# cases)', () => {
+        const record = log({ attributes: { 'url.query': 'password=pa#ss&x=1', QueryString: '?password=pa#ss&x=1', 'url.full': 'https://x.test/a#access_token=abc#def&x=1' } });
+        applyPrivacy(record, privacy({ stripFragment: false }));
+        expect(record.attributes).toEqual({
+            'url.query': 'password=REDACTED&x=1', QueryString: '?password=REDACTED&x=1', 'url.full': 'https://x.test/a#access_token=REDACTED&x=1',
+        });
+    });
+
+    it('passes over what is no string in an array of paths', () => {
+        const record = log({ attributes: { 'url.path': ['/a/%2Fcb%3Fcode%3Dabc', null, 1] } });
+        applyPrivacy(record, privacy());
+        expect(record.attributes['url.path']).toEqual(['/a/%2Fcb%3Fcode%3DREDACTED', null, 1]);
+    });
+
+    it('still finds an absolute URL after a path without a query (the C# cases)', () => {
+        const body = text => cleanBody(text, privacy());
+        expect(body('50% /a=/b=http://10.0.0.5/c')).toBe('50% /a=/b=http://10.0.0.5/c');
+        expect(body("why? '/a' /b,/c?token=abc")).toBe("why? '/a' /b,/c?token=REDACTED");
+        expect(body("why? '/a/b'/c?token=abc")).toBe("why? '/a/b'/c?token=REDACTED");
+        // The path itself is text.
+        expect(body('50% /u/jane@example.com 10.0.0.9')).toBe('50% /u/[email] [ip]');
+    });
+
+    it.each(['=/', '(/', '=/%25'])('reads a long run of paths in linear time: %s', path => {
+        const text = path.repeat(200_000) + ' 50%';
+        expect(cleanBody(text, privacy())).toBe(text);
+    }, 10_000);
+
+    it('scrubs a relative URL whose parameter holds an absolute one (the C# case)', () => {
+        // The "://" is not this URL's, which has no host to keep.
+        expect(cleanBody('GET /u/jane@example.com?next=https://y.test/a', privacy())).toBe('GET /u/[email]?next=https://y.test/a');
+    });
+
+    it.each(['é', 'آدرس', '地址'])('scrubs a value right next to a non-ASCII letter: %s (the C# cases)', word => {
+        expect(scrub(`${word}10.1.2.3${word}`)).toBe(`${word}[ip]${word}`);
+        expect(scrub(`${word}4111 1111 1111 1111${word}`)).toBe(`${word}[card]${word}`);
+        expect(scrub(`${word}Bearer abc.DEF${word}`)).toBe(`${word}Bearer [token]${word}`);
+        expect(scrub(`${word}eyJhbGci.eyJzdWIi.c2ln${word}`)).toBe(`${word}[jwt]${word}`);
+        expect(cleanBody(`/a?q=${word}Bearer abc.DEF`, privacy())).toBe(`/a?q=${word}Bearer [token]`);
+        // An ASCII one does not end a word.
+        expect(scrub('v10.1.2.3 _10.1.2.3 10.1.2.3x')).toBe('v10.1.2.3 _10.1.2.3 10.1.2.3x');
+    });
+
+    it('keeps a position in a stack frame only (the C# cases)', () => {
+        const body = text => cleanBody(text, privacy());
+        // In the message, the digits are the token's.
+        expect(body('Error: GET https://x.test/a?token=abc:123456\n    at f (https://x.test/a?token=abc:1:2)'))
+            .toBe('Error: GET https://x.test/a?token=REDACTED\n    at f (https://x.test/a?token=REDACTED:1:2)');
+        expect(body('f@https://x.test/a?token=abc:1:2\n@blob:https://x.test/b?token=abc:3:4'))
+            .toBe('f@https://x.test/a?token=REDACTED:1:2\n@blob:https://x.test/b?token=REDACTED:3:4');
+        // Too long for a line.
+        expect(body('    at f (https://x.test/card:4111111111111111)')).toBe('    at f (https://x.test/card:[card])');
+    });
+
+    it.each([
+        ['at checkout received https://x.test/a?token=abc:12:34', 'at checkout received https://x.test/a?token=REDACTED'],
+        ['at checkout received (https://x.test/a?token=abc:12:34)', 'at checkout received (https://x.test/a?token=REDACTED'],
+        ['at https://x.test/a?token=abc:123456', 'at https://x.test/a?token=REDACTED'],
+        ['    at async https://x.test/a?token=abc:1:2', '    at async https://x.test/a?token=REDACTED:1:2'],
+        ['    at async Object.f [as g] (https://x.test/a?token=abc:1:2)', '    at async Object.f [as g] (https://x.test/a?token=REDACTED:1:2)'],
+        ['    at new Foo (https://x.test/a?token=abc:1:2)', '    at new Foo (https://x.test/a?token=REDACTED:1:2)'],
+        ['    at eval (eval at f (https://x.test/a?token=abc:1:2), <anonymous>:3:4)', '    at eval (eval at f (https://x.test/a?token=REDACTED:1:2), <anonymous>:3:4)'],
+    ])('takes a line that starts with "at" for a frame by its shape: %s (the C# cases)', (text, expected) => {
+        expect(cleanBody(text, privacy())).toBe(expected);
+    });
+
+    it.each([
+        ['GET /p?note=Bearer\nabc.DEF-123 failed', 'GET /p?note=Bearer [token] failed'],
+        ['GET /p?note=Bearer\r\n  abc.DEF-123', 'GET /p?note=Bearer [token]'],
+        ['/a?type=Bearer\r\n   at Foo.Bar()', '/a?type=Bearer\r\n   at Foo.Bar()'],
+        ['/a?type=Bearer\r\n ---> System.Exception: x', '/a?type=Bearer\r\n ---> System.Exception: x'],
+        ['/a?type=Bearer\nf@https://x.test/a.js:1:2', '/a?type=Bearer\nf@https://x.test/a.js:1:2'],
+        ['/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2', '/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2'],
+    ])('scrubs a bearer token on the line after a URL, but no frame: %j (the C# cases)', (text, expected) => {
+        expect(cleanBody(text, privacy())).toBe(expected);
+        expect(cleanBody(text, privacy({ scrubPatterns: false }))).toBe(text);
+    });
+
+    it.each([
+        ['a%26b=secret&x=1', 'a%26b=REDACTED&x=1'],
+        ['x=1&api%3Dkey=secret%26y&z=2', 'x=1&api%3Dkey=REDACTED&z=2'],
+        ['what%3f=secret', 'what%3f=REDACTED'],
+        ['next=%2Fcb%3Fx%3D1%26a%2526b%3Dsecret%26y%3D2', 'next=%2Fcb%3Fx%3D1%26a%2526b%3DREDACTED%26y%3D2'],
+        ['a%26c=1&b=2&%26=3', 'a%26c=1&b=2&%26=3'],
+    ])('redacts a configured name that holds a delimiter: %s (the C# cases)', (query, expected) => {
+        const p = privacy({ redactQueryParameters: ['a&b', 'api=key', 'what?'] });
+        expect(redactUrl(`https://x.test/p?${query}`, p)).toBe(`https://x.test/p?${expected}`);
+        expect(cleanBody(`GET /p?${query} failed`, p)).toBe(`GET /p?${expected} failed`);
+    });
+
+    it('keeps a URL in a text as given, without its credentials (the C# cases)', () => {
+        const body = text => cleanBody(text, privacy({ scrubPatterns: false }));
+        expect(body('at webpack-internal:///./a.js?q=é&token=abc:1:2')).toBe('at webpack-internal:///./a.js?q=é&token=REDACTED:1:2');
+        // One no parser accepts.
+        expect(body('GET https://x.test:port/a?token=abc')).toBe('GET https://x.test:port/a?token=REDACTED');
+        expect(body('GET https://jane:pw@x.test/a')).toBe('GET https://x.test/a');
+    });
+
+    it('redacts an array of exception texts', () => {
+        const record = log({ attributes: { 'exception.message': ['GET https://x.test/a?token=abc', 'plain'] } });
+        applyPrivacy(record, privacy());
+        expect(record.attributes['exception.message']).toEqual(['GET https://x.test/a?token=REDACTED', 'plain']);
+    });
+
+    it('reads a long line after a bearer word in linear time', () => {
+        const text = '/a?type=Bearer\n' + '*'.repeat(1_000_000);
+        expect(cleanBody(text, privacy())).toBe(text);
+    }, 10_000);
+
+    it('reads a long run of dotted text in linear time', () => {
+        const text = 'a.'.repeat(500_000) + '?';
+        expect(cleanBody(text, privacy())).toBe(text);
+    }, 10_000);
 
     it('redacts http.target as a URL, kept relative (as the C# side does)', () => {
         const record = log({ attributes: { 'http.target': '/orders?token=abc&page=2#access_token=z' } });

@@ -280,6 +280,9 @@
         // them as value changes). Calling it again updates the key list in place, and an empty list
         // effectively disables the suppression, so no separate unregister call is needed - the
         // listener is garbage-collected with the element itself.
+        // A key named alone is suppressed only when pressed alone. One pressed with modifiers is named
+        // with them, in the order Mod (Ctrl, or Command), Alt, Shift: "Shift+ArrowDown", "Mod+Shift+End",
+        // "Mod+a" (a letter in lower case, whatever Shift or Caps Lock makes of it).
         // A key typed into an editable element inside the container (an input in a carousel slide,
         // for example) belongs to that element (the arrow keys move its caret), so its default
         // action is left alone. The event itself still travels on: Blazor dispatches keydown from a
@@ -297,7 +300,11 @@
 
                 element.addEventListener('keydown', (e: KeyboardEvent) => {
                     const currentKeys = (element as any).__bitPreventKeys as string[];
-                    if (!currentKeys || currentKeys.indexOf(e.key) < 0 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+                    if (!currentKeys || !e.key) return;
+
+                    const modifiers = (e.ctrlKey || e.metaKey ? 'Mod+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '');
+                    const key = modifiers && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+                    if (currentKeys.indexOf(modifiers + key) < 0) return;
 
                     const target = e.target;
                     if (target !== element && target instanceof Element &&

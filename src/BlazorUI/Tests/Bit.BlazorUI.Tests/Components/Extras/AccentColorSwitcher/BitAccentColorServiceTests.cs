@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -397,9 +398,9 @@ public class BitAccentColorServiceTests : BunitTestContext
         var service = GetService();
         await service.InitializeAsync(new BitAccentColorConfig
         {
-            DeriveTokens = (seed, isDark) =>
+            DeriveTokens = context =>
             {
-                calls.Add((seed, isDark));
+                calls.Add((context.Seed, context.IsDark));
                 return tokens;
             }
         });
@@ -428,9 +429,9 @@ public class BitAccentColorServiceTests : BunitTestContext
         var service = GetService();
         await service.InitializeAsync(new BitAccentColorConfig
         {
-            DeriveTokens = (seed, _) =>
+            DeriveTokens = context =>
             {
-                received = seed;
+                received = context.Seed;
                 return new Dictionary<string, string>();
             }
         });
@@ -448,7 +449,7 @@ public class BitAccentColorServiceTests : BunitTestContext
         {
             FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss,
             Persistence = BitAccentColorPersistence.All,
-            DeriveTokens = static (_, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" }
+            DeriveTokens = static context => new Dictionary<string, string> { ["--bit-clr-pri"] = context.IsDark ? "#cfbdfe" : "#65558f" }
         });
 
         await service.ApplyAsync(BitAccentColorPresets.Purple);
@@ -468,7 +469,7 @@ public class BitAccentColorServiceTests : BunitTestContext
         var service = GetService();
         await service.InitializeAsync(new BitAccentColorConfig
         {
-            DeriveTokens = (_, _) =>
+            DeriveTokens = _ =>
             {
                 calls++;
                 return new Dictionary<string, string>();
@@ -485,7 +486,7 @@ public class BitAccentColorServiceTests : BunitTestContext
     public async Task BitAccentColorServiceShouldApplyTheRegisteredDerivationBeforeInitialization()
     {
         Context.Services.AddBitBlazorUIExtrasServices(accentColor: options =>
-            options.DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
+            options.DeriveTokens = static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
 
         // An app with a color picker of its own and no switcher on the page never initializes the service.
         await Context.Services.GetRequiredService<BitAccentColorService>().ApplyAsync(BitAccentColorPresets.Purple);
@@ -499,7 +500,7 @@ public class BitAccentColorServiceTests : BunitTestContext
     public async Task BitAccentColorServiceShouldNotKeepTheRegisteredDerivationUnderAnExplicitConfig()
     {
         Context.Services.AddBitBlazorUIExtrasServices(accentColor: options =>
-            options.DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
+            options.DeriveTokens = static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" });
 
         var service = Context.Services.GetRequiredService<BitAccentColorService>();
         await service.InitializeAsync(new BitAccentColorConfig());
@@ -509,15 +510,98 @@ public class BitAccentColorServiceTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitAccentColorServiceShouldApplyNothingForADerivationThatReturnsNull()
+    public async Task BitAccentColorServiceShouldApplyTheFactoryPaletteForADerivationThatReturnsNull()
     {
         var service = GetService();
-        await service.InitializeAsync(new BitAccentColorConfig { DeriveTokens = static (_, _) => null! });
+        await service.InitializeAsync(new BitAccentColorConfig { DeriveTokens = static _ => null });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var applied = GetAppliedTokens();
+        foreach (var (name, value) in BitThemeUtilities.ToCssVariables(BitThemeFactory.CreateLightThemeFromSeed(BitAccentColorPresets.Purple)))
+        {
+            Assert.AreEqual(value, applied[name], name);
+        }
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldApplyNothingForADerivationThatReturnsNoTokens()
+    {
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig { DeriveTokens = static _ => new Dictionary<string, string>() });
 
         await service.ApplyAsync(BitAccentColorPresets.Purple);
 
         Assert.AreEqual(BitAccentColorPresets.Purple, service.ActiveAccent);
         Assert.AreEqual(0, GetAppliedTokens().Count);
+    }
+
+    [TestMethod,
+        DataRow("material", "material"),
+        DataRow("glass", "glass"),
+        DataRow("Material", null),
+        DataRow("fluent2", null),
+        DataRow(null, null)]
+    public async Task BitAccentColorServiceShouldDeriveForTheDesignSystemOfThePage(string? attributeValue, string? expected)
+    {
+        Context.JSInterop.Setup<string?>("BitBlazorUI.Theme.get").SetResult("fluent2-dark");
+        Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult(attributeValue);
+
+        var contexts = new List<BitAccentColorDerivationContext>();
+
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            DesignSystemAttribute = "data-design-system",
+            DesignSystems = ["material", "glass"],
+            DeriveTokens = context =>
+            {
+                contexts.Add(context);
+                return null;
+            }
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var context = contexts.Single();
+        Assert.AreEqual(expected, context.DesignSystem, "The first-paint CSS has no rules of its own for a value that is not listed, so the runtime cannot either.");
+        Assert.AreEqual("fluent2-dark", context.ThemeName);
+        Assert.IsTrue(context.IsDark);
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotReadTheDesignSystemWhenNoneAreToldApart()
+    {
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig { DesignSystemAttribute = "data-design-system", DeriveTokens = static _ => null });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.AccentColor.getRootAttribute"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldSnapshotEveryDesignSystem()
+    {
+        Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult("glass");
+
+        var service = GetService();
+        await service.InitializeAsync(new BitAccentColorConfig
+        {
+            FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss,
+            Persistence = BitAccentColorPersistence.All,
+            DesignSystemAttribute = "data-design-system",
+            DesignSystems = ["material", "glass"],
+            DeriveTokens = static context => new Dictionary<string, string> { ["--ds"] = context.DesignSystem ?? "none" }
+        });
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var css = (string)Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.AccentColor.apply").Arguments[1]!;
+        foreach (var name in new[] { "material", "glass", "none" })
+        {
+            StringAssert.Contains(css, $"{{--ds:{name};}}", "The pages of every design system share the one snapshot of their origin.");
+        }
     }
 
     [TestMethod]
@@ -528,7 +612,7 @@ public class BitAccentColorServiceTests : BunitTestContext
         {
             FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss,
             Persistence = BitAccentColorPersistence.All,
-            DeriveTokens = static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" },
+            DeriveTokens = static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#65558f" },
             DeriveTokensVersion = "shop-2",
         });
 
@@ -576,12 +660,176 @@ public class BitAccentColorServiceTests : BunitTestContext
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.clear"));
     }
 
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldDeriveAgainWhenThePageChangesItsDesignSystemMeanwhile()
+    {
+        var designSystem = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult("material");
+
+        var derived = new List<string?>();
+        var service = GetService();
+        await service.InitializeAsync(DesignSystemsConfig(derived, () => designSystem.SetResult("glass")));
+
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        CollectionAssert.AreEqual(new[] { "material", "glass" }, derived, "The tokens painted last have to be those of the page's own design system.");
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotWaitForTheDesignSystemOnASchemeSwitch()
+    {
+        Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult("material");
+
+        var derived = new List<string?>();
+        var service = GetService();
+        await service.InitializeAsync(DesignSystemsConfig(derived));
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        // Left unanswered on purpose: the round trip the old scheme's colors would stay on screen for.
+        var read = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system");
+        RaiseThemeChanged("fluent-dark", "fluent-light");
+        CollectionAssert.AreEqual(new[] { "material", "material" }, derived);
+
+        read.SetResult("glass");
+        // Queued behind the reapply, which nothing hands out: the answer above resumes it on another thread.
+        await service.ReapplyAsync();
+        CollectionAssert.AreEqual(new[] { "material", "material", "glass", "glass" }, derived);
+        Assert.AreEqual(4, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Theme.applyTheme"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldReapplyForAnotherDesignSystemWithoutTouchingTheStores()
+    {
+        var designSystem = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult("material");
+
+        var derived = new List<string?>();
+        var service = GetService();
+        await service.InitializeAsync(DesignSystemsConfig(derived));
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        var changes = 0;
+        service.AccentChanged += (_, _) => changes++;
+        designSystem.SetResult("glass");
+        await service.ReapplyAsync();
+
+        Assert.AreEqual("glass", derived[^1]);
+        Assert.AreEqual(0, changes);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.apply"), "Only the pick writes the stores.");
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotClearTheStoredAccentWhenReappliedBeforeTheRestore()
+    {
+        var service = GetService();
+
+        await service.ReapplyAsync();
+
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier is "BitBlazorUI.AccentColor.clear" or "BitBlazorUI.AccentColor.apply" or "BitBlazorUI.Theme.applyTheme"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldReapplyOnlyOnceTheRestoreInFlightIsDone()
+    {
+        var getPersisted = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getPersisted", _ => true);
+
+        var service = GetService();
+        _ = service.InitializeAsync(new BitAccentColorConfig { Persistence = BitAccentColorPersistence.All });
+
+        var reapply = service.ReapplyAsync();
+        Assert.IsFalse(reapply.IsCompleted);
+
+        getPersisted.SetResult(BitAccentColorPresets.Purple.TrimStart('#'));
+        await reapply;
+
+        Assert.AreEqual(2, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Theme.applyTheme"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldApplyAgainAfterAnEnhancedNavigation()
+    {
+        var designSystem = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system").SetResult("material");
+
+        var derived = new List<string?>();
+        var service = GetService();
+        await service.InitializeAsync(DesignSystemsConfig(derived));
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+        await service.ApplyAsync(BitAccentColorPresets.Green);
+
+        // Plays the part of the client script, which is handed the one receiver.
+        var reference = Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.AccentColor.registerDotNetNotifier").Arguments[0]!;
+        var receiver = reference.GetType().GetProperty("Value")!.GetValue(reference)!;
+        designSystem.SetResult("glass");
+        await (Task)receiver.GetType().GetMethod("NotifyEnhancedLoad")!.Invoke(receiver, null)!;
+
+        Assert.AreEqual("glass", derived[^1]);
+        Assert.AreEqual(2, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.AccentColor.apply"));
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldNotHandADerivationTheDesignSystemOfAnother()
+    {
+        var read = Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getRootAttribute", "data-design-system");
+
+        var registered = new List<string?>();
+        var explicitly = new List<string?>();
+        Context.Services.AddBitBlazorUIExtrasServices(accentColor: options =>
+        {
+            options.DesignSystemAttribute = "data-design-system";
+            options.DesignSystems = ["material"];
+            options.DeriveTokens = context => { registered.Add(context.DesignSystem); return null; };
+        });
+        var service = Context.Services.GetRequiredService<BitAccentColorService>();
+
+        var apply = service.ApplyAsync(BitAccentColorPresets.Purple);
+        var initialize = service.InitializeAsync(new BitAccentColorConfig
+        {
+            DesignSystemAttribute = "data-design-system",
+            DesignSystems = ["glass"],
+            DeriveTokens = context => { explicitly.Add(context.DesignSystem); return null; }
+        });
+
+        read.SetResult("material");
+        await Task.WhenAll(apply, initialize);
+
+        Assert.IsTrue(registered.Concat(explicitly).Any());
+        Assert.IsTrue(registered.All(d => d is "material"));
+        Assert.IsTrue(explicitly.All(d => d is null), "It never listed the design system of the page.");
+    }
+
+    [TestMethod]
+    public async Task BitAccentColorServiceShouldReportAMalformedDesignSystemAttributeRatherThanThrow()
+    {
+        var log = TestMisuseLog.AddTo(Context.Services);
+
+        var derived = new List<string?>();
+        var config = DesignSystemsConfig(derived);
+        config.DesignSystemAttribute = "data:ds";
+
+        var service = GetService();
+        await service.InitializeAsync(config);
+        await service.ApplyAsync(BitAccentColorPresets.Purple);
+
+        Assert.IsNull(derived.Single());
+        StringAssert.Contains(log.Warnings.Single(), "data:ds");
+    }
+
+    private static BitAccentColorConfig DesignSystemsConfig(List<string?> derived, Action? whileDeriving = null) => new()
+    {
+        DesignSystemAttribute = "data-design-system",
+        DesignSystems = ["material", "glass"],
+        DeriveTokens = context =>
+        {
+            derived.Add(context.DesignSystem);
+            whileDeriving?.Invoke();
+            return new Dictionary<string, string> { ["--ds"] = context.DesignSystem ?? "none" };
+        }
+    };
+
     private static BitAccentColorConfig RecordingConfig(List<(string Seed, bool IsDark)> calls) => new()
     {
-        DeriveTokens = (seed, isDark) =>
+        DeriveTokens = context =>
         {
-            calls.Add((seed, isDark));
-            return new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" };
+            calls.Add((context.Seed, context.IsDark));
+            return new Dictionary<string, string> { ["--bit-clr-pri"] = context.IsDark ? "#cfbdfe" : "#65558f" };
         }
     };
 
