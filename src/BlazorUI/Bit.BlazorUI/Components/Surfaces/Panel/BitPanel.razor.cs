@@ -204,7 +204,9 @@ public partial class BitPanel : BitComponentBase
     /// <remarks>
     /// While it is open the panel has an entry of its own in the browser's history, at the same url, which is what going
     /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
-    /// last one opened.
+    /// last one opened. A surface opened over the panel that holds the page without closing on Back itself (a message box,
+    /// a Modal without its CloseOnBack) keeps the press from closing the panel under it: going back does nothing until it is
+    /// closed, so set CloseOnBack on that one too.
     /// <br />
     /// Going back is a dismissal by the user like the Escape key: <see cref="OnDismissing"/> can refuse it, and the panel and
     /// the page then both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are about the overlay and the
@@ -212,6 +214,10 @@ public partial class BitPanel : BitComponentBase
     /// <br />
     /// A browser may skip an entry added before the user has touched the page, so a panel opened as the page loads
     /// can still be left together with it.
+    /// <br />
+    /// In an app without an interactive Router (interactivity per page or component), bit.blazorui.js has to be loaded before
+    /// Blazor's own script: Blazor's enhanced navigation otherwise fetches the page again each time the
+    /// panel closes. Lazily loaded scripts always come after it.
     /// </remarks>
     [Parameter] public bool CloseOnBack { get; set; }
 
@@ -1018,16 +1024,16 @@ public partial class BitPanel : BitComponentBase
         {
             if (wanted is false) return;
 
-            _backButtonWatch = new(_js, _services, HandleOnBack);
+            _backButtonWatch = new(_js, _services, _ContainerId, HandleOnBack, DispatchExceptionAsync);
         }
 
         _ = _backButtonWatch.SetAsync(wanted);
     }
 
-    // Answers whether the panel closed: while it has not, the page is not left either.
-    private async Task<bool> HandleOnBack()
+    // Answers whether the panel closed, null when it was already: while it has not, the page is not left either.
+    private async Task<bool?> HandleOnBack()
     {
-        if (IsDisposed || IsOpen is false) return true;
+        if (IsDisposed || IsOpen is false) return null;
 
         await ClosePanel(BitPanelDismissReason.Back);
 

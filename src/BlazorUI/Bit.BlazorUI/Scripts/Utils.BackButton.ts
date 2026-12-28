@@ -7,19 +7,26 @@
         // back lands on the page itself rather than on the one before it. The entries of one page are a group: every one
         // carries the id of the group and its depth in it, the page's own entry being depth 0, and the script keeps the
         // depth the page is at equal to the number of open surfaces. A depth is all an entry stands for - never a
-        // particular surface - so surfaces can close in any order.
-
-        // The property of history.state an entry is marked with, merged into what the router keeps there.
-        export const BACK_STATE = '_bitBack';
+        // particular surface - so surfaces can close in any order. (For a while there can be fewer entries than surfaces: see
+        // settleBackEntries.)
+        //
+        // The router numbers the entries it pushes (_index), and the ones added here carry the number of the page's own. So it
+        // never hears of a move within a group: to it nothing has moved, and undoing that, as it does to ask a navigation
+        // guard, is a history.go(0), which reloads the page.
 
         // How long an entry outlives the surface it was added for. A surface that closes is often followed by another one
         // opening, which takes the entry over, or by a navigation, which a history.back() still under way would undo.
         export const BACK_DELAY = 100;
 
+        // The answers of OnBack: the surface stays, the press closed it, or it was closed already.
+        export const BACK_STAYED = 0;
+        export const BACK_CLOSED = 1;
+        export const BACK_WAS_CLOSED = 2;
+
         // `state` of a layer: open; asking, while .NET is deciding on a press that has already taken its entry; held, the
         // same with the entry given back, for a guard that takes its time (a confirmation shown to the user).
         export const _back = {
-            layers: [] as { id: string, dotnetObj: DotNetObject, state: 'open' | 'asking' | 'held' }[],
+            layers: [] as { id: string, surfaceId: string, dotnetObj: DotNetObject, state: 'open' | 'asking' | 'held' }[],
             // The group and depth of the entry the page is at, as last seen; no group when it is not one of ours.
             group: null as string | null,
             depth: 0,
@@ -29,15 +36,26 @@
             href: '',
             state: null as any,
             // The history.go of the script's own that has not landed yet.
-            traversal: null as { to: number, from: number, length: number, timer: number, pushed: { state: any, url: string }[], recovering?: boolean } | null,
-            timer: 0
+            traversal: null as { to: number, from: number, length: number, timer: number, pushed: { state: any, url: string }[], recovering?: boolean, restore?: boolean } | null,
+            timer: 0,
+            // Whether the settling that is waiting for the timer is to restore (settleBackEntries).
+            timerRestore: false,
+            // Where the page is in the history and the number the router gave that entry, whether a script asked for the last
+            // traversal, whether the browser is known to tell (WebKit says of every one that the user did), and the jump the
+            // router may be about to undo (correctBackJump). All of the Navigation API.
+            at: -1,
+            index: 0,
+            scripted: false,
+            tells: false,
+            jump: null as { short: number, to: number, time: number } | null
         };
 
         // Gives an open surface its entry, and calls its OnBack once the user goes back over it. OnBack answers whether the
-        // surface closed: one that did not is given its entry back, so the page is not left on the next press either.
-        export function watchBackButton(id: string, dotnetObj: DotNetObject) {
+        // surface closed (BACK_*): one that did not is given its entry back, so the page is not left on the next press either.
+        // surfaceId is an element of the surface, which tells what covers it.
+        export function watchBackButton(id: string, dotnetObj: DotNetObject, surfaceId: string) {
             const back = Utils._back;
-            const layer = { id, dotnetObj, state: 'open' as const };
+            const layer = { id, surfaceId, dotnetObj, state: 'open' as const };
 
             const index = back.layers.findIndex(l => l.id === id);
             if (index < 0) back.layers.push(layer); else back.layers[index] = layer;
@@ -45,7 +63,15 @@
             // From here on for good: the entries outlive the surfaces they were added for.
             if (!Utils._backPopState) {
                 Utils._backPopState = Utils.handleBackPopState;
-                (window as any).navigation?.addEventListener?.('currententrychange', Utils.handleBackEntryChange);
+
+                const navigation = (window as any).navigation;
+                navigation?.addEventListener?.('currententrychange', Utils.handleBackEntryChange);
+                navigation?.addEventListener?.('navigate', (e: any) => {
+                    if (e.navigationType !== 'traverse') return;
+                    back.scripted = !e.userInitiated;
+                    back.tells ||= back.scripted;
+                });
+                Utils.trackBackEntry();
             }
 
             Utils.settleBackEntries();
@@ -65,30 +91,48 @@
         // one on top of the page the app is at now.
         export function syncBackButton() {
             Utils.settleBackEntries();
+            // Once more after what the new page adds to the state of its entry as it renders (BitAppShell): without the
+            // Navigation API nothing tells of that, and the entry is given this state when it is come back to.
+            Utils.settleBackEntriesLater();
         }
 
         export function _heldBackLayers() {
             return Utils._back.layers.filter(l => l.state !== 'asking');
         }
 
-        export function settleBackEntriesLater() {
-            clearTimeout(Utils._back.timer);
-            Utils._back.timer = window.setTimeout(() => Utils.settleBackEntries(), Utils.BACK_DELAY);
+        export function settleBackEntriesLater(restore?: boolean) {
+            const back = Utils._back;
+
+            clearTimeout(back.timer);
+            back.timerRestore ||= !!restore;
+            back.timer = window.setTimeout(() => {
+                const restoring = back.timerRestore;
+                back.timerRestore = false;
+                Utils.settleBackEntries(restoring);
+            }, Utils.BACK_DELAY);
         }
 
-        // Brings the entries in line with the surfaces that are open. `restore` takes a refused press back by going forward
-        // to the entry it left rather than by adding one: a browser may skip an entry added without the user having
-        // touched the page since, and the guard would then hold only the first press.
+        // Brings the entries in line with the surfaces that are open. `restore` takes a press back by going forward to the
+        // entry it left rather than by adding one: a browser may skip an entry added without the user having touched the page
+        // since, and the guard would then hold only the first press. The same goes for a surface opened while a press is being
+        // decided on - the confirmation of a guard, itself closing on Back. Where there are not enough entries to go forward
+        // to, the ones there are do: a press takes one, closes the surface on top, and is given back for the others.
         export function settleBackEntries(restore?: boolean) {
             const back = Utils._back;
 
             // Where the traversal lands settles again.
-            if (back.traversal) return;
+            if (back.traversal) {
+                back.traversal.restore ||= !!restore;
+                return;
+            }
 
             try {
                 Utils.locateBackEntry();
 
-                const wanted = Utils._heldBackLayers().length;
+                let wanted = Utils._heldBackLayers().length;
+
+                restore ||= back.layers.some(l => l.state !== 'open');
+                if (restore) wanted = Math.min(wanted, Math.max(1, back.depth + back.ahead));
 
                 if (back.group === null) {
                     if (wanted === 0) return;
@@ -165,6 +209,10 @@
 
         export function traverseBackEntries(delta: number) {
             const back = Utils._back;
+
+            // The entry left behind does not restore its scroll position, as when one is added on top of it.
+            if (delta > 0) history.scrollRestoration = 'manual';
+
             Utils.goBackEntries(delta, { to: back.depth + delta, from: back.depth });
         }
 
@@ -194,14 +242,35 @@
             history.go(delta);
         }
 
-        // The app navigated while a traversal of the script's own is on its way, which is about to take the page back from
-        // there. What it navigated to is kept, to be put back where the traversal lands: Chromium forgets the entry, and
-        // its history.length with it.
+        // The app added an entry or replaced the one the page is at.
         export function handleBackEntryChange(e: any) {
+            if (e.navigationType !== 'push' && e.navigationType !== 'replace') return;
+
             const back = Utils._back;
             const traversal = back.traversal;
-            if (!traversal || traversal.recovering) return;
 
+            Utils.trackBackEntry();
+
+            if (!traversal) {
+                // The script's own.
+                if (e.navigationType === 'push' && history.state?.[Utils.BACK_STATE]?.group === back.group && back.group !== null) return;
+
+                const left = back.href;
+                Utils.locateBackEntry();
+
+                // The router raises no LocationChanged for a link to a part of the page (syncBackButton), and nothing of
+                // the page goes away with it. Not from inside its pushState, which it is not done with.
+                if (e.navigationType === 'push' && back.layers.length > 0 && location.hash && left.split('#')[0] === location.href.split('#')[0]) {
+                    queueMicrotask(() => Utils.settleBackEntries());
+                }
+                return;
+            }
+
+            if (traversal.recovering) return;
+
+            // A traversal of the script's own is on its way, which is about to take the page back from there. What the app
+            // navigated to is kept, to be put back where the traversal lands: Chromium forgets the entry, and its
+            // history.length with it.
             const entry = { state: history.state, url: location.href };
 
             if (e.navigationType === 'push') {
@@ -235,9 +304,74 @@
             // Not before the event is over: WebKit reads it only then, and would scroll the page back to where it was when
             // the surface opened.
             setTimeout(() => {
+                // On the way forward again: see traverseBackEntries.
+                if (back.traversal && back.traversal.to > back.traversal.from) return;
+
                 const current = history.state?.[Utils.BACK_STATE];
                 if (current && current.group === mark.group && current.depth === mark.depth) history.scrollRestoration = mark.scroll;
             });
+        }
+
+        // Remembers where in the history the page is.
+        export function trackBackEntry() {
+            const back = Utils._back;
+            back.at = (window as any).navigation?.currentEntry?.index ?? -1;
+            back.index = history.state?._index ?? 0;
+            back.jump = null;
+        }
+
+        // To ask a navigation guard, the router undoes a traversal, and repeats it once it is let through - by as many entries
+        // as its own numbers are apart. A jump over the entries added here (from the menu of the Back button) is more than
+        // that, so either would end up short of where it was meant to go, on another page than the app is showing. Where the
+        // page lands on just that entry because a script asked for it, it is taken the rest of the way, and the router hears of
+        // the landing it was waiting for. Answers whether it was. WebKit does not tell who asked, so one right behind the jump
+        // counts as well: the router undoes it as it hears of it. (A guard that then takes its time to let the jump through
+        // leaves WebKit on a page short of it, shown as it should be.) Needs the Navigation API: without it nothing tells how
+        // far the page has come.
+        export function correctBackJump() {
+            const back = Utils._back;
+            const { at, index, jump } = back;
+
+            const landed = (window as any).navigation?.currentEntry?.index ?? -1;
+
+            if (jump && landed === jump.short && (back.scripted || performance.now() - jump.time < 500)) {
+                back.jump = null;
+                history.go(jump.to - landed);
+                return true;
+            }
+
+            Utils.trackBackEntry();
+
+            const moved = back.at - at;
+            const told = back.index - index;
+            if (at >= 0 && back.at >= 0 && told !== 0 && Math.sign(told) === Math.sign(moved) && told !== moved) {
+                back.jump = { short: back.at - told, to: at, time: performance.now() };
+            }
+
+            return false;
+        }
+
+        export function backLayerRoot(layer: { surfaceId: string }) {
+            return document.getElementById(layer.surfaceId)?.closest<HTMLElement>(Utils.SURFACES) ?? null;
+        }
+
+        // The held layers whose surface is still open on the screen: one that is closed there is let go of a round trip later
+        // on a circuit (unwatchBackButton), and a press in between is not about it.
+        export function shownBackLayers() {
+            return Utils._heldBackLayers().filter(l => Utils.backLayerRoot(l)?.hasAttribute('inert') === false);
+        }
+
+        // Whether another surface is open over that of a layer, one that holds the page and does not close on Back itself (a
+        // message box): the user is looking at that one, so a press does not close what is under it.
+        export function isBackLayerCovered(layer: { surfaceId: string }) {
+            const index = Utils._surfaceStack.indexOf(Utils.backLayerRoot(layer)!);
+            if (index < 0) return false;
+
+            const watched = Utils._back.layers.map(Utils.backLayerRoot);
+
+            return Utils._surfaceStack.slice(index + 1).some(s => !s.hasAttribute('inert') && !watched.includes(s) && Utils.takesLayer(s)
+                // What a modeless one renders without.
+                && (s.hasAttribute('data-bit-surface') || s.querySelector(':scope > .bit-mdl-ovl, :scope > .bit-dlg-ovl, :scope > .bit-pnl-ovl') !== null));
         }
 
         export function handleBackPopState(e: PopStateEvent) {
@@ -249,6 +383,7 @@
                 if (traversal) {
                     back.traversal = null;
                     clearTimeout(traversal.timer);
+                    Utils.trackBackEntry();
 
                     if (traversal.recovering) {
                         // Back on the page the app navigated to, which the router never heard was left.
@@ -279,13 +414,18 @@
                         if (mark.depth === traversal.to) {
                             e.stopImmediatePropagation();
                             Utils.landOnBackEntry(mark);
-                            Utils.settleBackEntries();
+                            Utils.settleBackEntries(traversal.restore || traversal.to > traversal.from);
                             return;
                         }
                     }
+                } else if (Utils.correctBackJump()) {
+                    e.stopImmediatePropagation();
+                    return;
                 }
 
-                const inside = !!mark && mark.group === back.group;
+                // Not where the depth is the same: the page is back from an entry the app added without a word - a link to a
+                // part of the page, in a browser without the Navigation API - which the router knows of.
+                const inside = !!mark && mark.group === back.group && mark.depth !== back.depth;
 
                 if (inside && mark.depth > back.depth) {
                     // Forward, onto the entry of a surface that has closed: there is nothing to see on it, so it is passed
@@ -301,20 +441,32 @@
                     return;
                 }
 
-                if (inside && back.layers.length > 0) {
+                if (inside) {
                     // The user went back over the entries of open surfaces. The page is the same one, so the router is not
                     // told: it would render the page again, which loses its state in an app whose Router has a Navigating
                     // template, and ask the app's navigation guards about a page nobody is leaving.
                     e.stopImmediatePropagation();
 
-                    const passed = Utils._heldBackLayers().slice(mark.depth).reverse();
+                    const steps = back.depth - mark.depth;
+                    const held = Utils.shownBackLayers();
+                    // The entries on top that no surface is left for go first, and then one goes for each surface.
+                    const count = Math.max(0, Math.min(back.depth, held.length) - mark.depth);
+                    const passed = held.slice(held.length - count).reverse();
+
                     Utils.landOnBackEntry(mark);
 
-                    const deciding = passed.some(l => l.state === 'held');
-                    passed.filter(l => l.state === 'open').forEach(l => Utils.askBackLayer(l));
+                    if (count === 0) {
+                        // Only over what a surface that has just closed left behind, or one a page was opened from: the
+                        // press was meant for what comes next. Once the entry has its scroll position (landOnBackEntry).
+                        setTimeout(() => history.go(-steps));
+                        return;
+                    }
 
-                    // Still deciding on an earlier press: this one is no other answer.
-                    if (deciding) Utils.settleBackEntries(true);
+                    passed.filter(l => l.state === 'open' && !Utils.isBackLayerCovered(l)).forEach(l => Utils.askBackLayer(l));
+
+                    // The ones that stay: still deciding on an earlier press, which this one is no other answer to, covered
+                    // by another surface, or under the one this press was for.
+                    if (Utils.shownBackLayers().length > back.depth) Utils.settleBackEntries(true);
                     return;
                 }
 
@@ -331,8 +483,10 @@
             } catch (ex) { console.error("BitBlazorUI.Utils.handleBackPopState:", ex); }
         }
 
-        export async function askBackLayer(layer: { id: string, dotnetObj: DotNetObject, state: 'open' | 'asking' | 'held' }) {
+        export async function askBackLayer(layer: typeof Utils._back.layers[number]) {
             const back = Utils._back;
+            const { group, depth } = back;
+            const byUser = back.tells && !back.scripted;
 
             layer.state = 'asking';
 
@@ -342,20 +496,36 @@
                 Utils.settleBackEntries(true);
             }, Utils.BACK_DELAY);
 
-            // An app that cannot answer - a circuit that is gone - must not keep the user on the page.
-            let closed = true;
+            // An app that cannot answer - a circuit that is gone - must not keep the user on the page. (A guard that throws does
+            // answer: see BitBackButtonWatch.)
+            let answer = Utils.BACK_CLOSED;
             try {
-                closed = await layer.dotnetObj.invokeMethodAsync<boolean>('OnBack');
+                answer = await layer.dotnetObj.invokeMethodAsync<number>('OnBack');
             } catch { }
 
             clearTimeout(hold);
 
+            if (answer === Utils.BACK_WAS_CLOSED && !byUser && !back.layers.some(l => l.id === layer.id && l !== layer)) {
+                // The app closed the surface and went back itself, in one handler, and the press came ahead of the render that
+                // takes the surface off the screen: it was meant for what comes next. Not one known to be the user's, who
+                // pressed with the surface in front of them.
+                const leave = () => {
+                    // Its entry may have been given back meanwhile (hold).
+                    if (back.traversal) setTimeout(leave, 20);
+                    else if (back.group === group) history.go(depth - back.depth - 1);
+                };
+                back.layers = back.layers.filter(l => l !== layer);
+                leave();
+                Utils.settleBackEntriesLater(true);
+                return;
+            }
+
             // Closed, or opened again, while it was answering.
             if (!back.layers.includes(layer)) return;
 
-            if (closed) {
+            if (answer !== Utils.BACK_STAYED) {
                 back.layers.splice(back.layers.indexOf(layer), 1);
-                Utils.settleBackEntriesLater();
+                Utils.settleBackEntriesLater(true);
             } else {
                 layer.state = 'open';
                 Utils.settleBackEntries(true);

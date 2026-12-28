@@ -248,7 +248,9 @@ public partial class BitModal : BitComponentBase
     /// <remarks>
     /// While it is open the Modal has an entry of its own in the browser's history, at the same url, which is what going
     /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
-    /// last one opened.
+    /// last one opened. A surface opened over the Modal that holds the page without closing on Back itself (a message box,
+    /// a Dialog without its CloseOnBack) keeps the press from closing the Modal under it: going back does nothing until it is
+    /// closed, so set CloseOnBack on that one too.
     /// <br />
     /// Going back is a dismissal by the user like the Escape key: <see cref="CanClose"/> is asked first, and while it
     /// answers false the Modal and the page both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are
@@ -256,6 +258,10 @@ public partial class BitModal : BitComponentBase
     /// <br />
     /// A browser may skip an entry added before the user has touched the page, so a Modal opened as the page loads
     /// can still be left together with it.
+    /// <br />
+    /// In an app without an interactive Router (interactivity per page or component), bit.blazorui.js has to be loaded before
+    /// Blazor's own script: Blazor's enhanced navigation otherwise fetches the page again each time the
+    /// Modal closes. Lazily loaded scripts always come after it.
     /// </remarks>
     [Parameter] public bool CloseOnBack { get; set; }
 
@@ -1230,16 +1236,16 @@ public partial class BitModal : BitComponentBase
         {
             if (wanted is false) return;
 
-            _backButtonWatch = new(_js, _services, HandleOnBack);
+            _backButtonWatch = new(_js, _services, _ContainerId, HandleOnBack, DispatchExceptionAsync);
         }
 
         _ = _backButtonWatch.SetAsync(wanted);
     }
 
-    // Answers whether the Modal closed: while it has not, the page is not left either.
-    private async Task<bool> HandleOnBack()
+    // Answers whether the Modal closed, null when it was already: while it has not, the page is not left either.
+    private async Task<bool?> HandleOnBack()
     {
-        if (IsDisposing || IsOpen is false) return true;
+        if (IsDisposing || IsOpen is false) return null;
 
         if (_params.Disabled is true) return false;
 

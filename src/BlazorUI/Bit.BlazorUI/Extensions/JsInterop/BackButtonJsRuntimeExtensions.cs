@@ -7,11 +7,11 @@ namespace Bit.BlazorUI;
 internal static class BackButtonJsRuntimeExtensions
 {
     // Gives an open surface an entry of its own in the browser's history, and calls OnBack when the user goes back over it;
-    // see Utils.watchBackButton.
+    // see Utils.watchBackButton. surfaceId is the id of an element inside the surface.
     internal static ValueTask BitUtilsWatchBackButton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(
-        this IJSRuntime jsRuntime, string id, DotNetObjectReference<T> dotnetObj) where T : class
+        this IJSRuntime jsRuntime, string id, DotNetObjectReference<T> dotnetObj, string surfaceId) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchBackButton", id, dotnetObj);
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchBackButton", id, dotnetObj, surfaceId);
     }
 
     internal static ValueTask BitUtilsUnwatchBackButton(this IJSRuntime jsRuntime, string id)

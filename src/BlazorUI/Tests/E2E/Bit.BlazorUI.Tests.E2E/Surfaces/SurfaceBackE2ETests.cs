@@ -17,10 +17,10 @@ public class SurfaceBackE2ETests : E2ETestBase
     private const int SettleTime = 500;
 
     // Opened through a link, so that there is a page of the app to go back to.
-    private async Task OpenPageAsync()
+    private async Task OpenPageAsync(string link = "#link-to-page")
     {
         await OpenAsync("/e2e/surface-back-start");
-        await Page.Locator("#link-to-page").ClickAsync();
+        await Page.Locator(link).ClickAsync();
         await WaitForStatusAsync("Ready");
         await Expect(Page.Locator("#btn-state")).ToBeVisibleAsync();
         await Page.Locator("#btn-state").ClickAsync();
@@ -394,6 +394,277 @@ public class SurfaceBackE2ETests : E2ETestBase
         await Page.WaitForTimeoutAsync(SettleTime);
         Assert.AreEqual(900, await Page.EvaluateAsync<double>("() => window.scrollY"), 1);
         Assert.AreEqual("auto", await Page.EvaluateAsync<string>("() => history.scrollRestoration"));
+    }
+
+    // The browser gives a page reloaded with a surface open the entry of that surface, before any script of the surfaces
+    // has run. With a navigation lock, a press the router took for one of no distance would reload the page.
+    [TestMethod]
+    [DataRow("#link-to-page")]
+    [DataRow("#link-to-locked")]
+    public async Task ReloadedWhileOpen_TheNextBackLeaves(string link)
+    {
+        await OpenPageAsync(link);
+        await ShowAsync("#btn-modal", "#modal-content");
+        await ReloadAsync();
+        await Expect(Page.Locator("#modal-content")).ToBeHiddenAsync();
+
+        await GoBackAsync();
+
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    [DataRow("#link-to-page")]
+    [DataRow("#link-to-locked")]
+    public async Task GoingBackRightAfterClosing_LeavesThePage(string link)
+    {
+        await OpenPageAsync(link);
+        await ShowAsync("#btn-modal", "#modal-content");
+
+        await Page.Locator("#modal-save").ClickAsync();
+
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    [DataRow("#link-to-page")]
+    [DataRow("#link-to-locked")]
+    public async Task TwoQuickBacks_FromAPageOpenedInsideASurface_AreTwoPages(string link)
+    {
+        await OpenPageAsync(link);
+        await ShowAsync("#btn-modal", "#modal-content");
+        await Page.Locator("#modal-link-locked").ClickAsync();
+        await Expect(Page.Locator("#lock-page")).ToBeVisibleAsync();
+        await WaitForStatusAsync("Ready");
+        await Page.Locator("#lock-allow").ClickAsync();
+        await Expect(Page.Locator("#lock-allowed")).ToHaveTextAsync("True");
+
+        // The second press as soon as the page is back, before the script takes the entry the surface left out itself: WebKit
+        // makes one traversal of two that are asked for within the same few milliseconds.
+        await Page.EvaluateAsync("""
+            () => new Promise(resolve => {
+                const next = () => {
+                    if (!document.querySelector('#btn-modal')) return setTimeout(next, 1);
+                    history.back();
+                    resolve();
+                };
+                history.back();
+                next();
+            })
+            """);
+
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task ASurfaceOverIt_WithoutCloseOnBack_HoldsThePress()
+    {
+        await OpenPageAsync();
+        await ShowAsync("#btn-modal", "#modal-content");
+        await Page.Locator("#modal-plain").ClickAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+
+        for (var i = 0; i < 2; i++)
+        {
+            await GoBackAsync();
+            await AssertPageKeptAsync();
+            await WaitForDepthAsync(1);
+            await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+            await Expect(Page.Locator("#modal-content")).ToBeVisibleAsync();
+        }
+
+        await Page.Locator("#plain-close").ClickAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeHiddenAsync();
+        await GoBackAsync();
+        await Expect(Page.Locator("#modal-content")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task AModelessSurfaceOverIt_WithoutCloseOnBack_DoesNotHoldThePress()
+    {
+        await OpenPageAsync();
+        await ShowAsync("#btn-modal", "#modal-content");
+        await Page.Locator("#modal-loose").ClickAsync();
+        await Expect(Page.Locator("#back-loose .bit-pnl-cnt.bit-pnl-opn")).ToBeVisibleAsync();
+
+        await GoBackAsync();
+
+        await Expect(Page.Locator("#modal-content")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+    }
+
+    [TestMethod]
+    public async Task Back_AfterALinkToAPartOfThePage_ClosesTheSurfaceFirst()
+    {
+        const string panel = "#back-panel .bit-pnl-cnt.bit-pnl-opn";
+
+        await OpenPageAsync();
+        await ShowAsync("#btn-panel", panel);
+        await Page.Locator("#panel-anchor").ClickAsync();
+        await Page.WaitForFunctionAsync("() => location.hash === '#back-part'");
+        await Page.WaitForTimeoutAsync(SettleTime);
+
+        if (await Page.EvaluateAsync<bool>("() => !window.navigation"))
+        {
+            // Nothing tells the script of the link here: the first press only takes the page back from it.
+            await GoBackAsync();
+            await Page.WaitForFunctionAsync("() => location.hash === ''");
+        }
+
+        await GoBackAsync();
+        await Expect(Page.Locator(panel)).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#back-state")).ToHaveTextAsync("1");
+
+        await Page.WaitForTimeoutAsync(SettleTime);
+        if (await Page.EvaluateAsync<bool>("() => location.hash !== ''"))
+        {
+            await GoBackAsync();
+            await Page.WaitForFunctionAsync("() => location.hash === ''");
+        }
+
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task Back_AfterARefusedOne_KeepsWhereThePageBehindWasScrolledTo()
+    {
+        const string panel = "#back-strict .bit-pnl-cnt.bit-pnl-opn";
+
+        await OpenPageAsync();
+        await ShowAsync("#btn-strict", panel);
+        await Page.EvaluateAsync("() => window.scrollTo(0, 0)");
+        await GoBackAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        await WaitForDepthAsync(1);
+        await Expect(Page.Locator(panel)).ToBeVisibleAsync();
+
+        await Page.Locator("#strict-allow").ClickAsync();
+        await Page.EvaluateAsync("() => window.scrollTo(0, 900)");
+        await Page.WaitForTimeoutAsync(SettleTime);
+        await GoBackAsync();
+
+        await Expect(Page.Locator(panel)).ToHaveCountAsync(0);
+        await Page.WaitForTimeoutAsync(SettleTime);
+        Assert.AreEqual(900, await Page.EvaluateAsync<double>("() => window.scrollY"), 1);
+        Assert.AreEqual("auto", await Page.EvaluateAsync<string>("() => history.scrollRestoration"));
+    }
+
+    // An entry added while the user has not touched the page since the last press is one a browser may skip on the next: the
+    // confirmation takes the entry the press has just left instead, and no press after it adds any.
+    [TestMethod]
+    public async Task AConfirmationClosingOnBack_AddsNoEntryAndKeepsTheSurface()
+    {
+        await OpenPageAsync();
+        await ShowAsync("#btn-confirm", "#form-content");
+        var length = await Page.EvaluateAsync<int>("() => history.length");
+        await Page.EvaluateAsync("() => { const push = history.pushState; window.pushes = 0; history.pushState = function () { window.pushes++; return push.apply(this, arguments); }; }");
+
+        for (var i = 1; i <= 2; i++)
+        {
+            await GoBackAsync();
+            await Expect(Page.Locator("#back-confirm")).ToBeVisibleAsync();
+            await Page.WaitForTimeoutAsync(SettleTime);
+            await WaitForDepthAsync(1);
+
+            await GoBackAsync();
+            await Expect(Page.Locator("#back-confirm")).ToBeHiddenAsync();
+            await AssertPageKeptAsync();
+            await WaitForDepthAsync(1);
+            await Expect(Page.Locator("#form-content")).ToBeVisibleAsync();
+            await Expect(Page.Locator("#back-log")).ToHaveTextAsync(string.Join(",", Enumerable.Repeat("asked", i)));
+        }
+
+        Assert.AreEqual(0, await Page.EvaluateAsync<int>("() => window.pushes"));
+        Assert.AreEqual(length, await Page.EvaluateAsync<int>("() => history.length"));
+
+        await GoBackAsync();
+        await Page.Locator("#back-confirm .bit-dlg-okb").ClickAsync();
+        await Expect(Page.Locator("#form-content")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    // The router undoes a jump by the numbers it gave the entries, which the ones of the surfaces have none of their own in.
+    [TestMethod]
+    public async Task ARefusedJumpOverTheEntriesOfASurface_EndsUpOnThePageItWasRefusedFor()
+    {
+        await OpenPageAsync();
+        if (await Page.EvaluateAsync<bool>("() => !window.navigation")) Assert.Inconclusive("Needs the Navigation API.");
+
+        await ShowAsync("#btn-modal", "#modal-content");
+        await Page.Locator("#modal-link-locked").ClickAsync();
+        await Expect(Page.Locator("#lock-page")).ToBeVisibleAsync();
+        // The lock is in place once the page has rendered.
+        await WaitForStatusAsync("Ready");
+
+        for (var i = 1; i <= 2; i++)
+        {
+            await Page.EvaluateAsync("() => history.go(-3)");
+            await Expect(Page.Locator("#lock-asked")).ToHaveTextAsync(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await Page.WaitForTimeoutAsync(SettleTime);
+            await Expect(Page.Locator("#lock-page")).ToBeVisibleAsync();
+            Assert.AreEqual("/e2e/surface-back-lock", new Uri(Page.Url).AbsolutePath);
+        }
+
+        await Page.Locator("#lock-allow").ClickAsync();
+        await Expect(Page.Locator("#lock-allowed")).ToHaveTextAsync("True");
+        await Page.EvaluateAsync("() => history.go(-3)");
+
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        Assert.AreEqual("/e2e/surface-back-start", new Uri(Page.Url).AbsolutePath);
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+    }
+
+    // As BitAppShell adds the id it keeps the scroll position under, once the page has rendered.
+    [TestMethod]
+    public async Task WhatIsAddedToTheStateBehindASurface_IsKeptWhenBackClosesIt()
+    {
+        await OpenPageAsync();
+        await ShowAsync("#btn-panel", "#back-panel .bit-pnl-cnt.bit-pnl-opn");
+        await Page.Locator("#panel-filter").ClickAsync();
+        await Expect(Page.Locator("#back-query")).ToHaveTextAsync("?filter=1");
+        await WaitForDepthAsync(1);
+        await Page.EvaluateAsync("() => history.replaceState({ ...history.state, added: 'late' }, '')");
+        await Page.WaitForTimeoutAsync(SettleTime);
+
+        await GoBackAsync();
+
+        await Expect(Page.Locator("#back-panel .bit-pnl-cnt.bit-pnl-opn")).ToHaveCountAsync(0);
+        await WaitForDepthAsync(0);
+        Assert.AreEqual("?filter=1", new Uri(Page.Url).Query);
+        Assert.AreEqual("late", await Page.EvaluateAsync<string>("() => history.state.added"));
+    }
+
+    // The enhanced navigation of an app without an interactive router fetches the page on a popstate it hears of.
+    [TestMethod]
+    public async Task WithoutAnInteractiveRouter_ClosingFetchesNothing()
+    {
+        await OpenAsync("/e2e/static/surface-back");
+        await Page.Locator("#static-next").ClickAsync();
+        await Expect(Page.Locator("#static-section")).ToHaveTextAsync("next");
+        await Expect(Page.Locator("#status")).ToHaveTextAsync("Ready");
+        var stamp = await Page.Locator("#static-stamp").TextContentAsync();
+
+        foreach (var back in new[] { false, true })
+        {
+            await ShowAsync("#btn-island", "#island-content");
+            if (back) await GoBackAsync();
+            else await Page.Locator("#island-close").ClickAsync();
+            await Expect(Page.Locator("#island-content")).ToBeHiddenAsync();
+            await WaitForDepthAsync(0);
+            await Page.WaitForTimeoutAsync(SettleTime);
+            Assert.AreEqual(stamp, await Page.Locator("#static-stamp").TextContentAsync());
+        }
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#static-section")).ToHaveTextAsync("-");
     }
 
     [TestMethod]

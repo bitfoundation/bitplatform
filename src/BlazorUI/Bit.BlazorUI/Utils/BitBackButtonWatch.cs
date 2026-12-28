@@ -8,11 +8,18 @@ namespace Bit.BlazorUI;
 /// (Utils.watchBackButton), gives it up once it is not, and hands the surface the press that goes back over it.
 /// </summary>
 /// <remarks>
-/// <paramref name="onBack"/> dismisses the surface the way its other gestures do, and answers whether it closed: one that
-/// stayed open keeps its entry, and the user the page.
+/// <paramref name="onBack"/> dismisses the surface the way its other gestures do, and answers whether it closed, or null when it
+/// was closed already: one that stayed open keeps its entry, and the user the page. An exception out of it - a guard of the
+/// app that threw - is handed to <paramref name="onError"/>, and the surface stays as it was: nothing let it close.
+/// <paramref name="surfaceId"/> is the id of an element inside the surface, by which the script tells what covers it.
 /// </remarks>
-internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider services, Func<Task<bool>> onBack) : IAsyncDisposable
+internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider services, string surfaceId, Func<Task<bool?>> onBack, Func<Exception, Task> onError) : IAsyncDisposable
 {
+    // The answers of OnBack, a number since the script has three of them to tell apart (Utils.BACK_*).
+    internal const int Stayed = 0;
+    internal const int Closed = 1;
+    internal const int WasClosed = 2;
+
     private readonly string _id = $"bit-back-{BitShortId.NewId()}";
 
     private DotNetObjectReference<BitBackButtonWatch>? _dotnetObj;
@@ -36,16 +43,39 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
     }
 
     [JSInvokable("OnBack")]
-    public async Task<bool> _OnBack()
+    public async Task<int> _OnBack()
     {
-        if (_disposed || _watched is false) return true;
+        if (_disposed || _watched is false) return WasClosed;
 
-        if (await onBack() is false) return false;
+        bool? closed;
+
+        try
+        {
+            closed = await onBack();
+        }
+        catch (JSDisconnectedException)
+        {
+            return Closed; // the circuit is gone, and the surface with it
+        }
+        catch (Exception ex)
+        {
+            // The press arrives from the browser rather than through an event handler of the renderer, where the exception
+            // would only reject the call of the script, which takes that for an app that is gone and lets go of the surface.
+            // It goes where one out of a click on the close button does - unless the surface is gone already, along with the
+            // boundary to hand it to.
+            if (_disposed) return Closed;
+
+            await onError(ex);
+
+            return Stayed;
+        }
+
+        if (closed is false) return Stayed;
 
         // The script lets go of a surface that says it closed, so one opened again is watched anew.
         Forget();
 
-        return true;
+        return closed is null ? WasClosed : Closed;
     }
 
     public async ValueTask DisposeAsync()
@@ -76,7 +106,7 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
                 {
                     Remember();
                     _dotnetObj ??= DotNetObjectReference.Create(this);
-                    await InvokeAsync(js.BitUtilsWatchBackButton(_id, _dotnetObj));
+                    await InvokeAsync(js.BitUtilsWatchBackButton(_id, _dotnetObj, surfaceId));
                 }
                 else
                 {

@@ -122,7 +122,7 @@ public partial class BitDialogDemo
             Name = "CloseOnBack",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Closes the Dialog instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it and a blocking Dialog always does, which keeps the Dialog and the page; with several open, the last one opened closes. While it is open the Dialog has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a Dialog opened as the page loads.",
+            Description = "Closes the Dialog instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it and a blocking Dialog always does, which keeps the Dialog and the page; with several open, the last one opened closes, and one opened over the Dialog without CloseOnBack holds the press until it is closed. While it is open the Dialog has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a Dialog opened as the page loads. In an app without an interactive Router, load bit.blazorui.js before Blazor's script.",
         },
         new()
         {

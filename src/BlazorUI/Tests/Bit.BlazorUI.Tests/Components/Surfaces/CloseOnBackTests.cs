@@ -25,12 +25,14 @@ public class CloseOnBackTests : BunitTestContext
 
     private IReadOnlyList<JSRuntimeInvocation> Calls(string identifier) => Context.JSInterop.Invocations[identifier];
 
-    // What the script does as the user goes back: calls OnBack on the object it was handed.
-    private Task<bool> GoBack(IRenderedComponent<IComponent> component)
+    // What the script does as the user goes back: calls OnBack on the object it was handed. Answers whether the surface closed.
+    private async Task<bool> GoBack(IRenderedComponent<IComponent> component) => await AnswerBack(component) is not 0;
+
+    private Task<int> AnswerBack(IRenderedComponent<IComponent> component)
     {
         var reference = Calls(Watch)[^1].Arguments[1]!;
         var watch = reference.GetType().GetProperty("Value")!.GetValue(reference)!;
-        return component.InvokeAsync(() => (Task<bool>)watch.GetType().GetMethod("_OnBack")!.Invoke(watch, null)!);
+        return component.InvokeAsync(() => (Task<int>)watch.GetType().GetMethod("_OnBack")!.Invoke(watch, null)!);
     }
 
     private IRenderedComponent<IComponent> Render(Type surface, bool isOpen, bool closeOnBack, Action<Dictionary<string, object>>? more = null)
@@ -145,6 +147,18 @@ public class CloseOnBackTests : BunitTestContext
         Assert.IsFalse(await GoBack(component));
     }
 
+    // The app closed it and went back in one handler: the press comes ahead of the render, and is not the surface's to take.
+    [TestMethod]
+    [DataRow(typeof(BitModal))]
+    [DataRow(typeof(BitDialog))]
+    [DataRow(typeof(BitPanel))]
+    public async Task OneClosedAlreadyShouldSaySo(Type surface)
+    {
+        var component = Render(surface, isOpen: true, closeOnBack: true);
+        Set(component, surface, isOpen: false, closeOnBack: true);
+        Assert.AreEqual(2, await AnswerBack(component));
+    }
+
     [TestMethod]
     public async Task GoingBackShouldDismissTheModal()
     {
@@ -186,6 +200,33 @@ public class CloseOnBackTests : BunitTestContext
 
         await component.InvokeAsync(component.Instance.Open);
         component.WaitForAssertion(() => Assert.HasCount(2, Calls(Watch)));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitModal))]
+    [DataRow(typeof(BitDialog))]
+    [DataRow(typeof(BitPanel))]
+    public async Task AGuardThatThrowsShouldKeepThePageAndReachTheErrorBoundary(Type surface)
+    {
+        Exception? caught = null;
+        var component = RenderComponent<ErrorBoundary>(parameters =>
+        {
+            parameters.Add(p => p.ChildContent, builder =>
+            {
+                builder.OpenComponent(0, surface);
+                builder.AddAttribute(1, "IsOpen", true);
+                builder.AddAttribute(2, "CloseOnBack", true);
+                if (surface == typeof(BitModal)) builder.AddAttribute(3, "CanClose", () => Task.FromException<bool>(new InvalidOperationException("guard")));
+                if (surface == typeof(BitDialog)) builder.AddAttribute(3, "OnDismissing", EventCallback.Factory.Create<BitDialogDismissArgs>(this, _ => throw new InvalidOperationException("guard")));
+                if (surface == typeof(BitPanel)) builder.AddAttribute(3, "OnDismissing", EventCallback.Factory.Create<BitPanelDismissArgs>(this, _ => throw new InvalidOperationException("guard")));
+                builder.CloseComponent();
+            });
+            parameters.Add(p => p.ErrorContent, exception => builder => { caught = exception; });
+        });
+
+        Assert.IsFalse(await GoBack(component));
+
+        component.WaitForAssertion(() => Assert.AreEqual("guard", caught?.Message));
     }
 
     [TestMethod]
