@@ -700,9 +700,9 @@ public partial class BitGridItem : BitComponentBase
         builder.AddAttribute(2, "id", _RootId);
         // A null value still drops the attribute of the same name that came out of HtmlAttributes, so an unset
         // parameter is only written when it carries a value and a splatted one is left alone otherwise.
-        if (AriaLabel is not null)
+        if (AriaLabelOverAttribute is { } ariaLabel)
         {
-            builder.AddAttribute(3, "aria-label", AriaLabel);
+            builder.AddAttribute(3, "aria-label", ariaLabel);
         }
         if (TabIndex is not null)
         {

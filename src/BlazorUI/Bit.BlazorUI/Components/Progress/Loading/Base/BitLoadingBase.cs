@@ -499,10 +499,10 @@ public abstract class BitLoadingBase : BitComponentBase
     /// 'aria-labelledby' already names it, and a second name beside that one would only compete with it.
     /// </remarks>
     internal string? _AriaLabel => _IsProgressBar
-                                       ? AriaLabel ?? PassedThrough("aria-label") ?? (LabelTemplate is null
+                                       ? AriaLabelOverAttribute ?? PassedThrough("aria-label") ?? (LabelTemplate is null
                                                                                           ? Label ?? DefaultLoadingText
                                                                                           : (PassedThrough("aria-labelledby") is null ? DefaultLoadingText : null))
-                                       : (_HasVisibleLabel ? AriaLabel : null) ?? PassedThrough("aria-label");
+                                       : (_HasVisibleLabel ? AriaLabelOverAttribute : null) ?? PassedThrough("aria-label");
 
     /// <summary>Whether the root is a progressbar, which is named on the root rather than by its content.</summary>
     internal bool _IsProgressBar => _Role is "progressbar";

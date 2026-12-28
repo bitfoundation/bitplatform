@@ -461,6 +461,24 @@ public class BitAccentColorSwitcherTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitAccentColorSwitcherShouldFillTheFormatWithTheItemLabelOfAnItemWithoutAName()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitAccentColorSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig { Accents = [new BitAccentColorItem { Color = "#228B22" }] });
+            parameters.Add(p => p.ItemLabel, item => item.Color == "#228B22" ? "Waldgrün" : null);
+            parameters.Add(p => p.ItemAriaLabelFormat, "Akzentfarbe {0} anwenden");
+        });
+
+        var swatch = component.Find(".bit-acs-swt");
+
+        Assert.AreEqual("Waldgrün", swatch.GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Waldgrün anwenden", swatch.GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitAccentColorSwitcherShouldFallBackToTheDefaultLabelForAFormatThatCannotBeFilledIn()
     {
         RegisterServices();
@@ -518,20 +536,39 @@ public class BitAccentColorSwitcherTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitAccentColorSwitcherShouldPassAColorThatIsNotHexThroughForCssToJudge()
+    public void BitAccentColorSwitcherShouldSkipAnItemThatIsNoAccent()
     {
         RegisterServices();
+
+        var log = TestMisuseLog.AddTo(Context.Services);
+
+        // Persisted, so the restore walks the same list the swatches are drawn from.
+        Context.JSInterop.Setup<string?>("BitBlazorUI.AccentColor.getPersisted", _ => true).SetResult("4b0082");
 
         var component = RenderComponent<BitAccentColorSwitcher>(parameters =>
         {
             parameters.Add(p => p.Config, new BitAccentColorConfig
             {
-                Accents = [new BitAccentColorItem { Name = "Named", Color = "rebeccapurple" }]
+                Persistence = BitAccentColorPersistence.All,
+                Accents =
+                [
+                    null!,
+                    new BitAccentColorItem { Name = "Nothing" },
+                    new BitAccentColorItem { Name = "Named", Color = "rebeccapurple" },
+                    new BitAccentColorItem { Name = "Indigo", Color = "#4B0082" },
+                ]
             });
         });
 
-        // Only a missing # is supplied; anything else is the author's spelling, and a non-hex value gets no #.
-        StringAssert.Contains(component.Find(".bit-acs-swt").GetAttribute("style"), "--bit-acs-clr:rebeccapurple", System.StringComparison.Ordinal);
+        var swatch = component.FindAll(".bit-acs-swt").Single();
+
+        Assert.AreEqual("Indigo", swatch.GetAttribute("title"));
+        Assert.AreEqual("true", swatch.GetAttribute("aria-pressed"));
+
+        component.Render(parameters => parameters.Add(p => p.Disabled, true));
+
+        // One report for the switcher, not one for each item or each pass.
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("BitAccentColorSwitcher")));
     }
 
     [TestMethod]

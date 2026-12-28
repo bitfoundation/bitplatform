@@ -363,7 +363,7 @@ public class BitAccentColorService : IDisposable
         {
             // Token-level comparison so a hand-edited "8764B8" or "#8764b8" still resolves; the
             // item's own casing is returned, keeping ActiveAccent comparable by ordinal equality.
-            if (BitAccentColorSsr.NormalizeToken(item.Color) == token) return item.Color;
+            if (BitAccentColorSsr.NormalizeToken(item?.Color) == token) return item!.Color;
         }
 
         return null;

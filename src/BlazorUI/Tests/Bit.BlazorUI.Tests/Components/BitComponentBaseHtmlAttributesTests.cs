@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -252,6 +253,80 @@ public class BitComponentBaseHtmlAttributesTests : BunitTestContext
         // The public property still answers with one, which what is written into it goes to.
         Assert.IsEmpty(((BitComponentBase)component).HtmlAttributes);
         Assert.AreSame(((BitComponentBase)component).HtmlAttributes, field.GetValue(component));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitButton), typeof(BitButtonParams))]
+    [DataRow(typeof(BitCard), typeof(BitCardParams))]
+    [DataRow(typeof(BitColorPicker), typeof(BitColorPickerParams))]
+    [DataRow(typeof(BitContainer), typeof(BitContainerParams))]
+    [DataRow(typeof(BitElement), typeof(BitElementParams))]
+    [DataRow(typeof(BitGrid), typeof(BitGridParams))]
+    [DataRow(typeof(BitGridItem), typeof(BitGridItemParams))]
+    [DataRow(typeof(BitIcon), typeof(BitIconParams))]
+    [DataRow(typeof(BitLink), typeof(BitLinkParams))]
+    [DataRow(typeof(BitPersona), typeof(BitPersonaParams))]
+    [DataRow(typeof(BitRating), typeof(BitRatingParams))]
+    [DataRow(typeof(BitStack), typeof(BitStackParams))]
+    [DataRow(typeof(BitSticky), typeof(BitStickyParams))]
+    [DataRow(typeof(BitTag), typeof(BitTagParams))]
+    [DataRow(typeof(BitToggleButton), typeof(BitToggleButtonParams))]
+    [DataRow(typeof(BitAccentColorSwitcher), typeof(BitAccentColorSwitcherParams))]
+    [DataRow(typeof(BitAvatarGroup), typeof(BitAvatarGroupParams))]
+    [DataRow(typeof(BitFlag), typeof(BitFlagParams))]
+    [DataRow(typeof(BitMarkdownViewer), typeof(BitMarkdownViewerParams))]
+    [DataRow(typeof(BitVirtualKeyboard), typeof(BitVirtualKeyboardParams))]
+    public void AnAriaLabelAttributeOfTheComponentShouldWinOverACascadedAriaLabel(Type component, Type parameters)
+    {
+        Context.Services.AddBitBlazorUIExtrasServices();
+
+        var cascaded = (BitComponentBaseParams)Activator.CreateInstance(parameters)!;
+        cascaded.AriaLabel = "cascaded name";
+
+        IRenderedComponent<BitParams> Render(string? ownName) => RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [(IBitComponentParams)cascaded]);
+            builder.AddChildContent(child =>
+            {
+                child.OpenComponent(0, component);
+                if (ownName is not null) child.AddAttribute(1, "aria-label", ownName);
+                child.CloseComponent();
+            });
+        });
+
+        Assert.Contains("cascaded name", Render(null).Markup);
+
+        var named = Render("own name").Markup;
+
+        Assert.Contains("own name", named);
+        Assert.DoesNotContain("cascaded name", named);
+    }
+
+    [TestMethod]
+    public void AnAriaLabelParameterShouldWinOverAnAttributeOfTheSameOrigin()
+    {
+        var both = Context.Render(builder =>
+        {
+            builder.OpenComponent<BitButton>(0);
+            builder.AddAttribute(1, nameof(BitButton.AriaLabel), "parameter");
+            builder.AddAttribute(2, "aria-label", "attribute");
+            builder.CloseComponent();
+        });
+
+        Assert.AreEqual("parameter", both.Find("button").GetAttribute("aria-label"));
+
+        // Both come from the params object, so neither is the component's own and the parameter ranks first as ever.
+        var cascaded = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new BitButtonParams
+            {
+                AriaLabel = "parameter",
+                HtmlAttributes = new() { ["Aria-Label"] = "attribute" }
+            }]);
+            builder.AddChildContent<BitButton>();
+        });
+
+        Assert.AreEqual("parameter", cascaded.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]

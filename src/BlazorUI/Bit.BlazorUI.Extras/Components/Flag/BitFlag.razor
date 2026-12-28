@@ -24,7 +24,7 @@
         A flag that answers a click is the exception: it is a control a screen reader stops at, and
         "button" with nothing to read out is a dead stop. So an unnamed one falls back to the name of
         the country it shows, since "Canada, button" is worth more than "button" on its own. *@
-    var name = Alt ?? AriaLabel ?? splattedLabel ?? (AutoAlt || interactive ? _country?.Name : null);
+    var name = Alt ?? AriaLabelOverAttribute ?? splattedLabel ?? (AutoAlt || interactive ? _country?.Name : null);
 
     @*  A name written elsewhere on the page and pointed at with aria-labelledby names the flag as much
         as one written here does, so a flag carrying one is not the decorative flag that is left out of

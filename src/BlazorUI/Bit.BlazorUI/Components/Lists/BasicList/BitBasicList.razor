@@ -11,7 +11,7 @@
      role="@(_RootNamed ? "group" : null)"
      @attributes="SplattedHtmlAttributes"
      id="@_RootId"
-     aria-label="@(_LabelOnRoot ? AriaLabel : GetSplattedAttribute("aria-label"))"
+     aria-label="@(_LabelOnRoot ? ResolveAriaLabel() : GetSplattedAttribute("aria-label"))"
      tabindex="@(TabIndex ?? (_focusHandedToRoot ? "-1" : null))"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

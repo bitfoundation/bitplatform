@@ -27,7 +27,7 @@
        title as the name of the root and of the stretched control, and leave both with none at all. *@
     var splattedLabelledBy = GetSplattedAttribute("aria-labelledby") is { } labelledBy && labelledBy.HasValue() ? labelledBy : null;
 
-    var label = AriaLabel ?? splattedLabel;
+    var label = AriaLabelOverAttribute ?? splattedLabel;
     var tabIndex = TabIndex ?? splattedTabIndex;
 
     @* The name of a card that stretches a link or a button over itself belongs to that control, which is what a
