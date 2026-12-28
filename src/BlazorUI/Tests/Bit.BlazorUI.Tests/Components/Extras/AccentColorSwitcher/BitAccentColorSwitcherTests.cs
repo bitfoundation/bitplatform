@@ -461,6 +461,24 @@ public class BitAccentColorSwitcherTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitAccentColorSwitcherShouldFillTheFormatWithTheItemLabelOfAnItemWithoutAName()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitAccentColorSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig { Accents = [new BitAccentColorItem { Color = "#228B22" }] });
+            parameters.Add(p => p.ItemLabel, item => item.Color == "#228B22" ? "Waldgrün" : null);
+            parameters.Add(p => p.ItemAriaLabelFormat, "Akzentfarbe {0} anwenden");
+        });
+
+        var swatch = component.Find(".bit-acs-swt");
+
+        Assert.AreEqual("Waldgrün", swatch.GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Waldgrün anwenden", swatch.GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitAccentColorSwitcherShouldFallBackToTheDefaultLabelForAFormatThatCannotBeFilledIn()
     {
         RegisterServices();

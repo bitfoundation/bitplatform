@@ -27,14 +27,14 @@ public partial class BitAccentColorSwitcherDemo
             Name = "ItemAriaLabelFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible label of a swatch, as a composite format string whose {0} is the name of its accent color (the default value is \"Apply the {0} accent color\"). It is not used for an item that has no name, nor for one with an AriaLabel of its own.",
+            Description = "The accessible label of a swatch, as a composite format string whose {0} is the name of its accent color (the default value is \"Apply the {0} accent color\"). It is not used for an item that neither its Name nor the ItemLabel names, nor for one with an AriaLabel of its own.",
         },
         new()
         {
             Name = "ItemLabel",
             Type = "Func<BitAccentColorItem, string?>?",
             DefaultValue = "null",
-            Description = "The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its accessible label. The Name of the item is used where it is not set or returns nothing. The accents belong to the app-wide Config, which every visitor shares, so this is where their names are translated to the language of the current one.",
+            Description = "The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its accessible label. The Name of the item is used where it is not set or returns nothing. The accents belong to the app-wide Config, which every visitor shares, so this is where their names are translated to the language of the current one. A delegate cannot be serialized, so it cannot be set on a switcher that a statically rendered page gives a render mode: set it inside an interactive component instead.",
             LinkType = LinkType.Link,
             Href = "#accent-color-item",
         },
@@ -583,7 +583,8 @@ services.AddCascadingValue(""PrerenderedAccentColor"", sp =>
     private readonly string example7RazorCode = @"
 <BitAccentColorSwitcher />
 
-<BitAccentColorSwitcher AriaLabel=""Akzentfarbe""
+<BitAccentColorSwitcher lang=""de""
+                        AriaLabel=""Akzentfarbe""
                         ItemLabel=""GetGermanName""
                         ItemAriaLabelFormat=""Akzentfarbe {0} anwenden"" />";
     private readonly string example7CsharpCode = @"

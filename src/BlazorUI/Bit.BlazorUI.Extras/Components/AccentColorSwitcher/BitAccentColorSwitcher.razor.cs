@@ -66,8 +66,8 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// This property receives its value from an ancestor component via Blazor's cascading parameter mechanism.
     /// <br />
     /// The intended use is to allow shared configuration or settings (the app-wide <see cref="Config"/>, the look of
-    /// the parts) to be applied to the accent color switchers of an application through the <see cref="BitParams"/>
-    /// component.
+    /// the parts, the texts of the swatches) to be applied to the accent color switchers of an application through the
+    /// <see cref="BitParams"/> component.
     /// </remarks>
     [CascadingParameter(Name = BitAccentColorSwitcherParams.ParamName)]
     public BitAccentColorSwitcherParams? CascadingParameters { get; set; }
@@ -101,8 +101,8 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// accent color (the default value is "Apply the {0} accent color").
     /// </summary>
     /// <remarks>
-    /// It is not used for an item that has no name, nor for one with a <see cref="BitAccentColorItem.AriaLabel"/>
-    /// of its own.
+    /// It is not used for an item that neither its <see cref="BitAccentColorItem.Name"/> nor the
+    /// <see cref="ItemLabel"/> names, nor for one with a <see cref="BitAccentColorItem.AriaLabel"/> of its own.
     /// </remarks>
     [Parameter] public string? ItemAriaLabelFormat { get; set; }
 
@@ -111,8 +111,15 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// accessible label. The <see cref="BitAccentColorItem.Name"/> is used where it is not set or returns nothing.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The accents belong to the app-wide <see cref="Config"/>, which every visitor shares, so this is where their
     /// names are translated to the language of the current one.
+    /// </para>
+    /// <para>
+    /// A delegate cannot be serialized, so it cannot be set on a switcher that a statically rendered page or layout
+    /// gives a <c>@rendermode</c>: Blazor writes the parameters of such a component into the page as JSON, and the
+    /// request fails. Set it inside an interactive component of the app's own instead.
+    /// </para>
     /// </remarks>
     [Parameter] public Func<BitAccentColorItem, string?>? ItemLabel { get; set; }
 
