@@ -683,11 +683,8 @@ public partial class BitFilterBuilderDemo
     {
         try
         {
-            var stored = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", ViewsKey);
-            if (stored is null) return;
-
             var read = new List<BitFilterBuilderPreset>();
-            foreach (var (name, view) in JsonNode.Parse(stored)?.AsObject() ?? [])
+            foreach (var (name, view) in await ReadStoredViews())
             {
                 if (BitDataGridFilter.TryFromJson(view?.ToJsonString(), fields, out var filter)) read.Add(new() { Name = name, Filter = filter });
             }
@@ -695,28 +692,44 @@ public partial class BitFilterBuilderDemo
             views = read;
             StateHasChanged();
         }
-        catch (Exception e) when (e is JSException or JsonException or InvalidOperationException) { } // no storage, or not what was saved
+        catch (JSException) { } // no storage
+    }
+
+    private async Task<JsonObject> ReadStoredViews()
+    {
+        var stored = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", ViewsKey);
+
+        try
+        {
+            return JsonNode.Parse(stored ?? "{}") as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            return []; // not what was saved
+        }
     }
 
     private Task SaveView()
     {
         // A view of the same name is replaced.
         views = [.. views.Where(v => v.Name != viewName), new() { Name = viewName, Filter = BitDataGridFilter.Clone(viewFilter) }];
-        return StoreViews($"{viewName} is saved.");
+        return StoreView(viewName!, BitDataGridFilter.ToJson(viewFilter), $"{viewName} is saved.");
     }
 
     private Task DeleteView()
     {
         views = [.. views.Where(v => v.Name != viewName)];
-        return StoreViews($"{viewName} is deleted.");
+        return StoreView(viewName!, null, $"{viewName} is deleted.");
     }
 
-    private async Task StoreViews(string message)
+    // Changes this one view in what is stored now: another tab may have saved or deleted others since this page read them.
+    private async Task StoreView(string name, string? filterJson, string message)
     {
         try
         {
-            var stored = new JsonObject();
-            foreach (var view in views) stored[view.Name!] = JsonNode.Parse(BitDataGridFilter.ToJson(view.Filter));
+            var stored = await ReadStoredViews();
+            if (filterJson is null) stored.Remove(name);
+            else stored[name] = JsonNode.Parse(filterJson);
 
             await JSRuntime.InvokeVoidAsync("localStorage.setItem", ViewsKey, stored.ToJsonString());
             viewMessage = message;
