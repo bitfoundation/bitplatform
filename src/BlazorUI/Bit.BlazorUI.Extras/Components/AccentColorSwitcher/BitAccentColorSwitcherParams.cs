@@ -6,10 +6,11 @@ namespace Bit.BlazorUI;
 /// The parameters for <see cref="BitAccentColorSwitcher"/> component.
 /// </summary>
 /// <remarks>
-/// What belongs here is what the accent color switchers of an application agree on: the look of their parts, the texts of
-/// their swatches and the app-wide <see cref="Config"/> - which the switcher's documentation asks to be stated once and handed to every
-/// switcher alike, and which a BitParams around the layout does in one place. The <see cref="BitAccentColorSwitcher.OnChange"/>
-/// callback is deliberately not here: it is what makes one switcher the one it is.
+/// What belongs here is what the accent color switchers of an application agree on: the look of their parts, the texts
+/// of their swatches and the app-wide <see cref="Config"/> - which the switcher's documentation asks to be stated once
+/// and handed to every switcher alike, and which a BitParams around the layout does in one place. The
+/// <see cref="BitAccentColorSwitcher.OnChange"/> callback is deliberately not here: it is what makes one switcher the
+/// one it is.
 /// </remarks>
 public partial class BitAccentColorSwitcherParams : BitComponentBaseParams, IBitComponentParams
 {
@@ -56,6 +57,11 @@ public partial class BitAccentColorSwitcherParams : BitComponentBaseParams, IBit
     /// <summary>
     /// The name of an accent color as the switcher shows it: the tooltip of its swatch, and the name in its accessible label.
     /// </summary>
+    /// <remarks>
+    /// A <see cref="BitParams"/> renders the switchers under it again only when what it carries changes, which the same
+    /// delegate does not. Where the language can change without a page reload, change the
+    /// <see cref="ItemAriaLabelFormat"/> along with it, or set the delegate on the switcher itself.
+    /// </remarks>
     public Func<BitAccentColorItem, string?>? ItemLabel { get; set; }
 
     /// <summary>

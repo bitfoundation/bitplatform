@@ -148,7 +148,8 @@
                 swatch's tooltip, and its accessible name reads "Apply the {Name} accent color" ("Apply this accent
                 color" for an item without a Name). To localize them, translate the names with the switcher's
                 <b>ItemLabel</b> and the label with its <b>ItemAriaLabelFormat</b>; an item's own <b>AriaLabel</b>
-                replaces the whole label.
+                replaces the whole label. Where that language is not the page's own, set <b>lang</b> on the switcher too,
+                so that a screen reader pronounces them right.
             </div>
             <br />
             <div>
@@ -180,7 +181,7 @@
             <br />
             <div>The same switcher with its texts in German:</div>
             <br />
-            <BitAccentColorSwitcher AriaLabel="Akzentfarbe" ItemLabel="GetGermanName" ItemAriaLabelFormat="Akzentfarbe {0} anwenden" />
+            <BitAccentColorSwitcher lang="de" AriaLabel="Akzentfarbe" ItemLabel="GetGermanName" ItemAriaLabelFormat="Akzentfarbe {0} anwenden" />
         </DemoExample>
 
         <DemoExample Title="DeriveTokens" RazorCode="@example8RazorCode" CodeFiles="@example8CodeFiles" Id="example8">
