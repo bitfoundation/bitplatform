@@ -451,5 +451,40 @@
                 return true;
             }
         }
+
+        // Remembers whether the focus is inside a container whose items come and go, so followFocus can tell a focus
+        // that fell to the page because its element was removed from one the user moved away. It is called as the user
+        // acts on the container, so the focus counts as being inside from the start. The listeners are
+        // garbage-collected with the container, and calling it again adds none.
+        export function trackFocus(container: HTMLElement) {
+            const el = container as any;
+            if (!el || el.__bitHeldFocus !== undefined) return;
+
+            el.__bitHeldFocus = true;
+
+            container.addEventListener('focusin', () => { el.__bitHeldFocus = true; });
+            container.addEventListener('focusout', e => {
+                // Some engines send a focusout for an element being removed and some send none, so it is asked once the
+                // change is over: an element that is gone took the focus with it, and one still there gave it up.
+                const target = e.target as Node;
+                setTimeout(() => {
+                    if (target.isConnected && container.contains(document.activeElement) === false) el.__bitHeldFocus = false;
+                });
+            });
+        }
+
+        // Moves the focus to the element when it is in the container already, or was in it (see trackFocus) and fell to
+        // the page with the element it was on. A focus that is anywhere else is the user's, and stays where it is.
+        export function followFocus(container: HTMLElement, element: HTMLElement) {
+            if (!container || !element) return;
+
+            const active = document.activeElement;
+            if (active === element) return;
+
+            const lost = active === null || active === document.body;
+            if (lost ? (container as any).__bitHeldFocus !== true : container.contains(active) === false) return;
+
+            element.focus();
+        }
     }
 }

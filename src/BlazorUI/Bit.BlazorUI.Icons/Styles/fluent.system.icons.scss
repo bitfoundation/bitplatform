@@ -6,13 +6,15 @@
     font-display: block;
     font-weight: normal;
     font-family: 'bit Fluent System Icons';
-    src: url('../fonts/FluentSystemIcons-Resizable.1.1.348.89917192.woff2') format("woff2");
+    src: url('../fonts/FluentSystemIcons-Resizable.1.1.348.f4c6300b.woff2') format("woff2");
 }
 
 // Inside bit-icons="fluent", each BitIconName below is drawn by its Fluent glyph, and by the filled one where the icon or
 // an element around it has the bit-icon-filled class; a name not listed keeps its Fabric MDL2 glyph.
 [bit-icons="fluent"] .bit-icon--Accept::before { font-family: 'bit Fluent System Icons'; content: "\E460"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Accept::before { content: "\E45F"; }
+[bit-icons="fluent"] .bit-icon--AccessibilityChecker::before { font-family: 'bit Fluent System Icons'; content: "\E005"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--AccessibilityChecker::before { content: "\E004"; }
 [bit-icons="fluent"] .bit-icon--Add::before { font-family: 'bit Fluent System Icons'; content: "\E00D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Add::before { content: "\E00C"; }
 [bit-icons="fluent"] .bit-icon--AddFriend::before { font-family: 'bit Fluent System Icons'; content: "\EDBB"; }
@@ -35,6 +37,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--AlignRight::before { content: "\F2FB"; }
 [bit-icons="fluent"] .bit-icon--Archive::before { font-family: 'bit Fluent System Icons'; content: "\E085"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Archive::before { content: "\E084"; }
+[bit-icons="fluent"] .bit-icon--AreaChart::before { font-family: 'bit Fluent System Icons'; content: "\E61D"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--AreaChart::before { content: "\E61C"; }
 [bit-icons="fluent"] .bit-icon--ArrowUpRight::before { font-family: 'bit Fluent System Icons'; content: "\E1AD"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ArrowUpRight::before { content: "\E1AC"; }
 [bit-icons="fluent"] .bit-icon--Attach::before, [bit-icons="fluent"] .bit-icon-ai--Attach::before { font-family: 'bit Fluent System Icons'; content: "\E1BB"; }
@@ -49,13 +53,18 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Badge::before { content: "\E1CE"; }
 [bit-icons="fluent"] .bit-icon--Bank::before { font-family: 'bit Fluent System Icons'; content: "\E2F8"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Bank::before { content: "\E2F7"; }
+[bit-icons="fluent"] .bit-icon--BarChart4::before { font-family: 'bit Fluent System Icons'; content: "\E620"; }
 [bit-icons="fluent"] .bit-icon--BarChartVerticalFill::before { font-family: 'bit Fluent System Icons'; content: "\E620"; }
+[bit-icons="fluent"] .bit-icon--BlockContact::before { font-family: 'bit Fluent System Icons'; content: "\EE01"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BlockContact::before { content: "\EE00"; }
 [bit-icons="fluent"] .bit-icon--Blocked::before { font-family: 'bit Fluent System Icons'; content: "\EEE3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Blocked::before { content: "\EEE2"; }
 [bit-icons="fluent"] .bit-icon--Blocked2::before { font-family: 'bit Fluent System Icons'; content: "\EEE3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Blocked2::before { content: "\EEE2"; }
 [bit-icons="fluent"] .bit-icon--BlockedSite::before { font-family: 'bit Fluent System Icons'; content: "\E9AF"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BlockedSite::before { content: "\E9AE"; }
+[bit-icons="fluent"] .bit-icon--Blog::before { font-family: 'bit Fluent System Icons'; content: "\ECAA"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Blog::before { content: "\ECA9"; }
 [bit-icons="fluent"] .bit-icon--Blur::before { font-family: 'bit Fluent System Icons'; content: "\E233"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Blur::before { content: "\E232"; }
 [bit-icons="fluent"] .bit-icon--Bold::before { font-family: 'bit Fluent System Icons'; content: "\F308"; }
@@ -68,6 +77,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BorderNone::before { content: "\E289"; }
 [bit-icons="fluent"] .bit-icon--BoxAdditionSolid::before { font-family: 'bit Fluent System Icons'; content: "\E010"; }
 [bit-icons="fluent"] .bit-icon--BoxCheckmarkSolid::before { font-family: 'bit Fluent System Icons'; content: "\E2AB"; }
+[bit-icons="fluent"] .bit-icon--BranchCommit::before { font-family: 'bit Fluent System Icons'; content: "\E2CA"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchCommit::before { content: "\E2C9"; }
 [bit-icons="fluent"] .bit-icon--BranchCompare::before { font-family: 'bit Fluent System Icons'; content: "\E2CC"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchCompare::before { content: "\E2CB"; }
 [bit-icons="fluent"] .bit-icon--BranchFork::before { font-family: 'bit Fluent System Icons'; content: "\E2CE"; }
@@ -80,6 +91,10 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Breakfast::before { content: "\E930"; }
 [bit-icons="fluent"] .bit-icon--Broom::before { font-family: 'bit Fluent System Icons'; content: "\E2EA"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Broom::before { content: "\E2E9"; }
+[bit-icons="fluent"] .bit-icon--BrowserTab::before { font-family: 'bit Fluent System Icons'; content: "\F1CB"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BrowserTab::before { content: "\F1CA"; }
+[bit-icons="fluent"] .bit-icon--Brush::before { font-family: 'bit Fluent System Icons'; content: "\ED12"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Brush::before { content: "\ED11"; }
 [bit-icons="fluent"] .bit-icon--Bug::before { font-family: 'bit Fluent System Icons'; content: "\E2F0"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Bug::before { content: "\E2EF"; }
 [bit-icons="fluent"] .bit-icon--BugSolid::before { font-family: 'bit Fluent System Icons'; content: "\E2EF"; }
@@ -91,6 +106,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BulletedList::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--BulletedList::before { content: "\F317"; }
 [bit-icons="fluent"] .bit-icon--Bullseye::before { font-family: 'bit Fluent System Icons'; content: "\F2A2"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Bullseye::before { content: "\F2A1"; }
+[bit-icons="fluent"] .bit-icon--ButtonControl::before { font-family: 'bit Fluent System Icons'; content: "\E326"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ButtonControl::before { content: "\E325"; }
 [bit-icons="fluent"] .bit-icon--Cake::before { font-family: 'bit Fluent System Icons'; content: "\E92B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Cake::before { content: "\E92A"; }
 [bit-icons="fluent"] .bit-icon--Calculator::before { font-family: 'bit Fluent System Icons'; content: "\E328"; }
@@ -185,6 +202,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleRing::before { content: "\E493"; }
 [bit-icons="fluent"] .bit-icon--CircleStop::before { font-family: 'bit Fluent System Icons'; content: "\EF3F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleStop::before { content: "\EF3E"; }
+[bit-icons="fluent"] .bit-icon--CityNext::before { font-family: 'bit Fluent System Icons'; content: "\E4B8"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CityNext::before { content: "\E4B7"; }
 [bit-icons="fluent"] .bit-icon--Clear::before { font-family: 'bit Fluent System Icons'; content: "\E6D3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Clear::before { content: "\E6D2"; }
 [bit-icons="fluent"] .bit-icon--ClearFilter::before, [bit-icons="fluent"] .bit-icon-ex--ClearFilter::before { font-family: 'bit Fluent System Icons'; content: "\E8AB"; }
@@ -235,14 +254,21 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ColumnOptions::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--ColumnOptions::before { content: "\E576"; }
 [bit-icons="fluent"] .bit-icon--ColumnRightTwoThirds::before, [bit-icons="fluent"] .bit-icon-ex--ColumnRightTwoThirds::before { font-family: 'bit Fluent System Icons'; content: "\ED28"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ColumnRightTwoThirds::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--ColumnRightTwoThirds::before { content: "\ED27"; }
+[bit-icons="fluent"] .bit-icon--CommandPrompt::before { font-family: 'bit Fluent System Icons'; content: "\F5CD"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CommandPrompt::before { content: "\F5CC"; }
 [bit-icons="fluent"] .bit-icon--Comment::before { font-family: 'bit Fluent System Icons'; content: "\E581"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Comment::before { content: "\E580"; }
 [bit-icons="fluent"] .bit-icon--CommentAdd::before { font-family: 'bit Fluent System Icons'; content: "\E583"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CommentAdd::before { content: "\E582"; }
 [bit-icons="fluent"] .bit-icon--CommentSolid::before { font-family: 'bit Fluent System Icons'; content: "\E580"; }
+[bit-icons="fluent"] .bit-icon--CompanyDirectory::before { font-family: 'bit Fluent System Icons'; content: "\E249"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CompanyDirectory::before { content: "\E248"; }
 [bit-icons="fluent"] .bit-icon--Completed::before { font-family: 'bit Fluent System Icons'; content: "\E462"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Completed::before { content: "\E461"; }
 [bit-icons="fluent"] .bit-icon--CompletedSolid::before { font-family: 'bit Fluent System Icons'; content: "\E461"; }
+[bit-icons="fluent"] .bit-icon--ConstructionCone::before { font-family: 'bit Fluent System Icons'; content: "\EF81"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ConstructionCone::before { content: "\EF80"; }
+[bit-icons="fluent"] .bit-icon--ConstructionConeSolid::before { font-family: 'bit Fluent System Icons'; content: "\EF80"; }
 [bit-icons="fluent"] .bit-icon--Contact::before { font-family: 'bit Fluent System Icons'; content: "\EDB3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Contact::before { content: "\EDB2"; }
 [bit-icons="fluent"] .bit-icon--ContactCard::before { font-family: 'bit Fluent System Icons'; content: "\E5BB"; }
@@ -278,6 +304,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Design::before { content: "\E678"; }
 [bit-icons="fluent"] .bit-icon--DesktopFlow::before { font-family: 'bit Fluent System Icons'; content: "\E693"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DesktopFlow::before { content: "\E692"; }
+[bit-icons="fluent"] .bit-icon--DesktopScreenshot::before { font-family: 'bit Fluent System Icons'; content: "\EFD1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DesktopScreenshot::before { content: "\EFD0"; }
 [bit-icons="fluent"] .bit-icon--DeveloperTools::before { font-family: 'bit Fluent System Icons'; content: "\F5D3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DeveloperTools::before { content: "\F5D2"; }
 [bit-icons="fluent"] .bit-icon--Devices2::before { font-family: 'bit Fluent System Icons'; content: "\EE5F"; }
@@ -290,8 +318,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DiagnosticDataViewerApp::before { content: "\F327"; }
 [bit-icons="fluent"] .bit-icon--Dialpad::before { font-family: 'bit Fluent System Icons'; content: "\E6C3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Dialpad::before { content: "\E6C2"; }
-[bit-icons="fluent"] .bit-icon--Diamond::before { font-family: 'bit Fluent System Icons'; content: "\E6C9"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Diamond::before { content: "\E6C8"; }
+[bit-icons="fluent"] .bit-icon--Diamond::before { font-family: 'bit Fluent System Icons'; content: "\EEC1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Diamond::before { content: "\EEC0"; }
 [bit-icons="fluent"] .bit-icon--DiamondSolid::before { font-family: 'bit Fluent System Icons'; content: "\E6C8"; }
 [bit-icons="fluent"] .bit-icon--Dislike::before, [bit-icons="fluent"] .bit-icon-ai--Dislike::before { font-family: 'bit Fluent System Icons'; content: "\F46B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Dislike::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Dislike::before { content: "\F46A"; }
@@ -300,6 +328,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Document::before { content: "\E6E8"; }
 [bit-icons="fluent"] .bit-icon--DocumentApproval::before { font-family: 'bit Fluent System Icons'; content: "\E70D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DocumentApproval::before { content: "\E70C"; }
+[bit-icons="fluent"] .bit-icon--Documentation::before { font-family: 'bit Fluent System Icons'; content: "\E23D"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Documentation::before { content: "\E23C"; }
 [bit-icons="fluent"] .bit-icon--DocumentSearch::before { font-family: 'bit Fluent System Icons'; content: "\E79D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DocumentSearch::before { content: "\E79C"; }
 [bit-icons="fluent"] .bit-icon--Door::before { font-family: 'bit Fluent System Icons'; content: "\E7CD"; }
@@ -316,6 +346,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Edit::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Edit::before { content: "\E836"; }
 [bit-icons="fluent"] .bit-icon--EditNote::before { font-family: 'bit Fluent System Icons'; content: "\ECB4"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--EditNote::before { content: "\ECB3"; }
+[bit-icons="fluent"] .bit-icon--Education::before { font-family: 'bit Fluent System Icons'; content: "\E9F1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Education::before { content: "\E9F0"; }
 [bit-icons="fluent"] .bit-icon--Emoji::before { font-family: 'bit Fluent System Icons'; content: "\E849"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Emoji::before { content: "\E848"; }
 [bit-icons="fluent"] .bit-icon--Emoji2::before { font-family: 'bit Fluent System Icons'; content: "\E849"; }
@@ -328,8 +360,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Equalizer::before { content: "\ECF9"; }
 [bit-icons="fluent"] .bit-icon--Error::before { font-family: 'bit Fluent System Icons'; content: "\E877"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Error::before { content: "\E876"; }
-[bit-icons="fluent"] .bit-icon--ErrorBadge::before { font-family: 'bit Fluent System Icons'; content: "\E877"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ErrorBadge::before { content: "\E876"; }
+[bit-icons="fluent"] .bit-icon--ErrorBadge::before { font-family: 'bit Fluent System Icons'; content: "\E6D5"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ErrorBadge::before { content: "\E6D4"; }
 [bit-icons="fluent"] .bit-icon--EventDate::before { font-family: 'bit Fluent System Icons'; content: "\E34E"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--EventDate::before { content: "\E34D"; }
 [bit-icons="fluent"] .bit-icon--ExcelDocument::before, [bit-icons="fluent"] .bit-icon-ex--ExcelDocument::before { font-family: 'bit Fluent System Icons'; content: "\E7AD"; }
@@ -349,6 +381,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Fax::before { content: "\E898"; }
 [bit-icons="fluent"] .bit-icon--Feedback::before { font-family: 'bit Fluent System Icons'; content: "\EDE1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Feedback::before { content: "\EDE0"; }
+[bit-icons="fluent"] .bit-icon--FieldReadOnly::before { font-family: 'bit Fluent System Icons'; content: "\E83D"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FieldReadOnly::before { content: "\E83C"; }
 [bit-icons="fluent"] .bit-icon--FileCode::before, [bit-icons="fluent"] .bit-icon-ex--FileCode::before { font-family: 'bit Fluent System Icons'; content: "\F783"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FileCode::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--FileCode::before { content: "\F782"; }
 [bit-icons="fluent"] .bit-icon--FileHTML::before { font-family: 'bit Fluent System Icons'; content: "\F783"; }
@@ -484,6 +518,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Leave::before { content: "\E7D0"; }
 [bit-icons="fluent"] .bit-icon--Library::before { font-family: 'bit Fluent System Icons'; content: "\EB38"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Library::before { content: "\EB37"; }
+[bit-icons="fluent"] .bit-icon--Lifesaver::before { font-family: 'bit Fluent System Icons'; content: "\EE1D"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Lifesaver::before { content: "\EE1C"; }
 [bit-icons="fluent"] .bit-icon--Lightbulb::before, [bit-icons="fluent"] .bit-icon-ai--Lightbulb::before { font-family: 'bit Fluent System Icons'; content: "\EB3A"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Lightbulb::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Lightbulb::before { content: "\EB39"; }
 [bit-icons="fluent"] .bit-icon--LightbulbSolid::before { font-family: 'bit Fluent System Icons'; content: "\EB39"; }
@@ -513,6 +549,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Mail::before { content: "\EBBB"; }
 [bit-icons="fluent"] .bit-icon--MailAlert::before { font-family: 'bit Fluent System Icons'; content: "\EBC0"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MailAlert::before { content: "\EBBF"; }
+[bit-icons="fluent"] .bit-icon--MailCheck::before { font-family: 'bit Fluent System Icons'; content: "\EBD2"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MailCheck::before { content: "\EBD1"; }
 [bit-icons="fluent"] .bit-icon--MailFill::before { font-family: 'bit Fluent System Icons'; content: "\EBBB"; }
 [bit-icons="fluent"] .bit-icon--MailLink::before { font-family: 'bit Fluent System Icons'; content: "\EBF4"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MailLink::before { content: "\EBF3"; }
@@ -556,10 +594,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MusicInCollection::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--MusicInCollection::before { content: "\EC8F"; }
 [bit-icons="fluent"] .bit-icon--NavigateForward::before { font-family: 'bit Fluent System Icons'; content: "\E141"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--NavigateForward::before { content: "\E140"; }
+[bit-icons="fluent"] .bit-icon--NewFolder::before { font-family: 'bit Fluent System Icons'; content: "\E8ED"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--NewFolder::before { content: "\E8EC"; }
 [bit-icons="fluent"] .bit-icon--News::before { font-family: 'bit Fluent System Icons'; content: "\ECAA"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--News::before { content: "\ECA9"; }
 [bit-icons="fluent"] .bit-icon--Next::before { font-family: 'bit Fluent System Icons'; content: "\ECAC"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Next::before { content: "\ECAB"; }
+[bit-icons="fluent"] .bit-icon--NUIFace::before { font-family: 'bit Fluent System Icons'; content: "\E849"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--NUIFace::before { content: "\E848"; }
 [bit-icons="fluent"] .bit-icon--NumberSymbol::before { font-family: 'bit Fluent System Icons'; content: "\ECEE"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--NumberSymbol::before { content: "\ECED"; }
 [bit-icons="fluent"] .bit-icon--OpenInNewTab::before { font-family: 'bit Fluent System Icons'; content: "\F5EB"; }
@@ -606,14 +648,16 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PeopleAdd::before { content: "\ED76"; }
 [bit-icons="fluent"] .bit-icon--PeopleSettings::before { font-family: 'bit Fluent System Icons'; content: "\ED9F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PeopleSettings::before { content: "\ED9E"; }
-[bit-icons="fluent"] .bit-icon--Permissions::before { font-family: 'bit Fluent System Icons'; content: "\EDED"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Permissions::before { content: "\EDEC"; }
+[bit-icons="fluent"] .bit-icon--Permissions::before { font-family: 'bit Fluent System Icons'; content: "\EAA7"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Permissions::before { content: "\EAA6"; }
 [bit-icons="fluent"] .bit-icon--Phone::before { font-family: 'bit Fluent System Icons'; content: "\E394"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Phone::before { content: "\E393"; }
 [bit-icons="fluent"] .bit-icon--Photo2::before, [bit-icons="fluent"] .bit-icon-ex--Photo2::before, [bit-icons="fluent"] .bit-icon-ai--Photo2::before { font-family: 'bit Fluent System Icons'; content: "\EA52"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Photo2::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Photo2::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Photo2::before { content: "\EA51"; }
 [bit-icons="fluent"] .bit-icon--PhotoCollection::before { font-family: 'bit Fluent System Icons'; content: "\EA6A"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PhotoCollection::before { content: "\EA69"; }
+[bit-icons="fluent"] .bit-icon--PieDouble::before { font-family: 'bit Fluent System Icons'; content: "\E633"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PieDouble::before { content: "\E632"; }
 [bit-icons="fluent"] .bit-icon--Pill::before { font-family: 'bit Fluent System Icons'; content: "\EE73"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Pill::before { content: "\EE72"; }
 [bit-icons="fluent"] .bit-icon--Pin::before { font-family: 'bit Fluent System Icons'; content: "\EE75"; }
@@ -626,6 +670,8 @@
 [bit-icons="fluent"] .bit-icon--PinSolid::before { font-family: 'bit Fluent System Icons'; content: "\EE74"; }
 [bit-icons="fluent"] .bit-icon--Play::before { font-family: 'bit Fluent System Icons'; content: "\EE8D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Play::before { content: "\EE8C"; }
+[bit-icons="fluent"] .bit-icon--PlayResume::before { font-family: 'bit Fluent System Icons'; content: "\EE8D"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PlayResume::before { content: "\EE8C"; }
 [bit-icons="fluent"] .bit-icon--PlaySolid::before { font-family: 'bit Fluent System Icons'; content: "\EE8C"; }
 [bit-icons="fluent"] .bit-icon--Plug::before { font-family: 'bit Fluent System Icons'; content: "\EE9B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Plug::before { content: "\EE9A"; }
@@ -633,10 +679,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PlugConnected::before { content: "\EE9A"; }
 [bit-icons="fluent"] .bit-icon--PlugDisconnected::before { font-family: 'bit Fluent System Icons'; content: "\EEA3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PlugDisconnected::before { content: "\EEA2"; }
+[bit-icons="fluent"] .bit-icon--PostUpdate::before { font-family: 'bit Fluent System Icons'; content: "\EFF7"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PostUpdate::before { content: "\EFF6"; }
 [bit-icons="fluent"] .bit-icon--PowerButton::before { font-family: 'bit Fluent System Icons'; content: "\EEBD"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PowerButton::before { content: "\EEBC"; }
 [bit-icons="fluent"] .bit-icon--PowerPointDocument::before, [bit-icons="fluent"] .bit-icon-ex--PowerPointDocument::before { font-family: 'bit Fluent System Icons'; content: "\F0C7"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PowerPointDocument::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--PowerPointDocument::before { content: "\F0C6"; }
+[bit-icons="fluent"] .bit-icon--Preview::before { font-family: 'bit Fluent System Icons'; content: "\E883"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Preview::before { content: "\E882"; }
 [bit-icons="fluent"] .bit-icon--PreviewLink::before { font-family: 'bit Fluent System Icons'; content: "\EED5"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PreviewLink::before { content: "\EED4"; }
 [bit-icons="fluent"] .bit-icon--Previous::before { font-family: 'bit Fluent System Icons'; content: "\EED7"; }
@@ -651,16 +701,20 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Product::before { content: "\E5F4"; }
 [bit-icons="fluent"] .bit-icon--ProductCatalog::before { font-family: 'bit Fluent System Icons'; content: "\E25A"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ProductCatalog::before { content: "\E259"; }
+[bit-icons="fluent"] .bit-icon--ProductRelease::before { font-family: 'bit Fluent System Icons'; content: "\E2AA"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ProductRelease::before { content: "\E2A9"; }
 [bit-icons="fluent"] .bit-icon--ProgressRingDots::before { font-family: 'bit Fluent System Icons'; content: "\F11B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ProgressRingDots::before { content: "\F11A"; }
+[bit-icons="fluent"] .bit-icon--ProjectCollection::before { font-family: 'bit Fluent System Icons'; content: "\E90B"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ProjectCollection::before { content: "\E90A"; }
 [bit-icons="fluent"] .bit-icon--Puzzle::before { font-family: 'bit Fluent System Icons'; content: "\EEFF"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Puzzle::before { content: "\EEFE"; }
 [bit-icons="fluent"] .bit-icon--QRCode::before { font-family: 'bit Fluent System Icons'; content: "\EF03"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--QRCode::before { content: "\EF02"; }
 [bit-icons="fluent"] .bit-icon--RainShowersDay::before { font-family: 'bit Fluent System Icons'; content: "\F587"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--RainShowersDay::before { content: "\F586"; }
-[bit-icons="fluent"] .bit-icon--ReadingMode::before { font-family: 'bit Fluent System Icons'; content: "\EA82"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ReadingMode::before { content: "\EA81"; }
+[bit-icons="fluent"] .bit-icon--ReadingMode::before { font-family: 'bit Fluent System Icons'; content: "\E25A"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ReadingMode::before { content: "\E259"; }
 [bit-icons="fluent"] .bit-icon--ReadOutLoud::before, [bit-icons="fluent"] .bit-icon-ai--ReadOutLoud::before { font-family: 'bit Fluent System Icons'; content: "\EF23"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ReadOutLoud::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--ReadOutLoud::before { content: "\EF22"; }
 [bit-icons="fluent"] .bit-icon--RealEstate::before { font-family: 'bit Fluent System Icons'; content: "\EF2B"; }
@@ -673,6 +727,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Redo::before { content: "\E130"; }
 [bit-icons="fluent"] .bit-icon--Refresh::before, [bit-icons="fluent"] .bit-icon-ai--Refresh::before { font-family: 'bit Fluent System Icons'; content: "\E0BF"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Refresh::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Refresh::before { content: "\E0BE"; }
+[bit-icons="fluent"] .bit-icon--Relationship::before { font-family: 'bit Fluent System Icons'; content: "\E8E3"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Relationship::before { content: "\E8E2"; }
 [bit-icons="fluent"] .bit-icon--Remote::before { font-family: 'bit Fluent System Icons'; content: "\EF5B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Remote::before { content: "\EF5A"; }
 [bit-icons="fluent"] .bit-icon--Remove::before { font-family: 'bit Fluent System Icons'; content: "\F1A3"; }
@@ -728,6 +784,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Send::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Send::before { content: "\EFF6"; }
 [bit-icons="fluent"] .bit-icon--Server::before { font-family: 'bit Fluent System Icons'; content: "\F005"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Server::before { content: "\F004"; }
+[bit-icons="fluent"] .bit-icon--ServerProcesses::before { font-family: 'bit Fluent System Icons'; content: "\F00B"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ServerProcesses::before { content: "\F00A"; }
 [bit-icons="fluent"] .bit-icon--Settings::before { font-family: 'bit Fluent System Icons'; content: "\F00F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Settings::before { content: "\F00E"; }
 [bit-icons="fluent"] .bit-icon--SettingsAdd::before { font-family: 'bit Fluent System Icons'; content: "\F00F"; }
@@ -744,6 +802,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ShareiOS::before { content: "\F028"; }
 [bit-icons="fluent"] .bit-icon--Shield::before { font-family: 'bit Fluent System Icons'; content: "\F039"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Shield::before { content: "\F038"; }
+[bit-icons="fluent"] .bit-icon--ShieldAlert::before { font-family: 'bit Fluent System Icons'; content: "\F047"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ShieldAlert::before { content: "\F046"; }
 [bit-icons="fluent"] .bit-icon--ShieldSolid::before { font-family: 'bit Fluent System Icons'; content: "\F038"; }
 [bit-icons="fluent"] .bit-icon--Shirt::before { font-family: 'bit Fluent System Icons'; content: "\F071"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Shirt::before { content: "\F070"; }
@@ -751,10 +811,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Shop::before { content: "\E31B"; }
 [bit-icons="fluent"] .bit-icon--ShoppingCart::before { font-family: 'bit Fluent System Icons'; content: "\E3E2"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ShoppingCart::before { content: "\E3E1"; }
+[bit-icons="fluent"] .bit-icon--ShowGrid::before { font-family: 'bit Fluent System Icons'; content: "\E9C1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ShowGrid::before { content: "\E9C0"; }
 [bit-icons="fluent"] .bit-icon--Signin::before { font-family: 'bit Fluent System Icons'; content: "\E0E3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Signin::before { content: "\E0E2"; }
 [bit-icons="fluent"] .bit-icon--SignOut::before { font-family: 'bit Fluent System Icons'; content: "\F08D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SignOut::before { content: "\F08C"; }
+[bit-icons="fluent"] .bit-icon--SiteScan::before { font-family: 'bit Fluent System Icons'; content: "\E9B1"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SiteScan::before { content: "\E9B0"; }
 [bit-icons="fluent"] .bit-icon--SkipBack10::before { font-family: 'bit Fluent System Icons'; content: "\F095"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SkipBack10::before { content: "\F094"; }
 [bit-icons="fluent"] .bit-icon--SkipForward30::before { font-family: 'bit Fluent System Icons'; content: "\F09D"; }
@@ -786,6 +850,7 @@
 [bit-icons="fluent"] .bit-icon--StatusCircleInner::before { font-family: 'bit Fluent System Icons'; content: "\E4B3"; }
 [bit-icons="fluent"] .bit-icon--StatusCircleQuestionMark::before { font-family: 'bit Fluent System Icons'; content: "\EF07"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--StatusCircleQuestionMark::before { content: "\EF06"; }
+[bit-icons="fluent"] .bit-icon--StatusErrorFull::before { font-family: 'bit Fluent System Icons'; content: "\E6D4"; }
 [bit-icons="fluent"] .bit-icon--Step::before { font-family: 'bit Fluent System Icons'; content: "\F17F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Step::before { content: "\F17E"; }
 [bit-icons="fluent"] .bit-icon--StockDown::before { font-family: 'bit Fluent System Icons'; content: "\E17F"; }
@@ -801,10 +866,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Sunny::before { content: "\F596"; }
 [bit-icons="fluent"] .bit-icon--Switch::before { font-family: 'bit Fluent System Icons'; content: "\E16F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Switch::before { content: "\E16E"; }
+[bit-icons="fluent"] .bit-icon--SwitchUser::before { font-family: 'bit Fluent System Icons'; content: "\EE1F"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SwitchUser::before { content: "\EE1E"; }
 [bit-icons="fluent"] .bit-icon--Sync::before { font-family: 'bit Fluent System Icons'; content: "\E171"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Sync::before { content: "\E170"; }
 [bit-icons="fluent"] .bit-icon--SyncFolder::before { font-family: 'bit Fluent System Icons'; content: "\E91B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SyncFolder::before { content: "\E91A"; }
+[bit-icons="fluent"] .bit-icon--SyncStatus::before { font-family: 'bit Fluent System Icons'; content: "\E173"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SyncStatus::before { content: "\E172"; }
 [bit-icons="fluent"] .bit-icon--System::before { font-family: 'bit Fluent System Icons'; content: "\F1C3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--System::before { content: "\F1C2"; }
 [bit-icons="fluent"] .bit-icon--Tab::before { font-family: 'bit Fluent System Icons'; content: "\F1C5"; }
@@ -818,8 +887,12 @@
 [bit-icons="fluent"] .bit-icon--Tag::before { font-family: 'bit Fluent System Icons'; content: "\F283"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tag::before { content: "\F282"; }
 [bit-icons="fluent"] .bit-icon--TagSolid::before { font-family: 'bit Fluent System Icons'; content: "\F282"; }
+[bit-icons="fluent"] .bit-icon--Task::before { font-family: 'bit Fluent System Icons'; content: "\E4FA"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Task::before { content: "\E4F9"; }
 [bit-icons="fluent"] .bit-icon--TaskList::before { font-family: 'bit Fluent System Icons'; content: "\F2B0"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TaskList::before { content: "\F2AF"; }
+[bit-icons="fluent"] .bit-icon--TaskManager::before { font-family: 'bit Fluent System Icons'; content: "\EEF7"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TaskManager::before { content: "\EEF6"; }
 [bit-icons="fluent"] .bit-icon--TestBeaker::before { font-family: 'bit Fluent System Icons'; content: "\E211"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TestBeaker::before { content: "\E210"; }
 [bit-icons="fluent"] .bit-icon--TestBeakerSolid::before { font-family: 'bit Fluent System Icons'; content: "\E210"; }
@@ -831,10 +904,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocumentSettings::before { content: "\E79E"; }
 [bit-icons="fluent"] .bit-icon--TextField::before { font-family: 'bit Fluent System Icons'; content: "\F383"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextField::before { content: "\F382"; }
+[bit-icons="fluent"] .bit-icon--ThisPC::before { font-family: 'bit Fluent System Icons'; content: "\E685"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ThisPC::before { content: "\E684"; }
 [bit-icons="fluent"] .bit-icon--Tiles::before, [bit-icons="fluent"] .bit-icon-ex--Tiles::before { font-family: 'bit Fluent System Icons'; content: "\E9C1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Tiles::before { content: "\E9C0"; }
 [bit-icons="fluent"] .bit-icon--Timeline::before { font-family: 'bit Fluent System Icons'; content: "\F479"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Timeline::before { content: "\F478"; }
+[bit-icons="fluent"] .bit-icon--TimelineMatrixView::before { font-family: 'bit Fluent System Icons'; content: "\F479"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TimelineMatrixView::before { content: "\F478"; }
 [bit-icons="fluent"] .bit-icon--TimelineProgress::before { font-family: 'bit Fluent System Icons'; content: "\F479"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TimelineProgress::before { content: "\F478"; }
 [bit-icons="fluent"] .bit-icon--TimePicker::before { font-family: 'bit Fluent System Icons'; content: "\F477"; }
@@ -871,6 +948,7 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Undo::before { content: "\E1A4"; }
 [bit-icons="fluent"] .bit-icon--Unknown::before { font-family: 'bit Fluent System Icons'; content: "\EF05"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Unknown::before { content: "\EF04"; }
+[bit-icons="fluent"] .bit-icon--UnknownSolid::before { font-family: 'bit Fluent System Icons'; content: "\EF06"; }
 [bit-icons="fluent"] .bit-icon--Unlock::before { font-family: 'bit Fluent System Icons'; content: "\EBB4"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Unlock::before { content: "\EBB3"; }
 [bit-icons="fluent"] .bit-icon--Up::before { font-family: 'bit Fluent System Icons'; content: "\E1A7"; }
@@ -881,10 +959,14 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Upload::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Upload::before { content: "\E1B0"; }
 [bit-icons="fluent"] .bit-icon--USB::before { font-family: 'bit Fluent System Icons'; content: "\F4C1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--USB::before { content: "\F4C0"; }
+[bit-icons="fluent"] .bit-icon--UserRemove::before { font-family: 'bit Fluent System Icons'; content: "\EDD9"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserRemove::before { content: "\EDD8"; }
 [bit-icons="fluent"] .bit-icon--UserWarning::before { font-family: 'bit Fluent System Icons'; content: "\EE2B"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWarning::before { content: "\EE2A"; }
 [bit-icons="fluent"] .bit-icon--UserWindow::before { font-family: 'bit Fluent System Icons'; content: "\EE11"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWindow::before { content: "\EE10"; }
+[bit-icons="fluent"] .bit-icon--VerifiedBrand::before { font-family: 'bit Fluent System Icons'; content: "\E472"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--VerifiedBrand::before { content: "\E471"; }
 [bit-icons="fluent"] .bit-icon--Video::before, [bit-icons="fluent"] .bit-icon-ex--Video::before, [bit-icons="fluent"] .bit-icon-ai--Video::before { font-family: 'bit Fluent System Icons'; content: "\F4FB"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Video::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--Video::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--Video::before { content: "\F4FA"; }
 [bit-icons="fluent"] .bit-icon--VideoAdd::before { font-family: 'bit Fluent System Icons'; content: "\F501"; }

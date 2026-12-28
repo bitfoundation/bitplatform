@@ -13,6 +13,9 @@ internal abstract class _BitFilterBuilderNode
     /// <summary>The outermost part around it: the tree's own while the part is in the tree.</summary>
     public _BitFilterBuilderNode Root => Parent?.Root ?? this;
 
+    /// <summary>What the part is called for screen readers, which follows its place among the others.</summary>
+    public string? Label { get; set; }
+
     /// <summary>Whether what is wrong with the part is shown: not while it is still being filled in.</summary>
     public bool ShowIssue { get; set; }
 

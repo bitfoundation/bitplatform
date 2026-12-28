@@ -1,5 +1,6 @@
 ﻿@page "/components/filterbuilder"
 @page "/components/filter-builder"
+@inherits AppComponentBase
 
 <PageOutlet Url="components/filterbuilder"
             Title="FilterBuilder"
@@ -174,7 +175,47 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Filtering on a server" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                Send the filter's JSON to a server and take a <b>BitDataGridFilterGroup</b> there, which reads it. The server applies
+                it with a list of fields of its own, whatever the page listed: those are the only properties a request can read.
+                It refuses what its <b>Validate</b> finds wrong, since a condition left out would answer with more rows than were
+                asked for, and a request larger than any filter a person makes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @ref="serverBuilder" @bind-Value="serverFilter" Fields="serverFields" />
+                <br />
+                <BitButton OnClick="Search" AutoLoading>Search</BitButton>
+                <div role="status">@serverMessage</div>
+                <ul>
+                    @foreach (var product in serverProducts)
+                    {
+                        <li>@product.Name (@product.Price.ToString("C0"))</li>
+                    }
+                </ul>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Saved views" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                Views people save for themselves are <b>Presets</b> kept in the browser's local storage, each under its name as the
+                JSON of its filter. A view read back is checked against the fields like any other filter, and one that cannot be
+                read is skipped. Save a view, reload the page and pick it from the menu.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFilterBuilder @bind-Value="viewFilter" Fields="fields" Presets="views" Strings="viewStrings" />
+                <br />
+                <BitTextField Label="View name" @bind-Value="viewName" Immediate />
+                <br />
+                <BitButton OnClick="SaveView" Disabled="string.IsNullOrWhiteSpace(viewName)">Save the view</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="DeleteView" Disabled="@(views.Exists(v => v.Name == viewName) is false)">Delete the view</BitButton>
+                <div role="status">@viewMessage</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 A builder with no conditions says so: <b>EmptyText</b>, or <b>EmptyTemplate</b> for a message of its own.
             </div>
@@ -184,7 +225,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Read-only" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="Read-only" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 <b>ReadOnly</b> shows a filter without letting it be changed: there are no buttons to add or remove anything, and its
                 controls can still be focused and read. An editor of your own is told through the context's <b>ReadOnly</b>.
@@ -195,7 +236,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Disabled" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="Disabled" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 A disabled builder shows its filter, and nothing in it can be changed.
             </div>
@@ -205,7 +246,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
                 Restyle the builder with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
             </div>
@@ -221,7 +262,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Use BitFilterBuilder in right-to-left (RTL), with its words translated through <b>Strings</b>.
             </div>
@@ -236,7 +277,7 @@
 @code {
     private Dictionary<string, RenderFragment<BitFilterBuilderValueContext>> valueEditors = [];
 
-    protected override void OnInitialized()
+    protected override Task OnInitAsync()
     {
         valueEditors = new()
         {
@@ -249,5 +290,7 @@
                             Value="@Convert.ToDouble(context.Value)"
                             ValueChanged="(double stars) => context.SetValueAsync(stars == 0 ? null : (int)stars)" />,
         };
+
+        return base.OnInitAsync();
     }
 }

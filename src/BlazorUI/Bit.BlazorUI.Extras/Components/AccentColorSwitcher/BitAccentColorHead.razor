@@ -11,7 +11,7 @@
         }
         else
         {
-            <style nonce="@Nonce">@((MarkupString)BitAccentColorSsr.BuildStaticCss(_config.Accents, _config.DeriveTokens))</style>
+            <style nonce="@Nonce">@((MarkupString)BitAccentColorSsr.BuildStaticCss(_config.Accents, _derivation))</style>
         }
     }
     else if (_prerenderCss is not null)

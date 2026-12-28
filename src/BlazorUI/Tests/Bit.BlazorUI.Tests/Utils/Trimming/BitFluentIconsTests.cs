@@ -60,6 +60,45 @@ public sealed class BitFluentIconsTests
     }
 
     [TestMethod]
+    public void EveryIconBitFabricNamesShouldBeDrawnByItsFluentGlyph()
+    {
+        // bit Fabric's pages draw this set, and a name it leaves out stays Fabric MDL2 beside the others: larger, in another stroke.
+        string[] names =
+        [
+            "AccessibilityChecker", "AreaChart", "BarChart4", "BlockContact", "Blog", "BranchCommit", "BrowserTab", "Brush",
+            "ButtonControl", "CityNext", "CommandPrompt", "CompanyDirectory", "ConstructionCone", "ConstructionConeSolid",
+            "DesktopScreenshot", "Documentation", "Education", "FieldReadOnly", "Lifesaver", "MailCheck", "NewFolder", "NUIFace",
+            "PieDouble", "PlayResume", "PostUpdate", "Preview", "ProductRelease", "ProjectCollection", "Relationship",
+            "ServerProcesses", "ShieldAlert", "ShowGrid", "SiteScan", "StatusErrorFull", "SwitchUser", "SyncStatus", "Task",
+            "TaskManager", "ThisPC", "TimelineMatrixView", "UnknownSolid", "UserRemove", "VerifiedBrand",
+        ];
+
+        var missing = names.Where(name => Rules.Value.ContainsKey(name) is false).ToList();
+        CollectionAssert.AreEqual(Array.Empty<string>(), missing, $"bit Fabric names these and {Set.Bundle} leaves them in Fabric MDL2.");
+    }
+
+    [TestMethod]
+    [DataRow("ErrorBadge", "dismiss_circle")]
+    [DataRow("ReadingMode", "book_open")]
+    [DataRow("Permissions", "key")]
+    [DataRow("Diamond", "premium")]
+    public void AnIconWhoseFluentNamesakeMeansSomethingElseShouldBeMappedToTheGlyphOfItsMeaning(string name, string glyph)
+    {
+        // A circled x, an open book, a key and a gem in Fabric MDL2; Fluent's own diamond is a rhombus.
+        StringAssert.Matches(SourceFiles.Read(Package, "update-icons", "fluent.mjs"), new Regex($@"\b{name}: '{glyph}'"), $"{name} is not mapped to {glyph}.");
+    }
+
+    [TestMethod]
+    public void AnErrorBadgeShouldBeTheOutlineOfStatusErrorFullAndNotTheGlyphOfError()
+    {
+        // ErrorBadge is a circled x and Error a circled !, StatusErrorFull the filled x.
+        var badge = IconFontSubsetter.Codepoints(Rules.Value["ErrorBadge"]);
+
+        Assert.AreEqual(badge[1], IconFontSubsetter.Codepoints(Rules.Value["StatusErrorFull"]).Single());
+        CollectionAssert.AreEqual(Array.Empty<int>(), badge.Intersect(IconFontSubsetter.Codepoints(Rules.Value["Error"])).ToList(), "ErrorBadge is drawn as Error.");
+    }
+
+    [TestMethod]
     public void EveryRuleShouldApplyInsideBitIconsFluentAloneAndTheFilledGlyphUnderBitIconFilled()
     {
         foreach (var (name, glyph) in Rules.Value)

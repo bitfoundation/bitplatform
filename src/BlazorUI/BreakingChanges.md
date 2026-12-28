@@ -42,6 +42,28 @@ header. A header without a title does the same. That of a `HeaderTemplate` is la
 - Two `FullWidth` buttons in `Actions` take a line each, since each asks for the whole width of the slot. Drop their
   `FullWidth`, or set `flex-wrap: nowrap` on `Styles.Actions`.
 
+### `DeriveTokens` of `BitAccentColorConfig` takes a context ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+Only for an app on a 12.0.0 pre-release: no stable version has `DeriveTokens`. It received the seed and whether the theme
+is dark, and now receives one `BitAccentColorDerivationContext`, which also names the design system of the page:
+
+```csharp
+options.DeriveTokens = (seed, isDark) => Derive(seed, isDark);               // before
+options.DeriveTokens = context => Derive(context.Seed, context.IsDark);      // after
+```
+
+- Returning `null` keeps the palette `BitThemeFactory` derives, where it applied nothing. Return an empty dictionary to
+  apply nothing.
+- The overloads of `BitAccentColorSsr.BuildStaticCss` and `BuildPrerenderCss` that took the delegate take the
+  configuration: `BuildStaticCss(config.Accents, config.DeriveTokens)` is `BuildStaticCss(config)`, and
+  `BuildPrerenderCss(accent, config.Accents, config.DeriveTokens)` is `BuildPrerenderCss(accent, config)`.
+
+### The high-contrast tokens outrank the first paint of an accent ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+No name changes. The tokens the core stylesheet sets on the document element under `forced-colors: active` and
+`prefers-contrast: more` are declared at six `:root`s rather than three, so the first-paint CSS of an accent no longer
+paints over them. A rule of your own that re-values one of them on the root element in those modes needs the same weight.
+
 ### A `Dynamic` `BitDropdown` keeps the typed text when it is left ([#15910](https://github.com/bitfoundation/bitplatform/issues/15910))
 
 No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the
@@ -87,6 +109,22 @@ var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.P
     PersistedThemePair = cookies[BitThemeCookie.PairCookieName],
 });
 ```
+
+### `BitAccentColorSwitcher` skips an accent that is not a hex color ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. An item of the `Accents` whose `Color` is not a `#RGB` or `#RRGGBB` hex (`rebeccapurple`, `rgb(...)`) used to be
+drawn as a swatch that raised `OnChange` and applied nothing. It is now left out, as its documentation already said, and a
+warning is logged. Write the color as hex to offer it. A `null` item, which used to throw, is left out too.
+
+### An `aria-label` attribute wins over the `AriaLabel` of a `BitParams` ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. A component written with a plain `aria-label` attribute under a `BitParams` that sets its `AriaLabel` used to
+take the cascaded name. It now keeps its own, since what a `BitParams` carries is a default. This covers the components whose
+`AriaLabel` names their root; one that names a part inside it, such as the input of a field, still takes the cascaded name.
+The `AriaLabel` parameter set on the component itself still wins over the attribute.
+
+`BitAvatarGroup`, `BitFileManager`, `BitKanban` and `BitVirtualKeyboard` used to drop an `aria-label` attribute even without a
+`BitParams`, and now keep it.
 
 ### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
 
@@ -770,6 +808,12 @@ line where the content leaves it more; only where both are too long do they spli
 - The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
   `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
   them, needs a `display: flex` on the wrapper to go with it.
+- Several actions keep 8px between them, in either layout, and those of a single-line message are centered on its line, or
+  on the height of its expander and dismiss buttons where it has them, instead of sitting at its top
+  ([#16155](https://github.com/bitfoundation/bitplatform/issues/16155)). An app that spaced them with margins of its own
+  drops those, or sets `gap: 0` on them through `Classes.Actions` / `Styles.Actions`.
+- Actions of different heights keep their own height and share a middle, in either layout, instead of being stretched to
+  the tallest one. To stretch them again, set `align-items: stretch` through `Classes.Actions` / `Styles.Actions`.
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 

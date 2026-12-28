@@ -45,7 +45,7 @@ public class BitDataGridAdvancedFilterE2ETests : BitDataGridE2ETestBase
     {
         var html = await (await Page.APIRequest.GetAsync($"{BaseUrl}{Url}")).TextAsync();
 
-        StringAssert.Contains(html, "Conditions applied: 3");
+        StringAssert.Contains(html, ": 3 applied");
         Assert.IsFalse(html.Contains("Cookbook</"), "a row the filter leaves out is in the server's HTML");
     }
 
@@ -54,7 +54,7 @@ public class BitDataGridAdvancedFilterE2ETests : BitDataGridE2ETestBase
     {
         await OpenAsync(Url);
         await ExpectColumnAsync("grid-adv", 2, "Laptop", "Drone", "Camera");
-        await Expect(OpenButton("grid-adv")).ToHaveAccessibleNameAsync("Filter builder. Conditions applied: 3");
+        await Expect(OpenButton("grid-adv")).ToHaveAccessibleNameAsync("Filter builder: 3 applied");
 
         await OpenPanelAsync("grid-adv");
         await Expect(Conditions).ToHaveCountAsync(3);
@@ -78,7 +78,7 @@ public class BitDataGridAdvancedFilterE2ETests : BitDataGridE2ETestBase
         await Expect(Text("adv-log")).ToContainTextAsync("acme");
         await Expect(LiveRegion("grid-adv")).ToContainTextAsync("Filter applied. Rows: 2");
         await ExpectFocusedAsync(OpenButton("grid-adv"));
-        await Expect(OpenButton("grid-adv")).ToHaveAccessibleNameAsync("Filter builder. Conditions applied: 2");
+        await Expect(OpenButton("grid-adv")).ToHaveAccessibleNameAsync("Filter builder: 2 applied");
     }
 
     [TestMethod]
@@ -183,7 +183,7 @@ public class BitDataGridAdvancedFilterE2ETests : BitDataGridE2ETestBase
 
         await ExpectColumnAsync("grid-adv-server", 2, "Novel", "Cookbook");
         await Expect(Text("server-log")).ToHaveTextAsync("Stock is greater than 50");
-        await Expect(OpenButton("grid-adv-server")).ToHaveAccessibleNameAsync("Filter builder. Conditions applied: 1");
+        await Expect(OpenButton("grid-adv-server")).ToHaveAccessibleNameAsync("Filter builder: 1 applied");
     }
 
     [TestMethod]
@@ -191,7 +191,7 @@ public class BitDataGridAdvancedFilterE2ETests : BitDataGridE2ETestBase
     {
         await OpenAsync(Url);
         var button = OpenButton("grid-adv-icon");
-        await Expect(button).ToHaveAccessibleNameAsync("Filter builder. Conditions applied: 1");
+        await Expect(button).ToHaveAccessibleNameAsync("Filter builder: 1 applied");
         await Expect(button.Locator(".bit-dtg-btn-cnt")).ToHaveTextAsync("1");
 
         // The glyph comes from the font the package ships, not from a fallback of the page's.

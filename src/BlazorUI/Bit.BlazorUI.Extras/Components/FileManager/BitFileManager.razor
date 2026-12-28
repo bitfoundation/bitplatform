@@ -44,7 +44,7 @@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      id="@_RootId"
      role="region"
-     aria-label="@(AriaLabel ?? Words.FileManager)"
+     aria-label="@(ResolveAriaLabel() ?? Words.FileManager)"
      data-bit-flm-dnd="@dragEffects"
      data-bit-flm-up="@(takesFiles ? "true" : null)"
      data-bit-flm-acc="@folderTakesDrops"

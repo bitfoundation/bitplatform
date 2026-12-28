@@ -76,7 +76,7 @@
        every anchor announcing a new tab shares. *@
     var newTabHint = BitNewTabUtils.GetHint(renderedTarget, NewTabHint, NoNewTabHint);
     @* The hint's id is only read where the link is also labelled by an element of the app's, so it is only built there. *@
-    var hint = BitNewTabUtils.PlaceHint(newTabHint, AriaLabel ?? splattedLabel, splattedLabelledBy, splattedLabelledBy.HasValue() ? $"{_Id}-nth" : string.Empty);
+    var hint = BitNewTabUtils.PlaceHint(newTabHint, AriaLabelOverAttribute ?? splattedLabel, splattedLabelledBy, splattedLabelledBy.HasValue() ? $"{_Id}-nth" : string.Empty);
 
     @* A description is read out after the name rather than as part of it, so it is an element of its own that
        the link points at - and one the link points at beside whatever the app was already pointing it at. *@
@@ -129,7 +129,7 @@
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"
        download="@download"
-       href="@(Disabled ? null : Href)"
+       href="@(Disabled ? null : isHash ? GetInPageHref() : Href)"
        target="@renderedTarget"
        aria-current="@ariaCurrent"
        aria-disabled="@ariaDisabled"

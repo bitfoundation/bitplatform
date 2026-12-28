@@ -25,18 +25,21 @@
     }
     @foreach (var item in _config?.Accents ?? DefaultAccents)
     {
-        var token = BitAccentColorSsr.NormalizeToken(item.Color);
-        var isActive = token == activeToken;
+        @* An item without a hex color is no accent (see BitAccentColorItem.Color): nothing could apply it. *@
+        if (BitAccentColorSsr.NormalizeToken(item?.Color) is not { } token) continue;
 
-        <button @onclick="() => HandleOnClickAsync(item)"
+        var isActive = token == activeToken;
+        var name = GetSwatchName(item!);
+
+        <button @onclick="() => HandleOnClickAsync(item!)"
                 type="button"
-                title="@item.Name"
+                title="@name"
                 disabled="@(Disabled)"
                 aria-disabled="@(Disabled ? "true" : null)"
                 bit-accent-swatch="@(tokenMarked ? token : null)"
                 class="@GetSwatchClass(isActive, classMarked)"
-                style="@GetSwatchStyle(item, isActive, classMarked)"
+                style="@GetSwatchStyle(item!, isActive, classMarked)"
                 aria-pressed="@(isActive ? "true" : "false")"
-                aria-label="@GetSwatchAriaLabel(item)"></button>
+                aria-label="@GetSwatchAriaLabel(item!, name)"></button>
     }
 </div>

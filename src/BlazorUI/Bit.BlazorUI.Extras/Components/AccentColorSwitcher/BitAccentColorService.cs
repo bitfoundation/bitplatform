@@ -19,6 +19,7 @@ public class BitAccentColorService : IDisposable
 {
     private readonly IJSRuntime _js;
     private readonly ILogger? _logger;
+    private readonly ILoggerFactory? _loggerFactory;
     private readonly BitThemeManager _themeManager;
     private readonly IBitAccentColorStore? _customStore;
     private readonly BitAccentColorConfig? _registeredConfig;
@@ -32,8 +33,22 @@ public class BitAccentColorService : IDisposable
     private Task? _initialization;
     private BitAccentColorFirstPaintStrategy _firstPaintStrategy = BitAccentColorFirstPaintStrategy.None;
     private BitAccentColorPersistence _persistence = BitAccentColorPersistence.None;
-    private Func<string, bool, IReadOnlyDictionary<string, string>>? _deriveTokens;
+    private BitAccentColorDerivation _derivation;
     private string? _deriveTokensVersion;
+
+    /// <summary>The malformed <see cref="BitAccentColorConfig.DesignSystemAttribute"/> last reported, so it is reported once.</summary>
+    private string? _reportedAttribute;
+
+    /// <summary>
+    /// The design system the page was last seen in, and the derivation it was resolved with. Read and written under
+    /// <see cref="_transitionGate"/>.
+    /// </summary>
+    private (BitAccentColorDerivation Derivation, string? DesignSystem)? _lastDesignSystem;
+
+    /// <summary>What the client script calls after an enhanced navigation, once there is an accent to keep.</summary>
+    private DotNetObjectReference<EnhancedLoadReceiver>? _enhancedLoadReceiver;
+    private bool _disposed;
+
     private IReadOnlyList<BitAccentColorItem> _accents = BitAccentColorSwitcher.DefaultAccents;
 
     /// <summary>
@@ -56,10 +71,11 @@ public class BitAccentColorService : IDisposable
         _js = js;
         _customStore = customStore;
         _themeManager = themeManager;
+        _loggerFactory = loggerFactory;
         _registeredConfig = registeredConfig;
         // Ahead of InitializeAsync, so an app that only ever calls ApplyAsync (a color picker of its own, no
         // switcher on the page) gets its own tokens rather than the generated palette.
-        _deriveTokens = registeredConfig?.DeriveTokens;
+        _derivation = CreateDerivation(registeredConfig);
         _themeNotifications = themeNotifications;
         _logger = loggerFactory?.CreateLogger<BitAccentColorService>();
     }
@@ -136,7 +152,7 @@ public class BitAccentColorService : IDisposable
         if (config?.Accents is not null) _accents = config.Accents;
         _firstPaintStrategy = config?.FirstPaintStrategy ?? BitAccentColorFirstPaintStrategy.None;
         _persistence = config?.Persistence ?? BitAccentColorPersistence.None;
-        _deriveTokens = config?.DeriveTokens;
+        _derivation = CreateDerivation(config);
         _deriveTokensVersion = config?.DeriveTokensVersion;
 
         // Prerendering / disconnected circuit: nothing is restored and nothing is remembered, so the
@@ -273,6 +289,22 @@ public class BitAccentColorService : IDisposable
         AccentChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Derives the tokens of the <see cref="ActiveAccent"/> again for the theme and the design system the page has now,
+    /// for an app that changed its <see cref="BitAccentColorConfig.DesignSystemAttribute"/> on a live page. The accent
+    /// stays the same: unlike <see cref="ApplyAsync"/> it writes no store and raises no <see cref="AccentChanged"/>.
+    /// It waits for a restore in flight, and does nothing while no accent is applied - the first-paint CSS follows the
+    /// attribute on its own. A theme switch and an enhanced navigation need no call: both are followed already.
+    /// </summary>
+    public async Task ReapplyAsync()
+    {
+        if (_js.IsRuntimeInvalid()) return; // Prerendering: there is no page to read or paint yet.
+
+        if (_initialization is not null) await _initialization;
+
+        await ReapplyForThemeAsync(themeName: null);
+    }
+
     private async Task ApplyCoreAsync(string accent, BitAccentColorFirstPaintStrategy firstPaintStrategy, BitAccentColorPersistence persistence)
     {
         try
@@ -289,7 +321,7 @@ public class BitAccentColorService : IDisposable
                 return;
             }
 
-            await ApplyForThemeAsync(accent, await _themeManager.GetCurrentThemeAsync());
+            await ApplyForCurrentThemeAsync(accent);
 
             // The None strategy keeps the pre-first-paint document untouched: the enabled stores are
             // still written (they are what restores the accent after hydration), but no bit-accent
@@ -297,7 +329,7 @@ public class BitAccentColorService : IDisposable
             // CSS strategy is dropped, as is any store the persistence flags disable, so switching
             // configurations self-heals.
             var setAttribute = firstPaintStrategy is not BitAccentColorFirstPaintStrategy.None;
-            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent, _deriveTokens) : null;
+            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent, _derivation) : null;
             await _js.BitAccentColorApply(BitAccentColorSsr.NormalizeToken(accent)!, snapshotCss, BitAccentColorSsr.GetCssVersion(_deriveTokensVersion), setAttribute, persistence);
 
             await PersistToCustomStoreAsync(accent);
@@ -339,14 +371,98 @@ public class BitAccentColorService : IDisposable
         }
     }
 
-    private async Task ApplyForThemeAsync(string accent, string? themeName)
+    private async Task ApplyForCurrentThemeAsync(string accent)
+    {
+        // Taken once: an InitializeAsync landing while this waits for the browser replaces the field, and the design
+        // system resolved with one derivation means nothing to another.
+        var derivation = _derivation;
+
+        // Sent together, for the one round trip.
+        var registration = RegisterEnhancedLoadReceiverAsync();
+        var themeName = _themeManager.GetCurrentThemeAsync().AsTask();
+        var designSystem = GetDesignSystemAsync(derivation);
+        await Task.WhenAll(registration, themeName, designSystem);
+
+        await ApplyForThemeAsync(accent, await themeName, derivation, await designSystem);
+    }
+
+    private async Task ApplyForThemeAsync(string accent, string? themeName, BitAccentColorDerivation derivation, string? designSystem)
     {
         // "Ends with dark" (ordinal) is the same classification the generated first-paint CSS
         // applies through its [bit-theme$=dark] selectors (see BitAccentColorSsr.BuildSnapshotCss) -
         // diverging from it would paint one scheme pre-hydration and the other after, the exact
         // flash the first-paint strategies exist to prevent.
         var isDark = themeName?.EndsWith("dark", StringComparison.Ordinal) is true;
-        await _themeManager.ApplyCssVariablesAsync(BitAccentColorSsr.DeriveCssVariables(accent, isDark, _deriveTokens));
+
+        while (true)
+        {
+            // The page may have been given another design system since the one at hand was read, so the attribute is
+            // read again with every apply. The read goes out along with the tokens rather than ahead of them, which
+            // would leave the old colors on screen for one more round trip; they are only sent again when it differs.
+            var apply = _themeManager.ApplyCssVariablesAsync(BitAccentColorSsr.DeriveCssVariables(accent, isDark, derivation.DeriveTokens, designSystem, themeName)).AsTask();
+            var read = ReadDesignSystemAsync(derivation);
+            await Task.WhenAll(apply, read);
+
+            var current = await read;
+            if (current == designSystem) return;
+
+            designSystem = current;
+        }
+    }
+
+    /// <summary>The design system the page was last seen in, read from the page the first time.</summary>
+    private async Task<string?> GetDesignSystemAsync(BitAccentColorDerivation derivation)
+    {
+        return _lastDesignSystem is { } last && ReferenceEquals(last.Derivation, derivation)
+            ? last.DesignSystem
+            : await ReadDesignSystemAsync(derivation);
+    }
+
+    private async Task<string?> ReadDesignSystemAsync(BitAccentColorDerivation derivation)
+    {
+        if (derivation.Attribute is not { } attribute) return null;
+
+        var designSystem = derivation.ResolveDesignSystem(await _js.BitAccentColorGetRootAttribute(attribute));
+
+        _lastDesignSystem = (derivation, designSystem);
+
+        return designSystem;
+    }
+
+    /// <summary>
+    /// Has the client script call back after an enhanced navigation, whose DOM sync takes the tokens off the body.
+    /// Never fails the apply it is a part of: the accent is painted without it all the same.
+    /// </summary>
+    private async Task RegisterEnhancedLoadReceiverAsync()
+    {
+        if (_enhancedLoadReceiver is not null || _disposed || _js.IsRuntimeInvalid()) return;
+
+        var receiver = _enhancedLoadReceiver = DotNetObjectReference.Create(new EnhancedLoadReceiver(this));
+
+        try
+        {
+            await _js.BitAccentColorRegisterDotNetNotifier(receiver);
+        }
+        catch (Exception ex)
+        {
+            // Left for the next apply to try again.
+            _enhancedLoadReceiver = null;
+            receiver.Dispose();
+
+            _logger?.LogWarning(ex, "Following the enhanced navigations failed.");
+        }
+    }
+
+    private BitAccentColorDerivation CreateDerivation(BitAccentColorConfig? config)
+    {
+        return BitAccentColorDerivation.Create(config, message =>
+        {
+            if (_reportedAttribute == config?.DesignSystemAttribute) return;
+
+            _reportedAttribute = config?.DesignSystemAttribute;
+
+            BitDiagnostics.ReportMisuse(_loggerFactory, typeof(BitAccentColorService), message);
+        });
     }
 
     /// <summary>
@@ -363,7 +479,7 @@ public class BitAccentColorService : IDisposable
         {
             // Token-level comparison so a hand-edited "8764B8" or "#8764b8" still resolves; the
             // item's own casing is returned, keeping ActiveAccent comparable by ordinal equality.
-            if (BitAccentColorSsr.NormalizeToken(item.Color) == token) return item.Color;
+            if (BitAccentColorSsr.NormalizeToken(item?.Color) == token) return item!.Color;
         }
 
         return null;
@@ -394,8 +510,8 @@ public class BitAccentColorService : IDisposable
         _ = ReapplyForThemeAsync(e.NewTheme);
     }
 
-    // The event accessor cannot await, so this is fire-and-forget and has to swallow its own
-    // failures: the notification is raised from the JS interop callback, where an unobserved fault
+    // A null name stands for the theme the page has now. The event accessor cannot await, so this is
+    // fire-and-forget and has to swallow its own failures: the notification is raised from the JS interop callback, where an unobserved fault
     // would surface far from anything that could report it. BitThemeNotifications only guards the
     // synchronous part of a handler.
     private async Task ReapplyForThemeAsync(string? themeName)
@@ -415,7 +531,14 @@ public class BitAccentColorService : IDisposable
                 var accent = ActiveAccent;
                 if (IsNeutral(accent)) return;
 
-                await ApplyForThemeAsync(accent, themeName);
+                if (themeName is null)
+                {
+                    await ApplyForCurrentThemeAsync(accent);
+                    return;
+                }
+
+                var derivation = _derivation;
+                await ApplyForThemeAsync(accent, themeName, derivation, await GetDesignSystemAsync(derivation));
             }
             finally
             {
@@ -436,6 +559,11 @@ public class BitAccentColorService : IDisposable
         // logged there.
         _themeNotifications.ThemeChanged -= OnThemeChanged;
 
+        // The client script lets go of a call to a released reference, so it need not be told.
+        _disposed = true;
+        _enhancedLoadReceiver?.Dispose();
+        _enhancedLoadReceiver = null;
+
         // The SemaphoreSlim is deliberately NOT disposed (same reasoning as BitThemeManager's
         // registration lock): a pick or a scheme-switch reapply can be parked in WaitAsync, or on
         // its way to the Release in a finally, when the circuit goes away - disposing under them
@@ -444,5 +572,12 @@ public class BitAccentColorService : IDisposable
         // used (it is not), so leaving it to the GC costs nothing.
 
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>What <c>BitBlazorUI.AccentColor</c> calls once an enhanced navigation has replaced the page.</summary>
+    private sealed class EnhancedLoadReceiver(BitAccentColorService service)
+    {
+        [JSInvokable]
+        public Task NotifyEnhancedLoad() => service.ReapplyForThemeAsync(themeName: null);
     }
 }

@@ -6,13 +6,16 @@
 public class BitAccentColorItem
 {
     /// <summary>
-    /// The display name of the accent color, used as the swatch tooltip and accessible label.
+    /// The display name of the accent color, used as the swatch tooltip and accessible label. The
+    /// <see cref="BitAccentColorSwitcher.ItemLabel"/> of a switcher translates it.
     /// </summary>
     public string? Name { get; set; }
 
     /// <summary>
-    /// The accessible label of the swatch button. When not set, an English label is composed from
-    /// <see cref="Name"/> ("Apply the {Name} accent color") - set this to localize it.
+    /// The accessible label of the swatch button. When not set, it is composed from the name with the
+    /// <see cref="BitAccentColorSwitcher.ItemAriaLabelFormat"/> of the switcher ("Apply the {0} accent color"). An item
+    /// that neither its <see cref="Name"/> nor the <see cref="BitAccentColorSwitcher.ItemLabel"/> names is labelled
+    /// "Apply this accent color", which no format translates.
     /// </summary>
     public string? AriaLabel { get; set; }
 

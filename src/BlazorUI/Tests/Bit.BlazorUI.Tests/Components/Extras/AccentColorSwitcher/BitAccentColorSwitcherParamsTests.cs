@@ -12,7 +12,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.AccentColorSwitcher;
 
 /// <summary>
 /// Covers the BitParams cascade of the accent color switcher: what a BitAccentColorSwitcherParams carries (the look of
-/// the parts and the app-wide Config, which every switcher is to be handed alike), that the switcher takes it, and that
+/// the parts, the texts of the swatches and the app-wide Config, which every switcher is to be handed alike), that the switcher takes it, and that
 /// what is set on the switcher itself wins over it.
 /// </summary>
 [TestClass]
@@ -119,6 +119,23 @@ public class BitAccentColorSwitcherParamsTests : BunitTestContext
             Assert.IsTrue(swatch.ClassList.Contains("cascaded-swatch"));
             StringAssert.Contains(swatch.GetAttribute("style"), "padding: 2px");
         }
+    }
+
+    [TestMethod]
+    public void BitAccentColorSwitcherShouldTakeTheCascadedTextsOfItsSwatches()
+    {
+        var component = RenderWithParams(new BitAccentColorSwitcherParams
+        {
+            Config = _twoAccents,
+            ItemLabel = item => item.Name == "Crimson" ? "Karmin" : null,
+            ItemAriaLabelFormat = "Akzentfarbe {0} anwenden",
+        });
+
+        var swatches = component.FindAll(".bit-acs-swt");
+
+        Assert.AreEqual("Karmin", swatches[0].GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Karmin anwenden", swatches[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Akzentfarbe Indigo anwenden", swatches[1].GetAttribute("aria-label"));
     }
 
     [TestMethod]

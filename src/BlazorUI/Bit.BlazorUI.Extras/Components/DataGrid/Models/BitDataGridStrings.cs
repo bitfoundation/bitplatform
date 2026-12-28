@@ -57,7 +57,7 @@ public class BitDataGridStrings
 
     /// <summary>Accessible name of the filter builder's button while conditions are applied, which show as a number beside
     /// it. {0} = <see cref="FilterBuilderText"/>, {1} = the number of conditions.</summary>
-    public string FilterBuilderCountFormat { get; set; } = "{0}. Conditions applied: {1}";
+    public string FilterBuilderCountFormat { get; set; } = "{0}: {1} applied";
 
     /// <summary>Button of the filter builder's panel that applies the filter and closes it.</summary>
     public string FilterBuilderApplyText { get; set; } = "Apply";

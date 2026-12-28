@@ -1,0 +1,42 @@
+﻿@page "/e2e/accent-color-switcher/island"
+@using Microsoft.AspNetCore.Components
+@attribute [ExcludeFromInteractiveRouting]
+
+<PageTitle>BitAccentColorSwitcher island E2E</PageTitle>
+
+@* A page rendered statically, with the switcher as the only interactive part: its links are followed by Blazor's enhanced
+   navigations, which replace the attributes of the root element, the head and the inline style of the body with what the
+   server rendered. App.razor names the design system of the address on the root element. *@
+<HeadContent>
+    <BitAccentColorHead Config="BitAccentColorSwitcherPersistE2E.DesignSystemsConfig(Strategy)" Nonce="e2e-nonce" />
+</HeadContent>
+
+<h1>BitAccentColorSwitcher - island, @Mode, @Design</h1>
+
+<nav>
+    @foreach (var design in new[] { "material", "glass", "fluent2" })
+    {
+        <a id="to-@design" href="/e2e/accent-color-switcher/island?mode=@Mode&design=@design">@design</a>
+    }
+</nav>
+
+<div id="probe-button" style="background-color: var(--bit-clr-pri); padding: 4px;">Probe</div>
+
+<AccentColorSwitcherIsland Strategy="Strategy" @rendermode="IslandRenderMode" />
+
+<E2EStatus @rendermode="IslandRenderMode" />
+
+@code {
+    [CascadingParameter(Name = "IslandRenderMode")] private IComponentRenderMode? IslandRenderMode { get; set; }
+
+    [SupplyParameterFromQuery] private string? Design { get; set; }
+
+    [SupplyParameterFromQuery] private string? Mode { get; set; }
+
+    private BitAccentColorFirstPaintStrategy Strategy => Mode switch
+    {
+        "stored-css" => BitAccentColorFirstPaintStrategy.StoredCss,
+        "static-css" => BitAccentColorFirstPaintStrategy.StaticCss,
+        _ => BitAccentColorFirstPaintStrategy.None,
+    };
+}

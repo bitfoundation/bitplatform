@@ -47,9 +47,9 @@
             <div>
                 Offer your own brand colors using the Accents of the Config parameter. Any valid hex works as a
                 seed - the palette is derived from it on the fly. The Name shows as the swatch tooltip and
-                accessible label.
-                (Note: on this website only the six default accents take part in persistence, since they are what
-                the app's first initialization registered for restore validation.)
+                accessible label. An item whose Color is not hex is skipped.
+                (Note: a color picked here is persisted and restored like any other accent, but this website offers
+                the six default ones everywhere else, so no other switcher marks it.)
             </div>
             <br />
             <BitAccentColorSwitcher Config="customAccentsConfig" />
@@ -62,7 +62,7 @@
                 The cookie is the only store the server can read, so it is what lets SSR prerender the page
                 with the visitor's accent - enable it whenever the server takes part in first paint.
                 The configuration is app-wide state on the shared service, fixed by the first initialized
-                switcher (this website enables All), so state it once: register it in DI through the
+                switcher (this website enables LocalStorage), so state it once: register it in DI through the
                 accentColor option of AddBitBlazorUIExtrasServices - which every switcher and the
                 BitAccentColorHead fall back to when no Config parameter is handed to them, and what this
                 website does - or hand one shared BitAccentColorConfig instance to every instance.
@@ -110,7 +110,11 @@
         </DemoExample>
 
         <DemoExample Title="OnChange" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
-            <div>Get notified when the accent changes:</div>
+            <div>
+                Get notified when a swatch of this switcher is picked. A pick in another switcher, like the one in the
+                site header, does not call it: handle the AccentChanged event of the BitAccentColorService to follow
+                every change.
+            </div>
             <br />
             <BitAccentColorSwitcher OnChange="color => changedAccentColor = color" />
             <br />
@@ -136,7 +140,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Accessibility" RazorCode="@example7RazorCode" Id="example7">
+        <DemoExample Title="Accessibility" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 The BitAccentColorSwitcher renders a group of native buttons, one swatch per accent. The group has
                 <b>role="group"</b> and is named "Accent color", unless the <b>AriaLabel</b> parameter or an
@@ -146,8 +150,12 @@
             <div>
                 A color is not a name, so each swatch is named after its accent item: the item's <b>Name</b> is the
                 swatch's tooltip, and its accessible name reads "Apply the {Name} accent color" ("Apply this accent
-                color" for an item without a Name). The item's own <b>AriaLabel</b> replaces that English label, which
-                is how to localize it.
+                color" for an item without a Name). To localize them, translate the names with the switcher's
+                <b>ItemLabel</b>, the label with its <b>ItemAriaLabelFormat</b> and the group's name with its own
+                <b>AriaLabel</b>. The ItemLabel can also name an item without a Name; one that nothing names keeps the
+                fixed English text, unless the item has an <b>AriaLabel</b> of its own, which replaces the whole label.
+                Where that language is not the page's own, set <b>lang</b> on the switcher too, which a screen reader
+                needs to pronounce them right.
             </div>
             <br />
             <div>
@@ -176,6 +184,10 @@
             </div>
             <br />
             <BitAccentColorSwitcher />
+            <br />
+            <div>The same switcher with its texts in German:</div>
+            <br />
+            <BitAccentColorSwitcher lang="de" AriaLabel="Akzentfarbe" ItemLabel="GetGermanName" ItemAriaLabelFormat="Akzentfarbe {0} anwenden" />
         </DemoExample>
 
         <DemoExample Title="DeriveTokens" RazorCode="@example8RazorCode" CodeFiles="@example8CodeFiles" Id="example8">
@@ -183,29 +195,44 @@
                 By default BitThemeFactory derives the whole palette from the picked color. A design system whose
                 color roles come from the seed differently - Material 3's tonal schemes, for example - derives them
                 itself with the DeriveTokens of the config: it receives the accent as a lower-case #rrggbb hex and
-                whether the theme is dark, and returns the CSS custom properties to apply.
+                whether the theme is dark, and returns the CSS custom properties to apply, or null to keep the
+                palette BitThemeFactory derives.
             </div>
             <br />
             <div>
                 Those replace the generated palette altogether, in the runtime overrides and in the first-paint CSS
                 of both strategies alike, and a token left out keeps the stylesheet's value. The exception is a token
                 built from a returned one: once hydrated, the tooltip colors, the focus ring and the --bit-sem-*
-                tokens take the packaged recipe again, so return them too when your stylesheet has its own - and
-                return the focus color along with a role color, as the sample does.
+                tokens take the packaged recipe again, and so do the text color and the tint of a role (--bit-clr-pri-fg,
+                --bit-clr-pri-tint) and the shadows (--bit-shd-card and the like), so return them too when your
+                stylesheet has its own - and return the focus color along with a role color, as the sample does.
             </div>
             <br />
             <div>
                 Its result is cached per accent for as long as the delegate lives, so it has to be a pure function of
-                its two arguments, must not throw, and is best a static method. It is not called for the packaged
+                its context, must not throw, and is best a static method. It is not called for the packaged
                 palette's own primary (BitAccentColorPresets.Blue), which stays the "no override" accent and leaves
-                the app's own stylesheets to paint. It is not told which theme is active, only whether its name ends
-                in "dark", so what it returns is painted over every design system the app offers.
+                the app's own stylesheets to paint.
             </div>
             <br />
             <div>
-                Set DeriveTokensVersion along with it and change it whenever the derived tokens change: it is what
-                keeps a browser from painting a snapshot or a linked stylesheet of the previous derivation, or of
-                another app on the same origin.
+                An app with more than one design system names the one of each page in a data-* attribute of its root
+                element, and hands that attribute's name and the values it derives for to the DesignSystemAttribute and
+                DesignSystems of the config. DeriveTokens then receives the DesignSystem of the page, and the
+                first-paint CSS is scoped by the attribute, so no design system is painted with the tokens of another.
+                A page with any other value, or without the attribute, is derived with a null DesignSystem.
+            </div>
+            <br />
+            <div>
+                After changing the attribute on a live page, call the ReapplyAsync of BitAccentColorService. An enhanced
+                navigation needs no call, but it takes an attribute the server did not render off the root element: a
+                script that sets it has to set it again on Blazor's enhancedload event.
+            </div>
+            <br />
+            <div>
+                Set DeriveTokensVersion along with it and change it whenever the derived tokens, the attribute or the
+                design systems change: it is what keeps a browser from painting a snapshot or a linked
+                stylesheet of the previous derivation, or of another app on the same origin.
             </div>
             <br />
             <div>

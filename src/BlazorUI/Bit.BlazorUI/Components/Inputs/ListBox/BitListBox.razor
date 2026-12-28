@@ -7,6 +7,7 @@
     var errorMessage = ShownErrorMessage;
     var selectedValues = GetSelectedValues();
     var tabStop = GetTabStopIndex(selectedValues);
+    var empty = _items.Count == 0;
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -33,8 +34,10 @@
 
     @* The listbox itself is no tab stop: the item the keyboard is on is (roving tabindex), so the browser moves the focus
        from item to item - and scrolls the one it lands on into view - while the keys are handled here, where they
-       bubble up to. *@
+       bubble up to. With no item to be on, the list is the tab stop itself, so the keyboard still reaches it and a list
+       that has just been emptied keeps the focus. *@
     <ul @ref="_listRef"
+        tabindex="@(Disabled is false && tabStop < 0 ? "0" : null)"
         @attributes="InputHtmlAttributes"
         @onkeydown="HandleOnKeyDown"
         role="listbox"
@@ -45,9 +48,24 @@
         aria-readonly="@(ReadOnly ? "true" : null)"
         aria-disabled="@(Disabled ? "true" : null)"
         aria-invalid="@(IsInvalid ? "true" : null)"
-        aria-describedby="@(errorMessage.HasValue() ? _ErrorId : null)"
+        aria-describedby="@BitStringJoin.Join(' ', empty ? _EmptyId : null, errorMessage.HasValue() ? _ErrorId : null)"
         style="@GetListStyle()"
         class="bit-lbx-lst @Classes?.List">
+        @* Not an option, which is all a listbox may hold: it is hidden from the accessibility tree, and read as what
+           describes the list instead (aria-describedby reads what is hidden too). *@
+        @if (empty)
+        {
+            <li id="@_EmptyId" aria-hidden="true" style="@Styles?.Empty" class="bit-lbx-emp @Classes?.Empty">
+                @if (EmptyTemplate is not null)
+                {
+                    @EmptyTemplate
+                }
+                else
+                {
+                    @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                }
+            </li>
+        }
         @for (var i = 0; i < _items.Count; i++)
         {
             var index = i;
@@ -60,7 +78,8 @@
 
             <li @key="key"
                 @ref="_optionRefs[key]"
-                @onclick="() => HandleOnItemClick(index)"
+                @onclick="e => HandleOnItemClick(index, e)"
+                @ondblclick="GetDoubleClickCallback(index)"
                 id="@GetOptionId(index)"
                 role="option"
                 tabindex="@(Disabled is false && index == tabStop ? "0" : "-1")"
@@ -79,17 +98,24 @@
                         }
                     </span>
                 }
-                @if (icon is not null)
+                @if (ItemTemplate is not null)
                 {
-                    <i aria-hidden="true" style="@Styles?.Icon" class="bit-lbx-ico @icon.GetCssClasses() @Classes?.Icon" />
+                    <div class="bit-lbx-tpl">@ItemTemplate(item)</div>
                 }
-                <span class="bit-lbx-txc">
-                    <span style="@Styles?.Text" class="bit-lbx-txt @Classes?.Text">@GetText(item)</span>
-                    @if (description.HasValue())
+                else
+                {
+                    @if (icon is not null)
                     {
-                        <span style="@Styles?.Description" class="bit-lbx-dsc @Classes?.Description">@description</span>
+                        <i aria-hidden="true" style="@Styles?.Icon" class="bit-lbx-ico @icon.GetCssClasses() @Classes?.Icon" />
                     }
-                </span>
+                    <span class="bit-lbx-txc">
+                        <span style="@Styles?.Text" class="bit-lbx-txt @Classes?.Text">@GetText(item)</span>
+                        @if (description.HasValue())
+                        {
+                            <span style="@Styles?.Description" class="bit-lbx-dsc @Classes?.Description">@description</span>
+                        }
+                    </span>
+                }
             </li>
         }
     </ul>

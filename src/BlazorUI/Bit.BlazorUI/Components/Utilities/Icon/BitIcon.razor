@@ -19,7 +19,7 @@
     var splattedTranslate = GetSplattedAttribute("translate");
     var splattedDisabled = GetSplattedAttribute("aria-disabled");
 
-    var label = AriaLabel ?? splattedLabel;
+    var label = AriaLabelOverAttribute ?? splattedLabel;
     var title = Title ?? splattedTitle;
 
     @* An icon is decorative until something names it. Named, it is a picture worth announcing and takes

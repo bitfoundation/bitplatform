@@ -47,7 +47,7 @@
     flex-basis: 100%;
 }
 
-// The message lays its actions out in a row, at its end, but leaves the room between them to what it is given. The row
+// The message is handed the buttons and the detail as one action, so the room between them is this row's to give. The row
 // takes the whole width, so the detail disclosed under its buttons does too, and the buttons stay at the end.
 .bit-aierv-act {
     display: flex;

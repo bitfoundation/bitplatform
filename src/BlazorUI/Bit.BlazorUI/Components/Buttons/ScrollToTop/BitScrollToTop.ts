@@ -183,6 +183,9 @@
         public static mutated(records: MutationRecord[]) {
             let changed = false;
             let targeted: NodeListOf<HTMLElement> | null = null;
+            // Every node added to any page comes by here, thousands of them as a large component is drawn, so whether the
+            // page has a button to put back or to read again at all is asked once, before looking through each of them.
+            const watched = document.querySelector(ScrollToTop.REVEAL_SELECTOR) !== null;
 
             for (const record of records) {
                 if (record.type === 'attributes') {
@@ -198,6 +201,8 @@
 
                     continue;
                 }
+
+                if (!watched) continue;
 
                 for (let i = 0; i < record.addedNodes.length; i++) {
                     const node = record.addedNodes[i];

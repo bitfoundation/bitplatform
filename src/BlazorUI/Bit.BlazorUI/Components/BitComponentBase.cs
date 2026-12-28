@@ -970,7 +970,26 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     /// The root's aria-label is written after the splatted attributes, and a null written over a splatted attribute
     /// removes it, so the parameter is resolved against what the page wrote by hand rather than written over it.
     /// </remarks>
-    private protected string? ResolveAriaLabel() => AriaLabel ?? GetSplattedAttribute("aria-label");
+    private protected string? ResolveAriaLabel() => AriaLabelOverAttribute ?? GetSplattedAttribute("aria-label");
+
+    /// <summary>
+    /// The AriaLabel where it outranks an aria-label the page wrote on the component as a plain attribute, and null
+    /// where that attribute names the component instead: the AriaLabel came from a <see cref="BitParams"/>, which
+    /// carries a default and never an override.
+    /// </summary>
+    /// <remarks>
+    /// The attribute does not count as setting the parameter, so the cascade supplies the AriaLabel beside it. It is
+    /// only for a name that lands on the root, where the attribute is: a component that names a part inside the root
+    /// with its AriaLabel reads the parameter itself, since the attribute never reaches that part.
+    /// </remarks>
+    private protected string? AriaLabelOverAttribute
+        => AriaLabel is not null && HasNotBeenSet(nameof(AriaLabel)) && HasOwnAriaLabelAttribute() ? null : AriaLabel;
+
+    // An aria-label among the HtmlAttributes of the params object is as much a default as its AriaLabel is, so it
+    // takes nothing from it.
+    private bool HasOwnAriaLabelAttribute()
+        => GetSplattedAttribute("aria-label").HasValue()
+           && _cascadedHtmlAttributes?.Contains("aria-label", StringComparer.OrdinalIgnoreCase) is not true;
 
     /// <summary>
     /// The direction given to the component itself (on its markup or through a <see cref="BitParams"/>), without the one

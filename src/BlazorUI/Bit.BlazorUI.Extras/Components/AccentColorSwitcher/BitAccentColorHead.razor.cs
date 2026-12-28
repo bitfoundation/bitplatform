@@ -45,6 +45,11 @@ public partial class BitAccentColorHead : ComponentBase
     /// </summary>
     private BitAccentColorConfig? _config;
 
+    private BitAccentColorDerivation _derivation = BitAccentColorDerivation.Factory;
+
+    /// <summary>The malformed DesignSystemAttribute last reported, so it is reported once rather than on every render.</summary>
+    private string? _reportedAttribute;
+
 
 
     [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
@@ -84,7 +89,7 @@ public partial class BitAccentColorHead : ComponentBase
     /// StaticCss strategy only: when set, the all-accents stylesheet is referenced as an external
     /// stylesheet at this href (with the library version, and the DeriveTokensVersion of the config when
     /// it has one, appended as a cache-buster) instead of being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers (see the
-    /// AccentColorSwitcher demo page), handing it the Accents and the DeriveTokens of the config.
+    /// AccentColorSwitcher demo page), handing it the config.
     /// Use a root-relative href (e.g. "/accent-colors.css"): this
     /// component sits at the top of head, before any base element, so a relative href would resolve
     /// against the current page path and silently 404 on every non-root route. When null, the
@@ -99,8 +104,10 @@ public partial class BitAccentColorHead : ComponentBase
     {
         _config = Config ?? _serviceProvider.GetService<BitAccentColorConfig>();
 
+        _derivation = BitAccentColorDerivation.Create(_config, ReportMalformedAttribute);
+
         _prerenderCss = _config?.FirstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss
-            ? BitAccentColorSsr.BuildPrerenderCss(PersistedAccent, _config?.Accents, _config?.DeriveTokens)
+            ? BitAccentColorSsr.BuildPrerenderCss(PersistedAccent, _config.Accents, _derivation)
             : null;
 
         // Non-null exactly when the style is emitted: BuildPrerenderCss only returns CSS for a
@@ -113,6 +120,15 @@ public partial class BitAccentColorHead : ComponentBase
             };
 
         base.OnParametersSet();
+    }
+
+    private void ReportMalformedAttribute(string message)
+    {
+        if (_reportedAttribute == _config?.DesignSystemAttribute) return;
+
+        _reportedAttribute = _config?.DesignSystemAttribute;
+
+        BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitAccentColorHead), message);
     }
 
     private string GetVersionedStylesheetHref()

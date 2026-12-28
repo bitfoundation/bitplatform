@@ -1,0 +1,163 @@
+﻿@page "/e2e/filterbuilder-large"
+
+@* BitFilterBuilder with a large filter, and a filter over many rows (BL-57 stage 5, §11): a builder of 50 conditions in 10
+   groups, drawn by a button, so a test times it from the click on; a filter of 10 conditions in 3 groups over 100,000 rows in
+   memory, timed here where it runs, by itself and as the expression an IQueryable is given; and a grid of those rows a button
+   filters by it. The rows are only read, so one list serves every page. *@
+
+<PageTitle>BitFilterBuilder large filters E2E</PageTitle>
+
+<h1>BitFilterBuilder: large filters</h1>
+
+<E2EStatus />
+
+<E2ESection Id="fifty" Title="50 conditions in 10 groups">
+    <button type="button" id="flb-fifty-show" @onclick="() => _shown = !_shown">Show or hide the builder</button>
+    <div id="flb-fifty-host">
+        @if (_shown)
+        {
+            <BitFilterBuilder Id="flb-fifty" @bind-Value="_fifty" Fields="_fields" />
+        }
+    </div>
+</E2ESection>
+
+<E2ESection Id="hundred-thousand" Title="100,000 rows filtered">
+    <button type="button" id="flb-rows-filter" @onclick="FilterRows">Filter the rows</button>
+    <button type="button" id="flb-rows-build" @onclick="BuildExpression">Build the expression</button>
+    <div>Kept: <span id="flb-rows-kept">@_kept</span></div>
+    <div>Milliseconds to filter: <span id="flb-rows-time">@_filterTime</span></div>
+    <div>Milliseconds to build: <span id="flb-rows-build-time">@_buildTime</span></div>
+</E2ESection>
+
+<E2ESection Id="grid" Title="A grid of 100,000 rows">
+    <button type="button" id="flb-grid-filter" @onclick="() => _gridFilter = _gridFilter is null ? Ten() : null">Filter the grid, or stop</button>
+    <BitDataGrid TItem="Row" Id="flb-grid" Items="Rows.Value" Virtualize Height="20rem" AdvancedFilter="_gridFilter">
+        <BitDataGridColumn Property="r => r.Id" />
+        <BitDataGridColumn Property="r => r.Name" />
+        <BitDataGridColumn Property="r => r.Price" />
+        <BitDataGridColumn Property="r => r.Stock" />
+        <BitDataGridColumn Property="r => r.Created" />
+        <BitDataGridColumn Property="r => r.Active" />
+    </BitDataGrid>
+</E2ESection>
+
+@code {
+    public sealed class Row
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public decimal Price { get; set; }
+        public int? Stock { get; set; }
+        public DateTime Created { get; set; }
+        public bool Active { get; set; }
+    }
+
+    private static readonly DateTime Day = new(2026, 1, 1);
+
+    private static readonly List<BitDataGridFilterField> _fields = BitDataGridFilterField.From<Row>();
+
+    private static readonly Lazy<List<Row>> Rows = new(() =>
+    [
+        .. Enumerable.Range(1, 100_000).Select(i => new Row
+        {
+            Id = i,
+            Name = FormattableString.Invariant($"{(i % 3 == 0 ? "Desk" : i % 3 == 1 ? "Floor" : "Wall")} lamp {i}"),
+            Price = 10 + i % 490,
+            Stock = i % 7 == 0 ? null : i % 250,
+            Created = Day.AddMinutes(-i),
+            Active = i % 2 == 0,
+        }),
+    ]);
+
+    private bool _shown;
+    private BitDataGridFilterGroup? _fifty = Fifty();
+    private BitDataGridFilterGroup? _gridFilter;
+    private int? _kept;
+    private string? _filterTime;
+    private string? _buildTime;
+
+    private static BitDataGridFilterDescriptor Where(string field, BitDataGridFilterOperator op, object? value = null)
+        => new() { ColumnId = field, Operator = op, Value = value };
+
+    // Ten conditions in three groups, the outermost one included, each of which some rows pass and some do not.
+    private static BitDataGridFilterGroup Ten() => new()
+    {
+        Children =
+        [
+            Where("Name", BitDataGridFilterOperator.Contains, "lamp"),
+            Where("Price", BitDataGridFilterOperator.LessThan, 400m),
+            Where("Stock", BitDataGridFilterOperator.IsNotEmpty),
+            Where("Created", BitDataGridFilterOperator.LessThan, Day),
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    Where("Name", BitDataGridFilterOperator.StartsWith, "desk"),
+                    Where("Stock", BitDataGridFilterOperator.Between, new List<object?> { 10, 50 }),
+                    Where("Id", BitDataGridFilterOperator.In, new List<object?> { 1, 2, 3, 5, 8 }),
+                ],
+            },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    Where("Active", BitDataGridFilterOperator.Equals, true),
+                    Where("Price", BitDataGridFilterOperator.GreaterThan, 300m),
+                    Where("Name", BitDataGridFilterOperator.EndsWith, "7"),
+                ],
+            },
+        ],
+    };
+
+    // Ten groups, the outermost one included, of five conditions each.
+    private static BitDataGridFilterGroup Fifty()
+    {
+        var filter = new BitDataGridFilterGroup { Children = [.. Five(0)] };
+        for (var i = 1; i < 10; i++)
+        {
+            filter.Children.Add(new BitDataGridFilterGroup { Logic = BitDataGridFilterLogic.Or, Children = [.. Five(i)] });
+        }
+
+        return filter;
+
+        static BitDataGridFilterNode[] Five(int i) =>
+        [
+            Where("Name", BitDataGridFilterOperator.Contains, FormattableString.Invariant($"lamp {i}")),
+            Where("Price", BitDataGridFilterOperator.LessThan, 100m + i),
+            Where("Stock", BitDataGridFilterOperator.Between, new List<object?> { i, i + 50 }),
+            Where("Created", BitDataGridFilterOperator.GreaterThanOrEqual, Day.AddDays(-i)),
+            Where("Active", BitDataGridFilterOperator.Equals, i % 2 == 0),
+        ];
+    }
+
+    // The medians of a few runs, the first ones left out of them: those also compile what they run.
+    private void FilterRows()
+    {
+        var (rows, filter) = (Rows.Value, Ten());
+        _filterTime = Time(9, () => _kept = BitDataGridFilter.Apply(rows, filter, _fields).Count());
+    }
+
+    private void BuildExpression()
+    {
+        var filter = Ten();
+        _buildTime = Time(99, () => BitDataGridFilter.ToExpression<Row>(filter, _fields));
+    }
+
+    private static string Time(int runs, Action run)
+    {
+        for (var i = 0; i < 3; i++) run();
+
+        var times = new double[runs];
+        for (var i = 0; i < runs; i++)
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            run();
+            times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+
+        Array.Sort(times);
+        return times[runs / 2].ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

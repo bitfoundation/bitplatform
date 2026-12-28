@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bit.BlazorUI;
 
@@ -56,6 +57,12 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// </summary>
     private bool _hydrated;
 
+    /// <summary>
+    /// Set once the developer has been told of an accent this instance skips, so it is reported once rather than on
+    /// every pass.
+    /// </summary>
+    private bool _skippedAccentReported;
+
 
 
     /// <summary>
@@ -65,8 +72,8 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// This property receives its value from an ancestor component via Blazor's cascading parameter mechanism.
     /// <br />
     /// The intended use is to allow shared configuration or settings (the app-wide <see cref="Config"/>, the look of
-    /// the parts) to be applied to the accent color switchers of an application through the <see cref="BitParams"/>
-    /// component.
+    /// the parts, the texts of the swatches) to be applied to the accent color switchers of an application through the
+    /// <see cref="BitParams"/> component.
     /// </remarks>
     [CascadingParameter(Name = BitAccentColorSwitcherParams.ParamName)]
     public BitAccentColorSwitcherParams? CascadingParameters { get; set; }
@@ -86,8 +93,8 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// shared BitAccentColorService - the first initialized instance (or an explicit
     /// BitAccentColorService.InitializeAsync call) fixes it - so state it once: register it in DI,
     /// or define one shared BitAccentColorConfig instance and hand the same one to every switcher (a
-    /// BitAccentColorSwitcherParams in a BitParams around the layout does it in one place) and to the
-    /// host page's BitAccentColorHead. With a CSS strategy the built-in active ring comes,
+    /// BitAccentColorSwitcherParams in a BitParams does it in one place, as long as that BitParams is
+    /// inside the interactive part of the app) and to the host page's BitAccentColorHead. With a CSS strategy the built-in active ring comes,
     /// until this instance is interactive, from the marker CSS that BitAccentColorHead emits for its
     /// own accents - keyed on the bit-accent root attribute the inline head script sets pre-paint, so
     /// prerendered and cached markup rings the visitor's swatch immediately instead of ringing the
@@ -96,8 +103,49 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     [Parameter] public BitAccentColorConfig? Config { get; set; }
 
     /// <summary>
-    /// The callback that is called when the accent color changes, receiving the applied accent color.
+    /// The accessible label of a swatch, as a composite format string whose <c>{0}</c> is the name of its
+    /// accent color (the default value is "Apply the {0} accent color").
     /// </summary>
+    /// <remarks>
+    /// It is not used for an item that neither its <see cref="BitAccentColorItem.Name"/> nor the
+    /// <see cref="ItemLabel"/> names, nor for one with a <see cref="BitAccentColorItem.AriaLabel"/> of its own. A
+    /// format that cannot be filled in falls back to the default.
+    /// </remarks>
+    [Parameter] public string? ItemAriaLabelFormat { get; set; }
+
+    /// <summary>
+    /// The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its
+    /// accessible label. The <see cref="BitAccentColorItem.Name"/> is used where it is not set or returns nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The accents belong to the app-wide <see cref="Config"/>, which every visitor shares, so this is where their
+    /// names are translated to the language of the current one.
+    /// </para>
+    /// <para>
+    /// A delegate cannot be serialized, so it cannot be set on a switcher that a statically rendered page or layout
+    /// gives a <c>@rendermode</c>: Blazor writes the parameters of such a component into the page as JSON, and the
+    /// request fails. Set it in the markup of an interactive component of the app's own instead, not in content that a
+    /// static page passes to one.
+    /// </para>
+    /// </remarks>
+    [Parameter] public Func<BitAccentColorItem, string?>? ItemLabel { get; set; }
+
+    /// <summary>
+    /// The callback that is called when a swatch of this switcher is picked, the active one included, receiving its
+    /// color.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A pick in another switcher, <see cref="BitAccentColorService.ApplyAsync"/> and the accent restored on load do
+    /// not call it: handle <see cref="BitAccentColorService.AccentChanged"/> to follow every change.
+    /// </para>
+    /// <para>
+    /// It is never called on a switcher that a statically rendered page or layout gives a <c>@rendermode</c>: the pick
+    /// is applied, but a static page has no handler left to run. Handle it in an interactive component of the app's own
+    /// that has the switcher in its markup.
+    /// </para>
+    /// </remarks>
     [Parameter] public EventCallback<string> OnChange { get; set; }
 
     /// <summary>
@@ -131,6 +179,8 @@ public partial class BitAccentColorSwitcher : BitComponentBase
         CascadingParameters?.UpdateParameters(this);
 
         _config = Config ?? _serviceProvider.GetService<BitAccentColorConfig>();
+
+        ReportSkippedAccents();
 
         base.OnParametersSet();
     }
@@ -170,6 +220,18 @@ public partial class BitAccentColorSwitcher : BitComponentBase
 
 
 
+    private void ReportSkippedAccents()
+    {
+        if (_skippedAccentReported || _config?.Accents is not { } accents) return;
+
+        if (accents.All(static item => BitAccentColorSsr.NormalizeToken(item?.Color) is not null)) return;
+
+        _skippedAccentReported = true;
+
+        BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitAccentColorSwitcher),
+            "An item of the Accents has no #RGB or #RRGGBB hex Color, so it is not offered as a swatch.");
+    }
+
     private string GetSwatchClass(bool isActive, bool classMarked)
     {
         return BitStringJoin.Join(' ',
@@ -199,14 +261,11 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// The color the swatch paints itself with. An accent may be spelled as a bare token everywhere
     /// else in the feature (see <see cref="BitAccentColorSsr.NormalizeToken"/>), but
     /// <c>--bit-acs-clr:8764b8</c> is not a color and the swatch would paint nothing - so the
-    /// missing <c>#</c> is supplied. Only that: the author's spelling survives, and a value that is
-    /// not hex at all is passed through for CSS to judge.
+    /// missing <c>#</c> is supplied. Only that: the author's casing survives. A color that is not hex
+    /// never gets here, since its item is skipped.
     /// </summary>
-    private static string GetSwatchColor(string? color)
+    private static string GetSwatchColor(string color)
     {
-        var value = color?.Trim();
-        if (value.HasValue() is false) return string.Empty;
-
         // The neutral accent is "the packaged palette's own primary" (see BitAccentColorService):
         // picking it clears the overrides, so what it yields is whatever primary the active preset
         // ships - this blue under Fluent, Fluent 2 and Material, Cupertino's system blue. Its swatch
@@ -215,19 +274,37 @@ public partial class BitAccentColorSwitcher : BitComponentBase
         // for a page that loads none of the bundles. Read from a custom property rather than from the
         // theme's --bit-clr-pri, which an applied accent overrides - the point of this swatch is to
         // show the primary underneath that override.
-        if (BitAccentColorSsr.NormalizeToken(value) == BitAccentColorSsr.NormalizeToken(BitAccentColorPresets.Blue))
+        if (BitAccentColorSsr.NormalizeToken(color) == BitAccentColorSsr.NormalizeToken(BitAccentColorPresets.Blue))
         {
             return $"var(--bit-acs-ntr, {BitAccentColorPresets.Blue})";
         }
 
-        return value!.StartsWith('#') is false && BitAccentColorSsr.NormalizeToken(value) is not null ? $"#{value}" : value;
+        return $"#{color.Trim().TrimStart('#')}";
     }
 
-    private static string GetSwatchAriaLabel(BitAccentColorItem item)
+    private string? GetSwatchName(BitAccentColorItem item)
+    {
+        var label = ItemLabel?.Invoke(item);
+
+        return label.HasValue() ? label : item.Name;
+    }
+
+    private string GetSwatchAriaLabel(BitAccentColorItem item, string? name)
     {
         if (item.AriaLabel.HasValue()) return item.AriaLabel!;
 
-        return item.Name.HasValue() ? $"Apply the {item.Name} accent color" : "Apply this accent color";
+        if (name.HasValue() is false) return "Apply this accent color";
+
+        if (ItemAriaLabelFormat.HasValue())
+        {
+            try
+            {
+                return string.Format(CultureInfo.CurrentCulture, ItemAriaLabelFormat!, name);
+            }
+            catch (FormatException) { } // a format that cannot be filled in falls back to the default one
+        }
+
+        return $"Apply the {name} accent color";
     }
 
     private async Task HandleOnClickAsync(BitAccentColorItem item)

@@ -150,6 +150,48 @@ public class BelemetryPrivacyTests
     }
 
     [TestMethod]
+    public void RedactsTheUrlsInAnExceptionsTextAndASpansStatus_AFrameKeepingItsLineAndColumn()
+    {
+        // The same cases as the script's tests.
+        const string stack = "Error: no answer from /b?code=REDACTED\n"
+                             + "    at HTMLButtonElement.onclick (https://x.test/confirm?token=REDACTED:12:34)\n"
+                             + "    at eval (eval at run (https://x.test/confirm?page=2&token=REDACTED:5:6), <anonymous>:1:1)\n"
+                             + "run@http://10.0.0.5:5000/app.js?v=2:7:8\n"
+                             + "    at https://x.test/app.js:9:10\n"
+                             + "    at old (https://x.test/confirm?token=REDACTED:12)";
+        var privacy = Create();
+        var log = Records.Log("failed");
+        log.Attributes.Set("exception.message", "GET https://x.test/a?token=abc from 10.0.0.9 failed")
+            .Set("exception.stacktrace", stack.Replace("code=REDACTED", "code=1", StringComparison.Ordinal).Replace("token=REDACTED", "token=abc", StringComparison.Ordinal));
+
+        privacy.Apply(log);
+
+        Assert.AreEqual("GET https://x.test/a?token=REDACTED from [ip] failed", log.Attributes["exception.message"]);
+        Assert.AreEqual(stack, log.Attributes["exception.stacktrace"]);
+
+        privacy.Apply(log);
+        Assert.AreEqual(stack, log.Attributes["exception.stacktrace"], "A relayed browser record goes through the rules twice.");
+
+        var span = Records.Span();
+        span.StatusMessage = "GET https://x.test/a?token=abc:12:34";
+        span.Events.Add(new BelemetrySpanEvent { Name = "exception", Attributes = new BelemetryAttributes().Set("exception.message", "/b?code=1") });
+        Create(o => o.ScrubPatterns = false).Apply(span);
+        Assert.AreEqual("GET https://x.test/a?token=REDACTED", span.StatusMessage);
+        Assert.AreEqual("/b?code=REDACTED", span.Events[0].Attributes["exception.message"]);
+    }
+
+    [TestMethod]
+    public void RedactsABearerTokenAfterASpaceInAUrl()
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+
+        Assert.AreEqual("GET https://x.test/a?note=Bearer [token] failed", privacy.CleanBody("GET https://x.test/a?note=Bearer abc.DEF-123 failed"));
+        Assert.AreEqual("GET https://x.test/a?token=REDACTED [token]", privacy.CleanBody("GET https://x.test/a?token=Bearer abc.DEF-123"));
+        Assert.AreEqual("Bearer https://x.test/a?token=REDACTED", privacy.CleanBody("Bearer https://x.test/a?token=abc"), "A URL after the word is still redacted as one.");
+    }
+
+    [TestMethod]
     public void AppliesToSpansAndLogs()
     {
         var privacy = Create(o => o.BlockedAttributes.Add("secret.attr"));

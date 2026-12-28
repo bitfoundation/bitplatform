@@ -4,7 +4,8 @@
 public sealed class BelemetryPrivacyOptions
 {
     /// <summary>
-    /// Query-string parameters (case-insensitive) whose values are replaced with <c>REDACTED</c> in every URL attribute.
+    /// Query-string parameters (case-insensitive) whose values are replaced with <c>REDACTED</c> in every URL attribute, and in
+    /// the URLs inside log bodies, span status messages, and exception messages and stack traces.
     /// The defaults include the signatures and credentials of pre-signed storage URLs (Amazon S3, Google Cloud
     /// Storage, Azure SAS <c>sig</c>), as the OpenTelemetry URL conventions redact them.
     /// </summary>

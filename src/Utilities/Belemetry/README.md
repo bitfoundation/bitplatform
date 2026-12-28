@@ -1078,8 +1078,9 @@ Applied on both sides before anything is queued, and by .NET to every metric poi
 - `RedactQueryParameters`: values of sensitive query parameters (`token`, `code`, `password`, `secret`, `key`,
   `access_token`, `email`, ..., and the signatures and credentials of pre-signed storage URLs - `X-Amz-Signature`,
   `X-Amz-Credential`, `X-Amz-Security-Token`, `X-Goog-Signature`, Azure SAS `sig`) become `REDACTED` in every URL -
-  the URLs a log body carries included (ASP.NET Core's `Request starting HTTP/1.1 GET https://host/path?token=...`,
-  or a relative `Redirecting to /callback?code=...`),
+  the URLs in a log body (ASP.NET Core's `Request starting HTTP/1.1 GET https://host/path?token=...`,
+  or a relative `Redirecting to /callback?code=...`), a span's status message, and an exception's message and stack
+  trace (whose frames keep their line and column) included -
   and in the `QueryString` and `Uri` values of ASP.NET Core's and HttpClient's own logs.
 - `RedactedAttributes`: attribute names whose values become `REDACTED`, whatever they look like. A name matches a key
   whole or its last dot-separated segment, case-insensitively, so the default `password` covers a structured log value
@@ -1107,8 +1108,9 @@ Applied on both sides before anything is queued, and by .NET to every metric poi
 
 IP scrubbing leaves the **host** of a URL and `server.address` alone, even when they are IP literals: they name the
 server that was called (`http://10.0.0.5:5000/api` stays readable in a dependency), not the user - an absolute URL in a
-log body included. The rest of the URL is still scrubbed, credentials in a URL are always dropped, and IPs in any other
-text (messages, stack traces, `client.address` in the browser) are replaced with `[ip]`.
+log body, a span's status message or an exception's text included. The rest of the URL is still scrubbed, credentials in
+a URL are always dropped, and IPs in any other text (messages, stack traces, `client.address` in the browser) are
+replaced with `[ip]`.
 
 ---
 

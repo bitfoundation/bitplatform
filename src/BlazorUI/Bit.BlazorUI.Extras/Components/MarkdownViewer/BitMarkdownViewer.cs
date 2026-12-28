@@ -544,9 +544,9 @@ public partial class BitMarkdownViewer : BitComponentBase
         {
             builder.AddAttribute(5, "dir", Dir.ToHtmlDir());
         }
-        if (AriaLabel is not null)
+        if (AriaLabelOverAttribute is { } ariaLabel)
         {
-            builder.AddAttribute(6, "aria-label", AriaLabel);
+            builder.AddAttribute(6, "aria-label", ariaLabel);
         }
         // A name is only announced on an element with a role, which a div has none of: a named document is
         // a region of the page, however it was named, unless the host has given it a role of its own.

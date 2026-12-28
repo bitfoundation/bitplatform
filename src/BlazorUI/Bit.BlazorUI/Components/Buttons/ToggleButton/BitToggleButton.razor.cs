@@ -849,7 +849,7 @@ public partial class BitToggleButton : BitComponentBase
 
         if (Checked is false && OffAriaLabel.HasValue()) return OffAriaLabel;
 
-        return AriaLabel;
+        return AriaLabelOverAttribute;
     }
 
     /// <summary>
@@ -913,8 +913,8 @@ public partial class BitToggleButton : BitComponentBase
     private string? AccessibleName(bool isChecked)
     {
         var ariaLabel = isChecked
-            ? (OnAriaLabel.HasValue() ? OnAriaLabel : AriaLabel)
-            : (OffAriaLabel.HasValue() ? OffAriaLabel : AriaLabel);
+            ? (OnAriaLabel.HasValue() ? OnAriaLabel : AriaLabelOverAttribute)
+            : (OffAriaLabel.HasValue() ? OffAriaLabel : AriaLabelOverAttribute);
 
         if (ariaLabel.HasValue()) return ariaLabel;
 

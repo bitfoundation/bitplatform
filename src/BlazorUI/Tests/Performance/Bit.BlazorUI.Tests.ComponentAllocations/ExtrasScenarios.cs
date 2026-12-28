@@ -106,6 +106,40 @@ internal static class ExtrasScenarios
     // list draws the rows in view of it.
     private static readonly BitFileManagerMemoryProvider Files = CreateFiles();
 
+    // Ten conditions in three groups, which keep every row of the grid, so a grid with the filter draws what one without does.
+    private static readonly List<BitDataGridFilterField> FilterFields = BitDataGridFilterField.From<GridRow>();
+
+    private static readonly BitDataGridFilterGroup Filter = new()
+    {
+        Children =
+        [
+            Where("Name", BitDataGridFilterOperator.StartsWith, "product"),
+            Where("Price", BitDataGridFilterOperator.GreaterThanOrEqual, 10m),
+            Where("Quantity", BitDataGridFilterOperator.Between, new List<object?> { 0, 250 }),
+            Where("Id", BitDataGridFilterOperator.LessThan, GridRows),
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    Where("Category", BitDataGridFilterOperator.Contains, "nothing"),
+                    Where("Available", BitDataGridFilterOperator.Equals, true),
+                    Where("Available", BitDataGridFilterOperator.Equals, false),
+                ],
+            },
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    Where("Id", BitDataGridFilterOperator.In, new List<object?> { 1, 2, 3 }),
+                    Where("Name", BitDataGridFilterOperator.IsEmpty),
+                    Where("Category", BitDataGridFilterOperator.IsNotEmpty),
+                ],
+            },
+        ],
+    };
+
     private static readonly List<BitKanbanColumn> KanbanColumns =
         [.. Enumerable.Range(0, 4).Select(i => new BitKanbanColumn { Key = $"c{i}", Title = $"Column {i}" })];
 
@@ -141,6 +175,10 @@ internal static class ExtrasScenarios
         {
             Label = $"BitDataGrid[{GridRows}x{GridRow.Fields.Length}]", Group = Group, Instances = Instances, Extras = true,
         },
+        new(typeof(BitDataGrid<GridRow>), [("Items", Rows), ("ChildContent", Columns), ("AdvancedFilter", Filter)])
+        {
+            Label = $"BitDataGrid[{GridRows}x{GridRow.Fields.Length}, advanced filter]", Group = Group, Instances = Instances, Extras = true,
+        },
         new(typeof(BitChart), [("Type", BitChartType.Line), ("Data", ChartData)])
         {
             Label = $"BitChart[line {ChartPoints}]", Group = Group, Instances = Instances, Extras = true,
@@ -156,6 +194,7 @@ internal static class ExtrasScenarios
         Many<BitVirtualize<Card>>("BitVirtualize[200]", ("Items", Cards), ("ItemTemplate", CardTemplate)),
         Many<BitFileManager>("BitFileManager[1000 items]", ("Provider", Files)),
         Many<BitFileManager>("BitFileManager[1000 items, tiles]", ("Provider", Files), ("View", BitFileManagerView.Tiles)),
+        Many<BitFilterBuilder>("BitFilterBuilder[10 conditions]", ("Fields", FilterFields), ("DefaultValue", Filter)),
         Many<BitInfiniteScrolling<Card>>("BitInfiniteScrolling[200]", ("ItemsProvider", CardsProvider), ("Preload", true), ("ItemTemplate", CardTemplate)),
         Many<BitAccordionList<BitAccordionListItem>>("BitAccordionList[20]", ("Items", AccordionItems)),
         Many<BitNavPanel<BitNavItem>>("BitNavPanel[200]", ("Items", NavItems)),
@@ -199,6 +238,9 @@ internal static class ExtrasScenarios
         for (var i = 0; i < 1000; i++) files.AddFile($"file{i}.txt", i * 100L);
         return files;
     }
+
+    private static BitDataGridFilterDescriptor Where(string field, BitDataGridFilterOperator op, object? value = null)
+        => new() { ColumnId = field, Operator = op, Value = value };
 
     private static Scenario Many<T>(string label, params (string Name, object? Value)[] parameters) where T : IComponent
         => new(typeof(T), parameters) { Label = label, Group = Group, Instances = Instances, Extras = true };

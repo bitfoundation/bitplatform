@@ -1,4 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Extras.FilterBuilder;
 
@@ -405,7 +408,7 @@ public partial class BitFilterBuilderDemo
         new() { Name = "--bit-FilterBuilder-group-border-color", DefaultValue = "--bit-clr-brd-sec", Description = "The border of every group." },
         new() { Name = "--bit-FilterBuilder-group-padding", DefaultValue = "spacing(1.5)", Description = "Space inside the border of a group." },
         new() { Name = "--bit-FilterBuilder-guide-color", DefaultValue = "--bit-clr-brd-pri", Description = "The line at the start of a group inside another." },
-        new() { Name = "--bit-FilterBuilder-issue-color", DefaultValue = "--bit-clr-err", Description = "The message of a problem." },
+        new() { Name = "--bit-FilterBuilder-issue-color", DefaultValue = "--bit-clr-err-fg", Description = "The message of a problem." },
         new() { Name = "--bit-FilterBuilder-nested-group-background", DefaultValue = "--bit-clr-bg-sec", Description = "The background of a group inside another." },
         new() { Name = "--bit-FilterBuilder-summary-color", DefaultValue = "--bit-clr-fg-sec", Description = "The sentence under the builder." },
     ];
@@ -620,6 +623,121 @@ public partial class BitFilterBuilderDemo
         else
         {
             loadMessage = "This is not a filter.";
+        }
+    }
+
+    private static readonly BitDataGridFilterField[] serverFields =
+    [
+        new() { Id = "Id", Title = "Number", ValueType = typeof(int) },
+        new() { Id = "Name", ValueType = typeof(string) },
+        new() { Id = "Price", ValueType = typeof(decimal) },
+    ];
+
+    private BitFilterBuilder serverBuilder = default!;
+    private IList<ProductDto> serverProducts = [];
+    private string? serverMessage;
+
+    private BitDataGridFilterGroup? serverFilter = new()
+    {
+        Children =
+        [
+            new BitDataGridFilterDescriptor { ColumnId = "Name", Operator = BitDataGridFilterOperator.EndsWith, Value = "7" },
+            new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.Between, Value = new[] { 10m, 20m } },
+        ],
+    };
+
+    private async Task Search()
+    {
+        // Shows what is still missing, which the server would refuse.
+        if (await serverBuilder.ValidateAsync() is false) return;
+
+        try
+        {
+            using var content = new StringContent(BitDataGridFilter.ToJson(serverFilter), Encoding.UTF8, "application/json");
+            using var response = await HttpClient.PostAsync("api/Products/FilterProducts", content);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync(AppJsonContext.Default.PagedResultProductDto);
+            serverProducts = result?.Items ?? [];
+            serverMessage = $"{result?.TotalCount:N0} products match; the first {serverProducts.Count}:";
+        }
+        catch
+        {
+            serverProducts = [];
+            serverMessage = "The server did not answer.";
+        }
+    }
+
+    private const string ViewsKey = "bit-demo-filter-views";
+
+    private readonly BitFilterBuilderStrings viewStrings = new() { Presets = "Saved views" };
+    private List<BitFilterBuilderPreset> views = [];
+    private string? viewName;
+    private string? viewMessage;
+
+    private BitDataGridFilterGroup? viewFilter = new()
+    {
+        Children = [new BitDataGridFilterDescriptor { ColumnId = "Category", Operator = BitDataGridFilterOperator.Equals, Value = "Lighting" }],
+    };
+
+    protected override async Task OnAfterFirstRenderAsync()
+    {
+        try
+        {
+            var read = new List<BitFilterBuilderPreset>();
+            foreach (var (name, view) in await ReadStoredViews())
+            {
+                if (BitDataGridFilter.TryFromJson(view?.ToJsonString(), fields, out var filter)) read.Add(new() { Name = name, Filter = filter });
+            }
+
+            views = read;
+            StateHasChanged();
+        }
+        catch (JSException) { } // no storage
+    }
+
+    private async Task<JsonObject> ReadStoredViews()
+    {
+        var stored = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", ViewsKey);
+
+        try
+        {
+            return JsonNode.Parse(stored ?? "{}") as JsonObject ?? [];
+        }
+        catch (JsonException)
+        {
+            return []; // not what was saved
+        }
+    }
+
+    private Task SaveView()
+    {
+        // A view of the same name is replaced.
+        views = [.. views.Where(v => v.Name != viewName), new() { Name = viewName, Filter = BitDataGridFilter.Clone(viewFilter) }];
+        return StoreView(viewName!, BitDataGridFilter.ToJson(viewFilter), $"{viewName} is saved.");
+    }
+
+    private Task DeleteView()
+    {
+        views = [.. views.Where(v => v.Name != viewName)];
+        return StoreView(viewName!, null, $"{viewName} is deleted.");
+    }
+
+    // Changes this one view in what is stored now: another tab may have saved or deleted others since this page read them.
+    private async Task StoreView(string name, string? filterJson, string message)
+    {
+        try
+        {
+            var stored = await ReadStoredViews();
+            if (filterJson is null) stored.Remove(name);
+            else stored[name] = JsonNode.Parse(filterJson);
+
+            await JSRuntime.InvokeVoidAsync("localStorage.setItem", ViewsKey, stored.ToJsonString());
+            viewMessage = message;
+            viewName = null;
+        }
+        catch (JSException)
+        {
+            viewMessage = "This browser stores nothing, so the views last until the page is left.";
         }
     }
 

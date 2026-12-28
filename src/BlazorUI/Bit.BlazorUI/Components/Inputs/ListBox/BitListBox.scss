@@ -7,6 +7,7 @@
 //                                       the filled box of a multi select one)          (default: $clr-pri)
 //   --bit-ListBox-label-color           color of the label                            (default: $clr-fg-pri)
 //   --bit-ListBox-label-font-size       text size of the label                        (default: $tg-fs-md)
+//   --bit-ListBox-empty-color           text of what an empty list shows              (default: $clr-fg-sec)
 //   --bit-ListBox-error-color           color of the error message                    (default: $clr-err)
 // The colors never override a disabled item, which keeps its disabled palette.
 
@@ -40,6 +41,18 @@
     background-color: $clr-bg-pri;
     border-radius: $shp-radius-control;
     border: $shp-border-width solid $clr-brd-pri;
+
+    // The list takes the focus itself only while it has no item to be on.
+    &:focus-visible {
+        outline: none;
+        @include focus-ring-inset($clr-pri-focus);
+    }
+}
+
+.bit-lbx-emp {
+    font-size: $tg-fs-sm;
+    padding: spacing(0.75) spacing(1.5);
+    color: var(--bit-ListBox-empty-color, #{$clr-fg-sec});
 }
 
 // The hover plate is painted from a private variable the hover rule sets, rather than by the hover rule itself, so an
@@ -84,6 +97,13 @@
     }
 }
 
+// A Shift+click marks a range of items, and a double click acts on one: neither is there to select their text.
+.bit-lbx-mul .bit-lbx-itm,
+.bit-lbx-act .bit-lbx-itm {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
 .bit-lbx-mul .bit-lbx-sel::before {
     content: none;
 }
@@ -111,6 +131,11 @@
 .bit-lbx-ico {
     flex: none;
     font-size: $siz-icon-md;
+}
+
+.bit-lbx-tpl {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 .bit-lbx-txc {
@@ -158,6 +183,10 @@
     border-color: $clr-brd-dis;
 }
 
+.bit-dis .bit-lbx-emp {
+    color: $clr-fg-dis;
+}
+
 .bit-dis .bit-lbx-sel {
     background-color: $clr-bg-dis;
 
@@ -190,6 +219,7 @@
     }
 
     .bit-lbx-ids,
+    .bit-dis .bit-lbx-emp,
     .bit-lbx-ids .bit-lbx-dsc {
         color: GrayText;
     }

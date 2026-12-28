@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
+using Bit.BlazorUI.Tests.Performance;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -1328,6 +1329,46 @@ public class BitFilterBuilderTests : BunitTestContext
 
         builder.Render(p => p.Add(c => c.Strings, new BitFilterBuilderStrings { ValueLabel = "Valeur" }));
         Assert.AreEqual("Valeur", number.Instance.AriaLabel);
+    }
+
+    [TestMethod]
+    public async Task InALargeFilter_AChangeDrawsItsConditionAndTheHeadersAroundItAlone()
+    {
+        // 50 conditions in 10 groups, the outermost one included.
+        BitDataGridFilterDescriptor[] Five(int i) => [.. Enumerable.Range(0, 5).Select(k => Where("Price", BitDataGridFilterOperator.LessThan, i * 10m + k))];
+        BitDataGridFilterNode[] groups = [.. Enumerable.Range(1, 9).Select(i => Any(Five(i)))];
+        var builder = RenderBuilder(All([.. Five(0), .. groups]));
+        var numbers = builder.FindComponents<BitNumberField<decimal?>>();
+        Assert.AreEqual(50, numbers.Count);
+
+        using var log = RenderLog.Start(Renderer, builder);
+        await builder.InvokeAsync(() => numbers[12].Instance.ValueChanged.InvokeAsync(500m));
+        // The page that binds the filter renders the builder once more.
+        builder.Render(p => p.Add(c => c.Fields, [.. Fields]));
+
+        Assert.AreEqual(500m, Leaf((BitDataGridFilterGroup)Last.Children[6], 2).Value);
+        // The condition, its group and the outermost one, of 60 parts.
+        Assert.AreEqual(60, log.Instances(typeof(_BitFilterBuilderGate)));
+        Assert.AreEqual(3, log.Of<_BitFilterBuilderGate>());
+        CollectionAssert.AreEqual(new[] { 12 }, Enumerable.Range(0, 50).Where(i => log.OwnRenders(numbers[i].Instance) > 0).ToArray());
+        Assert.AreEqual(1, log.OwnRenders(numbers[12].Instance));
+        // How each of the two groups matches, and the condition's field and operator.
+        Assert.AreEqual(4, log.Of<BitDropdown<BitDropdownItem<string>, string>>());
+    }
+
+    [TestMethod]
+    public async Task AGroupWithNothingInIt_IsDescribedByWhatIsWrongWithIt()
+    {
+        var builder = RenderBuilder(All(Where("Name", BitDataGridFilterOperator.Contains, "a"), Any()));
+        Assert.IsNull(builder.Find(".bit-flb-nst").GetAttribute("aria-describedby"));
+
+        Assert.IsFalse(await builder.InvokeAsync(builder.Instance.ValidateAsync));
+        var issue = builder.Find(".bit-flb-nst .bit-flb-iss");
+        Assert.AreEqual("Add a condition to this group, or remove it.", issue.TextContent);
+        Assert.AreEqual(issue.Id, builder.Find(".bit-flb-nst").GetAttribute("aria-describedby"));
+
+        await ClickAsync(builder.Find(".bit-flb-nst .bit-flb-adc"));
+        Assert.IsNull(builder.Find(".bit-flb-nst").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]

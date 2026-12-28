@@ -3,6 +3,8 @@
 @page "/e2e/accent-color-switcher/static-css"
 @page "/e2e/accent-color-switcher/stored-css-derived"
 @page "/e2e/accent-color-switcher/static-css-derived"
+@page "/e2e/accent-color-switcher/stored-css-design-systems"
+@page "/e2e/accent-color-switcher/static-css-design-systems"
 @page "/e2e/accent-color-switcher/seed"
 @implements IDisposable
 @inject NavigationManager Navigation
@@ -15,6 +17,11 @@
    so it runs while the document is still being parsed. The persist route uses the None strategy, for which it emits
    nothing at all. *@
 <HeadContent>
+    @if (_mode.EndsWith("-design-systems", StringComparison.Ordinal))
+    {
+        @* The host's part: it names the design system of the page on the root element, here from the address. *@
+        @((MarkupString)"<script>document.documentElement.setAttribute('data-design-system', new URLSearchParams(location.search).get('design') || 'fluent2');</script>")
+    }
     <BitAccentColorHead Config="_config" Nonce="e2e-nonce" />
 </HeadContent>
 
@@ -30,6 +37,7 @@
 <E2ESection Id="persist" Title="Persisted across a reload">
     <BitAccentColorSwitcher Id="acs-persist" Config="_config" OnChange="c => _lastColor = c" />
     <div>OnChange color: <span id="persist-last-color">@_lastColor</span></div>
+    <button id="btn-reapply" type="button" @onclick="AccentColorService.ReapplyAsync">Reapply</button>
 </E2ESection>
 
 <E2EStatus />
@@ -50,6 +58,8 @@
               : path.EndsWith("/static-css", StringComparison.Ordinal) ? "static-css"
               : path.EndsWith("/stored-css-derived", StringComparison.Ordinal) ? "stored-css-derived"
               : path.EndsWith("/static-css-derived", StringComparison.Ordinal) ? "static-css-derived"
+              : path.EndsWith("/stored-css-design-systems", StringComparison.Ordinal) ? "stored-css-design-systems"
+              : path.EndsWith("/static-css-design-systems", StringComparison.Ordinal) ? "static-css-design-systems"
               : path.EndsWith("/seed", StringComparison.Ordinal) ? "seed"
               : "persist";
 
@@ -59,6 +69,8 @@
             "static-css" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StaticCss },
             "stored-css-derived" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StoredCss, DeriveTokens = DeriveTokens },
             "static-css-derived" => new() { Persistence = BitAccentColorPersistence.LocalStorage, FirstPaintStrategy = BitAccentColorFirstPaintStrategy.StaticCss, DeriveTokens = DeriveTokens },
+            "stored-css-design-systems" => DesignSystemsConfig(BitAccentColorFirstPaintStrategy.StoredCss),
+            "static-css-design-systems" => DesignSystemsConfig(BitAccentColorFirstPaintStrategy.StaticCss),
             "seed" => new(),
             _ => new() { Persistence = BitAccentColorPersistence.All },
         };
@@ -72,9 +84,27 @@
     }
 
     // Stands in for a design system's own scheme: Material 3's primary of the #6750A4 seed, whatever the accent.
-    private static IReadOnlyDictionary<string, string> DeriveTokens(string seed, bool isDark) => new Dictionary<string, string>
+    private static IReadOnlyDictionary<string, string> DeriveTokens(BitAccentColorDerivationContext context) => new Dictionary<string, string>
     {
-        [BitCss.Var.Color.Primary.Main] = isDark ? "#CFBDFE" : "#65558F",
+        [BitCss.Var.Color.Primary.Main] = context.IsDark ? "#CFBDFE" : "#65558F",
+    };
+
+    // The static page with the switcher as an island (BitAccentColorSwitcherIslandE2E) is set up the same.
+    internal static BitAccentColorConfig DesignSystemsConfig(BitAccentColorFirstPaintStrategy strategy) => new()
+    {
+        Persistence = BitAccentColorPersistence.LocalStorage,
+        FirstPaintStrategy = strategy,
+        DesignSystemAttribute = "data-design-system",
+        DesignSystems = ["material", "glass"],
+        DeriveTokens = DeriveDesignSystemTokens,
+    };
+
+    // One derivation for the whole app: two design systems of its own, and the library's palette for the rest.
+    private static IReadOnlyDictionary<string, string>? DeriveDesignSystemTokens(BitAccentColorDerivationContext context) => context.DesignSystem switch
+    {
+        "material" => DeriveTokens(context),
+        "glass" => new Dictionary<string, string> { [BitCss.Var.Color.Primary.Main] = context.IsDark ? "#E07A5F" : "#9C3D1F" },
+        _ => null,
     };
 
     private void HandleAccentChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);

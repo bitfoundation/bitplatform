@@ -87,14 +87,10 @@ internal abstract class BitDataGridFilterTree<[DynamicallyAccessedMembers(Dynami
 
         public override Func<TItem, bool> Compile()
         {
-            var accessor = Accessor;
-            var read = Read;
-            if (shownText is { } shown && BitDataGridFilterCondition.IsText(read.Operator))
-            {
-                return item => read.Matches(accessor.GetValue(item) is { } value ? shown(value) : null);
-            }
-
-            return item => read.Matches(accessor.GetValue(item));
+            var read = Accessor.Getter;
+            return Read.Compile(shownText is { } shown && BitDataGridFilterCondition.IsText(Read.Operator)
+                ? item => read(item) is { } value ? shown(value) : null
+                : read);
         }
     }
 

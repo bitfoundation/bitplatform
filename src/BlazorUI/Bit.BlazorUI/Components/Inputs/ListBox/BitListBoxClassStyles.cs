@@ -48,6 +48,11 @@ public class BitListBoxClassStyles
     public string? Description { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for what the BitListBox shows when it has no item.
+    /// </summary>
+    public string? Empty { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the error message of the BitListBox.
     /// </summary>
     public string? ErrorMessage { get; set; }

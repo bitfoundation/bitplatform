@@ -76,6 +76,12 @@ public partial class _BitListBoxCustomDemo
         }.Select(name => new Produce { Name = name, Code = name })
     ];
 
+    private readonly List<Produce> emptyItems = [];
+
+    private List<Produce> basketItems = [];
+
+    protected override void OnInitialized() => basketItems = basicItems;
+
     private readonly List<Produce> externalIconItems1 =
     [
         new() { Name = "Car", Glyph = "fa-solid fa-car", Code = "car" },

@@ -569,6 +569,46 @@ public class BitMessageTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow(false, false, false),
+        DataRow(false, false, true),
+        DataRow(false, true, false),
+        DataRow(false, true, true),
+        DataRow(true, false, true),
+        DataRow(true, true, true)
+    ]
+    public void BitMessageShouldMarkTheActionsBesideTheRoundButtonsOfASingleLineMessage(bool multiline, bool truncate, bool dismissible)
+    {
+        var component = RenderComponent<BitMessage>(parameters =>
+        {
+            parameters.Add(p => p.Truncate, truncate);
+            parameters.Add(p => p.Multiline, multiline);
+            parameters.Add(p => p.MaxLines, multiline ? 2 : null);
+            parameters.Add(p => p.Dismissible, dismissible);
+            parameters.Add(p => p.Actions, "<button>Retry</button>");
+        });
+
+        AssertActions();
+
+        if (truncate is false) return;
+
+        // Unfolding the message changes nothing about where its actions sit.
+        component.Find(".bit-msg-exb").Click();
+        AssertActions();
+
+        component.Find(".bit-msg-exb").Click();
+        AssertActions();
+
+        void AssertActions()
+        {
+            var classes = component.Find(".bit-msg-act").ClassList;
+            Assert.AreEqual(multiline is false && (truncate || dismissible), classes.Contains("bit-msg-abt"));
+
+            // The actions of a multiline message have a layout of their own, whatever is beside them.
+            Assert.AreEqual(multiline, classes.Contains("bit-msg-mac"));
+        }
+    }
+
+    [TestMethod,
         DataRow("<div><button>Action</button></div>")
     ]
     public void BitMessageShouldRespectAction(string actions)
