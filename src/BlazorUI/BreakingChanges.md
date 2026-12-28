@@ -18,6 +18,28 @@ only in this file.
 
 ## 12.0.0
 
+### `DeriveTokens` of `BitAccentColorConfig` takes a context ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+Only for an app on a 12.0.0 pre-release: no stable version has `DeriveTokens`. It received the seed and whether the theme
+is dark, and now receives one `BitAccentColorDerivationContext`, which also names the design system of the page:
+
+```csharp
+options.DeriveTokens = (seed, isDark) => Derive(seed, isDark);               // before
+options.DeriveTokens = context => Derive(context.Seed, context.IsDark);      // after
+```
+
+- Returning `null` keeps the palette `BitThemeFactory` derives, where it applied nothing. Return an empty dictionary to
+  apply nothing.
+- The overloads of `BitAccentColorSsr.BuildStaticCss` and `BuildPrerenderCss` that took the delegate take the
+  configuration: `BuildStaticCss(config.Accents, config.DeriveTokens)` is `BuildStaticCss(config)`, and
+  `BuildPrerenderCss(accent, config.Accents, config.DeriveTokens)` is `BuildPrerenderCss(accent, config)`.
+
+### The high-contrast tokens outrank the first paint of an accent ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+No name changes. The tokens the core stylesheet sets on the document element under `forced-colors: active` and
+`prefers-contrast: more` are declared at six `:root`s rather than three, so the first-paint CSS of an accent no longer
+paints over them. A rule of your own that re-values one of them on the root element in those modes needs the same weight.
+
 ### A `Dynamic` `BitDropdown` keeps the typed text when it is left ([#15910](https://github.com/bitfoundation/bitplatform/issues/15910))
 
 No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the

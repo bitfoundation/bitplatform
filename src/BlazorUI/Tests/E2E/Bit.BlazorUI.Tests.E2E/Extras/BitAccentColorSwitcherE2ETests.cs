@@ -509,6 +509,121 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("stored-css-design-systems")]
+    [DataRow("static-css-design-systems")]
+    public async Task DesignSystems_EachPage_PaintsItsOwnTokensAtRuntimeAndAtTheFirstPaint(string mode)
+    {
+        const string material = "rgb(101, 85, 143)";
+        // No packaged primary, so a page left unpainted cannot pass for it.
+        const string glass = "rgb(156, 61, 31)";
+
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=material");
+        await Swatches("acs-persist").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", material);
+
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=glass");
+        await Expect(Page.Locator("#active-accent")).ToHaveTextAsync("#6750A4");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", glass);
+
+        // The design system the app derives nothing for gets the library's palette of the same accent.
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=fluent2");
+        await Expect(Page.Locator("#active-accent")).ToHaveTextAsync("#6750A4");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(103, 80, 164)");
+
+        // Blazor's own script is served empty: what is painted now is the head script's and the stylesheet's alone,
+        // from the one stylesheet or snapshot the three pages share.
+        await Page.RouteAsync("**/_framework/blazor.web.js", route => route.FulfillAsync(new() { Status = 200, ContentType = "text/javascript", Body = "" }));
+        foreach (var (design, color) in new[] { ("material", material), ("glass", glass), ("fluent2", "rgb(103, 80, 164)") })
+        {
+            await OpenAsync($"/e2e/accent-color-switcher/{mode}?design={design}", "Loading");
+            await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-design-system", design);
+            await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", color);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("stored-css-design-systems")]
+    [DataRow("static-css-design-systems")]
+    public async Task HighContrast_TheSystemPalette_OutranksTheFirstPaintOfTheAccent(string mode)
+    {
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=fluent2");
+        await Swatches("acs-persist").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#active-accent")).ToHaveTextAsync("#6750A4");
+
+        // Blazor's own script is served empty: what is painted now is the head script's and the stylesheet's alone.
+        await Page.RouteAsync("**/_framework/blazor.web.js", route => route.FulfillAsync(new() { Status = 200, ContentType = "text/javascript", Body = "" }));
+        await ReloadAsync("Loading");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(103, 80, 164)");
+
+        const string token = "name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()";
+
+        await Page.EmulateMediaAsync(new() { Contrast = Contrast.More });
+        if (await Page.EvaluateAsync<bool>("() => matchMedia('(prefers-contrast: more)').matches"))
+        {
+            Assert.AreEqual(await Page.EvaluateAsync<string>(token, "--bit-clr-fg-sec"), await Page.EvaluateAsync<string>(token, "--bit-clr-fg-ter"));
+        }
+
+        await Page.EmulateMediaAsync(new() { Contrast = Contrast.NoPreference, ForcedColors = ForcedColors.Active });
+        if (await Page.EvaluateAsync<bool>("() => matchMedia('(forced-colors: active)').matches") is false)
+        {
+            Assert.Inconclusive("This engine does not emulate forced colors.");
+        }
+
+        Assert.AreEqual("CanvasText", await Page.EvaluateAsync<string>(token, "--bit-clr-fg-pri"));
+        Assert.AreEqual("LinkText", await Page.EvaluateAsync<string>(token, "--bit-clr-pri"));
+    }
+
+    [TestMethod]
+    public async Task Reapply_AfterThePageChangesItsDesignSystem_PaintsItsTokensAndKeepsTheStoredAccent()
+    {
+        await OpenAsync("/e2e/accent-color-switcher/stored-css-design-systems?design=material");
+        await Swatches("acs-persist").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
+
+        await Page.EvaluateAsync("() => document.documentElement.setAttribute('data-design-system', 'glass')");
+        await Page.Locator("#btn-reapply").ClickAsync();
+
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(156, 61, 31)");
+        Assert.AreEqual("6750a4", await Page.EvaluateAsync<string?>("() => localStorage.getItem('bit-accent-color')"));
+    }
+
+    [TestMethod]
+    [DataRow("none")]
+    [DataRow("stored-css")]
+    [DataRow("static-css")]
+    public async Task EnhancedNavigation_KeepsTheAccent_InTheDesignSystemOfTheNextPage(string mode)
+    {
+        await OpenAsync($"/e2e/accent-color-switcher/island?mode={mode}&design=material");
+        await Swatches("acs-island").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(101, 85, 143)");
+
+        // What the page holds as its next frame is painted, before .NET has answered anything.
+        await Page.EvaluateAsync("""
+            () => {
+                window.__loads = [];
+                Blazor.addEventListener('enhancedload', () => window.__loads.push(
+                    `${document.documentElement.getAttribute('bit-accent')} ${getComputedStyle(document.documentElement).getPropertyValue('--bit-clr-pri').trim().toUpperCase()}`));
+            }
+            """);
+
+        foreach (var (design, color, token) in new[] { ("glass", "rgb(156, 61, 31)", "#9C3D1F"), ("material", "rgb(101, 85, 143)", "#65558F") })
+        {
+            await Page.Locator($"#to-{design}").ClickAsync();
+
+            await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-design-system", design);
+            await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", color);
+            await Expect(Swatches("acs-island").Nth(1)).ToHaveAttributeAsync("aria-pressed", "true");
+
+            // Empty had the navigation been a full page load.
+            var painted = await Page.EvaluateAsync<string>("() => window.__loads.at(-1)");
+            if (mode != "none") Assert.AreEqual($"6750a4 {token}", painted);
+            else StringAssert.StartsWith(painted, "null ");
+        }
+
+        Assert.AreEqual("6750a4", await Page.EvaluateAsync<string?>("() => localStorage.getItem('bit-accent-color')"));
+    }
+
+    [TestMethod]
     public async Task SeedFromPrerender_ThePrerenderedMarkupAlreadyMarksTheSeededAccent_AndTheClientAppliesIt()
     {
         var html = await (await Page.APIRequest.GetAsync($"{BaseUrl}/e2e/accent-color-switcher/seed")).TextAsync();

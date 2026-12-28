@@ -1,0 +1,11 @@
+﻿@* The interactive part of the static accent page: a configuration with a delegate cannot cross into it as a parameter, so
+   it is put together in here. *@
+<BitAccentColorSwitcher Id="acs-island" Config="_config" />
+
+@code {
+    [Parameter] public BitAccentColorFirstPaintStrategy Strategy { get; set; }
+
+    private BitAccentColorConfig? _config;
+
+    protected override void OnInitialized() => _config = Pages.Extras.BitAccentColorSwitcherPersistE2E.DesignSystemsConfig(Strategy);
+}
