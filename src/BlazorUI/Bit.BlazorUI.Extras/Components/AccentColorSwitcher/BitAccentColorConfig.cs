@@ -26,17 +26,18 @@ public class BitAccentColorConfig
     /// <summary>
     /// Derives the theme tokens from an accent, for a design system whose color roles do not come
     /// from its seed the way <see cref="BitThemeFactory"/> derives them (e.g. Material 3's tonal
-    /// schemes). Receives the accent as a lower-case <c>#rrggbb</c> hex and whether the theme is
-    /// dark, and returns the CSS custom properties to apply (<c>--bit-clr-pri</c> and the like, see
-    /// <c>BitCss.Var</c>), which replace the generated palette altogether: a token left out keeps the
-    /// stylesheet's value, unless it is an alias of a returned one (see the remarks). The runtime
-    /// overrides and the first-paint CSS of both CSS strategies are built from it alike. When null,
-    /// <see cref="BitThemeFactory"/> derives the whole palette.
+    /// schemes). Receives the accent, whether the theme is dark, and the design system of the page (see
+    /// <see cref="BitAccentColorDerivationContext"/>), and returns the CSS custom properties to apply
+    /// (<c>--bit-clr-pri</c> and the like, see <c>BitCss.Var</c>), which replace the generated palette
+    /// altogether: a token left out keeps the stylesheet's value, unless it is an alias of a returned one
+    /// (see the remarks). Returning null keeps the palette <see cref="BitThemeFactory"/> derives, and an
+    /// empty dictionary applies nothing. The runtime overrides and the first-paint CSS of both CSS strategies
+    /// are built from it alike. When null, <see cref="BitThemeFactory"/> derives the whole palette.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// It has to be a pure function of its two arguments, and must not throw: the first-paint CSS built
-    /// from it is cached per accent for as long as the delegate lives, and the server and the client have
+    /// It has to be a pure function of its context, and must not throw: the first-paint CSS built from it is
+    /// cached per accent and design system for as long as the delegate lives, and the server and the client have
     /// to derive the same values. The cache belongs to the delegate, so keep one (a static method group, or
     /// the one this configuration holds) rather than creating one per call.
     /// </para>
@@ -55,9 +56,10 @@ public class BitAccentColorConfig
     /// runtime overrides, so return the focus color along with the role color.
     /// </para>
     /// <para>
-    /// It is told whether the theme is dark (its name ends in <c>dark</c>), not which theme it is, because
-    /// the first-paint CSS is split on that alone. So what it returns is painted over every design system the
-    /// app offers, and a dark theme needs a name ending in <c>dark</c>.
+    /// What it returns is painted over every design system the app offers, unless
+    /// <see cref="DesignSystemAttribute"/> and <see cref="DesignSystems"/> tell them apart. Among the pages of
+    /// one design system the first-paint CSS is split on dark alone, so a dark theme needs a name ending in
+    /// <c>dark</c>, and <see cref="BitAccentColorDerivationContext.ThemeName"/> is only known to the runtime.
     /// </para>
     /// <para>
     /// A delegate cannot be serialized, so a configuration that has one cannot be the <c>Config</c> of a
@@ -75,16 +77,40 @@ public class BitAccentColorConfig
     /// that on its own, and a browser keeps the first-paint CSS it already holds.
     /// </para>
     /// </remarks>
-    public Func<string, bool, IReadOnlyDictionary<string, string>>? DeriveTokens { get; set; }
+    public Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? DeriveTokens { get; set; }
+
+    /// <summary>
+    /// The attribute of the root <c>&lt;html&gt;</c> element that names the design system the page is drawn
+    /// in (e.g. <c>"data-design-system"</c>), for an app with more than one. With <see cref="DesignSystems"/>
+    /// it lets <see cref="DeriveTokens"/> derive each of them on its own: the runtime hands it the attribute's
+    /// value, and the first-paint CSS is scoped by it. The app sets the attribute itself, in the served markup
+    /// or before the first paint. The name starts with an ASCII letter and holds only ASCII letters, digits,
+    /// <c>-</c> and <c>_</c>. When null, every page is derived alike.
+    /// </summary>
+    /// <remarks>
+    /// It is read each time the accent is applied. An app that changes it on a live page calls
+    /// <see cref="BitAccentColorService.ApplyAsync"/> with the <see cref="BitAccentColorService.ActiveAccent"/>
+    /// afterwards, to apply the accent for the new design system.
+    /// </remarks>
+    public string? DesignSystemAttribute { get; set; }
+
+    /// <summary>
+    /// The values of <see cref="DesignSystemAttribute"/> that <see cref="DeriveTokens"/> tells apart (e.g.
+    /// <c>["material", "glass"]</c>), matched exactly. The first-paint CSS carries the tokens of each, since one
+    /// stylesheet or snapshot serves every page of the app, so it grows with each. A page with any other
+    /// value, or without the attribute, is derived with a null
+    /// <see cref="BitAccentColorDerivationContext.DesignSystem"/>.
+    /// </summary>
+    public IReadOnlyList<string>? DesignSystems { get; set; }
 
     /// <summary>
     /// Names the derivation of <see cref="DeriveTokens"/> (e.g. <c>"shop-2"</c>), so a browser does not paint
     /// the CSS of another one. It is stamped, next to the library version, into the
     /// <see cref="BitAccentColorFirstPaintStrategy.StoredCss"/> snapshot, which the inline head script then
     /// only paints for the same name, and into the address of a linked
-    /// <see cref="BitAccentColorHead.StylesheetHref"/>. Change it whenever the derived tokens change, and give
-    /// each app its own when several share an origin, since they share its localStorage. When null, only the
-    /// library version tells two derivations apart.
+    /// <see cref="BitAccentColorHead.StylesheetHref"/>. Change it whenever the derived tokens or the
+    /// <see cref="DesignSystems"/> change, and give each app its own when several share an origin, since they
+    /// share its localStorage. When null, only the library version tells two derivations apart.
     /// </summary>
     public string? DeriveTokensVersion { get; set; }
 

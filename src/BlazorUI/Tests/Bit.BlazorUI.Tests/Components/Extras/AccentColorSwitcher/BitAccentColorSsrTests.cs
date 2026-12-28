@@ -261,7 +261,7 @@ public sealed class BitAccentColorSsrTests
     {
         var css = BitAccentColorSsr.BuildStaticCss(
             [new BitAccentColorItem { Name = "Crimson", Color = "DC143C" }],
-            static (seed, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = seed, ["--bit-clr-sec"] = isDark ? "#111111" : "#eeeeee" });
+            static context => new Dictionary<string, string> { ["--bit-clr-pri"] = context.Seed, ["--bit-clr-sec"] = context.IsDark ? "#111111" : "#eeeeee" });
 
         Assert.AreEqual(
             $":root:root[{BitAccentColorNames.Attribute}=\"dc143c\"][{BitThemeAttributeNames.Theme}$=dark]{{--bit-clr-pri:#dc143c;--bit-clr-sec:#111111;}}" +
@@ -270,18 +270,74 @@ public sealed class BitAccentColorSsrTests
     }
 
     [TestMethod]
+    public void TheCssIsScopedToEachDesignSystem()
+    {
+        BitAccentColorItem[] accents = [new() { Name = "Crimson", Color = "#DC143C" }];
+        Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?> derive =
+            static context => new Dictionary<string, string> { ["--ds"] = $"{context.DesignSystem ?? "none"}-{(context.IsDark ? "dark" : "light")}" };
+
+        string Rules(string root) => string.Concat(new[]
+        {
+            (Name: "material", Selector: "[data-design-system=\"material\"]"),
+            (Name: "glass", Selector: "[data-design-system=\"glass\"]"),
+            (Name: "none", Selector: ":not([data-design-system=\"material\"]):not([data-design-system=\"glass\"])"),
+        }.Select(d => $"{root}{d.Selector}[{BitThemeAttributeNames.Theme}$=dark]{{--ds:{d.Name}-dark;}}{root}{d.Selector}:not([{BitThemeAttributeNames.Theme}$=dark]){{--ds:{d.Name}-light;}}"));
+
+        Assert.AreEqual(Rules($":root:root[{BitAccentColorNames.Attribute}=\"dc143c\"]"),
+            BitAccentColorSsr.BuildStaticCss(accents, derive, "data-design-system", ["material", "glass", "material", ""]));
+        Assert.AreEqual(Rules(":root:root"),
+            BitAccentColorSsr.BuildPrerenderCss("dc143c", accents, derive, "data-design-system", ["material", "glass"]));
+
+        // The same delegate without the design systems, once their CSS is cached.
+        var unscoped = BitAccentColorSsr.BuildStaticCss(accents, derive);
+        StringAssert.Contains(unscoped, "{--ds:none-dark;}", StringComparison.Ordinal);
+        Assert.IsFalse(unscoped.Contains("data-design-system", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void ADesignSystemTheAppDoesNotDeriveKeepsTheFactoryPalette()
+    {
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null,
+            static context => context.DesignSystem is null ? null : new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" },
+            "data-design-system", ["material"])!;
+
+        var factory = BitAccentColorSsr.BuildPrerenderCss(PurpleToken)!;
+        const string other = ":not([data-design-system=\"material\"])";
+        StringAssert.EndsWith(css, factory.Replace(":root:root", $":root:root{other}"), StringComparison.Ordinal);
+        StringAssert.Contains(css, $"[data-design-system=\"material\"][{BitThemeAttributeNames.Theme}$=dark]{{--bit-clr-pri:#010101;}}", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void ADesignSystemNameCannotEscapeItsSelector()
+    {
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static _ => new Dictionary<string, string> { ["--x"] = "1" },
+            "data-ds", ["a\"]{}</style>\\ b"])!;
+
+        StringAssert.Contains(css, "[data-ds=\"a\\22 \\5d \\7b \\7d \\3c \\2f style\\3e \\5c \\20 b\"]", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    [DataRow("data ds")]
+    [DataRow("1ds")]
+    [DataRow("x]{}")]
+    public void AMisspelledDesignSystemAttributeIsRejected(string attribute)
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => BitAccentColorSsr.BuildStaticCss(null, static _ => null, attribute, ["material"]));
+    }
+
+    [TestMethod]
     public void TheCssOfEachDerivationIsCachedApart()
     {
         // One accent, three derivations: a cache keyed by the accent alone would hand the first one's CSS to all.
         var factory = BitAccentColorSsr.BuildStaticCss();
-        var first = BitAccentColorSsr.BuildStaticCss(null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" });
-        var second = BitAccentColorSsr.BuildStaticCss(null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#020202" });
+        var first = BitAccentColorSsr.BuildStaticCss(null, static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" });
+        var second = BitAccentColorSsr.BuildStaticCss(null, static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#020202" });
 
         StringAssert.Contains(first, "{--bit-clr-pri:#010101;}", StringComparison.Ordinal);
         StringAssert.Contains(second, "{--bit-clr-pri:#020202;}", StringComparison.Ordinal);
         Assert.AreEqual(factory, BitAccentColorSsr.BuildStaticCss());
 
-        var prerender = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = "#030303" });
+        var prerender = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static _ => new Dictionary<string, string> { ["--bit-clr-pri"] = "#030303" });
         StringAssert.Contains(prerender!, "{--bit-clr-pri:#030303;}", StringComparison.Ordinal);
         Assert.AreNotEqual(prerender, BitAccentColorSsr.BuildPrerenderCss(PurpleToken));
     }
@@ -290,7 +346,7 @@ public sealed class BitAccentColorSsrTests
     public void ADerivationRunsOncePerAccentAndScheme()
     {
         var calls = 0;
-        Func<string, bool, IReadOnlyDictionary<string, string>> derive = (_, _) =>
+        Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?> derive = _ =>
         {
             calls++;
             return new Dictionary<string, string> { ["--bit-clr-pri"] = "#010101" };
@@ -309,7 +365,7 @@ public sealed class BitAccentColorSsrTests
         BitAccentColorSsr.ClearCache(null);
 
         var calls = 0;
-        var tenants = Enumerable.Range(0, 40).Select(i => (Func<string, bool, IReadOnlyDictionary<string, string>>)((_, _) =>
+        var tenants = Enumerable.Range(0, 40).Select(i => (Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>)(_ =>
         {
             calls++;
             return new Dictionary<string, string> { ["--bit-clr-pri"] = $"#0000{i:00}" };
@@ -338,7 +394,7 @@ public sealed class BitAccentColorSsrTests
     {
         // Hot reload swaps the body of the method behind the same delegate, which the closure stands in for.
         var color = "#111111";
-        Func<string, bool, IReadOnlyDictionary<string, string>> derive = (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = color };
+        Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?> derive = _ => new Dictionary<string, string> { ["--bit-clr-pri"] = color };
 
         BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, derive);
         color = "#222222";
@@ -357,7 +413,7 @@ public sealed class BitAccentColorSsrTests
     public void ATrailingImportantIsRemovedFromADerivedToken(string value, string expected)
     {
         // The runtime writes the tokens through style.setProperty, which ignores a value carrying one.
-        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, (_, _) => new Dictionary<string, string> { ["--bit-clr-pri"] = value });
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, _ => new Dictionary<string, string> { ["--bit-clr-pri"] = value });
 
         StringAssert.Contains(css!, $"{{--bit-clr-pri:{expected};}}", StringComparison.Ordinal);
     }
@@ -381,7 +437,7 @@ public sealed class BitAccentColorSsrTests
     [TestMethod]
     public void DerivedTokensThatCouldEscapeTheirDeclarationAreDropped()
     {
-        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static (_, _) => new Dictionary<string, string>
+        var css = BitAccentColorSsr.BuildPrerenderCss(PurpleToken, null, static _ => new Dictionary<string, string>
         {
             ["--bit-clr-pri"] = "#010101",
             ["--bit-clr-sec"] = "red;}</style><script>",

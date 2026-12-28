@@ -33,6 +33,14 @@
         }
 
         /**
+         * The value of an attribute of the root element: what the app names the design system of the
+         * page in (BitAccentColorConfig.DesignSystemAttribute).
+         */
+        public static getRootAttribute(name: string): string | null {
+            return document.documentElement.getAttribute(name);
+        }
+
+        /**
          * Applies and persists an accent token. Each store the persistence flags enable is
          * (re)written - which also self-heals a divergence left by an unavailable store on an
          * earlier visit - and each disabled one is removed, so changing the persistence

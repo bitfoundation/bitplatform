@@ -188,7 +188,8 @@
                 By default BitThemeFactory derives the whole palette from the picked color. A design system whose
                 color roles come from the seed differently - Material 3's tonal schemes, for example - derives them
                 itself with the DeriveTokens of the config: it receives the accent as a lower-case #rrggbb hex and
-                whether the theme is dark, and returns the CSS custom properties to apply.
+                whether the theme is dark, and returns the CSS custom properties to apply, or null to keep the
+                palette BitThemeFactory derives.
             </div>
             <br />
             <div>
@@ -201,15 +202,22 @@
             <br />
             <div>
                 Its result is cached per accent for as long as the delegate lives, so it has to be a pure function of
-                its two arguments, must not throw, and is best a static method. It is not called for the packaged
+                its context, must not throw, and is best a static method. It is not called for the packaged
                 palette's own primary (BitAccentColorPresets.Blue), which stays the "no override" accent and leaves
-                the app's own stylesheets to paint. It is not told which theme is active, only whether its name ends
-                in "dark", so what it returns is painted over every design system the app offers.
+                the app's own stylesheets to paint.
             </div>
             <br />
             <div>
-                Set DeriveTokensVersion along with it and change it whenever the derived tokens change: it is what
-                keeps a browser from painting a snapshot or a linked stylesheet of the previous derivation, or of
+                An app with more than one design system names the one of each page in an attribute of its root element,
+                and hands that attribute's name and the values it derives for to the DesignSystemAttribute and
+                DesignSystems of the config. DeriveTokens then receives the DesignSystem of the page, and the
+                first-paint CSS is scoped by the attribute, so no design system is painted with the tokens of another.
+                A page with any other value, or without the attribute, is derived with a null DesignSystem.
+            </div>
+            <br />
+            <div>
+                Set DeriveTokensVersion along with it and change it whenever the derived tokens or the design systems
+                change: it is what keeps a browser from painting a snapshot or a linked stylesheet of the previous derivation, or of
                 another app on the same origin.
             </div>
             <br />

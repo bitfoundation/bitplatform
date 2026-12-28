@@ -84,7 +84,8 @@ public partial class BitAccentColorHead : ComponentBase
     /// StaticCss strategy only: when set, the all-accents stylesheet is referenced as an external
     /// stylesheet at this href (with the library version, and the DeriveTokensVersion of the config when
     /// it has one, appended as a cache-buster) instead of being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers (see the
-    /// AccentColorSwitcher demo page), handing it the Accents and the DeriveTokens of the config.
+    /// AccentColorSwitcher demo page), handing it the Accents, the DeriveTokens, the DesignSystemAttribute and the
+    /// DesignSystems of the config.
     /// Use a root-relative href (e.g. "/accent-colors.css"): this
     /// component sits at the top of head, before any base element, so a relative href would resolve
     /// against the current page path and silently 404 on every non-root route. When null, the
@@ -100,7 +101,7 @@ public partial class BitAccentColorHead : ComponentBase
         _config = Config ?? _serviceProvider.GetService<BitAccentColorConfig>();
 
         _prerenderCss = _config?.FirstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss
-            ? BitAccentColorSsr.BuildPrerenderCss(PersistedAccent, _config?.Accents, _config?.DeriveTokens)
+            ? BitAccentColorSsr.BuildPrerenderCss(PersistedAccent, _config?.Accents, _config?.DeriveTokens, _config?.DesignSystemAttribute, _config?.DesignSystems)
             : null;
 
         // Non-null exactly when the style is emitted: BuildPrerenderCss only returns CSS for a

@@ -509,6 +509,38 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("stored-css-design-systems")]
+    [DataRow("static-css-design-systems")]
+    public async Task DesignSystems_EachPage_PaintsItsOwnTokensAtRuntimeAndAtTheFirstPaint(string mode)
+    {
+        const string material = "rgb(101, 85, 143)";
+        const string glass = "rgb(18, 118, 198)";
+
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=material");
+        await Swatches("acs-persist").Nth(1).ClickAsync();
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", material);
+
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=glass");
+        await Expect(Page.Locator("#active-accent")).ToHaveTextAsync("#6750A4");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", glass);
+
+        // The design system the app derives nothing for gets the library's palette of the same accent.
+        await OpenAsync($"/e2e/accent-color-switcher/{mode}?design=fluent2");
+        await Expect(Page.Locator("#active-accent")).ToHaveTextAsync("#6750A4");
+        await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", "rgb(103, 80, 164)");
+
+        // Blazor's own script is served empty: what is painted now is the head script's and the stylesheet's alone,
+        // from the one stylesheet or snapshot the three pages share.
+        await Page.RouteAsync("**/_framework/blazor.web.js", route => route.FulfillAsync(new() { Status = 200, ContentType = "text/javascript", Body = "" }));
+        foreach (var (design, color) in new[] { ("material", material), ("glass", glass), ("fluent2", "rgb(103, 80, 164)") })
+        {
+            await Page.GotoAsync($"{BaseUrl}/e2e/accent-color-switcher/{mode}?design={design}");
+            await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-design-system", design);
+            await Expect(Page.Locator("#probe-button")).ToHaveCSSAsync("background-color", color);
+        }
+    }
+
+    [TestMethod]
     public async Task SeedFromPrerender_ThePrerenderedMarkupAlreadyMarksTheSeededAccent_AndTheClientAppliesIt()
     {
         var html = await (await Page.APIRequest.GetAsync($"{BaseUrl}/e2e/accent-color-switcher/seed")).TextAsync();

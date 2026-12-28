@@ -298,7 +298,7 @@ public class BitAccentColorHeadTests : BunitTestContext
             {
                 FirstPaintStrategy = strategy,
                 Persistence = BitAccentColorPersistence.All,
-                DeriveTokens = static (_, isDark) => new Dictionary<string, string> { ["--bit-clr-pri"] = isDark ? "#cfbdfe" : "#65558f" },
+                DeriveTokens = static context => new Dictionary<string, string> { ["--bit-clr-pri"] = context.IsDark ? "#cfbdfe" : "#65558f" },
             });
             parameters.Add(p => p.PersistedAccent, PurpleToken);
         });
@@ -307,6 +307,28 @@ public class BitAccentColorHeadTests : BunitTestContext
         StringAssert.Contains(component.Markup, "{--bit-clr-pri:#65558f;}", StringComparison.Ordinal);
         Assert.IsFalse(component.Markup.Contains("--bit-clr-bg-pri:", StringComparison.Ordinal),
             "The generated palette must not reach the first paint of an app that derives its own.");
+    }
+
+    [TestMethod,
+        DataRow(BitAccentColorFirstPaintStrategy.StaticCss),
+        DataRow(BitAccentColorFirstPaintStrategy.StoredCss)]
+    public void BitAccentColorHeadShouldScopeTheTokensToTheDesignSystems(BitAccentColorFirstPaintStrategy strategy)
+    {
+        var component = RenderComponent<BitAccentColorHead>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig
+            {
+                FirstPaintStrategy = strategy,
+                Persistence = BitAccentColorPersistence.All,
+                DesignSystemAttribute = "data-design-system",
+                DesignSystems = ["material"],
+                DeriveTokens = static context => new Dictionary<string, string> { ["--ds"] = context.DesignSystem ?? "none" },
+            });
+            parameters.Add(p => p.PersistedAccent, PurpleToken);
+        });
+
+        StringAssert.Contains(component.Markup, $"[data-design-system=\"material\"][{BitThemeAttributeNames.Theme}$=dark]{{--ds:material;}}", StringComparison.Ordinal);
+        StringAssert.Contains(component.Markup, $":not([data-design-system=\"material\"])[{BitThemeAttributeNames.Theme}$=dark]{{--ds:none;}}", StringComparison.Ordinal);
     }
 
     [TestMethod]

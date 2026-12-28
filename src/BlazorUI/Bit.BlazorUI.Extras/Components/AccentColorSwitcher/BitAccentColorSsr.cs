@@ -68,13 +68,17 @@ public static class BitAccentColorSsr
     private sealed class PaletteCssCache
     {
         /// <summary>
-        /// Rendered per-accent palette declarations, keyed by accent hex. Deriving a palette from a seed
-        /// is real work (OKLCH conversions over ~280 tokens), and the same declarations feed the static
-        /// stylesheet, the prerender style and the stored snapshot, so they are built once per accent.
+        /// Rendered per-accent palette declarations, keyed by accent hex and design system. Deriving a
+        /// palette from a seed is real work (OKLCH conversions over ~280 tokens), and the same declarations
+        /// feed the static stylesheet, the prerender style and the stored snapshot, so they are built once
+        /// for each.
         /// </summary>
-        public ConcurrentDictionary<string, (string Dark, string Light)> Declarations { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<(string Seed, string? DesignSystem), (string Dark, string Light)> Declarations { get; } = new();
 
-        /// <summary>Rendered <see cref="BuildStaticCss(IEnumerable{BitAccentColorItem}?)"/> output, keyed by the joined accent tokens.</summary>
+        /// <summary>
+        /// Rendered <see cref="BuildStaticCss(IEnumerable{BitAccentColorItem}?)"/> output, keyed by the joined
+        /// accent tokens and the selectors of the design systems.
+        /// </summary>
         public ConcurrentDictionary<string, string> StaticCss { get; } = new(StringComparer.Ordinal);
     }
 
@@ -86,9 +90,9 @@ public static class BitAccentColorSsr
     /// by the delegate, so one created per request takes its cache (and whatever it captured) with it
     /// instead of being pinned for the process lifetime. At most <see cref="MaxCachedDerivations"/> of them.
     /// </summary>
-    private static readonly ConditionalWeakTable<Func<string, bool, IReadOnlyDictionary<string, string>>, PaletteCssCache> _derivedCss = new();
+    private static readonly ConditionalWeakTable<Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>, PaletteCssCache> _derivedCss = new();
 
-    private static PaletteCssCache GetPaletteCssCache(Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    private static PaletteCssCache GetPaletteCssCache(Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens)
     {
         if (deriveTokens is null) return _factoryCss;
 
@@ -365,24 +369,28 @@ public static class BitAccentColorSsr
     /// as the delegate lives, so hand over the same one every time: a lambda or an instance method group
     /// written at the call is a new delegate per call, and derives and renders everything again.
     /// </param>
-    public static string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    /// <param name="designSystemAttribute">
+    /// The <see cref="BitAccentColorConfig.DesignSystemAttribute"/> of the app's configuration.
+    /// </param>
+    /// <param name="designSystems">The <see cref="BitAccentColorConfig.DesignSystems"/> of the app's configuration.</param>
+    public static string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystemAttribute = null, IEnumerable<string>? designSystems = null)
     {
+        var derivation = BitAccentColorDerivation.Create(deriveTokens, designSystemAttribute, designSystems);
+
         var items = (accents ?? BitAccentColorSwitcher.DefaultAccents)
                     .Select(a => (Token: NormalizeToken(a.Color), Hex: a.Color))
                     .Where(a => a.Token is not null && a.Token != NormalizeToken(BitAccentColorPresets.Blue))
                     .DistinctBy(a => a.Token)
                     .ToArray();
 
-        var cacheKey = string.Join(',', items.Select(a => a.Token));
+        var cacheKey = $"{string.Join(',', items.Select(a => a.Token))}|{string.Concat(derivation.Scopes.Select(s => s.Selector))}";
 
-        return GetOrBuild(GetPaletteCssCache(deriveTokens).StaticCss, cacheKey, () =>
+        return GetOrBuild(GetPaletteCssCache(derivation.DeriveTokens).StaticCss, cacheKey, () =>
         {
             var builder = new System.Text.StringBuilder();
             foreach (var (token, hex) in items)
             {
-                var (dark, light) = GetDeclarations(hex!, deriveTokens);
-                builder.Append($":root:root[{BitAccentColorNames.Attribute}=\"{token}\"][{BitThemeAttributeNames.Theme}$=dark]{{{dark}}}");
-                builder.Append($":root:root[{BitAccentColorNames.Attribute}=\"{token}\"]:not([{BitThemeAttributeNames.Theme}$=dark]){{{light}}}");
+                AppendPaletteRules(builder, $":root:root[{BitAccentColorNames.Attribute}=\"{token}\"]", hex!, derivation);
             }
             return builder.ToString();
         });
@@ -495,7 +503,11 @@ public static class BitAccentColorSsr
     /// <see langword="null"/> uses <see cref="BitThemeFactory"/>. The derived CSS is cached for as long as the
     /// delegate lives, so hand over the same one every time rather than a lambda written at the call.
     /// </param>
-    public static string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    /// <param name="designSystemAttribute">
+    /// The <see cref="BitAccentColorConfig.DesignSystemAttribute"/> of the app's configuration.
+    /// </param>
+    /// <param name="designSystems">The <see cref="BitAccentColorConfig.DesignSystems"/> of the app's configuration.</param>
+    public static string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystemAttribute = null, IEnumerable<string>? designSystems = null)
     {
         var token = NormalizeToken(persistedAccent);
         if (token is null || token == NormalizeToken(BitAccentColorPresets.Blue)) return null;
@@ -503,20 +515,31 @@ public static class BitAccentColorSsr
         var match = (accents ?? BitAccentColorSwitcher.DefaultAccents).FirstOrDefault(a => NormalizeToken(a.Color) == token);
         if (match is null) return null;
 
-        return BuildSnapshotCss(match.Color, deriveTokens);
+        return BuildSnapshotCss(match.Color, BitAccentColorDerivation.Create(deriveTokens, designSystemAttribute, designSystems));
     }
 
     /// <summary>
     /// The accent-scoped-to-theme-only palette CSS shared by <see cref="BuildPrerenderCss(string?, IEnumerable{BitAccentColorItem}?)"/> and the
     /// <see cref="BitAccentColorFirstPaintStrategy.StoredCss"/> snapshot: unlike the static stylesheet it carries a
-    /// single accent, so it applies through the <c>bit-theme</c> split alone.
+    /// single accent, so it applies through the <c>bit-theme</c> split alone. It covers every design system
+    /// of the derivation, as the pages of all of them share the one snapshot.
     /// </summary>
-    internal static string BuildSnapshotCss(string accentHex, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    internal static string BuildSnapshotCss(string accentHex, BitAccentColorDerivation derivation)
     {
-        var (dark, light) = GetDeclarations(accentHex, deriveTokens);
+        var builder = new System.Text.StringBuilder();
+        AppendPaletteRules(builder, ":root:root", accentHex, derivation);
+        return builder.ToString();
+    }
 
-        return $":root:root[{BitThemeAttributeNames.Theme}$=dark]{{{dark}}}" +
-               $":root:root:not([{BitThemeAttributeNames.Theme}$=dark]){{{light}}}";
+    /// <summary>The rules painting one accent on the pages <paramref name="root"/> matches: a dark and a light one per design system.</summary>
+    private static void AppendPaletteRules(System.Text.StringBuilder builder, string root, string accentHex, BitAccentColorDerivation derivation)
+    {
+        foreach (var (designSystem, selector) in derivation.Scopes)
+        {
+            var (dark, light) = GetDeclarations(accentHex, derivation.DeriveTokens, designSystem);
+            builder.Append($"{root}{selector}[{BitThemeAttributeNames.Theme}$=dark]{{{dark}}}");
+            builder.Append($"{root}{selector}:not([{BitThemeAttributeNames.Theme}$=dark]){{{light}}}");
+        }
     }
 
     /// <summary>
@@ -556,15 +579,15 @@ public static class BitAccentColorSsr
     }
 
     /// <summary>
-    /// The cache stops growing past this many distinct accents. The offered accent lists this cache
-    /// exists for are a handful of colors; only the programmatic <c>ApplyAsync</c> path can feed it
+    /// The cache stops growing past this many distinct accents, each counted once per design system. The
+    /// offered accent lists this cache exists for are a handful of colors; only the programmatic <c>ApplyAsync</c> path can feed it
     /// arbitrary hexes (e.g. an app wiring a free-form color picker to it), and each entry pins two
     /// full palettes (~tens of KB) in a process-wide static for the process lifetime - on Blazor
     /// Server, shared across every circuit. Counted per derivation, like <see cref="MaxCachedAccentSets"/>.
     /// </summary>
     private const int MaxCachedDeclarations = 64;
 
-    private static (string Dark, string Light) GetDeclarations(string accentHex, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    private static (string Dark, string Light) GetDeclarations(string accentHex, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystem)
     {
         var declarations = GetPaletteCssCache(deriveTokens).Declarations;
 
@@ -573,15 +596,15 @@ public static class BitAccentColorSsr
 
         // The dark/light split matches the library's own [bit-theme$=dark] convention, so "fluent-dark"
         // and any other dark preset land on the dark palette too.
-        if (declarations.TryGetValue(seed, out var cached)) return cached;
+        if (declarations.TryGetValue((seed, designSystem), out var cached)) return cached;
 
-        var derived = (Declarations(DeriveCssVariables(seed, isDark: true, deriveTokens)), Declarations(DeriveCssVariables(seed, isDark: false, deriveTokens)));
+        var derived = (Declarations(DeriveCssVariables(seed, isDark: true, deriveTokens, designSystem)), Declarations(DeriveCssVariables(seed, isDark: false, deriveTokens, designSystem)));
 
         // Past the cap the derivation is repeated per call instead of cached: correct either way,
         // and the repeating caller is by definition off the offered lists.
         if (declarations.Count < MaxCachedDeclarations)
         {
-            declarations.TryAdd(seed, derived);
+            declarations.TryAdd((seed, designSystem), derived);
         }
 
         return derived;
@@ -595,11 +618,11 @@ public static class BitAccentColorSsr
     /// <summary>
     /// The custom properties an accent re-values in one scheme: what
     /// <see cref="BitAccentColorConfig.DeriveTokens"/> returns when the app derives them itself, the
-    /// <see cref="BitThemeFactory"/> palette otherwise. The one derivation both the runtime overrides and
-    /// the first-paint CSS go through, so the two cannot paint an accent differently. The result is always
-    /// a fresh dictionary, the caller's to change.
+    /// <see cref="BitThemeFactory"/> palette otherwise, or when that returns null. The one derivation both the
+    /// runtime overrides and the first-paint CSS go through, so the two cannot paint an accent differently.
+    /// The result is always a fresh dictionary, the caller's to change.
     /// </summary>
-    internal static Dictionary<string, string> DeriveCssVariables(string accentHex, bool isDark, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
+    internal static Dictionary<string, string> DeriveCssVariables(string accentHex, bool isDark, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystem = null, string? themeName = null)
     {
         // The callers validate with NormalizeToken, which accepts a bare "8764b8" - the factory does
         // not, so canonicalizing here is what keeps such an accent from throwing while the host
@@ -607,7 +630,16 @@ public static class BitAccentColorSsr
         // factory to reject with its own message.
         var seed = CanonicalizeHex(accentHex) ?? accentHex;
 
-        if (deriveTokens is null)
+        var tokens = deriveTokens?.Invoke(new BitAccentColorDerivationContext
+        {
+            // Expanded to six digits, so an app's own color math has one shape to parse.
+            Seed = BitThemeColorContrast.TryNormalizeHex(seed, out var sixDigitHex) ? sixDigitHex : seed,
+            IsDark = isDark,
+            DesignSystem = designSystem,
+            ThemeName = themeName
+        });
+
+        if (tokens is null)
         {
             // The whole-theme factory rather than the accent-only one: the point of the switcher is to
             // show what a single brand color does to an entire product, so the surfaces, text, strokes
@@ -615,12 +647,7 @@ public static class BitAccentColorSsr
             return BitThemeMapper.MapToCssVariables(isDark ? BitThemeFactory.CreateDarkThemeFromSeed(seed) : BitThemeFactory.CreateLightThemeFromSeed(seed));
         }
 
-        // Expanded to six digits, so an app's own color math has one shape to parse.
-        var tokens = deriveTokens(BitThemeColorContrast.TryNormalizeHex(seed, out var sixDigitHex) ? sixDigitHex : seed, isDark);
-
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        if (tokens is null) return result;
 
         foreach (var (name, rawValue) in tokens)
         {

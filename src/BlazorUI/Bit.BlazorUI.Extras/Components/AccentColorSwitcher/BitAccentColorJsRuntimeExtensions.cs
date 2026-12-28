@@ -7,6 +7,11 @@ internal static class BitAccentColorJsRuntimeExtensions
         return jsRuntime.Invoke<string?>("BitBlazorUI.AccentColor.getPersisted", (int)persistence);
     }
 
+    public static ValueTask<string?> BitAccentColorGetRootAttribute(this IJSRuntime jsRuntime, string name)
+    {
+        return jsRuntime.Invoke<string?>("BitBlazorUI.AccentColor.getRootAttribute", name);
+    }
+
     public static ValueTask BitAccentColorApply(this IJSRuntime jsRuntime, string token, string? css, string? version, bool setAttribute, BitAccentColorPersistence persistence)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.AccentColor.apply", token, css, version, setAttribute, (int)persistence);

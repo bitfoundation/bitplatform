@@ -32,7 +32,7 @@ public class BitAccentColorService : IDisposable
     private Task? _initialization;
     private BitAccentColorFirstPaintStrategy _firstPaintStrategy = BitAccentColorFirstPaintStrategy.None;
     private BitAccentColorPersistence _persistence = BitAccentColorPersistence.None;
-    private Func<string, bool, IReadOnlyDictionary<string, string>>? _deriveTokens;
+    private BitAccentColorDerivation _derivation;
     private string? _deriveTokensVersion;
     private IReadOnlyList<BitAccentColorItem> _accents = BitAccentColorSwitcher.DefaultAccents;
 
@@ -59,7 +59,7 @@ public class BitAccentColorService : IDisposable
         _registeredConfig = registeredConfig;
         // Ahead of InitializeAsync, so an app that only ever calls ApplyAsync (a color picker of its own, no
         // switcher on the page) gets its own tokens rather than the generated palette.
-        _deriveTokens = registeredConfig?.DeriveTokens;
+        _derivation = BitAccentColorDerivation.Create(registeredConfig);
         _themeNotifications = themeNotifications;
         _logger = loggerFactory?.CreateLogger<BitAccentColorService>();
     }
@@ -136,7 +136,7 @@ public class BitAccentColorService : IDisposable
         if (config?.Accents is not null) _accents = config.Accents;
         _firstPaintStrategy = config?.FirstPaintStrategy ?? BitAccentColorFirstPaintStrategy.None;
         _persistence = config?.Persistence ?? BitAccentColorPersistence.None;
-        _deriveTokens = config?.DeriveTokens;
+        _derivation = BitAccentColorDerivation.Create(config);
         _deriveTokensVersion = config?.DeriveTokensVersion;
 
         // Prerendering / disconnected circuit: nothing is restored and nothing is remembered, so the
@@ -297,7 +297,7 @@ public class BitAccentColorService : IDisposable
             // CSS strategy is dropped, as is any store the persistence flags disable, so switching
             // configurations self-heals.
             var setAttribute = firstPaintStrategy is not BitAccentColorFirstPaintStrategy.None;
-            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent, _deriveTokens) : null;
+            var snapshotCss = firstPaintStrategy is BitAccentColorFirstPaintStrategy.StoredCss ? BitAccentColorSsr.BuildSnapshotCss(accent, _derivation) : null;
             await _js.BitAccentColorApply(BitAccentColorSsr.NormalizeToken(accent)!, snapshotCss, BitAccentColorSsr.GetCssVersion(_deriveTokensVersion), setAttribute, persistence);
 
             await PersistToCustomStoreAsync(accent);
@@ -346,7 +346,12 @@ public class BitAccentColorService : IDisposable
         // diverging from it would paint one scheme pre-hydration and the other after, the exact
         // flash the first-paint strategies exist to prevent.
         var isDark = themeName?.EndsWith("dark", StringComparison.Ordinal) is true;
-        await _themeManager.ApplyCssVariablesAsync(BitAccentColorSsr.DeriveCssVariables(accent, isDark, _deriveTokens));
+        // Read per apply rather than once, as the page may have been given another design system since.
+        var designSystem = _derivation.Attribute is { } attribute
+            ? _derivation.ResolveDesignSystem(await _js.BitAccentColorGetRootAttribute(attribute))
+            : null;
+
+        await _themeManager.ApplyCssVariablesAsync(BitAccentColorSsr.DeriveCssVariables(accent, isDark, _derivation.DeriveTokens, designSystem, themeName));
     }
 
     /// <summary>

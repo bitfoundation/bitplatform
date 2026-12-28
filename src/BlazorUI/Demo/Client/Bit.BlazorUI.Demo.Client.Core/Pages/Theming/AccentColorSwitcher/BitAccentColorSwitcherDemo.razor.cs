@@ -75,16 +75,32 @@ public partial class BitAccentColorSwitcherDemo
                 new()
                 {
                     Name = "DeriveTokens",
-                    Type = "Func<string, bool, IReadOnlyDictionary<string, string>>?",
+                    Type = "Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>?",
                     DefaultValue = "null",
-                    Description = "Derives the theme tokens from an accent, for a design system whose color roles do not come from its seed the way BitThemeFactory derives them. Receives the accent as a lower-case #rrggbb hex and whether the theme is dark, and returns the CSS custom properties to apply, which replace the generated palette altogether in the runtime overrides and in the first-paint CSS alike. It has to be a pure function of its arguments that does not throw (the CSS built from it is cached per accent for as long as the delegate lives), it is told whether the theme is dark but not which theme it is, and it is not called for BitAccentColorPresets.Blue, the \"no override\" accent. A configuration that has one cannot cross from a statically rendered page to a component with a render mode of its own, as a delegate cannot be serialized: register it in DI. When null, BitThemeFactory derives the whole palette.",
+                    Description = "Derives the theme tokens from an accent, for a design system whose color roles do not come from its seed the way BitThemeFactory derives them. Receives the accent, whether the theme is dark, and the design system of the page, and returns the CSS custom properties to apply, which replace the generated palette altogether in the runtime overrides and in the first-paint CSS alike; null keeps the palette BitThemeFactory derives, and an empty dictionary applies nothing. It has to be a pure function of its context that does not throw (the CSS built from it is cached per accent and design system for as long as the delegate lives), and it is not called for BitAccentColorPresets.Blue, the \"no override\" accent. A configuration that has one cannot cross from a statically rendered page to a component with a render mode of its own, as a delegate cannot be serialized: register it in DI. When null, BitThemeFactory derives the whole palette.",
+                    LinkType = LinkType.Link,
+                    Href = "#accent-color-derivation-context",
+                },
+                new()
+                {
+                    Name = "DesignSystemAttribute",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "The attribute of the root <html> element that names the design system the page is drawn in (e.g. \"data-design-system\"), for an app with more than one. With DesignSystems it lets DeriveTokens derive each of them on its own: the runtime hands it the attribute's value, and the first-paint CSS is scoped by it. The app sets the attribute itself, in the served markup or before the first paint; when it changes it on a live page, it calls BitAccentColorService.ApplyAsync with the ActiveAccent afterwards. When null, every page is derived alike.",
+                },
+                new()
+                {
+                    Name = "DesignSystems",
+                    Type = "IReadOnlyList<string>?",
+                    DefaultValue = "null",
+                    Description = "The values of DesignSystemAttribute that DeriveTokens tells apart, matched exactly. The first-paint CSS carries the tokens of each, since one stylesheet or snapshot serves every page of the app, so it grows with each. A page with any other value, or without the attribute, is derived with a null DesignSystem.",
                 },
                 new()
                 {
                     Name = "DeriveTokensVersion",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "Names the derivation of DeriveTokens, so a browser does not paint the first-paint CSS of another one: it is stamped, next to the library version, into the StoredCss snapshot and into the address of a linked StylesheetHref. Change it whenever the derived tokens change, and give each app its own when several share an origin. When null, only the library version tells two derivations apart.",
+                    Description = "Names the derivation of DeriveTokens, so a browser does not paint the first-paint CSS of another one: it is stamped, next to the library version, into the StoredCss snapshot and into the address of a linked StylesheetHref. Change it whenever the derived tokens or the DesignSystems change, and give each app its own when several share an origin. When null, only the library version tells two derivations apart.",
                 },
                 new()
                 {
@@ -103,6 +119,43 @@ public partial class BitAccentColorSwitcherDemo
                     Description = "The stores the picked accent is persisted to: LocalStorage, Cookie, or both (All); None (the default) keeps the accent for the current session only. The cookie half is what lets the server read the preference while prerendering (SSR), so enable it when the server takes part in painting or seeding the accent.",
                     LinkType = LinkType.Link,
                     Href = "#accent-color-persistence-enum",
+                },
+            ]
+        },
+        new()
+        {
+            Id = "accent-color-derivation-context",
+            Title = "BitAccentColorDerivationContext",
+            Description = "What a DeriveTokens derives the theme tokens for: the accent, the scheme, and the design system of the page it is applied to.",
+            Parameters =
+            [
+                new()
+                {
+                    Name = "Seed",
+                    Type = "string",
+                    DefaultValue = "",
+                    Description = "The accent, as a lower-case #rrggbb hex.",
+                },
+                new()
+                {
+                    Name = "IsDark",
+                    Type = "bool",
+                    DefaultValue = "false",
+                    Description = "Whether the theme is dark, which is whether its name ends in \"dark\" - what the first-paint CSS is split on.",
+                },
+                new()
+                {
+                    Name = "DesignSystem",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "The design system the page is drawn in: the value its root element carries in the DesignSystemAttribute of the config, when that is one of its DesignSystems. Null for every other page.",
+                },
+                new()
+                {
+                    Name = "ThemeName",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "The name of the active theme (the bit-theme attribute) while the runtime applies the accent. Null while the first-paint CSS is built, which all the themes of a scheme share: colors that depend on this name change once the page hydrates.",
                 },
             ]
         },
@@ -275,7 +328,7 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "StylesheetHref",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "StaticCss mode only: when set, the all-accents stylesheet is referenced as an external stylesheet at this href (with the library version, and the DeriveTokensVersion of the config, appended as a cache-buster) instead of being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers, handing it the Accents and the DeriveTokens of the config: this stylesheet stays in force after hydration, so what it paints and the runtime does not override shows for the whole session. When null, the stylesheet is inlined into the response, which needs no endpoint at the cost of re-sending the (well-compressing) palette CSS per page load.",
+                    Description = "StaticCss mode only: when set, the all-accents stylesheet is referenced as an external stylesheet at this href (with the library version, and the DeriveTokensVersion of the config, appended as a cache-buster) instead of being inlined - serve BitAccentColorSsr.BuildStaticCss there with long cache headers, handing it the Accents, the DeriveTokens, the DesignSystemAttribute and the DesignSystems of the config: this stylesheet stays in force after hydration, so what it paints and the runtime does not override shows for the whole session. When null, the stylesheet is inlined into the response, which needs no endpoint at the cost of re-sending the (well-compressing) palette CSS per page load.",
                 },
             ]
         },
@@ -310,9 +363,9 @@ public partial class BitAccentColorSwitcherDemo
                 new()
                 {
                     Name = "BuildStaticCss",
-                    Type = "string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)",
+                    Type = "string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystemAttribute = null, IEnumerable<string>? designSystems = null)",
                     DefaultValue = "",
-                    Description = "The same stylesheet for an app that derives the tokens itself: hand it the DeriveTokens of the config. The result is cached for as long as that delegate lives, so hand over the same one every time rather than a lambda written at the call.",
+                    Description = "The same stylesheet for an app that derives the tokens itself: hand it the DeriveTokens of the config, and its DesignSystemAttribute and DesignSystems when it tells design systems apart. The result is cached for as long as that delegate lives, so hand over the same one every time rather than a lambda written at the call.",
                 },
                 new()
                 {
@@ -324,9 +377,9 @@ public partial class BitAccentColorSwitcherDemo
                 new()
                 {
                     Name = "BuildPrerenderCss",
-                    Type = "string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)",
+                    Type = "string? BuildPrerenderCss(string? persistedAccent, IEnumerable<BitAccentColorItem>? accents, Func<BitAccentColorDerivationContext, IReadOnlyDictionary<string, string>?>? deriveTokens, string? designSystemAttribute = null, IEnumerable<string>? designSystems = null)",
                     DefaultValue = "",
-                    Description = "The same style for an app that derives the tokens itself: hand it the DeriveTokens of the config.",
+                    Description = "The same style for an app that derives the tokens itself: hand it the DeriveTokens of the config, and its DesignSystemAttribute and DesignSystems when it tells design systems apart.",
                 },
                 new()
                 {
@@ -572,7 +625,9 @@ app.MapGet(""/accent-colors.css"", (HttpContext context, BitAccentColorConfig co
     context.Response.Headers.ContentType = ""text/css"";
     context.Response.Headers.CacheControl = ""public, max-age=31536000, immutable"";
 
-    return context.Response.WriteAsync(BitAccentColorSsr.BuildStaticCss(config.Accents, config.DeriveTokens), context.RequestAborted);
+    var css = BitAccentColorSsr.BuildStaticCss(config.Accents, config.DeriveTokens, config.DesignSystemAttribute, config.DesignSystems);
+
+    return context.Response.WriteAsync(css, context.RequestAborted);
 });
 
 // To mark the right swatch active in prerendered markup, cascade the cookie into the component
@@ -615,6 +670,11 @@ services.AddBitBlazorUIExtrasServices(accentColor: options =>
     options.Persistence = BitAccentColorPersistence.All;
     options.DeriveTokens = MyDesignSystem.DeriveTokens;
     options.DeriveTokensVersion = ""my-design-system-1""; // change it whenever DeriveTokens returns something else
+
+    // Only for an app with more than one design system, each page of which names its own on the root element,
+    // e.g. <html data-design-system=""material"">:
+    options.DesignSystemAttribute = ""data-design-system"";
+    options.DesignSystems = [""material""];
 });";
 
     private const string example8DesignSystemCode = @"
@@ -622,10 +682,13 @@ using Bit.BlazorUI;
 
 public static class MyDesignSystem
 {
-    public static IReadOnlyDictionary<string, string> DeriveTokens(string seed, bool isDark)
+    public static IReadOnlyDictionary<string, string>? DeriveTokens(BitAccentColorDerivationContext context)
     {
+        // The pages of the other design systems keep the palette BitThemeFactory derives:
+        if (context.DesignSystem is not ""material"") return null;
+
         // Your own scheme of the seed, e.g. from an implementation of Material Color Utilities:
-        var scheme = TonalSpotScheme.FromSeed(seed, isDark);
+        var scheme = TonalSpotScheme.FromSeed(context.Seed, context.IsDark);
 
         return new Dictionary<string, string>
         {
