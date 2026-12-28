@@ -656,7 +656,7 @@ public class BitTransferListTests : BunitTestContext
         // Its buttons submit nothing in a form.
         Assert.IsTrue(com.FindAll(".bit-tsl-btn").All(b => b.GetAttribute("type") == "button"));
 
-        await com.InvokeAsync(() => context.ValidateAsync());
+        await com.InvokeAsync(() => context.Validate());
         Assert.AreEqual("Choose a fruit", com.Find(".bit-tsl-err").TextContent);
 
         Option(com, 0, "Apple").Click();
