@@ -747,6 +747,47 @@ public class BitMessageE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Actions_LowerThanASingleLine_AreCenteredOnIt()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var size in new[] { "Small", "Medium", "Large" })
+        {
+            var message = await Page.BoxAsync($"#act-size-{size}");
+            var action = await Page.BoxAsync($"#act-size-{size} .bit-btn >> nth=0");
+            Assert.AreEqual((message.Top + message.Bottom) / 2, (action.Top + action.Bottom) / 2, 1, $"The action of the {size} message is off the middle of its line.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Actions_KeepAGapBetweenThem()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var id in new[] { "act-size-Medium", "act-gap-multi" })
+        {
+            var first = await Page.BoxAsync($"#{id} .bit-btn >> nth=0");
+            var second = await Page.BoxAsync($"#{id} .bit-btn >> nth=1");
+            Assert.AreEqual(8, second.Left - first.Right, 0.5, $"The actions of {id} are not 8px apart.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Actions_OfAnUnfoldedMessage_StayBesideItsButtonsOnTheFirstLine()
+    {
+        await OpenAsync("/e2e/message");
+
+        await Page.ClickAsync("#act-expand .bit-msg-exb");
+        await Expect(Part("act-expand", "bit-msg-exb")).ToHaveAttributeAsync("aria-expanded", "true");
+
+        var message = await Page.BoxAsync("#act-expand");
+        var action = await Page.BoxAsync("#act-expand .bit-btn");
+        var dismiss = await Page.BoxAsync("#act-expand .bit-msg-dmb");
+        Assert.IsTrue(message.Height > dismiss.Height * 2, "The text wraps once it is unfolded.");
+        Assert.AreEqual((dismiss.Top + dismiss.Bottom) / 2, (action.Top + action.Bottom) / 2, 1, "The action is level with the dismiss button.");
+    }
+
+    [TestMethod]
     public async Task Actions_OnMultiline_StayBesideTheContentWhereBothFit_AndWrapOnlyWhereTheyDoNot()
     {
         await OpenAsync("/e2e/message");

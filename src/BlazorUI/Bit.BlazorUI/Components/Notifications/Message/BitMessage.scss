@@ -304,9 +304,19 @@ $msg-private-properties:
 // buttons where something does; it is logical, so it follows the direction of the message.
 .bit-msg-act {
     display: flex;
+    gap: spacing(1);
+    align-self: center;
     justify-content: flex-end;
     margin-inline-end: spacing(0.5);
     max-height: var(--bit-msg-act-maxheight, #{$siz-ctrl-md});
+}
+
+// An unfolded message wraps its text and leaves its actions beside the round buttons, at the top of a message that is
+// now taller than its line: they are centered on the height of those buttons rather than on the whole of the text.
+.bit-msg-aex {
+    align-self: start;
+    align-items: center;
+    min-height: var(--bit-msg-btn-size, #{$siz-ctrl-md});
 }
 
 // The actions of a multiline message sit at the end of the content's last line, or on a row of their own below it where

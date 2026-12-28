@@ -193,6 +193,25 @@
         </BitMessage>
         <span id="action-clicks">@_actionClicks</span>
     </div>
+    <div class="msg-box">
+        @foreach (var size in _sizes)
+        {
+            <BitMessage @key="size" Id="@($"act-size-{size}")" Size="size">
+                <Content>Its history is kept.</Content>
+                <Actions><BitButton Size="BitSize.Small">Reconnect</BitButton><BitButton Size="BitSize.Small">Troubleshoot</BitButton></Actions>
+            </BitMessage>
+        }
+        <BitMessage Id="act-gap-multi" Multiline>
+            <Content>@LongText</Content>
+            <Actions><BitButton Size="BitSize.Small">Reconnect</BitButton><BitButton Size="BitSize.Small">Troubleshoot</BitButton></Actions>
+        </BitMessage>
+    </div>
+    <div class="msg-box msg-narrow">
+        <BitMessage Id="act-expand" Truncate OnDismiss="() => { }">
+            <Content>@LongText</Content>
+            <Actions><BitButton Size="BitSize.Small">Open</BitButton></Actions>
+        </BitMessage>
+    </div>
     <div class="msg-box" style="width: @(_actionsWidth)px;" id="act-fit-box">
         <BitMessage Id="act-fit" Multiline Title="Background jobs not working properly" OnDismiss="() => { }">
             <Content>Ongoing since 12:06.</Content>

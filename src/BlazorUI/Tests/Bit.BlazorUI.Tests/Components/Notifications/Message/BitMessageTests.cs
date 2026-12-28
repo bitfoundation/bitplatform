@@ -569,6 +569,33 @@ public class BitMessageTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow(false),
+        DataRow(true)
+    ]
+    public void BitMessageShouldMarkTheActionsOfAnUnfoldedSingleLineMessage(bool multiline)
+    {
+        var component = RenderComponent<BitMessage>(parameters =>
+        {
+            parameters.Add(p => p.Truncate, true);
+            parameters.Add(p => p.Multiline, multiline);
+            parameters.Add(p => p.MaxLines, multiline ? 2 : null);
+            parameters.Add(p => p.Actions, "<button>Retry</button>");
+        });
+
+        Assert.IsFalse(component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
+
+        component.Find(".bit-msg-exb").Click();
+
+        // The actions of a multiline message have a layout of their own, folded or not.
+        Assert.AreEqual(multiline is false, component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
+        Assert.AreEqual(multiline, component.Find(".bit-msg-act").ClassList.Contains("bit-msg-mac"));
+
+        component.Find(".bit-msg-exb").Click();
+
+        Assert.IsFalse(component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
+    }
+
+    [TestMethod,
         DataRow("<div><button>Action</button></div>")
     ]
     public void BitMessageShouldRespectAction(string actions)

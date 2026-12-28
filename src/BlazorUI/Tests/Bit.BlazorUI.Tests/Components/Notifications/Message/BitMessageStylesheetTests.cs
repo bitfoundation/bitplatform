@@ -161,6 +161,23 @@ public class BitMessageStylesheetTests
     }
 
     [TestMethod]
+    public void BitMessageActionsShouldBeCenteredOnTheLineAndKeepAGap()
+    {
+        var stylesheet = ReadStylesheet();
+        var actions = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-act {");
+
+        // The row aligns its children to the top, where an action lower than the line would sit.
+        StringAssert.Contains(actions, "align-self: center;");
+        StringAssert.Contains(actions, "gap: spacing(1);");
+
+        // The text of an unfolded message is taller than the line, so its actions keep to the height of the round buttons.
+        var unfolded = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-aex {");
+        StringAssert.Contains(unfolded, "align-self: start;");
+        StringAssert.Contains(unfolded, "min-height: var(--bit-msg-btn-size, #{$siz-ctrl-md});");
+        Assert.IsTrue(stylesheet.IndexOf("\n.bit-msg-aex {", StringComparison.Ordinal) > stylesheet.IndexOf("\n.bit-msg-act {", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void BitMessageIconShouldBeCenteredInARowAsTallAsTheFirstLineAndItsInset()
     {
         var stylesheet = ReadStylesheet();
