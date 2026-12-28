@@ -145,6 +145,35 @@ describe('applyPrivacy', () => {
         expect(body('Are you sure? and/or?x=1 1/2?')).toBe('Are you sure? and/or?x=1 1/2?');
     });
 
+    it("redacts the URLs in an exception's text and a span's status, a frame keeping its line and column (the C# cases)", () => {
+        const record = log({
+            attributes: {
+                'exception.message': 'GET https://x.test/a?token=abc from 10.0.0.9 failed',
+                'exception.stacktrace': 'Error: no answer from /b?code=1\n'
+                    + '    at HTMLButtonElement.onclick (https://x.test/confirm?token=abc:12:34)\n'
+                    + '    at eval (eval at run (https://x.test/confirm?page=2&token=abc:5:6), <anonymous>:1:1)\n'
+                    + 'run@http://10.0.0.5:5000/app.js?v=2:7:8\n'
+                    + '    at https://x.test/app.js:9:10',
+            },
+        });
+        const stack = 'Error: no answer from /b?code=REDACTED\n'
+            + '    at HTMLButtonElement.onclick (https://x.test/confirm?token=REDACTED:12:34)\n'
+            + '    at eval (eval at run (https://x.test/confirm?page=2&token=REDACTED:5:6), <anonymous>:1:1)\n'
+            + 'run@http://10.0.0.5:5000/app.js?v=2:7:8\n'
+            + '    at https://x.test/app.js:9:10';
+        applyPrivacy(record, privacy());
+        expect(record.attributes).toEqual({ 'exception.message': 'GET https://x.test/a?token=REDACTED from [ip] failed', 'exception.stacktrace': stack });
+
+        // A relayed record goes through the same rules again on the server.
+        applyPrivacy(record, privacy());
+        expect(record.attributes['exception.stacktrace']).toBe(stack);
+
+        const failed = span({ status: { code: 2, message: 'GET https://x.test/a?token=abc:12:34' }, events: [{ name: 'exception', time: 1, attributes: { 'exception.message': '/b?code=1' } }] });
+        applyPrivacy(failed, privacy({ scrubPatterns: false }));
+        expect(failed.status.message).toBe('GET https://x.test/a?token=REDACTED');
+        expect(failed.events[0].attributes['exception.message']).toBe('/b?code=REDACTED');
+    });
+
     it('redacts http.target as a URL, kept relative (as the C# side does)', () => {
         const record = log({ attributes: { 'http.target': '/orders?token=abc&page=2#access_token=z' } });
         applyPrivacy(record, privacy({ stripFragment: false }));

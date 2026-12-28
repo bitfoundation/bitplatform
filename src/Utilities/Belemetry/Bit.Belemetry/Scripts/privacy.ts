@@ -165,13 +165,22 @@ const QUOTED_URL = `(?<=')(?:\\b${SCHEME}(?:[^\\s"'<>,]|${NEXT_URL})+|/[^\\s"'<>
 const BARE_URL = `(?<!')(?:\\b${SCHEME}(?:[^\\s"<>,]|${NEXT_URL})+|(?<![^\\s"(\\[=,;])/[^\\s"<>?#,]*\\?(?:[^\\s"<>,]|${NEXT_URL})+)`;
 const URL_IN_TEXT = new RegExp(`${QUOTED_URL}|${BARE_URL}`, 'g');
 
+// Attributes that hold free text, which gets a log body's rules. The C# KeyRule.Text and KeyRule.StackTrace.
+const STACK_TRACE = 'exception.stacktrace';
+const TEXT_ATTRIBUTES = ['exception.message', STACK_TRACE];
+
+// The line and column that end a stack frame's URL, with what closes the frame ("https://host/path?token=...:12:34)"):
+// no part of the URL's last parameter.
+const FRAME_POSITION = /:\d+:\d+[),]*$/;
+
 /**
- * Applies the privacy rules to a log body in one pass: the absolute URLs in it, and the relative paths with a query
- * ("Redirecting to /callback?code=..."), get a URL attribute's rules (parameter redaction, then scrubbing after the host,
- * which names the server called), and the text around them is scrubbed when `scrubPatterns` is on. A log body:
- * "GET https://host/path?token=...". Matches the C# side (`CleanBody`).
+ * Applies the privacy rules to a log body, a span's status message or an exception's text in one pass: the absolute URLs
+ * in it, and the relative paths with a query ("Redirecting to /callback?code=..."), get a URL attribute's rules
+ * (parameter redaction, then scrubbing after the host, which names the server called), and the text around them is
+ * scrubbed when `scrubPatterns` is on. A log body: "GET https://host/path?token=...". A stack trace's URLs keep their
+ * line and column. Matches the C# side (`CleanBody`).
  */
-export function cleanBody(text: string, privacy: PrivacyConfig): string {
+export function cleanBody(text: string, privacy: PrivacyConfig, isStackTrace = false): string {
     if (!text) return text;
     const clean = (part: string) => (privacy.scrubPatterns ? scrub(part) : part);
     if (text.indexOf('://') < 0 && text.indexOf('?') < 0) return clean(text);
@@ -179,12 +188,14 @@ export function cleanBody(text: string, privacy: PrivacyConfig): string {
     let last = 0;
     URL_IN_TEXT.lastIndex = 0;
     for (let match = URL_IN_TEXT.exec(text); match; match = URL_IN_TEXT.exec(text)) {
+        const position = isStackTrace ? FRAME_POSITION.exec(match[0]) : null;
+        const given = position ? match[0].slice(0, position.index) : match[0];
         // A relative path is kept as given, not resolved against the page. An absolute URL without a query, a fragment
         // or credentials is not parsed: the URL parser would normalize it.
-        const url = match[0].charAt(0) === '/'
-            ? redactTarget(match[0], privacy)
-            : QUERY_FRAGMENT_OR_CREDENTIALS.test(match[0]) ? redactUrl(match[0], privacy) : match[0];
-        result += clean(text.slice(last, match.index)) + (privacy.scrubPatterns ? scrubUrl(url) : url);
+        const url = given.charAt(0) === '/'
+            ? redactTarget(given, privacy)
+            : QUERY_FRAGMENT_OR_CREDENTIALS.test(given) ? redactUrl(given, privacy) : given;
+        result += clean(text.slice(last, match.index)) + (privacy.scrubPatterns ? scrubUrl(url) : url) + (position ? position[0] : '');
         last = match.index + match[0].length;
     }
     return result + clean(text.slice(last));
@@ -268,6 +279,7 @@ export function redactTarget(target: string, privacy: PrivacyConfig): string {
 }
 
 function cleanText(key: string, value: string, privacy: PrivacyConfig): string {
+    if (TEXT_ATTRIBUTES.indexOf(key) >= 0) return cleanBody(value, privacy, key === STACK_TRACE);
     const isUrl = URL_ATTRIBUTES.indexOf(key) >= 0;
     let next = key === HTTP_TARGET
         ? redactTarget(value, privacy)
@@ -309,7 +321,7 @@ function clean(attributes: Attributes, privacy: PrivacyConfig): void {
 export function applyPrivacy(record: TelemetryRecord, privacy: PrivacyConfig): void {
     clean(record.attributes, privacy);
     if (isSpan(record)) {
-        if (privacy.scrubPatterns && record.status.message) record.status.message = scrub(record.status.message);
+        if (record.status.message) record.status.message = cleanBody(record.status.message, privacy);
         for (const event of record.events) clean(event.attributes, privacy);
     } else {
         record.body = cleanBody(record.body, privacy);
