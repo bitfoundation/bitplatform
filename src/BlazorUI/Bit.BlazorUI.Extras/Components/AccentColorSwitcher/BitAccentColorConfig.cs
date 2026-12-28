@@ -84,8 +84,10 @@ public class BitAccentColorConfig
     /// in (e.g. <c>"data-design-system"</c>), for an app with more than one. With <see cref="DesignSystems"/>
     /// it lets <see cref="DeriveTokens"/> derive each of them on its own: the runtime hands it the attribute's
     /// value, and the first-paint CSS is scoped by it. The app sets the attribute itself, in the served markup
-    /// or before the first paint. The name starts with an ASCII letter and holds only ASCII letters, digits,
-    /// <c>-</c> and <c>_</c>. When null, every page is derived alike.
+    /// or before the first paint. Use a <c>data-*</c> attribute: CSS matches the values of some HTML attributes
+    /// (<c>dir</c>, <c>lang</c>) in any case, where the runtime matches them exactly. The name starts with an
+    /// ASCII letter and holds only ASCII letters, digits, <c>-</c> and <c>_</c>. When null, every page is
+    /// derived alike.
     /// </summary>
     /// <remarks>
     /// It is read each time the accent is applied. An app that changes it on a live page calls
@@ -108,9 +110,10 @@ public class BitAccentColorConfig
     /// the CSS of another one. It is stamped, next to the library version, into the
     /// <see cref="BitAccentColorFirstPaintStrategy.StoredCss"/> snapshot, which the inline head script then
     /// only paints for the same name, and into the address of a linked
-    /// <see cref="BitAccentColorHead.StylesheetHref"/>. Change it whenever the derived tokens or the
-    /// <see cref="DesignSystems"/> change, and give each app its own when several share an origin, since they
-    /// share its localStorage. When null, only the library version tells two derivations apart.
+    /// <see cref="BitAccentColorHead.StylesheetHref"/>. Change it whenever the derived tokens, the
+    /// <see cref="DesignSystemAttribute"/> or the <see cref="DesignSystems"/> change, and give each app its own
+    /// when several share an origin, since they share its localStorage. When null, only the library version
+    /// tells two derivations apart.
     /// </summary>
     public string? DeriveTokensVersion { get; set; }
 

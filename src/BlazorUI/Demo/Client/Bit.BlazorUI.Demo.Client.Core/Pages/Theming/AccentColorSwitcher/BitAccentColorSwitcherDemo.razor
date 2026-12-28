@@ -208,17 +208,17 @@
             </div>
             <br />
             <div>
-                An app with more than one design system names the one of each page in an attribute of its root element,
-                and hands that attribute's name and the values it derives for to the DesignSystemAttribute and
+                An app with more than one design system names the one of each page in a data-* attribute of its root
+                element, and hands that attribute's name and the values it derives for to the DesignSystemAttribute and
                 DesignSystems of the config. DeriveTokens then receives the DesignSystem of the page, and the
                 first-paint CSS is scoped by the attribute, so no design system is painted with the tokens of another.
                 A page with any other value, or without the attribute, is derived with a null DesignSystem.
             </div>
             <br />
             <div>
-                Set DeriveTokensVersion along with it and change it whenever the derived tokens or the design systems
-                change: it is what keeps a browser from painting a snapshot or a linked stylesheet of the previous derivation, or of
-                another app on the same origin.
+                Set DeriveTokensVersion along with it and change it whenever the derived tokens, the attribute or the
+                design systems change: it is what keeps a browser from painting a snapshot or a linked
+                stylesheet of the previous derivation, or of another app on the same origin.
             </div>
             <br />
             <div>

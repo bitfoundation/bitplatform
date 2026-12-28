@@ -86,7 +86,7 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "DesignSystemAttribute",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "The attribute of the root <html> element that names the design system the page is drawn in (e.g. \"data-design-system\"), for an app with more than one. With DesignSystems it lets DeriveTokens derive each of them on its own: the runtime hands it the attribute's value, and the first-paint CSS is scoped by it. The app sets the attribute itself, in the served markup or before the first paint; when it changes it on a live page, it calls BitAccentColorService.ApplyAsync with the ActiveAccent afterwards. When null, every page is derived alike.",
+                    Description = "The attribute of the root <html> element that names the design system the page is drawn in (e.g. \"data-design-system\"), for an app with more than one. With DesignSystems it lets DeriveTokens derive each of them on its own: the runtime hands it the attribute's value, and the first-paint CSS is scoped by it. The app sets the attribute itself, in the served markup or before the first paint. Use a data-* attribute: CSS matches the values of some HTML attributes (dir, lang) in any case, where the runtime matches them exactly. When the app changes it on a live page, it calls BitAccentColorService.ApplyAsync with the ActiveAccent afterwards. When null, every page is derived alike.",
                 },
                 new()
                 {
@@ -100,7 +100,7 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "DeriveTokensVersion",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "Names the derivation of DeriveTokens, so a browser does not paint the first-paint CSS of another one: it is stamped, next to the library version, into the StoredCss snapshot and into the address of a linked StylesheetHref. Change it whenever the derived tokens or the DesignSystems change, and give each app its own when several share an origin. When null, only the library version tells two derivations apart.",
+                    Description = "Names the derivation of DeriveTokens, so a browser does not paint the first-paint CSS of another one: it is stamped, next to the library version, into the StoredCss snapshot and into the address of a linked StylesheetHref. Change it whenever the derived tokens, the DesignSystemAttribute or the DesignSystems change, and give each app its own when several share an origin. When null, only the library version tells two derivations apart.",
                 },
                 new()
                 {
