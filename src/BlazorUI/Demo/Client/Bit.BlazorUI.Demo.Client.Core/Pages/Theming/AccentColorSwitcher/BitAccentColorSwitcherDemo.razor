@@ -136,7 +136,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Accessibility" RazorCode="@example7RazorCode" Id="example7">
+        <DemoExample Title="Accessibility" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 The BitAccentColorSwitcher renders a group of native buttons, one swatch per accent. The group has
                 <b>role="group"</b> and is named "Accent color", unless the <b>AriaLabel</b> parameter or an
@@ -146,8 +146,9 @@
             <div>
                 A color is not a name, so each swatch is named after its accent item: the item's <b>Name</b> is the
                 swatch's tooltip, and its accessible name reads "Apply the {Name} accent color" ("Apply this accent
-                color" for an item without a Name). The item's own <b>AriaLabel</b> replaces that English label, which
-                is how to localize it.
+                color" for an item without a Name). To localize them, translate the names with the switcher's
+                <b>ItemLabel</b> and the label with its <b>ItemAriaLabelFormat</b>; an item's own <b>AriaLabel</b>
+                replaces the whole label.
             </div>
             <br />
             <div>
@@ -176,6 +177,10 @@
             </div>
             <br />
             <BitAccentColorSwitcher />
+            <br />
+            <div>The same switcher with its texts in German:</div>
+            <br />
+            <BitAccentColorSwitcher AriaLabel="Akzentfarbe" ItemLabel="GetGermanName" ItemAriaLabelFormat="Akzentfarbe {0} anwenden" />
         </DemoExample>
 
         <DemoExample Title="DeriveTokens" RazorCode="@example8RazorCode" CodeFiles="@example8CodeFiles" Id="example8">

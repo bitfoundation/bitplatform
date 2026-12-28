@@ -6,8 +6,8 @@ namespace Bit.BlazorUI;
 /// The parameters for <see cref="BitAccentColorSwitcher"/> component.
 /// </summary>
 /// <remarks>
-/// What belongs here is what the accent color switchers of an application agree on: the look of their parts and the
-/// app-wide <see cref="Config"/> - which the switcher's documentation asks to be stated once and handed to every
+/// What belongs here is what the accent color switchers of an application agree on: the look of their parts, the texts of
+/// their swatches and the app-wide <see cref="Config"/> - which the switcher's documentation asks to be stated once and handed to every
 /// switcher alike, and which a BitParams around the layout does in one place. The <see cref="BitAccentColorSwitcher.OnChange"/>
 /// callback is deliberately not here: it is what makes one switcher the one it is.
 /// </remarks>
@@ -48,6 +48,17 @@ public partial class BitAccentColorSwitcherParams : BitComponentBaseParams, IBit
     public BitAccentColorConfig? Config { get; set; }
 
     /// <summary>
+    /// The accessible label of a swatch, as a composite format string whose <c>{0}</c> is the name of its accent color
+    /// (the default value is "Apply the {0} accent color").
+    /// </summary>
+    public string? ItemAriaLabelFormat { get; set; }
+
+    /// <summary>
+    /// The name of an accent color as the switcher shows it: the tooltip of its swatch, and the name in its accessible label.
+    /// </summary>
+    public Func<BitAccentColorItem, string?>? ItemLabel { get; set; }
+
+    /// <summary>
     /// Custom CSS styles for different parts of the switcher.
     /// </summary>
     public BitAccentColorSwitcherClassStyles? Styles { get; set; }
@@ -79,6 +90,16 @@ public partial class BitAccentColorSwitcherParams : BitComponentBaseParams, IBit
         if (Config is not null)
         {
             bitAccentColorSwitcher.TakeFromCascade(nameof(Config), Config, static s => s.Config, static (s, v) => s.Config = v);
+        }
+
+        if (ItemAriaLabelFormat.HasValue())
+        {
+            bitAccentColorSwitcher.TakeFromCascade(nameof(ItemAriaLabelFormat), ItemAriaLabelFormat, static s => s.ItemAriaLabelFormat, static (s, v) => s.ItemAriaLabelFormat = v);
+        }
+
+        if (ItemLabel is not null)
+        {
+            bitAccentColorSwitcher.TakeFromCascade(nameof(ItemLabel), ItemLabel, static s => s.ItemLabel, static (s, v) => s.ItemLabel = v);
         }
 
         if (Styles is not null)

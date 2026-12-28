@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bit.BlazorUI;
 
@@ -94,6 +95,26 @@ public partial class BitAccentColorSwitcher : BitComponentBase
     /// default until hydration restores the accent.
     /// </summary>
     [Parameter] public BitAccentColorConfig? Config { get; set; }
+
+    /// <summary>
+    /// The accessible label of a swatch, as a composite format string whose <c>{0}</c> is the name of its
+    /// accent color (the default value is "Apply the {0} accent color").
+    /// </summary>
+    /// <remarks>
+    /// It is not used for an item that has no name, nor for one with a <see cref="BitAccentColorItem.AriaLabel"/>
+    /// of its own.
+    /// </remarks>
+    [Parameter] public string? ItemAriaLabelFormat { get; set; }
+
+    /// <summary>
+    /// The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its
+    /// accessible label. The <see cref="BitAccentColorItem.Name"/> is used where it is not set or returns nothing.
+    /// </summary>
+    /// <remarks>
+    /// The accents belong to the app-wide <see cref="Config"/>, which every visitor shares, so this is where their
+    /// names are translated to the language of the current one.
+    /// </remarks>
+    [Parameter] public Func<BitAccentColorItem, string?>? ItemLabel { get; set; }
 
     /// <summary>
     /// The callback that is called when the accent color changes, receiving the applied accent color.
@@ -223,11 +244,29 @@ public partial class BitAccentColorSwitcher : BitComponentBase
         return value!.StartsWith('#') is false && BitAccentColorSsr.NormalizeToken(value) is not null ? $"#{value}" : value;
     }
 
-    private static string GetSwatchAriaLabel(BitAccentColorItem item)
+    private string? GetSwatchName(BitAccentColorItem item)
+    {
+        var label = ItemLabel?.Invoke(item);
+
+        return label.HasValue() ? label : item.Name;
+    }
+
+    private string GetSwatchAriaLabel(BitAccentColorItem item, string? name)
     {
         if (item.AriaLabel.HasValue()) return item.AriaLabel!;
 
-        return item.Name.HasValue() ? $"Apply the {item.Name} accent color" : "Apply this accent color";
+        if (name.HasValue() is false) return "Apply this accent color";
+
+        if (ItemAriaLabelFormat.HasValue())
+        {
+            try
+            {
+                return string.Format(CultureInfo.CurrentCulture, ItemAriaLabelFormat!, name);
+            }
+            catch (FormatException) { } // a format that cannot be filled in falls back to the default one
+        }
+
+        return $"Apply the {name} accent color";
     }
 
     private async Task HandleOnClickAsync(BitAccentColorItem item)

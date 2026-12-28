@@ -416,12 +416,62 @@ public class BitAccentColorSwitcherTests : BunitTestContext
         var swatches = component.FindAll(".bit-acs-swt");
 
         Assert.AreEqual("Apply the Crimson accent color", swatches[0].GetAttribute("aria-label"));
-        // An explicit AriaLabel is how an app localizes the label, so it wins over the composed English one.
+        // An explicit AriaLabel is the whole label, so it wins over the composed one.
         Assert.AreEqual("Pick indigo", swatches[1].GetAttribute("aria-label"));
         Assert.AreEqual("Indigo", swatches[1].GetAttribute("title"));
         // An item without a name is still announced as something to press.
         Assert.AreEqual("Apply this accent color", swatches[2].GetAttribute("aria-label"));
         Assert.IsFalse(swatches[2].HasAttribute("title"));
+    }
+
+    [TestMethod]
+    public void BitAccentColorSwitcherShouldTranslateTheTextsOfItsSwatches()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitAccentColorSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig
+            {
+                Accents =
+                [
+                    new BitAccentColorItem { Name = "Purple", Color = "#8764B8" },
+                    new BitAccentColorItem { Name = "Teal", Color = "#008080" },
+                    new BitAccentColorItem { Name = "Green", AriaLabel = "Unsere Farbe", Color = "#107C10" },
+                    new BitAccentColorItem { Color = "#228B22" },
+                ]
+            });
+            parameters.Add(p => p.ItemLabel, item => item.Name switch { "Purple" => "Lila", "Green" => "Grün", _ => null });
+            parameters.Add(p => p.ItemAriaLabelFormat, "Akzentfarbe {0} anwenden");
+        });
+
+        var swatches = component.FindAll(".bit-acs-swt");
+
+        Assert.AreEqual("Lila", swatches[0].GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Lila anwenden", swatches[0].GetAttribute("aria-label"));
+        // A name with no translation keeps its own.
+        Assert.AreEqual("Teal", swatches[1].GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Teal anwenden", swatches[1].GetAttribute("aria-label"));
+        // The item's own label wins over the format, and leaves the tooltip translated.
+        Assert.AreEqual("Grün", swatches[2].GetAttribute("title"));
+        Assert.AreEqual("Unsere Farbe", swatches[2].GetAttribute("aria-label"));
+        // Without a name there is nothing to fill the format with.
+        Assert.IsFalse(swatches[3].HasAttribute("title"));
+        Assert.AreEqual("Apply this accent color", swatches[3].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitAccentColorSwitcherShouldFallBackToTheDefaultLabelForAFormatThatCannotBeFilledIn()
+    {
+        RegisterServices();
+
+        var component = RenderComponent<BitAccentColorSwitcher>(parameters =>
+        {
+            parameters.Add(p => p.Config, new BitAccentColorConfig { Accents = [new BitAccentColorItem { Name = "Teal", Color = "#008080" }] });
+            parameters.Add(p => p.ItemAriaLabelFormat, "Use {1}");
+        });
+
+        Assert.AreEqual("Apply the Teal accent color", component.Find(".bit-acs-swt").GetAttribute("aria-label"));
     }
 
     [TestMethod]

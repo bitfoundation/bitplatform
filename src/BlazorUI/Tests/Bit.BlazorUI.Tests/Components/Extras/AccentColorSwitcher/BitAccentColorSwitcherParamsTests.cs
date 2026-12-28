@@ -122,6 +122,23 @@ public class BitAccentColorSwitcherParamsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitAccentColorSwitcherShouldTakeTheCascadedTextsOfItsSwatches()
+    {
+        var component = RenderWithParams(new BitAccentColorSwitcherParams
+        {
+            Config = _twoAccents,
+            ItemLabel = item => item.Name == "Crimson" ? "Karmin" : null,
+            ItemAriaLabelFormat = "Akzentfarbe {0} anwenden",
+        });
+
+        var swatches = component.FindAll(".bit-acs-swt");
+
+        Assert.AreEqual("Karmin", swatches[0].GetAttribute("title"));
+        Assert.AreEqual("Akzentfarbe Karmin anwenden", swatches[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Akzentfarbe Indigo anwenden", swatches[1].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitAccentColorSwitcherShouldTakeACascadedDisabled()
     {
         var component = RenderWithParams(new BitAccentColorSwitcherParams { Disabled = true });
