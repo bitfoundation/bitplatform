@@ -22,6 +22,7 @@ internal sealed class BelemetryDiagnosticEventFactory
 
     private const int MaxInnerDepth = 3;
     private const int MaxAggregateInner = 3;
+    private const int MaxMessageLength = 2048;
 
     // The attributes each category keeps: metadata, never values.
     private static readonly string[] _httpKeys = [BelemetrySemanticConventions.HttpRequestMethod, BelemetrySemanticConventions.HttpResponseStatusCode, BelemetrySemanticConventions.ServerAddress, BelemetrySemanticConventions.ServerPort, BelemetrySemanticConventions.ErrorType, BelemetrySemanticConventions.HttpRoute, "network.protocol.name"];
@@ -227,7 +228,7 @@ internal sealed class BelemetryDiagnosticEventFactory
             TraceId = activity.IdFormat == ActivityIdFormat.W3C ? activity.TraceId.ToHexString() : null,
             SpanId = activity.IdFormat == ActivityIdFormat.W3C ? activity.SpanId.ToHexString() : null,
             ParentSpanId = activity.IdFormat == ActivityIdFormat.W3C && activity.ParentSpanId != default ? activity.ParentSpanId.ToHexString() : null,
-            Route = route is null ? null : _sanitizer.Text(route, 512, ref counters),
+            Route = route is null ? null : _sanitizer.Route(route, 512, ref counters),
             RouteSource = route is null ? null : "framework",
             ComponentType = component is null ? null : _sanitizer.Text(component, 512, ref counters),
             ComponentSource = component is null ? null : "framework",
@@ -292,7 +293,9 @@ internal sealed class BelemetryDiagnosticEventFactory
             }
         }
 
-        return Build(type, exception.Message, exception.StackTrace, origin, inner, ref counters, classify: depth == 0);
+        // The export holds an inner exception's message in the stack text alone: without that, it is not kept here either.
+        var message = depth > 0 && _sanitizer.IsRedactedKey(BelemetrySemanticConventions.ExceptionStacktrace) ? null : exception.Message;
+        return Build(type, message, exception.StackTrace, origin, inner, ref counters, classify: depth == 0);
     }
 
     /// <summary>
@@ -306,29 +309,35 @@ internal sealed class BelemetryDiagnosticEventFactory
         var type = attributes.GetString(BelemetrySemanticConventions.ExceptionType) ?? exception.GetType().FullName ?? exception.GetType().Name;
         var stackText = attributes.GetString(BelemetrySemanticConventions.ExceptionStacktrace);
         var inner = new List<BelemetryDiagnosticException>();
+        // What Inner compares messages with; not counted, as nothing of it is kept.
+        var uncounted = new BelemetrySanitizeCounters();
+        var safeStackText = exception.InnerException is null ? null : _sanitizer.Text(stackText, 0, ref uncounted);
         foreach (var item in InnerOf(exception))
         {
-            if (Inner(item, stackText, origin, ref counters, depth: 1) is { } converted) inner.Add(converted);
+            if (Inner(item, stackText, safeStackText, origin, ref counters, depth: 1) is { } converted) inner.Add(converted);
         }
 
         return Build(type, attributes.GetString(BelemetrySemanticConventions.ExceptionMessage), OuterStack(stackText), origin, inner, ref counters, classify: true);
     }
 
-    private BelemetryDiagnosticException? Inner(Exception exception, string? stackText, string origin, ref BelemetrySanitizeCounters counters, int depth)
+    private BelemetryDiagnosticException? Inner(Exception exception, string? stackText, string? safeStackText, string origin, ref BelemetrySanitizeCounters counters, int depth)
     {
         var inner = new List<BelemetryDiagnosticException>();
         if (depth < MaxInnerDepth)
         {
             foreach (var item in InnerOf(exception))
             {
-                if (Inner(item, stackText, origin, ref counters, depth + 1) is { } converted) inner.Add(converted);
+                if (Inner(item, stackText, safeStackText, origin, ref counters, depth + 1) is { } converted) inner.Add(converted);
             }
         }
 
-        // Held by the record's stack text as the export holds it: raw, or scrubbed by the privacy rules the same way.
+        // Held by the record's stack text as the export holds it: raw, or after the privacy rules. The export's rules can be
+        // looser than the sanitizer's (ScrubPatterns off, the host of a URL kept), so the two are compared sanitized - as much
+        // of the message as Build keeps: the export cuts a long stack text, maybe before the message ends.
+        var uncounted = new BelemetrySanitizeCounters();
         var message = exception.Message.Length > 0 && stackText is not null
                       && (stackText.Contains(exception.Message, StringComparison.Ordinal)
-                          || (_sanitizer.Text(exception.Message, 2048, ref counters) is { } scrubbed && stackText.Contains(scrubbed, StringComparison.Ordinal)))
+                          || (_sanitizer.Text(exception.Message, MaxMessageLength, ref uncounted) is { } safe && safeStackText?.Contains(safe, StringComparison.Ordinal) is true))
             ? exception.Message
             : null;
         return Build(exception.GetType().FullName ?? exception.GetType().Name, message, stackText is null ? null : exception.StackTrace, origin, inner, ref counters, classify: false);
@@ -371,6 +380,13 @@ internal sealed class BelemetryDiagnosticEventFactory
         return builder.Length == 0 ? null : builder.ToString();
     }
 
+    /// <summary>
+    /// A stack text without the message a blocked or redacted <c>exception.message</c> hides: its frames, or the text as it
+    /// is when it has none and does not start with the exception (a processor's own text, <c>REDACTED</c>).
+    /// </summary>
+    private static string? WithoutMessage(string? stack, string type) =>
+        FramesOnly(stack) ?? (stack?.StartsWith(type, StringComparison.Ordinal) is true ? null : stack);
+
     private bool RendersRedactedValue(BelemetryLogRecord log)
     {
         foreach (var (key, value) in log.Attributes)
@@ -388,10 +404,16 @@ internal sealed class BelemetryDiagnosticEventFactory
 
     private BelemetryDiagnosticException? Build(string type, string? rawMessage, string? rawStack, string origin, List<BelemetryDiagnosticException> inner, ref BelemetrySanitizeCounters counters, bool classify)
     {
+        // An exception that is no record of the export (one a capture is given, an inner one) went through no rule yet.
+        rawMessage = _sanitizer.ByKey(BelemetrySemanticConventions.ExceptionMessage, rawMessage);
+        rawStack = _sanitizer.ByKey(BelemetrySemanticConventions.ExceptionStacktrace, rawStack);
+        var hidesMessage = _sanitizer.IsRedactedKey(BelemetrySemanticConventions.ExceptionMessage);
+
+        var givenType = type;
         type = BelemetryExceptionFingerprint.NormalizeType(type);
 
         // Scrubbed before anything is derived from it: the template is kept even when the message is not.
-        var scrubbed = _sanitizer.Text(rawMessage, 2048, ref counters);
+        var scrubbed = _sanitizer.Text(rawMessage, MaxMessageLength, ref counters);
         var stack = rawStack is null ? null : _sanitizer.Text(BelemetryExceptionFingerprint.StripPaths(rawStack), 8192, ref counters);
         var release = Options.GroupAcrossReleases ? null : Release;
 
@@ -408,7 +430,7 @@ internal sealed class BelemetryDiagnosticEventFactory
             Message = Options.IncludeExceptionMessages ? scrubbed : null,
             MessageTemplate = Options.IncludeExceptionMessages ? template : null,
             // The frames were read from the whole text above, so the fingerprint does not change with the option.
-            StackTrace = Options.IncludeExceptionMessages ? stack : FramesOnly(stack),
+            StackTrace = Options.IncludeExceptionMessages is false ? FramesOnly(stack) : hidesMessage ? WithoutMessage(stack, givenType) : stack,
             Fingerprint = BelemetryExceptionFingerprint.FromParts(type, rawTemplate, frames, classification: null, release),
             Anchor = frames.Count > 0 ? frames[0] : null,
             Origin = origin,
