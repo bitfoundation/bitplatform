@@ -29,6 +29,10 @@ public partial class _BitListBoxOptionDemo
 
     private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = $"Deselected {item.Text}";
 
+    private static readonly string[] fruits = ["Apple", "Banana", "Cherry", "Grape", "Orange"];
+
+    private string[] basket = fruits;
+
     private static readonly string[] countries =
     [
         "Argentina", "Australia", "Austria", "Belgium", "Brazil", "Canada", "Chile", "China", "Denmark", "Egypt",

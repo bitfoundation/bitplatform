@@ -116,6 +116,49 @@ private void HandleOnDeselectItem(BitListBoxItem<string> item) => eventsLog = $"
 " + basicItemsCode;
 
     private readonly string example9RazorCode = @"
+<BitListBox Label=""Shipping"" Items=""iconItems"" DefaultValue=""@(""standard"")"">
+    <ItemTemplate Context=""item"">
+        <div style=""display: flex; gap: 1rem; justify-content: space-between;"">
+            <b>@item.Text</b>
+            <span>@item.Description</span>
+        </div>
+    </ItemTemplate>
+</BitListBox>";
+    private readonly string example9CsharpCode = @"
+private readonly List<BitListBoxItem<string>> iconItems =
+[
+    new() { Text = ""Standard"", Description = ""3 to 5 days, free"", IconName = BitIconName.Car, Value = ""standard"" },
+    new() { Text = ""Express"", Description = ""Next day, $9.99"", IconName = BitIconName.Airplane, Value = ""express"" },
+    new() { Text = ""Pick up"", Description = ""From a store near you"", IconName = BitIconName.Shop, Value = ""pickup"" }
+];";
+
+    private readonly string example10RazorCode = @"
+<BitListBox Label=""Default"" Items=""emptyItems"" TItem=""BitListBoxItem<string>"" TValue=""string"" />
+
+<BitListBox Label=""EmptyText"" Items=""emptyItems"" TItem=""BitListBoxItem<string>"" TValue=""string"" EmptyText=""No fruit in season"" />
+
+<BitListBox Label=""EmptyTemplate"" Items=""emptyItems"" TItem=""BitListBoxItem<string>"" TValue=""string"">
+    <EmptyTemplate>
+        <BitIcon IconName=""@BitIconName.ShoppingCart"" /> Nothing is in season yet.
+    </EmptyTemplate>
+</BitListBox>";
+    private readonly string example10CsharpCode = @"
+private readonly List<BitListBoxItem<string>> emptyItems = [];";
+
+    private readonly string example11RazorCode = @"
+<BitListBox Label=""Basket"" Items=""basketItems"" TItem=""BitListBoxItem<string>"" TValue=""string""
+            MultiSelect
+            EmptyText=""The basket is empty""
+            OnActivateItem=""item => basketItems = [.. basketItems.Where(i => i != item)]"" />
+
+<BitButton OnClick=""() => basketItems = basicItems"">Fill it again</BitButton>";
+    private readonly string example11CsharpCode = @"
+private List<BitListBoxItem<string>> basketItems = [];
+
+protected override void OnInitialized() => basketItems = basicItems;
+" + basicItemsCode;
+
+    private readonly string example12RazorCode = @"
 <!-- FontAwesome -->
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
@@ -125,7 +168,7 @@ private void HandleOnDeselectItem(BitListBoxItem<string> item) => eventsLog = $"
 <link rel=""stylesheet"" href=""https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"" />
 
 <BitListBox Label=""Bootstrap Icons"" Items=""externalIconItems2"" DefaultValue=""@(""bike"")"" />";
-    private readonly string example9CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly List<BitListBoxItem<string>> externalIconItems1 =
 [
     new() { Text = ""Car"", Icon = ""fa-solid fa-car"", Value = ""car"" },
@@ -140,7 +183,7 @@ private readonly List<BitListBoxItem<string>> externalIconItems2 =
     new() { Text = ""Taxi"", Icon = BitIconInfo.Bi(""taxi-front""), Value = ""taxi"" }
 ];";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example13RazorCode = @"
 <style>
     .custom-class .bit-lbx-lst {
         border-width: 0.125rem;
@@ -170,7 +213,7 @@ private readonly List<BitListBoxItem<string>> externalIconItems2 =
             DefaultValues=""@([""apple"", ""cherry""])""
             Styles=""@(new() { List = ""border-radius: 0.75rem;"", Text = ""font-style: italic;"" })""
             Classes=""@(new() { SelectedItem = ""custom-selected"" })"" />";
-    private readonly string example10CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly List<BitListBoxItem<string>> styleClassItems =
 [
     new() { Text = ""Apple"", Value = ""apple"", Style = ""color: #27764a;"" },
@@ -179,13 +222,13 @@ private readonly List<BitListBoxItem<string>> styleClassItems =
 ];
 " + basicItemsCode;
 
-    private readonly string example11RazorCode = @"
+    private readonly string example14RazorCode = @"
 <div dir=""rtl"">
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه"" Items=""rtlItems"" DefaultValue=""@(""banana"")"" />
 
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه‌ها"" Items=""rtlItems"" MultiSelect DefaultValues=""@([""apple"", ""cherry""])"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 private readonly List<BitListBoxItem<string>> rtlItems =
 [
     new() { Text = ""سیب"", Value = ""apple"" },

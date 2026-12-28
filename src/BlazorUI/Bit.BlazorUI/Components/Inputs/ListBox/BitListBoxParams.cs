@@ -42,6 +42,11 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
     public BitListBoxClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// The text shown when the list box has no item. Default: <see cref="BitStrings.NoItemsFound"/>.
+    /// </summary>
+    public string? EmptyText { get; set; }
+
+    /// <summary>
     /// The height (any CSS length) past which the list scrolls.
     /// </summary>
     public string? MaxHeight { get; set; }
@@ -78,6 +83,11 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
         if (Classes is not null)
         {
             bitListBox.TakeFromCascade(nameof(Classes), Classes, static l => l.Classes, static (l, v) => l.Classes = v);
+        }
+
+        if (EmptyText is not null)
+        {
+            bitListBox.TakeFromCascade(nameof(EmptyText), EmptyText, static l => l.EmptyText, static (l, v) => l.EmptyText = v);
         }
 
         if (MaxHeight is not null)

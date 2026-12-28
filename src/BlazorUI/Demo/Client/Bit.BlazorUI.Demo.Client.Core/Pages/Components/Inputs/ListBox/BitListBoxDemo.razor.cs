@@ -33,6 +33,20 @@ public partial class BitListBoxDemo
         },
         new()
         {
+            Name = "EmptyTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The content shown when the list box has no item, instead of EmptyText. A screen reader reads it as the description of the list, so no control in it can be reached: keep it to text, icons and images.",
+        },
+        new()
+        {
+            Name = "EmptyText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text shown when the list box has no item. With neither this nor an EmptyTemplate it is the NoItemsFound of BitStrings.Current.",
+        },
+        new()
+        {
             Name = "ErrorMessage",
             Type = "string?",
             DefaultValue = "null",
@@ -53,6 +67,13 @@ public partial class BitListBoxDemo
             Description = "The items of the list box.",
             LinkType = LinkType.Link,
             Href = "#listbox-item",
+        },
+        new()
+        {
+            Name = "ItemTemplate",
+            Type = "RenderFragment<TItem>?",
+            DefaultValue = "null",
+            Description = "The content of an item, instead of its icon, text and description. The check box of a multi select list stays the list box's, and typing still finds an item by its text. An item is an option, which a screen reader reads as plain text, so no control in it can be reached: keep it to text, icons and images.",
         },
         new()
         {
@@ -83,6 +104,13 @@ public partial class BitListBoxDemo
             Description = "The names (or selectors) of the members the items are read from, for items of a custom class.",
             LinkType = LinkType.Link,
             Href = "#name-selectors",
+        },
+        new()
+        {
+            Name = "OnActivateItem",
+            Type = "EventCallback<TItem>",
+            DefaultValue = "",
+            Description = "The callback for when the user acts on an item, with a double click or with Enter - which then no longer selects the item, as Space still does. It runs in a read-only list box too, whose items can be acted on but not chosen.",
         },
         new()
         {
@@ -234,6 +262,7 @@ public partial class BitListBoxDemo
                 new() { Name = "Icon", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the icon of each item of the BitListBox." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text of each item of the BitListBox." },
                 new() { Name = "Description", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the description of each item of the BitListBox." },
+                new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what the BitListBox shows when it has no item." },
                 new() { Name = "ErrorMessage", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error message of the BitListBox." },
             ]
         },
@@ -245,6 +274,7 @@ public partial class BitListBoxDemo
         new() { Name = "--bit-ListBox-selected-color", DefaultValue = "var(--bit-clr-pri)", Description = "Color of the mark of a selected item: the bar of a single select one, the filled box of a multi select one." },
         new() { Name = "--bit-ListBox-label-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the label." },
         new() { Name = "--bit-ListBox-label-font-size", DefaultValue = "var(--bit-tpg-fs-md)", Description = "Text size of the label." },
+        new() { Name = "--bit-ListBox-empty-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Color of the text an empty list shows." },
         new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
     ];
 }

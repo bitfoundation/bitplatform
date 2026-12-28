@@ -94,6 +94,18 @@ internal static class UtilsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Utils.focusClickedTrigger", containerId);
     }
 
+    // Starts remembering whether the focus is inside a container whose items come and go; see Utils.trackFocus.
+    internal static ValueTask BitUtilsTrackFocus(this IJSRuntime jsRuntime, ElementReference container)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.trackFocus", container);
+    }
+
+    // Moves the focus to the element unless the user has moved it out of the container; see Utils.followFocus.
+    internal static ValueTask BitUtilsFollowFocus(this IJSRuntime jsRuntime, ElementReference container, ElementReference element)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.followFocus", container, element);
+    }
+
 
     // Mirrors the popup relationship of a popup component onto the element the user actually reaches: the
     // anchor of a callout is a plain container around the consumer's own trigger, and relationship

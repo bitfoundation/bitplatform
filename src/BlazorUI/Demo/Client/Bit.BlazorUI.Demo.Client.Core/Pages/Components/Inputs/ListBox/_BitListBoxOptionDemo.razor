@@ -19,7 +19,8 @@
 <DemoExample Title="MultiSelect" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
     <div>
         With MultiSelect the user picks several items, which are the Values. The arrow keys only move; Space, Enter or a
-        click adds the item to the selection or takes it out.
+        click adds the item to the selection or takes it out. Shift with the arrow keys, Space or a click selects a range, and
+        Ctrl+A (Command+A) everything, or nothing once everything is.
     </div>
     <br />
     <div class="example-box">
@@ -160,7 +161,67 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="External Icons" RazorCode="@example9RazorCode" Id="example9">
+<DemoExample Title="ItemTemplate" RazorCode="@example9RazorCode" Id="example9">
+    <div>
+        ItemTemplate draws an item instead of its icon, text and description. Typing still finds the item by its text. An
+        item is a single option to a screen reader, so keep the template to text, icons and images.
+    </div>
+    <br />
+    <div class="example-box">
+        <BitListBox Label="Shipping" TItem="BitListBoxOption<string>" TValue="string" DefaultValue="@("standard")">
+            <Options>
+                <BitListBoxOption Text="Standard" Description="3 to 5 days, free" Value="@("standard")" />
+                <BitListBoxOption Text="Express" Description="Next day, $9.99" Value="@("express")" />
+                <BitListBoxOption Text="Pick up" Description="From a store near you" Value="@("pickup")" />
+            </Options>
+            <ItemTemplate Context="item">
+                <div style="display: flex; gap: 1rem; justify-content: space-between;">
+                    <b>@item.Text</b>
+                    <span>@item.Description</span>
+                </div>
+            </ItemTemplate>
+        </BitListBox>
+    </div>
+</DemoExample>
+
+<DemoExample Title="Empty state" RazorCode="@example10RazorCode" Id="example10">
+    <div>
+        A list with no item says so: with the words of BitStrings, with the EmptyText, or with an EmptyTemplate. It is then a
+        tab stop itself, so the keyboard still reaches it.
+    </div>
+    <br />
+    <div class="example-box">
+        <BitListBox Label="Default" TItem="BitListBoxOption<string>" TValue="string" />
+        <BitListBox Label="EmptyText" TItem="BitListBoxOption<string>" TValue="string" EmptyText="No fruit in season" />
+        <BitListBox Label="EmptyTemplate" TItem="BitListBoxOption<string>" TValue="string">
+            <EmptyTemplate>
+                <BitIcon IconName="@BitIconName.ShoppingCart" /> Nothing is in season yet.
+            </EmptyTemplate>
+        </BitListBox>
+    </div>
+</DemoExample>
+
+<DemoExample Title="Acting on an item" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+    <div>
+        OnActivateItem runs on a double click or Enter, apart from the selection, which Space and a click still change. Here
+        it takes the item out of the basket, and the focus goes on to the next one.
+    </div>
+    <br />
+    <div class="example-box">
+        <BitListBox Label="Basket" TItem="BitListBoxOption<string>" TValue="string"
+                    MultiSelect
+                    EmptyText="The basket is empty"
+                    OnActivateItem="item => basket = [.. basket.Where(fruit => fruit != item.Text)]">
+            @foreach (var fruit in basket)
+            {
+                <BitListBoxOption @key="fruit" Text="@fruit" Value="@fruit" />
+            }
+        </BitListBox>
+        <BitButton OnClick="() => basket = fruits">Fill it again</BitButton>
+    </div>
+</DemoExample>
+
+<DemoExample Title="External Icons" RazorCode="@example12RazorCode" Id="example12">
     <div>The Icon of an item takes the CSS classes of any icon library, such as FontAwesome or Bootstrap Icons.</div>
     <br />
     <div>
@@ -181,7 +242,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Style & Class" RazorCode="@example10RazorCode" Id="example10">
+<DemoExample Title="Style & Class" RazorCode="@example13RazorCode" Id="example13">
     <div>
         Style and Class reach the root, the Style and Class of an item reach that item, and Styles and Classes reach each
         part by name. The selected colors are also the public --bit-ListBox-* variables.
@@ -222,7 +283,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="RTL" RazorCode="@example11RazorCode" Id="example11">
+<DemoExample Title="RTL" RazorCode="@example14RazorCode" Id="example14">
     <div>Use BitListBox in right-to-left (RTL).</div>
     <br />
     <div dir="rtl" class="example-box">
