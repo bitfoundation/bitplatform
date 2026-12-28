@@ -15,7 +15,8 @@ export function isBlocked(key: string, privacy: PrivacyConfig): boolean {
     return !!blocked && blocked.length > 0 && blocked.indexOf(key) >= 0;
 }
 
-const BEARER = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+// Not a URL after the word: its scheme is no token, and without it the rest is no URL to redact.
+const BEARER = /\bBearer\s+(?![a-z][a-z0-9+.-]*:\/\/)[A-Za-z0-9\-._~+/]+=*/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
@@ -169,9 +170,9 @@ const URL_IN_TEXT = new RegExp(`${QUOTED_URL}|${BARE_URL}`, 'g');
 const STACK_TRACE = 'exception.stacktrace';
 const TEXT_ATTRIBUTES = ['exception.message', STACK_TRACE];
 
-// The line and column that end a stack frame's URL, with what closes the frame ("https://host/path?token=...:12:34)"):
-// no part of the URL's last parameter.
-const FRAME_POSITION = /:\d+:\d+[),]*$/;
+// The line, and mostly a column, that end a stack frame's URL, with what closes the frame
+// ("https://host/path?token=...:12:34)"): no part of the URL's last parameter.
+const FRAME_POSITION = /:\d+(?::\d+)?[),]*$/;
 
 /**
  * Applies the privacy rules to a log body, a span's status message or an exception's text in one pass: the absolute URLs
@@ -184,6 +185,8 @@ export function cleanBody(text: string, privacy: PrivacyConfig, isStackTrace = f
     if (!text) return text;
     const clean = (part: string) => (privacy.scrubPatterns ? scrub(part) : part);
     if (text.indexOf('://') < 0 && text.indexOf('?') < 0) return clean(text);
+    // Before the text is split: a URL ends at the space inside "?note=Bearer ...", which would part the word from its token.
+    if (privacy.scrubPatterns && BEARER_WORD.test(text)) text = text.replace(BEARER, 'Bearer [token]');
     let result = '';
     let last = 0;
     URL_IN_TEXT.lastIndex = 0;

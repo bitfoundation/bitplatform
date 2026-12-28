@@ -157,7 +157,8 @@ public class BelemetryPrivacyTests
                              + "    at HTMLButtonElement.onclick (https://x.test/confirm?token=REDACTED:12:34)\n"
                              + "    at eval (eval at run (https://x.test/confirm?page=2&token=REDACTED:5:6), <anonymous>:1:1)\n"
                              + "run@http://10.0.0.5:5000/app.js?v=2:7:8\n"
-                             + "    at https://x.test/app.js:9:10";
+                             + "    at https://x.test/app.js:9:10\n"
+                             + "    at old (https://x.test/confirm?token=REDACTED:12)";
         var privacy = Create();
         var log = Records.Log("failed");
         log.Attributes.Set("exception.message", "GET https://x.test/a?token=abc from 10.0.0.9 failed")
@@ -177,6 +178,17 @@ public class BelemetryPrivacyTests
         Create(o => o.ScrubPatterns = false).Apply(span);
         Assert.AreEqual("GET https://x.test/a?token=REDACTED", span.StatusMessage);
         Assert.AreEqual("/b?code=REDACTED", span.Events[0].Attributes["exception.message"]);
+    }
+
+    [TestMethod]
+    public void RedactsABearerTokenAfterASpaceInAUrl()
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+
+        Assert.AreEqual("GET https://x.test/a?note=Bearer [token] failed", privacy.CleanBody("GET https://x.test/a?note=Bearer abc.DEF-123 failed"));
+        Assert.AreEqual("GET https://x.test/a?token=REDACTED [token]", privacy.CleanBody("GET https://x.test/a?token=Bearer abc.DEF-123"));
+        Assert.AreEqual("Bearer https://x.test/a?token=REDACTED", privacy.CleanBody("Bearer https://x.test/a?token=abc"), "A URL after the word is still redacted as one.");
     }
 
     [TestMethod]

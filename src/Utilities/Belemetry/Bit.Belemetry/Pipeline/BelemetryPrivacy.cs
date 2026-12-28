@@ -69,6 +69,10 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     {
         if (body.Contains("://", StringComparison.Ordinal) is false && body.Contains('?', StringComparison.Ordinal) is false) return Scrub(body);
 
+        var given = body;
+        // Before the text is split: a URL ends at the space inside "?note=Bearer ...", which would part the word from its token.
+        if (options.ScrubPatterns && body.Contains("bearer", StringComparison.OrdinalIgnoreCase)) body = BearerRegex().Replace(body, "Bearer [token]");
+
         StringBuilder? builder = null;
         var last = 0;
         foreach (var match in UrlInTextRegex().EnumerateMatches(body))
@@ -83,7 +87,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         if (builder is null) return Scrub(body);
 
         var cleaned = builder.Append(Scrub(body[last..])).ToString();
-        return string.Equals(cleaned, body, StringComparison.Ordinal) ? body : cleaned;
+        return string.Equals(cleaned, given, StringComparison.Ordinal) ? given : cleaned;
     }
 
     /// <summary>Whether <paramref name="key"/> is one of <see cref="BelemetryPrivacyOptions.BlockedAttributes"/>: the enrichment step does not add a blocked id.</summary>
@@ -424,9 +428,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(QuotedUrl + "|" + BareUrl, RegexOptions.CultureInvariant)]
     private static partial Regex UrlInTextRegex();
 
-    // The line and column that end a stack frame's URL, with what closes the frame ("https://host/path?token=...:12:34)"):
-    // no part of the URL's last parameter. Matches the script's FRAME_POSITION.
-    [GeneratedRegex(@":[0-9]+:[0-9]+[),]*\z", RegexOptions.CultureInvariant)]
+    // The line, and mostly a column, that end a stack frame's URL, with what closes the frame
+    // ("https://host/path?token=...:12:34)"): no part of the URL's last parameter. Matches the script's FRAME_POSITION.
+    [GeneratedRegex(@":[0-9]+(?::[0-9]+)?[),]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex FramePositionRegex();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
@@ -436,7 +440,8 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*", RegexOptions.CultureInvariant)]
     private static partial Regex JwtRegex();
 
-    [GeneratedRegex(@"\bBearer\s+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // Not a URL after the word: its scheme is no token, and without it the rest is no URL to redact.
+    [GeneratedRegex(@"\bBearer\s+(?![a-z][a-z0-9+.\-]*://)[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BearerRegex();
 
     [GeneratedRegex(@"\b(?:\d[ \-]?){12,18}\d\b", RegexOptions.CultureInvariant)]
