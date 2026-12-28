@@ -30,6 +30,26 @@ public sealed class SqlServerEntityFrameworkTests : EntityFrameworkConformance
             ? new DbContextOptionsBuilder<NoteDb>().UseSqlServer(_database.ConnectionString).Options
             : new DbContextOptionsBuilder<NoteDb>().UseSqlServer(connection).Options;
 
+    [TestMethod(DisplayName = "D9: on the default collation, an id in another letter case neither changes nor removes the row of the document it resembles")]
+    public async Task IdInAnotherLetterCaseIsNotTheRow()
+    {
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(Options(connection)), Rows));
+        await using var _ = (IAsyncDisposable)authority;
+        async Task<BsyncPushOutcome<Note>> Push(string id, string title, bool deleted = false) =>
+            (await authority.PushAsync(new BsyncCallContext(new System.Security.Claims.ClaimsPrincipal(), "team"), new([new(Guid.NewGuid().ToString("N"), id, null,
+                new Note { Id = id, Title = title, Deleted = deleted, UpdatedAt = new BsyncHlcTimestamp(1000, 0, "n") })]))).Outcomes.Single();
+
+        var created = await Push("plan", "alice's");
+        var overwritten = await Push("PLAN", "mallory's");
+        var removed = await Push("Plan", "mallory's", deleted: true);
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, created.Kind);
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.InvalidDocument), (overwritten.Kind, overwritten.ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.InvalidDocument), (removed.Kind, removed.ErrorCode));
+        await using var db = new NoteDb(Options());
+        Assert.AreEqual(("plan", "alice's"), ((await db.Notes.SingleAsync()).Id, (await db.Notes.SingleAsync()).Title));
+    }
+
     [TestMethod(DisplayName = "D9 A3: a lock timeout while the write handler saves is transient")]
     public Task LockTimeoutWhileTheHandlerSavesIsRetryable() =>
         SqlServerLockTimeout.VerifyAsync(_database, Rows, connection => Options(connection), AuthorityAsync);

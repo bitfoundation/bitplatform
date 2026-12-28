@@ -189,13 +189,19 @@ var todos = new BsyncEntitySet<TodoItemDto, TodoItem>
 };
 ```
 
-Concurrency tokens (`rowversion`, `xmin`, an app-incremented `Version`) and store-generated values are read but never
-written from a document, and the document's `UpdatedAt` (a hybrid logical clock) is never copied onto an entity. A
-replica's id must be in the collection's `GuidFormat`; another form is rejected, so a row never appears under two ids.
-The write handler only touches rows of the caller's scope (`ScopeOf`, `AssignScope`) and creates its `DbContext` with
-your factory, so give that context what it needs for its own query filters. A document cannot choose the scope:
-`AssignScope` runs after the document is copied, and a write that would still leave the row in another scope is
-`forbidden`.
+Concurrency tokens (`rowversion`, `xmin`, an app-incremented `Version`) and values the database generates on updates are
+read but never written from a document, and the document's `UpdatedAt` (a hybrid logical clock) is never copied onto an
+entity. A value generated only on insert (a default, a sequence) is generated when the document leaves it at its default.
+Replicas get the values the row was saved with. A replica's id must be in the collection's `GuidFormat` and, letter case
+included, the key of the row the database finds for it; another one is rejected, so a row never appears under two ids.
+
+The write handler only touches rows of the caller's scope. `ScopeOf` must return exactly the string `ResolveScope` gives,
+and a navigation it reads must be auto-included or lazily loaded. A document cannot choose the scope: `AssignScope` runs
+for new rows, and again when a document changed the scope (so it should set the scope and nothing else), and a write that
+would still leave the row in another scope is `forbidden`. One whose scope comes from a row that has not arrived yet is
+retried (`dependency-missing`). The handler creates its `DbContext` with your factory: keep that context's query filters on
+the tenant, and leave out those that hide archived or soft-deleted rows, or a replica's delete of such a row is accepted
+while the row stays.
 
 **The application's own writes.** Replicas receive the application's changes to a mapped entity set when they are saved
 with `SaveChangesAndPublishAsync`, or with a plain `SaveChangesAsync` on a context that has the interceptor:

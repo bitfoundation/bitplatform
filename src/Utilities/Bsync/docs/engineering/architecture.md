@@ -464,11 +464,12 @@ per-version commit timestamp was rejected: it would add a column to every docume
 
 `Bit.Bsync.Server.EntityFrameworkCore` (D9) maps an EF entity set to a sync collection with `BsyncEntitySet<TDocument,
 TEntity>`: the single-property primary key is the document id, members are copied by name as the EF model maps them
-(keys and store-generated values are not written), and `ToDocument`/`Apply` replace the copy where shapes differ. Both
+(the key, concurrency tokens and values generated on updates are not written), and `ToDocument`/`Apply` replace the copy where shapes differ. Both
 directions reuse existing contracts instead of new authority code: replicated writes go through an `IBsyncWriteHandler`
 that opens a DbContext on the authority's connection and enlists in its transaction (ADR-014), and the application's own
 changes go through `IBsyncPublisher` in the transaction of `SaveChangesAndPublishAsync`, so rows and feed always commit
-together on PostgreSQL and SQL Server. Rows are keyed by id alone, so a write to a row of another scope is `forbidden`.
+together on PostgreSQL and SQL Server. Rows are keyed by id alone, so a write to a row of another scope is `forbidden`,
+as is one that leaves the row in another scope, which is checked on the row read again after saving.
 Interceptors were rejected for publishing: a `SaveChanges` without an explicit transaction has already committed when
 `SavedChanges` runs. The package reflects over member names, so it is not trim-safe (EF Core is not either).
 **Status:** Accepted (D9).

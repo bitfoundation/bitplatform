@@ -9,10 +9,21 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Security: a replicated write could put a row in another scope** (GHSA-qpc2-vhqc-3jcm).
   `BsyncEntityFrameworkWriteHandler` copied the document onto the row after it had checked and assigned the scope, so when
   the document type has a member named like the entity's scope column (and `IgnoredMembers` does not list it), a client
-  could create rows in another tenant's scope or move its own there. `AssignScope` is now applied after the copy, to
-  changed rows too, and a write that still leaves the row in another scope than the caller's is `forbidden` and undone.
-  Without `AssignScope`, that includes a new row whose scope nothing sets: set it in `AssignScope`, the document or your
-  `DbContext`'s save.
+  could create rows in another tenant's scope or move its own there. `AssignScope` is now applied again when a document
+  changed the scope, of existing rows too, and a write whose saved row, read again from the database, is in another scope
+  than the caller's is `forbidden` and undone. Without `AssignScope`, that includes a new row whose scope nothing sets: set
+  it in `AssignScope`, the document or your `DbContext`'s save. A row whose scope comes from another row that has not
+  arrived yet is retried (`dependency-missing`), and a constraint no longer tells a caller that another scope has a value.
+  [Upgrade note](../guide.md#upgrading-between-versions).
+- **Security: an id in another letter case reached another document's row.** On a case-insensitive collation (SQL Server's
+  and MySQL's default), a replica that could not write `plan` could create or delete `PLAN`, and the EF Core write handler
+  changed or removed the row `plan`. Such an id is now `invalid-document`, as is one that is the key type's default (`0`).
+- **Fixed: rows whose scope comes from another row, in the application's own saves.** Moving such a row to another scope
+  left the document in the old scope's feed, and adding one by its foreign key alone failed the save.
+- **Fixed: the EF Core write handler publishes the values the row was saved with** (the scope column, what the database or
+  the application's `DbContext` set) instead of the submitted ones, so the next change does not reset a generated value.
+- **Fixed: contexts configured not to track.** With `QueryTrackingBehavior.NoTracking` or `AutoDetectChangesEnabled = false`,
+  replicated changes were accepted but not stored by the write handler and the EF Core authority.
 - **Replicas encrypted with a key the user unlocks, such as a passkey** (#16054). `BsyncState.Locked` (new) reports a
   replica whose key callback threw `BsyncReplicaKeyUnavailableException` with `locked: true`; before, the session looked
   stopped. `BsyncCoordinator.LockAsync` closes every collection and forgets the key before anything can open again, and

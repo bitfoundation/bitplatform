@@ -2021,7 +2021,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     private TContext NewContext()
     {
-        var db = _options.CreateContext() ?? throw new InvalidOperationException("CreateContext returned no context.");
+        var db = (_options.CreateContext() ?? throw new InvalidOperationException("CreateContext returned no context.")).Tracking();
         if (_options.CommandTimeout is { } timeout)
         {
             db.Database.SetCommandTimeout(timeout);
@@ -2045,7 +2045,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 throw new ArgumentException($"{caller.IsolationLevel} transactions of this database read a snapshot and are not supported; use READ COMMITTED.", nameof(caller));
             }
 
-            var db = _options.CreateContext() ?? throw new InvalidOperationException("CreateContext returned no context.");
+            var db = (_options.CreateContext() ?? throw new InvalidOperationException("CreateContext returned no context.")).Tracking();
             await using (db.ConfigureAwait(false))
             {
                 // A context of the factory is moved to the caller's connection and moved back before it is disposed (a
@@ -2166,7 +2166,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         };
     }
 
-    private static bool IsTransient(Exception error) =>
+    internal static bool IsTransient(Exception error) =>
         error is RetryLimitExceededException || BsyncOperationFailures.IsTransient(error, IsTransientDatabaseError);
 
     /// <summary>Whether an operation's failure is lasting, so it rejects the operation (A3).</summary>

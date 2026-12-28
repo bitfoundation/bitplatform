@@ -102,11 +102,13 @@ app.MapBitBsyncCollections(new BsyncEndpointOptions
    .RequireAuthorization(AuthPolicies.PRIVILEGED_ACCESS, AppFeatures.Todo.Todo_Manage_Self);
 ```
 
-The write handler only reads and writes rows of the caller's scope, assigns the scope to new rows, and removes the row
-when a document is deleted. Members are copied by name; the key, store-generated values and concurrency tokens (such as
-Boilerplate's `long Version`) are never written from a document. List members the application maintains itself, such
-as `TenantId` or audit timestamps, in `IgnoredMembers`. The handler creates its `DbContext` from the connection with the
-factory above, so give that context what its query filters need. Tenant-scoped collections map under their own prefix
+The write handler only reads and writes rows of the caller's scope, and removes the row when a document is deleted.
+`AssignScope` sets the scope of new rows, and runs again when a document changed the scope of a new or existing row, so it
+should set the scope and nothing else; a write that would still leave the row in another scope is `forbidden`. Members are
+copied by name; the key, values generated on updates and concurrency tokens (such as Boilerplate's `long Version`) are never
+written from a document. List members the application maintains itself, such as `TenantId` or audit timestamps, in
+`IgnoredMembers`. The handler creates its `DbContext` from the connection with the factory above, so give that context what
+its tenant query filters need, and leave out filters that hide archived or soft-deleted rows. Tenant-scoped collections map under their own prefix
 with their own `ResolveScope` (see the README's [Collections, scopes and JSON](../README.md#collections-scopes-and-json)).
 
 ## 3. Publish the server's own writes

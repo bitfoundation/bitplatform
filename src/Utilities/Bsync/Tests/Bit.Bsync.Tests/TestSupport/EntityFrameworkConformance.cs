@@ -187,6 +187,8 @@ public abstract class EntityFrameworkConformance
         Assert.AreSequenceEqual([BsyncPushOutcomeKind.Accepted, BsyncPushOutcomeKind.Accepted], [created.Kind, changed.Kind]);
         Assert.AreEqual(("team", "first"), (added!.Body, added.Title));
         Assert.AreEqual(("team", "second"), (updated!.Body, updated.Title));
+        Assert.AreSequenceEqual(["team", "team"], [created.Document!.Body, changed.Document!.Body]);
+        Assert.AreEqual(("team", "second"), ((await FeedAsync(authority))["n1"].Body, (await FeedAsync(authority))["n1"].Title));
     }
 
     [TestMethod(DisplayName = "D9: without AssignScope, a write that would leave the row in another scope is refused and undone")]
