@@ -24,7 +24,7 @@
 
 <E2ESection Id="act" Title="Acting on items">
     <BitListBox Id="lbx-act" Label="Basket" Items="_basket" TItem="BitListBoxItem<string>" TValue="string" MultiSelect OnActivateItem="Remove" EmptyText="The basket is empty" />
-    <button id="btn-remove-first" type="button" @onclick="() => Remove(_basket[0])">Remove the first</button>
+    <button id="btn-remove-first" type="button" @onclick="RemoveFirst">Remove the first</button>
 </E2ESection>
 
 <E2ESection Id="template" Title="Item template">
@@ -96,4 +96,9 @@
         [.. Enumerable.Range(1, 30).Select(i => new BitListBoxItem<string> { Text = $"Number {i}", Value = i.ToString() })];
 
     private void Remove(BitListBoxItem<string> item) => _basket = [.. _basket.Where(b => b != item)];
+
+    private void RemoveFirst()
+    {
+        if (_basket.Count > 0) Remove(_basket[0]);
+    }
 }

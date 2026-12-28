@@ -773,6 +773,24 @@ public class BitListBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitListBoxShouldNotTakeTheKeyOfAnItemForTheValueOfAnother()
+    {
+        BitListBoxItem<string> valued = new() { Text = "Valued", Value = "same" };
+        BitListBoxItem<string> keyed = new() { Text = "Keyed", Value = "other", Key = "same" };
+
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [valued, keyed]);
+            parameters.Add(p => p.MultiSelect, true);
+        });
+
+        com.FindAll("li")[0].Click();
+        com.Render(parameters => parameters.Add(p => p.Items, [keyed, valued]));
+
+        CollectionAssert.AreEqual(new[] { "-1", "0" }, TabIndexes(com));
+    }
+
+    [TestMethod]
     [DataRow("avocado", "blueberry")] // the next one, past the disabled Banana
     [DataRow("cherry", "blueberry")] // the one before, at the end of the list
     public void BitListBoxShouldMoveTheKeyboardToTheNearestItemLeft(string removed, string expected)

@@ -435,7 +435,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         if (_activeIndex < 0 && _anchorIndex < 0) return;
 
-        Dictionary<object, int>? places = null;
+        Dictionary<(string, object), int>? places = null;
 
         if (_activeIndex >= 0)
         {
@@ -482,8 +482,16 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         }
     }
 
-    // What makes an item the same one in another list of items: its key, else its value, else the object it is.
-    private object GetIdentity(TItem item) => GetKey(item) ?? (object?)GetValue(item) ?? item;
+    // What makes an item the same one in another list of items: its key, else its value, else the object it is. Which of
+    // them it is goes with it, so the key of one item is never taken for the same value of another.
+    private (string Source, object Id) GetIdentity(TItem item)
+    {
+        if (GetKey(item) is { } key) return ("key", key);
+
+        if (GetValue(item) is { } value) return ("value", value);
+
+        return ("item", item);
+    }
 
     // The component never reads its value off a string, so a string handed to it is turned down as one that does not
     // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
@@ -611,6 +619,14 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         List<TValue?> values = [.. _anchorValues];
         HashSet<TValue?> known = [.. values];
 
+        // A range made shorter gives back only what the user could take out: an item it had taken may have been disabled,
+        // or have left the list, since.
+        var selectable = GetSelectableValues();
+        foreach (var value in Values ?? [])
+        {
+            if (selectable.Contains(value) is false && known.Add(value)) values.Add(value);
+        }
+
         for (var i = Math.Min(_anchorIndex, index); i <= Math.Max(_anchorIndex, index); i++)
         {
             if (GetIsDisabled(_items[i])) continue;
@@ -631,7 +647,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         if (Disabled || ReadOnly) return;
 
         var selected = GetSelectedValues() ?? [];
-        var all = _items.Where(i => GetIsDisabled(i) is false).Select(GetValue).ToHashSet();
+        var all = GetSelectableValues();
 
         _anchorIndex = -1;
         _extending = false;
@@ -641,6 +657,9 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
             : [.. Values ?? [], .. all.Where(v => selected.Contains(v) is false)]);
     }
 
+    // The values the user can select and take out: the ones of the items that are not disabled.
+    private HashSet<TValue?> GetSelectableValues() => _items.Where(i => GetIsDisabled(i) is false).Select(GetValue).ToHashSet();
+
     // Assigns the values of several items at once, and tells the page of each item that was selected or taken out.
     private async Task SetSelectionAsync(List<TValue?> values)
     {
@@ -649,19 +668,25 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         if (before.SetEquals(after)) return;
 
-        var items = _items;
+        // Told apart before the values are assigned, which hands them to the page: it may well change the items, or the
+        // value of one, in return.
+        List<(TItem Item, bool Selected)> changes = [];
+
+        if (OnSelectItem.HasDelegate || OnDeselectItem.HasDelegate)
+        {
+            foreach (var item in _items)
+            {
+                var value = GetValue(item);
+                var selected = after.Contains(value);
+
+                if (selected != before.Contains(value)) changes.Add((item, selected));
+            }
+        }
 
         if (await AssignValues(values) is false) return;
 
-        if (OnSelectItem.HasDelegate is false && OnDeselectItem.HasDelegate is false) return;
-
-        foreach (var item in items.ToArray())
+        foreach (var (item, selected) in changes)
         {
-            var value = GetValue(item);
-            var selected = after.Contains(value);
-
-            if (selected == before.Contains(value)) continue;
-
             await (selected ? OnSelectItem : OnDeselectItem).InvokeAsync(item);
         }
     }

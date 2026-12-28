@@ -221,6 +221,70 @@ public class BitListBoxRangeTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AShorterRangeShouldKeepAnItemDisabledSince()
+    {
+        var com = RenderNumbers();
+
+        Click(com, 1);
+        Click(com, 3, shift: true);
+        AssertValues("1", "2", "3");
+
+        // The range had taken Item 3, which the user can no longer take out.
+        var items = Numbers();
+        items[2].IsDisabled = true;
+        com.Render(parameters => parameters.Add(p => p.Items, items));
+        _calls.Clear();
+
+        Click(com, 1, shift: true);
+        AssertValues("1", "3");
+        CollectionAssert.AreEqual(new[] { "=1,3", "-2" }, _calls);
+
+        // Enabled again, it is given back like any other item of the range.
+        com.Render(parameters => parameters.Add(p => p.Items, Numbers()));
+        Click(com, 1, shift: true);
+        AssertValues("1");
+    }
+
+    [TestMethod]
+    public void AShorterRangeShouldKeepTheValueOfAnItemGoneSince()
+    {
+        var com = RenderNumbers();
+
+        Click(com, 1);
+        Click(com, 3, shift: true);
+
+        com.Render(parameters => parameters.Add(p => p.Items, Numbers().Where(i => i.Value != "3").ToList()));
+        Click(com, 1, shift: true);
+
+        AssertValues("1", "3");
+    }
+
+    [TestMethod]
+    public void SelectingSeveralItemsShouldNameThemWhateverThePageMakesOfThemMeanwhile()
+    {
+        var items = Numbers();
+        List<string?> selected = [];
+
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.MultiSelect, true);
+            // The page gives an item another value as it takes the values, before it is told of the items.
+            parameters.Bind(p => p.Values, _values = [], v =>
+            {
+                _values = v;
+                items[1].Value = "changed";
+            });
+            parameters.Add(p => p.OnSelectItem, (BitListBoxItem<string> i) => selected.Add(i.Text));
+        });
+
+        Press(com, Key.Get("a") + Key.Control);
+
+        AssertValues("1", "2", "3", "5", "6");
+        CollectionAssert.AreEqual(new[] { "Item 1", "Item 2", "Item 3", "Item 5", "Item 6" }, selected);
+    }
+
+    [TestMethod]
     public void ARangeShouldStartFromItsItemWhereverItHasMoved()
     {
         var com = RenderNumbers();
