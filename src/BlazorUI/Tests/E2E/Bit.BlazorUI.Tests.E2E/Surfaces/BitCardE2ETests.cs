@@ -172,6 +172,79 @@ public class BitCardE2ETests : E2ETestBase
         var remove = await BoxAsync(El("crd-wrap-tiny-remove"));
         Assert.IsTrue(remove.Y >= edit.Y + edit.Height, "The actions did not wrap.");
         Assert.IsTrue(edit.X >= card.X && remove.X >= card.X && remove.X + remove.Width <= card.X + card.Width, "The actions run past the card.");
+
+        // Each line of them ends where a single one does.
+        var padding = Px(await StyleAsync(Part("crd-wrap-tiny", "bit-crd-hdr"), "padding-inline-end"));
+        Near(card.X + card.Width - padding, edit.X + edit.Width, "The first line of the actions sits at the end");
+        Near(card.X + card.Width - padding, remove.X + remove.Width, "The second line of the actions sits at the end");
+
+        // A header with nothing but actions is held to its container the same way.
+        var untitled = await BoxAsync(El("crd-wrap-untitled"));
+        Near((await BoxAsync(El("crd-wrap-more-box"))).Width, untitled.Width, "The card without a title runs past its container");
+        var last = await BoxAsync(El("crd-wrap-untitled-3"));
+        Assert.IsTrue(last.Y > (await BoxAsync(El("crd-wrap-untitled-1"))).Y, "The actions of the card without a title did not wrap.");
+        Assert.IsTrue(last.X + last.Width <= untitled.X + untitled.Width, "The actions run past the card without a title.");
+    }
+
+    [TestMethod]
+    public async Task Header_WhoseTitleArrivesLate_MovesTheActionsUnderIt()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Part("crd-wrap-late", "bit-crd-ttl")).ToHaveCountAsync(0);
+        await El("btn-wrap-late").ClickAsync();
+        await Expect(Part("crd-wrap-late", "bit-crd-ttl")).ToHaveTextAsync("Weekly report");
+
+        var title = await BoxAsync(Part("crd-wrap-late", "bit-crd-ttl"));
+        var edit = await BoxAsync(El("crd-wrap-late-edit"));
+        Assert.IsTrue(edit.Y >= title.Y + title.Height, "The actions are not under the title.");
+        Near(edit.Y, (await BoxAsync(El("crd-wrap-late-remove"))).Y, "The actions share a line");
+    }
+
+    [TestMethod]
+    public async Task Header_WhereTheActionsHaveTheRoomOrAreToldToStay_KeepsThemOnTheLineOfTheTitle()
+    {
+        await OpenAsync(Url);
+
+        // A picture leading the header of a narrow card, a control as wide as its slot, and a header kept on one line.
+        foreach (var (id, action) in new[] { ("crd-wrap-avatar", "crd-wrap-avatar-act"), ("crd-wrap-wide", "crd-wrap-wide-act"),
+                                             ("crd-wrap-nowrap", "crd-wrap-nowrap-edit"), ("crd-wrap-nowrap", "crd-wrap-nowrap-remove") })
+        {
+            var title = await BoxAsync(Part(id, "bit-crd-ttl"));
+            var button = await BoxAsync(El(action));
+            Assert.IsTrue(button.Y < title.Y + title.Height && title.Y < button.Y + button.Height, $"{action} left the line of the title.");
+        }
+
+        var control = await BoxAsync(El("crd-wrap-wide-ctl"));
+        var export = await BoxAsync(El("crd-wrap-wide-act"));
+        Assert.IsTrue(control.X + control.Width <= export.X, "The button is not beside the control as wide as its slot.");
+
+        // Actions that render nothing do not send the title under the picture.
+        var picture = await BoxAsync(Part("crd-wrap-none", "bit-crd-hic"));
+        Assert.IsTrue((await BoxAsync(Part("crd-wrap-none", "bit-crd-ttl"))).X >= picture.X + picture.Width, "The title is not beside the picture.");
+
+        // A margin of the app's own does not take the actions off the end of the header.
+        var card = await BoxAsync(El("crd-wrap-margin"));
+        var edit = await BoxAsync(El("crd-wrap-margin-act"));
+        Near(card.X + card.Width - Px(await StyleAsync(Part("crd-wrap-margin", "bit-crd-hdr"), "padding-inline-end")), edit.X + edit.Width, "The action with a margin sits at the end");
+    }
+
+    [TestMethod]
+    public async Task Header_WhereAMenuOfTheActionsIsMovedWhileOpen_TakesItsPopupWithIt()
+    {
+        await OpenAsync(Url);
+
+        var menu = El("crd-wrap-menu-filter").Locator("button").First;
+        var tick = El("crd-wrap-menu-tick");
+        await menu.ClickAsync();
+        await Expect(tick).ToBeVisibleAsync();
+        var before = await BoxAsync(menu);
+        await tick.ClickAsync();
+        await Expect(El("crd-wrap-menu-clear")).ToBeVisibleAsync();
+
+        var after = await BoxAsync(menu);
+        Assert.IsTrue(after.Y >= before.Y + before.Height / 2, "The menu did not move under the title.");
+        await PollAsync(async () => (await BoxAsync(tick)).Y, y => y >= after.Y + after.Height - 1, "The popup covers the button it was opened from.");
     }
 
     [TestMethod]

@@ -18,7 +18,7 @@ public partial class BitCardDemo
             Name = "Actions",
             Type = "RenderFragment?",
             DefaultValue = "null",
-            Description = "Content at the end of the header, for what acts on the whole card (a menu, a dismiss button). Its clicks never reach the card, and it stays above the link of a linked card.",
+            Description = "Content at the end of the header, for what acts on the whole card (a menu, a dismiss button). It moves under the title where the two do not fit side by side; a flex-wrap: nowrap in Styles.Header keeps the two on one line. Its clicks never reach the card, and it stays above the link of a linked card.",
         },
         new()
         {

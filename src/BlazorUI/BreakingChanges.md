@@ -18,6 +18,30 @@ only in this file.
 
 ## 12.0.0
 
+### The `Actions` of a `BitCard` move under a title they do not fit beside ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. The header of a `BitCard` with `Actions` used to stay on one line, squeezing the title and running past a
+narrow container. The actions now move to a line of their own where less than a third of the header (6rem at most, in the
+default spacing) is left for the title, and buttons and links that do not fit one line wrap onto more, at the end of the
+header. A header without a title does the same. That of a `HeaderTemplate` is laid out as before.
+
+- To keep a header on one line, set `flex-wrap: nowrap` on it, through `Styles="@(new() { Header = "flex-wrap: nowrap;" })"`
+  or a class in `Classes.Header`.
+- A header given a fixed `height` cuts the second line off. Give it a `min-height` instead, or keep it on one line.
+- The title block (`Classes.HeaderText` / `Styles.HeaderText`) of a card with `Actions` is only as wide as its text, so a
+  title centered or aligned to the end, or a background on the block, no longer spans the room up to the actions, and
+  actions put before the title with an `order` do not reach the start of the header. Set `max-width: none` on the block to
+  have it fill the header again.
+- A `width`, a `flex-basis` or a `max-width` of your own on the title block meets the ones it has now. Set
+  `max-width: none; flex-basis: auto` ahead of a `width`, and `max-width: none` ahead of a `flex-basis`. To cap a long
+  title, put the `max-width` on `Styles.Title` rather than on the block.
+- The title block has a `margin-inline-end: auto`. In a header turned into a centered column, set it back to `0`.
+- An action whose width changes as it is used (a `BitButton` with a longer `LoadingLabel`, a toggle with two texts) can move
+  to the second line while it is pressed, which on a card with an `Href` leaves the link under the pointer. Give it the
+  width of its longest label, or keep the header on one line.
+- Two `FullWidth` buttons in `Actions` take a line each, since each asks for the whole width of the slot. Drop their
+  `FullWidth`, or set `flex-wrap: nowrap` on `Styles.Actions`.
+
 ### A `Dynamic` `BitDropdown` keeps the typed text when it is left ([#15910](https://github.com/bitfoundation/bitplatform/issues/15910))
 
 No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the

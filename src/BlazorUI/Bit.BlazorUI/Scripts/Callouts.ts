@@ -229,9 +229,9 @@
                 alignmentOffset, arrowPadding, rootId
             });
 
-            // The callout follows a component that changes size while it is open - a button whose label
-            // arrives with the data, a field that grows as it is typed in - which neither a scroll nor a
-            // resize of the page reports.
+            // The callout follows a component that changes size or is moved by the layout around it while it is
+            // open - a button whose label arrives with the data, a field that grows as it is typed in, a menu in a
+            // header that wraps - which neither a scroll nor a resize of the page reports.
             Callouts.observeComponent(component);
 
             const result = Callouts.position(component, callout, responsiveMode, dropDirection, isRtl,
@@ -1160,14 +1160,22 @@
                 if (params?.anchorX == null || params.anchorY == null || component == null) return false;
                 if (target.contains(component) === false) return false;
 
-                const rect = component.getBoundingClientRect();
-                if (Math.abs(rect.left + rect.width / 2 - params.anchorX) > 1
-                    || Math.abs(rect.top + rect.height / 2 - params.anchorY) > 1) return false;
+                if (Callouts.anchorMoved(params, component)) return false;
 
                 stayed = true;
             }
 
             return stayed;
+        }
+
+        // Whether the component is somewhere else on the screen than where its callout was last placed against it. The
+        // answer is no for a callout that has not been placed yet.
+        export function anchorMoved(params: BitCalloutParams, component: HTMLElement): boolean {
+            if (params.anchorX == null || params.anchorY == null) return false;
+
+            const rect = component.getBoundingClientRect();
+            return Math.abs(rect.left + rect.width / 2 - params.anchorX) > 1
+                || Math.abs(rect.top + rect.height / 2 - params.anchorY) > 1;
         }
 
         // Re-applies the space the scrollable content of an open callout cannot use. The parts that sit
@@ -1197,6 +1205,10 @@
         // second row - and neither a scroll nor a resize of the page reports that. The observer watches the
         // components of the open callouts for it; it is shared by all of them and its work is coalesced
         // into one layout pass per frame, since a resize arrives as a burst.
+        // It can be moved without changing size as well, by what is around it - a button that shows up beside it
+        // and wraps the header the two are in. Nothing reports a move, but what makes one nearly always resizes
+        // something the component is in, so its ancestors are watched too, and the callout is laid out again where one
+        // of them changed size and the component is no longer where the callout was placed against it.
         export let _resizeObserver: ResizeObserver | null = null;
         export let _resizeFrame: number | null = null;
         export const _observedSizes: WeakMap<Element, { width: number, height: number }> = new WeakMap();
@@ -1211,6 +1223,7 @@
                 // box the animation has moved - and left where that put it. Only a size that has actually
                 // changed since the callout was placed is one worth following.
                 let changed = false;
+                let resized = false;
                 for (const entry of entries) {
                     const target = entry.target as HTMLElement;
                     const size = { width: target.offsetWidth, height: target.offsetHeight };
@@ -1220,9 +1233,17 @@
 
                     if (last == null || last.width !== size.width || last.height !== size.height) {
                         changed = true;
+                        resized ||= Callouts._stack.some(open => Callouts._params.get(open.calloutId)?.componentId === target.id);
                     }
                 }
                 if (!changed) return;
+
+                // The size of an ancestor says nothing by itself: a page growing under the component leaves it where it is.
+                if (!resized && !Callouts._stack.some(open => {
+                    const params = Callouts._params.get(open.calloutId);
+                    const component = params ? document.getElementById(params.componentId) : null;
+                    return params != null && component != null && Callouts.anchorMoved(params, component);
+                })) return;
 
                 if (Callouts._resizeFrame != null) return;
 
@@ -1235,23 +1256,33 @@
             // Recorded before the observation, so the report it opens with is the size already accounted
             // for. Observing the same element again is a no-op, so a callout that is laid out repeatedly
             // while it stays open never stacks up registrations of its own component.
-            Callouts._observedSizes.set(component, { width: component.offsetWidth, height: component.offsetHeight });
+            for (let element: HTMLElement | null = component; element; element = element.parentElement) {
+                Callouts._observedSizes.set(element, { width: element.offsetWidth, height: element.offsetHeight });
 
-            Callouts._resizeObserver.observe(component);
+                Callouts._resizeObserver.observe(element);
+            }
         }
 
         export function unobserveComponent(componentId: string | undefined) {
             if (!componentId || Callouts._resizeObserver == null) return;
 
-            const component = document.getElementById(componentId);
-            if (component == null) return;
+            // Nothing is open any more, so there is nothing left to watch, whether or not the component is still there.
+            if (Callouts._stack.length === 0) {
+                Callouts._resizeObserver.disconnect();
+                return;
+            }
 
-            // Only when no other open callout is still placed against it: two callouts can share an
-            // anchor, and the one that closes first must not take the tracking away from the other.
-            const stillOpen = Callouts._stack.some(entry => Callouts._params.get(entry.calloutId)?.componentId === componentId);
-            if (stillOpen) return;
+            // Only what no other open callout is still placed against, or in: two callouts can share an
+            // anchor or an ancestor of it, and the one that closes first must not take the tracking away from the other.
+            const components = Callouts._stack
+                .map(entry => document.getElementById(Callouts._params.get(entry.calloutId)?.componentId ?? ''))
+                .filter(component => component != null);
 
-            Callouts._resizeObserver.unobserve(component);
+            for (let element = document.getElementById(componentId); element; element = element.parentElement) {
+                if (components.some(component => element!.contains(component))) return;
+
+                Callouts._resizeObserver.unobserve(element);
+            }
         }
 
         // Dismisses the open callouts that render no overlay of their own, when the user interacts with the

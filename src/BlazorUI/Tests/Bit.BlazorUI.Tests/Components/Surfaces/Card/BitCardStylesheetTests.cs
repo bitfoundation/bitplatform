@@ -56,18 +56,25 @@ public partial class BitCardStylesheetTests
     {
         var stylesheet = ReadStylesheet();
 
-        // Only beside a title of the card's own: a HeaderTemplate lays itself out.
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-crd-hdr:where(:has(> .bit-crd-htx + .bit-crd-act)) {"), "flex-wrap: wrap;");
+        // Only in a header the card lays out itself (see BitCardShouldMarkOnlyAHeaderOfItsOwnWithActions), and only for
+        // actions that render something.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-crd-hdr:where(.bit-crd-hac:has(> .bit-crd-act:not(:empty))) {"), "flex-wrap: wrap;");
 
-        // The basis is the room the title keeps before the actions move, and the max-width lets a shorter title keep less.
-        var texts = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hdr:has(> .bit-crd-act)) > .bit-crd-htx {");
-        StringAssert.Contains(texts, "flex-basis: min(#{spacing(12)}, 50%);");
+        // The basis is the room the title keeps before the actions move, the max-width lets a shorter title keep less, and
+        // the margin holds the actions at the end of the header.
+        var texts = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hac:has(> .bit-crd-act:not(:empty))) > .bit-crd-htx {");
+        StringAssert.Contains(texts, "flex-basis: min(#{spacing(12)}, 33%);");
         StringAssert.Contains(texts, "max-width: max-content;");
+        StringAssert.Contains(texts, "margin-inline-end: auto;");
 
-        // On their own line the actions wrap rather than run past the card.
-        var actions = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hdr:has(> .bit-crd-htx)) > .bit-crd-act {");
-        StringAssert.Contains(actions, "flex-shrink: 1;");
-        StringAssert.Contains(actions, "flex-wrap: wrap;");
+        // On their own line the actions are held to the card, and stay at its end.
+        var actions = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hac) > .bit-crd-act {");
+        StringAssert.Contains(actions, "max-width: 100%;");
+        StringAssert.Contains(actions, "justify-content: safe flex-end;");
+        Assert.IsFalse(actions.Contains("flex-shrink", System.StringComparison.Ordinal), "The actions would stack beside the title of a header kept on one line.");
+
+        // They wrap only where they are all buttons and links: a control as wide as the slot would take a line for itself.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-crd-hac) > .bit-crd-act:where(:not(:has(> :not(button, a, span)))) {"), "flex-wrap: wrap;");
     }
 
     [TestMethod]

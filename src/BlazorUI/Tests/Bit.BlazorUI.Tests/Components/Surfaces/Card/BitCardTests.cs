@@ -792,6 +792,31 @@ public class BitCardTests : BunitTestContext
         Assert.AreEqual(1, component.FindAll(".bit-crd-act .act-btn").Count);
     }
 
+    // The class lets the stylesheet move the actions to a line of their own, title or not, and a HeaderTemplate lays
+    // itself out.
+    [TestMethod]
+    [DataRow("Title", false, true, true)]
+    [DataRow(null, false, true, true)]
+    [DataRow("Title", false, false, false)]
+    [DataRow("Title", true, true, false)]
+    public void BitCardShouldMarkOnlyAHeaderOfItsOwnWithActions(string? title, bool template, bool actions, bool marked)
+    {
+        var component = RenderComponent<BitCard>(parameters =>
+        {
+            parameters.Add(p => p.Title, title);
+            if (template)
+            {
+                parameters.Add(p => p.HeaderTemplate, (RenderFragment)(builder => builder.AddContent(0, "Custom")));
+            }
+            if (actions)
+            {
+                parameters.Add(p => p.Actions, (RenderFragment)(builder => builder.AddContent(0, "Act")));
+            }
+        });
+
+        Assert.AreEqual(marked, component.Find(".bit-crd-hdr").ClassList.Contains("bit-crd-hac"));
+    }
+
     [TestMethod]
     [DataRow(1)]
     [DataRow(3)]
