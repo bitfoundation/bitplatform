@@ -1,0 +1,120 @@
+﻿@page "/e2e/filterbuilder-themes"
+
+@* BitFilterBuilder in every packaged design system and both schemes (BL-57 stage 5's accessibility pass): one with every part of
+   it drawn - the presets, groups three levels deep, an editor of every kind, the sentence under it - and, once a test presses
+   the button, what is wrong with four of its parts; an empty one; a read-only one; a disabled one; and the panel of a grid's
+   builder, which a test opens. A test sets the theme on the page and has axe measure every text over its background. *@
+
+@* The three packaged design systems are override-only bundles, linked after the core stylesheet. A builder has no background of
+   its own, so the page takes the theme's. *@
+<HeadContent>
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" />
+    <style>
+        body { color: var(--bit-clr-fg-pri); background: var(--bit-clr-bg-pri); }
+    </style>
+</HeadContent>
+
+<PageTitle>BitFilterBuilder themes E2E</PageTitle>
+
+<h1>BitFilterBuilder: themes</h1>
+
+<E2EStatus />
+
+<E2ESection Id="controls" Title="Its control">
+    <button type="button" id="flb-th-validate" @onclick="() => _builder.ValidateAsync()">Validate</button>
+</E2ESection>
+
+<E2ESection Id="themes" Title="Every part of a builder">
+    <BitFilterBuilder @ref="_builder" Id="flb-th" DefaultValue="_everything" Fields="_fields" Presets="_presets" ShowNegate ShowSummary />
+    <br />
+    <BitFilterBuilder Id="flb-th-empty" Fields="_fields" />
+    <br />
+    <BitFilterBuilder Id="flb-th-readonly" DefaultValue="_some" Fields="_fields" ReadOnly ShowSummary />
+    <br />
+    <BitFilterBuilder Id="flb-th-disabled" DefaultValue="_some" Fields="_fields" Disabled />
+    <br />
+    <BitDataGrid TItem="Order" Id="flb-th-grid" Items="_orders" AdvancedFilter="_some" FilterFields="_fields"
+                 Classes="@(new() { FilterBuilder = "flb-th-panel" })">
+        <BitDataGridColumn Property="o => o.Name" />
+        <BitDataGridColumn Property="o => o.Quantity" />
+        <BitDataGridFilterBuilder ShowSummary />
+    </BitDataGrid>
+</E2ESection>
+
+@code {
+    public sealed class Order
+    {
+        public string Name { get; set; } = "";
+        public int Quantity { get; set; }
+    }
+
+    private static readonly Order[] _orders = [new() { Name = "Desk lamp", Quantity = 3 }, new() { Name = "Stool", Quantity = 12 }];
+
+    private static readonly BitDataGridFilterField[] _fields =
+    [
+        new() { Id = "Name", ValueType = typeof(string) },
+        new() { Id = "Quantity", ValueType = typeof(int) },
+        new() { Id = "Created", ValueType = typeof(DateOnly) },
+        new() { Id = "Placed", ValueType = typeof(DateTime) },
+        new() { Id = "Opens", ValueType = typeof(TimeOnly) },
+        new() { Id = "Active", ValueType = typeof(bool) },
+        new()
+        {
+            Id = "State", ValueType = typeof(string),
+            Options = [new() { Text = "Open", Value = "o" }, new() { Text = "Closed", Value = "c" }, new() { Text = "Waiting", Value = "w" }],
+        },
+    ];
+
+    private readonly BitFilterBuilderPreset[] _presets = [new() { Name = "Everything" }];
+
+    private readonly BitDataGridFilterGroup _some = new()
+    {
+        Children =
+        [
+            Where("Name", BitDataGridFilterOperator.Contains, "lamp"),
+            new BitDataGridFilterGroup { Logic = BitDataGridFilterLogic.Or, Children = [Where("Quantity", BitDataGridFilterOperator.LessThan, 10)] },
+        ],
+    };
+
+    // The last condition of each group has something wrong with it: a value, a field, one that is none of its type; and so has
+    // the group with nothing in it.
+    private readonly BitDataGridFilterGroup _everything = new()
+    {
+        Children =
+        [
+            Where("Name", BitDataGridFilterOperator.In, new List<object?> { "Desk", "Stool" }),
+            Where("Quantity", BitDataGridFilterOperator.Between, new List<object?> { 1, 20 }),
+            Where("Created", BitDataGridFilterOperator.GreaterThan, new DateOnly(2026, 1, 15)),
+            Where("Placed", BitDataGridFilterOperator.LessThan, new DateTime(2026, 2, 3, 10, 30, 0)),
+            Where("Name", BitDataGridFilterOperator.StartsWith),
+            new BitDataGridFilterGroup
+            {
+                Logic = BitDataGridFilterLogic.Or,
+                Children =
+                [
+                    Where("Opens", BitDataGridFilterOperator.GreaterThanOrEqual, new TimeOnly(9, 0)),
+                    Where("Active", BitDataGridFilterOperator.Equals, true),
+                    Where("", BitDataGridFilterOperator.Unspecified),
+                    new BitDataGridFilterGroup
+                    {
+                        Negated = true,
+                        Children =
+                        [
+                            Where("State", BitDataGridFilterOperator.In, new List<object?> { "o", "w" }),
+                            Where("State", BitDataGridFilterOperator.IsEmpty),
+                            Where("Name", BitDataGridFilterOperator.In, new List<object?>()),
+                        ],
+                    },
+                    new BitDataGridFilterGroup(),
+                ],
+            },
+        ],
+    };
+
+    private BitFilterBuilder _builder = default!;
+
+    private static BitDataGridFilterDescriptor Where(string field, BitDataGridFilterOperator op, object? value = null)
+        => new() { ColumnId = field, Operator = op, Value = value };
+}

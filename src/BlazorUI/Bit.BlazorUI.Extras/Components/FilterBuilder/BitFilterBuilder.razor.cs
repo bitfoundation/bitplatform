@@ -358,21 +358,21 @@ public partial class BitFilterBuilder : BitComponentBase
     // fragment, so their keys are compared with each other and the ones after a removed part stay as they are.
     private RenderFragment NodesFragment(IEnumerable<_BitFilterBuilderNode> nodes) => builder =>
     {
+        // Named here, where the place of each among the others is known without looking for it.
+        var (place, conditions) = (0, nodes.Count(n => n is _BitFilterBuilderCondition));
         foreach (var node in nodes)
         {
+            node.Label = node is _BitFilterBuilderGroup group ? GroupLabel(group) : Format(w => w.ConditionLabelFormat, ++place, conditions);
             builder.OpenComponent<_BitFilterBuilderGate>(0);
             builder.SetKey(node);
             builder.AddComponentParameter(1, nameof(_BitFilterBuilderGate.Node), node);
-            builder.AddComponentParameter(2, nameof(_BitFilterBuilderGate.Label), LabelOf(node));
+            builder.AddComponentParameter(2, nameof(_BitFilterBuilderGate.Label), node.Label);
             builder.AddComponentParameter(3, nameof(_BitFilterBuilderGate.Version), node.Version);
             builder.AddComponentParameter(4, nameof(_BitFilterBuilderGate.RenderKey), _renderKey);
             builder.AddComponentParameter(5, nameof(_BitFilterBuilderGate.Content), _nodeContent ??= ContentOf);
             builder.CloseComponent();
         }
     };
-
-    private string LabelOf(_BitFilterBuilderNode node)
-        => node is _BitFilterBuilderGroup group ? GroupLabel(group) : ConditionLabel((_BitFilterBuilderCondition)node);
 
     private string GroupLabel(_BitFilterBuilderGroup group)
     {
@@ -387,12 +387,6 @@ public partial class BitFilterBuilder : BitComponentBase
         };
 
         return group.Parent is null ? label : Format(w => w.NestedGroupLabelFormat, label, group.Depth);
-    }
-
-    private string ConditionLabel(_BitFilterBuilderCondition condition)
-    {
-        var conditions = condition.Parent?.Children.OfType<_BitFilterBuilderCondition>().ToList() ?? [];
-        return Format(w => w.ConditionLabelFormat, conditions.IndexOf(condition) + 1, conditions.Count);
     }
 
     // ---------------------------------------------------------------------------------- The filter in and out

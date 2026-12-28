@@ -49,6 +49,27 @@ public partial class ProductsController : AppControllerBase
         return Ok(new PagedResult<ProductDto>(query.ToArray(), totalCount));
     }
 
+    // What a filter from a browser may name, whatever the page it came from listed.
+    private static readonly BitDataGridFilterField[] _filterFields =
+    [
+        new() { Id = nameof(ProductDto.Id), ValueType = typeof(int) },
+        new() { Id = nameof(ProductDto.Name), ValueType = typeof(string) },
+        new() { Id = nameof(ProductDto.Price), ValueType = typeof(decimal) },
+    ];
+
+    /// <summary>The products a filter built in the browser keeps: the first few of them, and how many there are.</summary>
+    [HttpPost]
+    [RequestSizeLimit(4 * 1024 /*more conditions than a person puts together*/)]
+    public ActionResult<PagedResult<ProductDto>> FilterProducts(BitDataGridFilterGroup? filter)
+    {
+        // What cannot be applied is left out of a filter, which would answer with more than was asked for.
+        if (BitDataGridFilter.Validate<ProductDto>(filter, _filterFields).Count > 0) return BadRequest("The filter has a condition that cannot be applied.");
+
+        var query = BitDataGridFilter.Apply(_products.AsQueryable(), filter, _filterFields);
+
+        return Ok(new PagedResult<ProductDto>(query.Take(5).ToArray(), query.Count()));
+    }
+
     private static readonly List<CategoryOrProductDto> _categoriesProducts = new();
 
     static ProductsController()
