@@ -16,9 +16,10 @@ export function isBlocked(key: string, privacy: PrivacyConfig): boolean {
 }
 
 const BEARER = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
-// The two halves of a bearer token that a URL's end parted. On one line: the next line of a stack is a frame.
+// The two halves of a bearer token that a URL's end parted. The token can be on the next line, unless that is a stack's: a
+// frame ("at f (", "f@" before its URL) or one of .NET's markers ("--->", "--- End of ...").
 const BEARER_AT_END = /\bBearer$/i;
-const TOKEN_AT_START = /^[ \t]+[A-Za-z0-9\-._~+/]+=*/;
+const TOKEN_AT_START = /^(?:[ \t]+|\s+(?!at |---|(?:[^\n@*]*\*)?[^\s@]*@(?:blob:)?$))[A-Za-z0-9\-._~+/]+=*/;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
@@ -110,6 +111,7 @@ function redactionNames(privacy: PrivacyConfig): Record<string, true> {
 // What a parameter starts after, and what ends its name: as given, or percent-encoded, more than once too ("%253F").
 const QUERY_SEPARATOR = /[?&#]|%(?:25)*(?:3F|26|23)/gi;
 const QUERY_EQUALS = /=|%(?:25)*3D/i;
+const QUERY_NAME_END = /[?&#=]|%(?:25)*(?:3F|26|23|3D)/gi;
 // Where the parameters of a URL that a path holds start.
 const QUERY_START = /[?#]|%(?:25)*(?:3F|23)/i;
 // The "://" of a URL within one. Encoders differ in what they leave as it is: "https:%2F%2F" and "https%3A//" are both sent.
@@ -142,6 +144,14 @@ export function redactQuery(query: string, names: Record<string, true>): string 
     let level = 0;
     let isParameter = false;
 
+    // Redacts the parameter if what precedes its '=' is a configured name.
+    const redact = (equals: number, length: number): boolean => {
+        if (names[decodeName(query.slice(start, equals), level).toLowerCase()] !== true) return false;
+        result += query.slice(copied, equals + length) + 'REDACTED';
+        hidden = level;
+        return true;
+    };
+
     // What is between two separators: a parameter, or a path.
     const part = (end: number) => {
         if (hidden >= 0) {
@@ -151,11 +161,16 @@ export function redactQuery(query: string, names: Record<string, true>): string 
             hidden = -1;
             copied = separator;
         }
-        const text = query.slice(start, end);
-        const equals = QUERY_EQUALS.exec(text);
-        if (!equals || names[decodeName(text.slice(0, equals.index), level).toLowerCase()] !== true) return;
-        result += query.slice(copied, start + equals.index + equals[0].length) + 'REDACTED';
-        hidden = level;
+        const equals = QUERY_EQUALS.exec(query.slice(start, end));
+        if (equals && (redact(start + equals.index, equals[0].length) || (equals[0].length - 1) / 2 <= level)) return;
+        // What is encoded once more than the parameter can be part of its name ("a%26b=" is that of "a&b"): it ends at the
+        // parameter's own '='.
+        QUERY_NAME_END.lastIndex = start;
+        for (let next = QUERY_NAME_END.exec(query); next; next = QUERY_NAME_END.exec(query)) {
+            if ((next[0].length - 1) / 2 > level) continue;
+            if (/[=D]$/i.test(next[0])) redact(next.index, next[0].length);
+            return;
+        }
     };
 
     QUERY_SEPARATOR.lastIndex = 0;
@@ -245,8 +260,11 @@ const TEXT_ATTRIBUTES = ['exception.message', 'exception.stacktrace'];
 // ("https://host/path?token=...:12:34)"): no part of the URL's last parameter. Too few digits for a card number, which is
 // scrubbed.
 const FRAME_POSITION = /:\d{1,9}(?::\d{1,9})?[),]*$/;
-// What a line that is a V8 frame starts with, and what is right before the URL of a SpiderMonkey or JavaScriptCore one.
-const FRAME_LINE = /^\s*at /;
+// A V8 frame up to its URL ("    at async Object.f [as g] (", "at eval (eval at f ("): a sentence can start with "at " too. The
+// position of one without a function ("at https://...") has to have a column, as nothing else tells it from one.
+const FRAME_START = /^\s*at (?:\S+ \(eval at )*(?:async )?(?:(?:(?:new|get|set) )?[^\s(]+(?: \[as [^\]\n]+\])? \()?$/;
+const LINE_AND_COLUMN = /:\d{1,9}:\d{1,9}[),]*$/;
+// What is right before the URL of a SpiderMonkey or JavaScriptCore frame.
 const FRAME_AT = /@(?:blob:)?$/;
 
 /**
@@ -264,7 +282,6 @@ export function cleanBody(text: string, privacy: PrivacyConfig): string {
     if (text.indexOf('://') < 0 && text.indexOf('?') < 0 && text.indexOf('%') < 0) return clean(text);
     let result = '';
     let last = 0;
-    let isFrameLine = false;
     URL_IN_TEXT.lastIndex = 0;
     for (let match = URL_IN_TEXT.exec(text); match; match = URL_IN_TEXT.exec(text)) {
         // A path without a query is text, and matched only to be passed over once.
@@ -272,8 +289,8 @@ export function cleanBody(text: string, privacy: PrivacyConfig): string {
         const before = text.slice(last, match.index);
         // Digits after a colon are a position in a frame only: elsewhere they can end a parameter's value.
         const lineStart = before.lastIndexOf('\n') + 1;
-        if (last === 0 || lineStart > 0) isFrameLine = FRAME_LINE.test(before.slice(lineStart));
-        const position = isFrameLine || FRAME_AT.test(before) ? FRAME_POSITION.exec(match[0]) : null;
+        const isFrame = FRAME_AT.test(before) || ((last === 0 || lineStart > 0) && FRAME_START.test(before.slice(lineStart)));
+        const position = isFrame ? (before.charAt(before.length - 1) === ' ' ? LINE_AND_COLUMN : FRAME_POSITION).exec(match[0]) : null;
         // Kept as given, as the C# side keeps it: the URL parser would normalize it, and refuse one it cannot parse.
         const url = redactGiven(position ? match[0].slice(0, position.index) : match[0], privacy);
         result += clean(before) + (privacy.scrubPatterns ? scrubUrl(url) : url) + (position ? position[0] : '');

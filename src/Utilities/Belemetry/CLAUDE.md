@@ -255,9 +255,9 @@ Notes on the fields:
   too) - absolute ones and relative paths with a query (`/callback?code=...`), a
   comma before another absolute URL ending one and an apostrophe only when one opened it (`cleanBody`, `CleanBody`: one pass, the same
   regex, a relative path kept as given, a URL scrubbed after its host as a URL
-  attribute is, the text around it scrubbed; the URL of a JavaScript frame - on a line that starts with `at `, or right
-  after an `@` - keeps the `:line:column` that ends it, any other URL's trailing digits are its last parameter's; a bearer
-  token that a URL's end parted from its word, `?note=Bearer abc`, is replaced too; parameter redaction, wherever it
+  attribute is, the text around it scrubbed; the URL of a JavaScript frame - after a V8 frame's start, `at f (` or `at `,
+  or right after an `@` - keeps the `:line:column` that ends it, any other URL's trailing digits are its last parameter's; a bearer
+  token that a URL's end parted from its word, `?note=Bearer abc`, is replaced too, on the next line unless that is a stack's; parameter redaction, wherever it
   applies, reaches the URLs that other parameters or the path hold, as given or percent-encoded, `returnUrl=%2Fcb%3Fcode%3D...`,
   `/login/%2Fcb%3Fcode%3D...`; the attributes that hold a path alone - `url.path`, `url.template`, and `Path` and
   `RequestPath` of ASP.NET Core's logs - get that too; a redacted value ends at the next `&` of its URL, a `?` or `#` in it

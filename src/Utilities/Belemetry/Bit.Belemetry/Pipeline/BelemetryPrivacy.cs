@@ -88,7 +88,6 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
 
         StringBuilder? builder = null;
         var last = 0;
-        var isFrameLine = false;
         var afterBearer = false;
         foreach (var match in UrlInTextRegex().EnumerateMatches(body))
         {
@@ -100,9 +99,12 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
             var before = body[last..match.Index];
 
             // Digits after a colon are a position in a frame only: elsewhere they can end a parameter's value.
-            if (last == 0 || before.Contains('\n')) isFrameLine = before.AsSpan(before.LastIndexOf('\n') + 1).TrimStart().StartsWith("at ", StringComparison.Ordinal);
-            var isFrame = isFrameLine || before.EndsWith('@') || before.EndsWith("@blob:", StringComparison.Ordinal);
-            var position = isFrame ? FramePositionRegex().Match(url).Value : string.Empty;
+            var lineStart = before.LastIndexOf('\n') + 1;
+            var isFrame = before.EndsWith('@') || before.EndsWith("@blob:", StringComparison.Ordinal)
+                          || ((last == 0 || lineStart > 0) && FrameStartRegex().IsMatch(before.AsSpan(lineStart)));
+            var position = isFrame is false ? string.Empty
+                         : before.EndsWith(' ') ? LineAndColumnRegex().Match(url).Value
+                         : FramePositionRegex().Match(url).Value;
 
             builder.Append(ScrubBetweenUrls(before, afterBearer)).Append(RedactUrl(url[..^position.Length])).Append(position);
             afterBearer = BearerAtEndRegex().IsMatch(url);
@@ -464,11 +466,28 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
 
             foreach (var equals in QueryEqualsRegex().EnumerateMatches(query.AsSpan(start, end - start)))
             {
-                if (_redactKeys.Contains(DecodeName(query.Substring(start, equals.Index), level)) is false) return;
-                builder = (builder ?? new StringBuilder(query.Length)).Append(query, copied, start + equals.Index + equals.Length - copied).Append(Redacted);
-                hidden = level;
+                if (Redact(start + equals.Index, equals.Length)) return;
+                if ((equals.Length - 1) / 2 <= level) return;
+                break;
+            }
+
+            // What is encoded once more than the parameter can be part of its name ("a%26b=" is that of "a&b"): it ends at the
+            // parameter's own '='.
+            foreach (var next in QueryNameEndRegex().EnumerateMatches(query, start))
+            {
+                if ((next.Length - 1) / 2 > level) continue;
+                if (query[next.Index + next.Length - 1] is '=' or 'D' or 'd') Redact(next.Index, next.Length);
                 return;
             }
+        }
+
+        // Redacts the parameter if what precedes its '=' is a configured name.
+        bool Redact(int equals, int length)
+        {
+            if (_redactKeys.Contains(DecodeName(query[start..equals], level)) is false) return false;
+            builder = (builder ?? new StringBuilder(query.Length)).Append(query, copied, equals + length - copied).Append(Redacted);
+            hidden = level;
+            return true;
         }
     }
 
@@ -601,6 +620,14 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(@":[0-9]{1,9}(?::[0-9]{1,9})?[),]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex FramePositionRegex();
 
+    // A V8 frame up to its URL ("    at async Object.f [as g] (", "at eval (eval at f ("): a sentence can start with "at " too.
+    // The position of one without a function ("at https://...") has to have a column, as nothing else tells it from one. Matches the script's FRAME_START and LINE_AND_COLUMN.
+    [GeneratedRegex(@"\A\s*at (?:\S+ \(eval at )*(?:async )?(?:(?:(?:new|get|set) )?[^\s(]+(?: \[as [^\]\n]+\])? \()?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FrameStartRegex();
+
+    [GeneratedRegex(@":[0-9]{1,9}:[0-9]{1,9}[),]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LineAndColumnRegex();
+
     // What a parameter starts after, and what ends its name: as given, or percent-encoded, more than once too ("%253F").
     [GeneratedRegex("[?&#]|%(?:25)*(?:3F|26|23)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex QuerySeparatorRegex();
@@ -620,6 +647,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex("=|%(?:25)*3D", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex QueryEqualsRegex();
 
+    [GeneratedRegex("[?&#=]|%(?:25)*(?:3F|26|23|3D)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex QueryNameEndRegex();
+
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 
@@ -635,11 +665,12 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex(WordStart + @"Bearer\s+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BearerRegex();
 
-    // The two halves of a bearer token that a URL's end parted. On one line: the next line of a stack is a frame.
+    // The two halves of a bearer token that a URL's end parted. The token can be on the next line, unless that is a stack's: a
+    // frame ("at f (", "f@" before its URL) or one of .NET's markers ("--->", "--- End of ...").
     [GeneratedRegex(WordStart + @"Bearer\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BearerAtEndRegex();
 
-    [GeneratedRegex(@"\A[ \t]+[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:[ \t]+|\s+(?!at |---|(?:[^\n@*]*\*)?[^\s@]*@(?:blob:)?\z))[A-Za-z0-9._~+/\-]+=*", RegexOptions.CultureInvariant)]
     private static partial Regex TokenAtStartRegex();
 
     [GeneratedRegex(WordStart + @"(?:[0-9][ \-]?){12,18}[0-9]" + WordEnd, RegexOptions.CultureInvariant)]

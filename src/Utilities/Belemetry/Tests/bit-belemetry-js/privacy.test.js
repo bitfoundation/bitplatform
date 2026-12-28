@@ -319,6 +319,42 @@ describe('applyPrivacy', () => {
         expect(body('    at f (https://x.test/card:4111111111111111)')).toBe('    at f (https://x.test/card:[card])');
     });
 
+    it.each([
+        ['at checkout received https://x.test/a?token=abc:12:34', 'at checkout received https://x.test/a?token=REDACTED'],
+        ['at checkout received (https://x.test/a?token=abc:12:34)', 'at checkout received (https://x.test/a?token=REDACTED'],
+        ['at https://x.test/a?token=abc:123456', 'at https://x.test/a?token=REDACTED'],
+        ['    at async https://x.test/a?token=abc:1:2', '    at async https://x.test/a?token=REDACTED:1:2'],
+        ['    at async Object.f [as g] (https://x.test/a?token=abc:1:2)', '    at async Object.f [as g] (https://x.test/a?token=REDACTED:1:2)'],
+        ['    at new Foo (https://x.test/a?token=abc:1:2)', '    at new Foo (https://x.test/a?token=REDACTED:1:2)'],
+        ['    at eval (eval at f (https://x.test/a?token=abc:1:2), <anonymous>:3:4)', '    at eval (eval at f (https://x.test/a?token=REDACTED:1:2), <anonymous>:3:4)'],
+    ])('takes a line that starts with "at" for a frame by its shape: %s (the C# cases)', (text, expected) => {
+        expect(cleanBody(text, privacy())).toBe(expected);
+    });
+
+    it.each([
+        ['GET /p?note=Bearer\nabc.DEF-123 failed', 'GET /p?note=Bearer [token] failed'],
+        ['GET /p?note=Bearer\r\n  abc.DEF-123', 'GET /p?note=Bearer [token]'],
+        ['/a?type=Bearer\r\n   at Foo.Bar()', '/a?type=Bearer\r\n   at Foo.Bar()'],
+        ['/a?type=Bearer\r\n ---> System.Exception: x', '/a?type=Bearer\r\n ---> System.Exception: x'],
+        ['/a?type=Bearer\nf@https://x.test/a.js:1:2', '/a?type=Bearer\nf@https://x.test/a.js:1:2'],
+        ['/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2', '/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2'],
+    ])('scrubs a bearer token on the line after a URL, but no frame: %j (the C# cases)', (text, expected) => {
+        expect(cleanBody(text, privacy())).toBe(expected);
+        expect(cleanBody(text, privacy({ scrubPatterns: false }))).toBe(text);
+    });
+
+    it.each([
+        ['a%26b=secret&x=1', 'a%26b=REDACTED&x=1'],
+        ['x=1&api%3Dkey=secret%26y&z=2', 'x=1&api%3Dkey=REDACTED&z=2'],
+        ['what%3f=secret', 'what%3f=REDACTED'],
+        ['next=%2Fcb%3Fx%3D1%26a%2526b%3Dsecret%26y%3D2', 'next=%2Fcb%3Fx%3D1%26a%2526b%3DREDACTED%26y%3D2'],
+        ['a%26c=1&b=2&%26=3', 'a%26c=1&b=2&%26=3'],
+    ])('redacts a configured name that holds a delimiter: %s (the C# cases)', (query, expected) => {
+        const p = privacy({ redactQueryParameters: ['a&b', 'api=key', 'what?'] });
+        expect(redactUrl(`https://x.test/p?${query}`, p)).toBe(`https://x.test/p?${expected}`);
+        expect(cleanBody(`GET /p?${query} failed`, p)).toBe(`GET /p?${expected} failed`);
+    });
+
     it('keeps a URL in a text as given, without its credentials (the C# cases)', () => {
         const body = text => cleanBody(text, privacy({ scrubPatterns: false }));
         expect(body('at webpack-internal:///./a.js?q=é&token=abc:1:2')).toBe('at webpack-internal:///./a.js?q=é&token=REDACTED:1:2');
@@ -332,6 +368,11 @@ describe('applyPrivacy', () => {
         applyPrivacy(record, privacy());
         expect(record.attributes['exception.message']).toEqual(['GET https://x.test/a?token=REDACTED', 'plain']);
     });
+
+    it('reads a long line after a bearer word in linear time', () => {
+        const text = '/a?type=Bearer\n' + '*'.repeat(1_000_000);
+        expect(cleanBody(text, privacy())).toBe(text);
+    }, 10_000);
 
     it('reads a long run of dotted text in linear time', () => {
         const text = 'a.'.repeat(500_000) + '?';

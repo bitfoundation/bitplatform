@@ -355,6 +355,49 @@ public class BelemetryPrivacyTests
     }
 
     [TestMethod]
+    [DataRow("at checkout received https://x.test/a?token=abc:12:34", "at checkout received https://x.test/a?token=REDACTED")]
+    [DataRow("at checkout received (https://x.test/a?token=abc:12:34)", "at checkout received (https://x.test/a?token=REDACTED")]
+    [DataRow("at https://x.test/a?token=abc:123456", "at https://x.test/a?token=REDACTED")]
+    [DataRow("    at async https://x.test/a?token=abc:1:2", "    at async https://x.test/a?token=REDACTED:1:2")]
+    [DataRow("    at async Object.f [as g] (https://x.test/a?token=abc:1:2)", "    at async Object.f [as g] (https://x.test/a?token=REDACTED:1:2)")]
+    [DataRow("    at new Foo (https://x.test/a?token=abc:1:2)", "    at new Foo (https://x.test/a?token=REDACTED:1:2)")]
+    [DataRow("    at eval (eval at f (https://x.test/a?token=abc:1:2), <anonymous>:3:4)", "    at eval (eval at f (https://x.test/a?token=REDACTED:1:2), <anonymous>:3:4)")]
+    public void ALineThatStartsWithAt_IsAFrameByItsShape(string text, string expected)
+    {
+        // The same cases as the script's tests.
+        Assert.AreEqual(expected, Create().CleanBody(text));
+    }
+
+    [TestMethod]
+    [DataRow("GET /p?note=Bearer\nabc.DEF-123 failed", "GET /p?note=Bearer [token] failed")]
+    [DataRow("GET /p?note=Bearer\r\n  abc.DEF-123", "GET /p?note=Bearer [token]")]
+    [DataRow("/a?type=Bearer\r\n   at Foo.Bar()", "/a?type=Bearer\r\n   at Foo.Bar()")]
+    [DataRow("/a?type=Bearer\r\n ---> System.Exception: x", "/a?type=Bearer\r\n ---> System.Exception: x")]
+    [DataRow("/a?type=Bearer\nf@https://x.test/a.js:1:2", "/a?type=Bearer\nf@https://x.test/a.js:1:2")]
+    [DataRow("/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2", "/a?type=Bearer\nsetTimeout handler*@blob:https://x.test/a.js:1:2")]
+    public void ABearerTokenOnTheLineAfterAUrl_IsScrubbed_AFrameIsNot(string text, string expected)
+    {
+        // The same cases as the script's tests.
+        Assert.AreEqual(expected, Create().CleanBody(text));
+        Assert.AreSame(text, Create(o => o.ScrubPatterns = false).CleanBody(text));
+    }
+
+    [TestMethod]
+    [DataRow("a%26b=secret&x=1", "a%26b=REDACTED&x=1")]
+    [DataRow("x=1&api%3Dkey=secret%26y&z=2", "x=1&api%3Dkey=REDACTED&z=2")]
+    [DataRow("what%3f=secret", "what%3f=REDACTED")]
+    [DataRow("next=%2Fcb%3Fx%3D1%26a%2526b%3Dsecret%26y%3D2", "next=%2Fcb%3Fx%3D1%26a%2526b%3DREDACTED%26y%3D2")]
+    [DataRow("a%26c=1&b=2&%26=3", "a%26c=1&b=2&%26=3")]
+    public void AConfiguredNameCanHoldADelimiter(string query, string expected)
+    {
+        // The same cases as the script's tests.
+        var privacy = Create(o => o.RedactQueryParameters.AddRange(["a&b", "api=key", "what?"]));
+
+        Assert.AreEqual("https://x.test/p?" + expected, privacy.RedactUrl("https://x.test/p?" + query));
+        Assert.AreEqual("GET /p?" + expected + " failed", privacy.CleanBody("GET /p?" + query + " failed"));
+    }
+
+    [TestMethod]
     public void KeepsAUrlInATextAsGiven_WithoutItsCredentials()
     {
         // The same cases as the script's tests.
@@ -396,6 +439,15 @@ public class BelemetryPrivacyTests
     public void ALongRunOfPaths_IsReadInLinearTime(string path)
     {
         var text = string.Concat(Enumerable.Repeat(path, 200_000)) + " 50%";
+
+        Assert.AreSame(text, Create().CleanBody(text));
+    }
+
+    [TestMethod]
+    [Timeout(10_000)]
+    public void ALongLineAfterABearerWord_IsReadInLinearTime()
+    {
+        var text = "/a?type=Bearer\n" + new string('*', 1_000_000);
 
         Assert.AreSame(text, Create().CleanBody(text));
     }
