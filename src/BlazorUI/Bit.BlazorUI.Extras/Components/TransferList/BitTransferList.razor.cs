@@ -111,7 +111,8 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     /// <summary>
     /// The callback for when items are about to move, by any of the ways the user has. Setting
     /// <see cref="BitTransferListBeforeMoveArgs{TItem}.Cancel"/> leaves them where they are. No other move starts until it
-    /// has answered.
+    /// has answered. The answer applies to the items and the value as they are by then, so a handler that waits, for a dialog
+    /// say, checks them again before it returns.
     /// </summary>
     [Parameter] public EventCallback<BitTransferListBeforeMoveArgs<TItem>> OnBeforeMove { get; set; }
 
@@ -418,7 +419,7 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
                 _asking = false;
             }
 
-            if (before.Cancel || Locked || IsDisposed) return;
+            if (before.Cancel || Locked || IsDisposed || InvalidValueBinding()) return;
 
             // The page may have changed the items or the value while it was being asked.
             items = GetMovingItems(from, values);

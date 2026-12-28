@@ -94,7 +94,7 @@ public partial class BitTransferListDemo
             Name = "OnBeforeMove",
             Type = "EventCallback<BitTransferListBeforeMoveArgs<TItem>>",
             DefaultValue = "",
-            Description = "The callback for when items are about to move, by any of the ways the user has. Setting its Cancel leaves them where they are. No other move starts until it has answered.",
+            Description = "The callback for when items are about to move, by any of the ways the user has. Setting its Cancel leaves them where they are. No other move starts until it has answered. The answer applies to the items and the value as they are by then, so a handler that waits, for a dialog say, checks them again before it returns.",
             LinkType = LinkType.Link,
             Href = "#before-move-args",
         },

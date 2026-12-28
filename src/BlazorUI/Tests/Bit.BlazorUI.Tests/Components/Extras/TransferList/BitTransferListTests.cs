@@ -439,6 +439,36 @@ public class BitTransferListTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task AValueBoundOneWayWhileTheHandlerIsAskedShouldStayAsItIs()
+    {
+        ICollection<string> value = ["date"];
+        var answer = new TaskCompletionSource();
+        var moves = 0;
+        var changes = 0;
+        var com = RenderComponent<BitTransferList<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.Value, value);
+            parameters.Add(p => p.ValueChanged, _ => changes++);
+            parameters.Add(p => p.OnBeforeMove, async _ => await answer.Task);
+            parameters.Add(p => p.OnMove, _ => moves++);
+        });
+
+        var move = Option(com, 0, "Apple").DoubleClickAsync(new());
+        com.Render(p =>
+        {
+            p.Add(x => x.Value, value);
+            p.Add(x => x.ValueChanged, default(EventCallback<ICollection<string>>));
+        });
+        answer.SetResult();
+        await move;
+
+        Assert.AreEqual(0, moves + changes);
+        AssertLists(com, ["Apple", "Banana", "Cherry", "Elderberry"], ["Date"]);
+        Assert.AreEqual("", Said(com));
+    }
+
+    [TestMethod]
     public void AnItemThePageMovesOrDisablesShouldLoseItsMark()
     {
         var items = Fruits();
