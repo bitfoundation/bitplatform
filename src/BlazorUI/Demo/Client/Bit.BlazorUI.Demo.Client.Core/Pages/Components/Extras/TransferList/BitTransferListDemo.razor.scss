@@ -1,0 +1,10 @@
+﻿// The classes handed to the transfer list are reached from the example's own frame.
+.example-content ::deep .custom-class {
+    padding: 1rem;
+    border-radius: 0.5rem;
+    border: 1px dashed gray;
+}
+
+.example-content ::deep .custom-count {
+    font-style: italic;
+}

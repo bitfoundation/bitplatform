@@ -8,6 +8,9 @@
     var selectedValues = GetSelectedValues();
     var tabStop = GetTabStopIndex(selectedValues);
     var empty = _items.Count == 0;
+
+    // The page's own description of the list, which a null written over it would take away.
+    var describedBy = BitStringJoin.Join(' ', empty ? _EmptyId : null, errorMessage.HasValue() ? _ErrorId : null, GetSplattedInputAttribute("aria-describedby"));
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -48,7 +51,7 @@
         aria-readonly="@(ReadOnly ? "true" : null)"
         aria-disabled="@(Disabled ? "true" : null)"
         aria-invalid="@(IsInvalid ? "true" : null)"
-        aria-describedby="@BitStringJoin.Join(' ', empty ? _EmptyId : null, errorMessage.HasValue() ? _ErrorId : null)"
+        aria-describedby="@describedBy"
         style="@GetListStyle()"
         class="bit-lbx-lst @Classes?.List">
         @* Not an option, which is all a listbox may hold: it is hidden from the accessibility tree, and read as what

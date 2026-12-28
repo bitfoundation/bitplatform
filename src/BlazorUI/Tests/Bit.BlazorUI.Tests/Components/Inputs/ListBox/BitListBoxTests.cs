@@ -655,6 +655,10 @@ public class BitListBoxTests : BunitTestContext
         com.Render(parameters => parameters.Add(p => p.ErrorMessage, "Pick one"));
         Assert.AreEqual($"{com.Find(".bit-lbx-emp").Id} {com.Find(".bit-lbx-err").Id}", com.Find("ul").GetAttribute("aria-describedby"));
 
+        // What the page describes the list with is read too.
+        com.Render(parameters => parameters.Add(p => p.InputHtmlAttributes, new Dictionary<string, object> { ["aria-describedby"] = "hint" }));
+        Assert.AreEqual($"{com.Find(".bit-lbx-emp").Id} {com.Find(".bit-lbx-err").Id} hint", com.Find("ul").GetAttribute("aria-describedby"));
+
         com.Render(parameters => parameters.Add(p => p.Items, Fruits()));
         Assert.AreEqual(0, com.FindAll(".bit-lbx-emp").Count);
         Assert.IsNull(com.Find("ul").GetAttribute("tabindex"));

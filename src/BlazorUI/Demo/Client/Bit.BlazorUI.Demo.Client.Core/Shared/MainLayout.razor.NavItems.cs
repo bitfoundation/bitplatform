@@ -214,6 +214,7 @@ public partial class MainLayout
                 new() { Text = "TextShimmer", Url = "/components/textshimmer", Description = "ShinyText, Skeleton, Loading, AI" },
                 new() { Text = "TileLayout", Url = "/components/tilelayout", Description = "DashboardLayout, TileGrid", Data = "Dashboard, Tiles, Widgets, Cards, Grid layout, Drag and drop, Reorder, Arrange, Panels, Gridstack" },
                 new() { Text = "TimeZonePicker", Url = "/components/timezonepicker", Description = "TimeZoneSelector, TimeZoneSelect, TzPicker", Data = "Time zone, Timezone, UTC offset, GMT offset, IANA, Olson, Windows time zone, TimeZoneInfo, Daylight saving time, DST, Detect time zone", Match = BitNavMatch.Prefix },
+                new() { Text = "TransferList", Url = "/components/transferlist", Description = "PickList, DualListBox, Transfer", Data = "Pick list, Dual list, Two lists, Shuttle, Move items, Multi select, Assign, Members, Permissions, Columns", AdditionalUrls = ["/components/transfer-list"] },
                 new() { Text = "Virtualize", Url = "/components/virtualize", Description = "VirtualScroll, Windowing" },
                 new() { Text = "VirtualKeyboard", Url = "/components/virtualkeyboard", Description = "OnScreenKeyboard, TouchKeyboard, SoftKeyboard", Data = "Keyboard, On-screen keyboard, Touch keyboard, Soft keyboard, Kiosk, POS, Numpad, PIN pad, Dial pad, Persian keyboard, Arabic keyboard", AdditionalUrls = ["/components/virtual-keyboard"] },
             ]

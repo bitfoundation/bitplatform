@@ -407,6 +407,7 @@ public static class ComponentCatalog
         ["TextShimmer"] = BitIconName.ChatBot,
         ["TileLayout"] = BitIconName.Tiles,
         ["TimeZonePicker"] = BitIconName.WorldClock,
+        ["TransferList"] = BitIconName.Switch,
         ["Virtualize"] = BitIconName.RowsGroup,
         ["VirtualKeyboard"] = BitIconName.KeyboardClassic,
 
@@ -615,6 +616,7 @@ public static class ComponentCatalog
         ["TextShimmer"] = "A gradient band sweeping across text, for AI-style streaming states.",
         ["TileLayout"] = "A grid of tiles a person arranges, each spanning columns and rows, moved by pointer, touch or keyboard.",
         ["TimeZonePicker"] = "A searchable time zone selector with UTC offsets, bound to a TimeZoneInfo or its IANA id.",
+        ["TransferList"] = "Two lists that items are moved between, to choose some out of many as one validated input.",
         ["Virtualize"] = "Renders only the rows currently in view, for very long lists.",
         ["VirtualKeyboard"] = "An on-screen keyboard of language layouts and purpose pads (phone, PIN, POS, ...), typing into a value or into the focused input.",
 
