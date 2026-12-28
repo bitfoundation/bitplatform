@@ -110,12 +110,15 @@ public class BitAiTransportEndToEndTests
     }
 
     [TestMethod]
-    public async Task ARequestTheServerCannotRebuildIsABadRequest()
+    [DataRow("""{"messages":[{"messageId":"m","parts":[{"partId":"p","kind":"tool-call","toolCallId":"","toolName":"x"}]}]}""")]
+    [DataRow("""{"messages":[],"tools":[{"name":""}]}""")]
+    [DataRow("""{"messages":[],"options":{"temperature":1e39}}""")]
+    public async Task ARequestTheServerCannotRebuildIsABadRequest(string body)
     {
         await using var app = await Host(new BitAiFakeChatClient(), MapSse);
 
         using var response = await app.GetTestClient().PostAsync("/api/ai/chat",
-            new StringContent("""{"messages":[{"messageId":"m","parts":[{"partId":"p","kind":"tool-call","toolCallId":"","toolName":"x"}]}]}""", Encoding.UTF8, "application/json"));
+            new StringContent(body, Encoding.UTF8, "application/json"));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }

@@ -18,12 +18,17 @@ namespace Bit.BlazorUI;
 /// (<c>app.MapHub&lt;AiHub&gt;("/hubs/ai")</c>):
 /// </para>
 /// <code>
-/// public sealed class AiHub(IChatClient chatClient) : BitAiHub
+/// public sealed class AiHub(IChatClient chatClient, ChatOptions chatOptions) : BitAiHub
 /// {
 ///     protected override IAsyncEnumerable&lt;BitAiEvent&gt; StreamAsync(BitAiRequest request, CancellationToken cancellationToken) =&gt;
-///         chatClient.StreamBitAiEventsAsync(request, cancellationToken: cancellationToken);
+///         chatClient.StreamBitAiEventsAsync(request, chatOptions, cancellationToken);
 /// }
 /// </code>
+/// <para>
+/// The chat options (registered with <c>services.AddSingleton(chatOptions)</c>) hold what the server pins, its tools
+/// included: only a tool passed in them is known to be the server's rather than the browser's. Where the chat client's
+/// pipeline adds tools as well, a <c>ToolMode</c> of <c>ChatToolMode.Auto</c> in them leaves the browser no choice of one.
+/// </para>
 /// <para>
 /// The request and the events cross the hub as JSON values (<see cref="JsonElement"/>) the package writes and reads
 /// itself, so they need nothing of the hub protocol's settings and stay the same with any of them that carries JSON

@@ -23,14 +23,20 @@ app.MapBitAiWebSocket("/api/ai/ws", (request, http, ct) =>
    .RequireAuthorization();
 
 // SignalR: derive a hub, map it, and the browser registers UseSignalRTransport (Bit.BlazorUI.AI.SignalR).
-public sealed class AiHub(IChatClient chatClient) : BitAiHub
+// chatOptions is registered with services.AddSingleton(chatOptions).
+public sealed class AiHub(IChatClient chatClient, ChatOptions chatOptions) : BitAiHub
 {
     protected override IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken ct) =>
-        chatClient.StreamBitAiEventsAsync(request, cancellationToken: ct);
+        chatClient.StreamBitAiEventsAsync(request, chatOptions, ct);
 }
 ```
 
+Pass every tool of the server in `chatOptions`, rather than adding it in the chat client's pipeline: that is how a tool
+the browser declares under the same name is told apart from it. `ChatOptions.ToolMode` forces one of them. If the pipeline
+does add tools, set it to `ChatToolMode.Auto`: the browser's own tool choice is then never applied.
+
 A tool call the server runs only after the user decides is held with `BitAiApprovalBroker`
 (`services.AddSingleton<BitAiApprovalBroker>()`): stream a `BitAiToolApprovalRequestedEvent`, then
-`await approvals.WaitAsync(toolCallId, ct)`. The decision arrives through `MapBitAiApprovals` (SSE), the WebSocket, or
+`await approvals.WaitAsync(toolCallId, ct)`. An `ApprovalRequiredAIFunction` is not held this way: its call shows as failed
+and is not run. The decision arrives through `MapBitAiApprovals` (SSE), the WebSocket, or
 the hub.

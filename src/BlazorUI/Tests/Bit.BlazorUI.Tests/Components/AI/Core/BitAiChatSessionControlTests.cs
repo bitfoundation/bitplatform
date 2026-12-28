@@ -146,6 +146,31 @@ public class BitAiChatSessionControlTests
     }
 
     [TestMethod]
+    [DataRow("specific", true)]
+    [DataRow("required", true)]
+    [DataRow("none", false)]
+    public async Task AToolIsForcedOnceATurn(string mode, bool dropped)
+    {
+        var registry = new BitAiToolRegistry();
+        registry.Register(BitAiTool.Create(new BitAiToolDefinition("get_weather"), (_, _) => ValueTask.FromResult(BitAiToolOutcome.FromText("sunny"))));
+        BitAiToolChoice choice = mode switch { "specific" => BitAiToolChoice.Specific("get_weather"), "required" => BitAiToolChoice.Required, _ => BitAiToolChoice.None };
+
+        var requests = 0;
+        var transport = new BitAiFakeTransport(_ => requests++ % 2 == 0
+            ? [new BitAiToolCallStartedEvent($"c{requests}", "get_weather") { Arguments = JsonDocument.Parse("{}").RootElement }, new BitAiMessageCompletedEvent(BitAiFinishReason.ToolCalls)]
+            : [new BitAiTextDeltaEvent("It is sunny."), new BitAiMessageCompletedEvent()]);
+        await using var session = new BitAiChatSession(
+            transport, null, new BitAiChatSessionOptions { Pacing = null, RequestOptions = new BitAiRequestOptions { ModelId = "m", ToolChoice = choice } }, registry);
+
+        await session.SubmitAsync("weather?");
+        await session.SubmitAsync("and now?");
+
+        BitAiToolChoice? later = dropped ? null : choice;
+        CollectionAssert.AreEqual(new BitAiToolChoice?[] { choice, later, choice, later }, transport.Requests.Select(r => r.Options!.ToolChoice).ToArray());
+        Assert.IsTrue(transport.Requests.All(r => r.Options!.ModelId == "m"));
+    }
+
+    [TestMethod]
     public async Task ATimeoutIsReportedAsATimeoutRatherThanAsTheUserStopping()
     {
         await using var session = new BitAiChatSession(new BitAiHangingTransport(), null,

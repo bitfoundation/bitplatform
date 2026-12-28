@@ -62,10 +62,11 @@ using Microsoft.Extensions.AI;
 
 // The same reply over SignalR: map the hub (app.MapHub<AiHub>("/hubs/ai")) and, in the browser,
 // ai.UseSignalRTransport(sp => sp.GetRequiredService<HubConnection>()) with a connection to it.
-public sealed class AiHub(IChatClient chatClient) : BitAiHub
+// The chat options are the ones above, registered with builder.Services.AddSingleton(chatOptions).
+public sealed class AiHub(IChatClient chatClient, ChatOptions chatOptions) : BitAiHub
 {
     protected override IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken cancellationToken) =>
-        chatClient.StreamBitAiEventsAsync(request, cancellationToken: cancellationToken);
+        chatClient.StreamBitAiEventsAsync(request, chatOptions, cancellationToken);
 }
 """;
 

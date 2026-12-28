@@ -111,6 +111,7 @@
                 <code>RequestOptions</code> (<code>BitAiRequestOptions</code>) say how it may call them:
                 <code>ToolChoice</code> is <code>BitAiToolChoice.Auto</code> (the model decides),
                 <code>None</code>, <code>Required</code> (some tool), or <code>Specific("get_weather")</code> (that one). A
+                forced tool is forced once a turn: the request that carries its result leaves the model free to answer. A
                 transport maps the choice onto its provider's API, and is free to ignore what it cannot express.
             </p>
             <p>
