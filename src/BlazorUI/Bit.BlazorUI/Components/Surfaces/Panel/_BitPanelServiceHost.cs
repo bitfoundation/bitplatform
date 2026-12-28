@@ -71,6 +71,7 @@ internal sealed class _BitPanelServiceHost : ComponentBase
         Add(builder, ref seq, nameof(BitPanel.CloseButtonTitle), p.CloseButtonTitle);
         Add(builder, ref seq, nameof(BitPanel.CloseIcon), p.CloseIcon);
         Add(builder, ref seq, nameof(BitPanel.CloseIconName), p.CloseIconName);
+        Add(builder, ref seq, nameof(BitPanel.CloseOnBack), p.CloseOnBack);
         Add(builder, ref seq, nameof(BitPanel.Dir), p.Dir);
         Add(builder, ref seq, nameof(BitPanel.Footer), p.Footer);
         Add(builder, ref seq, nameof(BitPanel.FooterText), p.FooterText);

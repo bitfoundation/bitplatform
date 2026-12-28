@@ -38,6 +38,111 @@ public class BelemetrySupportBundleSecurityTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnInnerExceptionsMessage_IsKept_WithTheParametersOfItsUrlsRedacted(bool scrubExport)
+    {
+        await using var host = DiagnosticsTestHost.Create(o => o.Privacy.ScrubPatterns = scrubExport);
+        host.Factory.CreateLogger("App").LogError(DiagnosticsTestHost.Thrown(() => new InvalidOperationException("outer",
+            new HttpRequestException("GET http://10.0.0.5:5000/a?token=s3cr3t from 10.0.0.9 for jane@example.com failed"))), "x");
+
+        var capture = await host.Diagnostics.CaptureAsync();
+        capture.Confirm();
+        var text = AllText(await capture.ExportAsync());
+
+        Assert.Contains("GET http://[ip]:5000/a?token=REDACTED from [ip] for [email] failed", text);
+        Assert.DoesNotContain("s3cr3t", text);
+    }
+
+    [TestMethod]
+    public async Task AnInnerExceptionsLongMessage_IsKept_ThoughTheExportCutsTheStackText()
+    {
+        await using var host = DiagnosticsTestHost.Create();
+        host.Factory.CreateLogger("App").LogError(DiagnosticsTestHost.Thrown(() => new InvalidOperationException("outer",
+            new InvalidDataException("Bad payload for jane@example.com: " + new string('x', 40_000)))), "x");
+
+        var capture = await host.Diagnostics.CaptureAsync();
+        capture.Confirm();
+        var text = AllText(await capture.ExportAsync());
+
+        Assert.Contains("Bad payload for [email]: xxx", text);
+    }
+
+    [TestMethod]
+    public void ARouteTemplateIsNoUrl_AndAUrlInATextKeepsTheFragmentTheExportKeeps()
+    {
+        var options = new BelemetryOptions();
+        options.Privacy.StripQueryString = true;
+        options.Privacy.StripFragment = false;
+        var sanitizer = new BelemetryDiagnosticSanitizer(options);
+        var counters = new BelemetrySanitizeCounters();
+
+        Assert.AreEqual("/orders/{id:int?}/{page:int?}", sanitizer.Route("/orders/{id:int?}/{page:int?}", 512, ref counters));
+        Assert.AreEqual("/orders/{id:int?}", sanitizer.Scalar("http.route", "/orders/{id:int?}", ref counters));
+        Assert.AreEqual(0, counters.Redactions);
+        Assert.AreEqual("/u/[email]", sanitizer.Route("/u/jane@example.com", 512, ref counters));
+        Assert.AreEqual("GET https://x.test/ failed", sanitizer.Text("GET https://x.test/?token=abc failed", 512, ref counters));
+        Assert.AreEqual("Loading https://x.test/#/orders?token=REDACTED failed", sanitizer.Text("Loading https://x.test/#/orders?token=abc failed", 512, ref counters));
+
+        options.Privacy.StripFragment = true;
+        Assert.AreEqual("Loading https://x.test/ failed", new BelemetryDiagnosticSanitizer(options).Text("Loading https://x.test/#/orders failed", 512, ref counters));
+    }
+
+    [TestMethod]
+    public async Task TheExceptionACaptureIsGiven_HasTheParametersOfItsUrlsRedacted()
+    {
+        await using var host = DiagnosticsTestHost.Create();
+
+        var capture = await host.Diagnostics.CaptureAsync(new() { Exception = DiagnosticsTestHost.Thrown(() => new HttpRequestException("GET https://x.test/a?token=s3cr3t failed")) });
+        capture.Confirm();
+        var text = AllText(await capture.ExportAsync());
+
+        Assert.Contains("GET https://x.test/a?token=REDACTED failed", text);
+        Assert.DoesNotContain("s3cr3t", text);
+    }
+
+    [TestMethod]
+    [DataRow("exception.message", "blocked", false)]
+    [DataRow("exception.message", "blocked", true)]
+    [DataRow("exception.message", "redacted", false)]
+    [DataRow("exception.message", "redacted", true)]
+    [DataRow("exception.message", "diagnostics", false)]
+    [DataRow("exception.message", "diagnostics", true)]
+    [DataRow("exception.stacktrace", "blocked", false)]
+    [DataRow("exception.stacktrace", "blocked", true)]
+    [DataRow("exception.stacktrace", "redacted", false)]
+    [DataRow("exception.stacktrace", "redacted", true)]
+    public async Task TheExceptionACaptureIsGiven_KeepsNothingItsKeyHides(string key, string how, bool logged)
+    {
+        await using var host = DiagnosticsTestHost.Create(o =>
+            (how switch { "blocked" => o.Privacy.BlockedAttributes, "redacted" => o.Privacy.RedactedAttributes, _ => o.Diagnostics.RedactedKeys }).Add(key));
+        var hidesMessage = key == "exception.message";
+
+        foreach (var hasInner in new[] { false, true })
+        {
+            var exception = DiagnosticsTestHost.Thrown(() => new InvalidOperationException("Customer Jane owes 5", hasInner ? DiagnosticsTestHost.Thrown(() => new IOException("IBAN DE00")) : null));
+
+            // Logged first, the capture's subject is the timeline's event; not logged, it is made from the object.
+            if (logged) host.Factory.CreateLogger("App").LogError(exception, "failed");
+            var capture = await host.Diagnostics.CaptureAsync(new() { Exception = exception });
+            capture.Confirm();
+            var text = AllText(await capture.ExportAsync());
+
+            Assert.Contains("InvalidOperationException", text);
+            Assert.DoesNotContain("IBAN DE00", text);
+            if (hidesMessage) Assert.DoesNotContain("Customer Jane", text);
+            else Assert.Contains("Customer Jane", text);
+
+            var kept = capture.Events.Last(e => e.Exception is not null).Exception!;
+            foreach (var item in kept.InnerExceptions.Prepend(kept))
+            {
+                if (hidesMessage) Assert.Contains(nameof(DiagnosticsTestHost.Thrown), item.StackTrace!, "The frames stay.");
+                else Assert.IsTrue(item.StackTrace is null or "REDACTED", item.StackTrace);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task MaliciousValues_AreData_NeverMarkupOrLinks()
     {
         await using var host = DiagnosticsTestHost.Create();

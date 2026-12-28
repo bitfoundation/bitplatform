@@ -246,6 +246,7 @@ private async Task HandleSlowOk()
     <BitButton OnClick=""@(() => isOpenNoOverlayClick = true)"">CloseOnOverlayClick=""false""</BitButton>
     <BitButton OnClick=""@(() => isOpenNoEscape = true)"">CloseOnEscape=""false""</BitButton>
     <BitButton OnClick=""@(() => isOpenModeless = true)"">Modeless</BitButton>
+    <BitButton OnClick=""@(() => isOpenCloseOnBack = true)"">CloseOnBack</BitButton>
 </div>
 
 <BitDialog Blocking
@@ -271,12 +272,18 @@ private async Task HandleSlowOk()
 <BitDialog Modeless
            @bind-IsOpen=""isOpenModeless""
            Title=""Modeless""
-           Message=""There is no overlay, so the page behind this one is still usable."" />";
+           Message=""There is no overlay, so the page behind this one is still usable."" />
+
+<BitDialog CloseOnBack
+           @bind-IsOpen=""isOpenCloseOnBack""
+           Title=""Close on back""
+           Message=""Going back closes this Dialog and leaves you on this page."" />";
     private readonly string example7CsharpCode = @"
 private bool isOpenBlocking;
 private bool isOpenNoOverlayClick;
 private bool isOpenNoEscape;
 private bool isOpenModeless;
+private bool isOpenCloseOnBack;
 private string? preventedHint;";
 
     private readonly string example8RazorCode = @"

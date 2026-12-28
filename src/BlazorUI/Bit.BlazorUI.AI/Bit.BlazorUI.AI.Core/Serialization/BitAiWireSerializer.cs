@@ -152,7 +152,10 @@ public static class BitAiWireSerializer
     /// <param name="options">Serializer hooks, for custom parts.</param>
     /// <param name="services">The services of the scope the request is handled in, put on <see cref="BitAiRequest.Services"/>.</param>
     /// <returns>The request.</returns>
-    /// <exception cref="JsonException">The snapshot is not a valid request (a message with no id, a part a constructor refuses).</exception>
+    /// <exception cref="JsonException">
+    /// The snapshot is not a valid request (a message with no id, a part a constructor refuses, a setting no provider can be
+    /// sent: a temperature out of the range of a <see cref="float"/>, a schema that is not an object).
+    /// </exception>
     /// <remarks>
     /// <para>
     /// A message that was still streaming when the snapshot was taken comes back cancelled, and a tool call that had not
@@ -163,9 +166,15 @@ public static class BitAiWireSerializer
     /// message stays one, and every other role (<c>system</c>, <c>developer</c>, <c>tool</c>, a custom one) comes back as
     /// a <see cref="BitAiRole.User"/> message. For the same reason the request's <see cref="BitAiRequestOptions.SystemPrompt"/>
     /// is dropped, and a <see cref="BitAiToolChoice"/> forcing a specific tool is kept only when that tool is one of the
-    /// request's own <see cref="BitAiRequest.Tools"/> (a tool the browser runs): the browser can neither speak with the
-    /// authority of the system nor force a function of the server. The server's instructions and tool choice belong in its
-    /// own chat options.
+    /// request's own <see cref="BitAiRequest.Tools"/> (a tool the browser runs), and one requiring some tool only when the
+    /// request has any: the browser cannot speak with the authority of the system, nor force a tool it did not declare.
+    /// The server's instructions and tool choice belong in its own chat options.
+    /// </para>
+    /// <para>
+    /// The names of the request's tools are the browser's claim, and one may be the name of a function of the server, which
+    /// is not known here. A handler that maps the request itself, rather than through <c>ToChatOptions</c> of the
+    /// Bit.BlazorUI.AI.ChatClient package, must not let the tool choice force a function of the server: neither one naming
+    /// such a tool, nor one requiring some tool while the model is offered functions of the server that would satisfy it.
     /// </para>
     /// </remarks>
     public static BitAiRequest ToRequest(
@@ -179,6 +188,8 @@ public static class BitAiWireSerializer
         try
         {
             var tools = snapshot.Tools?.Where(t => t is not null).ToArray() ?? [];
+            if (tools.Any(t => !IsObjectOrUnset(t.ParametersSchema))) throw new JsonException("The parameters schema of a tool is not a JSON object.");
+
             var messages = (snapshot.Messages ?? [])
                 .Select(m => BitAiConversationSerializer.ToMessage(FromBrowser(m), options, conversation: null))
                 .ToArray();
@@ -196,7 +207,7 @@ public static class BitAiWireSerializer
         {
             // Valid JSON can still hold what the live objects refuse - an empty id, a null where a value is required - and
             // from the browser that is a bad request, never a server error.
-            throw new JsonException($"The JSON is not a valid BitAi request: {exception.Message}", exception);
+            throw Refused(exception);
         }
     }
 
@@ -205,13 +216,31 @@ public static class BitAiWireSerializer
     {
         if (options is null) return null;
 
-        var forcesServerTool = options.ToolChoice is { ToolName: { } toolName }
-                               && !tools.Any(t => string.Equals(t.Name, toolName, StringComparison.Ordinal));
+        // The providers take both as a float, and one past its range would reach them as infinity.
+        if (!IsFloatOrUnset(options.Temperature)) throw new JsonException("The temperature is out of range.");
+        if (!IsFloatOrUnset(options.TopP)) throw new JsonException("The topP is out of range.");
+        if (!IsObjectOrUnset(options.ResponseFormat?.Schema)) throw new JsonException("The schema of the response format is not a JSON object.");
+
+        // A picker with nothing picked: the server's default model.
+        if (options.ModelId is not null && string.IsNullOrWhiteSpace(options.ModelId)) options = options with { ModelId = null };
+
+        // A browser tool sharing its name with a server one is told apart where the server's tools are known (ToChatOptions
+        // of the ChatClient package).
+        var forcesServerTool = options.ToolChoice switch
+        {
+            { ToolName: { } toolName } => !tools.Any(t => string.Equals(t.Name, toolName, StringComparison.Ordinal)),
+            { Mode: "required" } => tools.Length is 0,
+            _ => false,
+        };
 
         if (options.SystemPrompt is null && !forcesServerTool) return options;
 
         return options with { SystemPrompt = null, ToolChoice = forcesServerTool ? null : options.ToolChoice };
     }
+
+    private static bool IsFloatOrUnset(double? value) => value is not { } number || float.IsFinite((float)number);
+
+    private static bool IsObjectOrUnset(JsonElement? schema) => schema is not { ValueKind: not JsonValueKind.Object };
 
     // What the browser sent, with the collections a JSON null can leave unset filled in and the role capped at the user's.
     private static BitAiMessageSnapshot FromBrowser(BitAiMessageSnapshot? message)
@@ -255,7 +284,16 @@ public static class BitAiWireSerializer
     public static BitAiRequestSnapshot DeserializeRequest(string json, BitAiConversationSerializerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(json);
-        return JsonSerializer.Deserialize(json, TypeInfo<BitAiRequestSnapshot>(options)) ?? throw NotA("request");
+        var typeInfo = TypeInfo<BitAiRequestSnapshot>(options);
+
+        try
+        {
+            return JsonSerializer.Deserialize(json, typeInfo) ?? throw NotA("request");
+        }
+        catch (ArgumentException exception)
+        {
+            throw Refused(exception);
+        }
     }
 
     /// <summary>Reads a request snapshot.</summary>
@@ -263,8 +301,19 @@ public static class BitAiWireSerializer
     /// <param name="options">The JSON settings.</param>
     /// <returns>The snapshot.</returns>
     /// <exception cref="JsonException">The JSON is not a request.</exception>
-    public static BitAiRequestSnapshot DeserializeRequest(JsonElement json, BitAiConversationSerializerOptions? options = null) =>
-        json.Deserialize(TypeInfo<BitAiRequestSnapshot>(options)) ?? throw NotA("request");
+    public static BitAiRequestSnapshot DeserializeRequest(JsonElement json, BitAiConversationSerializerOptions? options = null)
+    {
+        var typeInfo = TypeInfo<BitAiRequestSnapshot>(options);
+
+        try
+        {
+            return json.Deserialize(typeInfo) ?? throw NotA("request");
+        }
+        catch (ArgumentException exception)
+        {
+            throw Refused(exception);
+        }
+    }
 
     /// <summary>Reads a request snapshot from a stream of UTF-8 JSON, such as the body of an HTTP request.</summary>
     /// <param name="utf8Json">The JSON.</param>
@@ -278,8 +327,16 @@ public static class BitAiWireSerializer
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(utf8Json);
-        return await JsonSerializer.DeserializeAsync(utf8Json, TypeInfo<BitAiRequestSnapshot>(options), cancellationToken).ConfigureAwait(false)
-            ?? throw NotA("request");
+        var typeInfo = TypeInfo<BitAiRequestSnapshot>(options);
+
+        try
+        {
+            return await JsonSerializer.DeserializeAsync(utf8Json, typeInfo, cancellationToken).ConfigureAwait(false) ?? throw NotA("request");
+        }
+        catch (ArgumentException exception)
+        {
+            throw Refused(exception);
+        }
     }
 
     /// <summary>Serializes a decision on a tool call.</summary>
@@ -343,6 +400,9 @@ public static class BitAiWireSerializer
     // The record's positional parameters are not checked by the serializer the way its constructor would be called.
     private static BitAiApprovalResponse Checked(BitAiApprovalResponse? response) =>
         response is { ToolCallId.Length: > 0, ToolName: not null } ? response : throw NotA("tool call decision");
+
+    // A constructor refused what the JSON holds: a tool with no name, an attachment with no id, a citation with no source.
+    private static JsonException Refused(Exception exception) => new($"The JSON is not a valid BitAi request: {exception.Message}", exception);
 
     private static JsonException NotA(string what) => new($"The JSON is not a BitAi {what}.");
 }

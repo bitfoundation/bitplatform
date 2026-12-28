@@ -269,6 +269,13 @@ private static BitResourceTimelineConfig CreateAppearanceConfig()
                     new() { Source = BitResourceTimelineDemoData.LockIcon, Position = BitResourceTimelineBarIconPosition.Center },
                     new() { Source = BitResourceTimelineDemoData.CheckIcon, Position = BitResourceTimelineBarIconPosition.End, Inside = true, Size = 14 },
                 ],
+                Texts = new() { TopBefore = "EK47", TopAfter = "Dubai" },
+                PlacedTexts =
+                [
+                    new() { Text = "Catering", Percent = 25 },
+                    new() { Text = "Fueling", Percent = 70, Color = "#e8590c" },
+                    new() { Text = "Doors close", Side = BitResourceTimelineBarTextSide.Bottom, Time = today.AddHours(8), Align = BitResourceTimelineBarTextAlign.End },
+                ],
             },
             new()
             {
@@ -309,7 +316,8 @@ private static BitResourceTimelineConfig CreateAppearanceConfig()
     }
 </style>
 
-<BitToggle @bind-Value="showSectionTexts" @bind-Value:after="() => sectionsOptions = new() { AlwaysShowBarTexts = showSectionTexts }" Label="AlwaysShowBarTexts" Inline />
+<BitToggle @bind-Value="showSectionTexts" @bind-Value:after="ApplySectionsOptions" Label="AlwaysShowBarTexts" Inline />
+<BitToggle @bind-Value="stackSectionTexts" @bind-Value:after="ApplySectionsOptions" Label="StackOnLabelCollision" Inline />
 <br />
 <div class="timeline">
     <BitResourceTimeline Config="sectionsConfig" Options="sectionsOptions" />
@@ -318,7 +326,13 @@ private static BitResourceTimelineConfig CreateAppearanceConfig()
     private readonly string example4CsharpCode = """
 private readonly BitResourceTimelineConfig sectionsConfig = CreateSectionsConfig();
 private bool showSectionTexts;
+private bool stackSectionTexts = true;
 private BitResourceTimelineOptions sectionsOptions = new();
+
+private void ApplySectionsOptions()
+{
+    sectionsOptions = new() { AlwaysShowBarTexts = showSectionTexts, StackOnLabelCollision = stackSectionTexts };
+}
 
 private static BitResourceTimelineConfig CreateSectionsConfig()
 {
@@ -340,9 +354,17 @@ private static BitResourceTimelineConfig CreateSectionsConfig()
                 EndTime = today.AddHours(8),
                 Color = "#1971c2",
                 Height = 18,
+                Texts = new() { TopCenter = new() { Text = "Frankfurt", Font = "600 11px sans-serif" } },
                 Sections =
                 [
-                    new() { EndTime = today.AddHours(3), BackgroundColor = "#fab005", ForegroundColor = "#212529", Text = "Deboard" },
+                    new()
+                    {
+                        EndTime = today.AddHours(3),
+                        BackgroundColor = "#fab005",
+                        ForegroundColor = "#212529",
+                        Text = "Deboard",
+                        Texts = new() { TopStart = "02:00" },
+                    },
                     new()
                     {
                         StartTime = today.AddHours(3),
@@ -351,6 +373,12 @@ private static BitResourceTimelineConfig CreateSectionsConfig()
                         Text = "LH441",
                         Icon = BitResourceTimelineDemoData.PlaneIcon,
                         IconSize = 14,
+                        Texts = new() { TopStart = "03:00" },
+                        PlacedTexts =
+                        [
+                            new() { Text = "Clean", Side = BitResourceTimelineBarTextSide.Bottom, Percent = 25 },
+                            new() { Text = "Fuel", Side = BitResourceTimelineBarTextSide.Bottom, Time = today.AddHours(5.5) },
+                        ],
                     },
                     new()
                     {
@@ -360,6 +388,7 @@ private static BitResourceTimelineConfig CreateSectionsConfig()
                         ForegroundColor = "#1971c2",
                         Text = "Board",
                         TextPosition = BitResourceTimelineBarSectionPosition.End,
+                        Texts = new() { TopStart = "06:30", TopAfter = "08:00" },
                     },
                 ],
             },

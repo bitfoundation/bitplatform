@@ -19,4 +19,16 @@ public class BitListBoxStylesheetTests
 
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, selector), declaration);
     }
+
+    /// <summary>
+    /// A component made of list boxes (BitTransferList) can be invalid while a list box in it is not.
+    /// </summary>
+    [TestMethod]
+    public void AnInvalidComponentAroundAListBoxShouldNotDrawItInvalid()
+    {
+        var stylesheet = SourceFiles.StripScssComments(SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "ListBox", "BitListBox.scss"));
+
+        StringAssert.Contains(stylesheet, "\n.bit-inv > .bit-lbx-lst {");
+        Assert.IsFalse(stylesheet.Contains(".bit-inv .bit-lbx"));
+    }
 }

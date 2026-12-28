@@ -6,7 +6,12 @@ Connects any `Microsoft.Extensions.AI` `IChatClient` to [bit BlazorUI AI](https:
 - `StreamBitAiEventsAsync` / `ToBitAiEventsAsync` turn a chat client's reply into `BitAiEvent`s - text, reasoning,
   function calls and results, images, files, citations, usage, errors - for the endpoints of `Bit.BlazorUI.AI.Server`.
 - `ToChatMessagesAsync` and `ToChatOptions` turn a `BitAiRequest` into chat messages and options; the server's own
-  options always win over what the browser asks for.
+  options always win over what the browser asks for, and its tool choice only ever forces a tool it declares itself.
+  Pass the server's tools in those options, and set `ChatOptions.ToolMode` to force one of them. When the chat client's
+  pipeline adds tools of its own (`ConfigureOptions`), set it to `ChatToolMode.Auto`, so the browser chooses none.
+- An image or a file the browser sends by address reaches the provider only at a public `http(s)` address. An overload of
+  `StreamBitAiEventsAsync` and `ToChatMessagesAsync` takes a check of your own, to allow a storage bucket for example:
+  `uri => BitAiChatClientExtensions.IsPublicAddress(uri) || uri is { Scheme: "gs", Host: "my-app-uploads" }`.
 - `UseChatClient()` runs an `IChatClient` as the transport right where the components run (Blazor Server, Hybrid).
 
 ```

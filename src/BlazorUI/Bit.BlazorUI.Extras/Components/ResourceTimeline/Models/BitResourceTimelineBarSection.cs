@@ -6,8 +6,9 @@ namespace Bit.BlazorUI;
 /// A part of a <see cref="BitResourceTimelineAllocation"/> bar with its own
 /// colors, text and icon - for example the taxi, flight and turnaround phases of
 /// one rotation, or the portion of a job that has already run. Sections are drawn
-/// on top of the bar, in list order, and always stay within it. They are purely
-/// decorative: the whole bar remains the hit target.
+/// on top of the bar, in list order, and always stay within it; only their
+/// <see cref="Texts"/> and <see cref="PlacedTexts"/> are drawn around them. They
+/// are purely decorative: the whole bar remains the hit target.
 /// <para>
 /// Each edge is given either as a time or as a percentage of the bar's duration.
 /// A time wins over a percentage for the same edge, and an edge given neither
@@ -109,4 +110,26 @@ public class BitResourceTimelineBarSection
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IconSize { get; set; }
+
+    /// <summary>
+    /// Optional texts drawn around the section, positioned by its own edges and center the way
+    /// <see cref="BitResourceTimelineAllocation.Texts"/> are by those of the bar. They are drawn where the bar's own texts
+    /// are (see <see cref="BitResourceTimelineOptions.MinBarWidthForLabels"/>).
+    /// <para>
+    /// With <see cref="BitResourceTimelineOptions.StackOnLabelCollision"/> and
+    /// <see cref="BitResourceTimelineOptions.StackLabelClearance"/> (both the default), the texts above and below the
+    /// sections are on the line nearest the bar and the bar's own texts on the next one, and the row grows to hold both.
+    /// With either off they share one line, where a text overlapping one drawn before it is left out, unless
+    /// <see cref="BitResourceTimelineOptions.AlwaysShowBarTexts"/> is on.
+    /// </para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BitResourceTimelineBarTexts? Texts { get; set; }
+
+    /// <summary>
+    /// Optional further texts drawn around the section, any number of them, each at a side and a point along the section
+    /// of its own. They share the lines of <see cref="Texts"/> and are drawn after them, in list order.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<BitResourceTimelineBarPlacedText>? PlacedTexts { get; set; }
 }

@@ -106,6 +106,11 @@ public class BitModalParameters
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the modal instead of leaving the page when the user goes back. See <see cref="BitModal.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// Whether the Modal closes when the app navigates somewhere else. <c>null</c> means not set (defaults to
     /// <c>true</c>).
     /// </summary>
@@ -349,6 +354,7 @@ public class BitModalParameters
             CloseButtonTitle = params1.CloseButtonTitle ?? params2.CloseButtonTitle,
             CloseIcon = params1.CloseIcon ?? params2.CloseIcon,
             CloseIconName = params1.CloseIconName ?? params2.CloseIconName,
+            CloseOnBack = params1.CloseOnBack ?? params2.CloseOnBack,
             CloseOnNavigation = params1.CloseOnNavigation ?? params2.CloseOnNavigation,
             DragElementSelector = params1.DragElementSelector ?? params2.DragElementSelector,
             Draggable = params1.Draggable ?? params2.Draggable,

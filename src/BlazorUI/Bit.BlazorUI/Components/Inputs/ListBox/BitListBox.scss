@@ -154,7 +154,8 @@
     font-size: $tg-fs-sm;
 }
 
-.bit-inv .bit-lbx-lst {
+// Its own invalid state alone: a component built out of list boxes marks the one the error is about.
+.bit-inv > .bit-lbx-lst {
     border-color: $clr-err;
 }
 

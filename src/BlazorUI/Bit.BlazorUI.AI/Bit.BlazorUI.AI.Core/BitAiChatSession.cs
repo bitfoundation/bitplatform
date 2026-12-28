@@ -487,7 +487,7 @@ public sealed class BitAiChatSession : IAsyncDisposable
                 Processor.ToolCallReady += OnReady;
                 try
                 {
-                    await ConsumeAsync(BuildRequest(assistant), token).ConfigureAwait(false);
+                    await ConsumeAsync(BuildRequest(assistant, round), token).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -617,8 +617,13 @@ public sealed class BitAiChatSession : IAsyncDisposable
         call.Definition = _tools.Find(call.ToolName)?.Definition ?? call.Definition;
     }
 
-    private BitAiRequest BuildRequest(BitAiMessage assistant)
+    private BitAiRequest BuildRequest(BitAiMessage assistant, int round)
     {
+        // A forced tool is called once a turn: forced again with its result, the model could only call it again, and would
+        // never get to answer.
+        var options = Options.RequestOptions;
+        if (round > 0 && options?.ToolChoice is { Mode: "required" or "specific" }) options = options with { ToolChoice = null };
+
         var messages = new List<IBitAiMessage>(Conversation.Messages.Count);
         foreach (var message in Conversation.Messages)
         {
@@ -629,7 +634,7 @@ public sealed class BitAiChatSession : IAsyncDisposable
         return new BitAiRequest(messages)
         {
             ConversationId = Conversation.ConversationId,
-            Options = Options.RequestOptions,
+            Options = options,
             Tools = _tools is null ? [] : _tools.Tools.Select(t => t.Definition).ToArray(),
             Services = _services,
         };
