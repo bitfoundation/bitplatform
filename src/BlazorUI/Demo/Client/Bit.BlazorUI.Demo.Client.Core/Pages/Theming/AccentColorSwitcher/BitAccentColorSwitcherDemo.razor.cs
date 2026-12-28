@@ -630,7 +630,15 @@ services.AddBitBlazorUIExtrasServices(accentColor: options =>
 app.MapGet(""/accent-colors.css"", (HttpContext context, BitAccentColorConfig config) =>
 {
     context.Response.Headers.ContentType = ""text/css"";
-    context.Response.Headers.CacheControl = ""public, max-age=31536000, immutable"";
+
+    // The version the head appends to the address. While a release rolls out, a page of one version can reach a server
+    // of another, whose stylesheet must not be kept under that address:
+    var version = string.IsNullOrWhiteSpace(config.DeriveTokensVersion)
+        ? BitAccentColorSsr.Version
+        : $""{BitAccentColorSsr.Version}+{config.DeriveTokensVersion}"";
+    context.Response.Headers.CacheControl = context.Request.Query[""v""] == version
+        ? ""public, max-age=31536000, immutable""
+        : ""no-store"";
 
     var css = BitAccentColorSsr.BuildStaticCss(config);
 

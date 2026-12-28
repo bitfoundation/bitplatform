@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace Bit.BlazorUI;
 
 internal static class BitAccentColorJsRuntimeExtensions
 {
@@ -12,7 +14,7 @@ internal static class BitAccentColorJsRuntimeExtensions
         return jsRuntime.Invoke<string?>("BitBlazorUI.AccentColor.getRootAttribute", name);
     }
 
-    public static ValueTask BitAccentColorRegisterDotNetNotifier<T>(this IJSRuntime jsRuntime, DotNetObjectReference<T> notifier) where T : class
+    public static ValueTask BitAccentColorRegisterDotNetNotifier<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(this IJSRuntime jsRuntime, DotNetObjectReference<T> notifier) where T : class
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.AccentColor.registerDotNetNotifier", notifier);
     }
