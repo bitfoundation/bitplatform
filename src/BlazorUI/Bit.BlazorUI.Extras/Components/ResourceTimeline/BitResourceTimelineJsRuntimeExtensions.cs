@@ -92,6 +92,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
     [DynamicDependency(All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(All, typeof(BitResourceTimelineBarPlacedText))]
     public static ValueTask BitResourceTimelineSetData(this IJSRuntime jsRuntime,
                                                        string id,
                                                        IReadOnlyList<BitResourceTimelineResource> resources,
@@ -124,6 +125,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
     [DynamicDependency(All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(All, typeof(BitResourceTimelineBarPlacedText))]
     public static ValueTask BitResourceTimelineAppendAllocations(this IJSRuntime jsRuntime, string id, IReadOnlyList<BitResourceTimelineAllocation> allocations)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.appendAllocations", id, allocations);
@@ -156,6 +158,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
     [DynamicDependency(All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(All, typeof(BitResourceTimelineBarPlacedText))]
     public static ValueTask BitResourceTimelineApplyAllocationWindow(this IJSRuntime jsRuntime,
                                                                      string id,
                                                                      long requestId,
@@ -178,6 +181,7 @@ internal static class BitResourceTimelineJsRuntimeExtensions
     [DynamicDependency(All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(All, typeof(BitResourceTimelineBarPlacedText))]
     public static ValueTask BitResourceTimelineUpsertAllocations(this IJSRuntime jsRuntime, string id, IReadOnlyList<BitResourceTimelineAllocation> allocations)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.upsertAllocations", id, allocations);

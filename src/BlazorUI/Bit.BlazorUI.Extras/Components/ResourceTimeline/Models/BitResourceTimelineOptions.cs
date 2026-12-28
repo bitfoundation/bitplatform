@@ -110,7 +110,14 @@ public class BitResourceTimelineOptions
     /// <see cref="AlwaysShowBarTexts"/> draws their texts, which then claim the
     /// room they take at every zoom level.
     /// </para>
-    /// Set to <c>false</c> to stack on a time overlap alone.
+    /// <para>
+    /// The texts above and below the sections of a bar
+    /// (<see cref="BitResourceTimelineBarSection.Texts"/>) are likewise kept on a
+    /// line of their own, between the bar and its own texts, as long as
+    /// <see cref="StackLabelClearance"/> keeps room for both.
+    /// </para>
+    /// Set to <c>false</c> to stack on a time overlap alone, and to draw the texts
+    /// of a bar and of its sections on one line.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StackOnLabelCollision { get; set; }
@@ -164,7 +171,9 @@ public class BitResourceTimelineOptions
     /// centered without holding the others back. The center icons move between
     /// the icons inside the bar's start and end, and a section's centered content
     /// steps aside for them. The Start and End texts, which are drawn beside the
-    /// bar, are not moved. Only the drawing changes: stacking, tooltips and
+    /// bar, are not moved, nor are the before and after ones and the
+    /// <see cref="BitResourceTimelineAllocation.PlacedTexts"/>; the top and bottom
+    /// texts of a section are held within it. Only the drawing changes: stacking, tooltips and
     /// accessible names are the same either way. Defaults to <c>false</c>.
     /// </para>
     /// </summary>
@@ -172,7 +181,8 @@ public class BitResourceTimelineOptions
     public bool? StickyBarLabels { get; set; }
 
     /// <summary>
-    /// When <c>true</c>, the texts of every bar (its <see cref="BitResourceTimelineAllocation.Texts"/>) are drawn
+    /// When <c>true</c>, the texts of every bar (its <see cref="BitResourceTimelineAllocation.Texts"/> and
+    /// <see cref="BitResourceTimelineAllocation.PlacedTexts"/>, and those around its sections) are drawn
     /// at every zoom level, including on bars narrower than <see cref="MinBarWidthForLabels"/>. The texts of a bar too
     /// narrow for them are set side by side, reaching out past its edges.
     /// <para>

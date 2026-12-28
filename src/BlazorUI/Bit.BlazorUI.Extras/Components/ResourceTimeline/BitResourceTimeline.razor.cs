@@ -1637,6 +1637,7 @@ public partial class BitResourceTimeline : BitComponentBase
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarPlacedText))]
     public async Task<IReadOnlyList<BitResourceTimelineAllocation>?> _OnAllocationsCopying(string[] ids, long offsetMs, string? resourceId)
     {
         if (IsDisposing || Disabled) return null;
@@ -1692,6 +1693,7 @@ public partial class BitResourceTimeline : BitComponentBase
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarSection))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarTexts))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarText))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitResourceTimelineBarPlacedText))]
     public async Task<BitResourceTimelineAllocation?> _OnAllocationCreating(string resourceId, long startTime, long endTime)
     {
         if (IsDisposing || Disabled) return null;
