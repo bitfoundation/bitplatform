@@ -954,6 +954,9 @@ public partial class BitModal : BitComponentBase
         if (IsOpen) _openings++;
     }
 
+    // The opening the Modal is at, the one still to be rendered included. What was allowed for one opening closes no other.
+    private int CurrentOpening => _renderedOpen ? _openings : _openings + 1;
+
     private async Task HandleOnOpened(int generation)
     {
         // Remembered from the first opening on, so that a kept-mounted Modal stays in the page from then on
@@ -1282,6 +1285,7 @@ public partial class BitModal : BitComponentBase
         if (canClose is not null)
         {
             bool allowed;
+            var opening = CurrentOpening;
 
             _guardPending = true;
 
@@ -1293,6 +1297,10 @@ public partial class BitModal : BitComponentBase
             {
                 _guardPending = false;
             }
+
+            // Closed by the application and opened again while the guard was being asked: the answer was about the
+            // opening that is over, and this one has a guard of its own to ask.
+            if (IsOpen && CurrentOpening != opening) return false;
 
             if (allowed is false)
             {

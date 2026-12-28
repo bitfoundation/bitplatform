@@ -37,6 +37,8 @@
             state: null as any,
             // The history.go of the script's own that has not landed yet.
             traversal: null as { to: number, from: number, length: number, timer: number, pushed: { state: any, url: string }[], recovering?: boolean, restore?: boolean } | null,
+            // The group left by a press that came before the last one was decided on (holdBackPress).
+            pressed: null as string | null,
             timer: 0,
             // Whether the settling that is waiting for the timer is to restore (settleBackEntries).
             timerRestore: false,
@@ -85,6 +87,7 @@
 
             back.layers.splice(index, 1);
             Utils.settleBackEntriesLater();
+            Utils.passBackPress();
         }
 
         // The app navigated with a surface still open: the entry it had belongs to the page that was left, so it is given
@@ -293,9 +296,9 @@
             back.ahead = Math.max(0, back.ahead + back.depth - mark.depth);
             back.depth = mark.depth;
 
-            // The entry has the url the page had when the surface opened. Where the app has replaced it since, the page is
-            // the one of the later url, and the address bar follows it.
-            if (location.href !== back.href) Utils.writeBackEntry(mark, back.state, back.href);
+            // The entry has the url and the state the page had when the surface opened. What the app has replaced since - the
+            // state alone too (a HistoryEntryState) - is what the page is at now, and the entry follows it.
+            Utils.writeBackEntry(mark, back.state, back.href);
 
             back.href = location.href;
             back.state = history.state;
@@ -355,23 +358,78 @@
             return document.getElementById(layer.surfaceId)?.closest<HTMLElement>(Utils.SURFACES) ?? null;
         }
 
-        // The held layers whose surface is still open on the screen: one that is closed there is let go of a round trip later
-        // on a circuit (unwatchBackButton), and a press in between is not about it.
+        // Orders surfaces from the bottom up as the user sees them, whatever order they were watched in (CloseOnBack can be set
+        // on one that is open already): one inside another is over it, and any two others go by the stack, where each is as
+        // recent as the last one opened inside it (see restackSurfaces).
+        export function compareSurfaces(a: HTMLElement, b: HTMLElement) {
+            if (a === b) return 0;
+            if (a.contains(b)) return -1;
+            if (b.contains(a)) return 1;
+
+            const stack = Utils._surfaceStack;
+            const recency = (surface: HTMLElement, other: HTMLElement) => {
+                const around = stack.filter(s => s.contains(surface) && !s.contains(other));
+                const outermost = around.find(s => around.every(o => s.contains(o)));
+                return outermost ? Math.max(...stack.map((s, i) => outermost.contains(s) ? i : -1)) : -1;
+            };
+
+            return recency(a, b) - recency(b, a);
+        }
+
+        // The held layers whose surface is still open on the screen, from the bottom up: one that is closed there is let go of
+        // a round trip later on a circuit (unwatchBackButton), and a press in between is not about it.
         export function shownBackLayers() {
-            return Utils._heldBackLayers().filter(l => Utils.backLayerRoot(l)?.hasAttribute('inert') === false);
+            return Utils._heldBackLayers()
+                .filter(l => Utils.backLayerRoot(l)?.hasAttribute('inert') === false)
+                .sort((a, b) => Utils.compareSurfaces(Utils.backLayerRoot(a)!, Utils.backLayerRoot(b)!));
         }
 
         // Whether another surface is open over that of a layer, one that holds the page and does not close on Back itself (a
         // message box): the user is looking at that one, so a press does not close what is under it.
         export function isBackLayerCovered(layer: { surfaceId: string }) {
-            const index = Utils._surfaceStack.indexOf(Utils.backLayerRoot(layer)!);
-            if (index < 0) return false;
+            const root = Utils.backLayerRoot(layer);
+            if (!root || !Utils._surfaceStack.includes(root)) return false;
 
             const watched = Utils._back.layers.map(Utils.backLayerRoot);
 
-            return Utils._surfaceStack.slice(index + 1).some(s => !s.hasAttribute('inert') && !watched.includes(s) && Utils.takesLayer(s)
+            return Utils._surfaceStack.some(s => Utils.compareSurfaces(s, root) > 0 && !s.hasAttribute('inert') && !watched.includes(s) && Utils.takesLayer(s)
                 // What a modeless one renders without.
                 && (s.hasAttribute('data-bit-surface') || s.querySelector(':scope > .bit-mdl-ovl, :scope > .bit-dlg-ovl, :scope > .bit-pnl-ovl') !== null));
+        }
+
+        // A press that comes while the last one is being decided on, before its entry is given back (askBackLayer), leaves the
+        // page behind the surface: the page is taken back, and the press waits for the answer (passBackPress). Answers whether
+        // it was one. Not one that leaves the document, which nothing here hears of in time.
+        export function holdBackPress(mark?: { group: string }) {
+            const back = Utils._back;
+            if (back.group === null || mark?.group === back.group || !back.layers.some(l => l.state === 'asking')) return false;
+
+            const landed = (window as any).navigation?.currentEntry?.index ?? -1;
+            // Without the Navigation API nothing tells how far the page has come: a press is one entry.
+            const delta = back.at >= 0 && landed >= 0 ? back.at - landed : Math.sign(back.index - (history.state?._index ?? 0));
+            if (delta === 0) return false;
+
+            back.pressed = back.group;
+            Utils.goBackEntries(delta, { to: back.depth, from: back.depth });
+            return true;
+        }
+
+        // Lets the press that was held go on once no surface is left for it, and drops it where one stayed.
+        export function passBackPress() {
+            const back = Utils._back;
+            const group = back.pressed;
+            if (group === null || back.layers.some(l => l.state === 'asking')) return;
+
+            back.pressed = null;
+            if (back.layers.length === 0) Utils.leaveBackEntries(group, -1);
+        }
+
+        // Goes back to a depth of the group, -1 being what comes before it, once the script's own traversal has landed.
+        export function leaveBackEntries(group: string | null, depth: number) {
+            const back = Utils._back;
+
+            if (back.traversal) setTimeout(() => Utils.leaveBackEntries(group, depth), 20);
+            else if (back.group === group) history.go(depth - back.depth);
         }
 
         export function handleBackPopState(e: PopStateEvent) {
@@ -418,7 +476,7 @@
                             return;
                         }
                     }
-                } else if (Utils.correctBackJump()) {
+                } else if (Utils.holdBackPress(mark) || Utils.correctBackJump()) {
                     e.stopImmediatePropagation();
                     return;
                 }
@@ -493,11 +551,13 @@
             const hold = window.setTimeout(() => {
                 if (layer.state !== 'asking' || !back.layers.includes(layer)) return;
                 layer.state = 'held';
+                // The user is being asked, and a press is no answer to that.
+                back.pressed = null;
                 Utils.settleBackEntries(true);
             }, Utils.BACK_DELAY);
 
-            // An app that cannot answer - a circuit that is gone - must not keep the user on the page. (A guard that throws does
-            // answer: see BitBackButtonWatch.)
+            // An app that cannot answer - a circuit that is gone - must not keep the user on the page. (One that is there always
+            // answers, whatever its guard throws: see BitBackButtonWatch.)
             let answer = Utils.BACK_CLOSED;
             try {
                 answer = await layer.dotnetObj.invokeMethodAsync<number>('OnBack');
@@ -509,27 +569,26 @@
                 // The app closed the surface and went back itself, in one handler, and the press came ahead of the render that
                 // takes the surface off the screen: it was meant for what comes next. Not one known to be the user's, who
                 // pressed with the surface in front of them.
-                const leave = () => {
-                    // Its entry may have been given back meanwhile (hold).
-                    if (back.traversal) setTimeout(leave, 20);
-                    else if (back.group === group) history.go(depth - back.depth - 1);
-                };
                 back.layers = back.layers.filter(l => l !== layer);
-                leave();
+                back.pressed = null;
+                // Its entry may have been given back meanwhile (hold).
+                Utils.leaveBackEntries(group, depth - 1);
                 Utils.settleBackEntriesLater(true);
                 return;
             }
 
-            // Closed, or opened again, while it was answering.
-            if (!back.layers.includes(layer)) return;
-
-            if (answer !== Utils.BACK_STAYED) {
-                back.layers.splice(back.layers.indexOf(layer), 1);
-                Utils.settleBackEntriesLater(true);
-            } else {
-                layer.state = 'open';
-                Utils.settleBackEntries(true);
+            // Closed, or opened again, while it was answering, where it is not there any more.
+            if (back.layers.includes(layer)) {
+                if (answer !== Utils.BACK_STAYED) {
+                    back.layers.splice(back.layers.indexOf(layer), 1);
+                    Utils.settleBackEntriesLater(true);
+                } else {
+                    layer.state = 'open';
+                    Utils.settleBackEntries(true);
+                }
             }
+
+            Utils.passBackPress();
         }
     }
 }

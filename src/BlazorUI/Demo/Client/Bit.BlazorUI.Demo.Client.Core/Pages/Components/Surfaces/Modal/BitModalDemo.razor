@@ -214,12 +214,8 @@
                     <BitButton Variant="BitVariant.Outline" OnClick="DiscardEditor">Discard changes</BitButton>
                 </BitStack>
             </BitModal>
-            <BitModal @bind-IsOpen="isOpenCloseOnBack" CloseOnBack FullSize>
-                <div class="modal-content">
-                    <BitText Typography="BitTypography.H6">CloseOnBack</BitText>
-                    <BitText>Going back closes this Modal and leaves you on this page.</BitText>
-                    <BitButton OnClick="() => isOpenCloseOnBack = false">Close</BitButton>
-                </div>
+            <BitModal @bind-IsOpen="isOpenCloseOnBack" CloseOnBack FullSize ShowCloseButton HeaderText="CloseOnBack">
+                <BitText>Going back closes this Modal and leaves you on this page.</BitText>
             </BitModal>
         </DemoExample>
 

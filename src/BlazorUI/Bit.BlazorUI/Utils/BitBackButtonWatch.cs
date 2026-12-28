@@ -65,7 +65,11 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
             // boundary to hand it to.
             if (_disposed) return Closed;
 
-            await onError(ex);
+            try
+            {
+                await onError(ex);
+            }
+            catch { } // the app is still there all the same, and so is the surface: a call that fails says it is not
 
             return Stayed;
         }

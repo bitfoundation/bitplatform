@@ -47,7 +47,12 @@
         </div>
     </BitModal>
 
-    <BitModal @bind-IsOpen="_plainOpen" AriaLabel="Plain"><div id="plain-content"><button id="plain-close" @onclick="() => _plainOpen = false">Close</button></div></BitModal>
+    <BitModal @bind-IsOpen="_plainOpen" CloseOnBack="_plainBack" AriaLabel="Plain">
+        <div id="plain-content">
+            <button id="plain-close" @onclick="() => _plainOpen = false">Close</button>
+            <button id="plain-back" @onclick="() => _plainBack = true">Close on Back from now on</button>
+        </div>
+    </BitModal>
 
     <BitModal @bind-IsOpen="_guardOpen" CloseOnBack CanClose="() => Task.FromResult(_canClose)" AriaLabel="Guarded">
         <div id="guard-content"><button id="guard-allow" @onclick="() => _canClose = true">Allow</button></div>
@@ -133,6 +138,7 @@
 
     private bool _modalOpen;
     private bool _plainOpen;
+    private bool _plainBack;
     private bool _guardOpen;
     private bool _canClose;
     private bool _askOpen;

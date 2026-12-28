@@ -229,6 +229,71 @@ public class CloseOnBackTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual("guard", caught?.Message));
     }
 
+    // A call that fails tells the script the app is gone, and it lets go of a surface that is still open.
+    [TestMethod]
+    public async Task AnErrorThatCannotBeHandedOnShouldStillKeepThePage()
+    {
+        Func<Task<bool?>> onBack = () => throw new InvalidOperationException("guard");
+        Func<Exception, Task> onError = _ => throw new InvalidOperationException("boundary");
+        var type = typeof(BitModal).Assembly.GetType("Bit.BlazorUI.BitBackButtonWatch")!;
+        var watch = Activator.CreateInstance(type, Context.JSInterop.JSRuntime, Services, "surface", onBack, onError);
+        await (Task)type.GetMethod("SetAsync")!.Invoke(watch, [true])!;
+
+        Assert.AreEqual(0, await (Task<int>)type.GetMethod("_OnBack")!.Invoke(watch, null)!);
+
+        await (Task)type.GetMethod("SetAsync")!.Invoke(watch, [false])!;
+        Assert.HasCount(1, Calls(Unwatch));
+    }
+
+    // What the guard allows is the opening it was asked about, not the one that has replaced it.
+    [TestMethod]
+    [DataRow(typeof(BitModal), true)]
+    [DataRow(typeof(BitDialog), true)]
+    [DataRow(typeof(BitPanel), true)]
+    [DataRow(typeof(BitModal), false)]
+    [DataRow(typeof(BitDialog), false)]
+    [DataRow(typeof(BitPanel), false)]
+    public async Task AnAnswerShouldOnlyCloseTheOpeningItWasAskedAbout(Type surface, bool reopen)
+    {
+        var closings = 0;
+        var answer = new TaskCompletionSource<bool>();
+        object guard = surface == typeof(BitModal) ? (Func<Task<bool>>)(() => answer.Task)
+            : surface == typeof(BitDialog) ? EventCallback.Factory.Create<BitDialogDismissArgs>(this, (BitDialogDismissArgs _) => answer.Task)
+            : EventCallback.Factory.Create<BitPanelDismissArgs>(this, (BitPanelDismissArgs _) => answer.Task);
+        Dictionary<string, object> Values(bool isOpen) => new()
+        {
+            ["IsOpen"] = isOpen,
+            ["CloseOnBack"] = true,
+            ["IsOpenChanged"] = EventCallback.Factory.Create<bool>(this, (bool value) => { if (value is false) closings++; }),
+            [surface == typeof(BitModal) ? "CanClose" : "OnDismissing"] = guard,
+        };
+        void Show(IRenderedComponent<DynamicComponent> component, bool isOpen) => component.Render(parameters =>
+        {
+            parameters.Add(p => p.Type, surface);
+            parameters.Add(p => p.Parameters, Values(isOpen)!);
+        });
+
+        var component = RenderComponent<DynamicComponent>(parameters =>
+        {
+            parameters.Add(p => p.Type, surface);
+            parameters.Add(p => p.Parameters, Values(true)!);
+        });
+
+        var pending = AnswerBack(component);
+        Assert.IsFalse(pending.IsCompleted);
+
+        if (reopen)
+        {
+            Show(component, false);
+            Show(component, true);
+        }
+
+        answer.SetResult(true);
+
+        Assert.AreEqual(reopen ? 0 : 1, await pending);
+        Assert.AreEqual(reopen ? 0 : 1, closings);
+    }
+
     [TestMethod]
     public async Task GoingBackShouldDismissTheDialogAndNameItself()
     {

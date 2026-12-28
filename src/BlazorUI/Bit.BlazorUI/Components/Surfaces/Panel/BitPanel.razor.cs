@@ -906,6 +906,9 @@ public partial class BitPanel : BitComponentBase
         if (IsOpen) _openings++;
     }
 
+    // The opening the panel is at, the one still to be rendered included. What was allowed for one opening closes no other.
+    private int CurrentOpening => _renderedOpen ? _openings : _openings + 1;
+
     private async Task OnStateChangedAsync(bool reopened)
     {
         // Every way the panel can be opened or closed - the overlay, the Escape key, a swipe, the Open, Close
@@ -982,12 +985,14 @@ public partial class BitPanel : BitComponentBase
         if (OnDismissing.HasDelegate)
         {
             var args = new BitPanelDismissArgs(reason, e);
+            var opening = CurrentOpening;
 
             await OnDismissing.InvokeAsync(args);
 
             // The panel may have been closed - or taken off the page - while the callback was awaited, in
-            // which case there is nothing left here to close.
-            if (args.Cancel || IsDisposed || IsOpen is false) return false;
+            // which case there is nothing left here to close. One opened again since is another opening, which
+            // the callback was not asked about.
+            if (args.Cancel || IsDisposed || IsOpen is false || CurrentOpening != opening) return false;
         }
 
         // Kept for the dismissal callback, which is invoked from the render that closes the panel rather than

@@ -200,6 +200,88 @@ public class SurfaceBackE2ETests : E2ETestBase
         }
     }
 
+    // The second press as soon as the first has landed, before the entry it took is given back.
+    private Task GoBackTwiceAsync() => Page.EvaluateAsync("""
+        () => new Promise(resolve => {
+            const next = () => {
+                if (history.state?._bitBack?.depth !== 0) return setTimeout(next, 1);
+                history.back();
+                resolve();
+            };
+            history.back();
+            next();
+        })
+        """);
+
+    [TestMethod]
+    [DataRow("#ask-discard", false, true)]
+    [DataRow("#ask-keep", true, true)]
+    [DataRow("#ask-discard", false, false)]
+    [DataRow("#ask-keep", true, false)]
+    public async Task BackPressedAgainBeforeTheEntryIsGivenBack_KeepsThePage(string answer, bool stays, bool navigationApi)
+    {
+        if (navigationApi is false) await Page.AddInitScriptAsync("Object.defineProperty(window, 'navigation', { value: undefined });");
+
+        await OpenPageAsync();
+        await ShowAsync("#btn-ask", "#ask-content");
+
+        await GoBackTwiceAsync();
+        await AssertPageKeptAsync();
+        await WaitForDepthAsync(1);
+        await Expect(Page.Locator("#ask-content")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#back-log")).ToHaveTextAsync("asked");
+
+        await Page.Locator(answer).ClickAsync();
+        await WaitForDepthAsync(stays ? 1 : 0);
+        await AssertPageKeptAsync();
+        if (stays is false) await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task BackPressedTwice_ClosesTheSurfaceAndThenLeaves()
+    {
+        await OpenPageAsync();
+        await ShowAsync("#btn-modal", "#modal-content");
+        // An app that takes a moment to answer, though less than the entry is waited for.
+        await Page.EvaluateAsync("""
+            () => {
+                const layer = BitBlazorUI.Utils._back.layers[0];
+                const target = layer.dotnetObj;
+                layer.dotnetObj = { invokeMethodAsync: name => new Promise(r => setTimeout(r, 40)).then(() => target.invokeMethodAsync(name)) };
+            }
+            """);
+
+        await GoBackTwiceAsync();
+
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        await Expect(Page.Locator("#start-page")).ToBeVisibleAsync();
+    }
+
+    // The one on top is the one opened last, not the one that was asked to close on Back last.
+    [TestMethod]
+    public async Task CloseOnBackSetOnAnOpenSurface_LeavesTheOneOverItOnTop()
+    {
+        await OpenPageAsync();
+        await Page.Locator("#btn-plain").ClickAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+        await Page.EvaluateAsync("() => document.querySelector('#btn-dialog').click()");
+        await Expect(Page.Locator("#back-dialog")).ToBeVisibleAsync();
+        await WaitForDepthAsync(1);
+        await Page.EvaluateAsync("() => document.querySelector('#plain-back').click()");
+        await WaitForDepthAsync(2);
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#back-dialog")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
     [TestMethod]
     public async Task Back_OnABlockingDialog_IsRefusedAndSaysSo()
     {
@@ -286,7 +368,7 @@ public class SurfaceBackE2ETests : E2ETestBase
         if (navigationApi is false)
         {
             // Every Chromium the script supports has the API, and one without it forgets the entry (see handleBackEntryChange).
-            if (await Page.EvaluateAsync<bool>("() => /Chrome/.test(navigator.userAgent)")) return;
+            if (await Page.EvaluateAsync<bool>("() => /Chrome/.test(navigator.userAgent)")) Assert.Inconclusive("Chromium always has the Navigation API.");
 
             await Page.AddInitScriptAsync("Object.defineProperty(window, 'navigation', { value: undefined });");
         }
@@ -624,13 +706,21 @@ public class SurfaceBackE2ETests : E2ETestBase
 
     // As BitAppShell adds the id it keeps the scroll position under, once the page has rendered.
     [TestMethod]
-    public async Task WhatIsAddedToTheStateBehindASurface_IsKeptWhenBackClosesIt()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WhatIsAddedToTheStateBehindASurface_IsKeptWhenBackClosesIt(bool urlReplaced)
     {
         await OpenPageAsync();
+        // Without the Navigation API nothing tells of a state replaced on its own.
+        if (urlReplaced is false && await Page.EvaluateAsync<bool>("() => !window.navigation")) Assert.Inconclusive("Needs the Navigation API.");
+
         await ShowAsync("#btn-panel", "#back-panel .bit-pnl-cnt.bit-pnl-opn");
-        await Page.Locator("#panel-filter").ClickAsync();
-        await Expect(Page.Locator("#back-query")).ToHaveTextAsync("?filter=1");
-        await WaitForDepthAsync(1);
+        if (urlReplaced)
+        {
+            await Page.Locator("#panel-filter").ClickAsync();
+            await Expect(Page.Locator("#back-query")).ToHaveTextAsync("?filter=1");
+            await WaitForDepthAsync(1);
+        }
         await Page.EvaluateAsync("() => history.replaceState({ ...history.state, added: 'late' }, '')");
         await Page.WaitForTimeoutAsync(SettleTime);
 
@@ -638,7 +728,7 @@ public class SurfaceBackE2ETests : E2ETestBase
 
         await Expect(Page.Locator("#back-panel .bit-pnl-cnt.bit-pnl-opn")).ToHaveCountAsync(0);
         await WaitForDepthAsync(0);
-        Assert.AreEqual("?filter=1", new Uri(Page.Url).Query);
+        Assert.AreEqual(urlReplaced ? "?filter=1" : "", new Uri(Page.Url).Query);
         Assert.AreEqual("late", await Page.EvaluateAsync<string>("() => history.state.added"));
     }
 

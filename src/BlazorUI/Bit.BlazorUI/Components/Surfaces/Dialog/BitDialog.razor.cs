@@ -911,6 +911,9 @@ public partial class BitDialog : BitComponentBase
         if (IsOpen) _openings++;
     }
 
+    // The opening the Dialog is at, the one still to be rendered included. What was allowed for one opening closes no other.
+    private int CurrentOpening => _renderedOpen ? _openings : _openings + 1;
+
     private async Task HandleOpened(int generation)
     {
         // Remembered from the first opening on, so that a kept-mounted Dialog stays in the page from then
@@ -1315,8 +1318,12 @@ public partial class BitDialog : BitComponentBase
             if (OnDismissing.HasDelegate)
             {
                 var args = new BitDialogDismissArgs(reason);
+                var opening = CurrentOpening;
 
                 await OnDismissing.InvokeAsync(args);
+
+                // Closed by the page and opened again meanwhile: the answer was about the showing that is over.
+                if (IsOpen && CurrentOpening != opening) return false;
 
                 refused = args.Cancel;
 
