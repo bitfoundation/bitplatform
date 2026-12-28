@@ -323,7 +323,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     /// search engines read to show the hierarchy of the page in their results.
     /// <br />
     /// The whole hierarchy is written, including the items the overflow menu holds, and the Href of each
-    /// item is resolved against the base address of the app. It is off by default.
+    /// item is resolved against the base address of the app - an in-page one (<c>#section</c>) against the page the
+    /// breadcrumb is on. It is off by default.
     /// </summary>
     [Parameter] public bool StructuredData { get; set; }
 
@@ -690,7 +691,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
         await CloseCallout();
 
-        await FocusOverflowButton();
+        // A link to a place in the page has just scrolled there, which the focus must not scroll it back from.
+        await FocusOverflowButton(preventScroll: BitNavUrlMatcher.LeadsInPage(GetRawItemHref(item), _navigationManager));
     }
 
     // The overflow button either reveals the collapsed items in place or opens them in a menu, and in the
@@ -1607,9 +1609,9 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         catch (JSException) { } // the trail may already be gone with the items it revealed
     }
 
-    private async Task FocusOverflowButton()
+    private async Task FocusOverflowButton(bool preventScroll = false)
     {
-        await _overflowButtonRef.FocusSafelyAsync();
+        await _overflowButtonRef.FocusSafelyAsync(preventScroll);
     }
 
     private string GetItemKey(TItem item, string defaultKey)
@@ -1667,7 +1669,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     }
 
     // The address of a step of the hierarchy is an absolute one for a search engine, which the base
-    // address of the app is what turns the relative addresses of the items into.
+    // address of the app is what turns the relative addresses of the items into (an in-page one names its page first).
     private string? GetStructuredDataUrl(TItem item)
     {
         var href = ResolveHref(GetRawItemHref(item));

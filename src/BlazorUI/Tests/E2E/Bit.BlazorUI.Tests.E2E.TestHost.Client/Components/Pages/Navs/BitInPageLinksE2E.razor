@@ -1,0 +1,52 @@
+﻿@page "/e2e/in-page-links"
+
+<PageTitle>In-page links E2E</PageTitle>
+
+@* The components that close something on a click, or select an item by the URL, given links to a place in this very page.
+   Everything sits at the top of a page far taller than the screen, so a page scrolled back to it shows. *@
+
+<h1>In-page links</h1>
+
+<E2EStatus />
+
+<BitMenuButton Id="menu" Text="Menu" Items="_menuItems" TItem="BitMenuButtonItem" />
+
+<BitBreadcrumb Id="crumbs" Items="_crumbs" MaxDisplayedItems="1" OverflowIndex="0" TItem="BitBreadcrumbItem" />
+
+<BitNav Id="nav" Items="_navItems" OnSelectItem="(BitNavItem? item) => _selected += item?.Text" TItem="BitNavItem" />
+<p>Selected: <span id="selected">@_selected</span></p>
+
+<BitNavBar Id="bar" Items="_barItems" DrawerBreakpoint="BitScreenQuery.LtMd" TItem="BitNavBarItem" />
+
+<BitNavBar Id="bar-replaced" Items="_barItems" DrawerBreakpoint="BitScreenQuery.LtMd" TItem="BitNavBarItem"
+           ItemTemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+    <ItemTemplate Context="item">
+        <BitButton Id="@($"replaced-{item.Key}")" Href="@item.Url">@item.Text</BitButton>
+        <button type="button" id="toggle-@item.Key" @onclick="() => _toggles++">Toggle @item.Text</button>
+    </ItemTemplate>
+</BitNavBar>
+<p>Toggles: <span id="toggles">@_toggles</span></p>
+
+<div style="height: 3000px;"></div>
+<h2 id="far">Far</h2>
+<div style="height: 3000px;"></div>
+<h2 id="farther">Farther</h2>
+<div style="height: 3000px;"></div>
+
+@code {
+    private int _toggles;
+    private string _selected = string.Empty;
+
+    private readonly List<BitMenuButtonItem> _menuItems = [new() { Text = "Far", Key = "far", Href = "#far" }];
+
+    private readonly List<BitBreadcrumbItem> _crumbs = [new() { Text = "Far", Href = "#far" }, new() { Text = "Here", IsSelected = true }];
+
+    private readonly List<BitNavItem> _navItems =
+    [
+        new() { Text = "Overview", Url = "/e2e/in-page-links" },
+        new() { Text = "Far", Url = "#far" },
+        new() { Text = "Farther", Url = "#farther" }
+    ];
+
+    private readonly List<BitNavBarItem> _barItems = [new() { Text = "Far", Key = "far", Url = "#far" }];
+}

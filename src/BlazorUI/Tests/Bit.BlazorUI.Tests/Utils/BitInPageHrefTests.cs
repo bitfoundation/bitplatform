@@ -46,7 +46,9 @@ public class BitInPageHrefTests : BunitTestContext
         [nameof(BitNavBar<>)] = Of<BitNavBar<BitNavBarItem>>(
             (nameof(BitNavBar<>.Items), new List<BitNavBarItem> { new() { Text = "Section", Url = "#section" } })),
         [nameof(BitNavBarOption)] = Of<BitNavBar<BitNavBarOption>>(
-            (nameof(BitNavBar<>.ChildContent), Of<BitNavBarOption>((nameof(BitNavBarOption.Text), "Section"), (nameof(BitNavBarOption.Url), "#section"))))
+            (nameof(BitNavBar<>.ChildContent), Of<BitNavBarOption>((nameof(BitNavBarOption.Text), "Section"), (nameof(BitNavBarOption.Url), "#section")))),
+        [nameof(BitPagination)] = Of<BitPagination>(
+            (nameof(BitPagination.Count), 3), (nameof(BitPagination.DefaultSelectedPage), 2), (nameof(BitPagination.GetPageHref), (Func<int, string?>)(_ => "#section")))
     };
 
     public static IEnumerable<object[]> Components => _components.Keys.Select(name => new object[] { name });
@@ -136,6 +138,7 @@ public class BitInPageHrefTests : BunitTestContext
         DataRow(nameof(BitBadge)),
         DataRow(nameof(BitCard)),
         DataRow(nameof(BitPersona)),
+        DataRow(nameof(BitPagination)),
         DataRow(nameof(BitButtonGroup<>))
     ]
     public async Task AHostWithoutANavigationManagerShouldRenderTheFragmentAlone(string name)
@@ -169,9 +172,211 @@ public class BitInPageHrefTests : BunitTestContext
 
         Assert.IsEmpty(component.FindAll("[aria-current]"));
 
+        // A navigation Blazor raises, such as going back; a click on such an item raises none (see the next tests).
         await component.InvokeAsync(() => navigation.GoTo("https://host/docs?v=2#second"));
 
         component.WaitForAssertion(() => Assert.AreEqual("./docs?v=2#second", component.Find("[aria-current]").GetAttribute("href")));
+    }
+
+    private static readonly Dictionary<string, RenderFragment> _sections = new()
+    {
+        [nameof(BitNav<>)] = Of<BitNav<BitNavItem>>((nameof(BitNav<>.Items), new List<BitNavItem>
+        {
+            new() { Text = "Overview", Url = "/docs" }, new() { Text = "First", Url = "#first" }, new() { Text = "Second", Url = "#second" }
+        })),
+        [nameof(BitNavBar<>)] = Of<BitNavBar<BitNavBarItem>>((nameof(BitNavBar<>.Items), new List<BitNavBarItem>
+        {
+            new() { Text = "Overview", Url = "/docs" }, new() { Text = "First", Url = "#first" }, new() { Text = "Second", Url = "#second" }
+        })),
+        [nameof(BitMenuButton<>)] = Of<BitMenuButton<BitMenuButtonItem>>(
+            (nameof(BitMenuButton<>.IsOpen), true),
+            (nameof(BitMenuButton<>.Items), new List<BitMenuButtonItem>
+            {
+                new() { Text = "First", Href = "#first", Match = BitNavMatch.Exact }, new() { Text = "Second", Href = "#second", Match = BitNavMatch.Exact }
+            }))
+    };
+
+    [TestMethod,
+        DataRow(nameof(BitNav<>)),
+        DataRow(nameof(BitNavBar<>)),
+        DataRow(nameof(BitMenuButton<>))
+    ]
+    public async Task AClickOnAnInPageItemShouldMakeItTheCurrentOneWithoutANavigation(string name)
+    {
+        var navigation = AddNavigation("https://host/", "https://host/docs#first");
+
+        var component = Context.Render(_sections[name]);
+
+        Assert.AreEqual("./docs#first", component.Find("[aria-current]").GetAttribute("href"));
+
+        // Opened in another tab, the link leaves this page where it is.
+        await component.Find("a[href$='#second']").ClickAsync(new MouseEventArgs { CtrlKey = true });
+
+        Assert.AreEqual("./docs#first", component.Find("[aria-current]").GetAttribute("href"));
+
+        await component.Find("a[href$='#second']").ClickAsync(new MouseEventArgs());
+
+        component.WaitForAssertion(() => Assert.AreEqual("./docs#second", component.FindAll("[aria-current]").Single().GetAttribute("href")));
+
+        // Going back leads to the very address the navigation manager has held all along.
+        await component.InvokeAsync(() => navigation.GoTo("https://host/docs#first"));
+
+        component.WaitForAssertion(() => Assert.AreEqual("./docs#first", component.FindAll("[aria-current]").Single().GetAttribute("href")));
+    }
+
+    [TestMethod]
+    public void AClickOnAnInPageItemShouldReportTheSelectionOnce()
+    {
+        AddNavigation("https://host/", "https://host/docs");
+
+        List<string?> selected = [];
+        var items = new List<BitNavItem> { new() { Text = "First", Url = "#first" }, new() { Text = "Second", Url = "#second" } };
+
+        var component = RenderComponent<BitNav<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.OnSelectItem, item => selected.Add(item?.Text));
+        });
+
+        component.Find("a[href$='#second']").Click();
+
+        // Another match of the nav, over the address the navigation manager still holds, keeps it.
+        items.Add(new() { Text = "Third", Url = "#third" });
+        component.Render(parameters => parameters.Add(p => p.Items, items));
+
+        Assert.AreEqual("./docs#second", component.Find("[aria-current]").GetAttribute("href"));
+        CollectionAssert.AreEqual(new[] { "Second" }, selected);
+    }
+
+    [TestMethod,
+        DataRow("#far", true),
+        DataRow("/popups#far", true),
+        DataRow("/other#far", false),
+        DataRow("#", false)
+    ]
+    public void AMenuShouldHandTheFocusBackWithoutScrollingAwayFromTheSection(string href, bool preventScroll)
+    {
+        AddNavigation("https://host/", "https://host/popups");
+
+        var component = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
+        {
+            parameters.Bind(p => p.IsOpen, true, _ => { });
+            parameters.Add(p => p.Items, [new() { Text = "Far", Href = href }]);
+        });
+
+        component.Find(".bit-mnb-itm").Click();
+
+        component.WaitForAssertion(() => Assert.AreEqual(preventScroll, Context.JSInterop.VerifyFocusAsyncInvoke().Arguments[1]));
+    }
+
+    [TestMethod,
+        DataRow(true),
+        DataRow(false)
+    ]
+    public async Task ADrawerShouldCloseOnAnInPageLinkOfAReplacedItemAlone(bool inPage)
+    {
+        AddNavigation("https://host/", "https://host/docs");
+
+        Context.JSInterop.Setup<bool>("BitBlazorUI.NavBar.isInPageClick").SetResult(inPage);
+
+        var component = RenderComponent<BitNavBar<BitNavBarItem>>(parameters =>
+        {
+            parameters.Add(p => p.DrawerBreakpoint, BitScreenQuery.LtMd);
+            parameters.Bind(p => p.DrawerOpen, true, _ => { });
+            parameters.Add(p => p.ItemTemplateRenderMode, BitNavItemTemplateRenderMode.Replace);
+            parameters.Add(p => p.ItemTemplate, item => builder => builder.AddMarkupContent(0, "<a class=\"far\" href=\"./docs#far\">Far</a>"));
+            parameters.Add(p => p.Items, [new() { Text = "Far" }]);
+        });
+
+        await component.InvokeAsync(() => component.Instance._OnMatchChange(true));
+
+        component.Find(".bit-nbr-lit").Click();
+
+        component.WaitForAssertion(() => Assert.AreEqual(inPage is false, component.Instance.DrawerOpen));
+
+        var restores = Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"];
+
+        Assert.HasCount(inPage ? 1 : 0, restores);
+        if (inPage) Assert.AreEqual(true, restores[0].Arguments[3]);
+    }
+
+    [TestMethod]
+    public void AnItemNoTemplateReplacedShouldRenderNoClickHandlerAroundItsLink()
+    {
+        AddNavigation("https://host/", "https://host/docs");
+
+        var component = Context.Render(_components[nameof(BitNavBar<>)]);
+
+        Assert.IsFalse(component.Find(".bit-nbr-lit").HasAttribute("blazor:onclick"));
+    }
+
+    [TestMethod,
+        DataRow(nameof(BitNav<>)),
+        DataRow(nameof(BitNavBar<>)),
+        DataRow(nameof(BitMenuButton<>)),
+        DataRow(nameof(BitBreadcrumb<>)),
+        DataRow(nameof(BitLink))
+    ]
+    public async Task ANavigationManagerThatWasNeverInitializedShouldRenderTheFragmentAlone(string name)
+    {
+        Services.AddSingleton<NavigationManager>(new UninitializedNavigationManager());
+
+        var component = Context.Render(name is nameof(BitLink)
+            ? Of<BitLink>((nameof(BitLink.Href), "#section"), (nameof(BitLink.Match), BitNavMatch.Exact))
+            : _components[name]);
+
+        Assert.AreEqual("#section", component.Find("a").GetAttribute("href"));
+
+        await Context.DisposeComponentsAsync();
+    }
+
+    [TestMethod]
+    public void TheLogoLinkOfANavPanelShouldNameThePageItIsOn()
+    {
+        AddNavigation("https://host/", "https://host/docs");
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [new() { Text = "Home", Url = "/" }]);
+            parameters.Add(p => p.IconUrl, "logo.svg");
+            parameters.Add(p => p.IconNavUrl, "#top");
+        });
+
+        Assert.AreEqual("./docs#top", component.Find(".bit-npn-hln").GetAttribute("href"));
+    }
+
+    [TestMethod,
+        DataRow("#pricing ", "https://host/docs#pricing"),
+        DataRow("#sec 1", "https://host/docs#sec%201"),
+        DataRow("#sec%201", "https://host/docs#sec%201"),
+        DataRow("#caf\u00e9", "https://host/docs#caf%C3%A9")
+    ]
+    public void AnInPageItemShouldBeTheCurrentOneHoweverItsFragmentIsWritten(string url, string uri)
+    {
+        AddNavigation("https://host/", uri);
+
+        var component = RenderComponent<BitNav<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [new() { Text = "Other", Url = "#other" }, new() { Text = "Target", Url = url }]);
+        });
+
+        Assert.Contains("Target", component.Find("[aria-current]").TextContent);
+    }
+
+    [TestMethod,
+        DataRow("https://host/dashboard#", "/dashboard"),
+        DataRow("https://host/#", "/")
+    ]
+    public void APlaceholderItemShouldNotTakeTheSelectionFromThePage(string uri, string page)
+    {
+        AddNavigation("https://host/", uri);
+
+        var component = RenderComponent<BitNav<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [new() { Text = "Users", Url = "#" }, new() { Text = "Dashboard", Url = page }]);
+        });
+
+        Assert.Contains("Dashboard", component.Find("[aria-current]").TextContent);
     }
 
     [TestMethod,
@@ -206,6 +411,8 @@ public class BitInPageHrefTests : BunitTestContext
 
         protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, ChildContent);
     }
+
+    private sealed class UninitializedNavigationManager : NavigationManager;
 
     private sealed class TestNavigationManager : NavigationManager
     {

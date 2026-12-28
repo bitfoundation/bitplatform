@@ -434,7 +434,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         // The subscription is not tied to the mode: the mode is a parameter that can flip after the
         // component is initialized, and a nav that switched to the automatic mode later on still has to
         // follow the URL. The handler itself is the one that checks the mode.
-        _navigationManager.LocationChanged += OnLocationChanged;
+        _navigationManager.TryAddLocationChanged(OnLocationChanged);
 
         if (Mode == BitNavMode.Automatic)
         {
@@ -684,11 +684,23 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         if (IsDisposed) return;
         if (Mode is not BitNavMode.Automatic) return;
 
-        var currentItem = FindCurrentUrlItem(_items);
+        // An item naming the very section the URL ends with is a closer match than one of the page it is in, whichever
+        // of the two comes first.
+        var currentItem = (CurrentUrlMatcher.HasSection ? FindItem(_items, CurrentUrlMatcher.IsCurrentSection) : null)
+                       ?? FindItem(_items, IsCurrentUrlItem);
 
         if (isNavigation is false && IsSelected(currentItem)) return;
 
         _ = isPrerender ? AssignPrerenderedSelection(currentItem) : SetSelectedItem(currentItem);
+    }
+
+    // Selects from a click on a link to a place in the page, which is followed without a LocationChanged (see
+    // BitNavCurrentUrlMatcher.Follow).
+    internal void FollowInPageItem(TItem item, MouseEventArgs e)
+    {
+        if (e.StaysInTab(GetTarget(item)) is false || CurrentUrlMatcher.Follow(GetUrl(item)) is false) return;
+
+        SetSelectedItemByCurrentUrl(isNavigation: true);
     }
 
     private async Task AssignPrerenderedSelection(TItem? item)
@@ -756,18 +768,18 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         }
     }
 
-    // The first item pointing at the current URL, with every descendant asked before the items of the level it belongs to.
-    private TItem? FindCurrentUrlItem(List<TItem> items)
+    // The first item the match accepts, with every descendant asked before the items of the level it belongs to.
+    private TItem? FindItem(List<TItem> items, Func<TItem, bool> match)
     {
         foreach (var item in items)
         {
-            var found = FindCurrentUrlItem(GetChildItems(item));
+            var found = FindItem(GetChildItems(item), match);
             if (found is not null) return found;
         }
 
         foreach (var item in items)
         {
-            if (IsCurrentUrlItem(item)) return item;
+            if (match(item)) return item;
         }
 
         return null;
@@ -796,20 +808,22 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     }
 
     // Whether an item points at the page the app currently sits on (see BitNavCurrentUrlMatcher).
-    private bool IsCurrentUrlItem(TItem item)
-    {
-        _currentUrlMatcher ??= new(_navigationManager, GetUrl, GetAdditionalUrls, i => GetMatch(i) ?? Match ?? BitNavMatch.Exact);
+    private bool IsCurrentUrlItem(TItem item) => CurrentUrlMatcher.IsCurrent(item);
 
-        return _currentUrlMatcher.IsCurrent(item);
-    }
+    private BitNavCurrentUrlMatcher<TItem> CurrentUrlMatcher
+        => _currentUrlMatcher ??= new(_navigationManager, GetUrl, GetAdditionalUrls, i => GetMatch(i) ?? Match ?? BitNavMatch.Exact);
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         if (IsDisposed) return;
+
+        _currentUrlMatcher?.Reset();
+
         if (Mode is not BitNavMode.Automatic) return;
 
-        // A new selection renders the nav (SetSelectedItem); nothing else it draws reads the address, so a navigation that
-        // leaves the selection where it was draws nothing again.
+        // A new selection renders the nav (SetSelectedItem), and the in-page hrefs follow the address on their own
+        // (BitInPageHref); nothing else it draws reads the address, so a navigation that leaves the selection where it was
+        // draws nothing again here.
         SetSelectedItemByCurrentUrl(isNavigation: true);
     }
 
@@ -1289,7 +1303,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         if (IsDisposed || disposing is false) return;
 
-        _navigationManager.LocationChanged -= OnLocationChanged;
+        _navigationManager.TryRemoveLocationChanged(OnLocationChanged);
 
         _inPageHref?.Dispose();
 

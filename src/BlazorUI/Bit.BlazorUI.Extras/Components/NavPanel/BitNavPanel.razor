@@ -70,7 +70,7 @@
                                name: a link whose only content is an image with an empty alt has none at all.
                                A link showing a title is named by that title, the text a voice user reads out
                                to activate it, unless IconAriaLabel says otherwise. *@
-                            <a href="@IconNavUrl"
+                            <a href="@ResolveHref(IconNavUrl)"
                                class="bit-npn-hln"
                                style="@brandStyle"
                                aria-label="@(IconAriaLabel ?? (hasHeaderText ? null : AriaLabel ?? DefaultLogoAriaLabel))">

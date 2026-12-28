@@ -41,8 +41,9 @@
         // the focus out at its next focus fixup: a focus still inside it is as lost as one on the body.
         // Reports whether the focus was taken care of - handed back, or left where the user put it - which it
         // is not when there was no origin to hand it back to, or the origin has left the page: the caller then
-        // has the focus to place itself.
-        export function restoreFocus(key: string, onlyWhenLost: boolean, scopeId?: string | null): boolean {
+        // has the focus to place itself. `preventScroll` leaves the page where it is, for a popup closed by a link that
+        // has just scrolled it somewhere else.
+        export function restoreFocus(key: string, onlyWhenLost: boolean, scopeId?: string | null, preventScroll?: boolean): boolean {
             const element = Utils._focusOrigins.get(key);
             Utils._focusOrigins.delete(key);
 
@@ -58,7 +59,7 @@
                     if (active && active !== document.body && active !== document.documentElement && !scope?.contains(active)) return true;
                 }
 
-                element.focus();
+                element.focus({ preventScroll: preventScroll === true });
 
                 return true;
             } catch (e) { console.error("BitBlazorUI.Utils.restoreFocus:", e); return false; }

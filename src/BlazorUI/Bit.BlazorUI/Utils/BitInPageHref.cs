@@ -41,7 +41,7 @@ internal sealed class BitInPageHref(NavigationManager? navigationManager, Action
     /// </summary>
     internal string Resolve(string href)
     {
-        if (navigationManager is null || TryGetPage(out var page) is false) return href;
+        if (navigationManager is null || TryGetPage(navigationManager, out var page) is false) return href;
 
         if (_page is null && _disposed is false)
         {
@@ -49,9 +49,15 @@ internal sealed class BitInPageHref(NavigationManager? navigationManager, Action
             navigationManager.LocationChanged += OnLocationChanged;
         }
 
-        // The dot keeps the address on this site, also for a path like "//host".
-        return page is "/" ? href : $".{page}{href}";
+        return Resolve(page, href);
     }
+
+    /// <summary>
+    /// The address an href leads to where it is followed at once rather than rendered: an in-page one as it is rendered,
+    /// any other one as it is.
+    /// </summary>
+    internal static string Resolve(NavigationManager navigationManager, string href)
+        => IsInPage(href) && TryGetPage(navigationManager, out var page) ? Resolve(page, href) : href;
 
     public void Dispose()
     {
@@ -70,26 +76,22 @@ internal sealed class BitInPageHref(NavigationManager? navigationManager, Action
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         // A navigation inside the page changes the fragment alone, which none of the hrefs carries.
-        if (_disposed || TryGetPage(out var page) is false || page == _page) return;
+        if (_disposed || TryGetPage(navigationManager!, out var page) is false || page == _page) return;
 
         _page = page;
 
         refresh();
     }
 
-    private bool TryGetPage(out string page)
+    // The dot keeps the address on this site, also for a path like "//host".
+    private static string Resolve(string page, string href) => page is "/" ? href : $".{page}{href}";
+
+    private static bool TryGetPage(NavigationManager navigationManager, out string page)
     {
-        try
-        {
-            page = BitNavUrlMatcher.RemoveFragment(BitNavUrlMatcher.GetCurrentUrl(navigationManager!).Url);
+        var hasPage = navigationManager.TryGetUri() is not null;
 
-            return true;
-        }
-        catch (InvalidOperationException) // never initialized: rendered outside a page, such as for an email
-        {
-            page = string.Empty;
+        page = hasPage ? BitNavUrlMatcher.RemoveFragment(BitNavUrlMatcher.GetCurrentUrl(navigationManager).Url) : string.Empty;
 
-            return false;
-        }
+        return hasPage;
     }
 }
