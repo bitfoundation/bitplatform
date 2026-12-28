@@ -157,6 +157,7 @@ public class BitCardE2ETests : E2ETestBase
         var shortTitle = await BoxAsync(Part("crd-wrap-short", "bit-crd-ttl"));
         var shortAction = await BoxAsync(El("crd-wrap-short-act"));
         Assert.IsTrue(shortTitle.X + shortTitle.Width <= shortAction.X, "The action is not beside the short title.");
+        Assert.IsTrue(shortAction.Y < shortTitle.Y + shortTitle.Height && shortTitle.Y < shortAction.Y + shortAction.Height, "The action left the line of the short title.");
         Assert.IsTrue((await BoxAsync(El("crd-wrap-short"))).Width < (await BoxAsync(El("crd-wrap-box"))).Width * 0.75, "The card is wider than its content.");
     }
 
@@ -165,18 +166,23 @@ public class BitCardE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        var card = await BoxAsync(El("crd-wrap-tiny"));
-        Near((await BoxAsync(El("crd-wrap-tiny-box"))).Width, card.Width, "The card runs past its container");
+        foreach (var (id, rtl) in new[] { ("crd-wrap-tiny", false), ("crd-wrap-tiny-rtl", true) })
+        {
+            var card = await BoxAsync(El(id));
+            Near((await BoxAsync(El("crd-wrap-tiny-box"))).Width, card.Width, $"{id} runs past its container");
 
-        var edit = await BoxAsync(El("crd-wrap-tiny-edit"));
-        var remove = await BoxAsync(El("crd-wrap-tiny-remove"));
-        Assert.IsTrue(remove.Y >= edit.Y + edit.Height, "The actions did not wrap.");
-        Assert.IsTrue(edit.X >= card.X && remove.X >= card.X && remove.X + remove.Width <= card.X + card.Width, "The actions run past the card.");
+            var edit = await BoxAsync(El($"{id}-edit"));
+            var remove = await BoxAsync(El($"{id}-remove"));
+            Assert.IsTrue(remove.Y >= edit.Y + edit.Height, $"The actions of {id} did not wrap.");
 
-        // Each line of them ends where a single one does.
-        var padding = Px(await StyleAsync(Part("crd-wrap-tiny", "bit-crd-hdr"), "padding-inline-end"));
-        Near(card.X + card.Width - padding, edit.X + edit.Width, "The first line of the actions sits at the end");
-        Near(card.X + card.Width - padding, remove.X + remove.Width, "The second line of the actions sits at the end");
+            // Each line of them ends where a single one does, inside the card.
+            var padding = Px(await StyleAsync(Part(id, "bit-crd-hdr"), "padding-inline-end"));
+            foreach (var button in new[] { edit, remove })
+            {
+                Assert.IsTrue(button.X >= card.X && button.X + button.Width <= card.X + card.Width, $"The actions run past {id}.");
+                Near(padding, rtl ? button.X - card.X : card.X + card.Width - button.X - button.Width, $"Each line of the actions of {id} sits at the end");
+            }
+        }
 
         // A header with nothing but actions is held to its container the same way.
         var untitled = await BoxAsync(El("crd-wrap-untitled"));
