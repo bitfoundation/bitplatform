@@ -364,6 +364,46 @@ public class BitInPageHrefTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow("https://host/docs#section/", "#section", "#section/"),
+        DataRow("https://host/docs#section", "#section/", "#section"),
+        DataRow("https://host/docs#section/", "/docs#section", "/docs#section/"),
+        DataRow("https://host/docs?q=a/", "/docs?q=a", "/docs?q=a/")
+    ]
+    public void ASlashEndingAFragmentOrAQueryShouldTellTwoItemsApart(string uri, string other, string target)
+    {
+        AddNavigation("https://host/", uri);
+
+        var component = RenderComponent<BitNav<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [new() { Text = "Other", Url = other }, new() { Text = "Target", Url = target }]);
+        });
+
+        Assert.Contains("Target", component.Find("[aria-current]").TextContent);
+    }
+
+    [TestMethod,
+        DataRow("https://host/docs?gclid=visitor-1", "https://host/docs#section", "./docs?gclid=visitor-1#section"),
+        DataRow("https://host/?gclid=visitor-1", "https://host/#section", "./?gclid=visitor-1#section"),
+        DataRow("https://host/docs", "https://host/docs#section", "./docs#section")
+    ]
+    public void TheStructuredDataOfABreadcrumbShouldLeaveOutTheQueryOfTheVisit(string uri, string published, string link)
+    {
+        AddNavigation("https://host/", uri);
+
+        var component = RenderComponent<BitBreadcrumb<BitBreadcrumbItem>>(parameters =>
+        {
+            parameters.Add(p => p.StructuredData, true);
+            parameters.Add(p => p.Items, [new() { Text = "Section", Href = "#section" }]);
+        });
+
+        var json = component.Find("script").TextContent;
+
+        Assert.Contains($"\"{published}\"", json);
+        Assert.DoesNotContain("visitor-1", json);
+        Assert.AreEqual(link, component.Find("a").GetAttribute("href"));
+    }
+
+    [TestMethod,
         DataRow("https://host/dashboard#", "/dashboard"),
         DataRow("https://host/#", "/")
     ]

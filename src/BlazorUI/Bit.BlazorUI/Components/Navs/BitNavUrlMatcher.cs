@@ -188,18 +188,19 @@ internal static class BitNavUrlMatcher
     }
 
     // URLs are compared the way the browser treats them: the case of the path does not distinguish two
-    // pages, and a trailing slash does not either. This mirrors what Blazor's own NavLink does.
+    // pages, and a trailing slash of it does not either. This mirrors what Blazor's own NavLink does. A slash that ends a
+    // query or a fragment is a part of its value ("#section/" is another place than "#section").
     private static bool UrlEquals(string current, string url)
     {
         if (string.Equals(current, url, StringComparison.OrdinalIgnoreCase)) return true;
 
         // "/products" is the same page as "/products/", whichever of the two carries the slash.
-        if (current.Length == url.Length - 1 && url[^1] == '/')
+        if (current.Length == url.Length - 1 && url[^1] == '/' && url.IndexOfAny(_UrlSeparators) < 0)
         {
             return url.StartsWith(current, StringComparison.OrdinalIgnoreCase);
         }
 
-        if (url.Length == current.Length - 1 && current[^1] == '/')
+        if (url.Length == current.Length - 1 && current[^1] == '/' && current.IndexOfAny(_UrlSeparators) < 0)
         {
             return current.StartsWith(url, StringComparison.OrdinalIgnoreCase);
         }

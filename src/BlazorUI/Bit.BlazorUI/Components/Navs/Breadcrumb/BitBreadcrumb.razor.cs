@@ -324,7 +324,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     /// <br />
     /// The whole hierarchy is written, including the items the overflow menu holds, and the Href of each
     /// item is resolved against the base address of the app - an in-page one (<c>#section</c>) against the page the
-    /// breadcrumb is on. It is off by default.
+    /// breadcrumb is on, without its query string. It is off by default.
     /// </summary>
     [Parameter] public bool StructuredData { get; set; }
 
@@ -1672,9 +1672,20 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // address of the app is what turns the relative addresses of the items into (an in-page one names its page first).
     private string? GetStructuredDataUrl(TItem item)
     {
-        var href = ResolveHref(GetRawItemHref(item));
+        var rawHref = GetRawItemHref(item);
+        var href = ResolveHref(rawHref);
 
         if (href.HasValue() is false) return null;
+
+        // The query string belongs to the visit (a campaign, a session), so it is not published as a part of the
+        // address of the page, while the link the reader follows keeps it.
+        if (BitInPageHref.IsInPage(rawHref))
+        {
+            var page = href![..^rawHref!.Length];
+            var queryIndex = page.IndexOf('?');
+
+            href = $"{(queryIndex < 0 ? page : page[..queryIndex])}{rawHref}";
+        }
 
         try
         {
