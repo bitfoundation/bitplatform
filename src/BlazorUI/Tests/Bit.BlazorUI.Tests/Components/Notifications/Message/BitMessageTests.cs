@@ -569,30 +569,43 @@ public class BitMessageTests : BunitTestContext
     }
 
     [TestMethod,
-        DataRow(false),
-        DataRow(true)
+        DataRow(false, false, false),
+        DataRow(false, false, true),
+        DataRow(false, true, false),
+        DataRow(false, true, true),
+        DataRow(true, false, true),
+        DataRow(true, true, true)
     ]
-    public void BitMessageShouldMarkTheActionsOfAnUnfoldedSingleLineMessage(bool multiline)
+    public void BitMessageShouldMarkTheActionsBesideTheRoundButtonsOfASingleLineMessage(bool multiline, bool truncate, bool dismissible)
     {
         var component = RenderComponent<BitMessage>(parameters =>
         {
-            parameters.Add(p => p.Truncate, true);
+            parameters.Add(p => p.Truncate, truncate);
             parameters.Add(p => p.Multiline, multiline);
             parameters.Add(p => p.MaxLines, multiline ? 2 : null);
+            parameters.Add(p => p.Dismissible, dismissible);
             parameters.Add(p => p.Actions, "<button>Retry</button>");
         });
 
-        Assert.IsFalse(component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
+        AssertActions();
+
+        if (truncate is false) return;
+
+        // Unfolding the message changes nothing about where its actions sit.
+        component.Find(".bit-msg-exb").Click();
+        AssertActions();
 
         component.Find(".bit-msg-exb").Click();
+        AssertActions();
 
-        // The actions of a multiline message have a layout of their own, folded or not.
-        Assert.AreEqual(multiline is false, component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
-        Assert.AreEqual(multiline, component.Find(".bit-msg-act").ClassList.Contains("bit-msg-mac"));
+        void AssertActions()
+        {
+            var classes = component.Find(".bit-msg-act").ClassList;
+            Assert.AreEqual(multiline is false && (truncate || dismissible), classes.Contains("bit-msg-abt"));
 
-        component.Find(".bit-msg-exb").Click();
-
-        Assert.IsFalse(component.Find(".bit-msg-act").ClassList.Contains("bit-msg-aex"));
+            // The actions of a multiline message have a layout of their own, whatever is beside them.
+            Assert.AreEqual(multiline, classes.Contains("bit-msg-mac"));
+        }
     }
 
     [TestMethod,

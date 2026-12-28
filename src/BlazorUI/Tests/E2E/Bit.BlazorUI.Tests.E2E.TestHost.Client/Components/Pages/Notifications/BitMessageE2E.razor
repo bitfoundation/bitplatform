@@ -206,6 +206,27 @@
             <Actions><BitButton Size="BitSize.Small">Reconnect</BitButton><BitButton Size="BitSize.Small">Troubleshoot</BitButton></Actions>
         </BitMessage>
     </div>
+    <div class="msg-box">
+        @foreach (var size in _sizes)
+        {
+            <BitMessage @key="size" Id="@($"act-level-{size}")" Size="size" Truncate OnDismiss="() => { }">
+                <Content>@LongText</Content>
+                <Actions><BitButton Size="size">Open</BitButton></Actions>
+            </BitMessage>
+        }
+        <BitMessage Id="act-tall" Truncate>
+            <Content>@LongText</Content>
+            <Actions><BitButton Size="BitSize.Large">Open</BitButton></Actions>
+        </BitMessage>
+        <BitMessage Id="act-mixed" Truncate>
+            <Content>@LongText</Content>
+            <Actions><BitButton>Open</BitButton><BitButton Size="BitSize.Small">Skip</BitButton></Actions>
+        </BitMessage>
+        <BitMessage Id="act-mixed-multi" Multiline>
+            <Content>@LongText</Content>
+            <Actions><BitButton>Open</BitButton><BitButton Size="BitSize.Small">Skip</BitButton></Actions>
+        </BitMessage>
+    </div>
     <div class="msg-box msg-narrow">
         <BitMessage Id="act-expand" Truncate OnDismiss="() => { }">
             <Content>@LongText</Content>

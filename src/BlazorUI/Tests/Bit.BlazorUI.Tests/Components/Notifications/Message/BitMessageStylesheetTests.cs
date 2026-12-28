@@ -161,7 +161,7 @@ public class BitMessageStylesheetTests
     }
 
     [TestMethod]
-    public void BitMessageActionsShouldBeCenteredOnTheLineAndKeepAGap()
+    public void BitMessageActionsShouldBeCenteredOnTheLineOrTheRoundButtonsAndKeepAGap()
     {
         var stylesheet = ReadStylesheet();
         var actions = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-act {");
@@ -170,11 +170,14 @@ public class BitMessageStylesheetTests
         StringAssert.Contains(actions, "align-self: center;");
         StringAssert.Contains(actions, "gap: spacing(1);");
 
-        // The text of an unfolded message is taller than the line, so its actions keep to the height of the round buttons.
-        var unfolded = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-aex {");
-        StringAssert.Contains(unfolded, "align-self: start;");
-        StringAssert.Contains(unfolded, "min-height: var(--bit-msg-btn-size, #{$siz-ctrl-md});");
-        Assert.IsTrue(stylesheet.IndexOf("\n.bit-msg-aex {", StringComparison.Ordinal) > stylesheet.IndexOf("\n.bit-msg-act {", StringComparison.Ordinal));
+        // Actions of different heights share a middle, and one taller than the cap never starts above the message.
+        StringAssert.Contains(actions, "align-items: safe center;");
+
+        // The message can be taller than its round buttons, which sit at its top, so the actions keep to their height.
+        var besideButtons = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-abt {");
+        StringAssert.Contains(besideButtons, "align-self: start;");
+        StringAssert.Contains(besideButtons, "min-height: var(--bit-msg-btn-size, #{$siz-ctrl-md});");
+        Assert.IsTrue(stylesheet.IndexOf("\n.bit-msg-abt {", StringComparison.Ordinal) > stylesheet.IndexOf("\n.bit-msg-act {", StringComparison.Ordinal));
     }
 
     [TestMethod]

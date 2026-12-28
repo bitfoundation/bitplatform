@@ -788,6 +788,69 @@ public class BitMessageE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Actions_BesideTheRoundButtons_AreLevelWithThem_FoldedAndUnfolded()
+    {
+        await OpenAsync("/e2e/message");
+
+        foreach (var size in new[] { "Small", "Medium", "Large" })
+        {
+            var id = $"act-level-{size}";
+            var folded = await AssertLevelAsync(id, "folded");
+
+            await Page.ClickAsync($"#{id} .bit-msg-exb");
+            await Expect(Part(id, "bit-msg-exb")).ToHaveAttributeAsync("aria-expanded", "true");
+
+            var unfolded = await AssertLevelAsync(id, "unfolded");
+            Assert.AreEqual(folded, unfolded, 0.5, $"The action of {id} moves as the message is unfolded.");
+        }
+
+        // How far the action starts below the top of its message, once it is found level with the dismiss button.
+        async Task<double> AssertLevelAsync(string id, string state)
+        {
+            var message = await Page.BoxAsync($"#{id}");
+            var action = await Page.BoxAsync($"#{id} .bit-btn");
+            var dismiss = await Page.BoxAsync($"#{id} .bit-msg-dmb");
+            Assert.AreEqual((dismiss.Top + dismiss.Bottom) / 2, (action.Top + action.Bottom) / 2, 1, $"The action of {id} is not level with the dismiss button, {state}.");
+            return action.Top - message.Top;
+        }
+    }
+
+    [TestMethod]
+    public async Task Actions_TallerThanTheLine_StartInsideAnUnfoldedMessage()
+    {
+        await OpenAsync("/e2e/message");
+
+        await Page.ClickAsync("#act-tall .bit-msg-exb");
+        await Expect(Part("act-tall", "bit-msg-exb")).ToHaveAttributeAsync("aria-expanded", "true");
+
+        var message = await Page.BoxAsync("#act-tall");
+        var action = await Page.BoxAsync("#act-tall .bit-btn");
+        Assert.IsTrue(action.Top >= message.Top, $"The action starts {message.Top - action.Top}px above the message.");
+        Assert.IsTrue(action.Bottom <= message.Bottom, "The action ends inside the message.");
+    }
+
+    [TestMethod]
+    public async Task Actions_OfDifferentHeights_KeepTheirOwnAndShareAMiddle()
+    {
+        await OpenAsync("/e2e/message");
+
+        await AssertMixedAsync("act-mixed", "folded");
+        await AssertMixedAsync("act-mixed-multi", "multiline");
+
+        await Page.ClickAsync("#act-mixed .bit-msg-exb");
+        await Expect(Part("act-mixed", "bit-msg-exb")).ToHaveAttributeAsync("aria-expanded", "true");
+        await AssertMixedAsync("act-mixed", "unfolded");
+
+        async Task AssertMixedAsync(string id, string state)
+        {
+            var medium = await Page.BoxAsync($"#{id} .bit-btn >> nth=0");
+            var small = await Page.BoxAsync($"#{id} .bit-btn >> nth=1");
+            Assert.IsTrue(small.Height < medium.Height - 1, $"The small action of {id} is stretched to {small.Height}px, {state}.");
+            Assert.AreEqual((medium.Top + medium.Bottom) / 2, (small.Top + small.Bottom) / 2, 1, $"The actions of {id} do not share a middle, {state}.");
+        }
+    }
+
+    [TestMethod]
     public async Task Actions_OnMultiline_StayBesideTheContentWhereBothFit_AndWrapOnlyWhereTheyDoNot()
     {
         await OpenAsync("/e2e/message");
