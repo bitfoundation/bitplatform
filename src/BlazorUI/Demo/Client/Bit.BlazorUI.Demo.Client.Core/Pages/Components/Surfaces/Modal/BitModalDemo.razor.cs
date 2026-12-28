@@ -96,6 +96,13 @@ public partial class BitModalDemo
         },
         new()
         {
+            Name = "CloseOnBack",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Closes the Modal instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. CanClose is asked first, and a refusal keeps the Modal and the page; with several open, the last one opened closes. While it is open the Modal has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a Modal opened as the page loads.",
+        },
+        new()
+        {
             Name = "DefaultIsOpen",
             Type = "bool?",
             DefaultValue = "null",
@@ -579,6 +586,7 @@ public partial class BitModalDemo
     private bool isOpenBlocking;
     private bool isOpenNoEscape;
     private bool isOpenCanClose;
+    private bool isOpenCloseOnBack;
     private string? editorName;
     private void OpenCanClose()
     {

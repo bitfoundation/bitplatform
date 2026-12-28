@@ -78,6 +78,13 @@ public partial class BitPanelDemo
         },
         new()
         {
+            Name = "CloseOnBack",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Closes the panel instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it, which keeps the panel and the page; with several open, the last one opened closes. While it is open the panel has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a panel opened as the page loads.",
+        },
+        new()
+        {
             Name = "Footer",
             Type = "RenderFragment?",
             DefaultValue = "null",
@@ -590,7 +597,8 @@ public partial class BitPanelDemo
                 new() { Name = "Overlay", Description = "A click on the overlay.", Value = "1" },
                 new() { Name = "Escape", Description = "The Escape key.", Value = "2" },
                 new() { Name = "Swipe", Description = "A swipe towards the edge the panel slid in from.", Value = "3" },
-                new() { Name = "CloseButton", Description = "The close button in the header.", Value = "4" }
+                new() { Name = "CloseButton", Description = "The close button in the header.", Value = "4" },
+                new() { Name = "Back", Description = "Going back, on a panel with CloseOnBack.", Value = "5" }
             ]
         }
     ];
@@ -612,6 +620,7 @@ public partial class BitPanelDemo
     private bool overlayBlocking;
     private bool overlayNoEscape;
     private bool overlayModeless;
+    private bool overlayCloseOnBack;
     private int overlayClickCount;
     private int escapeKeyCount;
     private int dismissCount;

@@ -20,6 +20,7 @@ public partial class BitDialog : BitComponentBase
 
     private bool _isLoading;
     private float _offsetTop;
+    private BitBackButtonWatch? _backButtonWatch;
     private bool _internalIsOpen;
     // How many times the Dialog has been rendered open after being closed, and the one of them that was handled. On a
     // circuit a Dialog closed and opened again within one round trip is open at both of the renders that are reported, and
@@ -91,6 +92,8 @@ public partial class BitDialog : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -244,6 +247,25 @@ public partial class BitDialog : BitComponentBase
     /// Gets or sets the name of the icon to display for the close button from the built-in Fluent UI icons.
     /// </summary>
     [Parameter] public string? CloseIconName { get; set; }
+
+    /// <summary>
+    /// Closes the Dialog instead of leaving the page when the user goes back - with the Back button of the browser, or the
+    /// back button or gesture of a phone.
+    /// </summary>
+    /// <remarks>
+    /// While it is open the Dialog has an entry of its own in the browser's history, at the same url, which is what going
+    /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
+    /// last one opened.
+    /// <br />
+    /// Going back is a dismissal like the Escape key: <see cref="OnDismissing"/> can refuse it, and a blocking Dialog
+    /// (<see cref="Blocking"/>) always does, since it can only be answered with one of its buttons. A Dialog that refuses
+    /// it stays open on the page it is on, and says so as it does for any other gesture
+    /// (<see cref="OnDismissPrevented"/>). <see cref="CloseOnEscape"/> is about the key, and does not turn it off.
+    /// <br />
+    /// A browser may skip an entry added before the user has touched the page, so a Dialog opened as the page loads
+    /// can still be left together with it.
+    /// </remarks>
+    [Parameter] public bool CloseOnBack { get; set; }
 
     /// <summary>
     /// Dismisses the Dialog when the Escape key is pressed while the focus is inside it.
@@ -822,6 +844,8 @@ public partial class BitDialog : BitComponentBase
 
         // Opened, but not in the page yet: the render that puts it there is still to come.
         if (IsOpen && _renderedOpen is false) return;
+
+        WatchBackButton();
 
         var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
 
@@ -1407,6 +1431,44 @@ public partial class BitDialog : BitComponentBase
         await InvokeAsync(StateHasChanged);
     }
 
+    // Never waited for: the steps of opening are the ones the user is looking at.
+    private void WatchBackButton()
+    {
+        var wanted = IsOpen && Visibility == BitVisibility.Visible && CloseOnBack && IsDisposed is false;
+
+        if (_backButtonWatch is null)
+        {
+            if (wanted is false) return;
+
+            _backButtonWatch = new(_js, _services, HandleOnBack);
+        }
+
+        _ = _backButtonWatch.SetAsync(wanted);
+    }
+
+    // Answers whether the Dialog closed: while it has not, the page is not left either.
+    private async Task<bool> HandleOnBack()
+    {
+        if (IsDisposed || IsOpen is false) return true;
+
+        if (Disabled || _isLoading || _isDismissing) return false;
+
+        if (Blocking)
+        {
+            await PreventDismiss(BitDialogDismissReason.Back);
+            return IsOpen is false;
+        }
+
+        await DismissDialog(new MouseEventArgs(), BitDialogDismissReason.Back);
+
+        if (IsDisposed) return true;
+
+        // Called from the JS side rather than as an event handler of the markup, so nothing re-renders it on its own.
+        await InvokeAsync(StateHasChanged);
+
+        return IsOpen is false;
+    }
+
     private async Task HandleOnCloseClick(MouseEventArgs e)
     {
         if (Disabled || _isLoading || _isDismissing) return;
@@ -1601,6 +1663,11 @@ public partial class BitDialog : BitComponentBase
         // its showing, the focus trap, the drag handlers, and above all the scroll lock - a page left with
         // overflow:hidden on its body cannot be scrolled again without a reload.
         CompletePending(Result = null);
+
+        if (_backButtonWatch is not null)
+        {
+            await _backButtonWatch.DisposeAsync();
+        }
 
         try
         {

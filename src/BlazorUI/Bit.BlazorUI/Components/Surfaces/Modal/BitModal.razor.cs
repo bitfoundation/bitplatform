@@ -15,6 +15,7 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitModal : BitComponentBase
 {
+    private BitBackButtonWatch? _backButtonWatch;
     private bool _internalIsOpen;
     // How many times the Modal has been rendered open after being closed, and the one of them that was handled. On a
     // circuit a Modal closed and opened again within one round trip is open at both of the renders that are reported, and
@@ -109,6 +110,8 @@ public partial class BitModal : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -237,6 +240,24 @@ public partial class BitModal : BitComponentBase
     /// For external icon libraries, use <see cref="CloseIcon"/> instead.
     /// </remarks>
     [Parameter] public string? CloseIconName { get; set; }
+
+    /// <summary>
+    /// Closes the Modal instead of leaving the page when the user goes back - with the Back button of the browser, or the
+    /// back button or gesture of a phone.
+    /// </summary>
+    /// <remarks>
+    /// While it is open the Modal has an entry of its own in the browser's history, at the same url, which is what going
+    /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
+    /// last one opened.
+    /// <br />
+    /// Going back is a dismissal by the user like the Escape key: <see cref="CanClose"/> is asked first, and while it
+    /// answers false the Modal and the page both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are
+    /// about the overlay and the key, and do not turn it off.
+    /// <br />
+    /// A browser may skip an entry added before the user has touched the page, so a Modal opened as the page loads
+    /// can still be left together with it.
+    /// </remarks>
+    [Parameter] public bool CloseOnBack { get; set; }
 
     /// <summary>
     /// The initial opening state of the Modal in the uncontrolled mode, which is when the
@@ -868,6 +889,8 @@ public partial class BitModal : BitComponentBase
         // Opened, but not in the page yet: the render that puts it there is still to come.
         if (IsOpen && _renderedOpen is false) return;
 
+        WatchBackButton();
+
         var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
 
         if (_internalIsOpen == IsOpen && reopened is false)
@@ -1196,6 +1219,37 @@ public partial class BitModal : BitComponentBase
         if (IsDisposing) return;
 
         await InvokeAsync(StateHasChanged);
+    }
+
+    // Never waited for: the steps of opening are the ones the user is looking at.
+    private void WatchBackButton()
+    {
+        var wanted = IsOpen && IsShown && (_params.CloseOnBack ?? false) && IsDisposed is false;
+
+        if (_backButtonWatch is null)
+        {
+            if (wanted is false) return;
+
+            _backButtonWatch = new(_js, _services, HandleOnBack);
+        }
+
+        _ = _backButtonWatch.SetAsync(wanted);
+    }
+
+    // Answers whether the Modal closed: while it has not, the page is not left either.
+    private async Task<bool> HandleOnBack()
+    {
+        if (IsDisposing || IsOpen is false) return true;
+
+        if (_params.Disabled is true) return false;
+
+        await TryDismiss();
+
+        if (IsDisposing) return true;
+
+        await InvokeAsync(StateHasChanged);
+
+        return IsOpen is false;
     }
 
     private async Task HandleOnCloseClick(MouseEventArgs e)
@@ -1791,7 +1845,7 @@ public partial class BitModal : BitComponentBase
     /// Non-nullable bools cannot distinguish "not set" from "explicitly false", so they merge
     /// asymmetrically and the component param only expresses the "stronger" intent for that flag:
     /// <list type="bullet">
-    /// <item><see cref="AbsolutePosition"/>, <see cref="AutoToggleScroll"/>, <see cref="Blocking"/>, <see cref="BitComponentBase.Disabled"/>,
+    /// <item><see cref="AbsolutePosition"/>, <see cref="AutoToggleScroll"/>, <see cref="Blocking"/>, <see cref="CloseOnBack"/>, <see cref="BitComponentBase.Disabled"/>,
     /// <see cref="Draggable"/>, <see cref="FullHeight"/>, <see cref="FullSize"/>, <see cref="FullWidth"/>,
     /// <see cref="KeepMounted"/>, <see cref="ModeFull"/>, <see cref="Modeless"/>, <see cref="NoAutoFocus"/>,
     /// <see cref="NoBorder"/>, <see cref="NoDismissOnEscape"/>, <see cref="NoFocusTrap"/>,
@@ -1836,6 +1890,7 @@ public partial class BitModal : BitComponentBase
             CloseButtonTitle = Merge(nameof(CloseButtonTitle), CloseButtonTitle, p.CloseButtonTitle),
             CloseIcon = Merge(nameof(CloseIcon), CloseIcon, p.CloseIcon),
             CloseIconName = Merge(nameof(CloseIconName), CloseIconName, p.CloseIconName),
+            CloseOnBack = Merge(nameof(CloseOnBack), On(CloseOnBack), p.CloseOnBack),
             CloseOnNavigation = p.CloseOnNavigation,
             DragElementSelector = Merge(nameof(DragElementSelector), DragElementSelector, p.DragElementSelector),
             Draggable = Merge(nameof(Draggable), On(Draggable), p.Draggable),
@@ -1965,6 +2020,11 @@ public partial class BitModal : BitComponentBase
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return;
+
+        if (_backButtonWatch is not null)
+        {
+            await _backButtonWatch.DisposeAsync();
+        }
 
         // A Modal disposed while it is still open never reaches its close, so the registrations it made on
         // the JS side - the focus trap, the hold on the page behind it, the gestures it was handing to the

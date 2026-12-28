@@ -132,7 +132,8 @@
             <div>
                 <b>OnOverlayClick</b> and <b>OnEscapeKeyDown</b> fire even when the dismissal is refused, and
                 <b>OnDismiss</b> fires for every closing. An Escape that closes a popup inside the panel - an open
-                dropdown list - is left to that popup.
+                dropdown list - is left to that popup. With <b>CloseOnBack</b>, the browser's Back button - or the back
+                gesture of a phone - closes the panel instead of leaving the page.
             </div>
             <br />
             <div class="controls">
@@ -140,6 +141,7 @@
                 <BitToggle @bind-Value="overlayBlocking" Label="Blocking" />
                 <BitToggle @bind-Value="overlayNoEscape" Label="NoDismissOnEscape" />
                 <BitToggle @bind-Value="overlayModeless" Label="Modeless" />
+                <BitToggle @bind-Value="overlayCloseOnBack" Label="CloseOnBack" />
             </div>
             <br />
             <div class="btn-container">
@@ -152,6 +154,7 @@
                       Blocking="overlayBlocking"
                       NoDismissOnEscape="overlayNoEscape"
                       Modeless="overlayModeless"
+                      CloseOnBack="overlayCloseOnBack"
                       HeaderText="Overlay and dismissal"
                       ShowCloseButton
                       OnOverlayClick="() => overlayClickCount++"

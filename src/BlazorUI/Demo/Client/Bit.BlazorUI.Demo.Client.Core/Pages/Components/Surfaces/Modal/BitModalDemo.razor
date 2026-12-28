@@ -177,15 +177,21 @@
             <div>
                 <b>Blocking</b> ignores clicks on the overlay; Escape still closes the Modal unless
                 <b>NoDismissOnEscape</b> is set too, so always leave a visible way out. <b>CanClose</b> is asked
-                before the user closes the Modal (close button, overlay, Escape) and keeps it open by answering false -
-                closing it from code is not asked. A refused dismissal is answered with a short pulse (a ring under
+                before the user closes the Modal (close button, overlay, Escape, going back) and keeps it open by answering
+                false - closing it from code is not asked. A refused dismissal is answered with a short pulse (a ring under
                 reduced motion).
+            </div>
+            <br />
+            <div>
+                With <b>CloseOnBack</b>, the browser's Back button - or the back gesture of a phone - closes the Modal instead of
+                leaving the page, which is what a <b>FullSize</b> Modal that looks like a page of its own is expected to do.
             </div>
             <br />
             <div class="example-box">
                 <BitButton OnClick="() => isOpenBlocking = true">Blocking</BitButton>
                 <BitButton Variant="BitVariant.Outline" OnClick="() => isOpenNoEscape = true">Blocking + NoDismissOnEscape</BitButton>
                 <BitButton Variant="BitVariant.Outline" OnClick="OpenCanClose">CanClose</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="() => isOpenCloseOnBack = true">CloseOnBack</BitButton>
             </div>
             <BitModal @bind-IsOpen="isOpenBlocking" Blocking>
                 <div class="modal-content">
@@ -207,6 +213,13 @@
                     <BitText>Type something, then try to close: the Modal stays open until the field is cleared or the changes are discarded.</BitText>
                     <BitButton Variant="BitVariant.Outline" OnClick="DiscardEditor">Discard changes</BitButton>
                 </BitStack>
+            </BitModal>
+            <BitModal @bind-IsOpen="isOpenCloseOnBack" CloseOnBack FullSize>
+                <div class="modal-content">
+                    <BitText Typography="BitTypography.H6">CloseOnBack</BitText>
+                    <BitText>Going back closes this Modal and leaves you on this page.</BitText>
+                    <BitButton OnClick="() => isOpenCloseOnBack = false">Close</BitButton>
+                </div>
             </BitModal>
         </DemoExample>
 

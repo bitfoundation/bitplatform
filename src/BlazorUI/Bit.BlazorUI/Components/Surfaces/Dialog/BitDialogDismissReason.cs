@@ -37,5 +37,10 @@ public enum BitDialogDismissReason
     /// <summary>
     /// The page closed the Dialog itself, by setting IsOpen or by calling Close or Toggle.
     /// </summary>
-    Programmatic
+    Programmatic,
+
+    /// <summary>
+    /// Going back ended the showing, on a Dialog with <see cref="BitDialog.CloseOnBack"/>.
+    /// </summary>
+    Back
 }
