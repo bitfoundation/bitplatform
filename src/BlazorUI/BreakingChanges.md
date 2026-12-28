@@ -762,6 +762,12 @@ line where the content leaves it more; only where both are too long do they spli
 - The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
   `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
   them, needs a `display: flex` on the wrapper to go with it.
+- Several actions keep 8px between them, in either layout, and those of a single-line message are centered on its line, or
+  on the height of its expander and dismiss buttons where it has them, instead of sitting at its top
+  ([#16155](https://github.com/bitfoundation/bitplatform/issues/16155)). An app that spaced them with margins of its own
+  drops those, or sets `gap: 0` on them through `Classes.Actions` / `Styles.Actions`.
+- Actions of different heights keep their own height and share a middle, in either layout, instead of being stretched to
+  the tallest one. To stretch them again, set `align-items: stretch` through `Classes.Actions` / `Styles.Actions`.
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 
