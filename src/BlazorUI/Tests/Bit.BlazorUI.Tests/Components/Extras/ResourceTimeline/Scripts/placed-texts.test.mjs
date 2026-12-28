@@ -209,9 +209,16 @@ test('a row makes room for both lines, between its lanes and around them', () =>
     const height = (extra, count, config) => makeSceneEngine(
         Array.from({ length: count }, (_, i) => ({ ...bar(extra), id: 'b' + i })), config)._rowHeight(0);
     const own = { texts: BOTH.texts };
-    // Centered on its row, a stack takes the second line on both sides.
-    assert.equal(height(BOTH, 1) - height(own, 1), 2 * LINE);
-    assert.equal(height(BOTH, 2) - height(own, 2), 2 * LINE + LINE);
+    // The padding of a row is 18px on each side of its bars. Centered on its row, a
+    // stack takes what the two lines are short of on both.
+    const short = GAP + 2 * LINE - 18;
+    assert.equal(height(BOTH, 1) - height(own, 1), 2 * short);
+    assert.equal(height(BOTH, 2) - height(own, 2), 2 * short + LINE);
+    // A row whose padding holds both lines stays as it is.
+    assert.equal(height(BOTH, 1, { resourceHeight: 120 }), height(own, 1, { resourceHeight: 120 }));
+    // So does one whose second line is between its lanes.
+    const inner = makeSceneEngine([{ ...bar(own), id: 'x' }, bar({ texts: { topCenter: BOTH.texts.topCenter }, sections: BOTH.sections })]);
+    assert.equal(inner._rowHeight(0) - height(own, 2), LINE);
     // One line around a bar, whoever's it is, sits in the padding of its row.
     assert.equal(height({ sections: BOTH.sections }, 1), height(own, 1));
     // The two are on different sides.
@@ -335,6 +342,186 @@ test('alwaysShowBarTexts gives an icon on the bar up for a section text drawn ov
     const always = barNode(makeSceneEngine([bar(extra)], { alwaysShowBarTexts: true }));
     assert.equal(always.icons, null);
     assert.ok(label(always, 'before'));
+});
+
+// The labels of all the bars drawn, asserted clear of each other in their own fonts.
+function clearLabels(engine, message) {
+    const metrics = engine._labelMetrics();
+    const leading = metrics.lineHeight - metrics.fontSize;
+    const all = engine.buildScene().bars.flatMap(n => n.labels || []);
+    const boxes = all.map(l => engine._labelBox(l));
+    for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+            const p = boxes[i], q = boxes[j];
+            assert.ok(p.left >= q.right - 0.01 || q.left >= p.right - 0.01 || p.top + leading >= q.bottom - 0.01 || q.top + leading >= p.bottom - 0.01,
+                `${message}: ${all[i].text} over ${all[j].text}`);
+        }
+    }
+    return all;
+}
+
+test('the corner texts of a thin bar clear its start and end texts, whatever the font', () => {
+    const texts = Object.fromEntries(['start', 'end', 'topCenter', 'topBefore', 'topAfter', 'bottomBefore', 'bottomAfter'].map(k => [k, { text: k }]));
+    for (const size of [11, 13, 14, 16, 20, 28]) {
+        for (const config of [{}, { stackOnLabelCollision: false }, { alwaysShowBarTexts: true }]) {
+            const engine = makeSceneEngine([bar({ height: 4, texts })], { barLabelFont: `${size}px sans-serif`, ...config });
+            const labels = clearLabels(engine, `${size}px`);
+            assert.equal(labels.length, 7, `${size}px ${JSON.stringify(config)}`);
+            const of = (text) => labels.find(l => l.text === text);
+            // At their own places, on the line of the top one.
+            assert.deepEqual([of('topBefore').x, of('topAfter').x], [550 - GAP, 950 + GAP]);
+            assert.equal(of('topBefore').y, of('topCenter').y);
+        }
+    }
+    // Without any of them, the lines stay the gap from the bar.
+    const plain = barNode(makeSceneEngine([bar({ height: 4, texts: { start: texts.start, topCenter: texts.topCenter } })], { barLabelFont: '20px sans-serif' }));
+    assert.equal(label(plain, 'topCenter').y, plain.y - GAP);
+});
+
+test('a row grows for the lines moved out past the start and end texts of a thin bar', () => {
+    const engine = makeSceneEngine([bar({ height: 4, texts: { start: { text: 'S' }, topBefore: { text: 'TB' }, bottomBefore: { text: 'BB' } } })], { barLabelFont: '28px sans-serif' });
+    const top = engine.getResourceToY(0);
+    for (const l of barNode(engine).labels.map(l => engine._labelBox(l))) {
+        assert.ok(l.top >= top - 0.01 && l.bottom <= top + engine._rowHeight(0) + 0.01);
+    }
+});
+
+test('under alwaysShowBarTexts a placed text stops stickyBarLabels on its own side of the bar alone', () => {
+    const scene = (placedTexts) => {
+        const engine = makeSceneEngine([{
+            id: 'a', resourceId: 'r0', startTime: at(1), endTime: at(47), height: 20, placedTexts,
+            icons: [{ source: 'x', position: 'Above' }, { source: 'y', position: 'Below' }],
+            texts: { topStart: { text: 'TS' }, topCenter: { text: 'TC' }, bottomStart: { text: 'BS' }, bottomCenter: { text: 'BC' } }
+        }], { stickyBarLabels: true, alwaysShowBarTexts: true });
+        scrollTo(engine, 1000);
+        const node = barNode(engine);
+        return { of: (...names) => names.map(n => label(node, n).x), icon: (s) => node.icons.find(i => i.source === s).x };
+    };
+    const held = scene([]);
+    const bottom = scene([{ text: 'P', side: 'Bottom', percent: 90 }]);
+    assert.deepEqual(bottom.of('TS', 'TC'), held.of('TS', 'TC'));
+    assert.equal(bottom.icon('x'), held.icon('x'));
+    // The bar is at x -810 to 1030.
+    assert.deepEqual(bottom.of('BS', 'BC'), [-810, 110]);
+    assert.equal(bottom.icon('y'), 110 - 8);
+
+    const top = scene([{ text: 'P', side: 'Top', percent: 90 }]);
+    assert.deepEqual(top.of('BS', 'BC'), held.of('BS', 'BC'));
+    assert.deepEqual(top.of('TS', 'TC'), [-810, 110]);
+    // A placed text beside the bar is on neither line.
+    assert.deepEqual(scene([{ text: 'P', side: 'End' }]).of('TS', 'BS'), held.of('TS', 'BS'));
+});
+
+test('a matching edge label is merged past a section text that stays within its bar', () => {
+    const pair = (sections, config = {}, right = {}) => {
+        const engine = makeSceneEngine([
+            { ...bar({ texts: { end: { text: 'FRA' } }, sections }), endTime: at(14) },
+            { ...bar({ texts: { start: { text: 'FRA' } } }), id: 'b', startTime: at(15), ...right }
+        ], { collapseMatchingEdgeLabels: true, ...config });
+        clearLabels(engine, 'pair');
+        return engine._edgeLabelState(engine.allocations[0]).shareEnd;
+    };
+    // The first bar is 160px wide, x 550-710.
+    for (const config of [{}, { alwaysShowBarTexts: true }]) {
+        assert.equal(pair([{ endPercent: 20, texts: { end: { text: 'x' } } }], config), true);
+        assert.equal(pair([], config, { sections: [{ startPercent: 80, placedTexts: [{ text: 'x', side: 'Start' }] }] }), true);
+        // One that draws nothing.
+        assert.equal(pair([{ startPercent: 60, endPercent: 40, texts: { end: { text: 'x' } } }], config), true);
+        // 8px from the end of the bar: it reaches into the gap.
+        assert.equal(pair([{ endPercent: 95, texts: { end: { text: 'xx' } } }], config), false);
+        assert.equal(pair([{ startPercent: 50, texts: { end: { text: 'x' } } }], config), false);
+    }
+});
+
+test('the texts beside a section at the end of its bar follow what is beside the bar there', () => {
+    // An icon takes the gap and its 16px, the end text the gap and its width.
+    const icons = [{ source: 'x', position: 'End' }, { source: 'x', position: 'Start' }];
+    const sections = [
+        { endPercent: 50, texts: { start: { text: 'before' } } },
+        { startPercent: 50, texts: { end: { text: 'sec' } } },
+        { startPercent: 75, texts: { end: { text: 'next' } } }
+    ];
+    for (const config of [{}, { alwaysShowBarTexts: true }]) {
+        const engine = makeSceneEngine([bar({ icons, sections, texts: { end: { text: 'E' } } })], config);
+        const node = barNode(engine);
+        assert.equal(node.icons.length, 2);
+        assert.equal(label(node, 'before').x, 550 - GAP - 16 - GAP);
+        const end = 950 + GAP + 16 + GAP;
+        assert.equal(label(node, 'E').x, end);
+        assert.equal(label(node, 'sec').x, end + CHAR + GAP);
+        assert.equal(label(node, 'next').x, end + CHAR + GAP + 3 * CHAR + GAP);
+        // The lane keeps the room for all of them.
+        const { trail } = engine._paintedSpan(engine.allocations[0], engine._pixelsPerMs, { lead: 0, trail: 0 }, engine._edgeLabelState(engine.allocations[0]));
+        assert.ok(trail * engine._pixelsPerMs >= box(label(node, 'next')).right - 950);
+    }
+});
+
+test('the texts beside a section keep off the delay bars of a bar shorter than its font', () => {
+    const delays = { startBar: { duration: HOUR }, endBar: { duration: HOUR } };
+    for (const height of [4, 20]) {
+        const node = barNode(makeSceneEngine([bar({
+            height, ...delays, sections: [{ texts: { start: { text: 'S' }, end: { text: 'E' } } }]
+        })]));
+        // The delay bars are at x 510-550 and 950-990.
+        assert.deepEqual([label(node, 'S').x, label(node, 'E').x], [510 - GAP, 990 + GAP]);
+    }
+    // One of a section that ends before its bar does, 2px in, would be on the delay bar.
+    const inner = { ...delays, sections: [{ endPercent: 99.5, texts: { end: { text: 'E' } } }] };
+    assert.equal(label(barNode(makeSceneEngine([bar({ height: 4, ...inner })])), 'E'), undefined);
+    assert.ok(label(barNode(makeSceneEngine([bar({ height: 20, ...inner })])), 'E'));
+});
+
+test('a section left outside its bar by an edit takes no room for its texts', () => {
+    const texts = { topCenter: { text: 'BAR' } };
+    const engine = makeSceneEngine([bar({ texts, sections: [{ startTime: at(10), endTime: at(12), texts: { topCenter: { text: 'SEC' } } }] })]);
+    engine._reportResourceRows = () => {};
+    const plain = makeSceneEngine([bar({ texts })]);
+    assert.ok(engine._rowHeight(0) > plain._rowHeight(0));
+    assert.equal(label(barNode(engine), 'BAR').y, barNode(engine).y - GAP - LINE);
+
+    const alloc = engine.allocations[0];
+    const move = (hours) => {
+        const from = alloc.startTime;
+        alloc.startTime += hours * HOUR;
+        alloc.endTime += hours * HOUR;
+        engine._reindexAllocation(alloc, 'r0', from);
+    };
+    move(4);
+    assert.equal(label(barNode(engine), 'SEC'), undefined);
+    assert.equal(label(barNode(engine), 'BAR').y, barNode(engine).y - GAP);
+    assert.equal(engine._rowHeight(0), plain._rowHeight(0));
+    move(-4);
+    assert.ok(label(barNode(engine), 'SEC'));
+    assert.equal(label(barNode(engine), 'BAR').y, barNode(engine).y - GAP - LINE);
+});
+
+test('no corner text is drawn over a merged edge label, on either bar', () => {
+    const big = '30px sans-serif';
+    const corners = { topBefore: { text: 'before' }, topAfter: { text: 'after' }, bottomBefore: { text: 'under' }, bottomAfter: { text: 'below' } };
+    for (const always of [false, true]) {
+        for (const stack of [false, true]) {
+            const engine = makeSceneEngine([
+                { ...bar({ height: 4, texts: { ...corners, end: { text: 'FRA', font: big } } }), endTime: at(14) },
+                { ...bar({ height: 4, texts: { ...corners, start: { text: 'FRA' } } }), id: 'b', startTime: at(15) }
+            ], { collapseMatchingEdgeLabels: true, alwaysShowBarTexts: always, stackOnLabelCollision: stack });
+            const all = engine.buildScene().bars.flatMap(n => n.labels);
+            const merged = all.filter(l => l.text === 'FRA' && l.align === 'center').map(l => engine._labelBox(l));
+            for (const l of all) {
+                if (l.text === 'FRA') continue;
+                const b = engine._labelBox(l);
+                for (const m of merged) {
+                    assert.ok(b.left >= m.right || b.right <= m.left || b.top + 3 >= m.bottom || m.top + 3 >= b.bottom, `always ${always}, stack ${stack}: ${l.text}`);
+                }
+            }
+            if (always) assert.equal(all.length, merged.length ? 9 : 10);
+        }
+    }
+    // The scenario of the same font on both: merged, and every corner text drawn.
+    const same = makeSceneEngine([
+        { ...bar({ height: 4, texts: { end: { text: 'FRA' } } }), endTime: at(14) },
+        { ...bar({ height: 4, texts: { start: { text: 'FRA' }, topBefore: { text: 'cd' } } }), id: 'b', startTime: at(15) }
+    ], { collapseMatchingEdgeLabels: true, barLabelFont: '20px sans-serif' });
+    assert.deepEqual(clearLabels(same, 'same font').map(l => l.text), ['FRA', 'cd']);
 });
 
 // Random bars with every kind of text, at every zoom.

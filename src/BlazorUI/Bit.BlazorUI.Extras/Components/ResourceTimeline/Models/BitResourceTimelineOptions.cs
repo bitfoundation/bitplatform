@@ -173,8 +173,10 @@ public class BitResourceTimelineOptions
     /// steps aside for them. The Start and End texts, which are drawn beside the
     /// bar, are not moved, nor are the before and after ones and the
     /// <see cref="BitResourceTimelineAllocation.PlacedTexts"/>; the top and bottom
-    /// texts of a section are held within it. Only the drawing changes: stacking, tooltips and
-    /// accessible names are the same either way. Defaults to <c>false</c>.
+    /// texts of a section are held within it. With <see cref="AlwaysShowBarTexts"/>, a placed
+    /// text above or below a bar leaves the bar's own texts and icons on that side where they
+    /// are too, as none may be left out to make room for it. Only the drawing changes: stacking,
+    /// tooltips and accessible names are the same either way. Defaults to <c>false</c>.
     /// </para>
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
