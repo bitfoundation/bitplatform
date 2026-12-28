@@ -1,0 +1,202 @@
+﻿@import "../../../Bit.BlazorUI/Styles/functions.scss";
+
+// Public CSS variables (read here with a fallback and never declared, so they inherit: set one on :root, on any
+// ancestor, or on the Style of a transfer list):
+//   --bit-TransferList-gap              space between the lists and the buttons       (default: spacing(1.5))
+//   --bit-TransferList-list-height      height of the two lists; Height wins over it  (default: spacing(36))
+//   --bit-TransferList-label-color      color of the label                            (default: $clr-fg-pri)
+//   --bit-TransferList-label-font-size  text size of the label                        (default: $tg-fs-md)
+//   --bit-TransferList-title-color      color of the title of a list                  (default: $clr-fg-pri)
+//   --bit-TransferList-count-color      color of the count of a list                  (default: $clr-fg-sec)
+//   --bit-TransferList-error-color      color of the error message                    (default: $clr-err)
+//
+// The two lists share the width, with the buttons in a column between them. Where that leaves them too narrow the lists are
+// stacked, the buttons lie in a row between them and their arrows point down and up.
+
+$tsl-private-properties: hgt;
+
+// Under this width, some 15rem a list, the lists are stacked.
+$tsl-narrow: 36rem;
+
+.bit-tsl {
+    @each $name in $tsl-private-properties {
+        --bit-tsl-#{$name}: initial;
+    }
+
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    gap: spacing(0.5);
+    color: $clr-fg-pri;
+    font-size: $tg-fs-md;
+    flex-direction: column;
+    box-sizing: border-box;
+    font-family: $tg-font-family;
+}
+
+.bit-tsl-lbl {
+    font-weight: $tg-field-label-font-weight;
+    color: var(--bit-TransferList-label-color, inherit);
+    font-size: var(--bit-TransferList-label-font-size, inherit);
+}
+
+// A required transfer list marks its label the way every other input marks its own.
+.bit-tsl-req .bit-tsl-lbl::after {
+    content: " *";
+    color: $clr-req;
+}
+
+// A size container adds nothing to the width of what it is in, so it names the one the lists stand side by side at (a little
+// over the step, which rounding would miss otherwise), for a parent as wide as its content.
+.bit-tsl-con {
+    container: bit-tsl-con / inline-size;
+    contain-intrinsic-inline-size: calc(#{$tsl-narrow} + 2px);
+}
+
+.bit-tsl-bdy {
+    display: flex;
+    align-items: stretch;
+    gap: var(--bit-TransferList-gap, #{spacing(1.5)});
+}
+
+.bit-tsl-pnl {
+    min-width: 0;
+    display: flex;
+    flex: 1 1 0;
+    gap: spacing(0.5);
+    flex-direction: column;
+}
+
+.bit-tsl-hdr {
+    display: flex;
+    gap: spacing(1);
+    align-items: center;
+    min-height: $siz-ctrl-sm;
+}
+
+// The box of the header stands over the boxes of the items: they are inset by the padding of an item and the border of
+// the list. The target around it is wider than the box in an item, which the gap gives back, so the title stands over
+// their texts.
+.bit-tsl-all {
+    flex: none;
+    margin-inline-end: calc(-1 * #{spacing(0.75)});
+    margin-inline-start: calc(#{spacing(1.5)} + #{$shp-border-width});
+}
+
+.bit-tsl-ttl {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: $tg-fw-semibold;
+    color: var(--bit-TransferList-title-color, inherit);
+}
+
+.bit-tsl-cnt {
+    flex: none;
+    font-size: $tg-fs-sm;
+    margin-inline-start: auto;
+    color: var(--bit-TransferList-count-color, #{$clr-fg-sec});
+}
+
+// The two lists always have the same height, however many items each has.
+.bit-tsl-lbx > .bit-lbx-lst {
+    height: var(--bit-tsl-hgt, var(--bit-TransferList-list-height, #{spacing(36)}));
+}
+
+.bit-tsl-ftr {
+    font-size: $tg-fs-sm;
+}
+
+.bit-tsl-act {
+    --bit-tsl-to-target: 0deg;
+    --bit-tsl-to-source: 180deg;
+    flex: none;
+    display: flex;
+    gap: spacing(1);
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+}
+
+// The lists swap sides, and the arrows with them.
+.bit-tsl-act:is(:dir(rtl), .bit-tsl.bit-rtl > .bit-tsl-con > .bit-tsl-bdy > *) {
+    --bit-tsl-to-target: 180deg;
+    --bit-tsl-to-source: 0deg;
+}
+
+// The arrows are turned rather than mirrored: a single one points to the end by itself, and a double one up.
+.bit-tsl-itg,
+.bit-tsl-isg,
+.bit-tsl-ita,
+.bit-tsl-isa {
+    display: inline-block;
+}
+
+.bit-tsl-itg {
+    transform: rotate(var(--bit-tsl-to-target));
+}
+
+.bit-tsl-isg {
+    transform: rotate(var(--bit-tsl-to-source));
+}
+
+.bit-tsl-ita {
+    transform: rotate(calc(var(--bit-tsl-to-target) + 90deg));
+}
+
+.bit-tsl-isa {
+    transform: rotate(calc(var(--bit-tsl-to-source) + 90deg));
+}
+
+.bit-tsl-err {
+    font-size: $tg-fs-sm;
+    color: var(--bit-TransferList-error-color, #{$clr-err});
+}
+
+// What screen readers hear of a move.
+.bit-tsl-liv {
+    @include visually-hidden;
+}
+
+.bit-dis .bit-tsl-ttl,
+.bit-dis .bit-tsl-cnt {
+    color: $clr-fg-dis;
+}
+
+@container bit-tsl-con (max-width: #{$tsl-narrow}) {
+    .bit-tsl-bdy {
+        flex-direction: column;
+    }
+
+    .bit-tsl-pnl {
+        flex: none;
+    }
+
+    .bit-tsl-act {
+        flex-direction: row;
+    }
+
+    .bit-tsl-itg {
+        transform: rotate(90deg);
+    }
+
+    .bit-tsl-isg {
+        transform: rotate(270deg);
+    }
+
+    .bit-tsl-ita {
+        transform: rotate(180deg);
+    }
+
+    .bit-tsl-isa {
+        transform: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .bit-dis .bit-tsl-ttl,
+    .bit-dis .bit-tsl-cnt {
+        color: GrayText;
+    }
+}
