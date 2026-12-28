@@ -38,12 +38,21 @@ public class BitResourceTimelineAllocation
 
     /// <summary>
     /// Optional texts drawn around the bar: above it (at its start, center or
-    /// end), below it (likewise), and before its start or after its end. Each
-    /// one carries its own color, font and offset. See
+    /// end, or past either end), below it (likewise), and before its start or
+    /// after its end. Each one carries its own color, font and offset. See
     /// <see cref="BitResourceTimelineBarTexts"/>.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BitResourceTimelineBarTexts? Texts { get; set; }
+
+    /// <summary>
+    /// Optional further texts drawn around the bar, any number of them, each at a
+    /// side and a point along the bar of its own. They are drawn after
+    /// <see cref="Texts"/>, on the same lines, in list order. See
+    /// <see cref="BitResourceTimelineBarPlacedText"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<BitResourceTimelineBarPlacedText>? PlacedTexts { get; set; }
 
     /// <summary>
     /// Optional tooltip text shown when hovering the bar (requires
