@@ -70,12 +70,12 @@ public sealed class BsyncEntityFrameworkWriteHandler<
             entity = new TEntity();
             mapping.SetKey(entity, document.Id);
             set.AssignScope?.Invoke(entity, write.Caller.Scope);
-            set.Write(context, document, entity);
+            Write(entity);
             context.Add(entity);
         }
         else
         {
-            set.Write(context, document, entity);
+            Write(entity);
         }
 
         // A replicated write is already in the feed: a BsyncPublishingInterceptor on this context must not publish it again.
@@ -100,7 +100,44 @@ public sealed class BsyncEntityFrameworkWriteHandler<
             throw;
         }
 
+        if (!document.Deleted && !await IsInScopeAsync(context, entity!, key, write.Caller.Scope, cancellationToken).ConfigureAwait(false))
+        {
+            // The authority undoes the save with the rejected operation.
+            return BsyncWriteDecision<TDocument>.Reject(BsyncPushErrorCodes.Forbidden, "The document would put the row in another scope.");
+        }
+
         return BsyncWriteDecision<TDocument>.Accept(document);
+
+        void Write(TEntity row)
+        {
+            set.Write(context, document, row);
+
+            // The document is the client's: a member that maps to the scope column must not choose the scope.
+            set.AssignScope?.Invoke(row, write.Caller.Scope);
+        }
+    }
+
+    /// <summary>
+    /// Whether the saved row is in <paramref name="scope"/>. Checked after saving, because the application's context may set
+    /// the scope column while it saves. A <c>ScopeOf</c> that reads a navigation finds none on a row that was just added or
+    /// moved, so a row that does not seem to be in the scope is read again before it is refused.
+    /// </summary>
+    private async Task<bool> IsInScopeAsync(TContext context, TEntity entity, object key, string scope, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.Equals(set.ScopeOf(entity), scope, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        catch (NullReferenceException)
+        {
+        }
+
+        context.ChangeTracker.Clear();
+        return await context.Set<TEntity>().FindAsync([key], cancellationToken).ConfigureAwait(false) is { } stored
+            && string.Equals(set.ScopeOf(stored), scope, StringComparison.Ordinal);
     }
 
     /// <summary>

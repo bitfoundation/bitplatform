@@ -6,6 +6,13 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 
 ## Unreleased (0.6.0)
 
+- **Security: a replicated write could put a row in another scope** (GHSA-qpc2-vhqc-3jcm).
+  `BsyncEntityFrameworkWriteHandler` copied the document onto the row after it had checked and assigned the scope, so when
+  the document type has a member named like the entity's scope column (and `IgnoredMembers` does not list it), a client
+  could create rows in another tenant's scope or move its own there. `AssignScope` is now applied after the copy, to
+  changed rows too, and a write that still leaves the row in another scope than the caller's is `forbidden` and undone.
+  Without `AssignScope`, that includes a new row whose scope nothing sets: set it in `AssignScope`, the document or your
+  `DbContext`'s save.
 - **Replicas encrypted with a key the user unlocks, such as a passkey** (#16054). `BsyncState.Locked` (new) reports a
   replica whose key callback threw `BsyncReplicaKeyUnavailableException` with `locked: true`; before, the session looked
   stopped. `BsyncCoordinator.LockAsync` closes every collection and forgets the key before anything can open again, and

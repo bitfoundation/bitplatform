@@ -193,7 +193,9 @@ Concurrency tokens (`rowversion`, `xmin`, an app-incremented `Version`) and stor
 written from a document, and the document's `UpdatedAt` (a hybrid logical clock) is never copied onto an entity. A
 replica's id must be in the collection's `GuidFormat`; another form is rejected, so a row never appears under two ids.
 The write handler only touches rows of the caller's scope (`ScopeOf`, `AssignScope`) and creates its `DbContext` with
-your factory, so give that context what it needs for its own query filters.
+your factory, so give that context what it needs for its own query filters. A document cannot choose the scope:
+`AssignScope` runs after the document is copied, and a write that would still leave the row in another scope is
+`forbidden`.
 
 **The application's own writes.** Replicas receive the application's changes to a mapped entity set when they are saved
 with `SaveChangesAndPublishAsync`, or with a plain `SaveChangesAsync` on a context that has the interceptor:

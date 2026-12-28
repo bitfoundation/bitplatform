@@ -28,7 +28,12 @@ public sealed class BsyncEntitySet<
     /// <summary>The scope a row belongs to (for example its tenant column).</summary>
     public required Func<TEntity, string> ScopeOf { get; init; }
 
-    /// <summary>Sets the scope of a row that a replica creates (for example its tenant column). Default: none.</summary>
+    /// <summary>
+    /// Sets the scope of a row that a replica writes (for example its tenant column). Called with the caller's scope for new
+    /// and changed rows, also after the document was copied, so a document cannot choose the scope. Default: none; a write
+    /// that leaves the row in another scope than the caller's is then refused as <c>forbidden</c>, unless the application's
+    /// <c>DbContext</c> sets the scope while saving.
+    /// </summary>
     public Action<TEntity, string>? AssignScope { get; init; }
 
     /// <summary>Builds the document of a row. Default: same-named members, as mapped by the EF model.</summary>
