@@ -495,6 +495,29 @@ public partial class BitLink : BitComponentBase
 
     private bool IsFocusable() => Disabled is false || AllowDisabledFocus;
 
+    /// <summary>
+    /// The href of an in-page link: the page it is on, then the fragment. The browser resolves a fragment alone against
+    /// the base element, so before the app is interactive, and as a copied address, it is a link to the home page.
+    /// </summary>
+    private string GetInPageHref()
+    {
+        string url;
+        try
+        {
+            url = BitNavUrlMatcher.GetCurrentUrl(_navigationManager).Url;
+        }
+        catch (InvalidOperationException) { return Href!; } // rendered outside a page, such as for an email
+
+        var fragmentIndex = url.IndexOf('#');
+        if (fragmentIndex >= 0)
+        {
+            url = url[..fragmentIndex];
+        }
+
+        // The dot keeps the address on this site, also for a path like "//host".
+        return url is "/" ? Href! : $".{url}{Href}";
+    }
+
     private bool IsUrlMatch()
     {
         if (Match.HasValue is false || Href.HasNoValue() || Href!.StartsWith('#')) return false;
