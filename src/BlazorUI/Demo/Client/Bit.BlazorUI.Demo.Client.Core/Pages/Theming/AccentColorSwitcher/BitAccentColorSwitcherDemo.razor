@@ -47,9 +47,9 @@
             <div>
                 Offer your own brand colors using the Accents of the Config parameter. Any valid hex works as a
                 seed - the palette is derived from it on the fly. The Name shows as the swatch tooltip and
-                accessible label.
-                (Note: on this website only the six default accents take part in persistence, since they are what
-                the app's first initialization registered for restore validation.)
+                accessible label. An item whose Color is not hex is skipped.
+                (Note: a color picked here is persisted and restored like any other accent, but this website offers
+                the six default ones everywhere else, so no other switcher marks it.)
             </div>
             <br />
             <BitAccentColorSwitcher Config="customAccentsConfig" />
@@ -62,7 +62,7 @@
                 The cookie is the only store the server can read, so it is what lets SSR prerender the page
                 with the visitor's accent - enable it whenever the server takes part in first paint.
                 The configuration is app-wide state on the shared service, fixed by the first initialized
-                switcher (this website enables All), so state it once: register it in DI through the
+                switcher (this website enables LocalStorage), so state it once: register it in DI through the
                 accentColor option of AddBitBlazorUIExtrasServices - which every switcher and the
                 BitAccentColorHead fall back to when no Config parameter is handed to them, and what this
                 website does - or hand one shared BitAccentColorConfig instance to every instance.
@@ -110,7 +110,11 @@
         </DemoExample>
 
         <DemoExample Title="OnChange" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
-            <div>Get notified when the accent changes:</div>
+            <div>
+                Get notified when a swatch of this switcher is picked. A pick in another switcher, like the one in the
+                site header, does not call it: handle the AccentChanged event of the BitAccentColorService to follow
+                every change.
+            </div>
             <br />
             <BitAccentColorSwitcher OnChange="color => changedAccentColor = color" />
             <br />
@@ -147,9 +151,11 @@
                 A color is not a name, so each swatch is named after its accent item: the item's <b>Name</b> is the
                 swatch's tooltip, and its accessible name reads "Apply the {Name} accent color" ("Apply this accent
                 color" for an item without a Name). To localize them, translate the names with the switcher's
-                <b>ItemLabel</b> and the label with its <b>ItemAriaLabelFormat</b>; an item's own <b>AriaLabel</b>
-                replaces the whole label. Where that language is not the page's own, set <b>lang</b> on the switcher too,
-                so that a screen reader pronounces them right.
+                <b>ItemLabel</b>, the label with its <b>ItemAriaLabelFormat</b> and the group's name with its own
+                <b>AriaLabel</b>. The ItemLabel can also name an item without a Name; one that nothing names keeps the
+                fixed English text, unless the item has an <b>AriaLabel</b> of its own, which replaces the whole label.
+                Where that language is not the page's own, set <b>lang</b> on the switcher too, which a screen reader
+                needs to pronounce them right.
             </div>
             <br />
             <div>

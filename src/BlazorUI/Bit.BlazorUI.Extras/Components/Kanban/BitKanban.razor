@@ -18,7 +18,7 @@
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
      tabindex="@(TabIndex ?? (CardsAreNoTabStops && ShowSearchBox is false ? "0" : null))"
-     aria-label="@AriaLabel">
+     aria-label="@ResolveAriaLabel()">
     @if (ShowSearchBox)
     {
         @* The search box over the board, and the board's rows in a body of their own under it. *@

@@ -1165,7 +1165,7 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// </summary>
     private (string? Label, string? LabelledBy) GetRootName()
     {
-        var label = AriaLabel.HasValue() ? AriaLabel : GetSplattedAttribute("aria-label");
+        var label = AriaLabelOverAttribute.HasValue() ? AriaLabelOverAttribute : GetSplattedAttribute("aria-label");
 
         if (label.HasValue()) return (label, null);
 

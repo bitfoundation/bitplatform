@@ -179,6 +179,7 @@ public sealed class BitAccentColorSsrTests
     {
         var css = BitAccentColorSsr.BuildStaticCss(
         [
+            null!,
             new BitAccentColorItem { Name = "Nonsense", Color = "rebeccapurple" },
             new BitAccentColorItem { Name = "Crimson", Color = "#DC143C" },
         ]);
@@ -186,6 +187,15 @@ public sealed class BitAccentColorSsrTests
         StringAssert.Contains(css, $"[{BitAccentColorNames.Attribute}=\"dc143c\"]", StringComparison.Ordinal,
             "One unusable entry must not cost the visitor the accents that are usable.");
         Assert.IsFalse(css.Contains("rebeccapurple", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [TestMethod]
+    public void TheMarkerAndPrerenderCssSkipAnItemThatIsNoAccent()
+    {
+        BitAccentColorItem[] accents = [null!, new() { Name = "Nothing" }, new() { Name = "Crimson", Color = "#DC143C" }];
+
+        StringAssert.Contains(BitAccentColorSsr.BuildSwatchMarkerCss(accents), "\"dc143c\"", StringComparison.Ordinal);
+        Assert.IsNotNull(BitAccentColorSsr.BuildPrerenderCss("dc143c", accents));
     }
 
     [TestMethod]

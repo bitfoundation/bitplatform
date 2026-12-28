@@ -18,7 +18,7 @@ public partial class BitAccentColorSwitcherDemo
             Name = "Config",
             Type = "BitAccentColorConfig?",
             DefaultValue = "null",
-            Description = "The app-wide accent configuration: the accents offered as swatches, the stores the picked one is persisted to, and the first-paint strategy to maintain when applying it. When null, the BitAccentColorConfig registered in DI (the accentColor option of AddBitBlazorUIExtrasServices) is used; with neither, the DefaultAccents are offered, nothing is persisted and no first-paint machinery runs. The configuration is app-wide state on the shared BitAccentColorService - the first initialized instance (or an explicit BitAccentColorService.InitializeAsync call) fixes it - so state it once: register it in DI, or hand one shared instance to every switcher (a BitAccentColorSwitcherParams in a BitParams around the layout does it in one place) and to the host page's BitAccentColorHead.",
+            Description = "The app-wide accent configuration: the accents offered as swatches, the stores the picked one is persisted to, and the first-paint strategy to maintain when applying it. When null, the BitAccentColorConfig registered in DI (the accentColor option of AddBitBlazorUIExtrasServices) is used; with neither, the DefaultAccents are offered, nothing is persisted and no first-paint machinery runs. The configuration is app-wide state on the shared BitAccentColorService - the first initialized instance (or an explicit BitAccentColorService.InitializeAsync call) fixes it - so state it once: register it in DI, or hand one shared instance to every switcher (a BitAccentColorSwitcherParams in a BitParams does it in one place, as long as that BitParams is inside the interactive part of the app: a cascading value does not reach a switcher that a statically rendered page or layout gives a render mode) and to the host page's BitAccentColorHead.",
             LinkType = LinkType.Link,
             Href = "#accent-color-config",
         },
@@ -27,14 +27,14 @@ public partial class BitAccentColorSwitcherDemo
             Name = "ItemAriaLabelFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible label of a swatch, as a composite format string whose {0} is the name of its accent color (the default value is \"Apply the {0} accent color\"). It is not used for an item that neither its Name nor the ItemLabel names, nor for one with an AriaLabel of its own.",
+            Description = "The accessible label of a swatch, as a composite format string whose {0} is the name of its accent color (the default value is \"Apply the {0} accent color\"). It is not used for an item that neither its Name nor the ItemLabel names, nor for one with an AriaLabel of its own. A format that cannot be filled in falls back to the default.",
         },
         new()
         {
             Name = "ItemLabel",
             Type = "Func<BitAccentColorItem, string?>?",
             DefaultValue = "null",
-            Description = "The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its accessible label. The Name of the item is used where it is not set or returns nothing. The accents belong to the app-wide Config, which every visitor shares, so this is where their names are translated to the language of the current one. A delegate cannot be serialized, so it cannot be set on a switcher that a statically rendered page gives a render mode: set it inside an interactive component instead.",
+            Description = "The name of an accent color as this switcher shows it: the tooltip of its swatch, and the name in its accessible label. The Name of the item is used where it is not set or returns nothing. The accents belong to the app-wide Config, which every visitor shares, so this is where their names are translated to the language of the current one. A delegate cannot be serialized, so it cannot be set on a switcher that a statically rendered page or layout gives a render mode: set it in the markup of an interactive component of the app's own instead, not in content that a static page passes to one. Cascaded through a BitAccentColorSwitcherParams, an equal delegate does not render the switchers again, so where the language can change without a page reload, change the ItemAriaLabelFormat along with it.",
             LinkType = LinkType.Link,
             Href = "#accent-color-item",
         },
@@ -43,7 +43,7 @@ public partial class BitAccentColorSwitcherDemo
             Name = "OnChange",
             Type = "EventCallback<string>",
             DefaultValue = "",
-            Description = "The callback that is called when the accent color changes, receiving the applied accent color.",
+            Description = "The callback that is called when a swatch of this switcher is picked, the active one included, receiving its color. A pick in another switcher, ApplyAsync and the accent restored on load do not call it: handle the AccentChanged event of the BitAccentColorService to follow every change. It is never called on a switcher that a statically rendered page or layout gives a render mode: handle it in an interactive component of the app's own that has the switcher in its markup.",
         },
         new()
         {
@@ -70,7 +70,7 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "Accents",
                     Type = "IReadOnlyList<BitAccentColorItem>?",
                     DefaultValue = "null",
-                    Description = "The accent colors of the app: the swatches the switchers offer, the palettes the head emits, and the list a persisted value is validated against on restore. When null, the DefaultAccents (the six BitAccentColorPresets hues) are used.",
+                    Description = "The accent colors of the app: the swatches the switchers offer and the palettes the head emits. When null, the DefaultAccents (the six BitAccentColorPresets hues) are used. It does not limit what is restored: any persisted hex color is, even one the app has since removed from the list, and no swatch marks it.",
                 },
                 new()
                 {
@@ -125,14 +125,14 @@ public partial class BitAccentColorSwitcherDemo
                     Name = "AriaLabel",
                     Type = "string?",
                     DefaultValue = "null",
-                    Description = "The accessible label of the swatch button. When not set, it is composed from the name with the ItemAriaLabelFormat of the switcher (\"Apply the {0} accent color\").",
+                    Description = "The accessible label of the swatch button. When not set, it is composed from the name with the ItemAriaLabelFormat of the switcher (\"Apply the {0} accent color\"). An item that neither its Name nor the ItemLabel names is labelled \"Apply this accent color\", which no format translates.",
                 },
                 new()
                 {
                     Name = "Color",
                     Type = "string",
                     DefaultValue = "",
-                    Description = "The accent color in #RGB or #RRGGBB hex format, fed to BitThemeFactory (or to the DeriveTokens of the config) as the seed the whole palette is derived from.",
+                    Description = "The accent color in #RGB or #RRGGBB hex format, fed to BitThemeFactory (or to the DeriveTokens of the config) as the seed the whole palette is derived from. The # is optional. An item whose color is not hex is skipped.",
                 },
             ]
         },

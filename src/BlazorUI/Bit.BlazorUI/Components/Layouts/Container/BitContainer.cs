@@ -111,9 +111,9 @@ public partial class BitContainer : BitComponentBase
         // A null value here is not the same as nothing at all: the builder still records the name and drops the
         // attribute of the same name that came out of HtmlAttributes, so an unset parameter is only added when the
         // parameter itself carries a value and the splatted one is left alone otherwise.
-        if (AriaLabel is not null)
+        if (AriaLabelOverAttribute is { } ariaLabel)
         {
-            builder.AddAttribute(3, "aria-label", AriaLabel);
+            builder.AddAttribute(3, "aria-label", ariaLabel);
         }
 
         if (TabIndex is not null)

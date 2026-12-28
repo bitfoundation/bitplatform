@@ -368,7 +368,7 @@ public static class BitAccentColorSsr
     public static string BuildStaticCss(IEnumerable<BitAccentColorItem>? accents, Func<string, bool, IReadOnlyDictionary<string, string>>? deriveTokens)
     {
         var items = (accents ?? BitAccentColorSwitcher.DefaultAccents)
-                    .Select(a => (Token: NormalizeToken(a.Color), Hex: a.Color))
+                    .Select(a => (Token: NormalizeToken(a?.Color), Hex: a?.Color))
                     .Where(a => a.Token is not null && a.Token != NormalizeToken(BitAccentColorPresets.Blue))
                     .DistinctBy(a => a.Token)
                     .ToArray();
@@ -422,7 +422,7 @@ public static class BitAccentColorSsr
     public static string BuildSwatchMarkerCss(IEnumerable<BitAccentColorItem>? accents = null)
     {
         var tokens = (accents ?? BitAccentColorSwitcher.DefaultAccents)
-                     .Select(a => NormalizeToken(a.Color))
+                     .Select(a => NormalizeToken(a?.Color))
                      .Where(t => t is not null)
                      .Distinct(StringComparer.Ordinal)
                      .ToArray();
@@ -500,7 +500,7 @@ public static class BitAccentColorSsr
         var token = NormalizeToken(persistedAccent);
         if (token is null || token == NormalizeToken(BitAccentColorPresets.Blue)) return null;
 
-        var match = (accents ?? BitAccentColorSwitcher.DefaultAccents).FirstOrDefault(a => NormalizeToken(a.Color) == token);
+        var match = (accents ?? BitAccentColorSwitcher.DefaultAccents).FirstOrDefault(a => NormalizeToken(a?.Color) == token);
         if (match is null) return null;
 
         return BuildSnapshotCss(match.Color, deriveTokens);

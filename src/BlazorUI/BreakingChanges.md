@@ -64,6 +64,22 @@ var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.P
 });
 ```
 
+### `BitAccentColorSwitcher` skips an accent that is not a hex color ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. An item of the `Accents` whose `Color` is not a `#RGB` or `#RRGGBB` hex (`rebeccapurple`, `rgb(...)`) used to be
+drawn as a swatch that raised `OnChange` and applied nothing. It is now left out, as its documentation already said, and a
+warning is logged. Write the color as hex to offer it. A `null` item, which used to throw, is left out too.
+
+### An `aria-label` attribute wins over the `AriaLabel` of a `BitParams` ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. A component written with a plain `aria-label` attribute under a `BitParams` that sets its `AriaLabel` used to
+take the cascaded name. It now keeps its own, since what a `BitParams` carries is a default. This covers the components whose
+`AriaLabel` names their root; one that names a part inside it, such as the input of a field, still takes the cascaded name.
+The `AriaLabel` parameter set on the component itself still wins over the attribute.
+
+`BitAvatarGroup`, `BitFileManager`, `BitKanban` and `BitVirtualKeyboard` used to drop an `aria-label` attribute even without a
+`BitParams`, and now keep it.
+
 ### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
 
 No name changes. A column filter with `Equals` or `NotEquals` on text compared it exactly when `Items` is an `IQueryable`, while

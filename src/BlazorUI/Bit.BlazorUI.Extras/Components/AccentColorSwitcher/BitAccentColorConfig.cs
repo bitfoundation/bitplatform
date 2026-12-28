@@ -16,11 +16,15 @@
 public class BitAccentColorConfig
 {
     /// <summary>
-    /// The accent colors of the app: the swatches the switchers offer, the palettes the head
-    /// emits, and the list a persisted value is validated against on restore. When null, the
-    /// <see cref="BitAccentColorSwitcher.DefaultAccents"/> (the six
+    /// The accent colors of the app: the swatches the switchers offer and the palettes the head
+    /// emits. When null, the <see cref="BitAccentColorSwitcher.DefaultAccents"/> (the six
     /// <see cref="BitAccentColorPresets"/> hues) are used.
     /// </summary>
+    /// <remarks>
+    /// It does not limit what is restored: any persisted hex color is, and no swatch marks one that is not
+    /// in the list. So a visitor who picked an accent the app has since removed keeps it until they pick
+    /// another one.
+    /// </remarks>
     public IReadOnlyList<BitAccentColorItem>? Accents { get; set; }
 
     /// <summary>

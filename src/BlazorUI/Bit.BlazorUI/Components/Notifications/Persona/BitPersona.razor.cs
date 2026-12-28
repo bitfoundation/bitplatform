@@ -1372,7 +1372,7 @@ public partial class BitPersona : BitComponentBase
     /// </summary>
     private string? GetRootAriaLabel()
     {
-        if (AriaLabel.HasValue()) return AriaLabel;
+        if (AriaLabelOverAttribute.HasValue()) return AriaLabelOverAttribute;
 
         var splattedAriaLabel = GetSplattedAttribute("aria-label");
 
