@@ -21,6 +21,7 @@ namespace Bit.BlazorUI;
 public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     internal List<TItem> _items = [];
+    private BitInPageHref? _inPageHref;
     private bool _selectionDirty;
     // The item an option of the interactive first render was selected as, before the render that reports it.
     private TItem? _unreportedSelection;
@@ -962,6 +963,21 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         RefreshOptions();
     }
 
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    internal string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, RefreshHrefs)).Resolve(href!) : href;
+
+    private void RefreshHrefs()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
+    }
+
     private void RefreshOptions()
     {
         // In the Items API there are no registered options, so there is nothing to refresh.
@@ -1274,6 +1290,8 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         if (IsDisposed || disposing is false) return;
 
         _navigationManager.LocationChanged -= OnLocationChanged;
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
     }

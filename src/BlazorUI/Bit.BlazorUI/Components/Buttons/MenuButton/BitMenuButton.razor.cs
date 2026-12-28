@@ -25,6 +25,7 @@ internal enum BitMenuButtonCalloutOwner
 public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     private int _clickId;
+    private BitInPageHref? _inPageHref;
     private bool _internalIsOpenChange;
     private bool _repositionAfterRender;
     private List<TItem> _items = [];
@@ -2433,6 +2434,21 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         StateHasChanged();
     }
 
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    internal string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, RefreshHrefs)).Resolve(href!) : href;
+
+    private void RefreshHrefs()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
+    }
+
     private void RefreshOptions()
     {
         // In the Items API there are no registered options, so there is nothing to refresh.
@@ -2778,6 +2794,8 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         CancelHover();
 
         _navigationManager.LocationChanged -= OnLocationChanged;
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
 

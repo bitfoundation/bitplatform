@@ -116,7 +116,7 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         return new(Nav.ItemsRenderVersion, Item, Depth, childCount, isExpanded, isSelected,
                    isSelected is false && isExpanded is false && childCount > 0 && Nav.HasSelectedDescendant(Item),
                    Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
-                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
+                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.ResolveHref(Nav.GetUrl(Item)), Nav.GetTarget(Item), Nav.GetRel(Item),
                    Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
                    Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
     }

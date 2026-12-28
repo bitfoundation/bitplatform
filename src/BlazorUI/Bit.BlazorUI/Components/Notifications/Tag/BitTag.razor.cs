@@ -8,7 +8,10 @@ public partial class BitTag : BitComponentBase
 {
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
     private string? _rel;
+    private BitInPageHref? _inPageHref;
     private ElementReference _contentRef;
     private ElementReference _dismissRef;
 
@@ -771,5 +774,19 @@ public partial class BitTag : BitComponentBase
         // protects against reverse-tabnabbing when opening the link in a new browsing context, on top of
         // whatever rel the tag was given - a NoFollow alone is about crawling and says nothing about the opener.
         _rel = BitNewTabUtils.ResolveRel(Href, Rel, Target);
+    }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 }

@@ -36,7 +36,7 @@
         var target = Nav.GetTarget(Item);
         var renderLink = url.HasValue() || Nav.GetForceAnchor(Item);
         var isSelected = Nav.IsSelected(Item);
-        var href = isDisabled ? null : url;
+        var href = isDisabled ? null : Nav.ResolveHref(url);
         var isToggleable = childItems.Any() && Nav.NoCollapse is false;
         var hasChevron = isToggleable && Nav.IconOnly is false;
         // The chevron is a control of its own wherever the item renders as an anchor: an item with a URL

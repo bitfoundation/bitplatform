@@ -18,6 +18,20 @@ only in this file.
 
 ## 12.0.0
 
+### An in-page `Href` is rendered with the page it is on ([#16177](https://github.com/bitfoundation/bitplatform/issues/16177))
+
+No name changes. The browser resolves a fragment alone against the `<base href="/">` of the app, so an in-page link such as
+`#reviews` led to the home page: before the app had started, and as a copied address or in a new tab. The components that
+render an anchor from an address of the app now write it as `./product/5/mug#reviews`: `BitLink`, `BitButton`,
+`BitActionButton`, `BitButtonGroup`, `BitMenuButton`, `BitBreadcrumb`, `BitNav`, `BitNavBar`, `BitTag`, `BitBadge`, `BitCard`
+and `BitPersona`. On the base address, and where there is no page (a component rendered for an email), it stays `#reviews`.
+
+- A click on an in-page link of any of them but `BitLink` used to leave the page for the home page in a running app too, and
+  now goes to the element on the page.
+- An in-page item of `BitNav`, `BitNavBar` or `BitMenuButton` is matched against the page it is on, rather than against the
+  home page alone.
+- A selector or a test that reads the attribute (`a[href="#reviews"]`) matches its end instead: `a[href$="#reviews"]`.
+
 ### `DeriveTokens` of `BitAccentColorConfig` takes a context ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
 
 Only for an app on a 12.0.0 pre-release: no stable version has `DeriveTokens`. It received the seed and whether the theme

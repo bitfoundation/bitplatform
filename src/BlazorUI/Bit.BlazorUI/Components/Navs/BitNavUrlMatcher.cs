@@ -39,6 +39,16 @@ internal static class BitNavUrlMatcher
     }
 
     /// <summary>
+    /// The URL without the fragment it ends with, if any.
+    /// </summary>
+    internal static string RemoveFragment(string url)
+    {
+        var fragmentIndex = url.IndexOf('#');
+
+        return fragmentIndex < 0 ? url : url[..fragmentIndex];
+    }
+
+    /// <summary>
     /// Whether the URL of an item points at the page the app currently sits on, in the given matching mode.
     /// </summary>
     internal static bool IsMatch(string? itemUrl, BitNavMatch match, string currentUrl, string currentPath, string baseUri)
@@ -59,7 +69,8 @@ internal static class BitNavUrlMatcher
             return IsPatternMatch(itemUrl!, wildcard: true, currentUrl, currentPath);
         }
 
-        var url = ToRelativeUrl(baseUri, itemUrl!);
+        // A fragment alone is a place in the page the app sits on, which is what its link is rendered as (BitInPageHref).
+        var url = BitInPageHref.IsInPage(itemUrl) ? $"{RemoveFragment(currentUrl)}{itemUrl}" : ToRelativeUrl(baseUri, itemUrl!);
         var target = url.IndexOfAny(_UrlSeparators) < 0 ? currentPath : currentUrl;
 
         if (UrlEquals(target, url)) return true;
@@ -112,6 +123,15 @@ internal static class BitNavUrlMatcher
         {
             // The base URI always ends with a slash, which is kept as the leading slash of the result.
             return url[(baseUri.Length - 1)..];
+        }
+
+        // An app under a path is also served at its base address without the trailing slash ("https://host/app"), which is
+        // the same page as with it.
+        var basePath = baseUri.AsSpan().TrimEnd('/');
+        if (url.AsSpan().StartsWith(basePath, StringComparison.OrdinalIgnoreCase) &&
+            (url.Length == basePath.Length || _UrlSeparators.Contains(url[basePath.Length])))
+        {
+            return $"/{url[basePath.Length..]}";
         }
 
         if (url.StartsWith("./", StringComparison.Ordinal)) return url[1..];

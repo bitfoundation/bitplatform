@@ -11,6 +11,7 @@ namespace Bit.BlazorUI;
 public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     private bool _isCalloutOpen;
+    private BitInPageHref? _inPageHref;
     private bool _optionsOrderDirty;
     private bool _focusFirstItemOnOpen;
     private bool _isOverflowExpanded;
@@ -1084,8 +1085,12 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // either one keeps its address but renders none.
     private string? GetItemHref(TItem item)
     {
-        return GetIsDisabled(item) is false && IsPlainText(item) is false ? GetRawItemHref(item) : null;
+        return GetIsDisabled(item) is false && IsPlainText(item) is false ? ResolveHref(GetRawItemHref(item)) : null;
     }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
 
     // Opening a link in another browsing context hands the opener over to it unless it is turned down,
     // which the rel of the link does, by the rule every anchor of the library shares (BitNewTabUtils).
@@ -1665,7 +1670,7 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // address of the app is what turns the relative addresses of the items into.
     private string? GetStructuredDataUrl(TItem item)
     {
-        var href = GetRawItemHref(item);
+        var href = ResolveHref(GetRawItemHref(item));
 
         if (href.HasValue() is false) return null;
 
@@ -1681,6 +1686,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
 

@@ -142,7 +142,7 @@
         <a @ref="_stretchedRef"
            style="@Styles?.Link"
            class="bit-crd-lnk @Classes?.Link"
-           href="@(Disabled ? null : Href)"
+           href="@(Disabled ? null : ResolveHref(Href))"
            rel="@_rel"
            target="@Target"
            download="@Download"
