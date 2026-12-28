@@ -10,8 +10,9 @@ namespace Bit.BlazorUI;
 /// <remarks>
 /// It is a WAI-ARIA listbox: a single tab stop, from which the arrow keys, Home, End and typing the start of a text
 /// move between the items. In single select mode the selection follows the keyboard, the way a native list does; with
-/// <see cref="MultiSelect"/>, Space (or Enter, or a click) adds the item to the selection or takes it out, and the
-/// selection is <see cref="Values"/>. Both bind to an EditForm and are validated with it.
+/// <see cref="MultiSelect"/>, Space (or Enter, or a click) adds the item to the selection or takes it out, Shift with the
+/// arrow keys, Space or a click selects a range, Ctrl+A selects everything, and the selection is <see cref="Values"/>.
+/// Both bind to an EditForm and are validated with it.
 /// <br />
 /// The items are given in one of three ways: <see cref="BitListBoxItem{TValue}"/> objects in <see cref="Items"/>,
 /// objects of a custom class in <see cref="Items"/> read through <see cref="NameSelectors"/>, or
@@ -21,6 +22,10 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 {
     // The keys the list box answers itself, whose default action (scrolling the page) is kept from happening.
     private static readonly string[] _navigationKeys = ["ArrowUp", "ArrowDown", "Home", "End", " "];
+
+    // The same of a multi select list, which also answers the ones that select a range or everything.
+    private static readonly string[] _multiSelectKeys =
+        [.. _navigationKeys, "Shift+ArrowUp", "Shift+ArrowDown", "Shift+ ", "Mod+Shift+Home", "Mod+Shift+End", "Mod+a"];
 
     // Why the options of TItem never reach a list box of TValue, or null when they do (see OnInitialized).
     private static readonly string? _optionValueTypeMismatch = BitItemValueType.GetOptionMismatch(nameof(BitListBox<TItem, TValue>), typeof(TItem), typeof(TValue), typeof(BitListBoxOption<>));
@@ -42,7 +47,20 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     // The item the keyboard is on: the one tab stop of the list, and the one moved by the keys.
     private int _activeIndex = -1;
     private bool _focusActiveAfterRender;
-    private bool _keysRegistered;
+    private string[]? _registeredKeys;
+
+    // Set when the item the keyboard is on moved or went away with a change of the items, so the focus follows it.
+    private bool _focusTracked;
+    private bool _followFocusAfterRender;
+
+    // A range of a multi select list runs from the anchor: the item last chosen, or the one Shift and an arrow key set
+    // out from. The values there were at the anchor are kept beside the ones the last range left, so a range that is
+    // made shorter gives back what it had taken; when the values are others by then, the page has set them, and the
+    // next range starts from those.
+    private int _anchorIndex = -1;
+    private bool _extending;
+    private TValue?[] _anchorValues = [];
+    private TValue?[] _rangeValues = [];
 
     // Whether the single select Value names a selection at all. A Value never set is the default of its type, which
     // could be the value of an item (a 0 among int values) without that item ever having been chosen.
@@ -53,6 +71,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     private string _ListId => field ??= $"BitListBox-{UniqueId}-list";
     private string _LabelId => field ??= $"BitListBox-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitListBox-{UniqueId}-error";
+    private string _EmptyId => field ??= $"BitListBox-{UniqueId}-empty";
 
     private ElementReference _listRef;
 
@@ -87,6 +106,17 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     [Parameter] public IEnumerable<TValue?>? DefaultValues { get; set; }
 
     /// <summary>
+    /// The content shown when the list box has no item, instead of <see cref="EmptyText"/>. A screen reader reads it as the
+    /// description of the list, so no control in it can be reached: keep it to text, icons and images.
+    /// </summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>
+    /// The text shown when the list box has no item. Default: <see cref="BitStrings.NoItemsFound"/>.
+    /// </summary>
+    [Parameter] public string? EmptyText { get; set; }
+
+    /// <summary>
     /// A message saying what is wrong with the selection, shown under the list. Setting it marks the list box invalid.
     /// </summary>
     [Parameter, ResetClassBuilder]
@@ -102,6 +132,13 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// The items of the list box.
     /// </summary>
     [Parameter] public IEnumerable<TItem> Items { get; set; } = [];
+
+    /// <summary>
+    /// The content of an item, instead of its icon, text and description. The check box of a multi select list stays the
+    /// list box's, and typing still finds an item by its text. An item is an option, which a screen reader reads as plain
+    /// text, so no control in it can be reached: keep it to text, icons and images.
+    /// </summary>
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
 
     /// <summary>
     /// The visible label of the list box, which is also what names it to a screen reader.
@@ -123,6 +160,13 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// The names (or selectors) of the members the items are read from, for items of a custom class.
     /// </summary>
     [Parameter] public BitListBoxNameSelectors<TItem, TValue>? NameSelectors { get; set; }
+
+    /// <summary>
+    /// The callback for when the user acts on an item, with a double click or with Enter - which then no longer selects the
+    /// item, as Space still does. It runs in a read-only list box too, whose items can be acted on but not chosen.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public EventCallback<TItem> OnActivateItem { get; set; }
 
     /// <summary>
     /// The callback for when an item is taken out of the selection in multi select mode.
@@ -194,6 +238,8 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         parts.Add(MultiSelect, "bit-lbx-mul");
 
+        parts.Add(OnActivateItem.HasDelegate, "bit-lbx-act");
+
         parts.Add(ReadOnly, "bit-lbx-rdo");
 
         parts.Add(Required, "bit-lbx-req");
@@ -252,11 +298,20 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_keysRegistered is false)
+        var keys = MultiSelect ? _multiSelectKeys : _navigationKeys;
+        if (ReferenceEquals(_registeredKeys, keys) is false)
         {
-            _keysRegistered = true;
+            _registeredKeys = keys;
 
-            await _js.BitUtilsRegisterPreventKeys(_listRef, _navigationKeys);
+            await _js.BitUtilsRegisterPreventKeys(_listRef, keys);
+        }
+
+        // Only a list the user has acted on has an item the keyboard is on, so an untouched one is never tracked.
+        if (_focusTracked is false && (_activeIndex >= 0 || _followFocusAfterRender))
+        {
+            _focusTracked = true;
+
+            await _js.BitUtilsTrackFocus(_listRef);
         }
 
         if (_focusActiveAfterRender)
@@ -265,6 +320,18 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
             var index = GetTabStopIndex(GetSelectedValues());
             await FocusItemAsync(index, false);
+        }
+
+        if (_followFocusAfterRender)
+        {
+            _followFocusAfterRender = false;
+
+            var element = GetItemElement(GetTabStopIndex(GetSelectedValues()));
+
+            if (Disabled is false && element.Context is not null)
+            {
+                await _js.BitUtilsFollowFocus(_listRef, element);
+            }
         }
 
         if (_optionsOrderDirty)
@@ -341,18 +408,15 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         if (ordered.SequenceEqual(_items)) return;
 
-        // The keyboard stays on the item it was on, wherever that item has moved to.
-        var active = _activeIndex >= 0 && _activeIndex < _items.Count ? _items[_activeIndex] : null;
-
         SetItems(ordered);
-
-        if (active is not null) _activeIndex = _items.IndexOf(active);
 
         StateHasChanged();
     }
 
     private void SetItems(List<TItem> items)
     {
+        var previous = _items;
+
         _items = items;
 
         // The references of the items no longer in the list go with them.
@@ -362,8 +426,64 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
             _optionRefs.Remove(key);
         }
 
-        if (_activeIndex >= _items.Count) _activeIndex = -1;
+        FollowItems(previous);
     }
+
+    // The keyboard stays on the item it was on, wherever that item has moved to, and goes to the nearest one left when it
+    // is gone: the next one, else the one before.
+    private void FollowItems(List<TItem> previous)
+    {
+        if (_activeIndex < 0 && _anchorIndex < 0) return;
+
+        Dictionary<object, int>? places = null;
+
+        if (_activeIndex >= 0)
+        {
+            var active = Find(_activeIndex);
+            var gone = active < 0;
+
+            for (var i = _activeIndex + 1; active < 0 && i < previous.Count; i++) active = FindEnabledOne(i);
+            for (var i = _activeIndex - 1; active < 0 && i >= 0; i--) active = FindEnabledOne(i);
+
+            if (gone || active != _activeIndex) _followFocusAfterRender = true;
+
+            _activeIndex = active;
+        }
+
+        if (_anchorIndex >= 0)
+        {
+            _anchorIndex = Find(_anchorIndex);
+            if (_anchorIndex < 0) _extending = false;
+        }
+
+        int FindEnabledOne(int index)
+        {
+            var place = Find(index);
+
+            return place >= 0 && GetIsDisabled(_items[place]) is false ? place : -1;
+        }
+
+        // The place among the items of the one that was at the index, or -1 when it is gone.
+        int Find(int index)
+        {
+            if (index >= previous.Count) return -1;
+
+            var identity = GetIdentity(previous[index]);
+
+            if (index < _items.Count && identity.Equals(GetIdentity(_items[index]))) return index;
+
+            if (places is null)
+            {
+                places = new(_items.Count);
+                for (var i = 0; i < _items.Count; i++) places.TryAdd(GetIdentity(_items[i]), i);
+            }
+
+            return places.TryGetValue(identity, out var place) ? place : -1;
+        }
+    }
+
+    // What makes an item the same one in another list of items: its key, else its value, else the object it is.
+    private object GetIdentity(TItem item) => GetKey(item) ?? (object?)GetValue(item) ?? item;
 
     // The component never reads its value off a string, so a string handed to it is turned down as one that does not
     // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
@@ -423,8 +543,10 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         return _hasValue && EqualityComparer<TValue>.Default.Equals(Value, value);
     }
 
-    private async Task SelectAsync(TItem item)
+    private async Task SelectAsync(int itemIndex)
     {
+        var item = _items[itemIndex];
+
         if (Disabled || ReadOnly || GetIsDisabled(item)) return;
 
         var value = GetValue(item);
@@ -444,6 +566,9 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
                 values.RemoveAt(index);
             }
 
+            // Before the values are assigned, which hands them to the page: it may well give new items in return.
+            SetAnchor(itemIndex, values);
+
             if (await AssignValues(values) is false) return;
 
             await (selecting ? OnSelectItem : OnDeselectItem).InvokeAsync(item);
@@ -462,33 +587,157 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         }
     }
 
+    private void SetAnchor(int index, IEnumerable<TValue?>? values)
+    {
+        _anchorIndex = index;
+        _anchorValues = [.. values ?? []];
+        _rangeValues = _anchorValues;
+    }
+
+    // Selects every item from the anchor to the given one, on top of the values there were at the anchor.
+    private async Task SelectRangeAsync(int index)
+    {
+        if (Disabled || ReadOnly) return;
+
+        if (_anchorIndex < 0)
+        {
+            SetAnchor(index, Values);
+        }
+        else if (_rangeValues.SequenceEqual(Values ?? []) is false)
+        {
+            _anchorValues = [.. Values ?? []];
+        }
+
+        List<TValue?> values = [.. _anchorValues];
+        HashSet<TValue?> known = [.. values];
+
+        for (var i = Math.Min(_anchorIndex, index); i <= Math.Max(_anchorIndex, index); i++)
+        {
+            if (GetIsDisabled(_items[i])) continue;
+
+            var value = GetValue(_items[i]);
+            if (known.Add(value)) values.Add(value);
+        }
+
+        _rangeValues = [.. values];
+
+        await SetSelectionAsync(values);
+    }
+
+    // Selects every item that can be, or takes them all out when they are selected already. What the user cannot choose
+    // stays as it is: a disabled item, and a value none of the items has.
+    private async Task ToggleAllAsync()
+    {
+        if (Disabled || ReadOnly) return;
+
+        var selected = GetSelectedValues() ?? [];
+        var all = _items.Where(i => GetIsDisabled(i) is false).Select(GetValue).ToHashSet();
+
+        _anchorIndex = -1;
+        _extending = false;
+
+        await SetSelectionAsync(all.IsSubsetOf(selected)
+            ? [.. (Values ?? []).Where(v => all.Contains(v) is false)]
+            : [.. Values ?? [], .. all.Where(v => selected.Contains(v) is false)]);
+    }
+
+    // Assigns the values of several items at once, and tells the page of each item that was selected or taken out.
+    private async Task SetSelectionAsync(List<TValue?> values)
+    {
+        var before = GetSelectedValues() ?? [];
+        var after = values.ToHashSet();
+
+        if (before.SetEquals(after)) return;
+
+        var items = _items;
+
+        if (await AssignValues(values) is false) return;
+
+        if (OnSelectItem.HasDelegate is false && OnDeselectItem.HasDelegate is false) return;
+
+        foreach (var item in items.ToArray())
+        {
+            var value = GetValue(item);
+            var selected = after.Contains(value);
+
+            if (selected == before.Contains(value)) continue;
+
+            await (selected ? OnSelectItem : OnDeselectItem).InvokeAsync(item);
+        }
+    }
+
     private void OnSetValues()
     {
         NotifyFieldChanged();
     }
 
-    private async Task HandleOnItemClick(int index)
+    private async Task HandleOnItemClick(int index, MouseEventArgs e)
     {
-        var item = _items[index];
+        if (Disabled || index >= _items.Count || GetIsDisabled(_items[index])) return;
 
-        if (Disabled || GetIsDisabled(item)) return;
+        _activeIndex = index;
+        _extending = MultiSelect && e.ShiftKey;
+
+        await (_extending ? SelectRangeAsync(index) : SelectAsync(index));
+    }
+
+    // None at all while the page asks for none, which leaves the handler out of the markup of every item. The callback is
+    // made in a method of its own, since one holding the lambda allocates its closure even when it makes none.
+    private EventCallback<MouseEventArgs> GetDoubleClickCallback(int index) => OnActivateItem.HasDelegate ? CreateDoubleClickCallback(index) : default;
+
+    private EventCallback<MouseEventArgs> CreateDoubleClickCallback(int index) =>
+        EventCallback.Factory.Create<MouseEventArgs>(this, () => ActivateAsync(index));
+
+    private async Task ActivateAsync(int index)
+    {
+        if (Disabled || index < 0 || index >= _items.Count || GetIsDisabled(_items[index])) return;
 
         _activeIndex = index;
 
-        await SelectAsync(item);
+        await OnActivateItem.InvokeAsync(_items[index]);
     }
 
     private async Task HandleOnKeyDown(KeyboardEventArgs e)
     {
-        if (Disabled || _items.Count == 0) return;
+        if (Disabled || string.IsNullOrEmpty(e.Key)) return;
 
         var current = GetTabStopIndex(GetSelectedValues());
+        if (current < 0) return;
+
+        // The item a key is pressed on is the one the keyboard is on from then on, so the focus knows where to go when a
+        // handler of the page takes the item away (a Delete). The keys that only pass by say nothing of the kind.
+        if (e.Key is not ("Tab" or "Shift" or "Control" or "Alt" or "Meta")) _activeIndex = current;
+
+        var modified = e.CtrlKey || e.MetaKey;
+
+        if (MultiSelect && e.AltKey is false)
+        {
+            if (modified && e.ShiftKey is false && e.Key is "a" or "A")
+            {
+                await ToggleAllAsync();
+                return;
+            }
+
+            if (modified is false && e.ShiftKey && e.Key is " ")
+            {
+                _extending = true;
+                await SelectRangeAsync(current);
+                return;
+            }
+        }
 
         if (e.Key is " " or "Enter")
         {
-            if (e.ShiftKey || e.CtrlKey || e.AltKey || e.MetaKey || current < 0) return;
+            if (e.ShiftKey || modified || e.AltKey) return;
 
-            await SelectAsync(_items[current]);
+            if (e.Key is "Enter" && OnActivateItem.HasDelegate)
+            {
+                await ActivateAsync(current);
+                return;
+            }
+
+            _extending = false;
+            await SelectAsync(current);
             return;
         }
 
@@ -514,8 +763,27 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
                 break;
         }
 
+        // Shift and an arrow key select what the keyboard passes, and Ctrl+Shift with Home or End all the way there.
+        if (MultiSelect && e.ShiftKey && e.AltKey is false && (e.Key is "ArrowDown" or "ArrowUp" ? modified is false : modified && e.Key is "Home" or "End"))
+        {
+            if (_extending is false) SetAnchor(current, Values);
+            _extending = true;
+
+            if (target < 0) target = current;
+
+            if (target != current)
+            {
+                _activeIndex = target;
+                _focusActiveAfterRender = true;
+            }
+
+            await SelectRangeAsync(target);
+            return;
+        }
+
         if (target < 0 || target == current) return;
 
+        _extending = false;
         _activeIndex = target;
         _focusActiveAfterRender = true;
 
@@ -523,7 +791,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         // choose, moving only moves, and Space is what chooses.
         if (MultiSelect is false)
         {
-            await SelectAsync(_items[target]);
+            await SelectAsync(target);
         }
     }
 
@@ -569,11 +837,17 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     private ValueTask FocusItemAsync(int index, bool preventScroll)
     {
-        if (index < 0 || index >= _items.Count) return ValueTask.CompletedTask;
+        // With no item to be on, the list itself is what takes the focus - unless there is no list on the page yet.
+        var element = GetItemElement(index);
 
-        return _optionRefs.TryGetValue(GetItemKey(_items[index], index), out var element)
-            ? element.FocusAsync(preventScroll)
-            : ValueTask.CompletedTask;
+        return element.Context is null ? ValueTask.CompletedTask : element.FocusAsync(preventScroll);
+    }
+
+    private ElementReference GetItemElement(int index)
+    {
+        if (index < 0 || index >= _items.Count) return _listRef;
+
+        return _optionRefs.TryGetValue(GetItemKey(_items[index], index), out var element) ? element : default;
     }
 
     private string GetItemKey(TItem item, int index) => GetKey(item) ?? index.ToString(System.Globalization.CultureInfo.InvariantCulture);
