@@ -260,7 +260,10 @@ Notes on the fields:
   token that a URL's end parted from its word, `?note=Bearer abc`, is replaced too; parameter redaction, wherever it
   applies, reaches the URLs that other parameters or the path hold, as given or percent-encoded, `returnUrl=%2Fcb%3Fcode%3D...`,
   `/login/%2Fcb%3Fcode%3D...`; the attributes that hold a path alone - `url.path`, `url.template`, and `Path` and
-  `RequestPath` of ASP.NET Core's logs - get that too); every other string (and string array) is pattern-scrubbed in the order bearer, JWT,
+  `RequestPath` of ASP.NET Core's logs - get that too; a redacted value ends at the next `&` of its URL, a `?` or `#` in it
+  included; the credentials of a held URL go first, each character of it encoded or not, `https:%2F%2Fjane:pw%40host`, up to
+  what ends its authority encoded as often as the URL or less, white space included; a .NET span's name is redacted as a URL
+  when it has a `://` or a `?`, and a `#` alone cuts nothing off it, `Process order #42`); every other string (and string array) is pattern-scrubbed in the order bearer, JWT,
   e-mail, card, IPv4 - except IPv4 for a key named like a version (last segment `version`, or ending `_version` or
   PascalCase `Version`). A card is Luhn-valid and neither starts with 0 nor repeats one digit (`IsCardNumber`,
   `isCardNumber`: an all-zero W3C parent id is no card). The card and IPv4 regexes only run with 13+ digits / 3+ dots (exact pre-checks), and a URL

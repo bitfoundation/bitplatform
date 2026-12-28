@@ -112,8 +112,10 @@ const QUERY_SEPARATOR = /[?&#]|%(?:25)*(?:3F|26|23)/gi;
 const QUERY_EQUALS = /=|%(?:25)*3D/i;
 // Where the parameters of a URL that a path holds start.
 const QUERY_START = /[?#]|%(?:25)*(?:3F|23)/i;
-// The credentials of a URL within one: from its "://" to the last '@' before its path, its query or the next parameter.
-const HELD_CREDENTIALS = /(:\/\/|%(?:25)*3A%(?:25)*2F%(?:25)*2F)(?:(?!%(?:25)*(?:2F|3F|23|26))[^/?#&])*(?:@|%(?:25)*40)/gi;
+// The "://" of a URL within one. Encoders differ in what they leave as it is: "https:%2F%2F" and "https%3A//" are both sent.
+const HELD_SCHEME = /(:|%(?:25)*3A)(\/|%(?:25)*2F)(\/|%(?:25)*2F)/gi;
+// What ends the credentials of a URL within one, or its authority.
+const HELD_AUTHORITY = /[@/?#&+ \t\r\n]|%(?:25)*(?:40|2F|3F|23|26|20|09|0A|0D)/gi;
 
 /** A parameter's name, decoded once and once more per encoding of the URL it is in. */
 function decodeName(name: string, level: number): string {
@@ -138,14 +140,14 @@ export function redactQuery(query: string, names: Record<string, true>): string 
     let separator = 0;
     let start = 0;
     let level = 0;
-    let isQuestion = false;
+    let isParameter = false;
 
     // What is between two separators: a parameter, or a path.
     const part = (end: number) => {
         if (hidden >= 0) {
-            // A value ends at the next parameter of its own URL, or of one that holds it: a '?' or a separator encoded once
-            // more is part of it.
-            if (isQuestion || level > hidden) return;
+            // A value ends at the next parameter of its own URL, or of one that holds it: a '?', a '#' ("password=pa#ss") or a
+            // separator encoded once more is part of it.
+            if (!isParameter || level > hidden) return;
             hidden = -1;
             copied = separator;
         }
@@ -162,7 +164,7 @@ export function redactQuery(query: string, names: Record<string, true>): string 
         separator = next.index;
         start = next.index + next[0].length;
         level = (next[0].length - 1) / 2;
-        isQuestion = /[?F]$/i.test(next[0]);
+        isParameter = /[&6]$/.test(next[0]);
     }
     part(query.length);
     return hidden >= 0 ? result : result + query.slice(copied);
@@ -184,6 +186,7 @@ function redactPath(path: string, privacy: PrivacyConfig): string {
  */
 export function redactUrl(url: string, privacy: PrivacyConfig): string {
     if (!url) return url;
+    url = withoutCredentials(url);
     // An absolute URL without a query, a fragment or credentials has nothing to redact but its path, and parsing it costs
     // more than the rest of the record's privacy rules together.
     if (ABSOLUTE.test(url) && !QUERY_FRAGMENT_OR_CREDENTIALS.test(url)) return redactGiven(url, privacy);
@@ -191,7 +194,7 @@ export function redactUrl(url: string, privacy: PrivacyConfig): string {
     try {
         parsed = new URL(url, typeof location !== 'undefined' ? location.href : undefined);
     } catch {
-        return withoutCredentials(redactGiven(url, privacy));
+        return redactGiven(url, privacy);
     }
     if (parsed.username || parsed.password) {
         parsed.username = '';
@@ -224,13 +227,16 @@ const PATH_ATTRIBUTES = ['url.path', 'url.template', 'Path', 'RequestPath'];
 // ('https://x/a?token=1'): elsewhere it is part of the URL (https://x/O'Reilly?token=1). Built with the constructor for
 // its lookbehinds, as IPV4 is. A scheme's length is bounded: without it, a long run of dotted text is scanned to its end
 // from each of its words. It needs no word boundary before it, so a URL right after a long word or a digit is still one.
-// The C# UrlInTextRegex.
+// A relative path without a query is matched too, up to an absolute URL in it, and passed over: left out, a long run of paths
+// ("=/=/=/") is scanned to its end from each of its slashes. The C# UrlInTextRegex.
 const SCHEME = '[A-Za-z][A-Za-z0-9+.-]{0,30}://';
 const NEXT_URL = `,(?!${SCHEME})`;
 const QUERY_START_IN_TEXT = '(?:\\?|%(?:25)*(?:3[Ff]|23))';
 const QUOTED_URL = `(?<=')(?:${SCHEME}(?:[^\\s"'<>,]|${NEXT_URL})+|/[^\\s"'<>?#,]*${QUERY_START_IN_TEXT}(?:[^\\s"'<>,]|${NEXT_URL})+)`;
 const BARE_URL = `(?<!')(?:${SCHEME}(?:[^\\s"<>,]|${NEXT_URL})+|(?<![^\\s"(\\[=,;])/[^\\s"<>?#,]*${QUERY_START_IN_TEXT}(?:[^\\s"<>,]|${NEXT_URL})+)`;
-const URL_IN_TEXT = new RegExp(`${QUOTED_URL}|${BARE_URL}`, 'g');
+const QUOTED_PATH = `(?<=')/(?:(?!${SCHEME})[^\\s"'<>?#,])*`;
+const BARE_PATH = `(?<!')(?<![^\\s"(\\[=,;])/(?:(?!${SCHEME})[^\\s"<>?#,])*`;
+const URL_IN_TEXT = new RegExp(`${QUOTED_URL}|${BARE_URL}|${QUOTED_PATH}|${BARE_PATH}`, 'g');
 
 // Attributes that hold free text, which gets a log body's rules. The C# KeyRule.Text.
 const TEXT_ATTRIBUTES = ['exception.message', 'exception.stacktrace'];
@@ -261,6 +267,8 @@ export function cleanBody(text: string, privacy: PrivacyConfig): string {
     let isFrameLine = false;
     URL_IN_TEXT.lastIndex = 0;
     for (let match = URL_IN_TEXT.exec(text); match; match = URL_IN_TEXT.exec(text)) {
+        // A path without a query is text, and matched only to be passed over once.
+        if (match[0].charAt(0) === '/' && !QUERY_START.test(match[0])) continue;
         const before = text.slice(last, match.index);
         // Digits after a colon are a position in a frame only: elsewhere they can end a parameter's value.
         const lineStart = before.lastIndexOf('\n') + 1;
@@ -268,7 +276,7 @@ export function cleanBody(text: string, privacy: PrivacyConfig): string {
         const position = isFrameLine || FRAME_AT.test(before) ? FRAME_POSITION.exec(match[0]) : null;
         // Kept as given, as the C# side keeps it: the URL parser would normalize it, and refuse one it cannot parse.
         const url = redactGiven(position ? match[0].slice(0, position.index) : match[0], privacy);
-        result += clean(before) + (privacy.scrubPatterns ? scrubUrl(url) : withoutCredentials(url)) + (position ? position[0] : '');
+        result += clean(before) + (privacy.scrubPatterns ? scrubUrl(url) : url) + (position ? position[0] : '');
         afterBearer = BEARER_AT_END.test(match[0]);
         last = match.index + match[0].length;
     }
@@ -283,21 +291,62 @@ export function scrubUrl(url: string): string {
     return mapAfterHost(url, scrub);
 }
 
-/** Drops the credentials of the URLs that a path or a query holds, as given or percent-encoded. */
+/**
+ * Drops the credentials of the URLs that a path or a query holds, as given or percent-encoded, each character of its own
+ * accord too (`https:%2F%2Fjane:pw%40host`). Before the parameters are redacted: a password can read as one. Matches the C# side.
+ */
 function dropHeldCredentials(text: string): string {
-    return text.indexOf('@') < 0 && text.indexOf('%') < 0 ? text : text.replace(HELD_CREDENTIALS, '$1');
+    if (text.indexOf('@') < 0 && text.indexOf('%') < 0) return text;
+    let result = '';
+    let copied = 0;
+    HELD_SCHEME.lastIndex = 0;
+    for (let scheme = HELD_SCHEME.exec(text); scheme; scheme = HELD_SCHEME.exec(text)) {
+        if (scheme.index < copied) continue;
+        const start = scheme.index + scheme[0].length;
+        const end = heldCredentialsEnd(text, start, (Math.max(scheme[1].length, scheme[2].length, scheme[3].length) - 1) / 2);
+        if (end < 0) continue;
+        result += text.slice(copied, start);
+        copied = end;
+    }
+    return result + text.slice(copied);
+}
+
+/**
+ * Where the credentials that start at `start` end: after the last '@' of the authority; -1 without any. What ends the
+ * authority - a slash, a question mark, a number sign, white space - does so when it is encoded as often as the URL (`level`)
+ * or less: encoded once more, it is part of the password ("p%252Fw" in a URL encoded once).
+ */
+function heldCredentialsEnd(text: string, start: number, level: number): number {
+    let end = -1;
+    let authorityEnd = Infinity; // The least encoded character so far that ends the authority.
+    HELD_AUTHORITY.lastIndex = start;
+    for (let next = HELD_AUTHORITY.exec(text); next; next = HELD_AUTHORITY.exec(text)) {
+        let encoded = (next[0].length - 1) / 2;
+        const code = next[0].slice(-2);
+        if (code === '@' || code === '40') {
+            if (authorityEnd > Math.max(level, encoded)) end = next.index + next[0].length;
+            continue;
+        }
+        // An '&' ends the parameter that holds the URL, and a '+' is a space in an encoded one; at the URL's own level both can
+        // be part of a password.
+        if (code === '26') encoded++;
+        else if (code === '+') encoded = 1;
+        authorityEnd = Math.min(authorityEnd, encoded);
+        if (authorityEnd <= level) break;
+    }
+    return end;
 }
 
 /** Removes the credentials of a URL, and of those it holds, and changes nothing else. */
 function withoutCredentials(url: string): string {
-    return mapAfterHost(url, rest => rest);
+    return url.indexOf('@') < 0 && url.indexOf('%') < 0 ? url : mapAfterHost(url, dropHeldCredentials);
 }
 
 /** A URL without credentials, its part after the host (all of a relative one) mapped. */
 function mapAfterHost(url: string, map: (rest: string) => string): string {
     const schemeEnd = url.indexOf('://');
     // A "://" after the path or the query began is that of a URL in a parameter ("/login?returnUrl=https://..."): no host here.
-    if (schemeEnd < 0 || /[/?#]/.test(url.slice(0, schemeEnd))) return map(dropHeldCredentials(url));
+    if (schemeEnd < 0 || /[/?#]/.test(url.slice(0, schemeEnd))) return map(url);
     const authorityStart = schemeEnd + 3;
     let pathStart = url.length;
     for (const c of ['/', '?', '#']) {
@@ -307,7 +356,7 @@ function mapAfterHost(url: string, map: (rest: string) => string): string {
     let authority = url.slice(authorityStart, pathStart);
     const at = authority.lastIndexOf('@');
     if (at >= 0) authority = authority.slice(at + 1);
-    return url.slice(0, authorityStart) + authority + map(dropHeldCredentials(url.slice(pathStart)));
+    return url.slice(0, authorityStart) + authority + map(url.slice(pathStart));
 }
 
 interface RedactionRules {
@@ -362,6 +411,7 @@ export function redactTarget(target: string, privacy: PrivacyConfig): string {
 /** Redacts the query and the fragment of a URL, absolute or relative, and of one its path holds, and keeps the rest as given. */
 function redactGiven(target: string, privacy: PrivacyConfig): string {
     if (!target || !(QUERY_FRAGMENT_OR_CREDENTIALS.test(target) || target.indexOf('%') >= 0)) return target;
+    target = withoutCredentials(target);
     const hashAt = target.indexOf('#');
     const withoutHash = hashAt >= 0 ? target.slice(0, hashAt) : target;
     const queryAt = withoutHash.indexOf('?');
@@ -373,14 +423,15 @@ function redactGiven(target: string, privacy: PrivacyConfig): string {
 }
 
 function cleanText(key: string, value: string, privacy: PrivacyConfig): string {
+    if (!value || typeof value !== 'string') return value; // An array can hold something else than its first item.
     if (TEXT_ATTRIBUTES.indexOf(key) >= 0) return cleanBody(value, privacy);
     if (URL_ATTRIBUTES.indexOf(key) >= 0) {
         const url = key === HTTP_TARGET ? redactTarget(value, privacy) : redactUrl(value, privacy);
-        return privacy.scrubPatterns ? scrubUrl(url) : withoutCredentials(url);
+        return privacy.scrubPatterns ? scrubUrl(url) : url;
     }
     let next = value;
-    if (PATH_ATTRIBUTES.indexOf(key) >= 0) next = dropHeldCredentials(redactPath(value, privacy));
-    else if (QUERY_ATTRIBUTES.indexOf(key) >= 0) next = dropHeldCredentials(redactQuery(value, redactionNames(privacy)));
+    if (PATH_ATTRIBUTES.indexOf(key) >= 0) next = redactPath(dropHeldCredentials(value), privacy);
+    else if (QUERY_ATTRIBUTES.indexOf(key) >= 0) next = redactQuery(dropHeldCredentials(value), redactionNames(privacy));
     return privacy.scrubPatterns ? scrub(next, !isVersionKey(key)) : next;
 }
 

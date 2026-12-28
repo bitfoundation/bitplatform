@@ -27,6 +27,7 @@ internal sealed class BelemetryDiagnosticSanitizer
     ];
 
     private readonly BelemetryPrivacy _privacy;
+    private readonly BelemetryPrivacy _textPrivacy;
     private readonly IBelemetryDiagnosticSanitizer[] _custom;
     private readonly HashSet<string> _redactedNames;
     private readonly string[] _redactedPrefixes;
@@ -36,13 +37,10 @@ internal sealed class BelemetryDiagnosticSanitizer
     {
         // Pattern scrubbing is forced on: an operator may turn it off for what the backend receives, but a bundle is
         // handed to people, often outside the team that operates the backend.
-        var privacy = new BelemetryPrivacyOptions { StripQueryString = options.Privacy.StripQueryString, StripFragment = true, ScrubPatterns = true };
-        privacy.RedactQueryParameters.Clear();
-        privacy.RedactQueryParameters.AddRange(options.Privacy.RedactQueryParameters);
-        privacy.RedactedAttributes.Clear();
-        privacy.RedactedAttributes.AddRange(options.Privacy.RedactedAttributes);
-        privacy.BlockedAttributes.AddRange(options.Privacy.BlockedAttributes);
-        _privacy = new BelemetryPrivacy(privacy);
+        _privacy = Privacy(stripFragment: true);
+
+        // A URL in a text keeps its fragment where the export does: it is the page of an app with hash routes.
+        _textPrivacy = options.Privacy.StripFragment ? _privacy : Privacy(stripFragment: false);
 
         var names = options.Diagnostics.RedactedKeys;
         _redactedNames = new HashSet<string>(names.Where(n => n.EndsWith('*') is false), StringComparer.OrdinalIgnoreCase);
@@ -50,6 +48,17 @@ internal sealed class BelemetryDiagnosticSanitizer
         _allowedAttributes = new HashSet<string>(options.Diagnostics.AllowedAttributes, StringComparer.Ordinal);
         _custom = custom?.ToArray() ?? [];
         Options = options.Diagnostics;
+
+        BelemetryPrivacy Privacy(bool stripFragment)
+        {
+            var privacy = new BelemetryPrivacyOptions { StripQueryString = options.Privacy.StripQueryString, StripFragment = stripFragment, ScrubPatterns = true };
+            privacy.RedactQueryParameters.Clear();
+            privacy.RedactQueryParameters.AddRange(options.Privacy.RedactQueryParameters);
+            privacy.RedactedAttributes.Clear();
+            privacy.RedactedAttributes.AddRange(options.Privacy.RedactedAttributes);
+            privacy.BlockedAttributes.AddRange(options.Privacy.BlockedAttributes);
+            return new BelemetryPrivacy(privacy);
+        }
     }
 
     public BelemetryDiagnosticsOptions Options { get; }
@@ -80,17 +89,28 @@ internal sealed class BelemetryDiagnosticSanitizer
         return false;
     }
 
+    /// <summary>The value of <paramref name="key"/> as the key's rules leave it: null when it is blocked, <c>REDACTED</c> when it is redacted by name.</summary>
+    public string? ByKey(string key, string? value) => value is null || _privacy.IsBlocked(key) ? null : IsRedactedKey(key) ? Redacted : value;
+
     /// <summary>
     /// A text value cut to <paramref name="maxLength"/> characters (0 for no limit), the query parameters of the URLs in it
     /// redacted and all of it scrubbed: the host of a URL too, which the export keeps and a bundle does not.
     /// </summary>
-    public string? Text(string? value, int maxLength, ref BelemetrySanitizeCounters counters)
+    public string? Text(string? value, int maxLength, ref BelemetrySanitizeCounters counters) => Text(value, maxLength, isRoute: false, ref counters);
+
+    /// <summary>
+    /// A route template scrubbed and cut to <paramref name="maxLength"/> characters. It is no URL: the question mark of an
+    /// optional parameter (<c>/orders/{id:int?}</c>) starts no query.
+    /// </summary>
+    public string? Route(string? value, int maxLength, ref BelemetrySanitizeCounters counters) => Text(value, maxLength, isRoute: true, ref counters);
+
+    private string? Text(string? value, int maxLength, bool isRoute, ref BelemetrySanitizeCounters counters)
     {
         if (value is null) return null;
 
         try
         {
-            var scrubbed = _privacy.Scrub(_privacy.CleanBody(value));
+            var scrubbed = _privacy.Scrub(isRoute ? value : _textPrivacy.CleanBody(value));
             if (ReferenceEquals(scrubbed, value) is false && string.Equals(scrubbed, value, StringComparison.Ordinal) is false) counters.Redactions++;
             if (maxLength > 0 && scrubbed.Length > maxLength)
             {
@@ -143,7 +163,7 @@ internal sealed class BelemetryDiagnosticSanitizer
         switch (value)
         {
             case string s:
-                return Text(s, maxLength, ref counters);
+                return Text(s, maxLength, isRoute: key is BelemetrySemanticConventions.HttpRoute or BelemetryDiagnosticEventFactory.RouteTag, ref counters);
             case bool or int or long or short or byte or sbyte or ushort or uint:
                 return value;
             case ulong u:

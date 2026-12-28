@@ -211,6 +211,7 @@ public class BelemetryPrivacyTests
     [DataRow("next=%2Fcb%23access%255Ftoken%3Dabc", "next=%2Fcb%23access%255Ftoken%3DREDACTED")]
     [DataRow("token=a?b=1%26c%3D2&page=2", "token=REDACTED&page=2")]
     [DataRow("q=what%3F&r=50%25&s=a%3Db", "q=what%3F&r=50%25&s=a%3Db")]
+    [DataRow("returnUrl=%2Fcb%3Fcode%3Dab%23cd%26state%3D1&page=2", "returnUrl=%2Fcb%3Fcode%3DREDACTED%26state%3D1&page=2")]
     public void RedactsTheUrlsThatParametersHold(string query, string expected)
     {
         // The same cases as the script's tests.
@@ -259,6 +260,18 @@ public class BelemetryPrivacyTests
     [DataRow("next=https://jane:pw@10.0.0.5/a&x=1@2", "next=https://10.0.0.5/a&x=1@2")]
     [DataRow("next=https%3A%2F%2Fjane%3Apw%4010.0.0.5%2Fa%26x%3D1%402", "next=https%3A%2F%2F10.0.0.5%2Fa%26x%3D1%402")]
     [DataRow("next=https%253a%252f%252fjane%253apw%2540y.test", "next=https%253a%252f%252fy.test")]
+    [DataRow("next=https:%2F%2Fjane:pw%40y.test%2Fa", "next=https:%2F%2Fy.test%2Fa")]
+    [DataRow("next=https%3A//jane%3Apw%40y.test/a", "next=https%3A//y.test/a")]
+    [DataRow("next=https://jane:p%2Fw@y.test/a", "next=https://y.test/a")]
+    [DataRow("next=https%3A%2F%2Fjane%3Ap%252Fw%40y.test%2Fa", "next=https%3A%2F%2Fy.test%2Fa")]
+    [DataRow("next=https%3A%2F%2Fjane%3Ap%2526w%40y.test%2Fa", "next=https%3A%2F%2Fy.test%2Fa")]
+    [DataRow("next=https%3A%2F%2Fjane%3Ap%26w%40y.test%2Fa", "next=https%3A%2F%2Fy.test%2Fa")]
+    [DataRow("next=https%253A%252F%252Fjane%253Ap%252523w%2540y.test", "next=https%253A%252F%252Fy.test")]
+    [DataRow("next=https%3A%2F%2Fjane%3Ap%253Ftoken%253Dw%40y.test%2Fa", "next=https%3A%2F%2Fy.test%2Fa")]
+    [DataRow("text=https%3A%2F%2Fy.test%20via%20%40jane", "text=https%3A%2F%2Fy.test%20via%20%40jane")]
+    [DataRow("text=https%3A%2F%2Fy.test+via+%40jane", "text=https%3A%2F%2Fy.test+via+%40jane")]
+    [DataRow("next=https%3A%2F%2Fy.test%2Fusers%2F@jane", "next=https%3A%2F%2Fy.test%2Fusers%2F@jane")]
+    [DataRow("next=https%3A%2F%2Fy.test&by=@jane", "next=https%3A%2F%2Fy.test&by=@jane")]
     public void DropsTheCredentialsOfTheUrlsThatAUrlHolds(string query, string expected)
     {
         // The same cases as the script's tests.
@@ -272,6 +285,37 @@ public class BelemetryPrivacyTests
         Assert.AreEqual("https://x.test/p?" + expected, log.Attributes["url.full"]);
         Assert.AreEqual(expected, log.Attributes["url.query"]);
         Assert.AreEqual("/p/" + expected, log.Attributes["url.path"]);
+    }
+
+    [TestMethod]
+    public void RedactsAValueWithANumberSignInIt_Whole()
+    {
+        // The same cases as the script's tests.
+        var log = Records.Log();
+        log.Attributes.Set("url.query", "password=pa#ss&x=1").Set("QueryString", "?password=pa#ss&x=1").Set("url.full", "https://x.test/a#access_token=abc#def&x=1");
+
+        Create(o => o.StripFragment = false).Apply(log);
+
+        Assert.AreEqual("password=REDACTED&x=1", log.Attributes["url.query"]);
+        Assert.AreEqual("?password=REDACTED&x=1", log.Attributes["QueryString"]);
+        Assert.AreEqual("https://x.test/a#access_token=REDACTED&x=1", log.Attributes["url.full"]);
+    }
+
+    [TestMethod]
+    [DataRow("Process order #42", "Process order #42")]
+    [DataRow("OrderService#Process", "OrderService#Process")]
+    [DataRow("C# script 1.2.3.4", "C# script 1.2.3.4")]
+    [DataRow("#general post", "#general post")]
+    [DataRow("50% of #7", "50% of #7")]
+    [DataRow("GET /cb#access_token=abc&x=1", "GET /cb#access_token=REDACTED&x=1")]
+    [DataRow("GET https://x.test/a#access_token=abc", "GET https://x.test/a")]
+    public void ANumberSignMakesNoUrlOfASpansName(string name, string expected)
+    {
+        var span = Records.Span(name: name);
+
+        Create().Apply(span);
+
+        Assert.AreEqual(expected, span.Name);
     }
 
     [TestMethod]
@@ -330,6 +374,30 @@ public class BelemetryPrivacyTests
         Create().Apply(log);
 
         CollectionAssert.AreEqual(new[] { "GET https://x.test/a?token=REDACTED", "plain" }, (string[])log.Attributes["exception.message"]!);
+    }
+
+    [TestMethod]
+    public void AnAbsoluteUrlAfterAPathWithoutAQuery_IsStillOne()
+    {
+        // The same cases as the script's tests.
+        var privacy = Create();
+
+        Assert.AreEqual("50% /a=/b=http://10.0.0.5/c", privacy.CleanBody("50% /a=/b=http://10.0.0.5/c"));
+        Assert.AreEqual("why? '/a' /b,/c?token=REDACTED", privacy.CleanBody("why? '/a' /b,/c?token=abc"));
+        Assert.AreEqual("why? '/a/b'/c?token=REDACTED", privacy.CleanBody("why? '/a/b'/c?token=abc"));
+        Assert.AreEqual("50% /u/[email] [ip]", privacy.CleanBody("50% /u/jane@example.com 10.0.0.9"), "The path itself is text.");
+    }
+
+    [TestMethod]
+    [Timeout(10_000)]
+    [DataRow("=/")]
+    [DataRow("(/")]
+    [DataRow("=/%25")]
+    public void ALongRunOfPaths_IsReadInLinearTime(string path)
+    {
+        var text = string.Concat(Enumerable.Repeat(path, 200_000)) + " 50%";
+
+        Assert.AreSame(text, Create().CleanBody(text));
     }
 
     [TestMethod]

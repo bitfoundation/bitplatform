@@ -210,6 +210,7 @@ describe('applyPrivacy', () => {
         ['next=%2Fcb%23access%255Ftoken%3Dabc', 'next=%2Fcb%23access%255Ftoken%3DREDACTED'],
         ['token=a?b=1%26c%3D2&page=2', 'token=REDACTED&page=2'],
         ['q=what%3F&r=50%25&s=a%3Db', 'q=what%3F&r=50%25&s=a%3Db'],
+        ['returnUrl=%2Fcb%3Fcode%3Dab%23cd%26state%3D1&page=2', 'returnUrl=%2Fcb%3Fcode%3DREDACTED%26state%3D1&page=2'],
     ])('redacts the URLs that parameters hold: %s (the C# cases)', (query, expected) => {
         const record = log({ body: `GET /p?${query} failed`, attributes: { 'url.full': `https://x.test/p?${query}`, 'url.query': query } });
         // A relayed record goes through the same rules again on the server.
@@ -240,6 +241,18 @@ describe('applyPrivacy', () => {
         ['next=https://jane:pw@10.0.0.5/a&x=1@2', 'next=https://10.0.0.5/a&x=1@2'],
         ['next=https%3A%2F%2Fjane%3Apw%4010.0.0.5%2Fa%26x%3D1%402', 'next=https%3A%2F%2F10.0.0.5%2Fa%26x%3D1%402'],
         ['next=https%253a%252f%252fjane%253apw%2540y.test', 'next=https%253a%252f%252fy.test'],
+        ['next=https:%2F%2Fjane:pw%40y.test%2Fa', 'next=https:%2F%2Fy.test%2Fa'],
+        ['next=https%3A//jane%3Apw%40y.test/a', 'next=https%3A//y.test/a'],
+        ['next=https://jane:p%2Fw@y.test/a', 'next=https://y.test/a'],
+        ['next=https%3A%2F%2Fjane%3Ap%252Fw%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%3A%2F%2Fjane%3Ap%2526w%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%3A%2F%2Fjane%3Ap%26w%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['next=https%253A%252F%252Fjane%253Ap%252523w%2540y.test', 'next=https%253A%252F%252Fy.test'],
+        ['next=https%3A%2F%2Fjane%3Ap%253Ftoken%253Dw%40y.test%2Fa', 'next=https%3A%2F%2Fy.test%2Fa'],
+        ['text=https%3A%2F%2Fy.test%20via%20%40jane', 'text=https%3A%2F%2Fy.test%20via%20%40jane'],
+        ['text=https%3A%2F%2Fy.test+via+%40jane', 'text=https%3A%2F%2Fy.test+via+%40jane'],
+        ['next=https%3A%2F%2Fy.test%2Fusers%2F@jane', 'next=https%3A%2F%2Fy.test%2Fusers%2F@jane'],
+        ['next=https%3A%2F%2Fy.test&by=@jane', 'next=https%3A%2F%2Fy.test&by=@jane'],
     ])('drops the credentials of the URLs that a URL holds: %s (the C# cases)', (query, expected) => {
         const attributes = q => ({ 'url.full': `https://x.test/p?${q}`, 'url.query': q, 'url.path': `/p/${q}` });
         const record = log({ body: `GET /p?${query} failed`, attributes: attributes(query) });
@@ -251,6 +264,34 @@ describe('applyPrivacy', () => {
     it('redacts a URL attribute that no parser accepts', () => {
         expect(redactUrl('https://jane:pw@x.test:port/a?token=abc', privacy())).toBe('https://x.test:port/a?token=REDACTED');
     });
+
+    it('redacts a value with a number sign in it whole (the C# cases)', () => {
+        const record = log({ attributes: { 'url.query': 'password=pa#ss&x=1', QueryString: '?password=pa#ss&x=1', 'url.full': 'https://x.test/a#access_token=abc#def&x=1' } });
+        applyPrivacy(record, privacy({ stripFragment: false }));
+        expect(record.attributes).toEqual({
+            'url.query': 'password=REDACTED&x=1', QueryString: '?password=REDACTED&x=1', 'url.full': 'https://x.test/a#access_token=REDACTED&x=1',
+        });
+    });
+
+    it('passes over what is no string in an array of paths', () => {
+        const record = log({ attributes: { 'url.path': ['/a/%2Fcb%3Fcode%3Dabc', null, 1] } });
+        applyPrivacy(record, privacy());
+        expect(record.attributes['url.path']).toEqual(['/a/%2Fcb%3Fcode%3DREDACTED', null, 1]);
+    });
+
+    it('still finds an absolute URL after a path without a query (the C# cases)', () => {
+        const body = text => cleanBody(text, privacy());
+        expect(body('50% /a=/b=http://10.0.0.5/c')).toBe('50% /a=/b=http://10.0.0.5/c');
+        expect(body("why? '/a' /b,/c?token=abc")).toBe("why? '/a' /b,/c?token=REDACTED");
+        expect(body("why? '/a/b'/c?token=abc")).toBe("why? '/a/b'/c?token=REDACTED");
+        // The path itself is text.
+        expect(body('50% /u/jane@example.com 10.0.0.9')).toBe('50% /u/[email] [ip]');
+    });
+
+    it.each(['=/', '(/', '=/%25'])('reads a long run of paths in linear time: %s', path => {
+        const text = path.repeat(200_000) + ' 50%';
+        expect(cleanBody(text, privacy())).toBe(text);
+    }, 10_000);
 
     it('scrubs a relative URL whose parameter holds an absolute one (the C# case)', () => {
         // The "://" is not this URL's, which has no host to keep.

@@ -49,7 +49,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     {
         ApplyToAttributes(span.Attributes);
         if (span.StatusMessage is not null) span.StatusMessage = CleanBody(span.StatusMessage);
-        if (LooksLikeUrl(span.Name)) span.Name = RedactUrl(span.Name);
+        span.Name = CleanName(span.Name);
         foreach (var e in span.Events) ApplyToAttributes(e.Attributes);
         foreach (var link in span.Links) ApplyToAttributes(link.Attributes);
     }
@@ -58,6 +58,19 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     {
         ApplyToAttributes(log.Attributes);
         if (log.Body is not null) log.Body = CleanBody(log.Body);
+    }
+
+    /// <summary>
+    /// Applies the privacy rules to a span's name: one that holds a URL or a query gets a URL attribute's rules. A '#' alone
+    /// makes no URL of it ("Process order #42", "OrderService#Process"): it is kept, and only a parameter after it is redacted.
+    /// </summary>
+    private string CleanName(string name)
+    {
+        if (name.Contains("://", StringComparison.Ordinal) || name.Contains('?', StringComparison.Ordinal)) return RedactUrl(name);
+        if (name.AsSpan().IndexOfAny('#', '%') < 0) return name;
+
+        foreach (var match in QueryStartRegex().EnumerateMatches(name)) return name[match.Index] == '%' ? RedactPathValue(name) : RedactPath(name);
+        return name;
     }
 
     /// <summary>
@@ -79,6 +92,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         var afterBearer = false;
         foreach (var match in UrlInTextRegex().EnumerateMatches(body))
         {
+            // A path without a query is text, and matched only to be passed over once.
+            if (body[match.Index] == '/' && QueryStartRegex().IsMatch(body.AsSpan(match.Index, match.Length)) is false) continue;
+
             builder ??= new StringBuilder(body.Length);
             var url = body.Substring(match.Index, match.Length);
             var before = body[last..match.Index];
@@ -269,12 +285,67 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         return redacted ?? values;
     }
 
-    private string RedactQueryValue(string query) => Scrub(DropHeldCredentials(RedactQuery(query)));
+    private string RedactQueryValue(string query) => Scrub(RedactQuery(DropHeldCredentials(query)));
 
-    private string RedactPathValue(string path) => Scrub(DropHeldCredentials(RedactPath(path)));
+    private string RedactPathValue(string path) => Scrub(RedactPath(DropHeldCredentials(path)));
 
-    /// <summary>Drops the credentials of the URLs that a path or a query holds, as given or percent-encoded.</summary>
-    private static string DropHeldCredentials(string text) => text.AsSpan().IndexOfAny('@', '%') < 0 ? text : HeldCredentialsRegex().Replace(text, "$1");
+    /// <summary>
+    /// Drops the credentials of the URLs that a path or a query holds, as given or percent-encoded, each character of its own
+    /// accord too (<c>https:%2F%2Fjane:pw%40host</c>). Before the parameters are redacted: a password can read as one. Matches the script's dropHeldCredentials.
+    /// </summary>
+    private static string DropHeldCredentials(string text)
+    {
+        if (text.AsSpan().IndexOfAny('@', '%') < 0) return text;
+
+        StringBuilder? builder = null;
+        var copied = 0;
+        for (var scheme = HeldSchemeRegex().Match(text); scheme.Success; scheme = scheme.NextMatch())
+        {
+            if (scheme.Index < copied) continue;
+
+            var start = scheme.Index + scheme.Length;
+            var level = (Math.Max(scheme.Groups[1].Length, Math.Max(scheme.Groups[2].Length, scheme.Groups[3].Length)) - 1) / 2;
+            var end = HeldCredentialsEnd(text, start, level);
+            if (end < 0) continue;
+
+            builder = (builder ?? new StringBuilder(text.Length)).Append(text, copied, start - copied);
+            copied = end;
+        }
+
+        return builder is null ? text : builder.Append(text, copied, text.Length - copied).ToString();
+    }
+
+    /// <summary>
+    /// Where the credentials that start at <paramref name="start"/> end: after the last '@' of the authority; -1 without any.
+    /// What ends the authority - a slash, a question mark, a number sign, white space - does so when it is encoded as often as
+    /// the URL (<paramref name="level"/>) or less: encoded once more, it is part of the password ("p%252Fw" in a URL encoded once).
+    /// </summary>
+    private static int HeldCredentialsEnd(string text, int start, int level)
+    {
+        var end = -1;
+        var authorityEnd = int.MaxValue; // The least encoded character so far that ends the authority.
+        foreach (var next in HeldAuthorityRegex().EnumerateMatches(text, start))
+        {
+            var encoded = (next.Length - 1) / 2;
+            var after = next.Index + next.Length;
+            var code = encoded == 0 ? text.AsSpan(next.Index, 1) : text.AsSpan(after - 2, 2);
+            if (code is "@" or "40")
+            {
+                if (authorityEnd > Math.Max(level, encoded)) end = after;
+                continue;
+            }
+
+            // An '&' ends the parameter that holds the URL, and a '+' is a space in an encoded one; at the URL's own level both
+            // can be part of a password.
+            if (code is "26") encoded++;
+            else if (code is "+") encoded = 1;
+
+            authorityEnd = Math.Min(authorityEnd, encoded);
+            if (authorityEnd <= level) break;
+        }
+
+        return end;
+    }
 
     /// <summary>Redacts sensitive query parameters, strips the query or fragment as configured, then scrubs patterns.</summary>
     public string RedactUrl(string url)
@@ -285,6 +356,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         // there is nothing to rebuild (measured by PrivacyBenchmarks).
         if (url.AsSpan().IndexOfAny(['?', '#', '@', '%']) < 0 && (options.ScrubPatterns is false || MayMatchPattern(url) is false)) return url;
 
+        var hostEnd = PathStart(url);
+        url = string.Concat(url.AsSpan(0, hostEnd), DropHeldCredentials(url[hostEnd..]));
+
         var fragmentIndex = url.IndexOf('#', StringComparison.Ordinal);
         var fragment = fragmentIndex >= 0 ? url[fragmentIndex..] : string.Empty;
         var withoutFragment = fragmentIndex >= 0 ? url[..fragmentIndex] : url;
@@ -293,8 +367,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         var path = queryIndex >= 0 ? withoutFragment[..queryIndex] : withoutFragment;
         var query = queryIndex >= 0 ? withoutFragment[(queryIndex + 1)..] : null;
 
-        var pathStart = PathStart(path);
-        var builder = new StringBuilder(url.Length).Append(path, 0, pathStart).Append(RedactPath(path[pathStart..]));
+        var builder = new StringBuilder(url.Length).Append(path, 0, hostEnd).Append(RedactPath(path[hostEnd..]));
 
         if (query is not null && options.StripQueryString is false)
         {
@@ -312,12 +385,12 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
 
     /// <summary>
     /// Scrubs a URL after its host: the host (an IP literal included) names the server that was called, not the user,
-    /// and "http://[ip]:5000/" would hide which backend failed. Credentials are always dropped, those of a URL it holds too.
+    /// and "http://[ip]:5000/" would hide which backend failed. Credentials are always dropped.
     /// </summary>
     private string ScrubUrl(string url)
     {
         var pathStart = PathStart(url);
-        var rest = Scrub(DropHeldCredentials(url[pathStart..]));
+        var rest = Scrub(url[pathStart..]);
         if (pathStart == 0) return rest;
 
         var authorityStart = url.IndexOf("://", StringComparison.Ordinal) + 3;
@@ -362,7 +435,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         var copied = 0; // What precedes it is in the builder already.
         var hidden = -1; // How often the redacted parameter whose value is being passed over is encoded; -1 for none.
         int separator = 0, start = 0, level = 0;
-        var isQuestion = false;
+        var isParameter = false;
 
         foreach (var next in QuerySeparatorRegex().EnumerateMatches(query))
         {
@@ -370,7 +443,7 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
             separator = next.Index;
             start = next.Index + next.Length;
             level = (next.Length - 1) / 2;
-            isQuestion = query[start - 1] is '?' or 'F' or 'f';
+            isParameter = query[start - 1] is '&' or '6';
         }
         Part(query.Length);
 
@@ -382,9 +455,9 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         {
             if (hidden >= 0)
             {
-                // A value ends at the next parameter of its own URL, or of one that holds it: a '?' or a separator encoded
-                // once more is part of it.
-                if (isQuestion || level > hidden) return;
+                // A value ends at the next parameter of its own URL, or of one that holds it: a '?', a '#' ("password=pa#ss") or
+                // a separator encoded once more is part of it.
+                if (isParameter is false || level > hidden) return;
                 hidden = -1;
                 copied = separator;
             }
@@ -502,21 +575,24 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
         return digits is >= 13 and <= 19 && sum % 10 == 0;
     }
 
-    private static bool LooksLikeUrl(string value) => value.Contains("://", StringComparison.Ordinal) || value.Contains('?', StringComparison.Ordinal) || QueryStartRegex().IsMatch(value);
-
     // A URL in free text: an absolute one (a scheme and "://"), or a relative path with a query (an encoded one too) after a space, a quote, a
     // bracket, '=', ',' or ';' ("/callback?code=..."), up to whitespace, a double quote or an angle bracket. A comma
     // before another absolute URL ends it ("https://a?x=1,https://b?token=2" is two). An apostrophe ends it only when
     // one opened it ('https://x/a?token=1'): elsewhere it is part of the URL (https://x/O'Reilly?token=1). A scheme's
     // length is bounded: without it, a long run of dotted text is scanned to its end from each of its words. It needs no word
-    // boundary before it, so a URL right after a long word or a digit is still one. Matches the script's URL_IN_TEXT.
+    // boundary before it, so a URL right after a long word or a digit is still one. A relative path without a query is matched
+    // too, up to an absolute URL in it, and passed over: left out, a long run of paths ("=/=/=/") is scanned to its end from each
+    // of its slashes. Matches the script's URL_IN_TEXT.
     private const string Scheme = @"[A-Za-z][A-Za-z0-9+.\-]{0,30}://";
     private const string NextUrl = ",(?!" + Scheme + ")";
     private const string QueryStart = @"(?:\?|%(?:25)*(?:3[Ff]|23))";
     private const string QuotedUrl = @"(?<=')(?:" + Scheme + @"(?:[^\s""'<>,]|" + NextUrl + @")+|/[^\s""'<>?#,]*" + QueryStart + @"(?:[^\s""'<>,]|" + NextUrl + ")+)";
     private const string BareUrl = @"(?<!')(?:" + Scheme + @"(?:[^\s""<>,]|" + NextUrl + @")+|(?<![^\s""(\[=,;])/[^\s""<>?#,]*" + QueryStart + @"(?:[^\s""<>,]|" + NextUrl + ")+)";
 
-    [GeneratedRegex(QuotedUrl + "|" + BareUrl, RegexOptions.CultureInvariant)]
+    private const string QuotedPath = "(?<=')/(?:(?!" + Scheme + @")[^\s""'<>?#,])*";
+    private const string BarePath = @"(?<!')(?<![^\s""(\[=,;])/(?:(?!" + Scheme + @")[^\s""<>?#,])*";
+
+    [GeneratedRegex(QuotedUrl + "|" + BareUrl + "|" + QuotedPath + "|" + BarePath, RegexOptions.CultureInvariant)]
     private static partial Regex UrlInTextRegex();
 
     // The line, and mostly a column, that end a stack frame's URL, with what closes the frame
@@ -529,9 +605,13 @@ internal sealed partial class BelemetryPrivacy(BelemetryPrivacyOptions options)
     [GeneratedRegex("[?&#]|%(?:25)*(?:3F|26|23)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex QuerySeparatorRegex();
 
-    // The credentials of a URL within one: from its "://" to the last '@' before its path, its query or the next parameter.
-    [GeneratedRegex("(://|%(?:25)*3A%(?:25)*2F%(?:25)*2F)(?:(?!%(?:25)*(?:2F|3F|23|26))[^/?#&])*(?:@|%(?:25)*40)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex HeldCredentialsRegex();
+    // The "://" of a URL within one. Encoders differ in what they leave as it is: "https:%2F%2F" and "https%3A//" are both sent.
+    [GeneratedRegex("(:|%(?:25)*3A)(/|%(?:25)*2F)(/|%(?:25)*2F)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex HeldSchemeRegex();
+
+    // What ends the credentials of a URL within one, or its authority.
+    [GeneratedRegex(@"[@/?#&+ \t\r\n]|%(?:25)*(?:40|2F|3F|23|26|20|09|0A|0D)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex HeldAuthorityRegex();
 
     // Where the parameters of a URL that a path holds start.
     [GeneratedRegex("[?#]|%(?:25)*(?:3F|23)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

@@ -1111,8 +1111,8 @@ Applied on both sides before anything is queued, and by .NET to every metric poi
 IP scrubbing leaves the **host** of a URL and `server.address` alone, even when they are IP literals: they name the
 server that was called (`http://10.0.0.5:5000/api` stays readable in a dependency), not the user - an absolute URL in a
 log body, a span's status message or an exception's text included. The rest of the URL is still scrubbed, credentials in
-a URL are always dropped (those of a URL that its path or a parameter holds too), and IPs in any other text (messages,
-stack traces, `client.address` in the browser) are replaced with `[ip]`.
+a URL are always dropped (those of a URL that its path or a parameter holds too, percent-encoded or not), and IPs in
+any other text (messages, stack traces, `client.address` in the browser) are replaced with `[ip]`.
 
 ---
 
@@ -1394,10 +1394,13 @@ restorable state.
   `apikey`, `authorization`, `cookie`, `credential`, `connectionstring`, `signature`, card names), your
   `IBelemetryDiagnosticSanitizer`s (a singleton; one that throws excludes the value), pattern scrubbing (e-mail,
   bearer, JWT, card, IPv4 - **always on here**, whatever `Privacy.ScrubPatterns` says for export, and in a URL's host
-  too), `Privacy.RedactQueryParameters` in the URLs a text holds, and size limits.
+  too), `Privacy.RedactQueryParameters`, `StripQueryString` and `StripFragment` in the URLs a text holds (a route template
+  such as `/orders/{id:int?}` is none), and size limits.
 - **The export's rules first.** The timeline taps each record after the privacy rules and the app's processors: an
   exception message the export blocks or a processor rewrites is blocked or rewritten here too, in the browser as in
-  .NET (a session sampled out of the export still runs the processors before its timeline keeps a record).
+  .NET (a session sampled out of the export still runs the processors before its timeline keeps a record). An exception
+  given to `CaptureAsync` is no record, so no processor sees it, but a blocked or redacted `exception.message` or
+  `exception.stacktrace` holds for it and its inner exceptions; a hidden message leaves the kept stack trace too.
 - **What the user removes stays removed.** Excluding an event or a section in the preview takes its exception
   occurrences out of `exceptions.json` too, and a redacted key is redacted in the report as well as in the timeline.
 - **Metadata, not values.** Events keep the attributes their category needs (method, status, route template,
