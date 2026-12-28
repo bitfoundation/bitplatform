@@ -1,0 +1,168 @@
+﻿using Microsoft.AspNetCore.Components.Routing;
+
+namespace Bit.BlazorUI;
+
+/// <summary>
+/// The .NET side of a surface that closes when the user goes back (the CloseOnBack of <see cref="BitModal"/>,
+/// <see cref="BitDialog"/> and <see cref="BitPanel"/>): asks the browser for a history entry while the surface is open
+/// (Utils.watchBackButton), gives it up once it is not, and hands the surface the press that goes back over it.
+/// </summary>
+/// <remarks>
+/// <paramref name="onBack"/> dismisses the surface the way its other gestures do, and answers whether it closed, or null when it
+/// was closed already: one that stayed open keeps its entry, and the user the page. An exception out of it - a guard of the
+/// app that threw - is handed to <paramref name="onError"/>, and the surface stays as it was: nothing let it close.
+/// <paramref name="surfaceId"/> is the id of an element inside the surface, by which the script tells what covers it.
+/// </remarks>
+internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider services, string surfaceId, Func<Task<bool?>> onBack, Func<Exception, Task> onError) : IAsyncDisposable
+{
+    // The answers of OnBack, a number since the script has three of them to tell apart (Utils.BACK_*).
+    internal const int Stayed = 0;
+    internal const int Closed = 1;
+    internal const int WasClosed = 2;
+
+    private readonly string _id = $"bit-back-{BitShortId.NewId()}";
+
+    private DotNetObjectReference<BitBackButtonWatch>? _dotnetObj;
+    private NavigationManager? _navigationManager;
+    private bool _disposed;
+    private bool _running;
+    private bool _watched;
+    private bool _wanted;
+
+    /// <summary>
+    /// Watches the Back button or stops watching it. Never faults, so a caller with something more urgent to send need not
+    /// wait for it.
+    /// </summary>
+    public async Task SetAsync(bool wanted)
+    {
+        if (_disposed) return;
+
+        _wanted = wanted;
+
+        await ApplyAsync();
+    }
+
+    [JSInvokable("OnBack")]
+    public async Task<int> _OnBack()
+    {
+        if (_disposed || _watched is false) return WasClosed;
+
+        bool? closed;
+
+        try
+        {
+            closed = await onBack();
+        }
+        catch (JSDisconnectedException)
+        {
+            return Closed; // the circuit is gone, and the surface with it
+        }
+        catch (Exception ex)
+        {
+            // The press arrives from the browser rather than through an event handler of the renderer, where the exception
+            // would only reject the call of the script, which takes that for an app that is gone and lets go of the surface.
+            // It goes where one out of a click on the close button does - unless the surface is gone already, along with the
+            // boundary to hand it to.
+            if (_disposed) return Closed;
+
+            try
+            {
+                await onError(ex);
+            }
+            catch { } // the app is still there all the same, and so is the surface: a call that fails says it is not
+
+            return Stayed;
+        }
+
+        if (closed is false) return Stayed;
+
+        // The script lets go of a surface that says it closed, so one opened again is watched anew.
+        Forget();
+
+        return closed is null ? WasClosed : Closed;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+
+        _disposed = true;
+        _wanted = false;
+
+        await ApplyAsync();
+
+        _dotnetObj?.Dispose();
+    }
+
+    // One call at a time: a surface closed while the script that watches it is still being loaded is given up after it has
+    // been watched, never before.
+    private async Task ApplyAsync()
+    {
+        if (_running) return;
+
+        _running = true;
+
+        try
+        {
+            while (_watched != _wanted)
+            {
+                if (_wanted)
+                {
+                    Remember();
+                    _dotnetObj ??= DotNetObjectReference.Create(this);
+                    await InvokeAsync(js.BitUtilsWatchBackButton(_id, _dotnetObj, surfaceId));
+                }
+                else
+                {
+                    Forget();
+                    await InvokeAsync(js.BitUtilsUnwatchBackButton(_id));
+                }
+            }
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private void Remember()
+    {
+        _watched = true;
+
+        // Optional, as it is for the container of the modal service: a host without navigation has no page to leave.
+        _navigationManager ??= services.GetService(typeof(NavigationManager)) as NavigationManager;
+        if (_navigationManager is not null) _navigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void Forget()
+    {
+        if (_watched is false) return;
+
+        _watched = false;
+
+        if (_navigationManager is not null) _navigationManager.LocationChanged -= OnLocationChanged;
+    }
+
+    // A surface that outlives a navigation - a persistent modal, a panel of the layout - is given an entry on top of the new
+    // page. The ones that go away with the page they were on do so while the navigation is being rendered, so it is waited for.
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await Task.Yield();
+
+        if (_watched is false) return;
+
+        await InvokeAsync(js.BitUtilsSyncBackButton());
+    }
+
+    private static async Task InvokeAsync(ValueTask call)
+    {
+        try
+        {
+            await call;
+        }
+        catch (JSDisconnectedException) { } // the circuit is gone, and the history with it
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (JSException) { } // without the script, going back leaves the page as it always did
+    }
+}

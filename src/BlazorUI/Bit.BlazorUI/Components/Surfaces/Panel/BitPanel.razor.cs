@@ -19,6 +19,7 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitPanel : BitComponentBase
 {
+    private BitBackButtonWatch? _backButtonWatch;
     private bool _internalIsOpen;
     // How many times the panel has been rendered open after being closed, and the one of them that was handled. On a
     // circuit a panel closed and opened again within one round trip is open at both of the renders that are reported, and
@@ -77,6 +78,8 @@ public partial class BitPanel : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -193,6 +196,30 @@ public partial class BitPanel : BitComponentBase
     /// For external icon libraries, use <see cref="CloseIcon"/> instead.
     /// </remarks>
     [Parameter] public string? CloseIconName { get; set; }
+
+    /// <summary>
+    /// Closes the panel instead of leaving the page when the user goes back - with the Back button of the browser, or the
+    /// back button or gesture of a phone.
+    /// </summary>
+    /// <remarks>
+    /// While it is open the panel has an entry of its own in the browser's history, at the same url, which is what going
+    /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
+    /// last one opened. A surface opened over the panel that holds the page without closing on Back itself (a message box,
+    /// a Modal without its CloseOnBack) keeps the press from closing the panel under it: going back does nothing until it is
+    /// closed, so set CloseOnBack on that one too.
+    /// <br />
+    /// Going back is a dismissal by the user like the Escape key: <see cref="OnDismissing"/> can refuse it, and the panel and
+    /// the page then both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are about the overlay and the
+    /// key, and do not turn it off.
+    /// <br />
+    /// A browser may skip an entry added before the user has touched the page, so a panel opened as the page loads
+    /// can still be left together with it.
+    /// <br />
+    /// In an app without an interactive Router (interactivity per page or component), bit.blazorui.js has to be loaded before
+    /// Blazor's own script: Blazor's enhanced navigation otherwise fetches the page again each time the
+    /// panel closes. Lazily loaded scripts always come after it.
+    /// </remarks>
+    [Parameter] public bool CloseOnBack { get; set; }
 
     /// <summary>
     /// The footer of the panel, which stays put at the far edge of it while the content between it and the
@@ -847,6 +874,8 @@ public partial class BitPanel : BitComponentBase
         // Opened, but not in the page yet: the render that puts it there is still to come.
         if (IsOpen && _renderedOpen is false) return;
 
+        WatchBackButton();
+
         var reopened = IsOpen && _internalIsOpen && _handledOpening != _openings;
 
         if (_internalIsOpen == IsOpen && reopened is false) return;
@@ -876,6 +905,9 @@ public partial class BitPanel : BitComponentBase
 
         if (IsOpen) _openings++;
     }
+
+    // The opening the panel is at, the one still to be rendered included. What was allowed for one opening closes no other.
+    private int CurrentOpening => _renderedOpen ? _openings : _openings + 1;
 
     private async Task OnStateChangedAsync(bool reopened)
     {
@@ -953,12 +985,14 @@ public partial class BitPanel : BitComponentBase
         if (OnDismissing.HasDelegate)
         {
             var args = new BitPanelDismissArgs(reason, e);
+            var opening = CurrentOpening;
 
             await OnDismissing.InvokeAsync(args);
 
             // The panel may have been closed - or taken off the page - while the callback was awaited, in
-            // which case there is nothing left here to close.
-            if (args.Cancel || IsDisposed || IsOpen is false) return false;
+            // which case there is nothing left here to close. One opened again since is another opening, which
+            // the callback was not asked about.
+            if (args.Cancel || IsDisposed || IsOpen is false || CurrentOpening != opening) return false;
         }
 
         // Kept for the dismissal callback, which is invoked from the render that closes the panel rather than
@@ -984,6 +1018,35 @@ public partial class BitPanel : BitComponentBase
         if (Blocking) return;
 
         await ClosePanel(BitPanelDismissReason.Overlay, e);
+    }
+
+    // Never waited for: the steps of opening are the ones the user is looking at.
+    private void WatchBackButton()
+    {
+        var wanted = IsOpen && IsShown && CloseOnBack && IsDisposed is false;
+
+        if (_backButtonWatch is null)
+        {
+            if (wanted is false) return;
+
+            _backButtonWatch = new(_js, _services, _ContainerId, HandleOnBack, DispatchExceptionAsync);
+        }
+
+        _ = _backButtonWatch.SetAsync(wanted);
+    }
+
+    // Answers whether the panel closed, null when it was already: while it has not, the page is not left either.
+    private async Task<bool?> HandleOnBack()
+    {
+        if (IsDisposed || IsOpen is false) return null;
+
+        await ClosePanel(BitPanelDismissReason.Back);
+
+        if (IsDisposed) return true;
+
+        await InvokeAsync(StateHasChanged);
+
+        return IsOpen is false;
     }
 
     private async Task HandleOnCloseClick(MouseEventArgs e)
@@ -1706,6 +1769,11 @@ public partial class BitPanel : BitComponentBase
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return;
+
+        if (_backButtonWatch is not null)
+        {
+            await _backButtonWatch.DisposeAsync();
+        }
 
         // A panel taken off the page while it was open would otherwise leave the page without its scrollbar
         // and with a focus trap registered on an element that no longer exists.

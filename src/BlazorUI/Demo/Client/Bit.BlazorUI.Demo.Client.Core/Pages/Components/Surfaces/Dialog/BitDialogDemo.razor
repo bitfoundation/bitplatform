@@ -203,7 +203,8 @@
                 The overlay and the Escape key both dismiss by default. <b>CloseOnOverlayClick</b> and <b>CloseOnEscape</b> each turn
                 one off; <b>Blocking</b> turns off both and makes the role <b>alertdialog</b> (<b>Alert</b> sets the role by hand).
                 <b>Modeless</b> drops the overlay so the page stays usable. A refused gesture shakes the surface - a ring under
-                reduced motion - and raises <b>OnDismissPrevented</b>, so the Dialog can say why.
+                reduced motion - and raises <b>OnDismissPrevented</b>, so the Dialog can say why. With <b>CloseOnBack</b>, the
+                browser's Back button - or the back gesture of a phone - closes the Dialog instead of leaving the page.
             </div>
             <br />
             <div class="btn-container">
@@ -211,6 +212,7 @@
                 <BitButton OnClick="@(() => isOpenNoOverlayClick = true)">CloseOnOverlayClick="false"</BitButton>
                 <BitButton OnClick="@(() => isOpenNoEscape = true)">CloseOnEscape="false"</BitButton>
                 <BitButton OnClick="@(() => isOpenModeless = true)">Modeless</BitButton>
+                <BitButton OnClick="@(() => isOpenCloseOnBack = true)">CloseOnBack</BitButton>
             </div>
 
             <BitDialog Blocking
@@ -237,6 +239,11 @@
                        @bind-IsOpen="isOpenModeless"
                        Title="Modeless"
                        Message="There is no overlay, so the page behind this one is still usable." />
+
+            <BitDialog CloseOnBack
+                       @bind-IsOpen="isOpenCloseOnBack"
+                       Title="Close on back"
+                       Message="Going back closes this Dialog and leaves you on this page." />
         </DemoExample>
 
         <DemoExample Title="Guarded close" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">

@@ -72,6 +72,11 @@ public partial class BitPanelParams : BitComponentBaseParams, IBitComponentParam
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the panel instead of leaving the page when the user goes back. See <see cref="BitPanel.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// Stretches the panel over the whole of the screen.
     /// </summary>
     public bool? FullSize { get; set; }
@@ -236,6 +241,11 @@ public partial class BitPanelParams : BitComponentBaseParams, IBitComponentParam
         if (CloseIconName.HasValue())
         {
             bitPanel.TakeFromCascade(nameof(CloseIconName), CloseIconName, static p => p.CloseIconName, static (p, v) => p.CloseIconName = v);
+        }
+
+        if (CloseOnBack.HasValue)
+        {
+            bitPanel.TakeFromCascade(nameof(CloseOnBack), CloseOnBack.Value, static p => p.CloseOnBack, static (p, v) => p.CloseOnBack = v);
         }
 
         if (GrabberAriaLabelFormat.HasValue())
