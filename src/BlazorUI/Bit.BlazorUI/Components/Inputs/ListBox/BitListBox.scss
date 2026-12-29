@@ -8,7 +8,7 @@
 //   --bit-ListBox-label-color           color of the label                            (default: $clr-fg-pri)
 //   --bit-ListBox-label-font-size       text size of the label                        (default: $tg-fs-md)
 //   --bit-ListBox-empty-color           text of what an empty list shows              (default: $clr-fg-sec)
-//   --bit-ListBox-error-color           color of the error message                    (default: $clr-err)
+//   --bit-ListBox-error-color           color of the error message                    (default: $clr-err-fg)
 // The colors never override a disabled item, which keeps its disabled palette.
 
 .bit-lbx {
@@ -49,6 +49,20 @@
     }
 }
 
+// The first items of a virtualized list, which the list box draws itself after the two spacers of Virtualize until that has
+// measured the list. The second spacer reserves the height of every item, so it is laid over them rather than pushing them
+// out of view, and takes no pointer from the ones under it.
+.bit-lbx-vwn {
+    position: relative;
+
+    > :nth-child(2) {
+        inset-inline: 0;
+        position: absolute;
+        pointer-events: none;
+        top: 0;
+    }
+}
+
 .bit-lbx-emp {
     font-size: $tg-fs-sm;
     padding: spacing(0.75) spacing(1.5);
@@ -78,6 +92,18 @@
             --bit-lbx-itm-bg: #{$clr-bg-pri-hover};
         }
     }
+}
+
+// The focus of a virtualized list is on the list, so the ring is drawn on the item the keyboard is on by a rule of the list.
+// A list that was clicked and then used by the keyboard is not :focus-visible in every engine, so the script marks it
+// (Utils.watchActiveOption).
+.bit-lbx-lst:focus:is(:focus-visible, [data-bit-lbx-keys]) > .bit-lbx-cur {
+    @include focus-ring-inset($clr-pri-focus);
+}
+
+// The list draws its own only while that item is scrolled out of the page. An engine without :has() draws both.
+.bit-lbx-vir > .bit-lbx-lst:focus-visible:has(> .bit-lbx-cur) {
+    outline: none;
 }
 
 // A selected item of a single select list box is marked by a bar along its start edge as well as by its background, so
@@ -150,7 +176,7 @@
 }
 
 .bit-lbx-err {
-    color: var(--bit-ListBox-error-color, #{$clr-err});
+    color: var(--bit-ListBox-error-color, #{$clr-err-fg});
     font-size: $tg-fs-sm;
 }
 

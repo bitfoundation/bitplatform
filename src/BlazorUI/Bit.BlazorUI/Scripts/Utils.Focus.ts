@@ -484,7 +484,16 @@
             const lost = active === null || active === document.body;
             if (lost ? (container as any).__bitHeldFocus !== true : container.contains(active) === false) return;
 
+            Utils.focusOption(element);
+        }
+
+        // Focuses an item of a list that scrolls, and brings the whole of it into view: Firefox leaves one that is partly
+        // in view as it is.
+        export function focusOption(element: HTMLElement) {
+            if (!element) return;
+
             element.focus();
+            element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
     }
 }

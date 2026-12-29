@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq.Expressions;
 
 namespace Bit.BlazorUI;
@@ -20,6 +21,9 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBase<TValue> where TItem : class
 {
+    // The height, in px, of an item that is one line of text, which Virtualize starts out with.
+    private const float DefaultItemSize = 33;
+
     // The keys the list box answers itself, whose default action (scrolling the page) is kept from happening.
     private static readonly string[] _navigationKeys = ["ArrowUp", "ArrowDown", "Home", "End", " "];
 
@@ -52,6 +56,11 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     // Set when the item the keyboard is on moved or went away with a change of the items, so the focus follows it.
     private bool _focusTracked;
     private bool _followFocusAfterRender;
+
+    // Whether Virtualize has rendered items of its own by now, so the list box no longer draws the first ones in its place.
+    private bool _virtualizeTookOver;
+    private float _watchedItemSize;
+    private int[] _indexes = [];
 
     // A range of a multi select list runs from the anchor: the item last chosen, or the one Shift and an arrow key set
     // out from. The values there were at the anchor are kept beside the ones the last range left, so a range that is
@@ -134,6 +143,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     [Parameter] public IEnumerable<TItem> Items { get; set; } = [];
 
     /// <summary>
+    /// The height of an item in pixels, which <see cref="Virtualize"/> reserves for the ones it leaves out. The items it draws
+    /// are measured, so it only has to be about right. Default: 33, a line of text.
+    /// </summary>
+    [Parameter] public float ItemSize { get; set; } = DefaultItemSize;
+
+    /// <summary>
     /// The content of an item, instead of its icon, text and description. The check box of a multi select list stays the
     /// list box's, and typing still finds an item by its text. An item is an option, which a screen reader reads as plain
     /// text, so no control in it can be reached: keep it to text, icons and images.
@@ -184,6 +199,11 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     [Parameter] public RenderFragment? Options { get; set; }
 
     /// <summary>
+    /// How many items <see cref="Virtualize"/> draws beyond each end of the ones in view. Default: 3.
+    /// </summary>
+    [Parameter] public int OverscanCount { get; set; } = 3;
+
+    /// <summary>
     /// Shows the validation messages of the cascading EditContext for the list box under it, where
     /// <see cref="ErrorMessage"/> goes, while there is no ErrorMessage of the app's own.
     /// </summary>
@@ -209,6 +229,13 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// </summary>
     [Parameter] public Expression<Func<IEnumerable<TValue?>?>>? ValuesExpression { get; set; }
 
+    /// <summary>
+    /// Draws only the items in view, for a list of thousands. The list needs a height to scroll in: a <see cref="MaxHeight"/>,
+    /// or one of the app's own. The focus is then on the list itself, which tells a screen reader the item the keyboard is on.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Virtualize { get; set; }
+
 
 
     /// <summary>
@@ -219,11 +246,17 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// <summary>
     /// Moves the focus to the list box: to the item the keyboard is on, which is the selected one when it comes in.
     /// </summary>
-    public override ValueTask FocusAsync(bool preventScroll)
+    public override async ValueTask FocusAsync(bool preventScroll)
     {
-        var index = GetTabStopIndex(GetSelectedValues());
+        var index = GetTabStopIndex();
 
-        return FocusItemAsync(index, preventScroll);
+        // With no item to be on, the list itself is what takes the focus - unless there is no list on the page yet.
+        var element = Virtualize ? _listRef : GetItemElement(index);
+        if (element.Context is null) return;
+
+        await element.FocusAsync(preventScroll);
+
+        if (Virtualize && preventScroll is false) await ShowItemAsync(index);
     }
 
 
@@ -243,6 +276,8 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         parts.Add(ReadOnly, "bit-lbx-rdo");
 
         parts.Add(Required, "bit-lbx-req");
+
+        parts.Add(Virtualize, "bit-lbx-vir");
     }
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
@@ -291,6 +326,8 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         if (ValueHasBeenSet) _hasValue = true;
 
+        if (Virtualize is false) _virtualizeTookOver = false;
+
         base.OnParametersSet();
     }
 
@@ -306,8 +343,16 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
             await _js.BitUtilsRegisterPreventKeys(_listRef, keys);
         }
 
-        // Only a list the user has acted on has an item the keyboard is on, so an untouched one is never tracked.
-        if (_focusTracked is false && (_activeIndex >= 0 || _followFocusAfterRender))
+        if (Virtualize && _watchedItemSize != _ItemSize)
+        {
+            _watchedItemSize = _ItemSize;
+
+            await _js.BitUtilsWatchActiveOption(_listRef, _ItemSize);
+        }
+
+        // Only a list the user has acted on has an item the keyboard is on, so an untouched one is never tracked. The focus of
+        // a virtualized one is never on an item.
+        if (_focusTracked is false && Virtualize is false && (_activeIndex >= 0 || _followFocusAfterRender))
         {
             _focusTracked = true;
 
@@ -318,17 +363,30 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         {
             _focusActiveAfterRender = false;
 
-            var index = GetTabStopIndex(GetSelectedValues());
-            await FocusItemAsync(index, false);
+            var index = GetTabStopIndex();
+
+            if (Virtualize)
+            {
+                await ShowItemAsync(index);
+            }
+            else if (GetItemElement(index) is { Context: not null } element)
+            {
+                await _js.BitUtilsFocusOption(element);
+            }
         }
 
         if (_followFocusAfterRender)
         {
             _followFocusAfterRender = false;
 
-            var element = GetItemElement(GetTabStopIndex(GetSelectedValues()));
+            var index = GetTabStopIndex();
+            var element = GetItemElement(index);
 
-            if (Disabled is false && element.Context is not null)
+            if (Virtualize)
+            {
+                await ShowItemAsync(index, true);
+            }
+            else if (Disabled is false && element.Context is not null)
             {
                 await _js.BitUtilsFollowFocus(_listRef, element);
             }
@@ -360,9 +418,17 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     internal TItem? ActiveItem => _activeIndex >= 0 && _activeIndex < _items.Count ? _items[_activeIndex] : null;
 
     /// <summary>
-    /// The id of the element of the item at the index, for a component built out of list boxes that scrolls one into view.
+    /// Scrolls the item at the index into view, drawn yet or not, and only while the focus is on the list itself if asked so.
     /// </summary>
-    internal string GetOptionId(int index) => $"{_ListId}-{index}";
+    internal ValueTask ShowItemAsync(int index, bool onlyFocused = false)
+    {
+        if (index < 0 || index >= _items.Count || _listRef.Context is null) return ValueTask.CompletedTask;
+
+        return _js.BitUtilsShowOption(_listRef, GetOptionId(index), index, _ItemSize, onlyFocused);
+    }
+
+    // The script reads the place of the item off the end of it.
+    private string GetOptionId(int index) => $"{_ListId}-{index}";
 
     internal void RegisterOption(BitListBoxOption<TValue> option)
     {
@@ -430,11 +496,17 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         _items = items;
 
+        // An emptied list renders no Virtualize, so the next one starts out without items again.
+        if (_items.Count == 0) _virtualizeTookOver = false;
+
         // The references of the items no longer in the list go with them.
-        var keys = _items.Select((item, index) => GetItemKey(item, index)).ToHashSet();
-        foreach (var key in _optionRefs.Keys.Where(k => keys.Contains(k) is false).ToList())
+        if (Virtualize is false && _optionRefs.Count > 0)
         {
-            _optionRefs.Remove(key);
+            var keys = _items.Select((item, index) => GetItemKey(item, index)).ToHashSet();
+            foreach (var key in _optionRefs.Keys.Where(k => keys.Contains(k) is false).ToList())
+            {
+                _optionRefs.Remove(key);
+            }
         }
 
         FollowItems(previous);
@@ -537,17 +609,53 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
                                          : ShowValidationMessage ? FieldValidationMessage
                                          : null;
 
+    // The size Virtualize is given, which throws on one that is not positive.
+    private float _ItemSize => ItemSize > 0 ? ItemSize : DefaultItemSize;
+
     // The one item of the list in the tab order: the one the keyboard is on, else the first selected one, else the
     // first that can be selected.
+    private int GetTabStopIndex() => IsActiveIndexUsable ? _activeIndex : GetTabStopIndex(GetSelectedValues());
+
     private int GetTabStopIndex(HashSet<TValue?>? selectedValues)
     {
-        if (_activeIndex >= 0 && _activeIndex < _items.Count && GetIsDisabled(_items[_activeIndex]) is false) return _activeIndex;
+        if (IsActiveIndexUsable) return _activeIndex;
 
-        var selected = _items.FindIndex(i => GetIsDisabled(i) is false && IsSelected(i, selectedValues));
-        if (selected >= 0) return selected;
+        // With nothing selected there is no item to look for, however many there are.
+        if (MultiSelect ? selectedValues?.Count > 0 : _hasValue)
+        {
+            var selected = _items.FindIndex(i => GetIsDisabled(i) is false && IsSelected(i, selectedValues));
+            if (selected >= 0) return selected;
+        }
 
         return _items.FindIndex(i => GetIsDisabled(i) is false);
     }
+
+    private bool IsActiveIndexUsable => _activeIndex >= 0 && _activeIndex < _items.Count && GetIsDisabled(_items[_activeIndex]) is false;
+
+    // The places of the items, which only change with their number.
+    private int[] GetIndexes()
+    {
+        if (_indexes.Length != _items.Count) _indexes = [.. Enumerable.Range(0, _items.Count)];
+
+        return _indexes;
+    }
+
+    // How many items the list box draws itself until Virtualize renders its own (see BitVirtualizeWindow).
+    private int GetFirstWindowCount() => Virtualize && _virtualizeTookOver is false
+        ? Math.Min(_items.Count, BitVirtualizeWindow.Estimate(_ItemSize, OverscanCount))
+        : 0;
+
+    private void TakeOverFirstWindow()
+    {
+        if (_virtualizeTookOver) return;
+
+        _virtualizeTookOver = true;
+
+        if (IsDisposed is false) StateHasChanged();
+    }
+
+    // The spacer Virtualize reserves the height of the items it does not render with.
+    private string GetSpacerStyle(int count) => FormattableString.Invariant($"height:{count * _ItemSize}px;flex-shrink:0;");
 
     // The values of a multi select list, read into a set once for all the items that are asked about: a scan of them per
     // item is the product of the two. It is read again every time, since the page may change its collection in place.
@@ -737,7 +845,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         if (Disabled || string.IsNullOrEmpty(e.Key)) return;
 
-        var current = GetTabStopIndex(GetSelectedValues());
+        var current = GetTabStopIndex();
         if (current < 0) return;
 
         // The item a key is pressed on is the one the keyboard is on from then on, so the focus knows where to go when a
@@ -852,12 +960,13 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         return _typeahead.Find(key, _items.Count, current, i => GetText(_items[i]), i => GetIsDisabled(_items[i]));
     }
 
-    private string GetItemClass(TItem item, bool selected, bool disabled)
+    private string GetItemClass(TItem item, bool selected, bool disabled, bool current)
     {
         return BitStringJoin.Join(' ', "bit-lbx-itm",
                                        selected ? "bit-lbx-sel" : null,
                                        selected ? Classes?.SelectedItem : null,
                                        disabled ? "bit-lbx-ids" : null,
+                                       current ? "bit-lbx-cur" : null,
                                        Classes?.Item,
                                        GetClass(item))!;
     }
@@ -872,14 +981,6 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         return BitStringJoin.Join(';', MaxHeight.HasValue() ? $"max-height:{MaxHeight}" : null, Styles?.List);
     }
 
-    private ValueTask FocusItemAsync(int index, bool preventScroll)
-    {
-        // With no item to be on, the list itself is what takes the focus - unless there is no list on the page yet.
-        var element = GetItemElement(index);
-
-        return element.Context is null ? ValueTask.CompletedTask : element.FocusAsync(preventScroll);
-    }
-
     private ElementReference GetItemElement(int index)
     {
         if (index < 0 || index >= _items.Count) return _listRef;
@@ -887,7 +988,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         return _optionRefs.TryGetValue(GetItemKey(_items[index], index), out var element) ? element : default;
     }
 
-    private string GetItemKey(TItem item, int index) => GetKey(item) ?? index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private string GetItemKey(TItem item, int index) => GetKey(item) ?? index.ToString(CultureInfo.InvariantCulture);
 
 
 

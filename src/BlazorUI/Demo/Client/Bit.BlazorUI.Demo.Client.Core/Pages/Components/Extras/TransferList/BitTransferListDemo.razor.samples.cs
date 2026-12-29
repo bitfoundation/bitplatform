@@ -357,6 +357,16 @@ private readonly List<BitListBoxItem<int>> people =
 ];";
 
     private readonly string example15RazorCode = @"
+<BitTransferList Label=""Orders to ship"" Virtualize ShowSearchBox Reorderable Items=""orders"" @bind-Value=""ordersValue"" />
+
+<div>Chosen: @(ordersValue?.Count ?? 0)</div>";
+    private readonly string example15CsharpCode = @"
+private ICollection<int>? ordersValue = [3, 5_000];
+
+private readonly List<BitListBoxItem<int>> orders =
+    [.. Enumerable.Range(1, 10_000).Select(i => new BitListBoxItem<int> { Text = $""Order {i}"", Value = i })];";
+
+    private readonly string example16RazorCode = @"
 <style>
     .custom-class {
         padding: 1rem;
@@ -378,7 +388,7 @@ private readonly List<BitListBoxItem<int>> people =
                  DefaultValue=""@([1, 3])""
                  Styles=""@(new() { Title = ""text-transform: uppercase;"", ListBox = new() { List = ""border-radius: 0.75rem;"" } })""
                  Classes=""@(new() { Count = ""custom-count"" })"" />";
-    private readonly string example15CsharpCode = @"
+    private readonly string example16CsharpCode = @"
 private readonly List<BitListBoxItem<int>> people =
 [
     new() { Text = ""Ada Lovelace"", Value = 1 },
@@ -391,11 +401,11 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example16RazorCode = @"
+    private readonly string example17RazorCode = @"
 <div dir=""rtl"">
     <BitTransferList Dir=""BitDir.Rtl"" Label=""اعضای تیم"" ShowSearchBox Reorderable Items=""rtlPeople"" DefaultValue=""@([2])"" Strings=""rtlStrings"" />
 </div>";
-    private readonly string example16CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private readonly BitTransferListStrings rtlStrings = new()
 {
     SourceTitle = ""موجود"",

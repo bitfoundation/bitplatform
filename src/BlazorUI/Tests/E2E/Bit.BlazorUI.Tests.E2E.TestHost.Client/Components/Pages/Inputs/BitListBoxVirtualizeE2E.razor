@@ -1,0 +1,51 @@
+﻿@page "/e2e/listbox-virtualize"
+
+@* BitListBox drawing only the items in view (BL-58 stage 4): a multi select list of 10,000 whose items can be taken out, a
+   single select one that starts out on an item far down, and one whose items are not of one height. *@
+
+<PageTitle>BitListBox Virtualize E2E</PageTitle>
+
+<h1>BitListBox: Virtualize</h1>
+
+<E2ESection Id="multi" Title="Multi select">
+    <button id="before-multi" type="button">Before</button>
+    <BitListBox Id="lbx-v-multi" Label="Items" Items="_items" TItem="BitListBoxItem<int>" TValue="int" MultiSelect @bind-Values="_values" Virtualize MaxHeight="15rem" OnActivateItem="Remove" />
+    <button id="after-multi" type="button">After</button>
+    <div id="multi-values">@(_values?.Count() ?? 0): @string.Join(",", (_values ?? []).Take(3))</div>
+</E2ESection>
+
+<E2ESection Id="single" Title="Single select">
+    <button id="before-single" type="button">Before</button>
+    <BitListBox Id="lbx-v-single" Label="Item" Items="_all" @bind-Value="_value" Virtualize MaxHeight="15rem" />
+    <div id="single-value">@_value</div>
+</E2ESection>
+
+<E2ESection Id="tall" Title="Items of several heights">
+    <BitListBox Id="lbx-v-tall" Label="Tall and short" Items="_tall" TItem="BitListBoxItem<int>" TValue="int" MultiSelect Virtualize MaxHeight="15rem" />
+</E2ESection>
+
+@* Room under the sections, so the page can scroll and a key that scrolled it would show. *@
+<div style="height: 150vh;"></div>
+
+<E2EStatus />
+
+@code {
+    private int _value = 5000;
+    private IEnumerable<int>? _values;
+
+    private static readonly List<BitListBoxItem<int>> _all =
+        [.. Enumerable.Range(1, 10_000).Select(i => new BitListBoxItem<int> { Text = $"Item-{i}", Value = i })];
+
+    private static readonly List<BitListBoxItem<int>> _tall =
+        [.. Enumerable.Range(1, 2_000).Select(i => new BitListBoxItem<int>
+        {
+            Text = $"Row-{i}",
+            Value = i,
+            Description = i % 3 == 0 ? "Two lines" : null,
+            Style = i % 7 == 0 ? "height: 6rem" : null
+        })];
+
+    private List<BitListBoxItem<int>> _items = _all;
+
+    private void Remove(BitListBoxItem<int> item) => _items = [.. _items.Where(i => i != item)];
+}

@@ -21,6 +21,7 @@ public partial class _BitListBoxOptionDemo
     private IEnumerable<string?>? multiValues;
     private string? countryValue;
     private string? eventsLog;
+    private IEnumerable<string?>? orderValues;
 
     private readonly ListBoxValidationModel validationModel = new();
     private string? validationResult;

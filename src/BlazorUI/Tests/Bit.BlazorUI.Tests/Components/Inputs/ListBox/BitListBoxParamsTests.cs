@@ -102,6 +102,9 @@ public class BitListBoxParamsTests : BunitTestContext
             Styles = new() { Item = "padding:1px" },
             MaxHeight = "5rem",
             ShowValidationMessage = true,
+            Virtualize = true,
+            ItemSize = 40,
+            OverscanCount = 5,
         });
 
         var instance = component.FindComponent<BitListBox<BitListBoxItem<string>, string>>().Instance;
@@ -109,8 +112,11 @@ public class BitListBoxParamsTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-lbx").ClassList.Contains("cascaded-root"));
         Assert.IsTrue(component.Find(".bit-lbx-lst").ClassList.Contains("cascaded-list"));
         StringAssert.Contains(component.Find(".bit-lbx-lst").GetAttribute("style"), "max-height:5rem");
-        Assert.AreEqual("padding:1px", component.Find("li").GetAttribute("style"));
+        Assert.AreEqual("padding:1px", component.Find("li[role=option]").GetAttribute("style"));
         Assert.IsTrue(instance.ShowValidationMessage);
+        Assert.IsTrue(instance.Virtualize);
+        Assert.AreEqual(40, instance.ItemSize);
+        Assert.AreEqual(5, instance.OverscanCount);
     }
 
     [TestMethod]

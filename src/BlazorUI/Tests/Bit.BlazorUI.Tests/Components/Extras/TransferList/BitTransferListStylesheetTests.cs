@@ -14,7 +14,7 @@ public class BitTransferListStylesheetTests
         DataRow("\n.bit-tsl-bdy {", "gap: var(--bit-TransferList-gap, #{spacing(1.5)});"),
         DataRow("\n.bit-tsl-ttl {", "color: var(--bit-TransferList-title-color, inherit);"),
         DataRow("\n.bit-tsl-cnt {", "color: var(--bit-TransferList-count-color, #{$clr-fg-sec});"),
-        DataRow("\n.bit-tsl-err {", "color: var(--bit-TransferList-error-color, #{$clr-err});"),
+        DataRow("\n.bit-tsl-err {", "color: var(--bit-TransferList-error-color, #{$clr-err-fg});"),
         DataRow("\n.bit-tsl-lbx > .bit-lbx-lst {", "height: var(--bit-tsl-hgt, var(--bit-TransferList-list-height, #{spacing(36)}));")]
     public void TheLookOfThePartsShouldComeFromPublicVariables(string selector, string declaration)
     {

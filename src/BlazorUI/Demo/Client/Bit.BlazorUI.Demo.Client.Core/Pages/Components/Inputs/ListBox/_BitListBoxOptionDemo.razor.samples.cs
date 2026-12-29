@@ -148,6 +148,17 @@ private static readonly string[] fruits = [""Apple"", ""Banana"", ""Cherry"", ""
 private string[] basket = fruits;";
 
     private readonly string example12RazorCode = @"
+<BitListBox Label=""Order numbers"" TItem=""BitListBoxOption<string>"" TValue=""string"" Virtualize MaxHeight=""16rem"" MultiSelect @bind-Values=""orderValues"">
+    @for (var i = 1; i <= 1_000; i++)
+    {
+        <BitListBoxOption @key=""i"" Text=""@($""Order {i}"")"" Value=""@($""{i}"")"" />
+    }
+</BitListBox>
+<div>Selected: <b>@(orderValues?.Count() ?? 0)</b></div>";
+    private readonly string example12CsharpCode = @"
+private IEnumerable<string?>? orderValues;";
+
+    private readonly string example13RazorCode = @"
 <!-- FontAwesome -->
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
@@ -166,7 +177,7 @@ private string[] basket = fruits;";
     <BitListBoxOption Text=""Taxi"" Icon=""@BitIconInfo.Bi(""taxi-front"")"" Value=""@(""taxi"")"" />
 </BitListBox>";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <style>
     .custom-class .bit-lbx-lst {
         border-width: 0.125rem;
@@ -201,7 +212,7 @@ private string[] basket = fruits;";
             Styles=""@(new() { List = ""border-radius: 0.75rem;"", Text = ""font-style: italic;"" })""
             Classes=""@(new() { SelectedItem = ""custom-selected"" })"">" + fruitOptions;
 
-    private readonly string example14RazorCode = @"
+    private readonly string example15RazorCode = @"
 <div dir=""rtl"">
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه"" TItem=""BitListBoxOption<string>"" TValue=""string"" DefaultValue=""@(""banana"")"">
         <BitListBoxOption Text=""سیب"" Value=""@(""apple"")"" />

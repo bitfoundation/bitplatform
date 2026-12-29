@@ -99,6 +99,12 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
     /// <summary>
+    /// The height of an item in pixels, which <see cref="Virtualize"/> reserves for the ones it leaves out. The items it draws
+    /// are measured, so it only has to be about right. Default: 33, a line of text.
+    /// </summary>
+    [Parameter] public float ItemSize { get; set; } = 33;
+
+    /// <summary>
     /// The content of an item, instead of its icon, text and description. An item is an option, which a screen reader reads
     /// as plain text, so no control in it can be reached: keep it to text, icons and images.
     /// </summary>
@@ -150,6 +156,11 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     /// as the <see cref="Items"/>, the chosen ones always among them, and a <see cref="SearchFunction"/> that leaves them all.
     /// </summary>
     [Parameter] public EventCallback<BitTransferListSearchArgs> OnSearch { get; set; }
+
+    /// <summary>
+    /// How many items <see cref="Virtualize"/> draws beyond each end of the ones in view. Default: 3.
+    /// </summary>
+    [Parameter] public int OverscanCount { get; set; } = 3;
 
     /// <summary>
     /// Lets the user order the chosen items, with buttons beside their list and Alt with the up and down arrows in it. The
@@ -214,6 +225,12 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     /// <see cref="Strings"/>, <i>Chosen</i>.
     /// </summary>
     [Parameter] public string? TargetTitle { get; set; }
+
+    /// <summary>
+    /// Draws only the items in view, for lists of thousands. The focus is then on a list itself, which tells a screen reader
+    /// the item the keyboard is on.
+    /// </summary>
+    [Parameter] public bool Virtualize { get; set; }
 
 
 
@@ -298,7 +315,7 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
             var index = _scrollToAfterRender;
             _scrollToAfterRender = -1;
 
-            await _js.BitExtrasScrollOptionIntoView(_target.ListBox.GetOptionId(index));
+            await _target.ListBox.ShowItemAsync(index);
         }
     }
 
