@@ -53,6 +53,7 @@ public partial class BitPagination : BitComponentBase
     // forever by the first. Nothing at all is the state of a value that is inside the range, so that a zero
     // handed back by a consumer is a value to correct like any other rather than that state.
     private (int Held, int Corrected)? _correctedPage;
+    private BitInPageHref? _inPageHref;
 
     // The same, for the page size the selector reports.
     private (int Held, int Corrected)? _correctedPageSize;
@@ -124,6 +125,8 @@ public partial class BitPagination : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -1076,8 +1079,12 @@ public partial class BitPagination : BitComponentBase
     // order the way a disabled button is.
     private string? GetHref(int page, bool disabled)
     {
-        return disabled ? null : GetPageHref?.Invoke(page);
+        return disabled ? null : ResolveHref(GetPageHref?.Invoke(page));
     }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
 
     private string _VariantClass => Variant switch
     {
@@ -1474,5 +1481,16 @@ public partial class BitPagination : BitComponentBase
         // A number outside of the range lands on the nearest end of it, since a jump past the last page is a
         // request for the last page and not a typing mistake worth dropping.
         await ChangePage(page);
+    }
+
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 }

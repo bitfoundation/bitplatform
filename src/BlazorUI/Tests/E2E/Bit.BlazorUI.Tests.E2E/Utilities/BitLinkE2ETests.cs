@@ -27,6 +27,9 @@ public class BitLinkE2ETests : E2ETestBase
         StringAssert.Contains(html, "id=\"lnk-basic\" class=\"bit-lnk\" href=\"/e2e/link\"");
         StringAssert.Contains(html, "<span id=\"status\">Loading</span>");
 
+        // An in-page link names its page, so a click before the app has started stays on it.
+        StringAssert.Contains(html, "id=\"lnk-hash\" class=\"bit-lnk\" href=\"./e2e/link#article-end\"");
+
         // The URL is already matched while prerendering.
         var current = await (await Page.APIRequest.GetAsync($"{BaseUrl}/e2e/link/current")).TextAsync();
         StringAssert.Matches(current, new Regex("id=\"lnk-match-current\"[^>]*aria-current=\"page\""));

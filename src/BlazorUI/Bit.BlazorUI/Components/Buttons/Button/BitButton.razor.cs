@@ -20,12 +20,15 @@ public partial class BitButton : BitComponentBase
     // The element the drag script was last handed.
     private string? _draggableElementId;
     private BitButtonType _buttonType;
+    private BitInPageHref? _inPageHref;
     private CancellationTokenSource? _loadingDelayCts;
     private DotNetObjectReference<BitButton>? _dotnetObj;
 
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -889,6 +892,10 @@ public partial class BitButton : BitComponentBase
         return BitNewTabUtils.AddNoOpener(rel, target);
     }
 
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
     private string? GetTabIndex(bool ariaHidden)
     {
         // A control hidden from assistive technologies must not be reachable by Tab either, or a keyboard
@@ -1040,6 +1047,8 @@ public partial class BitButton : BitComponentBase
         if (IsDisposed || disposing is false) return;
 
         CancelLoadingDelay();
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
 

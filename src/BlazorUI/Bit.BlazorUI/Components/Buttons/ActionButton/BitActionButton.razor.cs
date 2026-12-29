@@ -12,7 +12,12 @@ public partial class BitActionButton : BitComponentBase
     private bool _autoFocus;
     private bool _showLoading;
     private BitButtonType _buttonType;
+    private BitInPageHref? _inPageHref;
     private CancellationTokenSource? _loadingDelayCts;
+
+
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -451,6 +456,10 @@ public partial class BitActionButton : BitComponentBase
         return BitNewTabUtils.AddNoOpener(rel, target);
     }
 
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
 
 
     private string? GetTabIndex(bool ariaHidden)
@@ -548,6 +557,8 @@ public partial class BitActionButton : BitComponentBase
         if (IsDisposed || disposing is false) return;
 
         CancelLoadingDelay();
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
     }

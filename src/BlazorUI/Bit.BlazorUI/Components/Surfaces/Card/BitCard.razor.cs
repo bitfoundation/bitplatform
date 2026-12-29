@@ -7,6 +7,7 @@ namespace Bit.BlazorUI;
 public partial class BitCard : BitComponentBase
 {
     private string? _rel;
+    private BitInPageHref? _inPageHref;
     private ElementReference _stretchedRef;
 
     // The tag the root is rendered as, resolved from Element whenever the parameters change rather than on every render.
@@ -130,6 +131,8 @@ public partial class BitCard : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -1088,4 +1091,18 @@ public partial class BitCard : BitComponentBase
 
     // A stretched link or button with nothing else to be named by is labelled by the root (aria-labelledby).
     internal override bool _NeedsRootId => _HasStretchedControl;
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
+    }
 }

@@ -502,7 +502,7 @@ public class BitPersonaE2ETests : E2ETestBase
         await Expect(coin).ToBeEnabledAsync();
         await coin.ClickAsync();
         await Expect(Page.Locator("#image-clicks")).ToHaveTextAsync("1");
-        await Expect(link).ToHaveAttributeAsync("href", "#link-target");
+        await Expect(link).ToHaveAttributeAsync("href", "./e2e/persona#link-target");
         await Expect(link).Not.ToHaveAttributeAsync("aria-disabled", Any);
     }
 

@@ -158,7 +158,7 @@ public class BitActionButtonE2ETests : E2ETestBase
 
         await Expect(Btn("acb-href-same-tab")).Not.ToHaveAttributeAsync("rel", ButtonsE2EHelpers.AnyValue);
         await Expect(Btn("acb-href-hash")).Not.ToHaveAttributeAsync("rel", ButtonsE2EHelpers.AnyValue);
-        await Expect(Btn("acb-href-hash")).ToHaveAttributeAsync("href", "#href");
+        await Expect(Btn("acb-href-hash")).ToHaveAttributeAsync("href", "./e2e/action-button#href");
     }
 
     [TestMethod]

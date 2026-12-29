@@ -39,6 +39,40 @@ internal static class BitNavUrlMatcher
     }
 
     /// <summary>
+    /// The URL without the fragment it ends with, if any.
+    /// </summary>
+    internal static string RemoveFragment(string url)
+    {
+        var fragmentIndex = url.IndexOf('#');
+
+        return fragmentIndex < 0 ? url : url[..fragmentIndex];
+    }
+
+    /// <summary>
+    /// The current URL once a link to a place in the page it names (<c>#section</c>, or the address of the page with a
+    /// fragment) is followed, or null for any other link.
+    /// </summary>
+    internal static string? GetInPageUrl(string? href, string currentUrl, string baseUri)
+    {
+        if (href.HasNoValue()) return null;
+
+        var page = RemoveFragment(currentUrl);
+        var url = BitInPageHref.IsInPage(href) ? $"{page}{href!.TrimEnd()}" : ToRelativeUrl(baseUri, href!);
+
+        // A bare "#" names no place.
+        return url.Length > page.Length + 1 && url[page.Length] is '#' && url.StartsWith(page, StringComparison.Ordinal) ? url : null;
+    }
+
+    /// <summary>
+    /// Whether a link leads to a place in the page the app currently sits on.
+    /// </summary>
+    internal static bool LeadsInPage(string? href, NavigationManager navigationManager)
+    {
+        return href.HasValue() && navigationManager.TryGetUri() is not null
+            && GetInPageUrl(href, GetCurrentUrl(navigationManager).Url, navigationManager.BaseUri) is not null;
+    }
+
+    /// <summary>
     /// Whether the URL of an item points at the page the app currently sits on, in the given matching mode.
     /// </summary>
     internal static bool IsMatch(string? itemUrl, BitNavMatch match, string currentUrl, string currentPath, string baseUri)
@@ -59,7 +93,20 @@ internal static class BitNavUrlMatcher
             return IsPatternMatch(itemUrl!, wildcard: true, currentUrl, currentPath);
         }
 
-        var url = ToRelativeUrl(baseUri, itemUrl!);
+        // A fragment alone is a place in the page the app sits on, which is what its link is rendered as (BitInPageHref).
+        var inPage = BitInPageHref.IsInPage(itemUrl);
+        if (inPage)
+        {
+            // A bare "#" names no place: it is what a placeholder item carries, which must not take the page over.
+            if (itemUrl!.TrimEnd().Length is 1) return false;
+
+            // The address of the browser is percent-encoded, while an item may carry its fragment as it is read.
+            var page = RemoveFragment(currentUrl);
+            itemUrl = $"{page}{Uri.UnescapeDataString(itemUrl!.TrimEnd())}";
+            currentUrl = $"{page}{Uri.UnescapeDataString(currentUrl[page.Length..])}";
+        }
+
+        var url = inPage ? itemUrl! : ToRelativeUrl(baseUri, itemUrl!);
         var target = url.IndexOfAny(_UrlSeparators) < 0 ? currentPath : currentUrl;
 
         if (UrlEquals(target, url)) return true;
@@ -85,6 +132,18 @@ internal static class BitNavUrlMatcher
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether an item names the very fragment of the current URL, rather than matching its page by the path alone.
+    /// </summary>
+    internal static bool IsFragmentMatch(string? itemUrl, IEnumerable<string>? additionalUrls, BitNavMatch match, string currentUrl, string currentPath, string baseUri)
+    {
+        if (match is BitNavMatch.Regex or BitNavMatch.Wildcard) return false;
+
+        return Matches(itemUrl) || (additionalUrls?.Any(Matches) is true);
+
+        bool Matches(string? url) => url?.Contains('#') is true && IsMatch(url, match, currentUrl, currentPath, baseUri);
     }
 
 
@@ -114,24 +173,34 @@ internal static class BitNavUrlMatcher
             return url[(baseUri.Length - 1)..];
         }
 
+        // An app under a path is also served at its base address without the trailing slash ("https://host/app"), which is
+        // the same page as with it.
+        var basePath = baseUri.AsSpan().TrimEnd('/');
+        if (url.AsSpan().StartsWith(basePath, StringComparison.OrdinalIgnoreCase) &&
+            (url.Length == basePath.Length || _UrlSeparators.Contains(url[basePath.Length])))
+        {
+            return $"/{url[basePath.Length..]}";
+        }
+
         if (url.StartsWith("./", StringComparison.Ordinal)) return url[1..];
 
         return url.StartsWith('/') ? url : $"/{url}";
     }
 
     // URLs are compared the way the browser treats them: the case of the path does not distinguish two
-    // pages, and a trailing slash does not either. This mirrors what Blazor's own NavLink does.
+    // pages, and a trailing slash of it does not either. This mirrors what Blazor's own NavLink does. A slash that ends a
+    // query or a fragment is a part of its value ("#section/" is another place than "#section").
     private static bool UrlEquals(string current, string url)
     {
         if (string.Equals(current, url, StringComparison.OrdinalIgnoreCase)) return true;
 
         // "/products" is the same page as "/products/", whichever of the two carries the slash.
-        if (current.Length == url.Length - 1 && url[^1] == '/')
+        if (current.Length == url.Length - 1 && url[^1] == '/' && url.IndexOfAny(_UrlSeparators) < 0)
         {
             return url.StartsWith(current, StringComparison.OrdinalIgnoreCase);
         }
 
-        if (url.Length == current.Length - 1 && current[^1] == '/')
+        if (url.Length == current.Length - 1 && current[^1] == '/' && current.IndexOfAny(_UrlSeparators) < 0)
         {
             return current.StartsWith(url, StringComparison.OrdinalIgnoreCase);
         }
@@ -211,9 +280,55 @@ internal sealed class BitNavCurrentUrlMatcher<TItem>(NavigationManager navigatio
 
 
 
+    /// <summary>
+    /// Whether the current URL ends with a fragment, which an item naming it (<see cref="IsCurrentSection"/>) is a closer
+    /// match for than one of its page.
+    /// </summary>
+    internal bool HasSection => Read() && _currentUrl.IndexOf('#') is >= 0 and var index && index < _currentUrl.Length - 1;
+
     internal bool IsCurrent(TItem item)
     {
-        var uri = navigationManager.Uri;
+        return Read() && BitNavUrlMatcher.IsMatch(getUrl(item), getAdditionalUrls(item), getMatch(item), _currentUrl, _currentPath, navigationManager.BaseUri);
+    }
+
+    internal bool IsCurrentSection(TItem item)
+    {
+        return Read() && BitNavUrlMatcher.IsFragmentMatch(getUrl(item), getAdditionalUrls(item), getMatch(item), _currentUrl, _currentPath, navigationManager.BaseUri);
+    }
+
+    /// <summary>
+    /// Moves the current URL to the fragment a clicked link leads to, and tells whether it leads to one of this page.
+    /// </summary>
+    /// <remarks>
+    /// Blazor scrolls to such a link without telling .NET: it raises no <see cref="NavigationManager.LocationChanged"/> and
+    /// leaves <see cref="NavigationManager.Uri"/> as it was, so the click is all there is to learn the address from.
+    /// </remarks>
+    internal bool Follow(string? href)
+    {
+        if (href.HasNoValue() || Read() is false) return false;
+
+        var url = BitNavUrlMatcher.GetInPageUrl(href, _currentUrl, navigationManager.BaseUri);
+
+        if (url is null) return false;
+
+        _currentUrl = url;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the URL afresh, for a navigation that may lead back to the one <see cref="Follow"/> has moved on from.
+    /// </summary>
+    internal void Reset() => _uri = null;
+
+
+
+    // False where there is no page (see NavigationManagerExtensions), on which nothing is current.
+    private bool Read()
+    {
+        var uri = navigationManager.TryGetUri();
+
+        if (uri is null) return false;
 
         if (string.Equals(_uri, uri, StringComparison.Ordinal) is false)
         {
@@ -221,6 +336,6 @@ internal sealed class BitNavCurrentUrlMatcher<TItem>(NavigationManager navigatio
             _uri = uri;
         }
 
-        return BitNavUrlMatcher.IsMatch(getUrl(item), getAdditionalUrls(item), getMatch(item), _currentUrl, _currentPath, navigationManager.BaseUri);
+        return true;
     }
 }
