@@ -76,6 +76,8 @@ For curious developers. Each one has a site of its own, with a live demo and its
 | **Sales** | [Willow Home](https://willow.bitfabric.co), [Summit Outdoor](https://summit.bitfabric.co) | | | | |
 | **BlazorUI** | [Open](https://blazorui.bitplatform.dev) | [Google Play](https://play.google.com/store/apps/details?id=com.bitplatform.BlazorUI.Demo) | [App Store](https://apps.apple.com/app/bit-blazor-ui/id6450401404) | [Download](https://windows-components.bitplatform.dev/Bit.BlazorUI.Demo.Client.Windows-win-Setup.exe) | |
 
+Willow Home and Summit Outdoor are sample stores, both served by one app. The [demos page](https://bitplatform.dev/demos) has sample accounts for them and for the admin panel. The admin panel's Windows app opens in kiosk mode, locked to the screen: to leave it, press "Exit the app" on its home page.
+
 ## Contribute
 
 120+ people have made bit platform better. [Contributing](CONTRIBUTING.md) says how to join them, and [Build instructions](docs/how-to-build.md) how to build and test it.

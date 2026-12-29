@@ -57,7 +57,9 @@
             @if (demo.SignIn is not null)
             {
                 <br />
-                <BitText Style="max-width:920px" Typography="BitTypography.Body1" Element="p">@demo.SignIn</BitText>
+                @* Cloudflare masks the e-mail addresses in the served HTML, so without these comments a reader that
+                   runs no JavaScript gets "[email protected]". Razor drops plain HTML comments, hence MarkupString. *@
+                <BitText Style="max-width:920px" Typography="BitTypography.Body1" Element="p">@((MarkupString)$"<!--email_off-->{demo.SignIn}<!--/email_off-->")</BitText>
             }
             <br />
             <div class="page-flex-container">
@@ -69,7 +71,7 @@
                 <div class="page-content-container">
                     @foreach (var (link, index) in demo.Links.Select((link, index) => (link, index)))
                     {
-                        <BitLink @key="link.Url" Class="@(index is 0 ? "primary-btn" : "secondary-btn")" Href="@link.Url" Target="_blank" Title="@link.Text" NoColor NoUnderline>
+                        <BitLink @key="link.Url" Class="@(index is 0 ? "primary-btn" : "secondary-btn")" Href="@link.Url" Target="_blank" NoColor NoUnderline>
                             @if (link.Icon is not null)
                             {
                                 <span class="btn-img @link.Icon"></span>
