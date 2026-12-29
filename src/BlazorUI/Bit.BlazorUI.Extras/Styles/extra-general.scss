@@ -8,8 +8,10 @@
     --bit-env-height-vh: calc(100vh - var(--bit-env-inset-top) - var(--bit-env-inset-bottom));
     --bit-env-width-per: calc(100% - var(--bit-env-inset-left) - var(--bit-env-inset-right));
     --bit-env-height-per: calc(100% - var(--bit-env-inset-top) - var(--bit-env-inset-bottom));
-    --bit-env-width-avl: calc(var(--bit-env-win-width) - var(--bit-env-inset-left) - var(--bit-env-inset-right));
-    --bit-env-height-avl: calc(var(--bit-env-win-height) - var(--bit-env-inset-top) - var(--bit-env-inset-bottom));
+    // The size of the window is written on the root element by general.ts once the page has loaded, and an enhanced
+    // navigation of Blazor takes it off again with the rest of the inline style: the viewport units stand in for it.
+    --bit-env-width-avl: calc(var(--bit-env-win-width, 100vw) - var(--bit-env-inset-left) - var(--bit-env-inset-right));
+    --bit-env-height-avl: calc(var(--bit-env-win-height, 100vh) - var(--bit-env-inset-top) - var(--bit-env-inset-bottom));
     //--
     --bit-env-inset-inline-start: var(--bit-env-inset-left);
     --bit-env-inset-inline-end: var(--bit-env-inset-right);

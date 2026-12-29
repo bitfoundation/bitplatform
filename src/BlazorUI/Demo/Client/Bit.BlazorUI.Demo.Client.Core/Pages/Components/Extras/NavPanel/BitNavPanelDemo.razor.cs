@@ -625,7 +625,7 @@ public partial class BitNavPanelDemo
             Name = "Top",
             Type = "int",
             DefaultValue = "0",
-            Description = "The top CSS property value of the root element of the nav panel in px.",
+            Description = "The top CSS property value of the root element of the nav panel in px. On a page that scrolls the window itself with viewport-fit=cover and has no BitAppShell, leave it unset and set Style=\"top:var(--bit-env-inset-top)\" to keep the panel below the status bar.",
         },
         new()
         {

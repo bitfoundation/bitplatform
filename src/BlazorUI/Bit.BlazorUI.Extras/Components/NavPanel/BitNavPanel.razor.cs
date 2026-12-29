@@ -638,6 +638,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>
     /// The top CSS property value of the root element of the nav panel in px.
     /// </summary>
+    /// <remarks>
+    /// The height of the column already leaves out the safe area at the top of the screen, but the column sticks at the very
+    /// top. On a page that scrolls the window itself with viewport-fit=cover and has no BitAppShell, leave Top unset and set
+    /// <c>Style="top:var(--bit-env-inset-top)"</c> to keep the column below the status bar.
+    /// </remarks>
     [Parameter, ResetStyleBuilder]
     public int Top { get; set; }
 
@@ -1342,10 +1347,12 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Dir names none (the page's, or the content's for Auto), so it is read as a swipe starts. The swipe trap hands
     // its start, moves and trigger over as separate calls, and the moves of a quick flick can arrive before that
     // round trip returns, so the read is kept as a task every later handler of the same swipe awaits.
+    // Only the open drawer follows the finger and closes on a swipe: IsOpen stays true when an open drawer turns into the
+    // column of a wide screen, which a drag leaves where it is.
     private void HandleOnSwipeStart(BitSwipeTrapEventArgs args)
     {
         if (NoSwipe) return;
-        if (IsOpen is false) return;
+        if (IsOpen is false || _isDrawer is false) return;
         if (ExplicitRtl is not null) return;
 
         _swipeRtl = IsRtlAsync(_js).AsTask();
@@ -1354,7 +1361,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private async Task HandleOnSwipeMove(BitSwipeTrapEventArgs args)
     {
         if (NoSwipe) return;
-        if (IsOpen is false) return;
+        if (IsOpen is false || _isDrawer is false) return;
 
         _diffXPanel = args.DiffX;
         await ResolveSwipeDirection();
@@ -1373,7 +1380,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private async Task HandleOnSwipeTrigger(BitSwipeTrapTriggerArgs args)
     {
         if (NoSwipe) return;
-        if (IsOpen is false) return;
+        if (IsOpen is false || _isDrawer is false) return;
 
         await ResolveSwipeDirection();
 
@@ -1403,7 +1410,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         if (IsOpen is false) return $"{StyleBuilder.Value};{(isToggled ? Styles?.Toggled : string.Empty)}".Trim(';');
 
-        var translate = (_IsDockedAtEnd ? _diffXPanel > 0 : _diffXPanel < 0)
+        // A drawer that turned into a column in the middle of a swipe is left where the column belongs.
+        var translate = _isDrawer && (_IsDockedAtEnd ? _diffXPanel > 0 : _diffXPanel < 0)
                             ? FormattableString.Invariant($"transform: translateX({_diffXPanel}px)")
                             : string.Empty;
         return $"{translate};{StyleBuilder.Value};{(isToggled ? Styles?.Toggled : string.Empty)}".Trim(';');

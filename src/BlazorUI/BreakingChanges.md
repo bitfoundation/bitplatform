@@ -18,6 +18,24 @@ only in this file.
 
 ## 12.0.0
 
+### A `BitNavPanel` measures its padding in and fits its container ([#16188](https://github.com/bitfoundation/bitplatform/issues/16188))
+
+No name changes. The column used to be as tall as the window with its padding on top, on a page without a
+`box-sizing: border-box` reset, and ran past a region shorter than the window. On a page with such a reset the first two
+points change nothing.
+
+- `Width`, `ToggledWidth`, `--bit-NavPanel-width` and `--bit-NavPanel-toggled-width` are the width of the whole panel, its
+  padding and its border included, and a `height` in its `Style` is its whole height. Without a reset, add the padding
+  (32px by default, nothing with `NoPad`) to a width or a height you set, or set `box-sizing: content-box` on its `Style`.
+- The rail is 96px wide by default there, rather than 128px.
+- The column is never taller than a container with a height of its own (`max-height: 100%`). To have it run past the
+  container as before, set `max-height: none` on its `Style`.
+- The rules of `.bit-macos` are gone: the column has the same height on every system.
+- The drawer keeps clear of the safe areas of a `BitAppShell` (`--bit-AppShell-safe-area-*`) and of the insets of the
+  screen at its two sides too. An offset of your own that made up for them is no longer needed.
+- With `StickyEnds`, a `Header` or a `Footer` with a height of its own keeps it, and a `BitNav` in either no longer
+  scrolls on its own. Give one that is too tall for the panel an `overflow` of its own.
+
 ### The `Actions` of a `BitCard` move under a title they do not fit beside ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
 
 No name changes. The header of a `BitCard` with `Actions` used to stay on one line, squeezing the title and running past a
