@@ -53,7 +53,7 @@
     _contentRendered |= rendersContent;
 
     RenderFragment content =
-        @<div style="@Styles?.Container" class="bit-npn-cnt @Classes?.Container">
+        @<div id="@_ContentId" style="@Styles?.Container" class="bit-npn-cnt @Classes?.Container">
             @if (Header is not null)
             {
                 @Header
@@ -279,10 +279,13 @@
 @* Every listener of the panel's own is added to the splatted attributes rather than written out beside them,
    where one of the same name silently replaces what the caller passed.
    data-bit-esc claims the Escape the root's keydown listener acts on (see Utils.claimEscape): the one that empties
-   an active search and the one that closes the drawer. *@
+   an active search and the one that closes the drawer.
+   data-bit-surface puts the open drawer of a panel with CloseOnBack among the open surfaces of the page (see
+   Utils.SURFACES), so going back closes the one on top. *@
 <div @ref="RootElement" @attributes="GetRootAttributes()"
      id="@_RootId"
      data-bit-esc="@_EscapeClaim"
+     data-bit-surface="@_ClosesOnBack"
      role="@(isModal ? "dialog" : null)"
      aria-modal="@(_IsTrappingDrawer ? "true" : null)"
      tabindex="@(_IsTrappingDrawer ? "-1" : null)"

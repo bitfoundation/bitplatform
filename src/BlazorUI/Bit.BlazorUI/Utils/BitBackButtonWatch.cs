@@ -4,14 +4,16 @@ namespace Bit.BlazorUI;
 
 /// <summary>
 /// The .NET side of a surface that closes when the user goes back (the CloseOnBack of <see cref="BitModal"/>,
-/// <see cref="BitDialog"/> and <see cref="BitPanel"/>): asks the browser for a history entry while the surface is open
-/// (Utils.watchBackButton), gives it up once it is not, and hands the surface the press that goes back over it.
+/// <see cref="BitDialog"/>, <see cref="BitPanel"/> and the BitNavPanel of the Extras): asks the browser for a history entry
+/// while the surface is open (Utils.watchBackButton), gives it up once it is not, and hands the surface the press that goes
+/// back over it.
 /// </summary>
 /// <remarks>
 /// <paramref name="onBack"/> dismisses the surface the way its other gestures do, and answers whether it closed, or null when it
 /// was closed already: one that stayed open keeps its entry, and the user the page. An exception out of it - a guard of the
 /// app that threw - is handed to <paramref name="onError"/>, and the surface stays as it was: nothing let it close.
-/// <paramref name="surfaceId"/> is the id of an element inside the surface, by which the script tells what covers it.
+/// <paramref name="surfaceId"/> is the id of an element inside the surface, by which the script tells what covers it. The
+/// surface has to be one the script knows (Utils.SURFACES), or the press goes on as if it were not on the screen.
 /// </remarks>
 internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider services, string surfaceId, Func<Task<bool?>> onBack, Func<Exception, Task> onError) : IAsyncDisposable
 {

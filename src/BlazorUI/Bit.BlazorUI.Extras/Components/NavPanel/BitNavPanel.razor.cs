@@ -85,12 +85,16 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Which Escapes a part of the panel claimed first (see _OnEscapeVerdict), for the key handler. Made on first use,
     // so a panel disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<BitNavPanel<TItem>>? _escapeWatch;
+    // Only made for a panel with CloseOnBack, as its drawer first opens (see WatchBackButton).
+    private BitBackButtonWatch? _backButtonWatch;
 
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
     [Inject] private NavigationManager _navigationManager { get; set; } = default!;
+
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -190,6 +194,30 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// The name of the icon of the close button of the nav panel.
     /// </summary>
     [Parameter] public string? CloseIconName { get; set; }
+
+    /// <summary>
+    /// Closes the open drawer of a small screen instead of leaving the page when the user goes back - with the Back button of
+    /// the browser, or the back button or gesture of a phone. It does nothing on a wide screen, where the panel is a column
+    /// beside the page.
+    /// </summary>
+    /// <remarks>
+    /// While it is open the drawer has an entry of its own in the browser's history, at the same url, which is what going
+    /// back takes; closed any other way, it takes the entry out again. Where several surfaces are open, going back closes
+    /// the last one opened. A surface opened over the drawer that holds the page without closing on Back itself (a message
+    /// box, a BitModal without its CloseOnBack) keeps the press from closing the drawer under it: going back does nothing
+    /// until it is closed, so set CloseOnBack on that one too.
+    /// <br />
+    /// Going back closes the drawer whether a search is in place or not, which stays as it is. Like every other gesture of
+    /// the user, it does not close a disabled one: the drawer and the page then both stay.
+    /// <br />
+    /// A browser may skip an entry added before the user has touched the page, so a drawer opened as the page loads
+    /// can still be left together with it.
+    /// <br />
+    /// In an app without an interactive Router (interactivity per page or component), bit.blazorui.js has to be loaded before
+    /// Blazor's own script: Blazor's enhanced navigation otherwise fetches the page again each time the
+    /// drawer closes. Lazily loaded scripts always come after it.
+    /// </remarks>
+    [Parameter] public bool CloseOnBack { get; set; }
 
     /// <summary>
     /// The default aria-label of the expand/collapse button of an expanded item of the nav.
@@ -969,6 +997,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             contentRendering.TrySetResult();
         }
 
+        WatchBackButton();
+
         // Everything the drawer of a small screen holds while it covers the page - the page it stops from
         // scrolling, the focus it keeps inside itself - is taken and handed back here rather than at the
         // moment a single parameter changes: whether the panel covers the page at all is decided by three
@@ -1144,6 +1174,44 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // over the page, and closing it there would flip the open state - and report it - with nothing on screen to
     // show for it.
     private bool _ClosesOnEscape => IsOpen && _isDrawer;
+
+    // Whether going back closes the panel, which is the open drawer's alone too. The root is marked as a surface of the page
+    // for as long (data-bit-surface), which is how the script finds the drawer, and what is open over it.
+    private bool _ClosesOnBack => CloseOnBack && IsOpen && _isDrawer && Visibility is BitVisibility.Visible;
+
+    // The element the script finds the drawer by. An id of its own, since the Id of the root can change while it is open.
+    private string? _ContentId => CloseOnBack ? $"BitNavPanel-{UniqueId}-content" : null;
+
+    // Never waited for: the steps of opening are the ones the user is looking at.
+    private void WatchBackButton()
+    {
+        var wanted = _ClosesOnBack && IsDisposed is false;
+
+        if (_backButtonWatch is null)
+        {
+            if (wanted is false) return;
+
+            _backButtonWatch = new(_js, _services, _ContentId!, HandleOnBack, DispatchExceptionAsync);
+        }
+
+        _ = _backButtonWatch.SetAsync(wanted);
+    }
+
+    // Answers whether the drawer closed, null when there was none open any more: while it has not, the page is not left either.
+    private async Task<bool?> HandleOnBack()
+    {
+        if (IsDisposed || IsOpen is false || _isDrawer is false) return null;
+
+        if (Disabled) return false;
+
+        await ClosePanel();
+
+        if (IsDisposed) return true;
+
+        await InvokeAsync(StateHasChanged);
+
+        return IsOpen is false;
+    }
 
     // When HandleOnKeyDown acts on Escape, written onto the root for Utils.claimEscape: read off the same state it
     // decides on - an active search, which the press empties, or else the open drawer, which it closes - so a
@@ -1771,6 +1839,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (IsDisposed || disposing is false) return;
 
         _inPageHref?.Dispose();
+
+        if (_backButtonWatch is not null)
+        {
+            await _backButtonWatch.DisposeAsync();
+        }
 
         // The page and the focus are handed back before the component goes: a drawer disposed while it is
         // open would otherwise leave the page held by a key nothing will ever release again.

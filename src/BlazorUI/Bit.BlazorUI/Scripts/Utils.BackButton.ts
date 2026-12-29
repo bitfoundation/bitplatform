@@ -1,7 +1,8 @@
 ﻿namespace BitBlazorUI {
     export namespace Utils {
 
-        // The surfaces that close when the user goes back (CloseOnBack of BitModal, BitDialog and BitPanel).
+        // The surfaces that close when the user goes back (CloseOnBack of BitModal, BitDialog, BitPanel and
+        // BitNavPanel).
         //
         // Each open one is given an entry of its own in the browser's history, at the url the page is already at, so going
         // back lands on the page itself rather than on the one before it. The entries of one page are a group: every one
@@ -75,6 +76,10 @@
                 });
                 Utils.trackBackEntry();
             }
+
+            // One that only marks itself as a surface (data-bit-surface) makes no call of its own as it opens, which where
+            // scripts load lazily is what would have the ones already open in the stack (see stackSurface).
+            Utils.stackSurface();
 
             Utils.settleBackEntries();
         }

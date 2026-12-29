@@ -110,6 +110,18 @@
     <BitPanel @bind-IsOpen="_looseOpen" Modeless NoAutoFocus Id="back-loose" AriaLabel="Loose">Loose</BitPanel>
 </E2ESection>
 
+<E2ESection Id="nav-panel" Title="BitNavPanel">
+    <button id="btn-nav" @onclick="() => _navOpen = true">Nav drawer</button>
+    <span id="nav-open">@_navOpen</span>
+
+    <BitNavPanel @bind-IsOpen="_navOpen" CloseOnBack ShowCloseButton Items="_navItems" Id="back-nav" AriaLabel="Nav">
+        <Footer>
+            <button id="nav-panel-over" @onclick="() => _panelOpen = true">Open the panel</button>
+            <button id="nav-plain-over" @onclick="() => _plainOpen = true">Open one without CloseOnBack</button>
+        </Footer>
+    </BitNavPanel>
+</E2ESection>
+
 <E2ESection Id="services" Title="The services">
     <button id="btn-service-modal" @onclick="ShowModal">Service modal</button>
     <button id="btn-service-panel" @onclick="ShowPanel">Service panel</button>
@@ -155,6 +167,13 @@
     private bool _modelessOpen;
     private bool _strictOpen;
     private bool _looseOpen;
+
+    private bool _navOpen;
+    private readonly List<BitNavItem> _navItems =
+    [
+        new() { Text = "Next", IconName = BitIconName.Forward, Url = "/e2e/surface-back/next" },
+        new() { Text = "Part", IconName = BitIconName.Down, Url = "/e2e/surface-back#back-part" },
+    ];
 
     protected override void OnInitialized() => Navigation.LocationChanged += HandleLocationChanged;
 
