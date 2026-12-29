@@ -13,10 +13,11 @@ namespace Bit.BlazorUI.Tests.Components.Extras.TransferList;
 
 /// <summary>
 /// BitTransferList (BL-58 §3 to §5): what the two lists hold for a value, what each way of moving items makes of it, what
-/// never moves, what the page can refuse, and the markup a screen reader and a form read.
+/// never moves, what the page can refuse, and the markup a screen reader and a form read. Searching the lists and ordering
+/// the chosen items are in files of their own.
 /// </summary>
 [TestClass]
-public class BitTransferListTests : BunitTestContext
+public partial class BitTransferListTests : BunitTestContext
 {
     private const string FollowFocus = "BitBlazorUI.Utils.followFocus";
 
@@ -705,10 +706,13 @@ public class BitTransferListTests : BunitTestContext
             Actions = "c-actions",
             ListBox = new() { Item = "c-item" },
             MoveButton = new() { Root = "c-move" },
-            SelectAll = new() { Root = "c-all" }
-        }));
+            SelectAll = new() { Root = "c-all" },
+            SearchBox = new() { Root = "c-search" },
+            OrderActions = "c-order",
+            OrderButton = new() { Root = "c-order-button" }
+        }).Add(x => x.ShowSearchBox, true).Add(x => x.Reorderable, true));
 
-        foreach (var (part, count) in new[] { ("root.bit-tsl", 1), ("body.bit-tsl-bdy", 1), ("panel.bit-tsl-pnl", 2), ("header.bit-tsl-hdr", 2), ("title.bit-tsl-ttl", 2), ("count.bit-tsl-cnt", 2), ("actions.bit-tsl-act", 1), ("item", 5), ("move.bit-tsl-btn", 4), ("all.bit-tsl-all", 2) })
+        foreach (var (part, count) in new[] { ("root.bit-tsl", 1), ("body.bit-tsl-bdy", 1), ("panel.bit-tsl-pnl", 2), ("header.bit-tsl-hdr", 2), ("title.bit-tsl-ttl", 2), ("count.bit-tsl-cnt", 2), ("actions.bit-tsl-act", 1), ("item", 5), ("move.bit-tsl-btn", 4), ("all.bit-tsl-all", 2), ("search.bit-tsl-sch", 2), ("order.bit-tsl-ord", 1), ("order-button.bit-tsl-obn", 4) })
         {
             Assert.AreEqual(count, com.FindAll($".c-{part}").Count, part);
         }
