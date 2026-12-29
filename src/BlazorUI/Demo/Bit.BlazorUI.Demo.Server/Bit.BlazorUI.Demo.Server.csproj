@@ -29,8 +29,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\..\Toolings\BlazorES2019\Bit.BlazorES2019\Bit.BlazorES2019.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
-        <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
-        <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.7.0" />
+        <PackageReference Include="HtmlAgilityPack" Version="1.13.2" />
+        <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.7.1" />
         <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
         <PackageReference Include="MimeTypeMapOfficial" Version="1.0.17" />
         <PackageReference Include="NWebsec.AspNetCore.Middleware" Version="3.0.0" />
