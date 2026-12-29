@@ -161,7 +161,7 @@
                     <a style="@GetImageContainerStyle()"
                        class="@GetImageContainerClass()"
                        role="@(Disabled ? "link" : null)"
-                       href="@(Disabled ? null : Href)"
+                       href="@(Disabled ? null : ResolveHref(Href))"
                        rel="@_rel"
                        target="@Target"
                        tabindex="@(Disabled ? "-1" : TabIndex)"

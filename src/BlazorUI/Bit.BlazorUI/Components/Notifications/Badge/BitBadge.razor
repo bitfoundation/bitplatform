@@ -87,7 +87,7 @@
                    @onclick:preventDefault="@(Disabled)"
                    style="@Styles?.Badge"
                    class="bit-bdg-ctn bit-bdg-clk @_bumpClass @_singleCharClass @Classes?.Badge"
-                   href="@(Disabled ? null : Href)"
+                   href="@(Disabled ? null : ResolveHref(Href))"
                    role="@(Disabled ? "link" : null)"
                    rel="@_rel"
                    target="@(Disabled ? null : Target)"

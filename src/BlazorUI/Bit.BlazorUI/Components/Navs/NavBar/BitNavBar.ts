@@ -11,6 +11,8 @@
 
         private static installed = false;
 
+        private static inPageClick = false;
+
         public static install() {
             if (NavBar.installed || typeof document === 'undefined') return;
             NavBar.installed = true;
@@ -34,6 +36,28 @@
 
                 e.preventDefault();
             }, { capture: true });
+
+            // Blazor scrolls to a place in the page without telling .NET, so a click on a link an item template renders
+            // in the drawer is noted here, ahead of the .NET handler that asks for it (isInPageClick).
+            document.addEventListener('click', (e: MouseEvent) => {
+                const target = e.target as Element | null;
+                const link = target?.closest?.('.bit-nbr-drw a[href*="#"]') as HTMLAnchorElement | null | undefined;
+
+                NavBar.inPageClick = !!link && NavBar.leadsInPage(link, e);
+            }, { capture: true });
+        }
+
+        // Whether the last click was on a link to a place in the page, followed in this tab.
+        public static isInPageClick(): boolean {
+            return NavBar.inPageClick;
+        }
+
+        private static leadsInPage(link: HTMLAnchorElement, e: MouseEvent): boolean {
+            if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return false;
+            if (link.target && link.target.toLowerCase() !== '_self') return false;
+
+            // A bare "#" has an empty hash, and names no place.
+            return link.hash.length > 1 && link.href.split('#')[0] === location.href.split('#')[0];
         }
 
         // Keeps the selected item inside the visible area of a scrolling navbar. Element.scrollIntoView is

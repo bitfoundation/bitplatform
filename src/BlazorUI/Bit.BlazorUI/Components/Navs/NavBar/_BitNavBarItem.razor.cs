@@ -81,12 +81,29 @@ public partial class _BitNavBarItem<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
 
+    // The item takes a callback without arguments, which hands the event over all the same to a handler that reads it. The
+    // delegate of a method group equals the one before, so the handler id survives re-renders (see HandleOnClick).
+    private EventCallback ClickCallback => new(this, (Func<MouseEventArgs, Task>)HandleOnClick);
+
+    // The default callback, which renders no handler, for every other item: a null delegate would render one that throws
+    // once a click bubbles up to it, and EventCallback.Empty one that does nothing.
+    private EventCallback ReplacedClickHandler
+        => _replaced && NavBar?.DrawerBreakpoint is not null ? new(this, (Func<Task>)HandleOnReplacedClick) : default;
+
+    // A click in the template that closes the drawer renders the navbar; no other changes anything this item renders.
+    private Task HandleOnReplacedClick()
+    {
+        _skipRender = true;
+
+        return NavBar is null ? Task.CompletedTask : NavBar.HandleOnReplacedItemClick();
+    }
+
     // Method group (not a closure) so the EventCallback stays delegate-equal across renders and the DOM
     // click handler id survives re-renders; a per-render lambda gets disposed/recreated on each render,
     // making clicks that race a re-render dispatch a stale handler id and silently fail on WebAssembly.
-    private Task HandleOnClick()
+    private Task HandleOnClick(MouseEventArgs e)
     {
-        return NavBar is null ? Task.CompletedTask : NavBar.HandleOnClick(Item);
+        return NavBar is null ? Task.CompletedTask : NavBar.HandleOnClick(Item, e);
     }
 
     // A focus that moves the tab stop or the selection renders the navbar, this item with it.

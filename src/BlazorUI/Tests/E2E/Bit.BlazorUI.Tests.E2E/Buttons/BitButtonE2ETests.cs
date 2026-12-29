@@ -725,9 +725,20 @@ public class BitButtonE2ETests : E2ETestBase
 
         var link = Btn("href-in-page");
 
-        await Expect(link).ToHaveAttributeAsync("href", "#href-target");
+        await Expect(link).ToHaveAttributeAsync("href", "./e2e/button#href-target");
         await Expect(link).Not.ToHaveAttributeAsync("rel", ButtonsE2EHelpers.AnyValue);
         await Expect(link).Not.ToHaveAttributeAsync("target", ButtonsE2EHelpers.AnyValue);
+    }
+
+    [TestMethod]
+    public async Task Href_HashOnly_Clicked_StaysOnThePage()
+    {
+        await OpenAsync("/e2e/button");
+
+        await Btn("href-in-page").ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(new Regex("/e2e/button#href-target$"));
+        await Expect(Page.Locator("#href-target")).ToBeInViewportAsync();
     }
 
     [TestMethod]

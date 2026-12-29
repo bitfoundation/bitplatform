@@ -10,6 +10,7 @@ namespace Bit.BlazorUI;
 public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     internal List<TItem> _items = [];
+    private BitInPageHref? _inPageHref;
 
     private string _ContainerId => field ??= $"BitNavBar-{UniqueId}-container";
     private bool _selectionDirty;
@@ -316,7 +317,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // The subscription is not tied to the mode: the mode is a parameter that can flip after the
         // component is initialized, and a navbar that switched to the automatic mode later on still has to
         // follow the URL. The handler itself is the one that checks the mode.
-        _navigationManager.LocationChanged += OnLocationChanged;
+        _navigationManager.TryAddLocationChanged(OnLocationChanged);
 
         if (Mode == BitNavMode.Automatic)
         {
@@ -437,7 +438,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
 
 
-    internal async Task HandleOnClick(TItem item)
+    internal async Task HandleOnClick(TItem item, MouseEventArgs e)
     {
         if (Disabled) return;
         if (GetIsDisabled(item)) return;
@@ -447,9 +448,17 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // and swallow the click callback.
         var wasSelected = IsSelected(item);
 
+        // A link to a place in the page is followed without a LocationChanged (see BitNavCurrentUrlMatcher.Follow), so the
+        // automatic mode selects from the click on it.
+        var inPage = e.StaysInTab(GetTarget(item)) && CurrentUrlMatcher.Follow(GetUrl(item));
+
         if (Mode == BitNavMode.Manual)
         {
             await SetSelectedItem(item);
+        }
+        else if (inPage)
+        {
+            await SetSelectedItemByCurrentUrl(isNavigation: true);
         }
 
         if (wasSelected is false || Reselectable)
@@ -464,7 +473,26 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         // The open drawer closes on any item clicked, the current destination included: the reader picked where to
         // go, which is what the drawer was opened for.
-        await CloseDrawerOnItemClick();
+        await CloseDrawerOnItemClick(keepScroll: inPage);
+    }
+
+    // The template of a replaced item owns its click, so the drawer hears of the reader's choice from the navigation
+    // (OnLocationChanged) - which a link to a place in the page does not raise. Any other click in the template (a toggle,
+    // a field) is none of the drawer's.
+    internal async Task HandleOnReplacedItemClick()
+    {
+        if (DrawerOpen is false || _isDrawer is false) return;
+
+        try
+        {
+            if (await _js.BitNavBarIsInPageClick() is false) return;
+        }
+        catch (JSDisconnectedException) { return; } // the circuit is gone, and the drawer with it
+        catch (JSException) { return; } // the drawer stays open, for the reader to close
+
+        if (IsDisposed) return;
+
+        await CloseDrawerOnItemClick(keepScroll: true);
     }
 
     // When the key handlers of the drawer act on Escape, written onto the toggle button and the drawer for
@@ -814,6 +842,21 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         await AssignSelectedKey(key);
     }
 
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    internal string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, RefreshHrefs)).Resolve(href!) : href;
+
+    private void RefreshHrefs()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
+    }
+
     private void RefreshOptions()
     {
         // In the Items API there are no registered options, so there is nothing to refresh.
@@ -829,8 +872,10 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     {
         if (IsDisposed) return;
 
+        _currentUrlMatcher?.Reset();
+
         // The open drawer closes on any navigation, the one a link an item template renders (Replace) makes included:
-        // the template owns its click, so the drawer hears of the reader's choice from the navigation alone.
+        // the template owns its click (see HandleOnReplacedItemClick).
         if (DrawerOpen && _isDrawer)
         {
             _ = InvokeAsync(async () =>
@@ -845,8 +890,9 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         // The event is raised outside the renderer's synchronization context, so the match (and the
         // binding and the callback it invokes) is dispatched onto it rather than run right here.
-        // A new selection renders the navbar (SetSelectedItem); nothing else it draws reads the address, so a
-        // navigation that leaves the selection where it was draws nothing again.
+        // A new selection renders the navbar (SetSelectedItem), and the in-page hrefs follow the address on their own
+        // (BitInPageHref); nothing else it draws reads the address, so a navigation that leaves the selection where it
+        // was draws nothing again here.
         _ = InvokeAsync(() => SetSelectedItemByCurrentUrl(isNavigation: true));
     }
 
@@ -861,7 +907,10 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         if (IsDisposed) return;
         if (Mode is not BitNavMode.Automatic) return;
 
-        var currentItem = _items.FirstOrDefault(IsCurrentUrlItem);
+        // An item naming the very section the URL ends with is a closer match than one of the page it is in, whichever
+        // of the two comes first.
+        var currentItem = (CurrentUrlMatcher.HasSection ? _items.FirstOrDefault(CurrentUrlMatcher.IsCurrentSection) : null)
+                       ?? _items.FirstOrDefault(IsCurrentUrlItem);
 
         if (isNavigation is false && IsSelected(currentItem)) return;
 
@@ -889,18 +938,16 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     }
 
     // Whether an item points at the page the app currently sits on (see BitNavCurrentUrlMatcher).
-    private bool IsCurrentUrlItem(TItem item)
-    {
-        _currentUrlMatcher ??= new(_navigationManager, GetUrl, GetAdditionalUrls, i => GetMatch(i) ?? Match ?? BitNavMatch.Exact);
+    private bool IsCurrentUrlItem(TItem item) => CurrentUrlMatcher.IsCurrent(item);
 
-        return _currentUrlMatcher.IsCurrent(item);
-    }
+    private BitNavCurrentUrlMatcher<TItem> CurrentUrlMatcher
+        => _currentUrlMatcher ??= new(_navigationManager, GetUrl, GetAdditionalUrls, i => GetMatch(i) ?? Match ?? BitNavMatch.Exact);
 
     // Selects an option of a prerender as it registers, when it is the one the selection is waiting for: the one
     // pointing at the current URL in the automatic mode, the one carrying the pending SelectedKey or
     // DefaultSelectedKey in the manual one. Only such an option runs the lookup, which keeps the first render
     // from scanning every option once per option. The options of the first render register in their markup
-    // order, so the first of them to match is the one the lookup over the whole bar would have picked as well.
+    // order, so the lookup over the ones there so far ends on the one it would have picked over the whole bar.
     // The URL match selects without OnSelectItem: a prerender is only drawing the page, and the interactive render
     // reports the selection after its own first render (see OnAfterRenderAsync), where a handler is free to call
     // JavaScript or navigate.
@@ -1006,7 +1053,9 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     {
         if (IsDisposed || disposing is false) return;
 
-        _navigationManager.LocationChanged -= OnLocationChanged;
+        _navigationManager.TryRemoveLocationChanged(OnLocationChanged);
+
+        _inPageHref?.Dispose();
 
         await DisposeDrawer();
 

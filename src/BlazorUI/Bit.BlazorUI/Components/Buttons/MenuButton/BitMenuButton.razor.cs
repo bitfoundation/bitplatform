@@ -25,6 +25,7 @@ internal enum BitMenuButtonCalloutOwner
 public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     private int _clickId;
+    private BitInPageHref? _inPageHref;
     private bool _internalIsOpenChange;
     private bool _repositionAfterRender;
     private List<TItem> _items = [];
@@ -802,7 +803,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     protected override async Task OnInitializedAsync()
     {
-        _navigationManager.LocationChanged += OnLocationChanged;
+        _navigationManager.TryAddLocationChanged(OnLocationChanged);
 
         // The cascade is read here as well as in OnParametersSet because DefaultToggled (and the Split and Toggle
         // it depends on) is acted on while initializing, which is before OnParametersSet has run for the first time -
@@ -1315,10 +1316,11 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     {
         if (item is null || GetMatch(item) is null) return false;
 
-        _currentUrlMatcher ??= new(_navigationManager, GetHref, static _ => null, i => GetMatch(i) ?? BitNavMatch.Exact);
-
-        return _currentUrlMatcher.IsCurrent(item);
+        return CurrentUrlMatcher.IsCurrent(item);
     }
+
+    private BitNavCurrentUrlMatcher<TItem> CurrentUrlMatcher
+        => _currentUrlMatcher ??= new(_navigationManager, GetHref, static _ => null, i => GetMatch(i) ?? BitNavMatch.Exact);
 
     // Whether the row of the item is drawn as current: a row that opens a submenu when the current item sits anywhere
     // in that submenu, which marks it as the way to the current page once the menu is open, and any other row when its
@@ -1832,9 +1834,19 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         await ReturnFocus();
     }
 
-    internal async Task HandleOnItemClick(TItem item)
+    internal async Task HandleOnItemClick(TItem item, MouseEventArgs e)
     {
         if (Disabled || GetIsDisabled(item)) return;
+
+        // A link to a place in the page is followed without a LocationChanged (see BitNavCurrentUrlMatcher.Follow), so the
+        // item it leads to is marked as the current one from here.
+        var inPage = e.StaysInTab(GetTarget(item)) && CurrentUrlMatcher.Follow(GetHref(item));
+
+        if (inPage)
+        {
+            _currentPathStale = true;
+            RefreshOptions();
+        }
 
         // A check or radio item's state changes on activation, so it is written before anything is told
         // about the click: a handler that reads the item back sees the state its own click produced.
@@ -1892,10 +1904,11 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         // The focused item is hidden along with the callout, so the focus is handed back (see ReturnFocus). A menu
         // that stays open keeps the focus where the user left it, which is what lets the next arrow key
-        // continue from the item just toggled instead of starting over.
+        // continue from the item just toggled instead of starting over. The page has just been scrolled to where an
+        // in-page link leads, which the focus must not scroll it back from.
         if (CloseOnItemClick)
         {
-            await ReturnFocus();
+            await ReturnFocus(preventScroll: inPage);
         }
     }
 
@@ -2117,7 +2130,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // Where the focus goes as the menu closes from inside: back to the element it was on when the menu was opened at
     // a point, which is where the user was working, and otherwise - or once that element has left the page - to the
     // trigger the menu belongs to.
-    private async Task ReturnFocus()
+    private async Task ReturnFocus(bool preventScroll = false)
     {
         if (_focusOriginStored && IsDisposed is false)
         {
@@ -2125,12 +2138,12 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
             try
             {
-                if (await _js.BitUtilsTryRestoreFocus(_CalloutId, onlyWhenLost: true, scopeId: _CalloutId)) return;
+                if (await _js.BitUtilsTryRestoreFocus(_CalloutId, onlyWhenLost: true, scopeId: _CalloutId, preventScroll: preventScroll)) return;
             }
             catch (JSDisconnectedException) { return; } // we can ignore this exception here
         }
 
-        await FocusTrigger();
+        await FocusTrigger(preventScroll);
     }
 
     private async Task ShowAtPoint()
@@ -2183,15 +2196,15 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         return $"left:{x}px;top:{y}px";
     }
 
-    private async Task FocusTrigger()
+    private async Task FocusTrigger(bool preventScroll = false)
     {
         if (Split)
         {
-            await _chevronButtonRef.FocusSafelyAsync();
+            await _chevronButtonRef.FocusSafelyAsync(preventScroll);
         }
         else
         {
-            await _operatorButtonRef.FocusSafelyAsync();
+            await _operatorButtonRef.FocusSafelyAsync(preventScroll);
         }
     }
 
@@ -2431,6 +2444,21 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         // items rendered by the options themselves, so re-render all of them.
         RefreshOptions();
         StateHasChanged();
+    }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    internal string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, RefreshHrefs)).Resolve(href!) : href;
+
+    private void RefreshHrefs()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
     }
 
     private void RefreshOptions()
@@ -2682,6 +2710,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             if (IsDisposed) return;
 
             _currentPathStale = true;
+            _currentUrlMatcher?.Reset();
 
             _hasMatches ??= EnumerateItems().Any(i => GetMatch(i) is not null);
 
@@ -2777,7 +2806,9 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         CancelHover();
 
-        _navigationManager.LocationChanged -= OnLocationChanged;
+        _navigationManager.TryRemoveLocationChanged(OnLocationChanged);
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
 

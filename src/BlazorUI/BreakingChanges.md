@@ -18,6 +18,36 @@ only in this file.
 
 ## 12.0.0
 
+### An in-page `Href` is rendered with the page it is on ([#16177](https://github.com/bitfoundation/bitplatform/issues/16177))
+
+No name changes. The browser resolves a fragment alone against the `<base href="/">` of the app, so an in-page link such as
+`#reviews` led to the home page: before the app had started, and as a copied address or in a new tab. The components that
+render an anchor from an address of the app now write it as `./product/5/mug#reviews`: `BitLink`, `BitButton`,
+`BitActionButton`, `BitButtonGroup`, `BitMenuButton`, `BitBreadcrumb`, `BitNav`, `BitNavBar`, `BitPagination` (`GetPageHref`),
+`BitTag`, `BitBadge`, `BitCard`, `BitPersona` and `BitNavPanel` (`IconNavUrl`); a `BitCommandPalette` command follows its
+`Href` the same way. The links of `BitAiMarkdownView` stay as the model wrote them. On the base address, and where there is
+no page (no initialized `NavigationManager`), it stays `#reviews`.
+
+- A click on an in-page link of any of them but `BitLink` used to leave the page for the home page in a running app too, and
+  now goes to the element on the page. Blazor looks the element up by the fragment as it is encoded in the address, so an
+  id with a space or a non-ASCII character is only found by `BitLink`: give the element a plain id for the others.
+- An in-page item of `BitNav`, `BitNavBar` or `BitMenuButton` is matched against the page it is on, rather than against the
+  home page alone, and a click on it makes it the current one. In `BitNav` and `BitNavBar` an item naming the section of the
+  address wins over one of the page alone, whichever comes first; an item whose address is a bare `#` is never the current one.
+- The page is the one Blazor knows of (`NavigationManager.Uri`): an interactive island in a static layout that is kept through
+  an enhanced form's redirect, or a re-executed not-found page, may name another one than the address bar. Write the whole
+  address of the page there.
+- A link to a section of the home page that is shown on other pages too, such as `#features` in a header, now names the
+  page it is on. Write it as `./#features`.
+- The page needs a `<base>` element, since the address is written relative to the base address of the app. Without one, such
+  as in the stock layout of an MVC or Razor Pages app, the link breaks on a page more than one segment deep: add
+  `<base href="~/" />` to the layout.
+- The address carries the query string of the request, so an output cache has to vary by the whole query string for a page
+  with in-page links. Otherwise the query string of one visitor is served to the others.
+- An `HtmlRenderer` given the services of a running circuit or form handler writes the page of the app into an email. On the
+  server, give it a DI scope of its own.
+- A selector or a test that reads the attribute (`a[href="#reviews"]`) matches its end instead: `a[href$="#reviews"]`.
+
 ### A tool choice of the AI packages forces only the tools of its own side ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
 
 No name changes. `ToChatOptions` and `StreamBitAiEventsAsync` of `Bit.BlazorUI.AI.ChatClient` and

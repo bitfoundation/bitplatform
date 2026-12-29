@@ -195,7 +195,7 @@
            data-bit-tag-dsm="@dismissKeyClaim"
            style="@Styles?.Content"
            class="bit-tag-cnt bit-tag-int @Classes?.Content"
-           href="@(Disabled ? null : Href)"
+           href="@(Disabled ? null : ResolveHref(Href))"
            role="@(Disabled ? "link" : null)"
            rel="@_rel"
            target="@Target"
