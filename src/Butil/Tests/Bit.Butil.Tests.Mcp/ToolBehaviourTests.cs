@@ -522,6 +522,17 @@ public class ToolBehaviourTests : McpTestBase
             Assert.DoesNotContain("(0 lines)", listing);
         }
 
+        // The whole list is the longest answer of this server, so a filter has to narrow it to what was asked for.
+        var filtered = Text(await CallAsync("GetButilSourceFile", new { filter = "clipboardpage" }));
+
+        using (Assert.Scope())
+        {
+            Assert.Contains("Demo/Client/Pages/ClipboardPage.razor", filtered);
+            Assert.DoesNotContain("## Sample", filtered);
+            Assert.IsLessThan(listing.Length / 10, filtered.Length);
+            Assert.Contains("No source file matches the filter 'no-such-file'", Text(await CallAsync("GetButilSourceFile", new { filter = "no-such-file" })));
+        }
+
         var content = Text(await CallAsync("GetButilSourceFile", new { path = "Demo/Client/Pages/ClipboardPage.razor" }));
 
         using (Assert.Scope())
@@ -587,9 +598,12 @@ public class ToolBehaviourTests : McpTestBase
     {
         var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["webassembly"] = "wasm",
-            ["blazor-wasm"] = "wasm",
-            ["WASM"] = "wasm",
+            // 'wasm' is a Blazor Web App on InteractiveWebAssembly in every bit library's setup guide,
+            // so it must never be answered with the standalone app.
+            ["WASM"] = "web-app",
+            ["webassembly"] = "web-app",
+            ["blazor-wasm"] = "standalone-wasm",
+            ["standalone"] = "standalone-wasm",
             ["blazor web app"] = "web-app",
             ["InteractiveAuto"] = "web-app",
             ["blazor-server"] = "server",
@@ -614,7 +628,7 @@ public class ToolBehaviourTests : McpTestBase
         // on it still passes.
         var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["wasm"] = ["Sample/Web/Program.cs", "Sample/Web/wwwroot/index.html"],
+            ["standalone-wasm"] = ["Sample/Web/Program.cs", "Sample/Web/wwwroot/index.html"],
             ["web-app"] = ["Sample/Auto/Bit.Butil.Samples.Auto/Program.cs", "Sample/Auto/Bit.Butil.Samples.Auto/Components/App.razor",
                            "Sample/Auto/Bit.Butil.Samples.Auto.Client/Program.cs"],
             ["server"] = ["Sample/Server/Program.cs", "Sample/Server/Components/App.razor"],

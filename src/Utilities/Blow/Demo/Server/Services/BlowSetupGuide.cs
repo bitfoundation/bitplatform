@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bit.Blow.Demo.Server.Services;
 
 /// <summary>
-/// Assembles the wiring for one Blazor render mode: the checklist, the guide's own sections on
+/// Assembles the wiring for one hosting model: the checklist, the guide's own sections on
 /// installing the package and on hosting models, and - where the demo is that render mode - the
 /// demo's real hosting files.
 /// <para>
@@ -12,14 +12,14 @@ namespace Bit.Blow.Demo.Server.Services;
 /// without a word: the stylesheet is not injected for you, and a page without it renders every node
 /// in a pile at the top-left; the canvas fills its container, so a container with no height renders
 /// a canvas zero pixels tall; and a statically rendered page never becomes interactive, so its canvas
-/// never measures a node or answers a drag. What does differ per render mode is where the canvas runs -
+/// never measures a node or answers a drag. What does differ per hosting model is where the canvas runs -
 /// on WebAssembly every pointer move of a drag is handled in the browser, under Blazor Server it is
 /// a round trip - and so which project the pages belong in.
 /// </para>
 /// </summary>
 public static partial class BlowSetupGuide
 {
-    public static readonly string[] RenderModes = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
 
     /// <summary>The demo files that make up its wiring - the demo is a Blazor Web App using InteractiveWebAssembly.</summary>
     private static readonly string[] _hostingFiles =
@@ -34,22 +34,22 @@ public static partial class BlowSetupGuide
 
     private sealed record Mode(string Title, string Summary, string[] GuideSections, string? Files, bool IncludeDemo);
 
-    /// <summary>The wiring for one render mode as Markdown, or null when the mode is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Get(string? renderMode) => Describe(renderMode) is { } mode ? Compose(mode) : null;
+    /// <summary>The wiring for one hosting model as Markdown, or null when the mode is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Get(string? hostingModel) => Describe(hostingModel) is { } mode ? Compose(mode) : null;
 
-    /// <summary>What sets one render mode apart, in a paragraph - the line the search index ranks a setup guide by.</summary>
-    public static string Summary(string renderMode) => Describe(renderMode) is { } mode ? $"{mode.Title}. {mode.Summary.ReplaceLineEndings(" ")}" : string.Empty;
+    /// <summary>What sets one hosting model apart, in a paragraph - the line the search index ranks a setup guide by.</summary>
+    public static string Summary(string hostingModel) => Describe(hostingModel) is { } mode ? $"{mode.Title}. {mode.Summary.ReplaceLineEndings(" ")}" : string.Empty;
 
-    private static Mode? Describe(string? renderMode)
+    private static Mode? Describe(string? hostingModel)
     {
-        var mode = (renderMode ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
+        var mode = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
 
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "maui" or "blazor-hybrid" or "wpf" or "winforms" => "hybrid",
             _ => mode
         };
@@ -175,7 +175,7 @@ public static partial class BlowSetupGuide
         return builder.ToString();
     }
 
-    /// <summary>The checklist every render mode's guide opens with - the same few steps, and the silent failures each one prevents.</summary>
+    /// <summary>The checklist every hosting model's guide opens with - the same few steps, and the silent failures each one prevents.</summary>
     public const string Checklist = """
         ## Checklist
 

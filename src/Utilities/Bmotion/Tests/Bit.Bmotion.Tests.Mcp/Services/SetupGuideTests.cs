@@ -13,7 +13,7 @@ public class SetupGuideTests
     [TestMethod]
     public void Get_AnswersForEveryAdvertisedRenderMode()
     {
-        foreach (var mode in BmotionSetupGuide.RenderModes)
+        foreach (var mode in BmotionSetupGuide.HostingModels)
         {
             var guide = BmotionSetupGuide.Get(mode);
 
@@ -25,7 +25,7 @@ public class SetupGuideTests
     [TestMethod]
     public void Get_EveryGuide_CarriesTheStepsThatCannotBeSkipped()
     {
-        foreach (var mode in BmotionSetupGuide.RenderModes)
+        foreach (var mode in BmotionSetupGuide.HostingModels)
         {
             var guide = BmotionSetupGuide.Get(mode)!;
 
@@ -88,7 +88,7 @@ public class SetupGuideTests
     [TestMethod]
     public void Get_TheGuidesForDifferentModes_AreActuallyDifferent()
     {
-        var guides = BmotionSetupGuide.RenderModes.ToDictionary(mode => mode, mode => BmotionSetupGuide.Get(mode)!);
+        var guides = BmotionSetupGuide.HostingModels.ToDictionary(mode => mode, mode => BmotionSetupGuide.Get(mode)!);
 
         foreach (var (mode, guide) in guides)
         {

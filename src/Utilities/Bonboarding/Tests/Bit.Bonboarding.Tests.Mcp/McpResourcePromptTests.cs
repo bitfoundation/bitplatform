@@ -55,7 +55,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-bonboarding-to-app", new() { ["renderMode"] = "auto" }),
+        ("add-bonboarding-to-app", new() { ["hostingModel"] = "auto" }),
         ("implement-bonboarding-tour", new() { ["feature"] = "a welcome tour that runs once per user" }),
         ("debug-bonboarding-tour", new() { ["symptom"] = "the tour starts but nothing is drawn" }),
     ];
@@ -111,10 +111,10 @@ public class McpResourcePromptTests
     public async Task Prompt_arguments_complete_with_the_phrasings_they_were_written_for()
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bonboarding-tour" }, "symptom", "")).Completion.Values;
-        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bonboarding-to-app" }, "renderMode", "")).Completion.Values;
+        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bonboarding-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
-        CollectionAssert.IsSubsetOf(BonboardingSetupGuide.RenderModes, modes.ToArray());
+        CollectionAssert.IsSubsetOf(BonboardingSetupGuide.HostingModels, modes.ToArray());
     }
 
     private static async Task<string> ReadAsync(string uri)

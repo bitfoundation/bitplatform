@@ -640,7 +640,7 @@ app.MapMcp(<span class="s">"/mcp"</span>);
     private static readonly Dictionary<string, Dictionary<string, string>> _examples = new(StringComparer.Ordinal)
     {
         ["SearchBrouter"] = new() { ["query"] = "block navigation unsaved changes" },
-        ["GetBrouterSetupGuide"] = new() { ["renderMode"] = "wasm" },
+        ["GetBrouterSetupGuide"] = new() { ["hostingModel"] = "wasm" },
         ["GetBrouterDocsPage"] = new() { ["slug"] = "guards" },
         ["GetBrouterGuideSection"] = new() { ["heading"] = "Async guards" },
         ["GetBrouterApi"] = new() { ["typeName"] = "Broute" },
@@ -648,7 +648,7 @@ app.MapMcp(<span class="s">"/mcp"</span>);
         // A comma inside range(...) is part of the constraint, not a separator - which is exactly
         // what makes this the interesting example to send.
         ["InspectBrouterRouteTemplates"] = new() { ["templates"] = "/products/{id:int}\n/products/{slug}\n/reports/{year:int:range(2000,2100)}" },
-        ["add-brouter-to-app"] = new() { ["renderMode"] = "wasm" },
+        ["add-brouter-to-app"] = new() { ["hostingModel"] = "wasm" },
         ["implement-brouter-feature"] = new() { ["feature"] = "warn before leaving a half-filled form" },
         ["debug-brouter-routing"] = new() { ["symptom"] = "/files/report.pdf renders the 404 route" },
     };

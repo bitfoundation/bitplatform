@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bit.Bonboarding.Demo.Server.Services;
 
 /// <summary>
-/// Assembles the wiring for one Blazor render mode: the checklist, plus the real files of this demo
+/// Assembles the wiring for one hosting model: the checklist, plus the real files of this demo
 /// where the demo is that render mode.
 /// <para>
 /// Four things have to be in place before the first tour shows, and none of them is caught at compile
@@ -18,7 +18,7 @@ namespace Bit.Bonboarding.Demo.Server.Services;
 /// </summary>
 public static partial class BonboardingSetupGuide
 {
-    public static readonly string[] RenderModes = ["server", "wasm", "auto", "standalone-wasm"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm"];
 
     /// <summary>The demo files that make up its wiring - the demo is a Blazor Web App using InteractiveAuto.</summary>
     private static readonly string[] _hostingFiles =
@@ -31,16 +31,16 @@ public static partial class BonboardingSetupGuide
         "Demo/Client/_Imports.razor",
     ];
 
-    public static string? Get(string? renderMode)
+    public static string? Get(string? hostingModel)
     {
-        var mode = (renderMode ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
+        var mode = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
 
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             _ => mode
         };
 

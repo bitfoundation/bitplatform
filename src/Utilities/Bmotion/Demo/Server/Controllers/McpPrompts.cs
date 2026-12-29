@@ -22,20 +22,20 @@ public static class McpPrompts
     [Description("Builds an animation with Bit.Bmotion - an entrance, an exit, a gesture, a list, a scroll reveal - using its real API, and verifies the motion before finishing.")]
     public static string AnimateWithBmotion(
         [Description("What should move, and how it should feel, in your own words - e.g. 'the cards should appear one after another as I scroll to them' or 'the dialog should pop in and fade out quickly'.")] string request,
-        [Description("The app's Blazor render mode: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Build this with Bit.Bmotion: {request}
 
-            The app's render mode is: {renderMode}.
+            The app's hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project before writing anything: look for
+            1. If the hosting model is 'unknown', determine it from the project before writing anything: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
                .Client project. It decides which features are available at all, not just how fast they are.
-            2. Call `GetBmotionRecipes` and look for a pattern that already covers the request. If one does, fetch
-               it with `GetBmotionRecipe` and follow its shape - including its Notes, which carry the caveat the
+            2. Call `GetBmotionRecipe` with no id and look for a pattern that already covers the request. If one does, fetch
+               it by its id and follow its shape - including its Notes, which carry the caveat the
                code cannot show. If none fits, call `SearchBmotion` with the request as written.
             3. Call `GetBmotionApiDetails` for every Bmotion type you are about to use and match the parameter
                names, types and defaults exactly. Do not carry over parameter names from Framer Motion or from
@@ -59,19 +59,19 @@ public static class McpPrompts
     }
 
     [McpServerPrompt(Name = "add-bmotion-to-app")]
-    [Description("Walks through adding Bit.Bmotion to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Bmotion to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBmotionToApp(
-        [Description("The app's Blazor render mode: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Bmotion to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Bmotion to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
                .Client project, then continue with what you find.
-            2. Call `GetBmotionSetupGuide` with that render mode and follow it. Registering the services in only one
+            2. Call `GetBmotionSetupGuide` with that hosting model and follow it. Registering the services in only one
                of a Blazor Web App's two DI containers is the most common setup bug - it fails with "Bit.Bmotion's
                services are not registered" during prerendering or in the browser, not at compile time. Only a
                WebAssembly client that lazy loads Bit.Bmotion leaves the registration out of its Program.cs: it creates
@@ -152,7 +152,7 @@ public static class McpPrompts
                that appears not to stop, or one that arrives instantly and then drifts, is visible in the numbers.
             5. Confirm the API you are relying on with `GetBmotionApiDetails` before concluding it is a bug -
                check the actual default value of the parameter involved.
-            6. Check the setup itself against `GetBmotionSetupGuide` for this render mode: services registered in
+            6. Check the setup itself against `GetBmotionSetupGuide` for this hosting model: services registered in
                every DI container the components run in, and `@using Bit.Bmotion` present. In an app that lazy loads
                Bit.Bmotion, "Bit.Bmotion's services are not registered" means `Services.ConfigureBmotionServices(...)`
                is missing from the layout of the page that failed, and "Bit.Bmotion's options are already set" means

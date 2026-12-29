@@ -65,7 +65,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-bink-to-app", new() { ["renderMode"] = "wasm" }),
+        ("add-bink-to-app", new() { ["hostingModel"] = "wasm" }),
         ("implement-bink-feature", new() { ["feature"] = "a signature pad that exports a PNG" }),
         ("debug-bink-canvas", new() { ["symptom"] = "the exported PNG is missing the text" }),
     ];
@@ -142,10 +142,10 @@ public class McpResourcePromptTests
     public async Task Prompt_arguments_complete_with_the_phrasings_they_were_written_for()
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bink-canvas" }, "symptom", "")).Completion.Values;
-        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bink-to-app" }, "renderMode", "")).Completion.Values;
+        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bink-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
-        CollectionAssert.IsSubsetOf(BinkSetupGuide.RenderModes, modes.ToArray());
+        CollectionAssert.IsSubsetOf(BinkSetupGuide.HostingModels, modes.ToArray());
     }
 
     private static async Task<string> ReadAsync(string uri)

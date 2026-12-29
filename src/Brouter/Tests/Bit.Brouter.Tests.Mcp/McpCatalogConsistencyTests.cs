@@ -26,7 +26,7 @@ public partial class McpCatalogConsistencyTests
         "has no section called",
         "has no public type called",
         "No source file at",
-        "is not a known render mode",
+        "is not a known hosting model",
         "could not be rendered",
     ];
 
@@ -222,9 +222,9 @@ public partial class McpCatalogConsistencyTests
                                      .Select(match => match.Groups["path"].Value)
                                      .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var renderMode in Bit.Brouter.Demo.Server.Services.BrouterSetupGuide.RenderModes)
+        foreach (var hostingModel in Bit.Brouter.Demo.Server.Services.BrouterSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = renderMode });
+            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = hostingModel });
 
             var quotedPaths = 0;
 
@@ -238,14 +238,14 @@ public partial class McpCatalogConsistencyTests
                 quotedPaths++;
 
                 Assert.IsTrue(paths.Contains(quoted),
-                    $"The '{renderMode}' guide quotes '{quoted}', which the source index does not list.");
+                    $"The '{hostingModel}' guide quotes '{quoted}', which the source index does not list.");
             }
 
             // A guide built from the catalog that suddenly quotes nothing has stopped finding its
             // sample, which would leave the loop above asserting nothing at all.
-            if (renderMode is not "standalone-wasm")
+            if (hostingModel is not "standalone-wasm")
             {
-                Assert.IsTrue(quotedPaths > 0, $"The '{renderMode}' guide no longer hands out any file from the source catalog.");
+                Assert.IsTrue(quotedPaths > 0, $"The '{hostingModel}' guide no longer hands out any file from the source catalog.");
             }
         }
     }

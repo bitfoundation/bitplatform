@@ -77,7 +77,7 @@ public partial class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-bdnd-to-app", new() { ["renderMode"] = "wasm" }),
+        ("add-bdnd-to-app", new() { ["hostingModel"] = "wasm" }),
         ("implement-bdnd-feature", new() { ["feature"] = "a sortable list reordered by dragging" }),
         ("debug-bdnd-drag", new() { ["symptom"] = "the item drags but the drop target never lights up" }),
     ];
@@ -146,7 +146,7 @@ public partial class McpResourcePromptTests
     [TestMethod]
     public async Task The_setup_prompt_says_what_the_library_needs_and_what_it_does_not()
     {
-        var text = await PromptTextAsync("add-bdnd-to-app", new() { ["renderMode"] = "auto" });
+        var text = await PromptTextAsync("add-bdnd-to-app", new() { ["hostingModel"] = "auto" });
 
         Assert.Contains("builder.Services.AddBitBdndServices();", text);
         Assert.Contains("BOTH the server's and the client's", text);
@@ -182,11 +182,11 @@ public partial class McpResourcePromptTests
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bdnd-drag" }, "symptom", "")).Completion.Values;
         var features = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "implement-bdnd-feature" }, "feature", "sortable")).Completion.Values;
-        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bdnd-to-app" }, "renderMode", "")).Completion.Values;
+        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bdnd-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
         Assert.IsNotEmpty(features);
-        CollectionAssert.IsSubsetOf(BdndSetupGuide.RenderModes, modes.ToArray());
+        CollectionAssert.IsSubsetOf(BdndSetupGuide.HostingModels, modes.ToArray());
     }
 
     private static string SimpleName(string typeName)

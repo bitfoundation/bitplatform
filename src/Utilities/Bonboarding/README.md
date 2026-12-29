@@ -156,7 +156,7 @@ stylesheet and the demo's working tours - instead of guessing at an API it half 
 | Tool | What it answers |
 |---|---|
 | `SearchBonboarding` | Everything at once - the guide, every public member, the theme variables and the demo sources - each hit with the exact follow-up call |
-| `GetBonboardingSetupGuide` | The complete wiring for one render mode: `server`, `wasm`, `auto` or `standalone-wasm` |
+| `GetBonboardingSetupGuide` | The complete wiring for one hosting model: `server`, `wasm`, `auto` or `standalone-wasm` |
 | `GetBonboardingGuideSection` | One section of this guide, or the index of sections |
 | `GetBonboardingApi` | One public type with every parameter, property and method, its real default and its documentation - or the index of types |
 | `GetBonboardingThemeVariables` | Every `--bit-bonboarding-*` variable with its light and dark value |

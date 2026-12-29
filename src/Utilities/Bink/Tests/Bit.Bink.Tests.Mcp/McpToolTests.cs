@@ -206,9 +206,9 @@ public class McpToolTests
     [TestMethod]
     public async Task Every_render_mode_gets_the_checklist_and_the_guide_on_its_hosting_model()
     {
-        foreach (var mode in BinkSetupGuide.RenderModes)
+        foreach (var mode in BinkSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("dotnet add package Bit.Bink", guide, mode);
             Assert.Contains("@using Bit.Bink", guide, mode);
@@ -221,7 +221,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_server_mode_explains_wet_ink()
     {
-        var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["renderMode"] = "server" });
+        var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["hostingModel"] = "server" });
 
         Assert.Contains("WetInk", guide);
         Assert.Contains("#### Blazor Server", guide, "The quoted guide section should be demoted under 'From the guide'.");
@@ -230,7 +230,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_webassembly_mode_quotes_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["renderMode"] = "wasm" });
+        var guide = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains(BinkSourceCatalog.GetSourceFile("Demo/Server/Program.cs")!.TrimEnd(), guide);
         Assert.Contains("### `Demo/Server/Components/App.razor`", guide);
@@ -241,10 +241,10 @@ public class McpToolTests
     {
         // [AllowedValues] puts the values in the schema for a client to honour; a value that gets past
         // it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["renderMode"] = "electron" });
+        var answer = await McpCall.TextAsync("GetBinkSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'electron' is not a known render mode", answer);
-        foreach (var mode in BinkSetupGuide.RenderModes) Assert.Contains(mode, answer);
+        Assert.Contains("'electron' is not a known hosting model", answer);
+        foreach (var mode in BinkSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 
     // ---- Source files ------------------------------------------------------

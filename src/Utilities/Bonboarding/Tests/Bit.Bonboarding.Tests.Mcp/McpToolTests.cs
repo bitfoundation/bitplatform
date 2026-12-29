@@ -132,9 +132,9 @@ public class McpToolTests
     [TestMethod]
     public async Task Every_render_mode_gets_the_four_pieces_of_wiring()
     {
-        foreach (var mode in BonboardingSetupGuide.RenderModes)
+        foreach (var mode in BonboardingSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("AddBitBonboardingServices", guide, mode);
             Assert.Contains("bit-bonboarding.css", guide, mode);
@@ -146,7 +146,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_web_app_modes_quote_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["renderMode"] = "auto" });
+        var guide = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = "auto" });
 
         Assert.Contains(BonboardingSourceCatalog.GetSourceFile("Demo/Client/Extensions/IServiceCollectionExtensions.cs")!.TrimEnd(), guide);
         Assert.Contains("### `Demo/Server/Program.cs`", guide);
@@ -157,10 +157,10 @@ public class McpToolTests
     {
         // [AllowedValues] puts the four values in the schema for a client to honour; a value that gets
         // past it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["renderMode"] = "hybrid" });
+        var answer = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = "hybrid" });
 
-        Assert.Contains("'hybrid' is not a known render mode", answer);
-        foreach (var mode in BonboardingSetupGuide.RenderModes) Assert.Contains(mode, answer);
+        Assert.Contains("'hybrid' is not a known hosting model", answer);
+        foreach (var mode in BonboardingSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 
     // ---- Source files ------------------------------------------------------

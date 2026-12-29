@@ -77,10 +77,10 @@ public class McpCompletionTests
     [TestMethod]
     public async Task The_render_mode_is_completed_from_its_declared_values()
     {
-        // Nothing in this server's completion table answers "renderMode": the values are declared with
+        // Nothing in this server's completion table answers "hostingModel": the values are declared with
         // [AllowedValues], and the SDK completes from them. Anything returned here would be merged
         // with those rather than replace them - the same value offered to someone twice.
-        var completion = await CompletePromptAsync("add-brouter-to-app", "renderMode", "");
+        var completion = await CompletePromptAsync("add-brouter-to-app", "hostingModel", "");
 
         CollectionAssert.AreEquivalent(new[] { "unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid" }, completion.Values.ToArray());
         CollectionAssert.AreEqual(completion.Values.Distinct().ToArray(), completion.Values.ToArray(), "A value is being offered twice.");

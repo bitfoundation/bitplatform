@@ -300,7 +300,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBdnd", "?query=sortable%20list&limit=3", new() { ["query"] = "sortable list", ["limit"] = 3 }),
-            ("GetBdndSetupGuide", "?renderMode=server", new() { ["renderMode"] = "server" }),
+            ("GetBdndSetupGuide", "?hostingModel=server", new() { ["hostingModel"] = "server" }),
             ("GetBdndGuideSection", "?heading=Drop%20results", new() { ["heading"] = "Drop results" }),
             ("GetBdndApi", "?typeName=BdndDraggable", new() { ["typeName"] = "BdndDraggable" }),
             ("InspectBdndDrop", "", null),

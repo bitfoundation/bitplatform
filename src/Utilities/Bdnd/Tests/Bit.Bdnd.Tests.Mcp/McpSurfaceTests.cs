@@ -199,9 +199,9 @@ public class McpSurfaceTests
     {
         var setup = _tools.Single(tool => tool.Name == "GetBdndSetupGuide");
 
-        string?[] modes = [.. setup.JsonSchema.GetProperty("properties").GetProperty("renderMode").GetProperty("enum").EnumerateArray().Select(value => value.GetString())];
+        string?[] modes = [.. setup.JsonSchema.GetProperty("properties").GetProperty("hostingModel").GetProperty("enum").EnumerateArray().Select(value => value.GetString())];
 
-        CollectionAssert.AreEquivalent(BdndSetupGuide.RenderModes, modes);
+        CollectionAssert.AreEquivalent(BdndSetupGuide.HostingModels, modes);
     }
 
     [TestMethod]

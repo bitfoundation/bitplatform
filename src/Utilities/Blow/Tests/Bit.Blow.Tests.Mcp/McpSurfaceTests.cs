@@ -176,7 +176,7 @@ public class McpSurfaceTests
         var setup = _tools.Single(tool => tool.Name == "GetBlowSetupGuide");
         var flow = _tools.Single(tool => tool.Name == "InspectBlowFlow");
 
-        CollectionAssert.AreEquivalent(BlowSetupGuide.RenderModes, Enum(setup, "renderMode"));
+        CollectionAssert.AreEquivalent(BlowSetupGuide.HostingModels, Enum(setup, "hostingModel"));
         CollectionAssert.AreEquivalent(BlowFlowLab.Layouts, Enum(flow, "layout"));
 
         static string?[] Enum(McpClientTool tool, string argument)

@@ -22,7 +22,7 @@ namespace Bit.Bmage.Demo.Server.Services;
 public static class BmageSetupGuide
 {
     /// <summary>The hosting models a guide exists for.</summary>
-    public static readonly string[] RenderModes = ["wasm", "server", "auto", "standalone-wasm", "hybrid", "headless"];
+    public static readonly string[] HostingModels = ["wasm", "server", "auto", "standalone-wasm", "hybrid", "headless"];
 
     private static readonly FrozenDictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -62,14 +62,14 @@ public static class BmageSetupGuide
         ["no browser"] = "headless",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The canonical name of a hosting model, or null when it is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Resolve(string? renderMode)
-        => _aliases.TryGetValue((renderMode ?? string.Empty).Trim(), out var mode) ? mode : null;
+    /// <summary>The canonical name of a hosting model, or null when it is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Resolve(string? hostingModel)
+        => _aliases.TryGetValue((hostingModel ?? string.Empty).Trim(), out var mode) ? mode : null;
 
-    /// <summary>The guide for a hosting model, or null when it is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Get(string? renderMode)
+    /// <summary>The guide for a hosting model, or null when it is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Get(string? hostingModel)
     {
-        return Resolve(renderMode) switch
+        return Resolve(hostingModel) switch
         {
             "server" => Compose(ServerHeader, Install, ServerRegistration, Stylesheet, ServerWhen, FirstImageIn("InteractiveServer"), ServerCapabilities),
             "auto" => Compose(AutoHeader, Install, AutoRegistration, Stylesheet, Aot, PrerenderRule, FirstImageIn("InteractiveAuto"), AutoGuidance),

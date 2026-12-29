@@ -35,7 +35,7 @@
     <p>
         The server introduces itself on connecting - its name, the library's version and a short set of instructions
         put in front of the model before it calls anything - and offers completions for every argument that takes a
-        name from a fixed list (a document, a section, a type, a source path, a host), so a client can type ahead.
+        name from a fixed list (a document, a section, a type, a source path, a hosting model), so a client can type ahead.
     </p>
 </section>
 
@@ -95,7 +95,7 @@
                 <tr><td class="bb-table-key"><code>bsync://guide</code></td><td>The README.</td></tr>
                 <tr><td class="bb-table-key"><code>bsync://docs/{name}</code></td><td>One document in full; every document is listed on its own.</td></tr>
                 <tr><td class="bb-table-key"><code>bsync://api</code></td><td>The index of public types; <code>bsync://api/{typeName}</code> one type with its members.</td></tr>
-                <tr><td class="bb-table-key"><code>bsync://setup/{host}</code></td><td>The setup guide for one host; every host is listed on its own.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync://setup/{hostingModel}</code></td><td>The setup guide for one hosting model; every one is listed on its own.</td></tr>
                 <tr><td class="bb-table-key"><code>bsync://source/{path}</code></td><td>One of the demo's files, verbatim.</td></tr>
             </tbody>
         </table>
@@ -120,7 +120,7 @@
 
     <ul class="bb-detail-list">
         <li><a href="/api/mcp/SearchBsync?query=conflict%20handler" target="_blank" rel="noopener">/api/mcp/SearchBsync?query=conflict handler</a></li>
-        <li><a href="/api/mcp/GetBsyncSetupGuide?host=web-app" target="_blank" rel="noopener">/api/mcp/GetBsyncSetupGuide?host=web-app</a></li>
+        <li><a href="/api/mcp/GetBsyncSetupGuide?hostingModel=web-app" target="_blank" rel="noopener">/api/mcp/GetBsyncSetupGuide?hostingModel=web-app</a></li>
         <li><a href="/api/mcp/GetBsyncDocument?name=concepts&amp;section=Conflict%20handlers" target="_blank" rel="noopener">/api/mcp/GetBsyncDocument?name=concepts&amp;section=Conflict handlers</a></li>
         <li><a href="/api/mcp/GetBsyncApi?typeName=BsyncClientBuilder" target="_blank" rel="noopener">/api/mcp/GetBsyncApi?typeName=BsyncClientBuilder</a></li>
         <li><a href="/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs" target="_blank" rel="noopener">/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs</a></li>

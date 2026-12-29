@@ -27,7 +27,7 @@ public class ToolCallTests
     [
         "SearchBswup", "GetBswupScriptOptions", "GetBswupServiceWorkerSettings",
         "InspectBswupServiceWorker", "GetBswupEvents", "GetBswupJsApi",
-        "GetBswupProgressUI", "GetBswupSourceFiles",
+        "GetBswupProgressUI",
     ];
 
     [ClassInitialize]
@@ -51,7 +51,7 @@ public class ToolCallTests
             Assert.IsFalse(string.IsNullOrWhiteSpace(tool.Description), tool.Name);
 
             // A one-liner is a name restated; the description is the only thing a model uses to
-            // decide between the eleven tools here.
+            // decide between the ten tools here.
             Assert.IsTrue(tool.Description!.Length > 80, $"{tool.Name}: description is {tool.Description.Length} characters");
         }
     }
@@ -152,7 +152,7 @@ public class ToolCallTests
 
     [TestMethod]
     [DataRow("standalone-wasm", "index.html")]
-    [DataRow("blazor-web-app", "App.razor")]
+    [DataRow("web-app", "App.razor")]
     public async Task GetBswupSetupGuide_ReturnsTheWiringForAHostingModel(string model, string expected)
     {
         var text = await _server.CallTextAsync("GetBswupSetupGuide", new { hostingModel = model });
@@ -168,7 +168,7 @@ public class ToolCallTests
 
         StringAssert.Contains(text, "is not a known hosting model");
         StringAssert.Contains(text, "standalone-wasm");
-        StringAssert.Contains(text, "blazor-web-app");
+        StringAssert.Contains(text, "web-app");
     }
 
     [TestMethod]
@@ -447,12 +447,12 @@ public class ToolCallTests
     }
 
     [TestMethod]
-    public async Task GetBswupSourceFiles_ListsFilesThatCanEachBeFetched()
+    public async Task GetBswupSourceFile_WithoutAPath_ListsFilesThatCanEachBeFetched()
     {
-        var result = await _server.CallAsync("GetBswupSourceFiles");
-        var files = McpTestServer.StructuredOf(result, "GetBswupSourceFiles");
+        var listing = await _server.CallTextAsync("GetBswupSourceFile", new { });
 
-        Assert.IsTrue(files.GetArrayLength() > 15);
+        Assert.IsTrue(BswupSourceCatalog.SourceFiles.Length > 15);
+        foreach (var file in BswupSourceCatalog.SourceFiles) StringAssert.Contains(listing, $"- `{file.Path}` ({file.Lines} lines)");
 
         // Fetching all of them would be a slow way of re-testing the catalog; the point here is
         // that a path off the listing really is fetchable through the protocol.
@@ -479,7 +479,7 @@ public class ToolCallTests
     {
         var text = await _server.CallTextAsync("GetBswupSourceFile", new { path = "zzz-not-a-file" });
 
-        StringAssert.Contains(text, "Call GetBswupSourceFiles for the full list");
+        StringAssert.Contains(text, "Call GetBswupSourceFile with no path for the full list");
     }
 
     [TestMethod]
@@ -549,7 +549,7 @@ public class ToolCallTests
     public async Task SourceFileWindow_CountsTheSameLinesTheListingAdvertises()
     {
         // Splitting on the newline that ends a file leaves an empty element behind, and counting
-        // it would put the window one line ahead of what GetBswupSourceFiles advertises. The two
+        // it would put the window one line ahead of what the list advertises. The two
         // disagreeing is worse than either being wrong alone: the range the window names would
         // then invite a call whose entire answer is that line which is not there.
         foreach (var file in BswupSourceCatalog.SourceFiles.Where(file => file.Lines > 1))

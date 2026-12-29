@@ -100,7 +100,7 @@ public static class BmageCompletions
         "typeName" => [.. BmageApiCatalog.Types.Select(type => type.Name).Distinct(StringComparer.Ordinal)],
         "path" => [.. BmageSourceCatalog.SourceFiles.Select(file => file.Path)],
         "id" => [.. BmageRecipeCatalog.All.Select(recipe => recipe.Id)],
-        "renderMode" => BmageSetupGuide.RenderModes,
+        "hostingModel" => BmageSetupGuide.HostingModels,
         "source" => BmagePipelineLab.Sources,
         "format" => ["jpeg", "png", "bmp", "gif", "webp", "avif"],
         "symptom" => _symptoms,

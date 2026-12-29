@@ -20,8 +20,8 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-blex-to-app", Title = "Add Bit.Blex to an app")]
     [Description("Walks through adding Bit.Blex to an existing Blazor or .NET MAUI app, in the right order for its hosting model.")]
     public static string AddBlexToApp(
-        [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "maui-hybrid", "maui")]
-        [Description("The app's hosting model: server, wasm, auto, standalone-wasm, maui-hybrid or maui. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid", "maui")]
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm, hybrid or maui. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add Bit.Blex to this app. Its hosting model is: {hostingModel}.

@@ -166,7 +166,7 @@ this guide, its symbologies and the demo's working pages - instead of guessing a
 
 Start with `SearchBbScanner`, which searches the guide, every public type and member, the symbologies, the setup
 guides, the stylesheet and the demo's pages at once, and points each hit at the exact follow-up call.
-`GetBbScannerSetupGuide` gives the wiring for one render mode, `GetBbScannerGuideSection` one section of this guide,
+`GetBbScannerSetupGuide` gives the wiring for one hosting model, `GetBbScannerGuideSection` one section of this guide,
 `GetBbScannerApi` one public type with its members, real defaults and documentation, `GetBbScannerFormats` the
 symbologies with the options that steer each one, and `GetBbScannerSourceFile` one of the demo's working pages; each
 returns its index when called without a key. `InspectBbScannerSymbol` renders a symbol, decodes it with the

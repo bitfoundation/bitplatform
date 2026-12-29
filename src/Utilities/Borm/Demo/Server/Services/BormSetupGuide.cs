@@ -19,7 +19,7 @@ namespace Bit.Borm.Demo.Server.Services;
 /// </summary>
 public static partial class BormSetupGuide
 {
-    public static readonly string[] HostingModels = ["web-app", "webassembly", "server", "hybrid"];
+    public static readonly string[] HostingModels = ["web-app", "standalone-wasm", "server", "hybrid"];
 
     /// <summary>The demo files that make up its wiring - the demo is a Blazor Web App using InteractiveWebAssembly.</summary>
     private static readonly string[] _hostingFiles =
@@ -49,8 +49,8 @@ public static partial class BormSetupGuide
 
         name = name switch
         {
-            "webapp" or "blazor-web-app" or "blazor-webapp" or "interactivewebassembly" or "interactiveauto" or "auto" => "web-app",
-            "wasm" or "standalone" or "standalone-wasm" or "standalone-webassembly" or "blazor-webassembly" or "blazor-wasm" => "webassembly",
+            "webapp" or "blazor-web-app" or "blazor-webapp" or "wasm" or "webassembly" or "interactivewebassembly" or "interactiveauto" or "auto" => "web-app",
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "blazor-server" or "interactiveserver" => "server",
             "maui" or "blazor-hybrid" or "wpf" or "winforms" or "windows-forms" => "hybrid",
             _ => name
@@ -73,7 +73,7 @@ public static partial class BormSetupGuide
                 null,
                 IncludeDemo: true),
 
-            "webassembly" => new Model(
+            "standalone-wasm" => new Model(
                 "standalone Blazor WebAssembly",
                 """
                 One project, one container and no prerendering: `AddBorm()` goes into its Program.cs, and the host page

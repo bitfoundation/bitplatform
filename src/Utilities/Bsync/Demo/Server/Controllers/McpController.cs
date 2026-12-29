@@ -49,20 +49,20 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBsyncSetupGuide), Title = "Setup guide for one host", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring for Bit.Bsync on one host: 'web-app' (a Blazor Web App: an IndexedDB replica in the browser and the server-connected collection for prerendering - how this demo is built, with its real files), 'wasm' (standalone Blazor WebAssembly or a PWA), 'server' (Blazor Server and static SSR: no replica, the authority in-process), 'native' (MAUI, WPF, WinForms, console: a SQLite replica), or where the server keeps the feed: 'postgresql', 'sqlserver' or 'efcore' (the EF Core authority on the app's own DbContext). Omit it for the index of hosts. Call this before writing setup code - which container registers which IBsyncCollection<T>, the four protocol types in the JSON context and the tables an EF Core migration must create are the mistakes that compile.")]
+    [McpServerTool(Name = nameof(GetBsyncSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring for Bit.Bsync in one hosting model: 'web-app' (a Blazor Web App: an IndexedDB replica in the browser and the server-connected collection for prerendering - how this demo is built, with its real files), 'standalone-wasm' (standalone Blazor WebAssembly or a PWA), 'server' (Blazor Server and static SSR: no replica, the authority in-process), 'hybrid' (MAUI, WPF, WinForms, Avalonia or a console app: a SQLite replica), or where the server keeps the feed: 'postgresql', 'sqlserver' or 'efcore' (the EF Core authority on the app's own DbContext). Omit it for the index of guides. Call this before writing setup code - which container registers which IBsyncCollection<T>, the four protocol types in the JSON context and the tables an EF Core migration must create are the mistakes that compile.")]
     public string GetBsyncSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself, where a model cannot
         // pass another one past them, and a client offers them as completions.
-        [AllowedValues("web-app", "wasm", "server", "native", "postgresql", "sqlserver", "efcore")]
-        [Description("The host. Omit it for the index of hosts.")] string? host = null)
+        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", "postgresql", "sqlserver", "efcore")]
+        [Description("The app's hosting model, or where the server keeps the feed. Omit it for the index of guides.")] string? hostingModel = null)
     {
-        if (string.IsNullOrWhiteSpace(host)) return BsyncSetupGuide.RenderIndex();
+        if (string.IsNullOrWhiteSpace(hostingModel)) return BsyncSetupGuide.RenderIndex();
 
-        var guide = BsyncSetupGuide.Get(host);
+        var guide = BsyncSetupGuide.Get(hostingModel);
 
         return guide is null
-            ? $"'{host}' is not a known host. Use one of: {string.Join(", ", BsyncSetupGuide.Hosts)}."
+            ? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BsyncSetupGuide.Hosts)}."
             : Truncate(guide);
     }
 

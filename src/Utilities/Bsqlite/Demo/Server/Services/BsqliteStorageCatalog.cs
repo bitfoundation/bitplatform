@@ -117,7 +117,7 @@ public static class BsqliteStorageCatalog
                .AppendLine("Register a backend with `AddStorageProvider<T>()` and rank it with `UseStorage(s => s.Prefer(...).Fallback(...))`. ")
                .AppendLine("Selection prefers that order, but a database already bound to a backend stays there; falling back to a backend ")
                .AppendLine("that does not persist needs `AllowNonPersistentFallback()`. `PlanBsqliteStorageSelection` runs that selection on ")
-               .AppendLine("a browser you describe, and `GetBsqliteSetupGuide(scenario: \"storage\")` walks through choosing.");
+               .AppendLine("a browser you describe, and `GetBsqliteSetupGuide(hostingModel: \"storage\")` walks through choosing.");
 
         return builder.ToString();
     }

@@ -462,10 +462,10 @@ public static class BlowSearchIndex
             }
         }
 
-        foreach (var mode in BlowSetupGuide.RenderModes)
+        foreach (var mode in BlowSetupGuide.HostingModels)
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
-                $"GetBlowSetupGuide(renderMode: \"{mode}\")", BlowSetupGuide.Summary(mode),
+                $"GetBlowSetupGuide(hostingModel: \"{mode}\")", BlowSetupGuide.Summary(mode),
                 $"setup install wiring stylesheet render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
         }
 
@@ -474,7 +474,7 @@ public static class BlowSearchIndex
         // searchable on its own. It is read through the guide of the demo's own render mode, and is the
         // same hit as that guide rather than a second one.
         entries.Add(new Entry("Setup guide", "Setup checklist", null,
-            "GetBlowSetupGuide(renderMode: \"wasm\")", BlowSetupGuide.Checklist,
+            "GetBlowSetupGuide(hostingModel: \"wasm\")", BlowSetupGuide.Checklist,
             "setup checklist stylesheet link height interactive blank empty nothing unstyled", SharesAnswer: true));
 
         // The table as a whole, for the question that asks for the theme itself ("dark mode colours")

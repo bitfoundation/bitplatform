@@ -212,7 +212,7 @@ guide and the demo's working pages - instead of guessing at an API it half remem
 
 Start with `SearchBlow`, which searches the guide, every public type and member, the setup guides, the
 stylesheet's theme properties and classes, and the demo's pages at once, and points each hit at the exact
-follow-up call. `GetBlowSetupGuide` gives the wiring for one render mode, `GetBlowGuideSection` one section of this
+follow-up call. `GetBlowSetupGuide` gives the wiring for one hosting model, `GetBlowGuideSection` one section of this
 guide, `GetBlowApi` one public type with its members, real defaults and documentation, `GetBlowTheme` the
 `--bit-blow-*` custom properties with their light and dark values, and `GetBlowSourceFile` one of the demo's
 working pages; each returns its index when called without a key. `InspectBlowFlow` runs a flow - nodes and edges

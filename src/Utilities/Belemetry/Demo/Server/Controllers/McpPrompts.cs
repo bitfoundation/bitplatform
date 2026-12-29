@@ -14,20 +14,20 @@ public static class McpPrompts
     [McpServerPrompt(Name = "set_up_belemetry")]
     [Description("Adds bit Belemetry telemetry to a Blazor app - registration, script, initializer, exporters and consent - using the real API, then reviews the result.")]
     public static string SetUpBelemetry(
-        [Description("The host: web-app, server, webassembly, auto, static-ssr, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string host = "unknown",
+        [Description("The app's hosting model: web-app, server, wasm, auto, static-ssr, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown",
         [Description("Where the telemetry should go, in your own words - e.g. 'the Aspire dashboard', 'Application Insights', 'Honeycomb'.")] string destination = "an OpenTelemetry Collector")
     {
         return $"""
             Add bit Belemetry (NuGet package Bit.Belemetry) to this app. Telemetry should go to: {destination}.
-            The host is: {host}.
+            The hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the host is 'unknown', determine it from the project first: AddInteractiveServerComponents /
+            1. If the hosting model is 'unknown', determine it from the project first: AddInteractiveServerComponents /
                AddInteractiveWebAssemblyComponents in Program.cs, a separate .Client project, a WebAssemblyHostBuilder
-               (standalone), or a BlazorWebView (hybrid). The host decides which projects register the services.
-            2. Call `GetBelemetrySetupGuide` with the host and follow it - it shows the real files of a working project.
-            3. Call `GenerateBelemetryConfiguration` with the host, the exporters the destination needs (otlp, azure,
+               (standalone), or a BlazorWebView (hybrid). The hosting model decides which projects register the services.
+            2. Call `GetBelemetrySetupGuide` with the hosting model and follow it - it shows the real files of a working project.
+            3. Call `GenerateBelemetryConfiguration` with the hosting model, the exporters the destination needs (otlp, azure,
                sentry, console) and consent 'opt-in' unless told otherwise. Adapt the generated files to the project.
             4. For the destination, call `SearchBelemetry` (e.g. "Aspire dashboard", "Honeycomb") - CORS and credential
                rules differ per backend - and `GetBelemetryApiDetails` for every options class you set.

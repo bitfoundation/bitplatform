@@ -33,13 +33,13 @@ public static class ButilMcp
         ["PlanButilFeature"] = ["apis"],
         ["GetButilDocsPage"] = ["slug"],
         ["GetButilGuideSection"] = ["heading"],
-        ["GetButilSourceFile"] = ["path"],
+        ["GetButilSourceFile"] = ["path", "filter"],
     };
 
     /// <summary>
-    /// The tools whose only argument is optional, because calling them with nothing is a request
+    /// The tools whose arguments are all optional, because calling them with nothing is a request
     /// for the list of what they can return. This is the fold that removed four listing tools, and
-    /// it only holds while the argument stays out of the schema's "required".
+    /// it only holds while the arguments stay out of the schema's "required".
     /// </summary>
     public static readonly string[] ListingTools =
     [
@@ -91,7 +91,7 @@ public static class ButilMcp
     };
 
     /// <summary>The hosting models GetButilSetupGuide answers for.</summary>
-    public static readonly string[] HostingModels = ["wasm", "web-app", "server", "hybrid"];
+    public static readonly string[] HostingModels = ["standalone-wasm", "web-app", "server", "hybrid"];
 
     /// <summary>
     /// The cap every document-shaped answer is held to, from DocsPageRenderer.MaxDocumentLength.

@@ -18,23 +18,23 @@ namespace Bit.Bsync.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-bsync-to-app", Title = "Add Bit.Bsync to an app")]
-    [Description("Walks through adding local-first replication with Bit.Bsync to an existing app, in the right order for its host.")]
+    [Description("Walks through adding local-first replication with Bit.Bsync to an existing app, in the right order for its hosting model.")]
     public static string AddBsyncToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as completions - so picking
-        // the host is a choice from a list rather than a spelling test.
-        [AllowedValues("unknown", "web-app", "wasm", "server", "native")]
-        [Description("The app's client host: web-app, wasm, server or native. Pass 'unknown' to have it determined from the project first.")] string host = "unknown")
+        // the hosting model is a choice from a list rather than a spelling test.
+        [AllowedValues("unknown", "web-app", "standalone-wasm", "server", "hybrid")]
+        [Description("The app's hosting model: web-app, standalone-wasm, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add local-first replication with Bit.Bsync to this app. Its host is: {host}.
+            Add local-first replication with Bit.Bsync to this app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the host is 'unknown', determine it from the project first: a separate .Client project and
+            1. If the hosting model is 'unknown', determine it from the project first: a separate .Client project and
                AddInteractiveWebAssemblyComponents mean 'web-app'; AddInteractiveServerComponents alone means 'server'; a
-               WebAssemblyHostBuilder with no server means 'wasm'; a BlazorWebView, WPF, WinForms or a console app means
-               'native'. Then continue with what you find.
-            2. Call `GetBsyncSetupGuide` with that host and follow it, and call it again for the server side: 'efcore' when
+               WebAssemblyHostBuilder with no server means 'standalone-wasm'; a BlazorWebView, WPF, WinForms or a console app means
+               'hybrid'. Then continue with what you find.
+            2. Call `GetBsyncSetupGuide` with that hosting model and follow it, and call it again for the server side: 'efcore' when
                the server already keeps its data with EF Core, otherwise 'postgresql' or 'sqlserver'.
             3. Model each synchronized type as a document that implements `IBsyncEntity`, with a source-generated
                `JsonSerializerContext` that declares it and `BsyncPullRequest`, `BsyncPullResult<T>`, `BsyncPushRequest<T>` and

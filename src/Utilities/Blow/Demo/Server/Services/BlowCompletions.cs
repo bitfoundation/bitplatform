@@ -78,7 +78,7 @@ public static class BlowCompletions
         };
     }
 
-    // "renderMode" is deliberately missing here: its values are declared with [AllowedValues], which
+    // "hostingModel" is deliberately missing here: its values are declared with [AllowedValues], which
     // the SDK completes from on its own, and anything this returned would be merged with that rather
     // than replace it - the same value offered to someone twice.
     private static string[] CandidatesFor(string? argumentName) => argumentName switch

@@ -76,7 +76,7 @@ public static class BsyncCompletions
         };
     }
 
-    // "host" is deliberately missing here: its values are declared with [AllowedValues], which the SDK completes from
+    // "hostingModel" is deliberately missing here: its values are declared with [AllowedValues], which the SDK completes from
     // on its own, and anything this returned would be merged with that rather than replace it.
     private static string[] CandidatesFor(string? argumentName) => argumentName switch
     {

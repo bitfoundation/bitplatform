@@ -175,10 +175,10 @@ public class McpSurfaceTests
     {
         var tool = _tools.Single(tool => tool.Name == "GetBbScannerSetupGuide");
 
-        var values = tool.JsonSchema.GetProperty("properties").GetProperty("renderMode").GetProperty("enum")
+        var values = tool.JsonSchema.GetProperty("properties").GetProperty("hostingModel").GetProperty("enum")
                          .EnumerateArray().Select(value => value.GetString()).ToArray();
 
-        CollectionAssert.AreEquivalent(BbScannerSetupGuide.RenderModes, values);
+        CollectionAssert.AreEquivalent(BbScannerSetupGuide.HostingModels, values);
     }
 
     [TestMethod]

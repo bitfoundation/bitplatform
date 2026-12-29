@@ -19,22 +19,22 @@ namespace Bit.Bdnd.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-bdnd-to-app", Title = "Add Bit.Bdnd to a Blazor app")]
-    [Description("Walks through adding Bit.Bdnd to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Bdnd to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBdndToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
         [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Bdnd to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Bdnd to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
                .Client project, and for a MAUI/WPF/Windows Forms BlazorWebView host, then continue with what you find.
-            2. Call `GetBdndSetupGuide` with that render mode and follow it. In a Blazor Web App with an interactive
+            2. Call `GetBdndSetupGuide` with that hosting model and follow it. In a Blazor Web App with an interactive
                client the package and the pages that drag belong in the .Client project.
             3. DO register the service: `builder.Services.AddBitBdndServices();` in every Program.cs that renders the
                components - in a Blazor Web App BOTH the server's and the client's, because the pages are prerendered on
@@ -105,7 +105,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the setup against `GetBdndSetupGuide` for this render mode first - the four failures it prevents:
+            1. Check the setup against `GetBdndSetupGuide` for this hosting model first - the four failures it prevents:
                `AddBitBdndServices()` missing from a Program.cs (in a Blazor Web App it must be in both - "Bit.Bdnd's
                services are not registered", or on WebAssembly, from a component of the app's own that injects
                `BdndInterop`, "There is no registered service of type 'Bit.Bdnd.BdndInterop'"),

@@ -17,7 +17,7 @@ namespace Bit.Bsync.Demo.Server.Services;
 /// </summary>
 public static partial class BsyncSetupGuide
 {
-    public static readonly string[] Hosts = ["web-app", "wasm", "server", "native", "postgresql", "sqlserver", "efcore"];
+    public static readonly string[] Hosts = ["web-app", "standalone-wasm", "server", "hybrid", "postgresql", "sqlserver", "efcore"];
 
     /// <summary>The demo files that make up its wiring: a Blazor Web App on InteractiveWebAssembly, with the EF Core authority.</summary>
     private static readonly string[] _webAppFiles =
@@ -54,7 +54,7 @@ public static partial class BsyncSetupGuide
         var builder = new StringBuilder();
 
         builder.AppendLine("# Bit.Bsync setup guides").AppendLine();
-        builder.AppendLine("Call `GetBsyncSetupGuide(host: \"...\")` for the complete wiring of one of them. An app has a client and a ")
+        builder.AppendLine("Call `GetBsyncSetupGuide(hostingModel: \"...\")` for the complete wiring of one of them. An app has a client and a ")
                .AppendLine("server: pick the guide for each side (a Blazor Web App's `web-app` guide covers both halves of the app, and ")
                .AppendLine("one of `postgresql`, `sqlserver` or `efcore` says where the server keeps the feed).")
                .AppendLine();
@@ -73,10 +73,10 @@ public static partial class BsyncSetupGuide
 
         key = key switch
         {
-            "blazor-web-app" or "webapp" or "interactivewebassembly" or "auto" or "interactiveauto" => "web-app",
-            "webassembly" or "blazor-webassembly" or "standalone-wasm" or "standalone" or "pwa" => "wasm",
+            "blazor-web-app" or "webapp" or "wasm" or "webassembly" or "interactivewebassembly" or "auto" or "interactiveauto" => "web-app",
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" or "pwa" => "standalone-wasm",
             "blazor-server" or "interactiveserver" or "prerendering" or "ssr" => "server",
-            "maui" or "blazor-hybrid" or "hybrid" or "wpf" or "winforms" or "avalonia" or "console" or "desktop" => "native",
+            "maui" or "blazor-hybrid" or "native" or "wpf" or "winforms" or "avalonia" or "console" or "desktop" => "hybrid",
             "postgres" or "npgsql" => "postgresql",
             "sql-server" or "mssql" => "sqlserver",
             "ef-core" or "entityframeworkcore" or "entity-framework-core" or "ef" or "sqlite-server" => "efcore",
@@ -117,7 +117,7 @@ public static partial class BsyncSetupGuide
                  ("getting-started", "Blazor Server and the Auto render mode"), ("getting-started", "Blazor: one component, every render mode")],
                 _webAppFiles),
 
-            "wasm" => new Host(
+            "standalone-wasm" => new Host(
                 "standalone Blazor WebAssembly or a PWA",
                 """
                 One project, no prerendering: an IndexedDB replica per account, replicated over HTTP to a Bsync server by one tab of
@@ -181,7 +181,7 @@ public static partial class BsyncSetupGuide
                 [("getting-started", "Blazor Server and the Auto render mode"), ("getting-started", "Blazor: one component, every render mode")],
                 []),
 
-            "native" => new Host(
+            "hybrid" => new Host(
                 ".NET MAUI (Blazor Hybrid), WPF, WinForms, Avalonia or a console app",
                 """
                 A SQLite replica on the device - plain, or encrypted with SQLCipher - replicated over HTTP. The app brings the native

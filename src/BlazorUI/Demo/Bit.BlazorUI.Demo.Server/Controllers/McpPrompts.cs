@@ -25,7 +25,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-bit-blazorui-to-app", Title = "Add bit BlazorUI to a Blazor app")]
     [Description("Walks through adding bit BlazorUI to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddToApp(
-        [Description("The app's hosting model: web-app, wasm, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: web-app, standalone-wasm, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add bit BlazorUI to this Blazor app. Its hosting model is: {hostingModel}.

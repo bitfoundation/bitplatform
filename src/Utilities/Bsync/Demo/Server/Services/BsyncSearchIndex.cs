@@ -152,7 +152,7 @@ public static class BsyncSearchIndex
         foreach (var host in BsyncSetupGuide.Hosts)
         {
             yield return new McpSearchEntry("Setup guide", $"Setup: {host}", null,
-                $"GetBsyncSetupGuide(host: \"{host}\")", BsyncSetupGuide.Summary(host),
+                $"GetBsyncSetupGuide(hostingModel: \"{host}\")", BsyncSetupGuide.Summary(host),
                 $"setup install wiring register host {host.Replace('-', ' ')}");
         }
 

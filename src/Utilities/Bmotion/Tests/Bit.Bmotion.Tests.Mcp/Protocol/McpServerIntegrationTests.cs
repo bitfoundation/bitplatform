@@ -121,19 +121,15 @@ public class McpServerIntegrationTests
         var expectedArguments = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [nameof(McpController.GetBmotionOverview)] = [],
-            [nameof(McpController.GetBmotionRecipes)] = [],
-            [nameof(McpController.GetBmotionGuideSections)] = [],
-            [nameof(McpController.GetBmotionApiList)] = [],
             [nameof(McpController.SearchBmotion)] = ["query", "limit"],
-            [nameof(McpController.GetBmotionSetupGuide)] = ["renderMode"],
+            [nameof(McpController.GetBmotionSetupGuide)] = ["hostingModel"],
             [nameof(McpController.GetBmotionRecipe)] = ["id"],
             [nameof(McpController.SimulateBmotionTransition)] = ["transition", "from", "to", "includeSamples"],
             [nameof(McpController.AnalyzeBmotionAnimation)] = ["properties", "transition"],
             [nameof(McpController.ReviewBmotionCode)] = ["code"],
             [nameof(McpController.GetBmotionGuideSection)] = ["heading"],
             [nameof(McpController.GetBmotionApiDetails)] = ["typeName"],
-            [nameof(McpController.GetBmotionSourceFiles)] = ["filter"],
-            [nameof(McpController.GetBmotionSourceFile)] = ["path", "fromLine", "toLine"],
+            [nameof(McpController.GetBmotionSourceFile)] = ["path", "fromLine", "toLine", "filter"],
             [nameof(McpController.GetBmotionEasings)] = ["filter"],
             [nameof(McpController.GetBmotionAnimatableProperties)] = ["filter"],
         };
@@ -164,7 +160,7 @@ public class McpServerIntegrationTests
         var arguments = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal)
         {
             [nameof(McpController.SearchBmotion)] = new Dictionary<string, object?> { ["query"] = "staggered list", ["limit"] = 5 },
-            [nameof(McpController.GetBmotionSetupGuide)] = new Dictionary<string, object?> { ["renderMode"] = "wasm" },
+            [nameof(McpController.GetBmotionSetupGuide)] = new Dictionary<string, object?> { ["hostingModel"] = "wasm" },
             [nameof(McpController.GetBmotionRecipe)] = new Dictionary<string, object?> { ["id"] = "staggered-list" },
             [nameof(McpController.SimulateBmotionTransition)] = new Dictionary<string, object?> { ["transition"] = "spring(stiffness: 260, damping: 12); tween(0.3)" },
             [nameof(McpController.AnalyzeBmotionAnimation)] = new Dictionary<string, object?> { ["properties"] = "x, opacity", ["transition"] = "tween(0.4)" },
@@ -174,10 +170,6 @@ public class McpServerIntegrationTests
             [nameof(McpController.GetBmotionSourceFile)] = new Dictionary<string, object?> { ["path"] = "Demo/Server/Program.cs" },
             // Tools whose arguments are all optional are called without any.
             [nameof(McpController.GetBmotionOverview)] = new Dictionary<string, object?>(),
-            [nameof(McpController.GetBmotionRecipes)] = new Dictionary<string, object?>(),
-            [nameof(McpController.GetBmotionGuideSections)] = new Dictionary<string, object?>(),
-            [nameof(McpController.GetBmotionApiList)] = new Dictionary<string, object?>(),
-            [nameof(McpController.GetBmotionSourceFiles)] = new Dictionary<string, object?>(),
             [nameof(McpController.GetBmotionEasings)] = new Dictionary<string, object?>(),
             [nameof(McpController.GetBmotionAnimatableProperties)] = new Dictionary<string, object?>(),
         };
@@ -202,7 +194,29 @@ public class McpServerIntegrationTests
             called++;
         }
 
-        Assert.IsTrue(called >= 15, $"Only {called} tools were called.");
+        Assert.IsTrue(called >= 12, $"Only {called} tools were called.");
+    }
+
+    /// <summary>
+    /// A listing is not a tool of its own: it is what the retrieval tool answers with when it is called without the
+    /// name of anything, as in every other bit library's server.
+    /// </summary>
+    [TestMethod]
+    public async Task CallTool_ARetrievalToolWithNoArguments_AnswersWithItsList()
+    {
+        foreach (var (tool, expected) in new[]
+        {
+            (nameof(McpController.GetBmotionRecipe), "staggered-list"),
+            (nameof(McpController.GetBmotionGuideSection), "Installation"),
+            (nameof(McpController.GetBmotionApiDetails), "BmotionSpring"),
+            (nameof(McpController.GetBmotionSourceFile), "Demo/Client/Pages/Springs.razor"),
+        })
+        {
+            var result = await Server.Client.CallToolAsync(tool, new Dictionary<string, object?>());
+
+            Assert.IsFalse(result.IsError is true, $"'{tool}' answered with an error: {Render(result)}");
+            StringAssert.Contains(Render(result), expected, $"'{tool}' did not answer with its list.");
+        }
     }
 
     /// <summary>
@@ -348,7 +362,7 @@ public class McpServerIntegrationTests
             new Dictionary<string, object?>
             {
                 ["request"] = "the cards should appear one after another",
-                ["renderMode"] = "server",
+                ["hostingModel"] = "server",
             });
 
         Assert.AreNotEqual(0, result.Messages.Count);
@@ -437,9 +451,9 @@ public class McpServerIntegrationTests
             (nameof(McpController.GetBmotionEasings), new()),
             (nameof(McpController.GetBmotionAnimatableProperties), new()),
             (nameof(McpController.AnalyzeBmotionAnimation), new() { ["properties"] = "width" }),
-            (nameof(McpController.GetBmotionApiList), new()),
+            (nameof(McpController.GetBmotionApiDetails), new()),
             (nameof(McpController.SimulateBmotionTransition), new() { ["transition"] = "tween(0.4, BackOut)" }),
-            (nameof(McpController.GetBmotionRecipes), new()),
+            (nameof(McpController.GetBmotionRecipe), new()),
         };
 
         var results = await Task.WhenAll(calls.Select(call =>

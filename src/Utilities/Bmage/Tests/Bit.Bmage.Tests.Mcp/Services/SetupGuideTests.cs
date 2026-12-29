@@ -10,7 +10,7 @@ public class SetupGuideTests
     [TestMethod]
     public void EveryMode_HasAGuide_WithATitleAndCode()
     {
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             var guide = BmageSetupGuide.Get(mode);
 
@@ -235,7 +235,7 @@ public class SetupGuideTests
     [TestMethod]
     public void EverySourceFileAGuideNames_Exists()
     {
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(BmageSetupGuide.Get(mode)!, "path: \"(?<path>[^\"]+)\""))
             {

@@ -13,12 +13,12 @@ public class SetupGuideTests
 {
     private static string Standalone => BswupSetupGuide.Get("standalone-wasm")!;
 
-    private static string BlazorWebApp => BswupSetupGuide.Get("blazor-web-app")!;
+    private static string BlazorWebApp => BswupSetupGuide.Get("web-app")!;
 
     [TestMethod]
     public void HostingModels_AreTheTwoTheGuideAnswersFor()
     {
-        CollectionAssert.AreEqual(new[] { "standalone-wasm", "blazor-web-app" }, BswupSetupGuide.HostingModels);
+        CollectionAssert.AreEqual(new[] { "standalone-wasm", "web-app" }, BswupSetupGuide.HostingModels);
 
         foreach (var model in BswupSetupGuide.HostingModels)
         {
@@ -28,8 +28,8 @@ public class SetupGuideTests
 
     [TestMethod]
     [DataRow("standalone", "standalone Blazor WebAssembly")]
-    [DataRow("wasm", "standalone Blazor WebAssembly")]
-    [DataRow("webassembly", "standalone Blazor WebAssembly")]
+    [DataRow("wasm", "Blazor Web App")]
+    [DataRow("webassembly", "Blazor Web App")]
     [DataRow("blazor-wasm", "standalone Blazor WebAssembly")]
     [DataRow("Standalone-WASM", "standalone Blazor WebAssembly")]
     [DataRow("standalone wasm", "standalone Blazor WebAssembly")]

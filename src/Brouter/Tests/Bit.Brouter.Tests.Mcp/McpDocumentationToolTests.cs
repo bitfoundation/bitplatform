@@ -232,14 +232,14 @@ public partial class McpDocumentationToolTests
     [TestMethod]
     public async Task Every_setup_guide_hands_over_the_wiring_that_render_mode_needs()
     {
-        foreach (var renderMode in BrouterSetupGuide.RenderModes)
+        foreach (var hostingModel in BrouterSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = renderMode });
+            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = hostingModel });
 
-            StringAssert.Contains(guide, "AddBitBrouterServices", $"The '{renderMode}' guide never says to register the services.");
-            StringAssert.Contains(guide, "## Checklist", $"The '{renderMode}' guide has no checklist.");
-            StringAssert.Contains(guide, "@using Bit.Brouter", $"The '{renderMode}' guide never mentions the _Imports entry.");
-            Assert.IsTrue(guide.Length > 1_500, $"The '{renderMode}' guide is only {guide.Length} characters - the sample files are missing.");
+            StringAssert.Contains(guide, "AddBitBrouterServices", $"The '{hostingModel}' guide never says to register the services.");
+            StringAssert.Contains(guide, "## Checklist", $"The '{hostingModel}' guide has no checklist.");
+            StringAssert.Contains(guide, "@using Bit.Brouter", $"The '{hostingModel}' guide never mentions the _Imports entry.");
+            Assert.IsTrue(guide.Length > 1_500, $"The '{hostingModel}' guide is only {guide.Length} characters - the sample files are missing.");
         }
     }
 
@@ -248,22 +248,22 @@ public partial class McpDocumentationToolTests
     {
         // Prose about which container registers what is exactly the thing people get wrong; the guide
         // is supposed to hand over a compiling project instead.
-        foreach (var renderMode in new[] { "server", "wasm", "auto", "hybrid" })
+        foreach (var hostingModel in new[] { "server", "wasm", "auto", "hybrid" })
         {
-            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = renderMode });
+            var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = hostingModel });
 
             // MauiProgram.cs included: it is the Hybrid app's Program.cs.
-            StringAssert.Contains(guide, "Program.cs", $"The '{renderMode}' guide quotes no Program.cs.");
-            StringAssert.Contains(guide, "```csharp", $"The '{renderMode}' guide contains no C# code block.");
+            StringAssert.Contains(guide, "Program.cs", $"The '{hostingModel}' guide quotes no Program.cs.");
+            StringAssert.Contains(guide, "```csharp", $"The '{hostingModel}' guide contains no C# code block.");
             StringAssert.Contains(guide, "Sample/Core/Extensions/IServiceCollectionExtensions.cs",
-                $"The '{renderMode}' guide leaves out the shared registration method both containers call.");
+                $"The '{hostingModel}' guide leaves out the shared registration method both containers call.");
         }
     }
 
     [TestMethod]
     public async Task A_standalone_wasm_app_is_told_it_needs_no_host_page()
     {
-        var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = "standalone-wasm" });
+        var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = "standalone-wasm" });
 
         StringAssert.Contains(guide, "no server-rendered host page");
         StringAssert.Contains(guide, "App.razor");
@@ -272,7 +272,7 @@ public partial class McpDocumentationToolTests
     [TestMethod]
     public async Task A_hybrid_app_is_told_it_needs_no_host_page_and_shown_its_root_component()
     {
-        var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = "hybrid" });
+        var guide = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = "hybrid" });
 
         StringAssert.Contains(guide, "no catch-all host page");
 
@@ -286,11 +286,11 @@ public partial class McpDocumentationToolTests
     [TestMethod]
     public async Task An_unknown_render_mode_answers_with_the_ones_that_exist()
     {
-        var answer = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["renderMode"] = "blazor" });
+        var answer = await McpCall.TextAsync("GetBrouterSetupGuide", new() { ["hostingModel"] = "blazor" });
 
-        StringAssert.Contains(answer, "not a known render mode");
+        StringAssert.Contains(answer, "not a known hosting model");
 
-        foreach (var renderMode in BrouterSetupGuide.RenderModes) StringAssert.Contains(answer, renderMode);
+        foreach (var hostingModel in BrouterSetupGuide.HostingModels) StringAssert.Contains(answer, hostingModel);
     }
 
     // Every entry of the guide index ends in the section's size: "- Data loader (36 lines)".

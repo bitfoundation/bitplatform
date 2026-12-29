@@ -41,6 +41,72 @@ public static partial class BmageSourceCatalog
     /// <summary>Every embedded source file, described.</summary>
     public static BmageSourceFileDto[] SourceFiles => _sourceFileList.Value;
 
+    /// <summary>The guides with their sections, as the list GetBmageDocument answers with when it is called without a name.</summary>
+    public static string RenderDocumentIndex()
+    {
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# Bit.Bmage guides").AppendLine();
+        builder.AppendLine("Call `GetBmageDocument(name: \"...\")` for a whole guide, or with `section` for one of the sections listed under it.").AppendLine();
+
+        foreach (var document in Documents)
+        {
+            builder.Append($"- **{document.Name}** ({document.Lines} lines) - {document.Title}");
+            if (document.Summary is not null) builder.Append($": {document.Summary}");
+            builder.AppendLine();
+
+            if (document.Sections.Length > 0) builder.AppendLine($"  - Sections: {string.Join("; ", document.Sections)}");
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// The source files whose kind is <paramref name="filter"/>, or whose path, title or keywords contain it; every
+    /// file when there is no filter.
+    /// </summary>
+    public static BmageSourceFileDto[] FilterSourceFiles(string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter)) return SourceFiles;
+
+        var term = filter.Trim();
+
+        return [.. SourceFiles.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
+                                          || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                          || (file.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                                          || (file.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
+    }
+
+    /// <summary>The files GetBmageSourceFile can hand out, as the list it answers with when it is called without a path.</summary>
+    public static string RenderSourceIndex(string? filter = null)
+    {
+        var files = FilterSourceFiles(filter);
+
+        if (files.Length == 0) return $"No source file matches the filter '{filter}'. Call GetBmageSourceFile with no arguments for every file.";
+
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# Bit.Bmage source files").AppendLine();
+        builder.AppendLine("Working code this server can hand out verbatim. Call `GetBmageSourceFile(path: \"...\")` for one. Narrow the list with `filter`.").AppendLine();
+
+        foreach (var group in files.GroupBy(file => file.Kind))
+        {
+            builder.AppendLine($"## {group.Key}").AppendLine();
+
+            foreach (var file in group)
+            {
+                builder.Append($"- `{file.Path}` ({file.Lines} lines)");
+                if (string.IsNullOrEmpty(file.Slug) is false) builder.Append($" - {file.Title}, the page at /{file.Slug}");
+                if (file.Description is not null) builder.Append($" - {file.Description}");
+                builder.AppendLine();
+            }
+
+            builder.AppendLine();
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>
     /// The <see cref="BmageSourceFileDto.Kind"/> of the documentation site's own shell - the header,
     /// the nav panel, the search palette and the footer under Demo/Client/Layout/. They are embedded

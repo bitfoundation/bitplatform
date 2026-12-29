@@ -210,7 +210,7 @@ public partial class McpSearchTests
             Assert.DoesNotContain("has no section called", text, call);
             Assert.DoesNotContain("has no public type called", text, call);
             Assert.DoesNotContain("declares no custom property called", text, call);
-            Assert.DoesNotContain("is not a known render mode", text, call);
+            Assert.DoesNotContain("is not a known hosting model", text, call);
             Assert.DoesNotContain("No source file at", text, call);
         }
     }

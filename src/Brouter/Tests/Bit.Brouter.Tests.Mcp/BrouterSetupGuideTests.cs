@@ -10,10 +10,10 @@ namespace Bit.Brouter.Tests.Mcp;
 public class BrouterSetupGuideTests
 {
     [TestMethod]
-    public void A_render_mode_is_recognized_however_it_is_spelled()
+    public void A_hosting_model_is_recognized_however_it_is_spelled()
     {
         // The tool's own argument is a closed set, but the same method answers the plain HTTP
-        // endpoint, where a caller types what their project calls the render mode.
+        // endpoint, where a caller types what their project calls the hosting model.
         (string Spelling, string Mode)[] spellings =
         [
             ("Server", "server"),
@@ -22,7 +22,8 @@ public class BrouterSetupGuideTests
             ("blazor-server", "server"),
             ("WebAssembly", "wasm"),
             ("InteractiveWebAssembly", "wasm"),
-            ("blazor wasm", "wasm"),
+            // 'dotnet new blazorwasm' is the standalone template; 'wasm' alone is the Blazor Web App.
+            ("blazor wasm", "standalone-wasm"),
             ("InteractiveAuto", "auto"),
             ("standalone", "standalone-wasm"),
             ("standalone-webassembly", "standalone-wasm"),
@@ -56,13 +57,13 @@ public class BrouterSetupGuideTests
     {
         // A file that itself shows Markdown would otherwise close the block halfway through, and the
         // rest of it would render as prose.
-        foreach (var renderMode in BrouterSetupGuide.RenderModes)
+        foreach (var hostingModel in BrouterSetupGuide.HostingModels)
         {
-            var guide = BrouterSetupGuide.Get(renderMode)!;
+            var guide = BrouterSetupGuide.Get(hostingModel)!;
 
             var fences = guide.Split('\n').Count(line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
 
-            Assert.AreEqual(0, fences % 2, $"The '{renderMode}' guide has {fences} code fences, so one block is left open.");
+            Assert.AreEqual(0, fences % 2, $"The '{hostingModel}' guide has {fences} code fences, so one block is left open.");
         }
     }
 

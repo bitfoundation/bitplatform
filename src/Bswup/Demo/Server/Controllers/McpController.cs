@@ -78,7 +78,7 @@ public class McpController(HtmlRenderer htmlRenderer, ILogger<McpController> log
     [HttpGet]
     [McpServerTool(Name = nameof(SearchBswup), Title = "Search everything about Bswup",
                ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Searches everything this server knows at once - the documentation pages, every script attribute and service-worker setting, the mode presets, the lifecycle events, the JavaScript API, the progress UI and the sample sources - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first unless you already know the page, setting or event you want, then call the hit's tool verbatim: those calls are narrowed to the hit, so following one costs a fraction of the same tool called bare. Example queries: 'app never picks up new versions', 'cache an external CDN script', 'offline deep link shows home page'.")]
+    [Description("Searches everything known about bit Bswup at once - the documentation pages, every script attribute and service-worker setting, the mode presets, the lifecycle events, the JavaScript API, the progress UI and the sample sources - and returns the best matches, each with the exact follow-up call that returns its full text. Call it first unless you already know the page, setting or event you want, then call the hit's tool verbatim: those calls are narrowed to the hit, so following one costs a fraction of the same tool called bare. Example queries: 'app never picks up new versions', 'cache an external CDN script', 'offline deep link shows home page'.")]
     public BswupSearchHitDto[] SearchBswup(
         [Description("What you are trying to do or what goes wrong, in your own words - e.g. 'cache an external CDN script'. Setting, event and attribute names work too.")] string query,
         [Description("How many hits to return. 1-50; anything outside that is clamped.")] int limit = 12)
@@ -89,9 +89,9 @@ public class McpController(HtmlRenderer htmlRenderer, ILogger<McpController> log
     [HttpGet]
     [McpServerTool(Name = nameof(GetBswupSetupGuide), Title = "Setup guide for a hosting model",
                ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets the complete wiring for adding bit Bswup to a Blazor app under one hosting model, as the real files of a working project: 'standalone-wasm' (wwwroot/index.html is the host document) or 'blazor-web-app' (a server-rendered App.razor hosting an InteractiveWebAssembly client). Call it before writing any setup code - where the splash markup can live, and which assets the client's manifest does NOT list, differ between the two. It is a long answer standing in for several shorter ones: do not also fetch the getting-started page for the same task.")]
+    [Description("Gets the complete wiring for adding bit Bswup to a Blazor app under one hosting model, as the real files of a working project: 'standalone-wasm' (wwwroot/index.html is the host document) or 'web-app' (a server-rendered App.razor hosting an InteractiveWebAssembly client). Call it before writing any setup code - where the splash markup can live, and which assets the client's manifest does NOT list, differ between the two. It is a long answer standing in for several shorter ones: do not also fetch the getting-started page for the same task.")]
     public string GetBswupSetupGuide(
-        [Description("'standalone-wasm' for an app whose wwwroot/index.html is the host document, or 'blazor-web-app' for one whose server-rendered Components/App.razor hosts an InteractiveWebAssembly client.")] string hostingModel)
+        [Description("'standalone-wasm' for an app whose wwwroot/index.html is the host document, or 'web-app' for one whose server-rendered Components/App.razor hosts an InteractiveWebAssembly client.")] string hostingModel)
     {
         return BswupSetupGuide.Get(hostingModel)
             ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BswupSetupGuide.HostingModels)}.";
@@ -284,35 +284,28 @@ public class McpController(HtmlRenderer htmlRenderer, ILogger<McpController> log
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBswupSourceFiles), Title = "List available source files",
-               ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Lists the working Bswup source files this server can hand out: this documentation site's own host document and service-worker files, the minimal samples for both hosting models, and the library's own TypeScript (the page script, the service worker, the progress UI, the cleanup worker). Use it to pick a path for GetBswupSourceFile. These are worked examples and the shipped implementation - for what an option means, the reference tools answer in a fraction of the characters.")]
-    public BswupSourceFileDto[] GetBswupSourceFiles()
-    {
-        return BswupSourceCatalog.SourceFiles;
-    }
-
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBswupSourceFile), Title = "Read a source file",
+    [McpServerTool(Name = nameof(GetBswupSourceFile), Title = "Read a source file, or the list of them",
                ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one source file listed by GetBswupSourceFiles, verbatim - e.g. 'Demo/Client/wwwroot/service-worker.published.js' for a deployed Blazor Web App's configuration, 'Sample/BasicSample/wwwroot/index.html' for a complete hand-written splash and handler, or 'Library/Scripts/bit-bswup.sw.ts' for the engine itself. The library's TypeScript runs to tens of thousands of characters, so a long file comes back one window at a time and names the line to continue from - read a window, not a whole file, unless you truly need all of it.")]
+    [Description("Gets one working bit Bswup source file verbatim - e.g. 'Demo/Client/wwwroot/service-worker.published.js' for a deployed Blazor Web App's configuration, 'Sample/BasicSample/wwwroot/index.html' for a complete hand-written splash and handler, or 'Library/Scripts/bit-bswup.sw.ts' for the engine itself. The library's TypeScript runs to tens of thousands of characters, so a long file comes back one window at a time and names the line to continue from - read a window, not a whole file, unless you truly need all of it. Omit the path for the list of files: this documentation site's own host document and service-worker files, the minimal samples for both hosting models, and the library's own TypeScript. These are worked examples and the shipped implementation - for what an option means, the reference tools answer in a fraction of the characters.")]
     public string GetBswupSourceFile(
-        [Description("A path from GetBswupSourceFiles, e.g. 'Demo/Client/wwwroot/service-worker.published.js' or 'Library/Scripts/bit-bswup.sw.ts'.")] string path,
-        [Description("The 1-based line to start reading at, up to the file's line count as GetBswupSourceFiles reports it - past that the call is answered with the range rather than with lines. Defaults to the start of the file; a windowed answer names the line to pass here to continue.")] int startLine = 1)
+        [Description("The file's path as the list gives it, e.g. 'Demo/Client/wwwroot/service-worker.published.js' or 'Library/Scripts/bit-bswup.sw.ts'. Omit it for the list of files.")] string? path = null,
+        [Description("The 1-based line to start reading at, up to the file's line count as the list reports it - past that the call is answered with the range rather than with lines. Defaults to the start of the file; a windowed answer names the line to pass here to continue.")] int startLine = 1)
     {
+        if (string.IsNullOrWhiteSpace(path)) return BswupSourceCatalog.RenderSourceIndex();
+
         var content = BswupSourceCatalog.GetSourceFile(path);
 
         if (content is null)
         {
             var candidates = BswupSourceCatalog.SourceFiles
-                .Where(f => f.Path.Contains(path ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                .Where(f => f.Path.Contains(path, StringComparison.OrdinalIgnoreCase))
                 .Select(f => f.Path)
                 .Take(10)
                 .ToArray();
 
             return candidates.Length > 0
                 ? $"No source file at '{path}'. Did you mean: {string.Join(", ", candidates)}?"
-                : $"No source file at '{path}'. Call GetBswupSourceFiles for the full list.";
+                : $"No source file at '{path}'. Call GetBswupSourceFile with no path for the full list.";
         }
 
         return Window(content, startLine, path);
@@ -362,7 +355,7 @@ public class McpController(HtmlRenderer htmlRenderer, ILogger<McpController> log
 
         // A trailing newline ends the last line rather than starting another one. Splitting on it
         // leaves an empty element behind either way, and counting that as a line would put this
-        // total one ahead of the Lines GetBswupSourceFiles advertises for the same file - so the
+        // total one ahead of the line count the list advertises for the same file - so the
         // range named below would invite a call that comes back with nothing in it.
         if (lines.Length > 0 && lines[^1].Length == 0) lines = lines[..^1];
 

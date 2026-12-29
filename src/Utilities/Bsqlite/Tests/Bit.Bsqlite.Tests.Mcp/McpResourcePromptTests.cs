@@ -74,7 +74,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?> Arguments)[] _prompts =
     [
-        ("add-bsqlite-to-app", new() { ["hosting"] = "wasm" }),
+        ("add-bsqlite-to-app", new() { ["hostingModel"] = "wasm" }),
         ("debug-bsqlite-storage", new() { ["symptom"] = "the database is empty after a reload" }),
     ];
 
@@ -165,7 +165,7 @@ public class McpResourcePromptTests
     public async Task Prompt_arguments_complete_with_the_phrasings_they_were_written_for()
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bsqlite-storage" }, "symptom", "")).Completion.Values;
-        var hosting = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bsqlite-to-app" }, "hosting", "")).Completion.Values;
+        var hosting = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bsqlite-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
         CollectionAssert.IsSubsetOf(new[] { "unknown", "standalone-wasm", "wasm", "auto", "server" }, hosting.ToArray());

@@ -39,18 +39,18 @@ public class McpController : ControllerBase
         ?? "unknown";
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBelemetrySetupGuide), Title = "Setup guide for one host", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring for adding Bit.Belemetry to one kind of Blazor host: which projects register AddBitBelemetryServices, where <BelemetryScript /> and <BelemetryInitializer /> go, where the .NET pipeline runs, plus the README's setup section and the real files of a working project. host: 'web-app', 'server', 'webassembly', 'auto', 'static-ssr', 'standalone-wasm' or 'hybrid' (MAUI/WPF/WinForms). Call this before writing any setup code.")]
+    [McpServerTool(Name = nameof(GetBelemetrySetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring for adding Bit.Belemetry to a Blazor app in one hosting model: which projects register AddBitBelemetryServices, where <BelemetryScript /> and <BelemetryInitializer /> go, where the .NET pipeline runs, plus the README's setup section and the real files of a working project. hostingModel: 'web-app', 'server', 'wasm' (Blazor Web App, InteractiveWebAssembly), 'auto', 'static-ssr', 'standalone-wasm' or 'hybrid' (MAUI/WPF/WinForms). Call this before writing any setup code.")]
     public string GetBelemetrySetupGuide(
-        [Description("The host: web-app, server, webassembly, auto, static-ssr, standalone-wasm or hybrid.")] string host)
+        [Description("The app's hosting model: web-app, server, wasm, auto, static-ssr, standalone-wasm or hybrid.")] string hostingModel)
     {
-        return Truncate(BelemetrySetupGuide.Get(host)
-            ?? $"'{host}' is not a known host. Use one of: {string.Join(", ", BelemetrySetupGuide.HostIds)}.");
+        return Truncate(BelemetrySetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BelemetrySetupGuide.HostIds)}.");
     }
 
     [HttpGet]
     [McpServerTool(Name = nameof(SearchBelemetry), Title = "Search everything about Bit.Belemetry", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Start here when you do not know where the answer lives. Searches the README, the demo pages, every public type of the reflected API and the reference tables at once, and returns the best matches, each with the exact follow-up tool call for its full text. Example queries: 'consent banner', 'send to Aspire dashboard', 'Honeycomb api key', 'web vitals', 'ILogger minimum level', 'offline'.")]
+    [Description("Searches everything known about Bit.Belemetry at once - the README, the demo pages, every public type of the reflected API and the reference tables - and returns the best matches, each with the exact follow-up tool call for its full text. Call it first when you do not know which Belemetry tool holds the answer. Example queries: 'consent banner', 'send to Aspire dashboard', 'Honeycomb api key', 'web vitals', 'ILogger minimum level', 'offline'.")]
     public BelemetrySearchHitDto[] SearchBelemetry(
         [Description("What you are looking for, in plain words.")] string query,
         [Description("The most hits to return (1-50).")] int limit = 10)
@@ -70,16 +70,16 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GenerateBelemetryConfiguration), Title = "Write the wiring for a host and its exporters", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Writes the Belemetry wiring for a host, a set of exporters and a consent model: a shared BelemetrySetup.Configure method, each project's AddBitBelemetryServices call, the App.razor and Routes.razor lines, a consent banner when needed, and notes on CORS, credentials and consent. Use it instead of writing the setup from memory.")]
+    [McpServerTool(Name = nameof(GenerateBelemetryConfiguration), Title = "Generate the wiring for a hosting model and its exporters", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Returns the code of the Belemetry wiring for a hosting model, a set of exporters and a consent model, for you to add to the app - it changes no file itself: a shared BelemetrySetup.Configure method, each project's AddBitBelemetryServices call, the App.razor and Routes.razor lines, a consent banner when needed, and notes on CORS, credentials and consent. Use it instead of writing the setup from memory.")]
     public BelemetryGeneratedConfigDto GenerateBelemetryConfiguration(
-        [Description("The host: web-app, server, webassembly, auto, static-ssr, standalone-wasm or hybrid.")] string host,
+        [Description("The app's hosting model: web-app, server, wasm, auto, static-ssr, standalone-wasm or hybrid.")] string hostingModel,
         [Description("Comma-separated exporters: otlp, azure, sentry, console.")] string exporters = "otlp",
         [Description("The consent model: opt-in (nothing sent before the user decides; the GDPR default), opt-out, or none (no consent UI).")] string consent = "opt-in",
         [Description("Optional comma-separated BelemetryFeatures to enable at all (e.g. 'Errors,Performance,PageViews' or 'Diagnostics'); empty keeps All.")] string? features = null,
         [Description("Optional browser transport: Auto, Direct or Relay.")] string? transport = null)
     {
-        return BelemetryConfigGenerator.Generate(host, exporters, consent, features, transport);
+        return BelemetryConfigGenerator.Generate(hostingModel, exporters, consent, features, transport);
     }
 
     [HttpGet]

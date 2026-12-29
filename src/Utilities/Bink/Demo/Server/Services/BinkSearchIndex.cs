@@ -438,10 +438,10 @@ public static class BinkSearchIndex
                 $"brush {brush.Kind.Replace('-', ' ')}"));
         }
 
-        foreach (var mode in BinkSetupGuide.RenderModes)
+        foreach (var mode in BinkSetupGuide.HostingModels)
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
-                $"GetBinkSetupGuide(renderMode: \"{mode}\")", BinkSetupGuide.Summary(mode),
+                $"GetBinkSetupGuide(hostingModel: \"{mode}\")", BinkSetupGuide.Summary(mode),
                 $"setup install wiring render mode {mode.Replace('-', ' ')}"));
         }
 

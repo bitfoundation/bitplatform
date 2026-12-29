@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 namespace Bit.Bmotion.Demo.Server.Services;
 
 /// <summary>
-/// The complete wiring for adding Bit.Bmotion to a Blazor app, one render mode at a time.
+/// The complete wiring for adding Bit.Bmotion to a Blazor app, one hosting model at a time.
 /// <para>
 /// Render mode is the question an agent gets wrong most expensively here, and it fails silently
 /// twice over. In a Blazor Web App the services have to be registered in <b>both</b> DI containers,
@@ -27,8 +27,8 @@ namespace Bit.Bmotion.Demo.Server.Services;
 /// </summary>
 public static class BmotionSetupGuide
 {
-    /// <summary>The render modes a guide exists for.</summary>
-    public static readonly string[] RenderModes = ["wasm", "server", "auto", "standalone-wasm"];
+    /// <summary>The hosting models a guide exists for.</summary>
+    public static readonly string[] HostingModels = ["wasm", "server", "auto", "standalone-wasm"];
 
     private static readonly FrozenDictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -47,10 +47,10 @@ public static class BmotionSetupGuide
         ["hosted wasm"] = "standalone-wasm",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The guide for a render mode, or null when the mode is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Get(string renderMode)
+    /// <summary>The guide for a hosting model, or null when the mode is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Get(string hostingModel)
     {
-        if (_aliases.TryGetValue((renderMode ?? string.Empty).Trim(), out var mode) is false) return null;
+        if (_aliases.TryGetValue((hostingModel ?? string.Empty).Trim(), out var mode) is false) return null;
 
         return mode switch
         {

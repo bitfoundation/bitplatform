@@ -19,22 +19,22 @@ namespace Bit.Bink.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-bink-to-app", Title = "Add Bit.Bink to a Blazor app")]
-    [Description("Walks through adding Bit.Bink to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Bink to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBinkToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
         [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Bink to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Bink to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
                .Client project, and for a MAUI/WPF/Windows Forms BlazorWebView host, then continue with what you find.
-            2. Call `GetBinkSetupGuide` with that render mode and follow it. In a Blazor Web App with an interactive
+            2. Call `GetBinkSetupGuide` with that hosting model and follow it. In a Blazor Web App with an interactive
                client the package and the pages with a canvas belong in the .Client project.
             3. Do NOT register services or link a stylesheet: Bit.Bink has no services, and its Blazor initializer
                injects `_content/Bit.Bink/bit-bink.css` itself. Inventing an `AddBink...` call is the most common mistake.
@@ -90,7 +90,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the setup against `GetBinkSetupGuide` for this render mode first: the canvas on an interactively
+            1. Check the setup against `GetBinkSetupGuide` for this hosting model first: the canvas on an interactively
                rendered page, in the project that runs it, with a height. Bink has no services, so do not invent a
                registration of its own; the one registration lazy loading adds is the framework's
                `LazyAssemblyLoader`, on every host but standalone WebAssembly that renders a component injecting it. Handle

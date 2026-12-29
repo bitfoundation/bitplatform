@@ -40,6 +40,33 @@ public static class BswupSourceCatalog
     /// <summary>Every embedded source file, keyed by the path the tools expose.</summary>
     public static BswupSourceFileDto[] SourceFiles => _sourceFileList.Value;
 
+    /// <summary>The files GetBswupSourceFile can hand out, as the list it answers with when it is called without a path.</summary>
+    public static string RenderSourceIndex()
+    {
+        var files = SourceFiles;
+
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# bit Bswup source files").AppendLine();
+        builder.AppendLine("Working code this server can hand out verbatim. Call `GetBswupSourceFile(path: \"...\")` for one.").AppendLine();
+
+        foreach (var group in files.GroupBy(file => file.Kind))
+        {
+            builder.AppendLine($"## {group.Key}").AppendLine();
+
+            foreach (var file in group)
+            {
+                builder.Append($"- `{file.Path}` ({file.Lines} lines)");
+                if (file.Description is not null) builder.Append($" - {file.Description}");
+                builder.AppendLine();
+            }
+
+            builder.AppendLine();
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>
     /// The README text under <paramref name="heading"/>, including its sub-sections. Matching is
     /// case- and punctuation-insensitive so "javascript api" finds "JavaScript API".

@@ -106,13 +106,13 @@ public static class BmotionSearchIndex
         // The setup guides carry the render-mode capability matrices, which is where the answer to
         // "it works locally but not in production" lives. Without them indexed, a question phrased
         // as a symptom finds whatever else happens to contain the word "server".
-        foreach (var renderMode in BmotionSetupGuide.RenderModes)
+        foreach (var hostingModel in BmotionSetupGuide.HostingModels)
         {
-            var guide = BmotionSetupGuide.Get(renderMode) ?? string.Empty;
+            var guide = BmotionSetupGuide.Get(hostingModel) ?? string.Empty;
 
-            entries.Add(new McpSearchEntry("Setup guide", $"Setup for {renderMode}", "Render mode",
-                $"GetBmotionSetupGuide(renderMode: \"{renderMode}\")", guide,
-                $"{renderMode} render mode install register services DI container degrade capability"));
+            entries.Add(new McpSearchEntry("Setup guide", $"Setup for {hostingModel}", "Render mode",
+                $"GetBmotionSetupGuide(hostingModel: \"{hostingModel}\")", guide,
+                $"{hostingModel} render mode install register services DI container degrade capability"));
         }
 
         // Two entries for the tools that answer by running the engine. They are the right response

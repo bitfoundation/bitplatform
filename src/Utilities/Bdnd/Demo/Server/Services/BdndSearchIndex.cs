@@ -575,10 +575,10 @@ public static class BdndSearchIndex
             }
         }
 
-        foreach (var mode in BdndSetupGuide.RenderModes)
+        foreach (var mode in BdndSetupGuide.HostingModels)
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
-                $"GetBdndSetupGuide(renderMode: \"{mode}\")", BdndSetupGuide.Summary(mode),
+                $"GetBdndSetupGuide(hostingModel: \"{mode}\")", BdndSetupGuide.Summary(mode),
                 $"setup install wiring services register render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
         }
 
@@ -587,7 +587,7 @@ public static class BdndSearchIndex
         // interactive - so it is searchable on its own. It is read through the guide of the demo's own
         // render mode, and is the same hit as that guide rather than a second one.
         entries.Add(new Entry("Setup guide", "Setup checklist", null,
-            "GetBdndSetupGuide(renderMode: \"wasm\")", BdndSetupGuide.Checklist,
+            "GetBdndSetupGuide(hostingModel: \"wasm\")", BdndSetupGuide.Checklist,
             "setup checklist register services AddBitBdndServices provider interactive stylesheet nothing drags", SharesAnswer: true));
 
         entries.Add(new Entry("Drop lab", "Inspect a Bdnd drop", null,

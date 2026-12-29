@@ -89,15 +89,24 @@ public static class ButilIndexes
     }
 
     /// <summary>Every source file this server can hand out verbatim.</summary>
-    public static string SourceFiles()
+    public static string SourceFiles(string? filter = null)
     {
+        var term = filter?.Trim() ?? string.Empty;
+        var files = ButilSourceCatalog.SourceFiles
+            .Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
+                        || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || (file.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+            .ToArray();
+
+        if (files.Length == 0) return $"No source file matches the filter '{filter}'. Call GetButilSourceFile with no arguments for every file.";
+
         var builder = new StringBuilder();
 
         builder.AppendLine("# Bit.Butil working source files").AppendLine();
         builder.AppendLine("Pass a path to `GetButilSourceFile`. Every page of this site is a complete working")
-               .AppendLine("example of the API it documents; the samples are the minimal hosting for one model.").AppendLine();
+               .AppendLine("example of the API it documents; the samples are the minimal hosting for one model. Narrow the list with `filter`.").AppendLine();
 
-        foreach (var group in ButilSourceCatalog.SourceFiles.GroupBy(file => file.Kind))
+        foreach (var group in files.GroupBy(file => file.Kind))
         {
             builder.AppendLine($"## {group.Key}").AppendLine();
 

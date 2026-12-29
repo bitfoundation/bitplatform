@@ -146,7 +146,7 @@ public class ReferenceToolTests : McpTestBase
 
     [TestMethod]
     [DataRow("web-app")]
-    [DataRow("wasm")]
+    [DataRow("standalone-wasm")]
     [DataRow("server")]
     [DataRow("hybrid")]
     public async Task Every_hosting_model_has_a_guide_with_the_four_things_that_fail_silently(string hostingModel)
@@ -171,6 +171,23 @@ public class ReferenceToolTests : McpTestBase
         StringAssert.Contains(answer, "## Verify");
     }
 
+    /// <summary>
+    /// 'wasm' is a Blazor Web App on InteractiveWebAssembly in every bit library's setup guide, so an agent that sets up
+    /// two of them with that value must not get the files of a standalone app from this one.
+    /// </summary>
+    [TestMethod]
+    [DataRow("wasm", "web-app")]
+    [DataRow("InteractiveWebAssembly", "web-app")]
+    [DataRow("blazorwasm", "standalone-wasm")]
+    [DataRow("standalone", "standalone-wasm")]
+    public async Task The_setup_guide_reads_wasm_as_a_web_app(string spelling, string hostingModel)
+    {
+        var expected = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel });
+        var answer = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel = spelling });
+
+        Assert.AreEqual(expected, answer);
+    }
+
     [TestMethod]
     public async Task The_setup_guide_says_which_hosting_models_may_use_singletons()
     {
@@ -179,7 +196,7 @@ public class ReferenceToolTests : McpTestBase
         var server = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel = "server" });
         StringAssert.Contains(server, "trySingleton", "The Blazor Server guide does not warn about singleton services leaking across circuits.");
 
-        var wasm = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel = "wasm" });
+        var wasm = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel = "standalone-wasm" });
         StringAssert.Contains(wasm, "trySingleton: true");
 
         var webApp = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel = "web-app" });

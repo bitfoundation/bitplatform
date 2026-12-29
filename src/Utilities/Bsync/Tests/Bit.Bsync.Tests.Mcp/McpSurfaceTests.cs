@@ -37,7 +37,7 @@ public partial class McpSurfaceTests
         ("GetBsyncApi", "typeName"),
         ("GetBsyncDocument", "name"),
         ("GetBsyncDocument", "section"),
-        ("GetBsyncSetupGuide", "host"),
+        ("GetBsyncSetupGuide", "hostingModel"),
         ("GetBsyncSourceFile", "path"),
     ];
 
@@ -203,7 +203,7 @@ public partial class McpSurfaceTests
     {
         // [AllowedValues] puts the values where a client validates against them and offers them as
         // completions; described in prose only, a model passes whatever it guesses.
-        AssertEnum("GetBsyncSetupGuide", "host", BsyncSetupGuide.Hosts);
+        AssertEnum("GetBsyncSetupGuide", "hostingModel", BsyncSetupGuide.Hosts);
     }
 
     [TestMethod]

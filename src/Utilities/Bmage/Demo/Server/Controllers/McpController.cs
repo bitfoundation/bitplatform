@@ -117,31 +117,25 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageSetupGuide), Title = "Setup guide for one render mode",
+    [McpServerTool(Name = nameof(GetBmageSetupGuide), Title = "Setup guide for one hosting model",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Gets the complete wiring for adding Bit.Bmage to an app in one hosting model, as the real files: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto), 'standalone-wasm', 'hybrid' (Blazor Hybrid: MAUI, WPF, Windows Forms), or 'headless' (ASP.NET Core API, console app, worker - no browser). Call this before writing any setup code: which DI containers register the services, which registration to use, and which codecs exist at all all differ per host.")]
     public string GetBmageSetupGuide(
-        [Description("The hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Aliases such as 'InteractiveServer', 'maui', 'console' or 'aspnetcore' are accepted.")] string renderMode)
+        [Description("The hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Aliases such as 'InteractiveServer', 'maui', 'console' or 'aspnetcore' are accepted.")] string hostingModel)
     {
-        return BmageSetupGuide.Get(renderMode)
-            ?? $"'{renderMode}' is not a known hosting model. Use one of: {string.Join(", ", BmageSetupGuide.RenderModes)}.";
+        return BmageSetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BmageSetupGuide.HostingModels)}.";
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageRecipes), Title = "List the ready-made recipes",
+    [McpServerTool(Name = nameof(GetBmageRecipe), Title = "One ready-made recipe, or the list of them",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists every ready-made Bit.Bmage pattern this server can hand out complete, with its id, its intent, where it runs (browser, server or anywhere) and the terms it covers - thumbnails, upload optimisation, avatars with a size budget, stripping GPS, screenshot annotation and redaction, batch processing, the editor, server endpoints and more. Use it to pick the id to pass to GetBmageRecipe; a recipe is usually the fastest route from a request to correct code.")]
-    public BmageRecipeDto[] GetBmageRecipes()
+    [Description("Gets one Bit.Bmage recipe in full: the Razor or C#, and the caveat that is not visible in the code - the buffer to dispose, the format that needs a fallback, the metadata that would leak, the call that cannot run during prerendering. A recipe is usually the fastest route from a request to correct code. Omit the id for the list of every recipe with its intent, where it runs (browser, server or anywhere) and the terms it covers; ids are, e.g., 'avatar-crop', 'upload-optimise', 'strip-location', 'annotate-redact-screenshot', 'batch-processing', 'headless-upload-endpoint'.")]
+    public BmageRecipeResultDto GetBmageRecipe(
+        [Description("The recipe's id, e.g. 'avatar-crop'. Omit it for the list of recipes.")] string? id = null)
     {
-        return BmageRecipeCatalog.Summaries;
-    }
+        if (string.IsNullOrWhiteSpace(id)) return new BmageRecipeResultDto { Recipes = BmageRecipeCatalog.Summaries };
 
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageRecipe), Title = "One recipe in full",
-                   ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one Bit.Bmage recipe in full: the Razor or C#, and the caveat that is not visible in the code - the buffer to dispose, the format that needs a fallback, the metadata that would leak, the call that cannot run during prerendering. Pass an id from GetBmageRecipes, e.g. 'avatar-crop', 'upload-optimise', 'strip-location', 'annotate-redact-screenshot', 'batch-processing', 'headless-upload-endpoint'.")]
-    public BmageRecipeResultDto GetBmageRecipe(string id)
-    {
         var recipe = BmageRecipeCatalog.Find(id);
 
         if (recipe is not null) return new BmageRecipeResultDto { Recipe = recipe };
@@ -156,22 +150,15 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageDocuments), Title = "List the guides",
+    [McpServerTool(Name = nameof(GetBmageDocument), Title = "Read one guide or section, or the list of guides",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the Bit.Bmage guides - the README and every document under docs/ (getting started, architecture, pipelines, the editor, headless processing, formats, metadata and privacy, performance, security, browser support, extending, troubleshooting) - with a summary and the sections of each. Use it to pick the name and section to pass to GetBmageDocument.")]
-    public BmageDocumentDto[] GetBmageDocuments()
-    {
-        return BmageSourceCatalog.Documents;
-    }
-
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageDocument), Title = "Read one guide or section",
-                   ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one Bit.Bmage guide as Markdown, or one section of it, with its code samples - e.g. name 'pipelines', 'formats', 'metadata-and-privacy', 'troubleshooting' or 'readme'; section 'The optimiser' or 'Quality and size budgets'. Sub-sections are included. Name and section matching ignore case and punctuation.")]
+    [Description("Gets one Bit.Bmage guide as Markdown, or one section of it, with its code samples - e.g. name 'pipelines', 'formats', 'metadata-and-privacy', 'troubleshooting' or 'readme'; section 'The optimiser' or 'Quality and size budgets'. Sub-sections are included. Name and section matching ignore case and punctuation. Omit the name for the list of guides - the README and every document under docs/ - with a summary and the sections of each.")]
     public string GetBmageDocument(
-        [Description("The guide's name from GetBmageDocuments, e.g. 'pipelines', 'headless' or 'readme'.")] string name,
+        [Description("The guide's name, e.g. 'pipelines', 'headless' or 'readme'. Omit it for the list of guides.")] string? name = null,
         [Description("Optional. One heading of that guide, e.g. 'The six resize modes'. Omitted, the whole guide is returned.")] string? section = null)
     {
+        if (string.IsNullOrWhiteSpace(name)) return BmageSourceCatalog.RenderDocumentIndex();
+
         var resolved = BmageSourceCatalog.ResolveDocumentName(name);
 
         if (resolved is null)
@@ -196,50 +183,29 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageApiList), Title = "List the public types",
+    [McpServerTool(Name = nameof(GetBmageApiDetails), Title = "Full reference of one type, or the list of them",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the public types of Bit.Bmage and Bit.Bmage.Blazor - pipelines, operations, codecs, options, metadata, drawing, annotations, editing, the browser services and the editor components - with the namespace to import, the package, its kind and a one-line summary. Narrow it with 'filter' (a namespace, a package, a kind or any part of a name) rather than reading all of it, then pass a name to GetBmageApiDetails.")]
-    public BmageApiTypeDto[] GetBmageApiList(
-        [Description("Optional. A package ('Bit.Bmage' or 'Bit.Bmage.Blazor'), a kind ('Enum', 'Component', 'Record', 'Exception') or any substring of a type name ('Export'). Omitted, every type is returned.")] string? filter = null)
+    [Description("Gets the full reference of one Bit.Bmage type - or of one member, written 'Type.Member' - read straight out of the shipped assemblies: its namespace and package, constructors, Blazor parameters and properties with their default values, methods with their full parameter lists, enum values, each with its XML documentation. Call it before using a type you are unsure about, e.g. 'BmageImagePipeline', 'BmageImageExportOptions', 'BmageImageLoader', 'BmageImageExporter', 'BmageEditor', 'BmageMetadataPolicy', 'BmageRedactionAnnotation', or 'BmageImagePipeline.Cover'. In an image library the defaults (quality 0.85, metadata Remove, PNG level 6) are the behaviour. Omit the type name for the list of public types, each with its namespace, package, kind and a one-line summary; the whole list is long, about 52,000 characters, so narrow it with filter.")]
+    public BmageApiDetailsResultDto GetBmageApiDetails(
+        [Description("A type name such as 'BmageImagePipeline', a full name such as 'Bit.Bmage.BmageImageExporter', or 'Type.Member' such as 'BmageImageExportOptions.MaxFileSize'. Omit it for the list of types.")] string? typeName = null,
+        [Description("Optional, for the list only. A package ('Bit.Bmage' or 'Bit.Bmage.Blazor'), a kind ('Enum', 'Component', 'Record', 'Exception') or any substring of a type name ('Export'). Omitted, every type is listed.")] string? filter = null)
     {
-        var types = BmageApiCatalog.TypeSummaries;
-
-        if (string.IsNullOrWhiteSpace(filter)) return types;
-
-        var term = filter.Trim();
-
-        // A package or a kind is matched exactly: "Bit.Bmage" as a substring is every type there is,
-        // and "Class" would pull in every "...Class..." name as well. A package name is tried on its
-        // own first: both packages put types in the Bit.Bmage namespace, so "Bit.Bmage" matched as a
-        // namespace too would mix Bit.Bmage.Blazor's browser registration into the engine's list.
-        var exact = types.Where(type => type.Package.Equals(term, StringComparison.OrdinalIgnoreCase)).ToArray();
-
-        if (exact.Length == 0)
+        if (string.IsNullOrWhiteSpace(typeName))
         {
-            exact = [.. types.Where(type => type.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
-                                         || type.Namespace.Equals(term, StringComparison.OrdinalIgnoreCase))];
+            var types = BmageApiCatalog.FilterTypes(filter);
+
+            return new BmageApiDetailsResultDto
+            {
+                Types = types,
+                Message = types.Length > 0 ? null : $"No public type matches the filter '{filter}'. Call GetBmageApiDetails with neither argument for every type."
+            };
         }
 
-        if (exact.Length > 0) return exact;
-
-        // A filter that matches nothing returns nothing: falling back to the whole list would read as
-        // a match.
-        return [.. types.Where(type => type.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                                    || type.Namespace.Contains(term, StringComparison.OrdinalIgnoreCase))];
-    }
-
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageApiDetails), Title = "Full reference of one type",
-                   ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the full reference of one Bit.Bmage type - or of one member, written 'Type.Member' - read straight out of the shipped assemblies: its namespace and package, constructors, Blazor parameters and properties with their default values, methods with their full parameter lists, enum values, each with its XML documentation. Call it before using a type you are unsure about, e.g. 'BmageImagePipeline', 'BmageImageExportOptions', 'BmageImageLoader', 'BmageImageExporter', 'BmageEditor', 'BmageMetadataPolicy', 'BmageRedactionAnnotation', or 'BmageImagePipeline.Cover'. In an image library the defaults (quality 0.85, metadata Remove, PNG level 6) are the behaviour.")]
-    public BmageApiDetailsResultDto GetBmageApiDetails(
-        [Description("A type name such as 'BmageImagePipeline', a full name such as 'Bit.Bmage.BmageImageExporter', or 'Type.Member' such as 'BmageImageExportOptions.MaxFileSize'.")] string typeName)
-    {
         var details = BmageApiCatalog.GetTypeDetails(typeName) ?? BmageApiCatalog.GetMemberDetails(typeName);
 
         if (details is not null) return new BmageApiDetailsResultDto { Details = details };
 
-        var probe = (typeName ?? string.Empty).Trim();
+        var probe = typeName.Trim();
         var dot = probe.LastIndexOf('.');
         var typePart = dot > 0 ? probe[..dot] : probe;
 
@@ -263,52 +229,36 @@ public class McpController : ControllerBase
         {
             Message = candidates.Length > 0
                 ? $"Bit.Bmage has no public type called '{typeName}'. Did you mean: {string.Join(", ", candidates)}?"
-                : $"Bit.Bmage has no public type called '{typeName}'. Call SearchBmage with what you need, or GetBmageApiList for the full list."
+                : $"Bit.Bmage has no public type called '{typeName}'. Call SearchBmage with what you need, or GetBmageApiDetails with no type name for the full list."
         };
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageSourceFiles), Title = "List the demo source files",
+    [McpServerTool(Name = nameof(GetBmageSourceFile), Title = "Read one demo source file, or the list of them",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the working Bit.Bmage source files this server can hand out: every page of the demo site - one per feature, each a complete working example (avatar, upload optimisation, screenshot annotation, batch, the editor, headless use, metadata, formats, pipelines) - plus the shared components, the documentation site's own shell, the host wiring and the MAUI sample's wiring (a Blazor Hybrid app). Demo pages carry the route they are served at and the terms they cover. Use it to pick the path to pass to GetBmageSourceFile.")]
-    public BmageSourceFileDto[] GetBmageSourceFiles(
-        [Description("Optional. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the shared components and the site's page catalog, 'Site chrome' for the documentation site's header, nav, search palette and footer, 'Sample' for the hosting samples' wiring (the MAUI app), or any substring of a path, a title or a page's keywords. Omitted, every file is returned.")] string? filter = null)
-    {
-        var files = BmageSourceCatalog.SourceFiles;
-
-        if (string.IsNullOrWhiteSpace(filter)) return files;
-
-        var term = filter.Trim();
-
-        return [.. files.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
-                                    || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
-                                    || (file.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
-                                    || (file.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
-    }
-
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmageSourceFile), Title = "Read one demo source file",
-                   ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one source file listed by GetBmageSourceFiles, verbatim - e.g. 'Demo/Client/Pages/Avatar.razor' for a complete, working avatar editor, or 'Demo/Server/Program.cs' for the host wiring. Long files run past what one answer carries; pass fromLine and toLine to read them a part at a time, using the line count GetBmageSourceFiles reports.")]
+    [Description("Gets one working Bit.Bmage source file verbatim - e.g. 'Demo/Client/Pages/Avatar.razor' for a complete, working avatar editor, or 'Demo/Server/Program.cs' for the host wiring. Long files run past what one answer carries; pass fromLine and toLine to read them a part at a time, using the line count the list reports. Omit the path for the list of files - every page of the demo site, one per feature and each a complete working example, plus the shared components, the documentation site's own shell, the host wiring and the MAUI sample's wiring - and narrow that list with filter.")]
     public string GetBmageSourceFile(
-        [Description("The path from GetBmageSourceFiles, e.g. 'Demo/Client/Pages/Avatar.razor'.")] string path,
+        [Description("The file's path as the list gives it, e.g. 'Demo/Client/Pages/Avatar.razor'. Omit it for the list of files.")] string? path = null,
         [Description("Optional 1-based first line to return. Omitted, the file is read from its start.")] int? fromLine = null,
-        [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null)
+        [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null,
+        [Description("Optional, for the list only. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the shared components and the site's page catalog, 'Site chrome' for the documentation site's header, nav, search palette and footer, 'Sample' for the hosting samples' wiring (the MAUI app), or any substring of a path, a title or a page's keywords. Omitted, every file is listed.")] string? filter = null)
     {
+        if (string.IsNullOrWhiteSpace(path)) return BmageSourceCatalog.RenderSourceIndex(filter);
+
         var content = BmageSourceCatalog.GetSourceFile(path);
 
         if (content is null)
         {
             var candidates = BmageSourceCatalog.SourceFiles
-                .Where(file => file.Path.Contains(path ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-                            || Path.GetFileName(file.Path).Equals(Path.GetFileName(path ?? string.Empty), StringComparison.OrdinalIgnoreCase))
+                .Where(file => file.Path.Contains(path, StringComparison.OrdinalIgnoreCase)
+                            || Path.GetFileName(file.Path).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
                 .Select(file => file.Path)
                 .Take(10)
                 .ToArray();
 
             return candidates.Length > 0
                 ? $"No source file at '{path}'. Did you mean: {string.Join(", ", candidates)}?"
-                : $"No source file at '{path}'. Call GetBmageSourceFiles for the full list.";
+                : $"No source file at '{path}'. Call GetBmageSourceFile with no path for the full list.";
         }
 
         if (fromLine is null && toLine is null) return Truncate(content, path);
@@ -464,7 +414,7 @@ public class McpController : ControllerBase
     {
         builder.AppendLine(BmageSourceCatalog.GetDocumentSection(document, heading)
                            ?? $"_The \"{heading}\" section of the {document} guide was not found in this build. " +
-                              "Call GetBmageDocuments for the sections it does have._")
+                              "Call GetBmageDocument with no name for the sections it does have._")
                .AppendLine();
     }
 

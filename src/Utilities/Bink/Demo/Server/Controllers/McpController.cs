@@ -56,16 +56,16 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBinkSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Bink to a Blazor app in one render mode: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register and the stylesheet injects itself, but which project the canvas belongs in and what Blazor Server's latency changes differ per render mode.")]
+    [McpServerTool(Name = nameof(GetBinkSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring needed to add Bit.Bink to a Blazor app in one hosting model: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register and the stylesheet injects itself, but which project the canvas belongs in and what Blazor Server's latency changes differ per hosting model.")]
     public string GetBinkSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
         // where a model cannot pass another one past them, and a client offers them as completions.
         [AllowedValues("server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode.")] string renderMode)
+        [Description("The app's hosting model.")] string hostingModel)
     {
-        return BinkSetupGuide.Get(renderMode)
-            ?? $"'{renderMode}' is not a known render mode. Use one of: {string.Join(", ", BinkSetupGuide.RenderModes)}.";
+        return BinkSetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BinkSetupGuide.HostingModels)}.";
     }
 
     [HttpGet]

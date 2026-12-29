@@ -174,8 +174,8 @@ public class SourceCatalogTests
     }
 
     /// <summary>
-    /// GetBmotionSourceFiles reports every demo page under the path an agent is told to pass to
-    /// GetBmotionSourceFile. Every one of them has to be a path that resolves - and to carry the page's
+    /// GetBmotionSourceFile lists every demo page under the path an agent is told to pass
+    /// back to it. Every one of them has to be a path that resolves - and to carry the page's
     /// own words: a page describes itself once, in <see cref="DocsCatalog"/>, and the nav panel, the site's
     /// search box and the MCP listing all read that one description. A listing that quietly fell back
     /// to a scraped comment would answer "which file demonstrates drag" with the doc comment of some

@@ -136,7 +136,7 @@ public class McpToolSurfaceTests
         (string Tool, string Argument)[] expected =
         [
             ("SearchBrouter", "query"),
-            ("GetBrouterSetupGuide", "renderMode"),
+            ("GetBrouterSetupGuide", "hostingModel"),
             ("InspectBrouterRouteTemplates", "templates"),
         ];
 
@@ -181,7 +181,7 @@ public class McpToolSurfaceTests
         // Declared with [AllowedValues] rather than merely described, so a client offers the modes
         // as a choice and a model cannot pass another one past them.
         var tool = _tools.Single(t => t.Name == "GetBrouterSetupGuide");
-        var values = tool.JsonSchema.GetProperty("properties").GetProperty("renderMode").GetProperty("enum")
+        var values = tool.JsonSchema.GetProperty("properties").GetProperty("hostingModel").GetProperty("enum")
                          .EnumerateArray().Select(value => value.GetString()).ToArray();
 
 
@@ -203,7 +203,7 @@ public class McpToolSurfaceTests
     {
         // A key into a closed set is unguessable from outside, so the description is where a model
         // learns what one looks like before it goes and calls the listing tool.
-        string[] keys = ["slug", "heading", "typeName", "path", "renderMode"];
+        string[] keys = ["slug", "heading", "typeName", "path", "hostingModel"];
 
         foreach (var tool in _tools)
         {
