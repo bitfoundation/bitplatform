@@ -323,10 +323,11 @@ $dtg-private-properties:
 
 /* The one element beside nothing but icons (or the indent and the toggle of a tree) shrinks to the room they leave it,
    so its long word breaks there too. Beside another element with content neither does, since the two would share the
-   shortage and break words that fit; nor does the message under the editor of an open cell. */
+   shortage and break words that fit; nor does the message under the editor of an open cell. Written without :has(),
+   which with arguments that match any element makes Chromium restyle the whole page each time anything is added to it. */
 $dtg-cell-icons: ':empty, svg, [aria-hidden="true"], .bit-dtg-tree-toggle';
 
-:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has(> :is(#{$dtg-cell-icons})):not(:has(> :not(#{$dtg-cell-icons}) ~ :not(#{$dtg-cell-icons}))) > :not(#{$dtg-cell-icons})) {
+:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]) > :not(#{$dtg-cell-icons}):not(:only-child):nth-child(1 of :not(#{$dtg-cell-icons})):nth-last-child(1 of :not(#{$dtg-cell-icons}))) {
     min-width: 0;
 }
 
