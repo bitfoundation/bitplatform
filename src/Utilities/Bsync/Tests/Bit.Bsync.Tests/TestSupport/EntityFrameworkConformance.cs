@@ -147,6 +147,83 @@ public abstract class EntityFrameworkConformance
         Assert.AreEqual("theirs", (await RowAsync("x"))!.Title);
     }
 
+    /// <summary>Rows whose scope column (the body) is also a member of the document, so the default copy writes it.</summary>
+    private static BsyncEntitySet<Note, NoteRow> ScopeInDocument(bool assign) => new()
+    {
+        ScopeOf = row => row.Body,
+        AssignScope = assign ? (row, scope) => row.Body = scope : null,
+    };
+
+    /// <summary><see cref="NoteDb"/> that stamps the scope column of new and changed rows itself, as a multi-tenant application's context does.</summary>
+    private sealed class StampingNoteDb(DbContextOptions<NoteDb> options) : NoteDb(options)
+    {
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            foreach (var entry in ChangeTracker.Entries<NoteRow>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+            {
+                entry.Entity.Body = "team";
+            }
+
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+    }
+
+    private static BsyncPushRequest<Note> WriteScope(string operation, string id, long? baseVersion, string title, string scope) =>
+        new([new BsyncPushOperation<Note>(operation, id, baseVersion, new Note { Id = id, Title = title, Body = scope, UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") })]);
+
+    [TestMethod(DisplayName = "D9: a document that names another scope in the scope column leaves the row in the caller's scope")]
+    [DataRow("other")]
+    [DataRow("")]
+    public async Task DocumentCannotChooseTheScope(string named)
+    {
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(Options(connection)), ScopeInDocument(assign: true)));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var created = (await authority.PushAsync(Team, WriteScope("o1", "n1", null, "first", named))).Outcomes.Single();
+        var added = await RowAsync("n1");
+        var changed = (await authority.PushAsync(Team, WriteScope("o2", "n1", created.Version, "second", named))).Outcomes.Single();
+        var updated = await RowAsync("n1");
+
+        Assert.AreSequenceEqual([BsyncPushOutcomeKind.Accepted, BsyncPushOutcomeKind.Accepted], [created.Kind, changed.Kind]);
+        Assert.AreEqual(("team", "first"), (added!.Body, added.Title));
+        Assert.AreEqual(("team", "second"), (updated!.Body, updated.Title));
+        Assert.AreSequenceEqual(["team", "team"], [created.Document!.Body, changed.Document!.Body]);
+        Assert.AreEqual(("team", "second"), ((await FeedAsync(authority))["n1"].Body, (await FeedAsync(authority))["n1"].Title));
+    }
+
+    [TestMethod(DisplayName = "D9: without AssignScope, a write that would leave the row in another scope is refused and undone")]
+    public async Task WriteIntoAnotherScopeIsRefusedWithoutAssignScope()
+    {
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, NoteDb>(connection => new NoteDb(Options(connection)), ScopeInDocument(assign: false)));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var planted = (await authority.PushAsync(Team, WriteScope("o1", "n1", null, "planted", "other"))).Outcomes.Single();
+        var own = (await authority.PushAsync(Team, WriteScope("o2", "n2", null, "own", "team"))).Outcomes.Single();
+        var moved = (await authority.PushAsync(Team, WriteScope("o3", "n2", own.Version, "moved", "other"))).Outcomes.Single();
+        var row = await RowAsync("n2");
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (planted.Kind, planted.ErrorCode));
+        Assert.IsNull(await RowAsync("n1"));
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, own.Kind);
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (moved.Kind, moved.ErrorCode));
+        Assert.AreEqual(("team", "own"), (row!.Body, row.Title));
+        Assert.AreSequenceEqual(["n2"], (await FeedAsync(authority)).Keys);
+    }
+
+    [TestMethod(DisplayName = "D9: without AssignScope, the application's context may set the scope while saving")]
+    public async Task ContextMayStampTheScope()
+    {
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, NoteRow, StampingNoteDb>(connection => new StampingNoteDb(Options(connection)), ScopeInDocument(assign: false)));
+        await using var _ = (IAsyncDisposable)authority;
+
+        var created = (await authority.PushAsync(Team, WriteScope("o1", "n1", null, "first", ""))).Outcomes.Single();
+        var changed = (await authority.PushAsync(Team, WriteScope("o2", "n1", created.Version, "second", "other"))).Outcomes.Single();
+        var row = await RowAsync("n1");
+
+        Assert.AreSequenceEqual([BsyncPushOutcomeKind.Accepted, BsyncPushOutcomeKind.Accepted], [created.Kind, changed.Kind]);
+        Assert.AreEqual(("team", "second"), (row!.Body, row.Title));
+    }
+
     /// <summary>A database error of no particular provider.</summary>
     private sealed class DatabaseFault(bool transient) : DbException("The insert failed.")
     {

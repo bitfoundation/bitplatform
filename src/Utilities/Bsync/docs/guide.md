@@ -1497,6 +1497,16 @@ experimental.
   migration after updating (`dotnet ef migrations add`); it alters the `feed_id` columns to `bigint`. Until it is
   applied, the authority refuses to start with `BsyncEntityFrameworkSchemaException` on SQL Server (SQLite stores
   64-bit integers either way).
+- **EF Core write handler: the scope is checked on the saved row** (breaking, security; GHSA-qpc2-vhqc-3jcm).
+  - A replicated write that leaves its row in another scope than the caller's is `forbidden`, new rows included.
+    `ScopeOf` must return exactly the string `ResolveScope` gives (the same letter case, say, for a Guid), and a
+    navigation it reads must be auto-included or lazily loaded.
+  - `AssignScope` also runs when a document changed the scope of an existing row. Let it set the scope and nothing else;
+    a created-at stamp, for example, belongs in the `DbContext`'s save.
+  - An id that is not exactly the key of the row the database finds for it (another letter case on a case-insensitive
+    collation) is `invalid-document`.
+  - Replicas get the values the row was saved with, unless the entity set has a `ToDocument`.
+  - Rows that an earlier version put in another scope stay there: look for rows whose scope their author has no access to.
 - **EF Core keys are binary** (breaking against earlier 0.6.0 previews): collections, scopes, document ids, operation ids
   and principals are matched by new binary columns holding the UTF-16BE bytes of the text, whatever the database's
   collation: `bs_feeds.collection_key` and `scope_key` (unique together), `bs_documents.id_key` (key with `feed_id`),

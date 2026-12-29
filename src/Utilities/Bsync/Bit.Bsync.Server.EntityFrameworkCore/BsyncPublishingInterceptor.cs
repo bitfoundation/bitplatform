@@ -84,7 +84,7 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
             await BsyncDbContextExtensions.SaveAndPublishAsync(context, steps, published, cancellationToken).ConfigureAwait(false));
     }
 
-    private List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published) =>
+    private List<BsyncProjectionStep> Capture(DbContext context, BsyncPublishedScopes published) =>
         [.. _projections().SelectMany(p => p.Capture(context, published))];
 
     private sealed class Restore : IDisposable
