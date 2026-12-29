@@ -825,5 +825,12 @@ public partial class BitFileManager
         _clipboardCut = false;
         _cutIds.Clear();
         ResetMenu();
+
+        // What a job was left to draw, or to go to, is of the provider that goes: its ids name nothing of another one's.
+        _changeLeftAt = null;
+        _gone = false;
+        _goneTo = null;
+        _pathMoved = false;
+        _searchAgain = false;
     }
 }

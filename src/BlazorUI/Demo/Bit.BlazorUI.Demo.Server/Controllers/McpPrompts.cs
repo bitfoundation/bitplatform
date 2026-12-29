@@ -159,10 +159,12 @@ public static class McpPrompts
                component still compiles and silently does nothing, so a clean build is not proof. Mind the fixes that
                invert a value (IsEnabled="false" is Disabled) or depend on the value written (a placement, a
                direction).
-            4. Build. The packages' analyzer reports what is left as BITBC001, BITBC002 and BITBC003 errors, each with its
-               fix (a BITBC003 names the package a component or type moved to: add it); call
-               `GetBitBlazorUIBreakingChanges` with `names` for any you want explained. Fix them all, then the remaining
-               compiler errors - for a name that is not in the list, `GetBitBlazorUIComponent` or `GetBitBlazorUIType`
+            4. Build. A CS0246 error for a Bit type named in a declaration (a field, a parameter, a base class) comes first
+               and hides the ones below, as the compiler stops there: look the type up in the list - one marked moved needs
+               its package added - and build again. Then the packages' analyzer reports what is left as BITBC001, BITBC002
+               and BITBC003 errors, each with its fix (a BITBC003 names the package a component or type moved to: add it);
+               call `GetBitBlazorUIBreakingChanges` with `names` for any you want explained. Fix them all, then the
+               remaining compiler errors - for a name that is not in the list, `GetBitBlazorUIComponent` or `GetBitBlazorUIType`
                says what exists now.
             5. Read the sections of BreakingChanges.md for the versions since {fromVersion} for the changes no name
                shows - markup, CSS classes, defaults, behaviour - and apply the ones that touch this app: its

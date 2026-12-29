@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Diagnostics;
+
+namespace Bit.BlazorUI;
 
 // What changes in the storage, applied by id to what the file manager shows (BL-56 §3, §7): the items an operation returned,
 // and the provider's Changed events (for one that declares BitFileManagerCapabilities.Changes). An item made is put in, one
@@ -26,6 +28,15 @@ public partial class BitFileManager
     private bool _gone;
     private bool _pathMoved;
     private bool _searchAgain;
+
+    // How long a change is left to the drawing of the job that is running: past it, the job is busy with one item, and the
+    // change is drawn without it. Longer than the job takes between two drawings (FlushTicks), which has them first.
+    private static readonly TimeSpan LeftChangesDelay = TimeSpan.FromMilliseconds(200);
+
+    // When the oldest change a running job was left to draw was applied - none once they are drawn - and whether one waits
+    // to draw them if the job does not.
+    private long? _changeLeftAt;
+    private bool _drawingLeft;
 
 
 
@@ -84,14 +95,47 @@ public partial class BitFileManager
                 return;
         }
 
-        // A job of the file manager's own draws the list a tenth of a second apart while it runs, and again once it is over:
-        // a change - its own, which a provider raises item by item, among them - waits for that rather than build and draw
-        // the rows once per item, which on WebAssembly is what kept the page busy (BL-56 §10). Not while the job waits for
-        // the user's answer to a conflict, which can be a long time.
-        if (_job is { Running: true } && _conflict is null) return;
+        // A job of the file manager's own draws the list between its items, a tenth of a second apart, and again once it is
+        // over: a change - its own, which a provider raises item by item, among them - is left to that rather than build and
+        // draw the rows once per item, which on WebAssembly is what kept the page busy (BL-56 §10). Not while the job waits
+        // for the user's answer to a conflict, which can be a long time.
+        if (_job is { Running: true } && _conflict is null)
+        {
+            _changeLeftAt ??= Stopwatch.GetTimestamp();
+            await DrawLeftChangesAsync();
+            return;
+        }
 
         await FlushChangesAsync();
         StateHasChanged();
+    }
+
+    // Draws the changes left to a running job that has not drawn them after a moment: one item of it - a large upload, a
+    // folder the storage takes its time to delete - can take minutes, and what others do meanwhile is shown.
+    private async Task DrawLeftChangesAsync()
+    {
+        if (_drawingLeft) return;
+
+        _drawingLeft = true;
+        try
+        {
+            while (IsDisposed is false && _changeLeftAt is { } left)
+            {
+                var wait = LeftChangesDelay - Stopwatch.GetElapsedTime(left);
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait);
+                    continue;
+                }
+
+                await FlushChangesAsync();
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            _drawingLeft = false;
+        }
     }
 
     // Keeps what changes from now on, until StopLogging.
@@ -371,6 +415,8 @@ public partial class BitFileManager
     // under way does so itself, at its end).
     private async Task FlushChangesAsync()
     {
+        _changeLeftAt = null;
+
         var searchAgain = _searchAgain && _searchShown && _loading is false;
         _searchAgain = false;
 

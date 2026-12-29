@@ -17,6 +17,18 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
+**Fix the compiler's `CS0246` errors first.** The compiler stops before it runs any analyzer while a declaration - a field,
+a property, a parameter, a return type, a base class - names a type it cannot find, so an app that still writes one of
+these names there (`private List<BitFullCalendarEvent> _events`) gets `CS0246` for it, which names no package, and none of
+the `BITBC` errors. The ones for what is left come with the next build, once every declaration compiles. A type that moved
+is told by its name:
+
+| The type starts with | Add the package |
+|---|---|
+| `BitFullCalendar`, `BitResourceTimeline` | `Bit.BlazorUI.Extras.Scheduling` |
+| `BitPdf` | `Bit.BlazorUI.Extras.Pdf` |
+| `BitRichTextEditor`, `BitBlock`, `BitMarkdown` | `Bit.BlazorUI.Extras.Editors` |
+
 ## 12.0.0
 
 ### `BitFullCalendar` and `BitResourceTimeline` ship in `Bit.BlazorUI.Extras.Scheduling`
@@ -40,8 +52,9 @@ An app that uses either component:
 
 Nothing else changes: `AddBitBlazorUIExtrasServices` never registered anything for them, and an app that uses nothing
 else of Extras can drop that package. Without the package, the analyzer reports every tag and type name of theirs the app
-still writes (`BITBC003`, naming the package); with it turned off, a tag left behind renders as an unknown element (the
-warning `RZ10012`) and a type name fails to compile (`CS0246`).
+still writes (`BITBC003`, naming the package) - unless one of the types is named in a declaration, where the compiler
+reports `CS0246` and stops before the analyzer runs (above). With the analyzer turned off, a tag left behind renders as an
+unknown element (the warning `RZ10012`) and a type name fails to compile (`CS0246`).
 
 Unlike `BitSortable`'s (below), these types are not forwarded - Extras does not reference the new packages, so it cannot
 forward to them - and a library compiled against an earlier `Bit.BlazorUI.Extras` that uses one of them fails to load it

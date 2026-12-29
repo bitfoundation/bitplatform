@@ -173,10 +173,12 @@ public partial class BitFileManager
 
     // The item the pane shows, read for its preview once it is another one: after a moment, so the items the arrow keys pass
     // are not read, and only where the provider can open it and the item says it may be read. A preview template reads
-    // nothing, and a PDF is read only for a PdfPreviewTemplate to show.
+    // nothing, and a PDF is read only for a PdfPreviewTemplate to show - once there is one, for a page that gives it late (when
+    // the package of its viewer is loaded).
     private void StartPreview()
     {
         var item = PreviewTemplate is null && (_selected.Count < 2 || SelectionMode != BitSelectionMode.Multiple) ? PaneItem : null;
+        if (PdfPreviewTemplate is null && item is not null && _BitFileManagerKinds.Of(item) == _BitFileManagerKind.Pdf) item = null;
         if (ReferenceEquals(item, _previewItem)) return;
 
         StopPreview();
@@ -186,7 +188,6 @@ public partial class BitFileManager
 
         var kind = _BitFileManagerKinds.Of(item);
         if (_BitFileManagerKinds.Previews(kind) is false) return;
-        if (kind == _BitFileManagerKind.Pdf && PdfPreviewTemplate is null) return;
         if (provider.Capabilities.HasFlag(BitFileManagerCapabilities.Download) is false) return;
         if (item.Permissions.HasFlag(BitFileManagerPermissions.Read) is false) return;
 

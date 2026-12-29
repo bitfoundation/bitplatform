@@ -692,6 +692,28 @@ public class BitFileManagerViewsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void APdfPreviewTemplateGivenOnceThePdfIsCurrent_ShowsIt()
+    {
+        // A page that lazy-loads the package of its viewer has the template only once that is loaded.
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.pdf", 3, content: [1, 2, 3]);
+        var previews = new List<BitFileManagerPdfPreview>();
+        var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true));
+
+        Row(manager, "a.pdf").Click();
+        manager.WaitForAssertion(() => StringAssert.Contains(manager.Find(".bit-flm-pvw .bit-flm-pic").ClassName, "bit-icon--PDF"), Wait);
+
+        manager.Render(p => p.Add(c => c.PdfPreviewTemplate, PdfTemplate(previews)));
+        manager.WaitForAssertion(() => manager.Find(".bit-flm-pvw .bit-flm-ppd .pdf"), Wait);
+
+        // Taken away, the PDF shows its icon again; given back, it is read again.
+        manager.Render(p => p.Add(c => c.PdfPreviewTemplate, (RenderFragment<BitFileManagerPdfPreview>?)null));
+        Assert.AreEqual(0, manager.FindAll(".bit-flm-ppd").Count);
+        manager.Render(p => p.Add(c => c.PdfPreviewTemplate, PdfTemplate(previews)));
+        manager.WaitForAssertion(() => manager.Find(".bit-flm-pvw .bit-flm-ppd .pdf"), Wait);
+    }
+
+    [TestMethod]
     public void APdfPreviewTemplateIsHandedTheSamePreviewOnEveryRender_SoItsViewerKeepsTheDocument()
     {
         var provider = new BitFileManagerMemoryProvider();

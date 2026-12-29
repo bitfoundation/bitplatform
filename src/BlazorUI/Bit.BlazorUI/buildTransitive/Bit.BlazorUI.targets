@@ -222,7 +222,8 @@
     type or a member in C# - and says what to write instead. Most of these do not fail a build on their own: a component
     passes an attribute it does not take on to its element, so a removed parameter compiles and does nothing, and a
     removed component's tag renders as an unknown HTML element with only the warning RZ10012. The list of changes is the
-    analyzer's BreakingChanges.json (and BreakingChanges.md for the prose).
+    analyzer's BreakingChanges.json (and BreakingChanges.md for the prose). The compiler runs no analyzer while a declaration
+    (a field, a parameter, a base class) names a type it cannot find: CS0246 comes first there, the BITBC errors once it is fixed.
 
       BitBlazorUIBreakingChangeAnalyzer  true   (default) The analyzer runs in every build of a project referencing the
                                                 packages, directly or through another package.

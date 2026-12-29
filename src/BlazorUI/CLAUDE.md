@@ -106,7 +106,9 @@ element. The MCP server's `GetBitBlazorUIBreakingChanges` answers from the same 
   One per public type that moves - the components, their `Params`, `ClassStyles`, models and enums - never for the
   `_Bit*` parts no app names. It is matched like a type - only where the name does not bind - and only in a compilation
   that does not reference the package, which is exactly the app to tell (a name that does not bind beside the package
-  is a using left out, the compiler's to report).
+  is a using left out, the compiler's to report). In a real build it is not reported while a declaration (a field, a
+  parameter, a base class) names a type the compiler cannot find: that is `CS0246`, and the compiler stops before any
+  analyzer runs. `BreakingChanges.md` says so, with the package by the start of the type's name - a new split adds its row.
 - **Never the analyzer's code for a new change.** It reads names off the generated code of the markup and off C#; a
   new kind of break the data cannot express is the one reason to touch it, with its tests.
 - `BitBreakingChangesDataTests` reads every entry against the compiled packages - each type in `on` exists, the old
