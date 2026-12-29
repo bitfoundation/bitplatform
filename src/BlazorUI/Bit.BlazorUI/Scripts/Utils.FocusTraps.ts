@@ -24,6 +24,30 @@
             const controller = new AbortController();
             const signal = controller.signal;
 
+            // The way the Tab pressed last inside the container goes, until the focus has landed somewhere. The browser is
+            // the one that moves it, and the edges wrapFocus looks for are not always its own: WebKit leaves links out of
+            // the tab sequence unless the user asks for them, so in a container ending with links (a navigation drawer) the
+            // Tab from the last control before them leaves the container, and the edge is never reached. Whether it
+            // does cannot be asked, so a focus the Tab took out of the container is brought back in as it lands.
+            let leaving: 'forward' | 'backward' | null = null;
+
+            document.addEventListener('keydown', () => { leaving = null; }, { signal, capture: true });
+            document.addEventListener('pointerdown', () => { leaving = null; }, { signal, capture: true });
+
+            document.addEventListener('focusin', e => {
+                const direction = leaving;
+                leaving = null;
+
+                const target = e.target as HTMLElement;
+                if (!direction || element.contains(target)) return;
+
+                // Another surface that keeps the keyboard took the focus - a dialog the key opened - and it is that one's.
+                const scope = Utils.findTabScope(target);
+                if (scope && !scope.contains(element)) return;
+
+                ((direction === 'forward' ? Utils.firstFocusable(element) : Utils.lastFocusable(element)) ?? element).focus();
+            }, { signal });
+
             element.addEventListener('keydown', e => {
                 if (e.key !== 'Tab') return;
 
@@ -34,6 +58,11 @@
                 if (Utils.hasNearerFocusTrap(element, e.target as Element | null)) return;
 
                 Utils.wrapFocus(element, e);
+
+                // A Tab something has acted on already is not the browser's to move the focus with.
+                if (!e.defaultPrevented) {
+                    leaving = e.shiftKey ? 'backward' : 'forward';
+                }
             }, { signal });
 
             const anchor = anchorId ? document.getElementById(anchorId) : null;

@@ -1728,6 +1728,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
@@ -1756,6 +1757,7 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Placement, placement);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Add(p => p.IsOpen, true);
         });
 
@@ -1792,6 +1794,7 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Placement, placement);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
@@ -1805,6 +1808,39 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitNavPanelSwipeShouldLeaveAColumnAlone()
+    {
+        var isOpen = true;
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.Dir, BitDir.Ltr);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        var trap = component.FindComponent<BitSwipeTrap>();
+
+        await component.InvokeAsync(() => trap.Instance._OnMove(0, 0, -40, 0, 0, 0));
+
+        StringAssert.Contains(component.Find(".bit-npn").GetAttribute("style") ?? string.Empty, "translateX(-40px)");
+
+        // The open drawer turns into a column in the middle of the swipe, and stays open as one.
+        component.Render(parameters => parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Never));
+
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+
+        trap = component.FindComponent<BitSwipeTrap>();
+
+        await component.InvokeAsync(() => trap.Instance._OnMove(0, 0, -60, 0, 0, 0));
+        await component.InvokeAsync(() => trap.Instance._OnTrigger(-100, 0, 1, 0));
+
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+        Assert.IsTrue(isOpen);
+    }
+
+    [TestMethod]
     public async Task BitNavPanelSwipeShouldLeaveAClosedPanelAlone()
     {
         var reported = 0;
@@ -1813,6 +1849,8 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, BitDir.Ltr);
+            parameters.Add(p => p.NoLazyDrawer, true);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Add(p => p.IsOpen, false);
             parameters.Add(p => p.IsOpenChanged, (bool _) => reported++);
         });

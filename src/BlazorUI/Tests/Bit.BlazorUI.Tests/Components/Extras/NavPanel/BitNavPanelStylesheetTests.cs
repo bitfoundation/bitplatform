@@ -91,12 +91,14 @@ public partial class BitNavPanelStylesheetTests
         // A panel nested in another one's content (a footer, a header) never takes the outer one's Width for its own.
         var list = SourceFiles.GetPrivatePropertyLists(stylesheet).Single(l => l.Name == "npn-private-properties");
 
-        CollectionAssert.AreEqual(new[] { "w", "tw" }, list.Names.ToArray());
+        CollectionAssert.AreEqual(new[] { "w", "tw", "clr-bg" }, list.Names.ToArray());
 
         var root = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-npn {");
 
         StringAssert.Contains(root, "--bit-npn-w: initial;");
         StringAssert.Contains(root, "--bit-npn-tw: initial;");
+        // Nor its Accent.
+        StringAssert.Contains(root, "--bit-npn-clr-bg: initial;");
     }
 
     [TestMethod]
@@ -124,8 +126,10 @@ public partial class BitNavPanelStylesheetTests
 
         // The direction is the one the panel is laid out in (:dir), with the class an explicit Dir renders as the
         // fallback of an engine without :dir(); End turns it round, and both at once is back where it started.
-        StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)),\n    &.bit-npn-end {\n        right: 0;\n        left: unset;");
-        StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)).bit-npn-end {\n        left: 0;\n        right: unset;");
+        StringAssert.Contains(drawer, "{\n    left: $npn-safe-left-start;\n    right: unset;");
+        StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)) {\n        left: unset;\n        right: $npn-safe-right-start;");
+        StringAssert.Contains(drawer, "&.bit-npn-end {\n        left: unset;\n        right: $npn-safe-right-end;");
+        StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)).bit-npn-end {\n        right: unset;\n        left: $npn-safe-left-end;");
         StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)),\n        &.bit-npn-end {\n            transform: translateX(100%);");
         StringAssert.Contains(drawer, "&:is(.bit-rtl, :dir(rtl)).bit-npn-end {\n            transform: translateX(-100%);");
 
@@ -236,11 +240,60 @@ public partial class BitNavPanelStylesheetTests
     public void BitNavPanelShouldTakeTheHeightOfTheWindowOnEveryPlatform()
     {
         var stylesheet = ReadStylesheet();
+        var root = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-npn {");
 
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-npn {"), "\n    height: $bit-env-height-available;");
+        // The padding is part of the height, on a page without a border-box reset too.
+        StringAssert.Contains(root, "\n    box-sizing: border-box;");
+        StringAssert.Contains(root, "\n    height: $bit-env-height-available;");
 
-        // The class tells the system the app's process runs on, which is not the browser's in a Blazor Server app.
-        Assert.IsFalse(stylesheet.Contains(".bit-macos"), "The height of the panel depends on the system the app runs on.");
+        // The classes of BitExtraServices.AddRootCssClasses tell the system the app's process runs on, which is not the
+        // browser's in a Blazor Server app.
+        var platformHeights = SourceFiles.GetScssRules(stylesheet)
+            .Where(r => r.Ancestors.Append(r.Header).Any(h => PlatformClass().IsMatch(h)))
+            .Where(r => r.Declarations.Any(d => HeightDeclaration().IsMatch(d)))
+            .Select(r => string.Join(" ", r.Ancestors.Append(r.Header)))
+            .ToArray();
+
+        Assert.IsEmpty(platformHeights, $"The height of the panel depends on the system the app runs on: {string.Join(", ", platformHeights)}");
+    }
+
+    [TestMethod]
+    public void BitNavPanelShouldTakeTheWindowFromTheViewportUntilTheScriptHasMeasuredIt()
+    {
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Styles", "extra-general.scss");
+
+        // Without the fallback the height is invalid, and the panel as tall as the page, until the page has loaded and
+        // again after an enhanced navigation, which strips the inline style of the root element.
+        StringAssert.Contains(stylesheet, "--bit-env-width-avl: calc(var(--bit-env-win-width, 100vw) - ");
+        StringAssert.Contains(stylesheet, "--bit-env-height-avl: calc(var(--bit-env-win-height, 100vh) - ");
+    }
+
+    [TestMethod]
+    public void BitNavPanelDrawerShouldKeepClearOfTheSafeAreasOfTheAppShell()
+    {
+        var stylesheet = ReadStylesheet();
+        var drawer = SourceFiles.GetScssBlock(stylesheet, "\n@mixin npn-drawer {");
+
+        StringAssert.Contains(drawer, "top: $npn-safe-top !important;");
+        StringAssert.Contains(drawer, "bottom: $npn-safe-bottom;");
+
+        foreach (var edge in new[] { "top", "bottom", "start", "end" })
+        {
+            StringAssert.Contains(stylesheet, $"max(var(--bit-AppShell-safe-area-{edge}, 0px), ", $"The drawer ignores the {edge} safe area.");
+        }
+    }
+
+    [TestMethod]
+    public void BitNavPanelShouldPrintItsWholeList()
+    {
+        var print = SourceFiles.GetScssBlock(ReadStylesheet(), "\n@media print {");
+
+        // Top writes a height into the style attribute.
+        StringAssert.Contains(print, "height: auto !important;");
+        StringAssert.Contains(print, "max-height: none;");
+        StringAssert.Contains(print, "position: static;");
+        StringAssert.Contains(print, "overflow: visible;");
+        StringAssert.Contains(print, ".bit-npn-nav {\n                flex: none;\n                overflow: visible;");
     }
 
     private static string[] DocumentedVariables(string stylesheet)
@@ -251,6 +304,12 @@ public partial class BitNavPanelStylesheetTests
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "NavPanel", "BitNavPanel.scss");
 
     private static string ReadDemo() => SourceFiles.Read("Demo", "Client", "Bit.BlazorUI.Demo.Client.Core", "Pages", "Components", "Extras", "NavPanel", "BitNavPanelDemo.razor.cs");
+
+    [GeneratedRegex(@"\.bit-(browser|windows|macos|ios|android)(?![\w-])")]
+    private static partial Regex PlatformClass();
+
+    [GeneratedRegex(@"^(min-|max-)?height\s*:")]
+    private static partial Regex HeightDeclaration();
 
     [GeneratedRegex(@"^//\s+(--bit-NavPanel-[a-z-]+)\s", RegexOptions.Multiline)]
     private static partial Regex DocumentedVariable();

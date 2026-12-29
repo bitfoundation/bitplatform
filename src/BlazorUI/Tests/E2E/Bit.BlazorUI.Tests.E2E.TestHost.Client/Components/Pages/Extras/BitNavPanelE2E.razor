@@ -162,8 +162,26 @@
 <E2ESection Id="window" Title="The height of the window">
     <div style="display:flex">
         <BitNavPanel Id="npn-window" Items="@I("window")" Width="240" NoPad />
+        <BitNavPanel Id="npn-window-pad" Items="@I("windowpad")" Width="240" />
         <div style="flex:1;height:3000px"></div>
     </div>
+</E2ESection>
+
+<E2ESection Id="region" Title="The height of a region shorter than the window">
+    <div style="display:flex;height:350px">
+        <BitNavPanel Id="npn-region" Items="@I("region")" Width="240" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="ends" Title="StickyEnds with ends of a height of their own">
+    <BitNavPanel Id="npn-ends" Items="_longItems" StickyEnds Width="240" Accent="BitColor.Primary" Style="height:400px">
+        <Header><div class="npn-ends-header" style="height:56px">Header</div></Header>
+        <Footer>
+            <div class="npn-ends-footer" style="height:64px">Footer</div>
+            <BitNav Id="npn-ends-nav" Items="@I("ends")" />
+            <BitNavPanel Id="npn-ends-inner" Items="@I("endsinner")" NoSearchBox Style="height:60px" />
+        </Footer>
+    </BitNavPanel>
 </E2ESection>
 
 <E2ESection Id="cascading" Title="Cascading parameters">
