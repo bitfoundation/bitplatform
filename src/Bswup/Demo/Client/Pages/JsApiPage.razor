@@ -39,11 +39,18 @@
     console warning.
 </p>
 
-<h2 id="skipwaiting">BitBswup.skipWaiting()</h2>
+<h2 id="skipwaiting">BitBswup.skipWaiting(request?)</h2>
 <p>
     If an update has finished downloading and is waiting, this activates it immediately (equivalent to
     calling the <code>reload</code> callback from <code>updateReady</code>/<code>downloadFinished</code>).
     Returns <code>true</code> when there was a waiting worker to activate, otherwise <code>false</code>.
+</p>
+<p>
+    Activating an update reloads every open tab, so the app's other tabs are asked first, through their
+    <a href="script-options#canreload"><code>canReload</code></a>. While one of them can't be reloaded, the
+    version stays waiting and this returns <code>false</code>, so try again later. The calling tab isn't
+    asked, as your code has already decided for it. <code>BitBswup.skipWaiting({ force: true })</code>
+    doesn't ask, for a required update.
 </p>
 
 <h2 id="forcerefresh">BitBswup.forceRefresh(cacheFilter?)</h2>

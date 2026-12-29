@@ -401,7 +401,7 @@ public static partial class BswupScriptCatalog
 
         new("options", "string", "bitBswup",
             "The name of a global object to read every option above from, e.g. window.bitBswup = { sw: 'my-sw.js' }.",
-            "The object is merged over the built-in defaults first and a matching script-tag attribute then overrides it. This is how to configure Bswup when the script is injected dynamically, where attributes may not be readable."),
+            "The object is merged over the built-in defaults first and a matching script-tag attribute then overrides it. This is how to configure Bswup when the script is injected dynamically, where attributes may not be readable. It is also the only place for canReload, a callback that is not an attribute: while it returns false in an open tab, an update that would reload that tab stays waiting, e.g. window.bitBswup = { canReload: () => !formIsDirty }. It is read on every use, so it can be set after the script loaded."),
     ];
 
     // Members of the worker's configuration interface that an app never assigns.
@@ -499,7 +499,7 @@ public static partial class BswupScriptCatalog
         new("downloadProgress", "{ percent (0-100), index (1-based), asset: { url, reqUrl, hash }, firstInstall }",
             "One asset finished. This is what drives a progress bar; percent is already a percentage, not a fraction."),
         new("downloadFinished", "{ reload(), cleanup(), firstInstall }",
-            "Every asset has been handled. reload() activates the staged version: on a first install it claims the page and starts Blazor with no reload, on an update it skips waiting and reloads. cleanup() optionally prunes this app's stale cache buckets right away - most apps never need it."),
+            "Every asset has been handled. reload() activates the staged version: on a first install it claims the page and starts Blazor with no reload, on an update it skips waiting and reloads, or resolves false when an open tab's canReload holds the update back. cleanup() optionally prunes this app's stale cache buckets right away - most apps never need it."),
         new("activate", "{ version }",
             "The new version's worker activated."),
         new("firstInstallClaimed", null,
@@ -529,8 +529,8 @@ public static partial class BswupScriptCatalog
             "Re-fetches the service-worker script and checks for a new version. A found update flows through updateFound/updateReady, 'nothing new' through updateNotFound, and a transient failure through updateCheckFailed rather than error. Registration-aware and safe to call as often as you like - it is what the built-in polling uses."),
         new("persistStorage", "BitBswup.persistStorage()", "Promise<boolean>",
             "Requests durable, eviction-resistant storage for the origin and resolves with whether storage is now persistent. Best odds from a user gesture (after login, from an 'install app' button). Safe to call repeatedly; unsupported browsers resolve false."),
-        new("skipWaiting", "BitBswup.skipWaiting()", "Promise<boolean>",
-            "Activates an update that has finished downloading and is waiting - the same thing the reload callback of updateReady/downloadFinished does. Resolves false when there was no waiting worker. Activating a first install this way completes the seamless claim-and-start flow instead of reloading."),
+        new("skipWaiting", "BitBswup.skipWaiting(request?)", "Promise<boolean>",
+            "Activates an update that has finished downloading and is waiting - the same thing the reload callback of updateReady/downloadFinished does. Resolves false when there was no waiting worker, or when another open tab's canReload option returned false - the version then stays waiting, so try again later. { force: true } does not ask the other tabs. Activating a first install this way completes the seamless claim-and-start flow instead of reloading."),
         new("forceRefresh", "BitBswup.forceRefresh(cacheFilter?)", "Promise<void>",
             "Last-resort reset: clears caches, unregisters the worker controlling this page and reloads. By default it clears only this app's own scoped buckets, legacy scope-less buckets and blazor-resources - a sibling app's caches and app-owned data caches are spared. cacheFilter takes a string (prefix), a RegExp or a predicate; pass () => true to wipe every cache on the origin."),
         new("version", "BitBswup.version", "string",

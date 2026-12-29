@@ -130,6 +130,10 @@
         // SAME onFallback also runs if reload() rejects. A successful reload either unloads the page
         // (discarding the timer) or, on a first install, resolves reload() and clears it - then
         // onSettle runs so the caller can finalize (e.g. hide the splash).
+        // `auto` tells reload() that nobody accepted the update in this tab, so its own canReload is
+        // asked along with the other tabs'. When one of them holds the update back, reload() resolves
+        // with false: nothing navigates and the app is in use, so finalize as usual and leave the
+        // button for when the user is ready.
         function autoReloadWithFallback(reload: any, onFallback: () => void, onSettle?: () => void) {
             const timer = setTimeout(() => {
                 pendingFallbackTimers.delete(timer);
@@ -137,10 +141,11 @@
             }, AUTO_RELOAD_FALLBACK_MS);
             pendingFallbackTimers.add(timer);
             // Promise.resolve tolerates a non-thenable reload() return too.
-            Promise.resolve(typeof reload === 'function' ? reload() : undefined).then(() => {
+            Promise.resolve(typeof reload === 'function' ? reload({ auto: true }) : undefined).then((result) => {
                 pendingFallbackTimers.delete(timer);
                 clearTimeout(timer);
                 onSettle && onSettle();
+                if (result === false) showReloadButton(reload);
             }).catch(() => {
                 pendingFallbackTimers.delete(timer);
                 clearTimeout(timer);

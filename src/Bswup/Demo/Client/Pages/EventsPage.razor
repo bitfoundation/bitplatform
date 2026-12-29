@@ -44,7 +44,11 @@
     <li>
         <code>data.reload()</code> activates the staged version. On a <strong>first install</strong> it
         claims the clients and starts Blazor <em>with no reload</em>; on an <strong>update</strong> it
-        performs <code>SKIP_WAITING</code> and reloads.
+        performs <code>SKIP_WAITING</code> and reloads. When a tab's
+        <a href="script-options#canreload"><code>canReload</code></a> holds the update back, it resolves with
+        <code>false</code> instead and the version stays staged. <code>reload({ force: true })</code> doesn't
+        ask; <code>reload({ auto: true })</code>, for a handler that reloads without the user having accepted
+        the update, asks the calling tab as well as the others.
     </li>
     <li>
         <code>data.cleanup()</code> (optional) asks the active service worker to prune this app's stale
@@ -91,7 +95,8 @@
     version. This keeps every tab consistent and avoids the classic failure where an old tab keeps running
     old app code while its asset requests are served from the new version's cache (mismatched boot config /
     DLL hashes). The first install is exempt: claiming a client for the first time starts Blazor and does
-    not trigger a reload.
+    not trigger a reload. A tab that can't take the reload right now can hold the update back with
+    <a href="script-options#canreload"><code>canReload</code></a>.
 </p>
 
 <h2 id="error-payload">The <code>error</code> payload</h2>

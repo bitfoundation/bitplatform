@@ -62,6 +62,65 @@ public class UpdateTests : BswupTest
     }
 
     [TestMethod]
+    public async Task A_tab_that_cannot_be_reloaded_holds_back_an_automatic_update_in_every_tab()
+    {
+        await InstallReadyAsync();
+        await Page.EvaluateAsync("() => { window.bitBswup = { canReload: () => false }; }");
+
+        await Session.PublishVersionAsync(2);
+        await StartUpdateCheckAsync();
+
+        // AutoReload is on, yet the tab keeps its document and offers the button instead.
+        await Expect(Page.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+
+        // A second tab finds the staged version as it starts and would apply it right away.
+        var other = await NewPageAsync();
+        await GotoAsync("counter", other);
+        await WaitForInteractiveAsync(other);
+        await Expect(other.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await AssertNoFurtherReloadAsync(1);
+        await AssertNoFurtherReloadAsync(1, other);
+
+        await Page.EvaluateAsync("() => { window.bitBswup.canReload = () => true; }");
+        await other.Locator("#bit-bswup-reload").ClickAsync();
+
+        await ExpectLoadsAsync(2);
+        await ExpectLoadsAsync(2, other);
+        await WaitForInteractiveAsync();
+        await WaitForInteractiveAsync(other);
+    }
+
+    [TestMethod]
+    public async Task SkipWaiting_leaves_the_update_waiting_for_another_tab_unless_forced()
+    {
+        await Session.SetOptionsAsync(new { progress = new { autoReload = false } });
+        await InstallReadyAsync();
+
+        var other = await NewPageAsync();
+        await GotoAsync("counter", other);
+        await WaitForControlledAsync(other);
+        await WaitForInteractiveAsync(other);
+        await other.EvaluateAsync("() => { window.bitBswup = { canReload: () => false }; }");
+
+        await Session.PublishVersionAsync(2);
+        await StartUpdateCheckAsync();
+        await Expect(Page.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+
+        Assert.IsFalse(await Page.EvaluateAsync<bool>("() => BitBswup.skipWaiting()"));
+        Assert.IsTrue(await Page.EvaluateAsync<bool>("async () => !!(await navigator.serviceWorker.getRegistration()).waiting"));
+        await AssertNoFurtherReloadAsync(1);
+        await AssertNoFurtherReloadAsync(1, other);
+
+        // Not awaited in the page: the reload it causes would cut the evaluation short.
+        await Page.EvaluateAsync("() => { BitBswup.skipWaiting({ force: true }); }");
+
+        await ExpectLoadsAsync(2);
+        await ExpectLoadsAsync(2, other);
+        await WaitForInteractiveAsync();
+        await WaitForInteractiveAsync(other);
+    }
+
+    [TestMethod]
     public async Task An_update_already_staged_when_a_page_loads_is_announced_there()
     {
         await Session.SetOptionsAsync(new { progress = new { autoReload = false } });

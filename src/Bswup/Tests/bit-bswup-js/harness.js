@@ -190,6 +190,22 @@ class FakeCacheStorage {
     }
 }
 
+// A MessageChannel that delivers in a microtask, so a test that settles sees the answer. Node's own
+// would deliver on the event loop, where the harness's settle() helpers don't reliably wait for it.
+class FakeMessageChannel {
+    constructor() {
+        const port = () => ({
+            onmessage: null, closed: false,
+            close() { this.closed = true; },
+            postMessage(data) { queueMicrotask(() => { if (!this.closed && !this.peer.closed) this.peer.onmessage?.({ data }); }); },
+        });
+        this.port1 = port();
+        this.port2 = port();
+        this.port1.peer = this.port2;
+        this.port2.peer = this.port1;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Service worker context
 // ---------------------------------------------------------------------------
@@ -225,6 +241,7 @@ export function createServiceWorkerContext({ fetchHandler, cacheStorageError } =
         Headers, // used by the worker's Range slicing (applyRangeHeader)
         Request: FakeRequest,
         Response: FakeResponse,
+        MessageChannel: FakeMessageChannel,
         caches,
         fetch: async (req) => {
             const url = typeof req === 'string' ? req : req.url;
@@ -448,6 +465,7 @@ export function createPageContext({ elements = {}, appContainer = null, readySta
         setInterval: (fn, ms) => { intervals.push({ fn, ms, cleared: false }); return intervals.length; },
         clearInterval: id => { if (intervals[id - 1]) intervals[id - 1].cleared = true; },
         URL, URLSearchParams,
+        MessageChannel: FakeMessageChannel,
         MutationObserver: class {
             constructor(cb) { this.cb = cb; this.observing = false; observers.push(this); }
             observe() { this.observing = true; }
@@ -556,7 +574,7 @@ export function createPageContext({ elements = {}, appContainer = null, readySta
         /** Dispatch an event to both targets, like a bubbling browser event reaching each. */
         fire(type) { [...(listeners[type] || []), ...(documentListeners[type] || [])].forEach(fn => fn()); },
         /** Deliver a message from the service worker to the page. */
-        message(data, source) { (api.swListeners?.message || []).forEach(fn => fn({ data, source: source || { postMessage() { } } })); },
+        message(data, source, ports = []) { (api.swListeners?.message || []).forEach(fn => fn({ data, ports, source: source || { postMessage() { } } })); },
         load(bundle) {
             vm.runInContext(readBundle(bundle), sandbox);
             // document.currentScript is only set while a classic script executes during parse;
@@ -573,13 +591,22 @@ export function createPageContext({ elements = {}, appContainer = null, readySta
     return api;
 }
 
-/** A fake ServiceWorker whose lifecycle the test drives by hand (via fireStateChange). */
+/**
+ * A fake ServiceWorker whose lifecycle the test drives by hand (via fireStateChange). It answers
+ * the page's CAN_RELOAD question with `otherTabsCanReload`, counting it in `asked` and not in `posted`.
+ */
 export function fakeWorker(state) {
     const listeners = [];
     return {
         state,
         posted: [],
-        postMessage(message) { this.posted.push(message); },
+        asked: 0,
+        otherTabsCanReload: true,
+        postMessage(message, transfer) {
+            if (message !== 'CAN_RELOAD') return void this.posted.push(message);
+            this.asked++;
+            transfer[0].postMessage(this.otherTabsCanReload);
+        },
         addEventListener(type, fn) { if (type === 'statechange') listeners.push(fn); },
         removeEventListener(type, fn) {
             const index = listeners.indexOf(fn);

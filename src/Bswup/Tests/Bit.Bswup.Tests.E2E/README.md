@@ -61,7 +61,7 @@ state of a test by that host name, and the suite drives it through `/_harness/` 
 | Asset navigation offline, `Range` requests answered with 206 from the cache | - | - | yes | yes |
 | `forcePrerender` (the `AlwaysPrerender` preset): navigations rendered by the server, the cached default document when the connection is refused or a gateway answers 502, the app's own errors passed through | - | - | yes | yes |
 | Passive mode, SRI accepted and tampered bytes rejected, transient failures retried, broken manifest, stall watchdog | - | - | yes | yes |
-| `AutoReload="false"` prompt, several tabs, update staged at load, `updateInterval` polling, failed update, two apps on one origin | - | - | yes | yes |
+| `AutoReload="false"` prompt, several tabs, a tab holding an update back (`canReload`), update staged at load, `updateInterval` polling, failed update, two apps on one origin | - | - | yes | yes |
 | `forceRefresh()`, the cleanup worker, hard reload | - | - | yes | yes |
 | Progress UI: splash and assets list, `ShowOnUpdate`, `HideApp`, interactively rendered `BswupProgress`, no handler at all | - | - | yes | yes |
 | Refused root scope on a sub-path | - | - | yes | yes |

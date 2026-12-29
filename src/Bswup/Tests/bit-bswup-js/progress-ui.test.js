@@ -245,6 +245,17 @@ describe('update ready', () => {
         expect(ctx.elements['bit-bswup-reload'].style.display).toBe('block');
     });
 
+    it('asks this tab too on an auto-reload, and leaves the button when a tab holds the update back', async () => {
+        const ctx = progressPage({ elements: fullSplash });
+        ctx.load('bit-bswup.progress.js');
+        const requests = [];
+        ctx.window.bitBswupHandler('DOWNLOAD_FINISHED', { firstInstall: false, reload: r => { requests.push(r); return Promise.resolve(false); } });
+        await ctx.settle();
+        expect(requests).toEqual([{ auto: true }]);
+        expect(ctx.elements['bit-bswup-reload'].style.display).toBe('block');
+        expect(ctx.elements['bit-bswup'].style.display).toBe('none'); // the app is in use
+    });
+
     // The update path's reload() NEVER settles (the page is about to navigate), so a silently
     // stalled skipWaiting - WAITING_SKIPPED / controllerchange never arriving - cannot surface
     // through reload() rejecting. A fallback timer must reveal the manual button anyway, so an

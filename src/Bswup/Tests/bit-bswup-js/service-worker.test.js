@@ -1666,3 +1666,46 @@ describe('cache identity is scoped per registration', () => {
         expect(Object.keys(sw.caches.snapshot()).sort()).toEqual(['bit-bswup:/other/ - v1', 'my-app-data']);
     });
 });
+
+// A page asks before it sends SKIP_WAITING; the worker puts the question to the other tabs.
+describe('CAN_RELOAD', () => {
+    /** Asks from the first client; each of `others` is a tab answering with that value (undefined: silent). */
+    async function ask(others) {
+        const sw = boot();
+        const [asking] = sw.clients;
+        const asked = [];
+        asking.postMessage = () => asked.push('asking');
+        others.forEach((answer, i) => {
+            sw.addClient().postMessage = (message, transfer) => {
+                asked.push(`${message} ${i}`);
+                if (answer !== undefined) transfer[0].postMessage(answer);
+            };
+        });
+
+        const channel = new sw.self.MessageChannel();
+        const answers = [];
+        channel.port1.onmessage = e => answers.push(e.data);
+        let waited;
+        sw.handlers.message({ data: 'CAN_RELOAD', source: asking, ports: [channel.port2], waitUntil: p => { waited = p; } });
+        await waited;
+        await sw.settle();
+        return { asked, answers };
+    }
+
+    it('says yes when there is no other tab, without asking the one that asked', async () => {
+        expect(await ask([])).toEqual({ asked: [], answers: [true] });
+    });
+
+    it('says yes when every other tab does', async () => {
+        expect(await ask([true, true])).toEqual({ asked: ['CAN_RELOAD 0', 'CAN_RELOAD 1'], answers: [true] });
+    });
+
+    it('says no when one of them does', async () => {
+        expect((await ask([true, false])).answers).toEqual([false]);
+    });
+
+    it('does not let a tab that never answers block the update, or hide another one\'s no', async () => {
+        expect((await ask([undefined])).answers).toEqual([true]);
+        expect((await ask([undefined, false])).answers).toEqual([false]);
+    });
+});

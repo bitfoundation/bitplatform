@@ -56,6 +56,14 @@ app.UseStaticFiles(new StaticFileOptions
 
 - `options`: The name of a global configuration object to read settings from. Defaults to `bitBswup`. Every option above can also be supplied as a property of that object (e.g. `window.bitBswup = { sw: 'my-sw.js', updateInterval: 3600 }` before the script loads); the object is merged over the built-in defaults first, and any script-tag attribute then overrides the matching property. This is the way to configure Bswup when the script is injected dynamically, where attribute-based configuration may not be readable.
 
+- `canReload`: A callback that says whether this tab can be reloaded right now. It is a function, so it is set on the `options` object only, and it can be set at any time, also after the script has loaded:
+
+  ```js
+  window.bitBswup = { canReload: () => !document.querySelector('form.dirty') };
+  ```
+
+  Activating an update reloads every open tab, so before Bswup does that it asks the other tabs of the app. While one of them returns `false`, the new version stays waiting. Only an explicit `false` holds it back: a tab without a `canReload`, one whose callback throws, and one that doesn't answer within two seconds all count as reloadable, so return the answer right away instead of asking the user in the callback. See `BitBswup.skipWaiting()` below for trying again and for forcing a required update.
+
 > You can remove any of these attributes, and use the default values mentioned above.
 
 5. Add a handler function like the below code to handle multiple events of the Bswup, or you can follow the full sample code which is provided in the Demo projects of this repo.
@@ -165,7 +173,8 @@ function bitBswupHandler(type, data) {
 > and avoids the classic failure where an old tab keeps running old app code while its
 > asset requests are served from the new version's cache (mismatched boot config / DLL
 > hashes). The first install is exempt: claiming a client for the first time starts Blazor
-> and does not trigger a reload.
+> and does not trigger a reload. A tab that can't take the reload right now can hold the update
+> back with the `canReload` option.
 
 6. Configure additional settings in the service-worker file like the following code:
 
@@ -304,7 +313,7 @@ Instead of writing the step-5 handler yourself, you can use the built-in splash/
 
 Component parameters (each maps to a `data-bit-bswup-*` attribute the script reads at load - the component emits no inline `<script>`, so it works under a strict Content-Security-Policy and when rendered by an interactive Blazor renderer):
 
-- `AutoReload` (default `true`): reload automatically when an update finishes. Set it to `false` to show the reload button and let the user accept the update instead.
+- `AutoReload` (default `true`): reload automatically when an update finishes. Set it to `false` to show the reload button and let the user accept the update instead. The button also appears when a tab's `canReload` holds the automatic reload back.
 - `ShowLogs` (default `false`): log lifecycle messages to the console.
 - `ShowAssets` (default `false`): list each downloaded asset inside the splash.
 - `AppContainer` (default `#app`): selector of the element to hide while installing (used with `HideApp`). An invalid selector is tolerated - the splash still works, only the hiding is skipped.
@@ -335,7 +344,8 @@ Bswup exposes a small global `BitBswup` object on the page so you can drive the 
 
 - `BitBswup.checkForUpdate()`: Asks the browser to re-fetch the service-worker script and check for a new version. If a new version is found, the normal update flow runs (`updateFound` -> `stateChanged` -> `updateReady`/`downloadFinished`). If the app is already on the latest version, Bswup raises the `updateNotFound` event so you can stop a spinner or show an "up to date" message. If the check itself fails for a transient reason (offline, server hiccup, a throttled background tab), Bswup raises the non-blocking `updateCheckFailed` event instead of the install-path `error` event, so the default progress handler does **not** hide the app or show the install-failed UI; the payload still carries `reason`/`message` so you can surface it yourself. This is the registration-aware version that powers the built-in polling; it is safe to call as often as you like.
 - `BitBswup.persistStorage()`: Requests durable, eviction-resistant storage for the origin via `navigator.storage.persist()` and resolves with a boolean saying whether storage is now persistent. Without it the caches are best-effort and can be reclaimed by the browser (see the `persistStorage` script-tag attribute above, which automates this request at startup). Calling it from a user gesture - after login, from an "install app" button - has the best chance of being granted. Safe to call repeatedly: an already-persistent origin resolves `true` without prompting again, and unsupported browsers resolve `false` with a console warning.
-- `BitBswup.skipWaiting()`: If an update has finished downloading and is waiting, this activates it immediately (equivalent to calling the `reload` callback you receive in `updateReady`/`downloadFinished`). Returns `true` when there was a waiting worker to activate, otherwise `false`.
+- `BitBswup.skipWaiting()`: If an update has finished downloading and is waiting, this activates it immediately (equivalent to calling the `reload` callback you receive in `updateReady`/`downloadFinished`). Returns `true` when there was a waiting worker to activate, otherwise `false`. The app's other open tabs are asked first (see the `canReload` option above): while one of them can't be reloaded, the version stays waiting and this returns `false`, so try again later. The calling tab isn't asked, as your code has already decided for it. `BitBswup.skipWaiting({ force: true })` doesn't ask, for a required update.
+  The `reload` callback works the same way for an update: it takes `{ force: true }` too, and its promise resolves with `false` when a tab holds the update back (otherwise it stays pending until the page reloads). A handler that calls it without the user having accepted the update should pass `{ auto: true }`, which asks the calling tab as well; the built-in `AutoReload` does that, and shows the reload button when the update is held back.
 - `BitBswup.forceRefresh(cacheFilter?)`: Clears caches, unregisters the service worker controlling the current page, and reloads. Use this as a last-resort "reset" when a client gets into a bad state. It only removes this app's own registration (the one whose scope controls the current page, via `navigator.serviceWorker.getRegistration()`), not every same-origin service worker - so other apps or sub-apps mounted under different scopes on the same origin are left untouched. By default it clears only the caches this app and Blazor own: the app's scope-qualified Bswup buckets (`bit-bswup:<scope-path> - ...`), legacy scope-less `bit-bswup - ...` buckets, and `blazor-resources` caches - a sibling Bswup app's scoped buckets are spared, and app-owned CacheStorage buckets (Workbox add-ons, offline app-data, cached API responses) are left intact, since those can hold data with no other copy. To change what gets cleared, pass an optional `cacheFilter`: a string (prefix match against the cache name, e.g. `'bit-bswup'`), a `RegExp` (tested against the cache name), or a predicate function `(key) => boolean` that returns `true` for caches to delete. Pass `() => true` to wipe **every** cache on the origin:
 
 ```js

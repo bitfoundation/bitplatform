@@ -1476,3 +1476,110 @@ describe('malformed worker messages', () => {
         expect(() => ctx.message(JSON.stringify({ type: 'progress', data: null }))).not.toThrow();
     });
 });
+
+// Activating a staged version reloads every open tab, so the tabs are asked first.
+describe('canReload', () => {
+    /** A page running the old version with an update staged; `bitBswup` is its options object. */
+    async function stagedPage({ bitBswup, active = fakeWorker('activated') } = {}) {
+        const staged = fakeWorker('installed');
+        const registration = { active, waiting: staged, installing: null, addEventListener() { }, update: async () => { } };
+        const ctx = page({}, { swOptions: { registration, controller: active } });
+        const seen = [];
+        ctx.window.bitBswupHandler = (message, data) => seen.push([message, data]);
+        if (bitBswup) ctx.window.bitBswup = bitBswup;
+        ctx.load('bit-bswup.js');
+        await ctx.settle();
+        return { ctx, staged, reload: seen.find(([message]) => message === 'UPDATE_READY')?.[1].reload };
+    }
+
+    /** What the page answers when the worker asks it on another tab's behalf. */
+    async function answerOf(ctx) {
+        const channel = new ctx.window.MessageChannel();
+        const answers = [];
+        channel.port1.onmessage = e => answers.push(e.data);
+        ctx.message('CAN_RELOAD', undefined, [channel.port2]);
+        await ctx.settle();
+        return answers;
+    }
+
+    it('skipWaiting() activates the staged version when the other tabs allow it', async () => {
+        const { ctx, staged } = await stagedPage();
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.asked).toBe(1);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting() leaves the version waiting and returns false when a tab says no', async () => {
+        const { ctx, staged } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(false);
+        expect(staged.posted).toEqual([]);
+
+        staged.otherTabsCanReload = true;
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting({ force: true }) does not ask', async () => {
+        const { ctx, staged } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await ctx.window.BitBswup.skipWaiting({ force: true })).toBe(true);
+        expect(staged.asked).toBe(0);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting() does not ask on a first install, which reloads nothing', async () => {
+        const { ctx, staged } = await stagedPage({ active: null });
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.asked).toBe(0);
+    });
+
+    it('reload() resolves with false when a tab says no, and can be tried again', async () => {
+        const { ctx, staged, reload } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await reload()).toBe(false);
+        expect(staged.posted).toEqual([]);
+        expect(ctx.reloads.count).toBe(0);
+
+        staged.otherTabsCanReload = true;
+        reload();
+        await ctx.settle();
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('reload({ force: true }) does not ask', async () => {
+        const { ctx, staged, reload } = await stagedPage({ bitBswup: { canReload: () => false } });
+        reload({ force: true, auto: true });
+        await ctx.settle();
+        expect(staged.asked).toBe(0);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    // The documented wiring is button.onclick = data.reload, so it is also called with an event.
+    it('reload() asks this tab only for an automatic reload', async () => {
+        const { ctx, staged, reload } = await stagedPage({ bitBswup: { canReload: () => false } });
+        expect(await reload({ auto: true })).toBe(false);
+        expect(staged.posted).toEqual([]);
+
+        reload({ type: 'click' });
+        await ctx.settle();
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('answers for this tab, and only an explicit false is a no', async () => {
+        const { ctx } = await stagedPage({ bitBswup: { canReload: () => false } });
+        expect(await answerOf(ctx)).toEqual([false]);
+
+        for (const canReload of [() => true, () => undefined, () => { throw new Error('bug'); }, undefined]) {
+            ctx.window.bitBswup.canReload = canReload;
+            expect(await answerOf(ctx)).toEqual([true]);
+        }
+    });
+
+    it('picks up a canReload the app sets after startup', async () => {
+        const { ctx } = await stagedPage();
+        expect(await answerOf(ctx)).toEqual([true]);
+        ctx.window.bitBswup = { canReload: () => false };
+        expect(await answerOf(ctx)).toEqual([false]);
+    });
+});
