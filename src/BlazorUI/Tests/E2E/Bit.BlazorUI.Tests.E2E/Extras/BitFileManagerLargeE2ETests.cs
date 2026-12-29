@@ -175,9 +175,15 @@ public class BitFileManagerLargeE2ETests : E2ETestBase
         await Expect(Page.Locator("#flm-del-done")).ToHaveTextAsync("Delete 1000, 0 failed", new() { Timeout = 60_000 });
         await Expect(Page.Locator("#flm-del .bit-flm-emp")).ToBeVisibleAsync();
 
+        // The job is drawn as it starts. How far it has gone is drawn again between its slices, so the bar moves on where the
+        // delete outlasts one: on WebAssembly. On Blazor Server the 1,000 deletes of the in-memory provider are over before
+        // anything more is drawn.
         var progress = await Page.EvaluateAsync<int[]>("() => window.__flmProgress");
         Assert.IsTrue(progress.Length > 0, "The progress bar was shown.");
-        Assert.IsTrue(progress.Any(p => p is > 0 and < 1000), $"The progress bar moved on as the files went ({string.Join(", ", progress.Take(20))}).");
+        if (IsWasm)
+        {
+            Assert.IsTrue(progress.Any(p => p is > 0 and < 1000), $"The progress bar moved on as the files went ({string.Join(", ", progress.Take(20))}).");
+        }
 
         if (IsChromium)
         {

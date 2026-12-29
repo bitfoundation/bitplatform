@@ -84,6 +84,12 @@ public partial class BitFileManager
                 return;
         }
 
+        // A job of the file manager's own draws the list a tenth of a second apart while it runs, and again once it is over:
+        // a change - its own, which a provider raises item by item, among them - waits for that rather than build and draw
+        // the rows once per item, which on WebAssembly is what kept the page busy (BL-56 §10). Not while the job waits for
+        // the user's answer to a conflict, which can be a long time.
+        if (_job is { Running: true } && _conflict is null) return;
+
         await FlushChangesAsync();
         StateHasChanged();
     }

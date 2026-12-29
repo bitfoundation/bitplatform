@@ -538,9 +538,12 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         var thumbnail = Tile("flm-views", "photo.png").Locator("img");
         await Expect(thumbnail).ToBeVisibleAsync();
-        // It loads lazily: out of view it never does, and decode() would wait for it forever.
+        // It loads lazily: out of view it never does. Once in view the load starts when the browser gets to it, and until
+        // then decode() has no request to wait for - Firefox rejects it at once (EncodingError) and Chromium waits - so
+        // wait for the load to be over, a failed one included, and read what it drew.
         await thumbnail.ScrollIntoViewIfNeededAsync();
-        Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("async e => { await e.decode().catch(() => {}); return e.naturalWidth; }"));
+        await Expect(thumbnail).ToHaveJSPropertyAsync("complete", true);
+        Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("e => e.naturalWidth"));
 
         await tiles.Nth(0).ClickAsync();
         await Page.Keyboard.PressAsync("ArrowRight");

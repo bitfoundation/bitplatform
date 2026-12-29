@@ -47,6 +47,13 @@ internal sealed class _BitFileManagerRow
     // What it is sorted by in a column of the app's own: the column's SortValue, or its text.
     public object? SortKey { get; set; }
 
+    // Its place in the natural order of the names of the rows it was ranked with - the same for two rows of the same name -
+    // and the ranking that gave it: a sort compares these, not the names, which a culture compares slowly where .NET is
+    // interpreted (WebAssembly).
+    public int NameRank { get; set; }
+
+    public int NameRanking { get; set; } = -1;
+
     // The attributes of its element (the list's item), kept between the renders whose version and index are the same:
     // what is selected, the Escape claim, the handlers.
     public Dictionary<string, object>? Attributes { get; set; }

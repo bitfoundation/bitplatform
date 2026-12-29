@@ -91,6 +91,9 @@ public partial class BitFileManager : BitComponentBase
     private List<_BitFileManagerRow> _rows = [];
     private readonly Dictionary<string, _BitFileManagerRow> _rowsById = new(StringComparer.Ordinal);
     private int _rowsGeneration;
+    // The ranking of the names the rows carry (NameRank) and the culture it ranked them in.
+    private int _nameRanking;
+    private CompareInfo? _nameRankCompare;
     private Func<BitFileManagerItem, bool>? _filter;
 
     // The navigation under way: its token, the folder it goes to (null for the root, until the root is known), and what a
@@ -1447,13 +1450,57 @@ public partial class BitFileManager : BitComponentBase
             }
         }
 
-        rows.Sort(new _BitFileManagerSorter(sort, CultureInfo.CurrentCulture));
+        // Ranking the names sorts the rows by name, which is the order asked for when it is by name from A to Z.
+        var culture = CultureInfo.CurrentCulture;
+        var reranked = RankNames(rows, culture);
+        if (reranked is false || sort != new BitFileManagerSort(BitFileManagerSortColumn.Name, false))
+        {
+            rows.Sort(new _BitFileManagerSorter(sort, culture, ranked: true));
+        }
 
         for (var i = 0; i < rows.Count; i++) rows[i].Index = i;
 
         _rows = rows;
         _keptCount = kept;
         _attributesVersion++;
+    }
+
+    // Gives the rows the places of their names in natural order, unless every one of them already has one of the same ranking
+    // in the same culture - a sort, a search narrowing the rows - so the names are compared in the culture once per set of
+    // rows rather than at every sort. The ranking sorts them by name from A to Z, folders first (whose ranks are never
+    // compared with the files'), and two rows of the same name share a rank: names compare as equal only when they are the
+    // same characters. Answers whether it ranked them.
+    private bool RankNames(List<_BitFileManagerRow> rows, CultureInfo culture)
+    {
+        var ranking = _nameRanking;
+        if (Equals(_nameRankCompare, culture.CompareInfo) && rows.TrueForAll(r => r.NameRanking == ranking)) return false;
+
+        // A provider usually lists a folder in the order of its names already: one look along the rows tells, where a sort
+        // compares each of them with a dozen others.
+        var byName = new _BitFileManagerSorter(new BitFileManagerSort(BitFileManagerSortColumn.Name, false), culture);
+        if (InOrder(rows, byName) is false) rows.Sort(byName);
+
+        ranking = ++_nameRanking;
+        _nameRankCompare = culture.CompareInfo;
+        var rank = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i > 0 && string.Equals(rows[i].Item.Name, rows[i - 1].Item.Name, StringComparison.Ordinal) is false) rank++;
+            rows[i].NameRank = rank;
+            rows[i].NameRanking = ranking;
+        }
+
+        return true;
+    }
+
+    private static bool InOrder(List<_BitFileManagerRow> rows, _BitFileManagerSorter sorter)
+    {
+        for (var i = 1; i < rows.Count; i++)
+        {
+            if (sorter.Compare(rows[i - 1], rows[i]) > 0) return false;
+        }
+
+        return true;
     }
 
     // What a column of the app's own sorts an item by.

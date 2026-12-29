@@ -4,16 +4,19 @@ namespace Bit.BlazorUI;
 
 // Sorts the rows of a BitFileManager (BL-56 §9): folders first, then by the column in its direction (a built-in one, or one of
 // the app's own by the values read once per row into its SortKey), then by name and, for names the culture takes as equal,
-// by their characters and their ids, so two sorts of the same rows always agree.
+// by their characters and their ids, so two sorts of the same rows always agree. Rows whose names were ranked (NameRank) are
+// compared by their ranks instead, which order them the same way.
 internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
 {
     private readonly BitFileManagerSort _sort;
     private readonly CompareInfo _compare;
+    private readonly bool _ranked;
 
-    public _BitFileManagerSorter(BitFileManagerSort sort, CultureInfo culture)
+    public _BitFileManagerSorter(BitFileManagerSort sort, CultureInfo culture, bool ranked = false)
     {
         _sort = sort;
         _compare = culture.CompareInfo;
+        _ranked = ranked;
     }
 
     public int Compare(_BitFileManagerRow? x, _BitFileManagerRow? y)
@@ -40,7 +43,7 @@ internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
         // their order whichever way the sizes run), unless the names are the column.
         if (order != 0) return _sort.Descending ? -order : order;
 
-        order = CompareNames(a.Name, b.Name, _compare);
+        order = _ranked ? x.NameRank.CompareTo(y.NameRank) : CompareNames(a.Name, b.Name, _compare);
         if (_sort.Descending && _sort.Key is null && _sort.Column == BitFileManagerSortColumn.Name) order = -order;
 
         return order != 0 ? order : string.CompareOrdinal(a.Id, b.Id);
@@ -103,7 +106,13 @@ internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
             while (i < a.Length && char.IsAsciiDigit(a[i]) is false) i++;
             while (j < b.Length && char.IsAsciiDigit(b[j]) is false) j++;
 
-            var text = compare.Compare(a.AsSpan(textStartA, i - textStartA), b.AsSpan(textStartB, j - textStartB), CompareOptions.IgnoreCase);
+            // The same characters are equal in every culture: names that share a prefix or an extension (log-, .txt) are
+            // only compared in the culture where they differ, which is slow where .NET is interpreted (WebAssembly).
+            var textA = a.AsSpan(textStartA, i - textStartA);
+            var textB = b.AsSpan(textStartB, j - textStartB);
+            if (textA.SequenceEqual(textB)) continue;
+
+            var text = compare.Compare(textA, textB, CompareOptions.IgnoreCase);
             if (text != 0) return text;
         }
 

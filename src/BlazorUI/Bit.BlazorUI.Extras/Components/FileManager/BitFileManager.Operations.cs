@@ -305,6 +305,10 @@ public partial class BitFileManager
 
         try
         {
+            // The job is drawn as it starts - its progress, its Cancel - before its first item: one that is over within a
+            // slice would otherwise run, and end, without ever being shown.
+            await Task.Yield();
+
             await RunJobAsync(provider, job);
 
             // Before another job can start, which would paste again what this one moved; not another provider's clipboard, which
@@ -426,6 +430,8 @@ public partial class BitFileManager
 
             if (Stopwatch.GetTimestamp() - yielded >= SliceTicks)
             {
+                // How far it has gone is drawn with every slice; the rows wait for the list's next drawing.
+                StateHasChanged();
                 await Task.Yield();
                 yielded = Stopwatch.GetTimestamp();
             }
@@ -512,6 +518,9 @@ public partial class BitFileManager
     // answers for the user.
     private async Task<BitFileManagerConflict?> AskConflictAsync(_BitFileManagerJob job, BitFileManagerItem item, BitFileManagerItem target, int remaining)
     {
+        // The changes the job left for its next drawing are drawn now, with the question: it can wait a long time.
+        await FlushChangesAsync();
+
         var question = new _BitFileManagerConflict(item, target, remaining);
         _conflict = question;
         StateHasChanged();
