@@ -46,6 +46,7 @@
     {
         <div class="bit-vir-spc" role="presentation" style="@GetSpacerStyle()" data-bit-vir-scroll="@_renderedScroll">
             <div class="bit-vir-blk" role="presentation" style="@GetBlockStyle()">
+                @{ _itemKeys.Clear(); }
                 @foreach (var index in GetRenderedIndices())
                 {
                     var hasItem = TryGetItem(index, out var item);

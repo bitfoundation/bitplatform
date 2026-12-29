@@ -1775,6 +1775,28 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.AreEqual("2", component.FindAll(".bit-vir-itm").Single(e => e.TextContent == "b").GetAttribute("data-bit-vir-index"));
     }
 
+    [TestMethod]
+    public void BitVirtualizeShouldRenderAnItemThatComesTwice()
+    {
+        SetupViewport(300);
+
+        var component = RenderComponent<BitVirtualize<string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new[] { "a", "b", "c" });
+            parameters.Add(p => p.ItemSize, 50);
+            parameters.Add(p => p.ItemKey, s => s);
+            parameters.Add(p => p.ItemTemplate, s => b => b.AddContent(0, s));
+        });
+
+        string[] Rows() => [.. component.FindAll(".bit-vir-itm").Select(e => e.TextContent)];
+
+        component.Render(p => p.Add(x => x.Items, new[] { "a", "b", "b", "c", "b" }));
+        CollectionAssert.AreEqual(new[] { "a", "b", "b", "c", "b" }, Rows());
+
+        component.Render(p => p.Add(x => x.Items, new[] { "b", "c", "b" }));
+        CollectionAssert.AreEqual(new[] { "b", "c", "b" }, Rows());
+    }
+
 
 
     // ---------------------------------------------------------------- dynamic sizes
