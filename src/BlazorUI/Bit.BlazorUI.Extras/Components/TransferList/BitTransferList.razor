@@ -46,6 +46,18 @@
             }
 
             @PanelFragment(_target)
+
+            @if (Reorderable && ReadOnly is false)
+            {
+                var orderable = GetOrderable();
+
+                <div style="@Styles?.OrderActions" class="bit-tsl-ord @Classes?.OrderActions">
+                    @OrderButton(BitTransferListOrder.Top, Words.MoveToTopText, "DoubleChevronUp", null, orderable.Top)
+                    @OrderButton(BitTransferListOrder.Up, Words.MoveUpText, "Up", "Alt+ArrowUp", orderable.Up)
+                    @OrderButton(BitTransferListOrder.Down, Words.MoveDownText, "Up bit-tsl-dwn", "Alt+ArrowDown", orderable.Down)
+                    @OrderButton(BitTransferListOrder.Bottom, Words.MoveToBottomText, "DoubleChevronUp bit-tsl-dwn", null, orderable.Bottom)
+                </div>
+            }
         </div>
     </div>
 
@@ -63,7 +75,7 @@
         }
     }
 
-    @* What screen readers hear of a move. *@
+    @* What screen readers hear of a move and of a search. *@
     <div class="bit-tsl-liv" aria-live="polite" aria-atomic="true">@_announcement</div>
 </div>
 
@@ -74,6 +86,9 @@
         var isTarget = panel.Side is BitTransferListSide.Target;
         var footer = isTarget ? TargetFooterTemplate : SourceFooterTemplate;
 
+        // A search that matched nothing, which is told apart from a list with nothing in it.
+        var noResults = panel.Shown.Count == 0 && panel.Items.Count > 0;
+
         <div style="@Styles?.Panel" class="bit-tsl-pnl @Classes?.Panel">
             <div style="@Styles?.Header" class="bit-tsl-hdr @Classes?.Header">
                 @if (NoSelectAll is false && ReadOnly is false)
@@ -82,11 +97,11 @@
 
                     <BitCheckbox Value="panel.AllMarked"
                                  ValueChanged="(bool _) => ToggleAll(panel)"
-                                 Indeterminate="@(panel.AllMarked is false && panel.Marked.Count > 0)"
+                                 Indeterminate="@(panel.AllMarked is false && panel.ShownMarks > 0)"
                                  IndeterminateChanged="(bool _) => { }"
                                  Title="@selectAll"
                                  AriaLabel="@selectAll"
-                                 Disabled="@(Disabled || panel.Movable.Count == 0)"
+                                 Disabled="@(Disabled || panel.ShownMovable.Count == 0)"
                                  NoValidate
                                  Styles="Styles?.SelectAll"
                                  Classes="Classes?.SelectAll"
@@ -96,14 +111,34 @@
                 <span id="@CountIdOf(panel)" style="@Styles?.Count" class="bit-tsl-cnt @Classes?.Count">@CountOf(panel)</span>
             </div>
 
-            @* Delete is heard here, after the list itself has: it does nothing with the key, but by then it knows the item the
-               key was pressed on. *@
-            <div class="bit-tsl-lst"
+            @if (ShowSearchBox)
+            {
+                var search = Words.Format(w => w.SearchFormat, title);
+
+                <BitSearchBox @ref="panel.SearchBox"
+                              Value="@panel.SearchText"
+                              ValueChanged="(string? text) => HandleOnSearchAsync(panel, text)"
+                              Immediate
+                              DebounceTime="SearchDebounceTime"
+                              AriaLabel="@search"
+                              Placeholder="@search"
+                              ClearButtonAriaLabel="@Words.ClearSearchText"
+                              AutoComplete="off"
+                              Disabled="Disabled"
+                              NoValidate
+                              Styles="Styles?.SearchBox"
+                              Classes="Classes?.SearchBox"
+                              Class="bit-tsl-sch" />
+            }
+
+            @* Delete and the keys that order the items are heard here, after the list itself has: it does nothing with them,
+               but by then it knows the item the key was pressed on. *@
+            <div @ref="panel.ListRef" class="bit-tsl-lst"
                  @onkeydown="@(isTarget && Locked is false ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnTargetKeyDown) : default)">
                 <BitListBox @ref="panel.ListBox"
                             TItem="TItem"
                             TValue="TValue"
-                            Items="panel.Items"
+                            Items="panel.Shown"
                             NameSelectors="NameSelectors"
                             ItemTemplate="ItemTemplate"
                             MultiSelect="@(ReadOnly is false)"
@@ -111,7 +146,7 @@
                             ValuesChanged="(IEnumerable<TValue?>? values) => panel.Mark(values)"
                             OnActivateItem="@(Locked ? default : EventCallback.Factory.Create<TItem>(this, item => MoveItemAsync(panel, item)))"
                             EmptyText="@EmptyText"
-                            EmptyTemplate="EmptyTemplate"
+                            EmptyTemplate="@(noResults ? NoResultsFragment : EmptyTemplate)"
                             AriaLabel="@title"
                             InputHtmlAttributes="GetListAttributes(panel)"
                             Required="@(isTarget && Required)"
@@ -146,11 +181,42 @@
                    Title="@label"
                    AriaLabel="@label"
                    aria-keyshortcuts="@(all ? null : fromSource ? "Enter" : "Delete")"
-                   Disabled="@(Disabled || (all ? from.Movable.Count : from.Marked.Count) == 0)"
+                   Disabled="@(Disabled || (all ? from.ShownMovable.Count : from.Marked.Count) == 0)"
                    AllowDisabledFocus="@(Disabled is false)"
-                   OnClick="() => MoveAsync(from, all ? from.Movable : from.Marked)"
+                   OnClick="() => MoveAsync(from, all ? from.ShownMovable : from.Marked)"
                    Styles="Styles?.MoveButton"
                    Classes="Classes?.MoveButton"
                    Class="@($"bit-btn-dft-ter bit-tsl-btn {(all ? "bit-tsl-mva" : "bit-tsl-mov")}")" />
+    };
+
+    private RenderFragment OrderButton(BitTransferListOrder order, string label, string icon, string? shortcut, bool available) => __builder =>
+    {
+        <BitButton IconOnly
+                   IconName="@icon"
+                   Variant="BitVariant.Outline"
+                   ButtonType="BitButtonType.Button"
+                   Title="@label"
+                   AriaLabel="@label"
+                   aria-keyshortcuts="@shortcut"
+                   Disabled="@(available is false)"
+                   AllowDisabledFocus="@(Disabled is false)"
+                   OnClick="() => ReorderAsync(_target.Marked, order)"
+                   Styles="Styles?.OrderButton"
+                   Classes="Classes?.OrderButton"
+                   Class="bit-btn-dft-ter bit-tsl-obn" />
+    };
+
+    private RenderFragment NoResultsFragment => __builder =>
+    {
+        <div style="@Styles?.NoResults" class="bit-tsl-nor @Classes?.NoResults">
+            @if (NoResultsTemplate is not null)
+            {
+                @NoResultsTemplate
+            }
+            else
+            {
+                @(NoResultsText ?? BitStrings.Current.NoResultsFound)
+            }
+        </div>
     };
 }

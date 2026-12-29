@@ -3,7 +3,8 @@
 /// <summary>
 /// End-to-end tests of BitTransferList (/e2e/transferlist) in a real browser: moving items with the buttons, a double click,
 /// Enter and Delete; where the focus is after each; what is said of a move; a page that is asked first; an EditForm that is
-/// validated and never submitted by the buttons in it; the read-only and disabled looks; the lists side by side, stacked and
+/// validated and never submitted by the buttons in it; searching the lists, with the marks a search hides; ordering the
+/// chosen items with the buttons and with Alt and the arrows; the read-only and disabled looks; the lists side by side, stacked and
 /// mirrored, with the arrows of the buttons pointing where the items go; axe; and forced colors.
 /// </summary>
 [TestClass]
@@ -154,6 +155,114 @@ public class BitTransferListE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ASearch_FiltersItsList_KeepsTheMarks_AndSubmitsNoForm()
+    {
+        await OpenAsync(Url);
+        var search = Page.Locator("#tsl-search .bit-tsl-sch input").First;
+        var count = Page.Locator("#tsl-search .bit-tsl-cnt").First;
+
+        await search.PressSequentiallyAsync("AL");
+        await Expect(Options("tsl-search", 0)).ToHaveTextAsync(["Alan"]);
+        await Expect(Said("tsl-search")).ToContainTextAsync("1 result available");
+
+        // The list is the next stop after the search box, past nothing but itself.
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Option("tsl-search", 0, "Alan")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Space");
+
+        // Enter commits a search at once, and leaves the form alone.
+        await search.FillAsync("bar");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Options("tsl-search", 0)).ToHaveTextAsync(["Barbara"]);
+        await Expect(count).ToHaveTextAsync("1 of 6 selected, 1 not shown");
+        await Expect(Text("search-submitted")).ToHaveTextAsync("0");
+
+        await Option("tsl-search", 0, "Barbara").ClickAsync();
+        await Button("tsl-search", "Move to Chosen").ClickAsync();
+        await Expect(Text("search-value")).ToHaveTextAsync("alan,barbara");
+        await Expect(List("tsl-search", 0)).ToHaveTextAsync("No results found");
+        await Expect(Options("tsl-search", 1)).ToHaveTextAsync(["Alan", "Barbara"]);
+
+        // Escape clears it, with the focus still in the box.
+        await search.FocusAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Options("tsl-search", 0)).ToHaveTextAsync(["Ada", "Dennis", "Grace", "Linus"]);
+        await Expect(search).ToBeFocusedAsync();
+        await Expect(Text("search-submitted")).ToHaveTextAsync("0");
+    }
+
+    [TestMethod]
+    public async Task TheOrderButtons_MoveTheMarkedItems_KeepTheFocus_AndTheItemsInView()
+    {
+        await OpenAsync(Url);
+
+        await Option("tsl-order", 1, "Step 1").ClickAsync();
+        await Expect(OrderButton("tsl-order", "Move up")).ToHaveAttributeAsync("aria-disabled", "true");
+
+        await OrderButton("tsl-order", "Move to bottom").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Text("order-value")).ToHaveTextAsync("2,3,4,5,6,7,8,1");
+        await Expect(Said("tsl-order")).ToContainTextAsync("Step 1 moved to position 8 of 8.");
+        await Expect(OrderButton("tsl-order", "Move to bottom")).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(OrderButton("tsl-order", "Move to bottom")).ToBeFocusedAsync();
+        await AssertInViewAsync("Step 1");
+
+        // Still selected, so it goes on.
+        await OrderButton("tsl-order", "Move up").ClickAsync();
+        await OrderButton("tsl-order", "Move up").ClickAsync();
+        await Expect(Text("order-value")).ToHaveTextAsync("2,3,4,5,6,1,7,8");
+
+        await OrderButton("tsl-order", "Move to top").ClickAsync();
+        await Expect(Text("order-value")).ToHaveTextAsync("1,2,3,4,5,6,7,8");
+        await AssertInViewAsync("Step 1");
+    }
+
+    [TestMethod]
+    public async Task AltWithTheArrows_OrdersTheItems_WithTheFocusOnTheItem()
+    {
+        await OpenAsync(Url);
+
+        await Options("tsl-order", 1).First.FocusAsync();
+        var scroll = await Page.EvaluateAsync<double>("() => window.scrollY");
+
+        await Page.Keyboard.PressAsync("Alt+ArrowDown");
+        await Expect(Text("order-value")).ToHaveTextAsync("2,1,3,4,5,6,7,8");
+        await Expect(Option("tsl-order", 1, "Step 1")).ToBeFocusedAsync();
+
+        for (var i = 0; i < 5; i++) await Page.Keyboard.PressAsync("Alt+ArrowDown");
+        await Expect(Text("order-value")).ToHaveTextAsync("2,3,4,5,6,7,1,8");
+        await Expect(Option("tsl-order", 1, "Step 1")).ToBeFocusedAsync();
+        await AssertInViewAsync("Step 1");
+
+        await Page.Keyboard.PressAsync("Alt+ArrowUp");
+        await Expect(Text("order-value")).ToHaveTextAsync("2,3,4,5,6,1,7,8");
+        Assert.AreEqual(scroll, await Page.EvaluateAsync<double>("() => window.scrollY"), 1, "the page stays where it is.");
+
+        // An arrow alone only moves the keyboard.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Option("tsl-order", 1, "Step 7")).ToBeFocusedAsync();
+        await Expect(Text("order-value")).ToHaveTextAsync("2,3,4,5,6,1,7,8");
+    }
+
+    [TestMethod]
+    public async Task TheOrderButtons_StandBesideTheChosenList_OrUnderIt()
+    {
+        await OpenAsync(Url);
+
+        var (left, right) = await BoxesAsync("tsl-order");
+        var buttons = (await Page.Locator("#tsl-order .bit-tsl-ord").BoundingBoxAsync())!;
+        Assert.AreEqual(left.Y, right.Y, 1);
+        Assert.AreEqual(left.Width, right.Width, 1);
+        Assert.IsTrue(buttons.X >= right.X + right.Width);
+        Assert.IsTrue(buttons.Height > buttons.Width);
+
+        var (_, bottom) = await BoxesAsync("tsl-order-narrow");
+        buttons = (await Page.Locator("#tsl-order-narrow .bit-tsl-ord").BoundingBoxAsync())!;
+        Assert.IsTrue(buttons.Y >= bottom.Y + bottom.Height);
+        Assert.IsTrue(buttons.Width > buttons.Height);
+    }
+
+    [TestMethod]
     public async Task ReadOnlyLists_CanBeReadWithTheKeyboard_AndDisabledOnesAreLeftOut()
     {
         await OpenAsync(Url);
@@ -207,10 +316,18 @@ public class BitTransferListE2ETests : E2ETestBase
 
         await Option("tsl-basic", 0, "Ada").ClickAsync();
         await Button("tsl-ask", "Move all to Chosen").FocusAsync();
+
+        // A search that finds nothing, and one that hides a selected item.
+        await Page.Locator("#tsl-search .bit-tsl-sch input").First.FillAsync("nobody");
+        await Expect(Page.Locator("#tsl-search .bit-tsl-nor")).ToBeVisibleAsync();
+        await Option("tsl-order", 1, "Step 2").ClickAsync();
+        await Page.Locator("#tsl-order .bit-tsl-sch input").Nth(1).FillAsync("3");
+        await Expect(Options("tsl-order", 1)).ToHaveCountAsync(1);
+
         await Text("btn-submit").ClickAsync();
         await Expect(Page.Locator("#tsl-form .bit-tsl-err")).ToBeVisibleAsync();
 
-        foreach (var id in new[] { "basic", "ask", "form", "readonly", "disabled", "narrow", "rtl" })
+        foreach (var id in new[] { "basic", "ask", "form", "search", "order", "order-narrow", "readonly", "disabled", "narrow", "rtl" })
         {
             await AssertNoAxeViolationsAsync($"#tsl-{id}");
         }
@@ -230,6 +347,16 @@ public class BitTransferListE2ETests : E2ETestBase
 
     private async Task<(LocatorBoundingBoxResult Source, LocatorBoundingBoxResult Target)> BoxesAsync(string id)
         => ((await List(id, 0).BoundingBoxAsync())!, (await List(id, 1).BoundingBoxAsync())!);
+
+    private ILocator OrderButton(string id, string name) => Page.Locator($"#{id} .bit-tsl-obn[aria-label='{name}']");
+
+    private async Task AssertInViewAsync(string text)
+    {
+        var list = (await List("tsl-order", 1).BoundingBoxAsync())!;
+        var item = (await Option("tsl-order", 1, text).BoundingBoxAsync())!;
+
+        Assert.IsTrue(item.Y >= list.Y - 1 && item.Y + item.Height <= list.Y + list.Height + 1, $"{text} is in view.");
+    }
 
     // The angles the arrows are turned by: move and move back, then move all and move all back.
     private async Task AssertArrowsAsync(string id, params int[] angles)

@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// <summary>
 /// BitTransferList is a form input for choosing some items out of many, drawn as two lists side by side: what can still be
 /// chosen, and what has been. The user selects items in one list and moves them to the other with the buttons between them,
-/// the keyboard or a double click.
+/// the keyboard or a double click, and can search the lists and order the chosen items where the page lets them.
 /// </summary>
 /// <remarks>
 /// <see cref="Items"/> holds every item, chosen or not, and <see cref="BitInputBase{TValue}.Value"/> the values of the chosen
@@ -19,6 +19,12 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem, TValue> : BitInputBase<ICollection<TValue>?> where TItem : class
 {
+    // How long typing has to pause before the list is searched.
+    private const int SearchDebounceTime = 150;
+
+    // The keys the chosen list is ordered with, which would scroll the page by themselves in some browsers.
+    private static readonly string[] _orderKeys = ["Alt+ArrowUp", "Alt+ArrowDown"];
+
     private readonly Panel _source = new(BitTransferListSide.Source);
     private readonly Panel _target = new(BitTransferListSide.Target);
 
@@ -28,9 +34,14 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     private string? _announcement;
     private bool _announceTick;
 
-    // The value before the last move that was announced, which a page that does not take the move hands back.
+    // The value before the last change that was announced, which a page that does not take the change hands back.
     private bool _announced;
-    private ICollection<TValue>? _valueBeforeMove;
+    private ICollection<TValue>? _valueBeforeChange;
+
+    private bool _orderKeysRegistered;
+
+    // The place in the chosen list of the item to scroll to after the render, or -1 for none.
+    private int _scrollToAfterRender = -1;
 
     private bool _reportedUnknownValue;
     private bool _reportedSharedValue;
@@ -40,6 +51,7 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     private string _SourceCountId => field ??= $"BitTransferList-{UniqueId}-source-count";
     private string _TargetCountId => field ??= $"BitTransferList-{UniqueId}-target-count";
 
+    [Inject] private IJSRuntime _js { get; set; } = default!;
     [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
@@ -103,13 +115,24 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     [Parameter] public BitListBoxNameSelectors<TItem, TValue>? NameSelectors { get; set; }
 
     /// <summary>
+    /// The content a list shows when a search matched none of its items, instead of <see cref="NoResultsText"/>. A screen
+    /// reader reads it as the description of the list, so no control in it can be reached: keep it to text, icons and images.
+    /// </summary>
+    [Parameter] public RenderFragment? NoResultsTemplate { get; set; }
+
+    /// <summary>
+    /// The text a list shows when a search matched none of its items. Default: <see cref="BitStrings.NoResultsFound"/>.
+    /// </summary>
+    [Parameter] public string? NoResultsText { get; set; }
+
+    /// <summary>
     /// Leaves out the check box in the header of each list that selects all of its items. Ctrl+A (Command+A) in a list still
     /// does.
     /// </summary>
     [Parameter] public bool NoSelectAll { get; set; }
 
     /// <summary>
-    /// The callback for when items are about to move, by any of the ways the user has. Setting
+    /// The callback for when items are about to move to the other list, by any of the ways the user has. Setting
     /// <see cref="BitTransferListBeforeMoveArgs{TItem}.Cancel"/> leaves them where they are. No other move starts until it
     /// has answered. The answer applies to the items and the value as they are by then, so a handler that waits, for a dialog
     /// say, checks them again before it returns.
@@ -117,14 +140,40 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     [Parameter] public EventCallback<BitTransferListBeforeMoveArgs<TItem>> OnBeforeMove { get; set; }
 
     /// <summary>
-    /// The callback for when items moved, once the value holds the change.
+    /// The callback for when items moved from one list to the other, once the value holds the change. Ordering the chosen
+    /// items (<see cref="Reorderable"/>) only changes the value.
     /// </summary>
     [Parameter] public EventCallback<BitTransferListMoveArgs<TItem>> OnMove { get; set; }
+
+    /// <summary>
+    /// The callback for when the user searches a list, once typing pauses. A page that searches on a server gives the matches
+    /// as the <see cref="Items"/>, the chosen ones always among them, and a <see cref="SearchFunction"/> that leaves them all.
+    /// </summary>
+    [Parameter] public EventCallback<BitTransferListSearchArgs> OnSearch { get; set; }
+
+    /// <summary>
+    /// Lets the user order the chosen items, with buttons beside their list and Alt with the up and down arrows in it. The
+    /// order is that of the value, and a disabled item stays at its place.
+    /// </summary>
+    [Parameter] public bool Reorderable { get; set; }
+
+    /// <summary>
+    /// Finds the items of a list that match a search, in place of the built-in search for the text in the text and the
+    /// description of an item, ignoring case. It gets the items of the list and the text, and returns the ones to show. They
+    /// are shown in the order they have in the list, whatever order it returns them in.
+    /// </summary>
+    [Parameter] public Func<ICollection<TItem>, string, ICollection<TItem>>? SearchFunction { get; set; }
 
     /// <summary>
     /// Shows the buttons that move every item of a list at once. Default: true.
     /// </summary>
     [Parameter] public bool ShowMoveAll { get; set; } = true;
+
+    /// <summary>
+    /// Shows a search box over each list, which leaves only the items that match in it. The selected ones stay selected while
+    /// they are not shown and move with the others; selecting all and moving all take only what is shown.
+    /// </summary>
+    [Parameter] public bool ShowSearchBox { get; set; }
 
     /// <summary>
     /// Shows the validation messages of the cascading EditContext for the transfer list under it, where
@@ -218,8 +267,8 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     {
         base.OnParametersSet();
 
-        // A page that answers at once is rendered only after the move was said: what it did not take is not said.
-        if (_announced && ReferenceEquals(Value, _valueBeforeMove))
+        // A page that answers at once is rendered only after the change was said: what it did not take is not said.
+        if (_announced && ReferenceEquals(Value, _valueBeforeChange))
         {
             _announced = false;
             _announcement = null;
@@ -227,6 +276,44 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
 
         // On every pass, since a page may change its collections, or an item in one, in place.
         Arrange();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        var ordering = Reorderable && Locked is false;
+        if (ordering != _orderKeysRegistered)
+        {
+            _orderKeysRegistered = ordering;
+
+            await _js.BitUtilsRegisterPreventKeys(_target.ListRef, ordering ? _orderKeys : []);
+        }
+
+        await KeepEnterFromSubmittingAsync(_source);
+        await KeepEnterFromSubmittingAsync(_target);
+
+        if (_scrollToAfterRender >= 0 && _target.ListBox is not null)
+        {
+            var index = _scrollToAfterRender;
+            _scrollToAfterRender = -1;
+
+            await _js.BitExtrasScrollOptionIntoView(_target.ListBox.GetOptionId(index));
+        }
+    }
+
+    // Enter in a text field submits the form around it, and a search is not what the form is for. A search box that comes
+    // back after it was left out is another element.
+    private async Task KeepEnterFromSubmittingAsync(Panel panel)
+    {
+        if (ShowSearchBox is false || panel.SearchBox is null) return;
+
+        var input = panel.SearchBox.InputElement;
+        if (input.Context is null || input.Id == panel.SearchInputId) return;
+
+        panel.SearchInputId = input.Id;
+
+        await _js.BitUtilsRegisterPreventKeys(input, ["Enter"]);
     }
 
     // The value is a collection of values, which no string says: one handed to the component is turned down as one that does
@@ -265,7 +352,14 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     {
         var count = panel.Items.Count;
 
-        if (panel.Marked.Count > 0 && ReadOnly is false) return Words.Format(w => w.SelectedFormat, panel.Marked.Count, count);
+        if (panel.Marked.Count > 0 && ReadOnly is false)
+        {
+            var hidden = panel.Marked.Count - panel.ShownMarks;
+
+            return hidden > 0
+                ? Words.Format(w => w.SelectedHiddenFormat, panel.Marked.Count, count, hidden)
+                : Words.Format(w => w.SelectedFormat, panel.Marked.Count, count);
+        }
 
         return count == 1 ? Words.ItemText : Words.Format(w => w.ItemsFormat, count);
     }
@@ -335,8 +429,8 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
             if (chosen.Contains(value) is false) source.Add(item);
         }
 
-        _source.SetItems(source, GetMovableValues(source));
-        _target.SetItems(target, GetMovableValues(target));
+        SetItems(_source, source);
+        SetItems(_target, target);
 
         if (shared && _reportedSharedValue is false)
         {
@@ -358,6 +452,42 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         }
     }
 
+    private void SetItems(Panel panel, List<TItem> items)
+    {
+        var search = SearchOf(panel);
+        if (search is null)
+        {
+            panel.SetItems(items, GetMovableValues(items));
+            return;
+        }
+
+        var shown = FindItems(items, search);
+
+        panel.SetItems(items, GetMovableValues(items), shown, GetMovableValues(shown));
+    }
+
+    // What a list is searched for, or null while it is not.
+    private string? SearchOf(Panel panel)
+    {
+        var text = ShowSearchBox ? panel.SearchText?.Trim() : null;
+
+        return text.HasValue() ? text : null;
+    }
+
+    private List<TItem> FindItems(List<TItem> items, string search)
+    {
+        if (SearchFunction is null)
+        {
+            return items.FindAll(i => (GetText(i)?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+                                      || (GetDescription(i)?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        // A list of its own, which the page may well sort in place.
+        HashSet<TItem> found = new(SearchFunction([.. items], search) ?? [], ReferenceEqualityComparer.Instance);
+
+        return items.FindAll(found.Contains);
+    }
+
     // The values of the items the user can select and move: the ones that are not disabled.
     private List<TValue?> GetMovableValues(List<TItem> items)
     {
@@ -375,25 +505,56 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     {
         if (Locked) return;
 
-        panel.Mark(panel.AllMarked ? [] : panel.Movable);
+        // Only what is shown: what a search hides keeps its mark, or stays without one.
+        panel.Mark(panel.AllMarked ? panel.Marked.Except(panel.ShownMovable) : panel.Marked.Union(panel.ShownMovable));
+    }
+
+    private async Task HandleOnSearchAsync(Panel panel, string? text)
+    {
+        var before = SearchOf(panel);
+
+        panel.SearchText = text;
+
+        var search = SearchOf(panel);
+        if (string.Equals(search, before, StringComparison.Ordinal)) return;
+
+        Arrange();
+        AnnounceSearch(panel);
+
+        var found = panel.Shown.Count;
+
+        await OnSearch.InvokeAsync(new BitTransferListSearchArgs { Side = panel.Side, Text = search ?? "" });
+
+        // A page that searches by itself has given other items by now, unless the user has already searched for something else.
+        if (panel.Shown.Count != found && string.Equals(SearchOf(panel), search, StringComparison.Ordinal)) AnnounceSearch(panel);
     }
 
     private async Task HandleOnTargetKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key is not "Delete" || e.CtrlKey || e.ShiftKey || e.AltKey || e.MetaKey) return;
+        if (e.CtrlKey || e.ShiftKey || e.MetaKey) return;
 
-        await MoveItemAsync(_target, _target.ListBox?.ActiveItem);
-    }
-
-    // Moves the item acted on, and with it every marked one when it is marked itself.
-    private async Task MoveItemAsync(Panel from, TItem? item)
-    {
+        var item = _target.ListBox?.ActiveItem;
         if (item is null) return;
 
+        if (e.AltKey is false)
+        {
+            if (e.Key is "Delete") await MoveItemAsync(_target, item);
+        }
+        else if (e.Key is "ArrowUp" or "ArrowDown")
+        {
+            await ReorderAsync(GetValuesWith(_target, item), e.Key is "ArrowUp" ? BitTransferListOrder.Up : BitTransferListOrder.Down, item);
+        }
+    }
+
+    // The values an action on an item is about: its own, and with it every marked one when it is marked itself.
+    private IReadOnlyCollection<TValue?> GetValuesWith(Panel panel, TItem item)
+    {
         var value = GetValue(item);
 
-        await MoveAsync(from, from.Marked.Contains(value) ? from.Marked : [value]);
+        return panel.Marked.Contains(value) ? panel.Marked : [value];
     }
+
+    private Task MoveItemAsync(Panel from, TItem item) => MoveAsync(from, GetValuesWith(from, item));
 
     private async Task MoveAsync(Panel from, IReadOnlyCollection<TValue?> values)
     {
@@ -427,22 +588,160 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         }
 
         var moved = items.Select(GetValue).ToHashSet();
-        ICollection<TValue>? next = to.Side is BitTransferListSide.Target
+        List<TValue> next = to.Side is BitTransferListSide.Target
             ? [.. Value ?? [], .. items.Select(i => GetValue(i)!)]
             : [.. (Value ?? []).Where(v => moved.Contains(v) is false)];
 
-        _announced = true;
-        _valueBeforeMove = Value;
-
-        // What the page makes of the change may take it a while, so the lists show it, and it is said, before that is over.
-        var commit = SetCurrentValueAsync(next.Count == 0 ? null : next);
-
-        Arrange();
-        Announce(items, to);
-
-        await commit;
+        await SetValueAsync(next, () => GetMoveText(items, to));
 
         await OnMove.InvokeAsync(new BitTransferListMoveArgs<TItem> { Items = items, To = to.Side });
+    }
+
+    private async Task SetValueAsync(List<TValue> value, Func<string> getText)
+    {
+        _announced = true;
+        _valueBeforeChange = Value;
+
+        // What the page makes of the change may take it a while, so the lists show it, and it is said, before that is over.
+        var commit = SetCurrentValueAsync(value.Count == 0 ? null : value);
+
+        Arrange();
+        Announce(getText());
+
+        await commit;
+    }
+
+    // Moves the chosen items that have one of the values within their list. The active one is the item a key was pressed on.
+    private async Task ReorderAsync(IReadOnlyCollection<TValue?> values, BitTransferListOrder order, TItem? active = null)
+    {
+        if (Reorderable is false || Locked || _asking || InvalidValueBinding()) return;
+
+        var moving = values.ToHashSet();
+        var shown = SearchOf(_target) is null ? null : _target.Shown.ToHashSet<TItem>(ReferenceEqualityComparer.Instance);
+
+        // A disabled item stays at its place, so the others are ordered without it and put back around it.
+        var movable = _target.Items.FindAll(i => GetIsDisabled(i) is false);
+        var ordered = GetOrdered(movable, i => moving.Contains(GetValue(i)), i => shown?.Contains(i) ?? true, order);
+        if (ordered.SequenceEqual(movable, ReferenceEqualityComparer.Instance)) return;
+
+        var next = 0;
+        var items = _target.Items.ConvertAll(i => GetIsDisabled(i) ? i : ordered[next++]);
+
+        // A value none of the items has keeps its place too, and one that was there twice is there once.
+        List<TValue> value = [];
+        HashSet<TValue?> drawn = [.. items.Select(GetValue)];
+        HashSet<TValue?> seen = [];
+
+        foreach (var current in Value ?? [])
+        {
+            if (drawn.Contains(current) is false)
+            {
+                value.Add(current);
+            }
+            else if (seen.Add(current))
+            {
+                value.Add(GetValue(items[seen.Count - 1])!);
+            }
+        }
+
+        var moved = items.FindAll(i => moving.Contains(GetValue(i)) && GetIsDisabled(i) is false);
+        var place = GetPlace(items, moved[0]) + 1;
+
+        await SetValueAsync(value, () =>
+        {
+            // The item the key was pressed on stays in view, and after a button the end of the moved ones that leads the way.
+            // The focus alone does not see to it: Firefox leaves an item that is partly in view as it is.
+            _scrollToAfterRender = GetShownPlace(active is not null ? [active]
+                                                 : order is BitTransferListOrder.Top or BitTransferListOrder.Up ? moved
+                                                 : Enumerable.Reverse(moved));
+
+            return moved.Count == 1
+                ? Words.Format(w => w.ItemReorderedFormat, GetName(moved[0]) ?? Words.ItemText, place, items.Count)
+                : Words.Format(w => w.ItemsReorderedFormat, moved.Count, place, items.Count);
+        });
+
+        int GetShownPlace(IEnumerable<TItem> candidates) =>
+            candidates.Select(c => GetPlace(_target.Shown, c)).FirstOrDefault(i => i >= 0, -1);
+
+        // By the value, which is what tells the items apart: a custom class may call two of them equal, and a page may have
+        // given new objects for the same items by the time the change is committed.
+        int GetPlace(List<TItem> list, TItem item)
+        {
+            var value = GetValue(item);
+
+            return list.FindIndex(i => EqualityComparer<TValue?>.Default.Equals(GetValue(i), value));
+        }
+    }
+
+    // The items in the order asked for. The ones that move keep the order they have among themselves, and so do the others. A
+    // step takes one past the nearest item in view, so it always shows, along with the hidden ones between the two; one with
+    // no such item before it, or right behind another that moves, stays.
+    private static List<TItem> GetOrdered(List<TItem> items, Func<TItem, bool> moves, Func<TItem, bool> shown, BitTransferListOrder order)
+    {
+        if (order is BitTransferListOrder.Top) return [.. items.Where(moves), .. items.Where(i => moves(i) is false)];
+        if (order is BitTransferListOrder.Bottom) return [.. items.Where(i => moves(i) is false), .. items.Where(moves)];
+
+        // A step down is a step up, seen from the other end.
+        List<TItem> from = [.. items];
+        if (order is BitTransferListOrder.Down) from.Reverse();
+
+        List<TItem> ordered = new(from.Count);
+
+        foreach (var item in from)
+        {
+            var place = ordered.Count;
+
+            if (moves(item))
+            {
+                var passed = place - 1;
+                while (passed >= 0 && moves(ordered[passed]) is false && shown(ordered[passed]) is false) passed--;
+
+                if (passed >= 0 && moves(ordered[passed]) is false) place = passed;
+            }
+
+            ordered.Insert(place, item);
+        }
+
+        if (order is BitTransferListOrder.Down) ordered.Reverse();
+
+        return ordered;
+    }
+
+    // Whether each of the ways to order the chosen items would change anything for the marked ones.
+    private (bool Top, bool Up, bool Down, bool Bottom) GetOrderable()
+    {
+        if (Locked || _target.Marked.Count == 0) return default;
+
+        var marked = _target.Marked.ToHashSet();
+        var shown = SearchOf(_target) is null ? null : _target.Shown.ToHashSet<TItem>(ReferenceEqualityComparer.Instance);
+
+        // The first and the last place of a marked item, of one that is not, and of one that is not and is in view.
+        var (firstMarked, lastMarked) = (int.MaxValue, -1);
+        var (firstOther, lastOther) = (int.MaxValue, -1);
+        var (firstShown, lastShown) = (int.MaxValue, -1);
+
+        for (var i = 0; i < _target.Items.Count; i++)
+        {
+            var item = _target.Items[i];
+            if (GetIsDisabled(item)) continue;
+
+            if (marked.Contains(GetValue(item)))
+            {
+                firstMarked = Math.Min(firstMarked, i);
+                lastMarked = i;
+                continue;
+            }
+
+            firstOther = Math.Min(firstOther, i);
+            lastOther = i;
+
+            if (shown?.Contains(item) is false) continue;
+
+            firstShown = Math.Min(firstShown, i);
+            lastShown = i;
+        }
+
+        return (lastMarked > firstOther, lastMarked > firstShown, firstMarked < lastShown, firstMarked < lastOther);
     }
 
     // The items of the list that have one of the values and can move, in the order of the list.
@@ -453,15 +752,36 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         return [.. from.Items.Where(i => moving.Contains(GetValue(i)) && GetIsDisabled(i) is false)];
     }
 
-    private void Announce(List<TItem> items, Panel to)
+    private string GetMoveText(List<TItem> items, Panel to)
     {
         var title = TitleOf(to);
         var chosen = _target.Items.Count;
 
-        var text = items.Count == 1
+        return items.Count == 1
             ? Words.Format(w => w.ItemMovedFormat, GetName(items[0]) ?? Words.ItemText, title, chosen)
             : Words.Format(w => w.ItemsMovedFormat, items.Count, title, chosen);
+    }
 
+    // Says what a search found. A cleared one says nothing, and takes back what the last one said.
+    private void AnnounceSearch(Panel panel)
+    {
+        // Not a change of the value, which the page could turn down.
+        _announced = false;
+
+        if (SearchOf(panel) is null)
+        {
+            _announcement = null;
+            return;
+        }
+
+        Announce(panel.Items.Count == 0 ? EmptyText ?? BitStrings.Current.NoItemsFound
+                 : panel.Shown.Count == 0 ? NoResultsText ?? BitStrings.Current.NoResultsFound
+                 : panel.Shown.Count == 1 ? Words.SearchResultText
+                 : Words.Format(w => w.SearchResultsFormat, panel.Shown.Count));
+    }
+
+    private void Announce(string text)
+    {
         // The same words said twice are two changes only when the text differs, by a space nobody hears.
         _announceTick = _announceTick is false;
         _announcement = text + (_announceTick ? "\u00A0" : "");
@@ -480,6 +800,8 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         return selector.Selector is not null ? selector.Selector(item) : selector.GetValue(item);
     }
 
+    private string? GetDescription(TItem item) => Read(item, i => i.Description, NameSelectors?.Description);
+
     private bool GetIsDisabled(TItem item) => Read(item, i => i.IsDisabled, NameSelectors?.IsDisabled);
 
     private string? GetName(TItem item)
@@ -487,17 +809,20 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         var label = Read(item, i => i.AriaLabel, NameSelectors?.AriaLabel);
         if (label.HasValue()) return label;
 
-        var text = Read(item, i => i.Text, NameSelectors?.Text);
+        var text = GetText(item);
 
         return text.HasValue() ? text : null;
     }
+
+    private string? GetText(TItem item) => Read(item, i => i.Text, NameSelectors?.Text);
 
     private TValue? GetValue(TItem item) => Read(item, i => i.Value, NameSelectors?.Value);
 
 
 
     /// <summary>
-    /// One of the two lists: its items, and the ones marked in it, which are what the next move takes.
+    /// One of the two lists: its items, the ones of them a search leaves in view, and the ones marked in it, which are what
+    /// the next move takes, in view or not.
     /// </summary>
     private sealed class Panel(BitTransferListSide side)
     {
@@ -505,29 +830,78 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
 
         public BitListBox<TItem, TValue>? ListBox { get; set; }
 
+        // The element around the list box, which hears the keys the list box leaves alone.
+        public ElementReference ListRef { get; set; }
+
+        public BitSearchBox? SearchBox { get; set; }
+
+        // The input whose Enter is kept from submitting a form.
+        public string? SearchInputId { get; set; }
+
+        public string? SearchText { get; set; }
+
         public List<TItem> Items { get; private set; } = [];
+
+        // The same list as the items while nothing is searched for.
+        public List<TItem> Shown { get; private set; } = [];
 
         // The values that can be marked, in the order of the items, each once.
         public List<TValue?> Movable { get; private set; } = [];
 
+        public List<TValue?> ShownMovable { get; private set; } = [];
+
         public List<TValue?> Marked { get; private set; } = [];
 
-        public bool AllMarked => Movable.Count > 0 && Marked.Count == Movable.Count;
+        // How many of the marked ones are in view.
+        public int ShownMarks { get; private set; }
 
-        public void Mark(IEnumerable<TValue?>? values) => Marked = [.. values ?? []];
+        // Whether everything in view is marked, which is all the check box of the list speaks of.
+        public bool AllMarked => ShownMovable.Count > 0 && ShownMarks == ShownMovable.Count;
 
-        public void SetItems(List<TItem> items, List<TValue?> movable)
+        public void Mark(IEnumerable<TValue?>? values)
+        {
+            Marked = [.. values ?? []];
+
+            CountShownMarks();
+        }
+
+        public void SetItems(List<TItem> items, List<TValue?> movable, List<TItem>? shown = null, List<TValue?>? shownMovable = null)
         {
             // The list box reads its items again whenever it is given another list, so the same ones stay the same list.
             if (Items.SequenceEqual(items, ReferenceEqualityComparer.Instance) is false) Items = items;
 
+            if (shown is null)
+            {
+                Shown = Items;
+            }
+            else if (Shown.SequenceEqual(shown, ReferenceEqualityComparer.Instance) is false)
+            {
+                Shown = shown;
+            }
+
             Movable = movable;
+            ShownMovable = shownMovable ?? movable;
 
-            if (Marked.Count == 0) return;
+            if (Marked.Count > 0)
+            {
+                // An item that left the list, or that can no longer be moved, takes its mark along.
+                var values = movable.ToHashSet();
+                if (Marked.TrueForAll(values.Contains) is false) Marked = Marked.FindAll(values.Contains);
+            }
 
-            // An item that left the list, or that can no longer be moved, takes its mark along.
-            var values = movable.ToHashSet();
-            if (Marked.TrueForAll(values.Contains) is false) Marked = Marked.FindAll(values.Contains);
+            CountShownMarks();
+        }
+
+        private void CountShownMarks()
+        {
+            if (Marked.Count == 0 || ReferenceEquals(ShownMovable, Movable))
+            {
+                ShownMarks = Marked.Count;
+                return;
+            }
+
+            var values = ShownMovable.ToHashSet();
+            ShownMarks = Marked.Count(values.Contains);
         }
     }
 }

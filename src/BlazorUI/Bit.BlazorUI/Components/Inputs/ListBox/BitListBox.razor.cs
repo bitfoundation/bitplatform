@@ -359,6 +359,11 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// </summary>
     internal TItem? ActiveItem => _activeIndex >= 0 && _activeIndex < _items.Count ? _items[_activeIndex] : null;
 
+    /// <summary>
+    /// The id of the element of the item at the index, for a component built out of list boxes that scrolls one into view.
+    /// </summary>
+    internal string GetOptionId(int index) => $"{_ListId}-{index}";
+
     internal void RegisterOption(BitListBoxOption<TValue> option)
     {
         // Appended in place: a copy per option would make a list of them cost the square of its length to register.
@@ -739,9 +744,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         // handler of the page takes the item away (a Delete). The keys that only pass by say nothing of the kind.
         if (e.Key is not ("Tab" or "Shift" or "Control" or "Alt" or "Meta")) _activeIndex = current;
 
+        // Alt with a key is the browser's or the page's (a BitTransferList orders its items with it), never the list's own.
+        if (e.AltKey) return;
+
         var modified = e.CtrlKey || e.MetaKey;
 
-        if (MultiSelect && e.AltKey is false)
+        if (MultiSelect)
         {
             if (modified && e.ShiftKey is false && e.Key is "a" or "A")
             {
@@ -759,7 +767,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         if (e.Key is " " or "Enter")
         {
-            if (e.ShiftKey || modified || e.AltKey) return;
+            if (e.ShiftKey || modified) return;
 
             if (e.Key is "Enter" && OnActivateItem.HasDelegate)
             {
@@ -789,13 +797,13 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
                 target = FindEnabled(_items.Count, -1);
                 break;
             default:
-                if (e.Key.Length != 1 || e.CtrlKey || e.AltKey || e.MetaKey) return;
+                if (e.Key.Length != 1 || modified) return;
                 target = FindByTypeahead(e.Key, current);
                 break;
         }
 
         // Shift and an arrow key select what the keyboard passes, and Ctrl+Shift with Home or End all the way there.
-        if (MultiSelect && e.ShiftKey && e.AltKey is false && (e.Key is "ArrowDown" or "ArrowUp" ? modified is false : modified && e.Key is "Home" or "End"))
+        if (MultiSelect && e.ShiftKey && (e.Key is "ArrowDown" or "ArrowUp" ? modified is false : modified && e.Key is "Home" or "End"))
         {
             if (_extending is false) SetAnchor(current, Values);
             _extending = true;
@@ -843,8 +851,6 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         return _typeahead.Find(key, _items.Count, current, i => GetText(_items[i]), i => GetIsDisabled(_items[i]));
     }
-
-    private string GetOptionId(int index) => $"{_ListId}-{index}";
 
     private string GetItemClass(TItem item, bool selected, bool disabled)
     {

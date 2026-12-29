@@ -84,6 +84,20 @@ public partial class BitTransferListDemo
         },
         new()
         {
+            Name = "NoResultsTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The content a list shows when a search matched none of its items, instead of NoResultsText. A screen reader reads it as the description of the list, so no control in it can be reached: keep it to text, icons and images.",
+        },
+        new()
+        {
+            Name = "NoResultsText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a list shows when a search matched none of its items. With neither this nor a NoResultsTemplate it is the NoResultsFound of BitStrings.Current.",
+        },
+        new()
+        {
             Name = "NoSelectAll",
             Type = "bool",
             DefaultValue = "false",
@@ -94,7 +108,7 @@ public partial class BitTransferListDemo
             Name = "OnBeforeMove",
             Type = "EventCallback<BitTransferListBeforeMoveArgs<TItem>>",
             DefaultValue = "",
-            Description = "The callback for when items are about to move, by any of the ways the user has. Setting its Cancel leaves them where they are. No other move starts until it has answered. The answer applies to the items and the value as they are by then, so a handler that waits, for a dialog say, checks them again before it returns.",
+            Description = "The callback for when items are about to move to the other list, by any of the ways the user has. Setting its Cancel leaves them where they are. No other move starts until it has answered. The answer applies to the items and the value as they are by then, so a handler that waits, for a dialog say, checks them again before it returns.",
             LinkType = LinkType.Link,
             Href = "#before-move-args",
         },
@@ -103,9 +117,32 @@ public partial class BitTransferListDemo
             Name = "OnMove",
             Type = "EventCallback<BitTransferListMoveArgs<TItem>>",
             DefaultValue = "",
-            Description = "The callback for when items moved, once the value holds the change.",
+            Description = "The callback for when items moved from one list to the other, once the value holds the change. Ordering the chosen items only changes the value.",
             LinkType = LinkType.Link,
             Href = "#move-args",
+        },
+        new()
+        {
+            Name = "OnSearch",
+            Type = "EventCallback<BitTransferListSearchArgs>",
+            DefaultValue = "",
+            Description = "The callback for when the user searches a list, once typing pauses. A page that searches on a server gives the matches as the Items, the chosen ones always among them, and a SearchFunction that leaves them all.",
+            LinkType = LinkType.Link,
+            Href = "#search-args",
+        },
+        new()
+        {
+            Name = "Reorderable",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Lets the user order the chosen items, with buttons beside their list and Alt with the up and down arrows in it. The order is that of the value, and a disabled item stays at its place.",
+        },
+        new()
+        {
+            Name = "SearchFunction",
+            Type = "Func<ICollection<TItem>, string, ICollection<TItem>>?",
+            DefaultValue = "null",
+            Description = "Finds the items of a list that match a search, in place of the built-in search for the text in the text and the description of an item, ignoring case. It gets the items of the list and the text, and returns the ones to show. They are shown in the order they have in the list, whatever order it returns them in.",
         },
         new()
         {
@@ -113,6 +150,13 @@ public partial class BitTransferListDemo
             Type = "bool",
             DefaultValue = "true",
             Description = "Shows the buttons that move every item of a list at once.",
+        },
+        new()
+        {
+            Name = "ShowSearchBox",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows a search box over each list, which leaves only the items that match in it. The selected ones stay selected while they are not shown and move with the others; selecting all and moving all take only what is shown.",
         },
         new()
         {
@@ -207,19 +251,41 @@ public partial class BitTransferListDemo
         },
         new()
         {
+            Id = "search-args",
+            Title = "BitTransferListSearchArgs",
+            Description = "The arguments of OnSearch: what is searched for, and in which list.",
+            Parameters =
+            [
+                new() { Name = "Side", Type = "BitTransferListSide", DefaultValue = "BitTransferListSide.Source", Description = "The list that is searched.", LinkType = LinkType.Link, Href = "#side-enum" },
+                new() { Name = "Text", Type = "string", DefaultValue = "\"\"", Description = "The text that is searched for, without the spaces around it. It is empty once the search is cleared." },
+            ]
+        },
+        new()
+        {
             Id = "strings",
             Title = "BitTransferListStrings",
             Description = "The words of the transfer list. An item is selected in a list and chosen once it is in the second one, so a translation needs two words that cannot be taken for each other.",
             Parameters =
             [
+                new() { Name = "ClearSearchText", Type = "string", DefaultValue = "BitStrings.Current.ClearText", Description = "The button that clears a search." },
                 new() { Name = "ItemMovedFormat", Type = "string", DefaultValue = "{0} moved to {1}. {2} chosen.", Description = "Said to screen readers when one item moved: its text ({0}), the list it moved to ({1}) and how many items are chosen now ({2})." },
+                new() { Name = "ItemReorderedFormat", Type = "string", DefaultValue = "{0} moved to position {1} of {2}.", Description = "Said to screen readers when one of the chosen items changed its place: its text ({0}), the place it has now ({1}) and how many items are chosen ({2})." },
                 new() { Name = "ItemsFormat", Type = "string", DefaultValue = "{0} items", Description = "The count of a list of several items or none ({0}), while none of them is selected." },
                 new() { Name = "ItemsMovedFormat", Type = "string", DefaultValue = "{0} items moved to {1}. {2} chosen.", Description = "Said to screen readers when several items moved: how many ({0}), the list they moved to ({1}) and how many items are chosen now ({2})." },
-                new() { Name = "ItemText", Type = "string", DefaultValue = "1 item", Description = "The count of a list of a single item, while it is not selected. It also stands for an item with no text of its own in ItemMovedFormat." },
+                new() { Name = "ItemsReorderedFormat", Type = "string", DefaultValue = "{0} items moved, the first to position {1} of {2}.", Description = "Said to screen readers when several of the chosen items changed their place: how many ({0}), the place the first of them has now ({1}) and how many items are chosen ({2})." },
+                new() { Name = "ItemText", Type = "string", DefaultValue = "1 item", Description = "The count of a list of a single item, while it is not selected. It also stands for an item with no text of its own in ItemMovedFormat and ItemReorderedFormat." },
                 new() { Name = "MoveAllFormat", Type = "string", DefaultValue = "Move all to {0}", Description = "The button that moves every item to a list ({0}, its title)." },
+                new() { Name = "MoveDownText", Type = "string", DefaultValue = "Move down", Description = "The button that moves the selected chosen items one place down." },
                 new() { Name = "MoveFormat", Type = "string", DefaultValue = "Move to {0}", Description = "The button that moves the selected items to a list ({0}, its title)." },
+                new() { Name = "MoveToBottomText", Type = "string", DefaultValue = "Move to bottom", Description = "The button that moves the selected chosen items to the end of their list." },
+                new() { Name = "MoveToTopText", Type = "string", DefaultValue = "Move to top", Description = "The button that moves the selected chosen items to the start of their list." },
+                new() { Name = "MoveUpText", Type = "string", DefaultValue = "Move up", Description = "The button that moves the selected chosen items one place up." },
+                new() { Name = "SearchFormat", Type = "string", DefaultValue = "Search in {0}", Description = "The name and the placeholder of the search box of a list ({0}, its title)." },
+                new() { Name = "SearchResultsFormat", Type = "string", DefaultValue = "BitStrings.Current.SearchResultsFormat", Description = "Said to screen readers when a search matched several items: how many ({0})." },
+                new() { Name = "SearchResultText", Type = "string", DefaultValue = "BitStrings.Current.OneSearchResult", Description = "Said to screen readers when a search matched a single item." },
                 new() { Name = "SelectAllFormat", Type = "string", DefaultValue = "Select all in {0}", Description = "The check box that selects every item of a list ({0}, its title)." },
                 new() { Name = "SelectedFormat", Type = "string", DefaultValue = "{0} of {1} selected", Description = "The count of a list while some of its items are selected: how many ({0}) of how many ({1})." },
+                new() { Name = "SelectedHiddenFormat", Type = "string", DefaultValue = "{0} of {1} selected, {2} not shown", Description = "The count of a list while a search hides some of its selected items: how many are selected ({0}) of how many ({1}), and how many of the selected ones are not shown ({2})." },
                 new() { Name = "SourceTitle", Type = "string", DefaultValue = "Available", Description = "The title of the list of what can still be chosen, unless the transfer list has a SourceTitle." },
                 new() { Name = "TargetTitle", Type = "string", DefaultValue = "Chosen", Description = "The title of the list of what has been chosen, unless the transfer list has a TargetTitle." },
             ]
@@ -238,10 +304,14 @@ public partial class BitTransferListDemo
                 new() { Name = "SelectAll", Type = "BitCheckboxClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for the check box that selects every item of a list.", LinkType = LinkType.Link, Href = "/components/checkbox/#class-styles" },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of each list." },
                 new() { Name = "Count", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the count of each list." },
+                new() { Name = "SearchBox", Type = "BitSearchBoxClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search box over each list.", LinkType = LinkType.Link, Href = "/components/searchbox/#searchbox-class-styles" },
                 new() { Name = "ListBox", Type = "BitListBoxClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for the two lists and the parts of their items.", LinkType = LinkType.Link, Href = "/components/listbox/#class-styles" },
+                new() { Name = "NoResults", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what a list shows when a search matched none of its items." },
                 new() { Name = "Footer", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the footer of each panel." },
                 new() { Name = "Actions", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the element that holds the move buttons." },
-                new() { Name = "MoveButton", Type = "BitButtonClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for each of the move buttons.", LinkType = LinkType.Link, Href = "/components/button/#class-styles" },
+                new() { Name = "MoveButton", Type = "BitButtonClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for each of the move buttons.", LinkType = LinkType.Link, Href = "/components/button/#button-class-styles" },
+                new() { Name = "OrderActions", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the element that holds the buttons that order the chosen items." },
+                new() { Name = "OrderButton", Type = "BitButtonClassStyles?", DefaultValue = "null", Description = "Custom CSS classes/styles for each of the buttons that order the chosen items.", LinkType = LinkType.Link, Href = "/components/button/#button-class-styles" },
                 new() { Name = "ErrorMessage", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error message of the BitTransferList." },
             ]
         },
@@ -332,6 +402,20 @@ public partial class BitTransferListDemo
         new() { Text = "Grace Hopper", Value = 6 }
     ];
 
+    private string? searchText;
+
+    private ICollection<BitListBoxItem<int>> FindByStart(ICollection<BitListBoxItem<int>> items, string text)
+    {
+        return [.. items.Where(i => i.Text!.StartsWith(text, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    private void HandleOnSearch(BitTransferListSearchArgs args)
+    {
+        searchText = $"{args.Side} is searched for '{args.Text}'.";
+    }
+
+    private ICollection<string>? orderedColumns = ["name", "price", "rating"];
+
     private string? eventText;
     private ICollection<int>? limitedValue = [1];
 
@@ -375,7 +459,18 @@ public partial class BitTransferListDemo
         MoveFormat = "Déplacer vers {0}",
         MoveAllFormat = "Tout déplacer vers {0}",
         ItemMovedFormat = "{0} déplacé vers {1}. {2} choisis.",
-        ItemsMovedFormat = "{0} éléments déplacés vers {1}. {2} choisis."
+        ItemsMovedFormat = "{0} éléments déplacés vers {1}. {2} choisis.",
+        ItemReorderedFormat = "{0} déplacé en position {1} sur {2}.",
+        ItemsReorderedFormat = "{0} éléments déplacés, le premier en position {1} sur {2}.",
+        MoveToTopText = "Déplacer au début",
+        MoveUpText = "Monter",
+        MoveDownText = "Descendre",
+        MoveToBottomText = "Déplacer à la fin",
+        SearchFormat = "Rechercher dans {0}",
+        ClearSearchText = "Effacer la recherche",
+        SearchResultText = "1 résultat",
+        SearchResultsFormat = "{0} résultats",
+        SelectedHiddenFormat = "{0} sur {1} sélectionnés, {2} masqués"
     };
 
     private readonly BitTransferListStrings rtlStrings = new()
@@ -389,7 +484,18 @@ public partial class BitTransferListDemo
         MoveFormat = "انتقال به {0}",
         MoveAllFormat = "انتقال همه به {0}",
         ItemMovedFormat = "{0} به {1} منتقل شد. {2} مورد انتخاب شده است.",
-        ItemsMovedFormat = "{0} مورد به {1} منتقل شد. {2} مورد انتخاب شده است."
+        ItemsMovedFormat = "{0} مورد به {1} منتقل شد. {2} مورد انتخاب شده است.",
+        ItemReorderedFormat = "{0} به جایگاه {1} از {2} رفت.",
+        ItemsReorderedFormat = "{0} مورد جابه‌جا شد، اولین آن‌ها به جایگاه {1} از {2}.",
+        MoveToTopText = "انتقال به ابتدا",
+        MoveUpText = "یک جایگاه بالاتر",
+        MoveDownText = "یک جایگاه پایین‌تر",
+        MoveToBottomText = "انتقال به انتها",
+        SearchFormat = "جستجو در {0}",
+        ClearSearchText = "پاک کردن جستجو",
+        SearchResultText = "۱ نتیجه",
+        SearchResultsFormat = "{0} نتیجه",
+        SelectedHiddenFormat = "{0} از {1} علامت‌خورده، {2} پنهان"
     };
 
     private readonly List<BitListBoxItem<int>> rtlPeople =

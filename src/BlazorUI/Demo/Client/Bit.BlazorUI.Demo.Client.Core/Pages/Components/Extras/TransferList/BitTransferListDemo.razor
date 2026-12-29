@@ -39,7 +39,8 @@
             Each list is a single tab stop and has the keys of a multi select ListBox: the arrows move, Space selects, Shift
             selects a range and Ctrl+A everything. Enter moves the item the keyboard is on to the other list, with every other
             selected one when it is selected itself, and Delete does the same in the list of the chosen ones. The focus then goes
-            to the nearest item left, and screen readers are told what moved.
+            to the nearest item left, and screen readers are told what moved. With <b>Reorderable</b>, Alt with the up and down arrows
+            moves the chosen items within their list.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -132,7 +133,44 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Events" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="Searching" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>ShowSearchBox</b> puts a search box over each list, which finds the items by their text and description. What is selected
+                stays selected while a search hides it, and moves with the rest: select some, search again and select more. Selecting all
+                and moving all take only what is shown. <b>SearchFunction</b> replaces the built-in search, and <b>OnSearch</b> tells what is
+                searched for.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Team members" ShowSearchBox Items="people" DefaultValue="@([2, 3])" NoResultsText="Nobody by that name" />
+                <br /><br />
+                <BitTransferList Label="SearchFunction: the start of a name"
+                                 TItem="BitListBoxItem<int>"
+                                 TValue="int"
+                                 ShowSearchBox
+                                 Items="people"
+                                 SearchFunction="FindByStart"
+                                 OnSearch="HandleOnSearch" />
+                <br />
+                <div>@searchText</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Ordering" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>Reorderable</b> lets the user order the chosen items, with the buttons beside them or Alt and the up and down arrows. The
+                selected items move together and stay selected, so a press can be repeated, and a disabled item stays at its place. The order
+                is that of the value.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Columns of the report" Reorderable Items="columns" @bind-Value="orderedColumns" />
+                <br />
+                <div>Value: @(orderedColumns is null ? "null" : string.Join(", ", orderedColumns))</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
             <div>
                 <b>OnBeforeMove</b> is asked before items move, and setting its <b>Cancel</b> leaves them where they are: here no more than three
                 can be chosen. <b>OnMove</b> tells which items moved, and to which list.
@@ -151,7 +189,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Height & footers" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Height & footers" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 <b>Height</b> is the height of both lists, past which they scroll. <b>SourceFooterTemplate</b> and <b>TargetFooterTemplate</b> stand
                 under them, and can hold controls.
@@ -167,7 +205,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Empty state" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Empty state" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 A list with no item says so: with the words of BitStrings, with <b>EmptyText</b>, or with <b>EmptyTemplate</b>.
             </div>
@@ -183,7 +221,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Validation" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Validation" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 In an <b>EditForm</b> the transfer list is validated like any other input. An emptied value is <b>null</b>, so
                 <b>[Required]</b> works as it says. <b>ShowValidationMessage</b> shows the messages of the form under the lists, where an
@@ -207,7 +245,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Narrow layout" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Narrow layout" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Where there is no room for the lists side by side, they are stacked with the buttons in a row between them. It follows the
                 width the transfer list has, not the screen's.
@@ -220,17 +258,17 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Strings" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="Strings" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 <b>Strings</b> holds every word of the transfer list, to translate or reword them.
             </div>
             <br />
             <div>
-                <BitTransferList Label="Équipe" Items="people" DefaultValue="@([1, 3])" Strings="frenchStrings" EmptyText="Aucun élément" />
+                <BitTransferList Label="Équipe" ShowSearchBox Reorderable Items="people" DefaultValue="@([1, 3])" Strings="frenchStrings" EmptyText="Aucun élément" NoResultsText="Aucun résultat" />
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="Style & Class" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> each part by name; the parts of the items are the
                 ListBox's own, under <b>ListBox</b>. The public <b>--bit-TransferList-*</b> variables restyle one or all of them.
@@ -249,13 +287,13 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+        <DemoExample Title="RTL" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
-                Use BitTransferList in right-to-left (RTL): the lists swap sides, and the arrows with them.
+                Use BitTransferList in right-to-left (RTL): the lists swap sides, and the arrows between them turn around.
             </div>
             <br />
             <div dir="rtl">
-                <BitTransferList Dir="BitDir.Rtl" Label="اعضای تیم" Items="rtlPeople" DefaultValue="@([2])" Strings="rtlStrings" />
+                <BitTransferList Dir="BitDir.Rtl" Label="اعضای تیم" ShowSearchBox Reorderable Items="rtlPeople" DefaultValue="@([2])" Strings="rtlStrings" />
             </div>
         </DemoExample>
     </Examples>

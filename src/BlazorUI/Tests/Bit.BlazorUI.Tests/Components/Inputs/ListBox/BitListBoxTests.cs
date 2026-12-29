@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.ListBox;
@@ -845,6 +846,30 @@ public class BitListBoxTests : BunitTestContext
         Assert.AreEqual(0, Context.JSInterop.Invocations[TrackFocus].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations[FollowFocus].Count);
         CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1" }, TabIndexes(com));
+    }
+
+    [TestMethod,
+        DataRow("ArrowDown"),
+        DataRow("ArrowUp"),
+        DataRow("Home"),
+        DataRow("End"),
+        DataRow(" "),
+        DataRow("b")]
+    public void BitListBoxShouldLeaveTheKeysPressedWithAltToThePage(string key)
+    {
+        var changes = 0;
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.DefaultValue, "avocado");
+            parameters.Add(p => p.OnChange, _ => changes++);
+        });
+        var before = TabIndexes(com);
+
+        com.Find("ul").KeyDown(new KeyboardEventArgs { Key = key, AltKey = true });
+
+        CollectionAssert.AreEqual(before, TabIndexes(com));
+        Assert.AreEqual(0, changes);
     }
 
     [TestMethod]

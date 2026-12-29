@@ -43,9 +43,19 @@ public class BitTransferListClassStyles
     public string? Count { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the search box over each list.
+    /// </summary>
+    public BitSearchBoxClassStyles? SearchBox { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the two lists and the parts of their items.
     /// </summary>
     public BitListBoxClassStyles? ListBox { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for what a list shows when a search matched none of its items.
+    /// </summary>
+    public string? NoResults { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for the footer of each panel.
@@ -61,6 +71,16 @@ public class BitTransferListClassStyles
     /// Custom CSS classes/styles for each of the move buttons.
     /// </summary>
     public BitButtonClassStyles? MoveButton { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the element that holds the buttons that order the chosen items.
+    /// </summary>
+    public string? OrderActions { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for each of the buttons that order the chosen items.
+    /// </summary>
+    public BitButtonClassStyles? OrderButton { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for the error message of the BitTransferList.
