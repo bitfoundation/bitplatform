@@ -205,7 +205,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// back takes; closed any other way, it takes the entry out again. Where several surfaces are open, going back closes
     /// the last one opened. A surface opened over the drawer that holds the page without closing on Back itself (a message
     /// box, a BitModal without its CloseOnBack) keeps the press from closing the drawer under it: going back does nothing
-    /// until it is closed, so set CloseOnBack on that one too.
+    /// until it is closed, so set CloseOnBack on that one too. A menu, a dropdown or another popup opened from inside the
+    /// drawer closes first, and the drawer with the next press.
     /// <br />
     /// Going back closes the drawer whether a search is in place or not, which stays as it is. Like every other gesture of
     /// the user, it does not close a disabled one: the drawer and the page then both stay.
@@ -347,6 +348,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Determines if the nav panel is open while it is an off-canvas drawer (see <see cref="DrawerBreakpoint"/>).
     /// </summary>
     [Parameter, TwoWayBound, ResetClassBuilder]
+    [CallOnSet(nameof(OnIsOpenSet))]
     public bool IsOpen { get; set; }
 
     /// <summary>
@@ -964,6 +966,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             _screenChecked = true;
         }
 
+        // A drag under way is let go of: the swipe trap that would have reported its end is turned off.
+        if (Disabled || NoSwipe) _diffXPanel = 0;
+
         // Asked before the first render, which is the one it decides (see _RendersContent).
         if (IsRendered is false)
         {
@@ -1021,7 +1026,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _focusSearchBoxPending = false;
 
-            await _searchBoxRef.FocusAsync();
+            await ElementReferenceExtensions.FocusSafelyAsync(_searchBoxRef.FocusAsync);
         }
 
         // The panel that has just become an open drawer takes the focus with it, so the keyboard lands in the
@@ -1053,6 +1058,13 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         await OnItemClick.InvokeAsync(item);
 
+        await CloseOnItem(item);
+    }
+
+    // What a click on an item does to the panel, one on the item of the current page included: that page is what the user
+    // wants to see, and where no interactive router is told of the navigation the item is selected before the click gets here.
+    private async Task CloseOnItem(TItem item)
+    {
         // An item without a URL navigates nowhere: it only expands its children, so the panel stays open and
         // the search that led to it stays in place.
         if (_bitNavRef?.GetUrl(item).HasNoValue() is true) return;
@@ -1067,6 +1079,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // A page that holds the panel open leaves nothing to hand back yet.
         if (IsOpen) _keepScroll = false;
+
+        // The history entry is given up ahead of the render, so the navigation of the item finds none to move to its page.
+        WatchBackButton();
     }
 
     // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
@@ -1083,22 +1098,25 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // role and name are announced - and only then hands it on to the item: the nav reports nothing about whether
     // that item took it (a disabled one, a static group header or a templated row may not), so the drawer has
     // to be holding it already whatever happens next.
+    // Whatever it goes to can have left the page meanwhile, with the drawer: there is nothing to focus then.
     private async Task FocusOnOpen()
     {
         if (AutoFocus && NoSearchBox is false && _Toggled is false && _searchBoxRef is not null)
         {
-            await _searchBoxRef.FocusAsync();
+            await ElementReferenceExtensions.FocusSafelyAsync(_searchBoxRef.FocusAsync);
             return;
         }
 
-        if (_IsTrappingDrawer && RootElement.Context is not null)
+        if (_IsTrappingDrawer)
         {
-            await RootElement.FocusAsync(preventScroll: true);
+            await RootElement.FocusSafelyAsync(preventScroll: true);
         }
 
         if (AutoFocus && _bitNavRef is not null && _ShownNavItems.Count > 0)
         {
-            await _bitNavRef.FocusItem(_ShownNavItems[0]);
+            var nav = _bitNavRef;
+            var item = _ShownNavItems[0];
+            await ElementReferenceExtensions.FocusSafelyAsync(() => nav.FocusItem(item));
         }
     }
 
@@ -1106,6 +1124,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         await AssignIsOpen(false);
     }
+
+    // However the drawer closes, in the middle of a drag too, it opens where it belongs the next time.
+    private void OnIsOpenSet() => _diffXPanel = 0;
 
     private async Task HandleOverlayClick()
     {
@@ -1175,8 +1196,26 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // show for it.
     private bool _ClosesOnEscape => IsOpen && _isDrawer;
 
-    // Whether going back closes the panel, which is the open drawer's alone too. The root is marked as a surface of the page
-    // for as long (data-bit-surface), which is how the script finds the drawer, and what is open over it.
+    // What marks the panel as one of the surfaces of the page (data-bit-surface, see Utils.SURFACES): one whose drawer covers
+    // the page, or closes on Back. The script stacks them in the order they were opened, which tells what is over what.
+    // The mark stays for as long as the panel is open, whatever shape it has: a drawer that is a column for a while (a tablet
+    // turned over and back) has not been opened anew. Meanwhile it is idle, as is one that is not on the screen, or that a
+    // Disabled panel leaves without an overlay, which holds nothing back. A closed drawer keeps the mark too, and is inert,
+    // as the other surfaces are.
+    private string? _SurfaceMark
+    {
+        get
+        {
+            if (CloseOnBack is false && NoOverlay) return null;
+            if (IsOpen is false && _isDrawer is false) return null;
+
+            var covers = _isDrawer && Visibility is BitVisibility.Visible && (CloseOnBack || Disabled is false);
+
+            return covers ? string.Empty : "idle";
+        }
+    }
+
+    // Whether going back closes the panel, which is the open drawer's alone too.
     private bool _ClosesOnBack => CloseOnBack && IsOpen && _isDrawer && Visibility is BitVisibility.Visible;
 
     // The element the script finds the drawer by. An id of its own, since the Id of the root can change while it is open.
@@ -1428,7 +1467,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task HandleOnSwipeMove(BitSwipeTrapEventArgs args)
     {
-        if (NoSwipe) return;
+        if (NoSwipe || Disabled) return;
         if (IsOpen is false || _isDrawer is false) return;
 
         _diffXPanel = args.DiffX;
@@ -1447,7 +1486,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task HandleOnSwipeTrigger(BitSwipeTrapTriggerArgs args)
     {
-        if (NoSwipe) return;
+        if (NoSwipe || Disabled) return;
         if (IsOpen is false || _isDrawer is false) return;
 
         await ResolveSwipeDirection();
@@ -1455,7 +1494,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         // The swipe that closes the drawer goes towards the edge the drawer came from.
         if (args.Direction == (_IsDockedAtEnd ? BitPlacement.Right : BitPlacement.Left))
         {
-            _diffXPanel = 0;
+            _diffXPanel = 0; // also where the page holds the panel open
             await ClosePanel();
             StateHasChanged();
         }
@@ -1545,6 +1584,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
                 value.IsOptionsOrderTold = true;
                 value.OnOptionEdited = OnOptionEdited;
                 value.OnOptionsChanged = OnOptionsChanged;
+                value.OnSelectedItemClick = EventCallback.Factory.Create<TItem>(this, CloseOnItem);
             }
 
             if (value is null || _searchText.HasNoValue()) return;
@@ -1739,7 +1779,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task SetupFocusTrap()
     {
-        if (NoFocusTrap || _focusTrapped || IsDisposed || IsRendered is false) return;
+        // The drawer can have closed while the step before this one was on its way, and with it what this would take.
+        if (_IsTrappingDrawer is false || _focusTrapped || IsDisposed || IsRendered is false) return;
 
         _focusTrapped = true;
 
@@ -1747,6 +1788,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             _focusTrapId = _Id;
             await _js.BitUtilsSetupFocusTrap(_focusTrapId);
+
+            // Handed back meanwhile, ahead of a script that was still loading: that call had nothing to undo yet.
+            if (_focusTrapped is false) await _js.BitUtilsDisposeFocusTrap(_focusTrapId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1801,7 +1845,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task LockScroll()
     {
-        if (NoScrollLock || _scrollLocked || IsDisposed || IsRendered is false) return;
+        // See SetupFocusTrap.
+        if (_IsModalDrawer is false || NoScrollLock || _scrollLocked || IsDisposed || IsRendered is false) return;
 
         _scrollLocked = true;
 
@@ -1815,6 +1860,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             {
                 await _js.BitUtilsLockScroll(UniqueId);
             }
+
+            if (_scrollLocked is false) await _js.BitUtilsUnlockScroll(UniqueId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }

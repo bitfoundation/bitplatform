@@ -373,6 +373,9 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     // The same, for an option that says something else than it did (see BitNavOption.OnParametersSet).
     internal Action<TItem>? OnOptionEdited { get; set; }
 
+    // Tells it of a click on the item that is selected already, which OnItemClick is not raised for without Reselectable.
+    internal EventCallback<TItem> OnSelectedItemClick { get; set; }
+
     // Whether the component the nav is rendered by says when the options may have been reordered (FlagOptionsOrder), since
     // it renders the nav far more often than the page hands it other options.
     internal bool IsOptionsOrderTold { get; set; }

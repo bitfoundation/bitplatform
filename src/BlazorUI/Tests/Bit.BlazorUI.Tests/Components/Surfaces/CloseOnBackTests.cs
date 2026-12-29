@@ -21,6 +21,7 @@ public class CloseOnBackTests : BunitTestContext
 {
     private const string Watch = "BitBlazorUI.Utils.watchBackButton";
     private const string Unwatch = "BitBlazorUI.Utils.unwatchBackButton";
+    private const string Acknowledge = "BitBlazorUI.Utils.acknowledgeBackPress";
     private const string Sync = "BitBlazorUI.Utils.syncBackButton";
 
     private IReadOnlyList<JSRuntimeInvocation> Calls(string identifier) => Context.JSInterop.Invocations[identifier];
@@ -281,6 +282,10 @@ public class CloseOnBackTests : BunitTestContext
 
         var pending = AnswerBack(component);
         Assert.IsFalse(pending.IsCompleted);
+
+        // The script is told right away that the press was heard, or it would take it for one lost with the connection.
+        Assert.HasCount(1, Calls(Acknowledge));
+        Assert.AreEqual(Calls(Watch)[0].Arguments[0], Calls(Acknowledge)[0].Arguments[0]);
 
         if (reopen)
         {

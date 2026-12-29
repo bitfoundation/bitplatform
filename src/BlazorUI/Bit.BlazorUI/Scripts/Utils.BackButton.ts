@@ -19,6 +19,9 @@
         // opening, which takes the entry over, or by a navigation, which a history.back() still under way would undo.
         export const BACK_DELAY = 100;
 
+        // How long .NET has to say it heard of a press (acknowledgeBackPress) before the next one asks it again.
+        export const BACK_HEARD_DELAY = 3000;
+
         // The answers of OnBack: the surface stays, the press closed it, or it was closed already.
         export const BACK_STAYED = 0;
         export const BACK_CLOSED = 1;
@@ -27,7 +30,7 @@
         // `state` of a layer: open; asking, while .NET is deciding on a press that has already taken its entry; held, the
         // same with the entry given back, for a guard that takes its time (a confirmation shown to the user).
         export const _back = {
-            layers: [] as { id: string, surfaceId: string, dotnetObj: DotNetObject, state: 'open' | 'asking' | 'held' }[],
+            layers: [] as BitBackLayer[],
             // The group and depth of the entry the page is at, as last seen; no group when it is not one of ours.
             group: null as string | null,
             depth: 0,
@@ -37,12 +40,20 @@
             href: '',
             state: null as any,
             // The history.go of the script's own that has not landed yet.
-            traversal: null as { to: number, from: number, length: number, timer: number, pushed: { state: any, url: string }[], recovering?: boolean, restore?: boolean } | null,
+            traversal: null as { to: number, from: number, length: number, timer: number, pushed: { state: any, url: string }[], place: BitBackPlace, recovering?: boolean, restore?: boolean } | null,
             // The group left by a press that came before the last one was decided on (holdBackPress).
             pressed: null as string | null,
             timer: 0,
             // Whether the settling that is waiting for the timer is to restore (settleBackEntries).
             timerRestore: false,
+            // Whether another document is on its way (a link to another site, an address the router does not serve): a move of
+            // the script's own would cancel it, and an entry added now would be one of the page being left. Where it never
+            // comes - a download, a tel: link, which nothing tells of - the next press or the next surface ends it, and until
+            // then a press passes over the entries that are left (handleBackPopState). Needs the Navigation API.
+            leaving: false,
+            // Where the page was as the move under way began (readBackPlace). Firefox has dropped the focus by the popstate.
+            // Of the Navigation API too: without it the popstate is the first there is to hear.
+            place: null as BitBackPlace | null,
             // Where the page is in the history and the number the router gave that entry, whether a script asked for the last
             // traversal, whether the browser is known to tell (WebKit says of every one that the user did), and the jump the
             // router may be about to undo (correctBackJump). All of the Navigation API.
@@ -58,10 +69,12 @@
         // surfaceId is an element of the surface, which tells what covers it.
         export function watchBackButton(id: string, dotnetObj: DotNetObject, surfaceId: string) {
             const back = Utils._back;
-            const layer = { id, surfaceId, dotnetObj, state: 'open' as const };
+            const layer: BitBackLayer = { id, surfaceId, dotnetObj, state: 'open' };
 
             const index = back.layers.findIndex(l => l.id === id);
             if (index < 0) back.layers.push(layer); else back.layers[index] = layer;
+
+            back.leaving = false;
 
             // From here on for good: the entries outlive the surfaces they were added for.
             if (!Utils._backPopState) {
@@ -70,9 +83,18 @@
                 const navigation = (window as any).navigation;
                 navigation?.addEventListener?.('currententrychange', Utils.handleBackEntryChange);
                 navigation?.addEventListener?.('navigate', (e: any) => {
+                    if (e.destination?.sameDocument === false) back.leaving = true;
+
                     if (e.navigationType !== 'traverse') return;
                     back.scripted = !e.userInitiated;
                     back.tells ||= back.scripted;
+                    back.place = Utils.readBackPlace();
+                });
+                // Come back to as it was left (the back/forward cache).
+                window.addEventListener('pageshow', e => {
+                    if (!e.persisted) return;
+                    back.leaving = false;
+                    Utils.settleBackEntriesLater();
                 });
                 Utils.trackBackEntry();
             }
@@ -127,6 +149,8 @@
         // to, the ones there are do: a press takes one, closes the surface on top, and is given back for the others.
         export function settleBackEntries(restore?: boolean) {
             const back = Utils._back;
+
+            if (back.leaving) return;
 
             // Where the traversal lands settles again.
             if (back.traversal) {
@@ -236,6 +260,7 @@
             const started: NonNullable<typeof Utils._back.traversal> = Object.assign({
                 length: history.length,
                 pushed: [],
+                place: Utils.readBackPlace(),
                 // One that lands does so within milliseconds. Going where there is no entry raises nothing at all, and nor does
                 // one that Firefox drops for a navigation right behind it: neither may hold everything after it, and the
                 // latter not for long, since the next press of the user would be taken for it.
@@ -248,6 +273,52 @@
             back.traversal = started;
 
             history.go(delta);
+        }
+
+        // Where the focus is and what is scrolled how far. At an url with a fragment, a browser takes a move between two entries
+        // of the page for a visit to that part of it: it scrolls there, and drops the focus on the body. The page never went
+        // away, so both are put back (restoreBackPlace).
+        export function readBackPlace(): BitBackPlace {
+            const scrolled = new Set<Element>();
+            if (document.scrollingElement) scrolled.add(document.scrollingElement);
+            for (let element = Utils.backFragment()?.parentElement; element; element = element.parentElement) {
+                if (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth) scrolled.add(element);
+            }
+
+            return {
+                fragment: location.hash !== '',
+                focused: document.activeElement as HTMLElement | null,
+                scrolled: Array.from(scrolled).map(element => ({ element, left: element.scrollLeft, top: element.scrollTop }))
+            };
+        }
+
+        // The element the fragment of the url names.
+        export function backFragment() {
+            try {
+                return document.getElementById(decodeURIComponent(location.hash.slice(1)));
+            } catch { return null; } // no valid encoding, so no id either
+        }
+
+        // Once the event is over, after which a browser goes to the fragment, and once more with the next frame, by which every
+        // engine has. A focus that is anywhere but on the body has been moved since, and is left where it is.
+        export function restoreBackPlace(place: BitBackPlace) {
+            if (!place.fragment && location.hash === '') return;
+
+            const restore = () => {
+                const { focused } = place;
+                if (focused && focused !== document.body && focused.isConnected && (document.activeElement ?? document.body) === document.body) {
+                    focused.focus({ preventScroll: true });
+                }
+
+                for (const { element, left, top } of place.scrolled) {
+                    if (element.scrollLeft !== left || element.scrollTop !== top) element.scrollTo({ left, top, behavior: 'instant' });
+                }
+            };
+
+            setTimeout(() => {
+                restore();
+                requestAnimationFrame(restore);
+            });
         }
 
         // The app added an entry or replaced the one the page is at.
@@ -402,6 +473,16 @@
                 && (s.hasAttribute('data-bit-surface') || s.querySelector(':scope > .bit-mdl-ovl, :scope > .bit-dlg-ovl, :scope > .bit-pnl-ovl') !== null));
         }
 
+        // Closes the popup that is open over a layer, opened from inside it (a menu, a dropdown): the user is looking at that
+        // one, so a press goes to it first, as an Escape does, and the surface stays. Not a popup nothing outside of it
+        // closes. Answers whether there was one.
+        export function closeBackPopup(layer: { surfaceId: string }) {
+            if (Callouts.current.noDismiss || !Callouts._closeTop || !Callouts.isOpenedFrom(Utils.backLayerRoot(layer))) return false;
+
+            Callouts._closeTop();
+            return true;
+        }
+
         // A press that comes while the last one is being decided on, before its entry is given back (askBackLayer), leaves the
         // page behind the surface: the page is taken back, and the press waits for the answer (passBackPress). Answers whether
         // it was one. Not one that leaves the document, which nothing here hears of in time.
@@ -440,9 +521,15 @@
         export function handleBackPopState(e: PopStateEvent) {
             const back = Utils._back;
             const mark = history.state?.[Utils.BACK_STATE];
+            const place = back.place ?? Utils.readBackPlace();
+            back.place = null;
 
             try {
                 const traversal = back.traversal;
+
+                // Still here, so the other document never came - but for a move that was on its way before it was asked for.
+                if (!traversal) back.leaving = false;
+
                 if (traversal) {
                     back.traversal = null;
                     clearTimeout(traversal.timer);
@@ -476,6 +563,7 @@
 
                         if (mark.depth === traversal.to) {
                             e.stopImmediatePropagation();
+                            Utils.restoreBackPlace(traversal.place);
                             Utils.landOnBackEntry(mark);
                             Utils.settleBackEntries(traversal.restore || traversal.to > traversal.from);
                             return;
@@ -516,6 +604,7 @@
                     const count = Math.max(0, Math.min(back.depth, held.length) - mark.depth);
                     const passed = held.slice(held.length - count).reverse();
 
+                    if (count > 0) Utils.restoreBackPlace(place);
                     Utils.landOnBackEntry(mark);
 
                     if (count === 0) {
@@ -525,11 +614,16 @@
                         return;
                     }
 
-                    passed.filter(l => l.state === 'open' && !Utils.isBackLayerCovered(l)).forEach(l => Utils.askBackLayer(l));
+                    const asked = passed.filter(l => l.state === 'open' && !Utils.isBackLayerCovered(l));
+                    if (!asked.some(Utils.closeBackPopup)) asked.forEach(l => Utils.askBackLayer(l));
 
                     // The ones that stay: still deciding on an earlier press, which this one is no other answer to, covered
-                    // by another surface, or under the one this press was for.
-                    if (Utils.shownBackLayers().length > back.depth) Utils.settleBackEntries(true);
+                    // by another surface or by a popup of its own, or under the one this press was for.
+                    if (Utils.shownBackLayers().length > back.depth) {
+                        Utils.settleBackEntries(true);
+                        // The way back starts out from what this press has left of the focus.
+                        if (back.traversal) back.traversal.place = place;
+                    }
                     return;
                 }
 
@@ -546,12 +640,19 @@
             } catch (ex) { console.error("BitBlazorUI.Utils.handleBackPopState:", ex); }
         }
 
+        // .NET has heard of the press (BitBackButtonWatch), and its answer is on its way, however long that takes.
+        export function acknowledgeBackPress(id: string) {
+            const layer = Utils._back.layers.find(l => l.id === id);
+            if (layer) layer.heard = true;
+        }
+
         export async function askBackLayer(layer: typeof Utils._back.layers[number]) {
             const back = Utils._back;
             const { group, depth } = back;
             const byUser = back.tells && !back.scripted;
 
             layer.state = 'asking';
+            layer.heard = false;
 
             const hold = window.setTimeout(() => {
                 if (layer.state !== 'asking' || !back.layers.includes(layer)) return;
@@ -561,6 +662,14 @@
                 Utils.settleBackEntries(true);
             }, Utils.BACK_DELAY);
 
+            // A call sent while the connection of a circuit is down is lost, and never settles, not even once the connection is
+            // back: the surface would take no press any more.
+            const lost = window.setTimeout(() => {
+                if (layer.heard || layer.state !== 'held') return;
+                layer.state = 'open';
+                layer.askedAgain = true;
+            }, Utils.BACK_HEARD_DELAY);
+
             // An app that cannot answer - a circuit that is gone - must not keep the user on the page. (One that is there always
             // answers, whatever its guard throws: see BitBackButtonWatch.)
             let answer = Utils.BACK_CLOSED;
@@ -569,8 +678,10 @@
             } catch { }
 
             clearTimeout(hold);
+            clearTimeout(lost);
 
-            if (answer === Utils.BACK_WAS_CLOSED && !byUser && !back.layers.some(l => l.id === layer.id && l !== layer)) {
+            // (One asked twice about a press that was only late has closed on the first call.)
+            if (answer === Utils.BACK_WAS_CLOSED && !byUser && !layer.askedAgain && !back.layers.some(l => l.id === layer.id && l !== layer)) {
                 // The app closed the surface and went back itself, in one handler, and the press came ahead of the render that
                 // takes the surface off the screen: it was meant for what comes next. Not one known to be the user's, who
                 // pressed with the surface in front of them.
@@ -595,6 +706,26 @@
 
             Utils.passBackPress();
         }
+    }
+
+    // A surface that closes on Back.
+    interface BitBackLayer {
+        id: string;
+        surfaceId: string;
+        dotnetObj: DotNetObject;
+        // See _back.
+        state: 'open' | 'asking' | 'held';
+        // Whether .NET has said it heard of the last press, and whether one it did not hear of in time was given up on
+        // (askBackLayer).
+        heard?: boolean;
+        askedAgain?: boolean;
+    }
+
+    // See readBackPlace.
+    interface BitBackPlace {
+        fragment: boolean;
+        focused: HTMLElement | null;
+        scrolled: { element: Element, left: number, top: number }[];
     }
 }
 

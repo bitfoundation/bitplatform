@@ -845,9 +845,10 @@ public class BitNavPanelE2ETests : E2ETestBase
         var difference = await panel!.EvaluateAsync<double>("e => e.getBoundingClientRect().height - innerHeight");
         Assert.AreEqual(0, difference, 1, "The panel is as tall as the window rather than the page.");
 
-        // Scrolled into the middle of the long content, the panel sticks to the top of the window.
-        await panel.EvaluateAsync("e => window.scrollBy({ top: e.parentElement.getBoundingClientRect().top + 1000, behavior: 'instant' })");
-        await Page.WaitForFunctionAsync("e => e.parentElement.getBoundingClientRect().top < -900 && Math.abs(e.getBoundingClientRect().top) < 1", panel);
+        // Scrolled into the middle of the long content, the panel sticks to the top of the window. (The element right around
+        // it has no box.)
+        await panel.EvaluateAsync("e => window.scrollBy({ top: e.parentElement.parentElement.getBoundingClientRect().top + 1000, behavior: 'instant' })");
+        await Page.WaitForFunctionAsync("e => e.parentElement.parentElement.getBoundingClientRect().top < -900 && Math.abs(e.getBoundingClientRect().top) < 1", panel);
     }
 
     [TestMethod]

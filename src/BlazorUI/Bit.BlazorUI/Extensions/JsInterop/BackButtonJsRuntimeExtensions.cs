@@ -19,6 +19,12 @@ internal static class BackButtonJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Utils.unwatchBackButton", id);
     }
 
+    // Tells the script that the press it calls OnBack about was heard of; see Utils.acknowledgeBackPress.
+    internal static ValueTask BitUtilsAcknowledgeBackPress(this IJSRuntime jsRuntime, string id)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.acknowledgeBackPress", id);
+    }
+
     // Tells the script the app has navigated with a watched surface still open; see Utils.syncBackButton.
     internal static ValueTask BitUtilsSyncBackButton(this IJSRuntime jsRuntime)
     {

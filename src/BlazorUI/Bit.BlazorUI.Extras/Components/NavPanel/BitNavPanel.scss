@@ -163,6 +163,11 @@ $npn-safe-right-end: max(var(--bit-AppShell-safe-area-end, 0px), #{$bit-env-inse
     }
 }
 
+// The element around the panel and its overlay, which only carries the layers of both (see the markup).
+.bit-npn-srf {
+    display: contents;
+}
+
 $npn-private-properties: w, tw, clr-bg;
 
 .bit-npn {

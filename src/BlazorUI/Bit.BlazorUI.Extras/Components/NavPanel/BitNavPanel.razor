@@ -2,27 +2,6 @@
 @inherits BitComponentBase
 @typeparam TItem
 
-@* Only the drawer has an overlay, so once the browser has reported a column there is none to render; until
-   then the stylesheet hides it on the screens the column is on. *@
-@if (IsOpen && NoOverlay is false && Disabled is false && (_screenChecked is false || _isDrawer))
-{
-    @* The overlay is a duplicate of what the Escape key and the swipe gesture already do, so it is left out
-       of the accessibility tree instead of being announced as a control of its own. A disabled panel draws
-       none at all: nothing of it answers a click while it is disabled, and an overlay over a page that
-       nothing left can dismiss is a page that cannot be used any more.
-       A tap is answered on its touchend as well: WebKit (iOS) makes no click of a tap on an element that
-       only a listener of the document answers, which every Blazor one is. The click the other engines make
-       of the tap is cancelled with it, so a tap closes the panel once and lands on nothing under it. Only a
-       tap, though - one finger lifted where it came down: a touch that ends a drag or a pinch is no tap. *@
-    <div style="@Styles?.Overlay"
-         class="bit-npn-ovl @_ShapeClass @Classes?.Overlay"
-         aria-hidden="true"
-         @onclick="HandleOverlayClick"
-         @ontouchstart="_onOverlayTouchStart"
-         @ontouchend="HandleOverlayTouchEnd"
-         @ontouchend:preventDefault="true"></div>
-}
-
 @* Reports which of its two shapes the panel currently has: the off-canvas drawer of a small screen, or the
    column of a wide one. Nothing is rendered through it - the shape itself is CSS - but the page it covers
    and the focus it holds while it covers one are decided in C#, and only the browser knows which it is.
@@ -276,43 +255,67 @@
         </div>;
 }
 
-@* Every listener of the panel's own is added to the splatted attributes rather than written out beside them,
-   where one of the same name silently replaces what the caller passed.
-   data-bit-esc claims the Escape the root's keydown listener acts on (see Utils.claimEscape): the one that empties
-   an active search and the one that closes the drawer.
-   data-bit-surface puts the open drawer of a panel with CloseOnBack among the open surfaces of the page (see
-   Utils.SURFACES), so going back closes the one on top. *@
-<div @ref="RootElement" @attributes="GetRootAttributes()"
-     id="@_RootId"
-     data-bit-esc="@_EscapeClaim"
-     data-bit-surface="@_ClosesOnBack"
-     role="@(isModal ? "dialog" : null)"
-     aria-modal="@(_IsTrappingDrawer ? "true" : null)"
-     tabindex="@(_IsTrappingDrawer ? "-1" : null)"
-     aria-label="@(isModal ? (AriaLabel ?? DefaultPanelAriaLabel) : null)"
-     style="@GetPanelStyle(isToggled)"
-     class="@((ClassBuilder.Value + $"{(isToggled ? $" bit-npn-tgl {Classes?.Toggled}" : "")}").Trim())"
-     dir="@Dir.ToHtmlDir()">
-    @* A panel whose swipe gesture is turned off keeps its trap, disabled: another wrapper in its place would build the
-       content again whenever NoSwipe changes, and with it the nav, its open branches and its options. A drawer whose
-       content is not rendered yet needs none: only an open drawer answers a swipe, and it has its content. *@
-    @if (rendersContent is false)
+@* The panel and its overlay are one surface of the page (see _SurfaceMark), so the script layers both together, through
+   the tokens it writes on the element around them. The element has no box, so the panel is laid out as if it were not
+   there, and it is always rendered: one that came and went would build the panel anew. A closed drawer is inert, as the
+   other surfaces are, which is also how the script tells it is closed. *@
+<div class="bit-npn-srf" data-bit-surface="@_SurfaceMark" inert="@(_isDrawer && IsOpen is false)">
+    @* Only the drawer has an overlay, so once the browser has reported a column there is none to render; until
+       then the stylesheet hides it on the screens the column is on. *@
+    @if (IsOpen && NoOverlay is false && Disabled is false && (_screenChecked is false || _isDrawer))
     {
-        <div class="bit-npn-swp"></div>
+        @* The overlay is a duplicate of what the Escape key and the swipe gesture already do, so it is left out
+           of the accessibility tree instead of being announced as a control of its own. A disabled panel draws
+           none at all: nothing of it answers a click while it is disabled, and an overlay over a page that
+           nothing left can dismiss is a page that cannot be used any more.
+           A tap is answered on its touchend as well: WebKit (iOS) makes no click of a tap on an element that
+           only a listener of the document answers, which every Blazor one is. The click the other engines make
+           of the tap is cancelled with it, so a tap closes the panel once and lands on nothing under it. Only a
+           tap, though - one finger lifted where it came down: a touch that ends a drag or a pinch is no tap. *@
+        <div style="@Styles?.Overlay"
+             class="bit-npn-ovl @_ShapeClass @Classes?.Overlay"
+             aria-hidden="true"
+             @onclick="HandleOverlayClick"
+             @ontouchstart="_onOverlayTouchStart"
+             @ontouchend="HandleOverlayTouchEnd"
+             @ontouchend:preventDefault="true"></div>
     }
-    else
-    {
-        <BitSwipeTrap Class="bit-npn-swp"
-                      Style="width:100%; height:100%"
-                      Threshold="5"
-                      Throttle="10"
-                      Disabled="NoSwipe"
-                      OnEnd="HandleOnSwipeEnd"
-                      OnMove="HandleOnSwipeMove"
-                      OnStart="HandleOnSwipeStart"
-                      OnTrigger="HandleOnSwipeTrigger"
-                      OrientationLock="BitSwipeOrientation.Horizontal">
-            @content
-        </BitSwipeTrap>
-    }
+
+    @* Every listener of the panel's own is added to the splatted attributes rather than written out beside them,
+       where one of the same name silently replaces what the caller passed.
+       data-bit-esc claims the Escape the root's keydown listener acts on (see Utils.claimEscape): the one that empties
+       an active search and the one that closes the drawer. *@
+    <div @ref="RootElement" @attributes="GetRootAttributes()"
+         id="@_RootId"
+         data-bit-esc="@_EscapeClaim"
+         role="@(isModal ? "dialog" : null)"
+         aria-modal="@(_IsTrappingDrawer ? "true" : null)"
+         tabindex="@(_IsTrappingDrawer ? "-1" : null)"
+         aria-label="@(isModal ? (AriaLabel ?? DefaultPanelAriaLabel) : null)"
+         style="@GetPanelStyle(isToggled)"
+         class="@((ClassBuilder.Value + $"{(isToggled ? $" bit-npn-tgl {Classes?.Toggled}" : "")}").Trim())"
+         dir="@Dir.ToHtmlDir()">
+        @* A panel whose swipe gesture is turned off keeps its trap, disabled: another wrapper in its place would build the
+           content again whenever NoSwipe changes, and with it the nav, its open branches and its options. A drawer whose
+           content is not rendered yet needs none: only an open drawer answers a swipe, and it has its content. *@
+        @if (rendersContent is false)
+        {
+            <div class="bit-npn-swp"></div>
+        }
+        else
+        {
+            <BitSwipeTrap Class="bit-npn-swp"
+                          Style="width:100%; height:100%"
+                          Threshold="5"
+                          Throttle="10"
+                          Disabled="@(NoSwipe || Disabled)"
+                          OnEnd="HandleOnSwipeEnd"
+                          OnMove="HandleOnSwipeMove"
+                          OnStart="HandleOnSwipeStart"
+                          OnTrigger="HandleOnSwipeTrigger"
+                          OrientationLock="BitSwipeOrientation.Horizontal">
+                @content
+            </BitSwipeTrap>
+        }
+    </div>
 </div>

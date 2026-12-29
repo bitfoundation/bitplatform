@@ -113,13 +113,19 @@
 <E2ESection Id="nav-panel" Title="BitNavPanel">
     <button id="btn-nav" @onclick="() => _navOpen = true">Nav drawer</button>
     <span id="nav-open">@_navOpen</span>
+    <button id="btn-nav-plain" @onclick="() => _navPlainOpen = true">Nav drawer without CloseOnBack</button>
+    <span id="nav-plain-open">@_navPlainOpen</span>
 
     <BitNavPanel @bind-IsOpen="_navOpen" CloseOnBack ShowCloseButton Items="_navItems" Id="back-nav" AriaLabel="Nav">
         <Footer>
             <button id="nav-panel-over" @onclick="() => _panelOpen = true">Open the panel</button>
             <button id="nav-plain-over" @onclick="() => _plainOpen = true">Open one without CloseOnBack</button>
+            <BitMenuButton Id="nav-menu" Text="Menu" Items="_menuItems" />
         </Footer>
     </BitNavPanel>
+
+    <BitNavPanel @bind-IsOpen="_navPlainOpen" Items="_navItems" Id="back-nav-plain" AriaLabel="Plain nav"
+                 DrawerBreakpoint="BitNavPanelBreakpoint.Always" />
 </E2ESection>
 
 <E2ESection Id="services" Title="The services">
@@ -169,10 +175,15 @@
     private bool _looseOpen;
 
     private bool _navOpen;
+    private bool _navPlainOpen;
+    private readonly List<BitMenuButtonItem> _menuItems = [new() { Text = "One", Key = "one" }, new() { Text = "Two", Key = "two" }];
     private readonly List<BitNavItem> _navItems =
     [
         new() { Text = "Next", IconName = BitIconName.Forward, Url = "/e2e/surface-back/next" },
         new() { Text = "Part", IconName = BitIconName.Down, Url = "/e2e/surface-back#back-part" },
+        // Two addresses the router does not serve, which the tests answer.
+        new() { Text = "Elsewhere", IconName = BitIconName.Link, Url = "https://elsewhere.test/page" },
+        new() { Text = "Unrouted", IconName = BitIconName.Link, Url = "/unrouted/page" },
     ];
 
     protected override void OnInitialized() => Navigation.LocationChanged += HandleLocationChanged;

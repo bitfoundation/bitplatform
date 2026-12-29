@@ -49,6 +49,10 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
     {
         if (_disposed || _watched is false) return WasClosed;
 
+        // Said before the surface is asked, which can take as long as the user does: a press the script hears nothing about is
+        // one that was lost with the connection of the circuit, and it asks again. Not waited for.
+        _ = InvokeAsync(js.BitUtilsAcknowledgeBackPress(_id));
+
         bool? closed;
 
         try
@@ -151,7 +155,7 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
     {
         await Task.Yield();
 
-        if (_watched is false) return;
+        if (_watched is false || _wanted is false) return;
 
         await InvokeAsync(js.BitUtilsSyncBackButton());
     }
