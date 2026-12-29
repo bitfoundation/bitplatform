@@ -164,6 +164,45 @@ public class BitCalloutResponsiveE2ETests : E2ETestBase
         await NextFramesAsync();
 
         Near(300, await scroller.EvaluateAsync<double>("el => el.scrollTop"), "still scrolled");
+
+        // Read in the very task that laid it out: a list capped in a later one is painted at its top for a frame.
+        Near(300, await scroller.EvaluateAsync<double>("el => { BitBlazorUI.Callouts.reposition(); return el.scrollTop; }"), "scrolled at every frame");
+    }
+
+    [TestMethod]
+    public async Task APopupOpenInAScrolledPanel_LaidOutAgain_StaysAtItsFieldAndSettles()
+    {
+        await OpenAsync($"{Url}?mode=Panel&long=true&header=true&nested=true");
+        await OpenPanelAsync();
+        await NextFramesAsync();
+
+        var field = Page.Locator("#res-nested [role=combobox]").First;
+        await field.ScrollIntoViewIfNeededAsync();
+        await Page.Locator(".bit-clo-bdy:has(> #res-body)").EvaluateAsync("el => el.scrollTop += 100");
+        await field.ClickAsync();
+        var list = Page.Locator(".bit-drp-cal:visible");
+        await Expect(list).ToBeVisibleAsync();
+        // Past the entry animation of the list.
+        await Page.WaitForTimeoutAsync(500);
+        var before = await BoxAsync(list);
+
+        var passes = await Page.EvaluateAsync<int>("""
+            async () => {
+                const callouts = BitBlazorUI.Callouts;
+                const position = callouts.position;
+                let count = 0;
+                callouts.position = (...args) => { count++; return position(...args); };
+                callouts.reposition();
+                await new Promise(resolve => setTimeout(resolve, 600));
+                callouts.position = position;
+                return count;
+            }
+            """);
+
+        Assert.IsTrue(passes <= 4, $"The callouts were laid out {passes} times after one change.");
+        var after = await BoxAsync(list);
+        Near(before.X, after.X, "left of the list");
+        Near(before.Y, after.Y, "top of the list");
     }
 
     [TestMethod]

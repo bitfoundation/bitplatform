@@ -393,7 +393,7 @@
         <button id="btn-m-toggle" type="button" @onclick="() => _m.Toggle()">Toggle</button>
         <button id="btn-m-move" type="button" @onclick="() => _mShift += 120">Move the anchor</button>
         <button id="btn-m-reposition" type="button" @onclick="() => _m.Reposition()">Reposition</button>
-        @* The spacer moves the anchor without resizing it, which the callout does not see on its own (Reposition does). *@
+        @* The spacer moves the anchor without resizing it, which the open callout follows. *@
         <span id="m-spacer" style="@($"display: inline-block; width: {_mShift}px;")"></span>
         <BitCallout @ref="_m" NoOverlay NoDismissOnOutsideClick OnToggle="(bool v) => _mToggles++">
             <Anchor><button id="clo-m-trigger" type="button">Methods anchor</button></Anchor>

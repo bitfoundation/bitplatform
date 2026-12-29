@@ -18,6 +18,54 @@ only in this file.
 
 ## 12.0.0
 
+### The `Actions` of a `BitCard` move under a title they do not fit beside ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. The header of a `BitCard` with `Actions` used to stay on one line, squeezing the title and running past a
+narrow container. The actions now move to a line of their own where less than a third of the header (6rem at most, in the
+default spacing) is left for the title, and buttons, links, icons, menus and tooltips that do not fit one line wrap onto
+more, at the end of the header. Where the slot holds anything else (a dropdown, a stack) they stay on one line; set
+`flex-wrap: wrap` on `Styles.Actions` to have them wrap there too. A header without a title does the same. That of a `HeaderTemplate` is laid out as before.
+
+- To keep a header on one line, set `flex-wrap: nowrap` on it, through `Styles="@(new() { Header = "flex-wrap: nowrap;" })"`
+  or a class in `Classes.Header`.
+- A header given a fixed `height` does not grow for the second line, which is drawn over the top of the body, or past the
+  edge of a card without one. Give it a `min-height` instead, or keep it on one line.
+- The title block (`Classes.HeaderText` / `Styles.HeaderText`) of a card with `Actions` is only as wide as its text, so a
+  title centered or aligned to the end, or a background on the block, no longer spans the room up to the actions, and
+  actions put before the title with an `order` do not reach the start of the header. Set `max-width: none` on the block to
+  have it fill the header again. On a card as wide as its content (without `FullWidth` or a width of its own) add
+  `flex-basis: auto` for a short title, or the actions move under it.
+- A `width`, a `flex-basis` or a `max-width` of your own on the title block meets the ones it has now. Set
+  `max-width: none; flex-basis: auto` ahead of a `width`, and `max-width: none` ahead of a `flex-basis`. To cap a long
+  title, put the `max-width` on `Styles.Title` rather than on the block.
+- A title block told not to grow (`flex-grow: 0`), to keep the actions right after the title, breaks into a narrow column
+  with the actions at the far end. Add `flex-basis: auto; margin-inline-end: 0` to it.
+- The title block has a `margin-inline-end: auto`. In a header turned into a centered column, set it back to `0`, and set
+  `flex-wrap: nowrap` on the header: one stretched by a grid or a flex parent would send the actions to a second column.
+- A `margin-inline-start` of your own on the actions replaces the auto margin that keeps them at the end of a line of their
+  own, so they start that line instead. Use a `padding-inline-start`. With a margin on the title block as well (a class
+  setting the margins of both to 0) they follow the title on its line too: leave the inline margins of the two alone, or
+  set `max-width: none` on the title block.
+- The buttons of an `Actions` slot stretched wider than its content (`width: 100%`, `flex: 1`) sit at its end rather than at
+  its start. Set `justify-content: flex-start` on `Styles.Actions` to have them back.
+- An action whose width changes as it is used (a `BitButton` with a longer `LoadingLabel`, a toggle with two texts) can move
+  to the second line while it is pressed, which on a card with an `Href` leaves the link under the pointer. Give it the
+  width of its longest label, or keep the header on one line.
+- A `FullWidth` button, link or tag (or one with `width: 100%`) beside any other action takes a line of its own however wide
+  the card is, since it asks for the whole width of the slot. Drop its `FullWidth`, or set `flex-wrap: nowrap` on
+  `Styles.Actions`.
+
+### An open popup follows the element it was opened from ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. A menu, a dropdown, a picker or a `BitCallout` that is open used to follow its trigger only where that
+changed size, and was left behind where the layout of the page moved it: a banner above it, a button beside it, a header
+that wraps. It now moves along with its trigger, and stays where it was while the trigger is off the screen. A scroll
+still dismisses it as before, and a responsive panel still keeps to its edge of the screen.
+
+- A `Reposition()` called after such a move is no longer needed. It still is for a `BitCallout` whose own content changed size.
+- A `BitCallout` opened with an `AnchorEl` is laid out again against that element, by `Reposition()` too, rather than against
+  its own root.
+
 ### An in-page `Href` is rendered with the page it is on ([#16177](https://github.com/bitfoundation/bitplatform/issues/16177))
 
 No name changes. The browser resolves a fragment alone against the `<base href="/">` of the app, so an in-page link such as

@@ -156,6 +156,12 @@ public partial class BitCard : BitComponentBase
     /// This is the slot for whatever acts on the card as a whole - an overflow menu, a dismiss button, a
     /// status tag. It sits beside the title rather than inside it, so it can hold real controls, and it is
     /// raised above the stretched link of a card that has an <see cref="Href"/> so those controls stay clickable.
+    /// <br />
+    /// Where the title and the actions do not fit side by side, the actions move to a line of their own under it, except
+    /// under a <see cref="HeaderTemplate"/>, which lays itself out. A control whose width changes as it is used (a button
+    /// with a longer label while it loads) can cross that limit and move under the pointer: give it the width of its
+    /// longest label, or keep the header on one line with a <c>flex-wrap: nowrap</c> in the <c>Header</c> of
+    /// <see cref="Styles"/>.
     /// </remarks>
     [Parameter] public RenderFragment? Actions { get; set; }
 
