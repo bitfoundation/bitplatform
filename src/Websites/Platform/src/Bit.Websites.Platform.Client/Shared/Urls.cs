@@ -63,7 +63,9 @@ public static class Urls
     public const string AdminPanelAppleStore = "https://apps.apple.com/app/bit-adminpanel/id6450611349";
     public const string AdminPanelWindows = "https://windows-adminpanel.bitfabric.co/AdminPanel.Client.Windows-win-Setup.exe";
     public const string AdminPanelLinux = "https://linux-adminpanel.bitfabric.co/AdminPanel.Client.Linux.AppImage";
-    public const string SalesDemo = "https://sales.bitfabric.co/";
+    // The Sales demo's two stores: one app, each with its own name, logo, color and products.
+    public const string WillowStoreDemo = "https://willow.bitfabric.co/";
+    public const string SummitStoreDemo = "https://summit.bitfabric.co/";
 
     public const string Ask = "/ask";
     public const string Demos = "/demos";
