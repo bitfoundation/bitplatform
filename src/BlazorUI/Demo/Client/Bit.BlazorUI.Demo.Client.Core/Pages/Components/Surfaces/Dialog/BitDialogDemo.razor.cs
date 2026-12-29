@@ -119,6 +119,13 @@ public partial class BitDialogDemo
         },
         new()
         {
+            Name = "CloseOnBack",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Closes the Dialog instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it and a blocking Dialog always does, which keeps the Dialog and the page; with several open, the last one opened closes, and one opened over the Dialog without CloseOnBack holds the press until it is closed. While it is open the Dialog has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a Dialog opened as the page loads. In an app without an interactive Router, load bit.blazorui.js before Blazor's script.",
+        },
+        new()
+        {
             Name = "CloseOnEscape",
             Type = "bool",
             DefaultValue = "true",
@@ -708,7 +715,8 @@ public partial class BitDialogDemo
                 new() { Name = "CloseButton", Value = "2", Description = "The close button in the header ended the showing." },
                 new() { Name = "OverlayClick", Value = "3", Description = "A click on the overlay ended the showing." },
                 new() { Name = "Escape", Value = "4", Description = "The Escape key ended the showing." },
-                new() { Name = "Programmatic", Value = "5", Description = "The page closed the Dialog itself, by setting IsOpen or by calling Close or Toggle." }
+                new() { Name = "Programmatic", Value = "5", Description = "The page closed the Dialog itself, by setting IsOpen or by calling Close or Toggle." },
+                new() { Name = "Back", Value = "6", Description = "Going back ended the showing, on a Dialog with CloseOnBack." }
             ]
         },
         new()
@@ -978,6 +986,7 @@ public partial class BitDialogDemo
     private bool isOpenNoOverlayClick;
     private bool isOpenNoEscape;
     private bool isOpenModeless;
+    private bool isOpenCloseOnBack;
     private string? preventedHint;
 
     private bool hasUnsavedChanges = true;

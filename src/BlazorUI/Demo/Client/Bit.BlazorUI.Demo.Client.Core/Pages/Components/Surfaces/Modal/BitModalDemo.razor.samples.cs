@@ -192,6 +192,7 @@ private bool isOpenFooter;";
 <BitButton OnClick=""() => isOpenBlocking = true"">Blocking</BitButton>
 <BitButton Variant=""BitVariant.Outline"" OnClick=""() => isOpenNoEscape = true"">Blocking + NoDismissOnEscape</BitButton>
 <BitButton Variant=""BitVariant.Outline"" OnClick=""OpenCanClose"">CanClose</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => isOpenCloseOnBack = true"">CloseOnBack</BitButton>
 <BitModal @bind-IsOpen=""isOpenBlocking"" Blocking>
     <div class=""modal-content"">
         <BitText Typography=""BitTypography.H6"">Blocking</BitText>
@@ -212,11 +213,15 @@ private bool isOpenFooter;";
         <BitText>Type something, then try to close: the Modal stays open until the field is cleared or the changes are discarded.</BitText>
         <BitButton Variant=""BitVariant.Outline"" OnClick=""DiscardEditor"">Discard changes</BitButton>
     </BitStack>
+</BitModal>
+<BitModal @bind-IsOpen=""isOpenCloseOnBack"" CloseOnBack FullSize ShowCloseButton HeaderText=""CloseOnBack"">
+    <BitText>Going back closes this Modal and leaves you on this page.</BitText>
 </BitModal>";
     private readonly string example4CsharpCode = @"
 private bool isOpenBlocking;
 private bool isOpenNoEscape;
 private bool isOpenCanClose;
+private bool isOpenCloseOnBack;
 private string? editorName;
 
 private void OpenCanClose()

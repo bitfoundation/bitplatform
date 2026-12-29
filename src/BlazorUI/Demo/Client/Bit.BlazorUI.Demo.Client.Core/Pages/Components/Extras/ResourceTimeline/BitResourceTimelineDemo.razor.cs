@@ -439,7 +439,8 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "EndTime", Type = "DateTimeOffset", DefaultValue = "", Description = "The end of the period." },
                 new() { Name = "Color", Type = "string?", DefaultValue = "null", Description = "CSS color of the bar fill (for example #e8590c or tomato). Falls back to the bar color of the theme, or Options.Colors.Bar." },
                 new() { Name = "Height", Type = "int?", DefaultValue = "null", Description = "The height of the bar in pixels, vertically centered in its row. Falls back to Options.BarHeight. The edge bars share it." },
-                new() { Name = "Texts", Type = "BitResourceTimelineBarTexts?", DefaultValue = "null", Description = "The texts drawn around the bar - above it at its start, center and end, below it likewise, and before its start and after its end - each with its own color, font and offset.", LinkType = LinkType.Link, Href = "#bar-texts" },
+                new() { Name = "Texts", Type = "BitResourceTimelineBarTexts?", DefaultValue = "null", Description = "The texts drawn around the bar - above it at its start, center and end and past either end, below it likewise, and before its start and after its end - each with its own color, font and offset.", LinkType = LinkType.Link, Href = "#bar-texts" },
+                new() { Name = "PlacedTexts", Type = "List<BitResourceTimelineBarPlacedText>?", DefaultValue = "null", Description = "Further texts drawn around the bar, any number of them, each at a side and a point along the bar of its own. Drawn after the Texts, on the same lines, in list order.", LinkType = LinkType.Link, Href = "#bar-placed-text" },
                 new() { Name = "Tooltip", Type = "string?", DefaultValue = "null", Description = "The hover text of the bar (requires Options.ShowTooltips), a line break separating its lines. When null, a default is built from the texts, the resource name and the time range." },
                 new() { Name = "StartBar", Type = "BitResourceTimelineEdgeBar?", DefaultValue = "null", Description = "A decorative bar drawn immediately before the start edge, in the row and at the height of the bar - commonly a delay before the planned allocation began.", LinkType = LinkType.Link, Href = "#edge-bar" },
                 new() { Name = "EndBar", Type = "BitResourceTimelineEdgeBar?", DefaultValue = "null", Description = "A decorative bar drawn immediately after the end edge, in the row and at the height of the bar - commonly a delay after the planned allocation ended.", LinkType = LinkType.Link, Href = "#edge-bar" },
@@ -493,13 +494,15 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "Icon", Type = "string?", DefaultValue = "null", Description = "An icon drawn within the section: an image URL or a data URI. One sharing a position with the text sits beside it, nearer the edge of the section (before the text when both are centered); one that does not fit is not drawn, nor is one that leaves the text no room with AlwaysShowBarTexts." },
                 new() { Name = "IconPosition", Type = "BitResourceTimelineBarSectionPosition", DefaultValue = "Start", Description = "Where the Icon sits within the section.", LinkType = LinkType.Link, Href = "#bar-section-position-enum" },
                 new() { Name = "IconSize", Type = "int?", DefaultValue = "null", Description = "The side of the square box the Icon is fitted in, in pixels. Falls back to Options.BarIconSize, and shrinks to the height of a shorter bar." },
+                new() { Name = "Texts", Type = "BitResourceTimelineBarTexts?", DefaultValue = "null", Description = "The texts drawn around the section, positioned by its own edges and center. With Options.StackOnLabelCollision and Options.StackLabelClearance (both on by default) those above and below it are on the line nearest the bar and the bar's own texts on the next one, and the row grows to hold both; with either off they share one line. Start and End are drawn over the bar where the section does not reach its edge.", LinkType = LinkType.Link, Href = "#bar-texts" },
+                new() { Name = "PlacedTexts", Type = "List<BitResourceTimelineBarPlacedText>?", DefaultValue = "null", Description = "Further texts drawn around the section, any number of them, each at a side and a point along the section of its own.", LinkType = LinkType.Link, Href = "#bar-placed-text" },
             ]
         },
         new()
         {
             Id = "bar-texts",
             Title = "BitResourceTimelineBarTexts",
-            Description = "The texts drawn around a bar, one per position; a position left null draws nothing. The top and bottom ones sit on a line just above and just below the bar (past its Above and Below icons), at its start edge, its center or its end edge; Start and End sit on its center line just before its start and just after its end (past a delay bar and the icons outside that end). The first of TopCenter, TopStart, TopEnd, Start, End, BottomCenter, BottomStart and BottomEnd that has a text is the label of the bar in its default tooltip and its accessible name.",
+            Description = "The texts drawn around a bar, or around one of its sections, one per position; a position left null draws nothing. The top and bottom ones sit on a line just above and just below the bar (past its Above and Below icons), at its start edge, its center or its end edge; Start and End sit on its center line just before its start and just after its end (past a delay bar and the icons outside that end). The Before and After ones sit on those lines past the ends of the bar. The first of TopCenter, TopStart, TopEnd, Start, End, BottomCenter, BottomStart, BottomEnd, TopBefore, TopAfter, BottomBefore and BottomAfter that has a text is the label of the bar in its default tooltip and its accessible name.",
             Parameters =
             [
                 new() { Name = "TopStart", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "Above the bar, aligned with its start edge.", LinkType = LinkType.Link, Href = "#bar-text" },
@@ -510,6 +513,10 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "BottomStart", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "Below the bar, aligned with its start edge.", LinkType = LinkType.Link, Href = "#bar-text" },
                 new() { Name = "BottomCenter", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "Below the bar, centered on it.", LinkType = LinkType.Link, Href = "#bar-text" },
                 new() { Name = "BottomEnd", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "Below the bar, aligned with its end edge.", LinkType = LinkType.Link, Href = "#bar-text" },
+                new() { Name = "TopBefore", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "On the line above the bar, ending just before its start edge.", LinkType = LinkType.Link, Href = "#bar-text" },
+                new() { Name = "TopAfter", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "On the line above the bar, starting just after its end edge.", LinkType = LinkType.Link, Href = "#bar-text" },
+                new() { Name = "BottomBefore", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "On the line below the bar, ending just before its start edge.", LinkType = LinkType.Link, Href = "#bar-text" },
+                new() { Name = "BottomAfter", Type = "BitResourceTimelineBarText?", DefaultValue = "null", Description = "On the line below the bar, starting just after its end edge.", LinkType = LinkType.Link, Href = "#bar-text" },
             ]
         },
         new()
@@ -524,6 +531,19 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "Font", Type = "string?", DefaultValue = "null", Description = "CSS font shorthand of the text (for example italic 600 12px sans-serif). Falls back to Options.BarLabelFont, or the font of the theme. The text is measured in it, so the room kept for it follows its size." },
                 new() { Name = "OffsetX", Type = "double?", DefaultValue = "null", Description = "Pixels the text is moved to the right (or to the left, when negative) from where its position puts it. Only the drawing moves, not the room kept for it." },
                 new() { Name = "OffsetY", Type = "double?", DefaultValue = "null", Description = "Pixels the text is moved down (or up, when negative) from where its position puts it. Only the drawing moves, not the room kept for it." },
+            ]
+        },
+        new()
+        {
+            Id = "bar-placed-text",
+            Title = "BitResourceTimelineBarPlacedText",
+            Description = "A text drawn at a point of its own around a bar or a section of it: a BitResourceTimelineBarText (with its Text, Color, Font, OffsetX and OffsetY) that also says where it goes. Above and below, it is placed along the bar or section by its Time, else its Percent, else at the center; at the start and end sides, the texts follow each other away from the bar or section, in list order. One that would overlap a text drawn before it is left out, or moved aside with Options.AlwaysShowBarTexts.",
+            Parameters =
+            [
+                new() { Name = "Side", Type = "BitResourceTimelineBarTextSide", DefaultValue = "Top", Description = "The side of the bar or section the text is drawn at.", LinkType = LinkType.Link, Href = "#bar-text-side-enum" },
+                new() { Name = "Align", Type = "BitResourceTimelineBarTextAlign", DefaultValue = "Center", Description = "Which part of the text is at its point. Has no effect at the start and end sides.", LinkType = LinkType.Link, Href = "#bar-text-align-enum" },
+                new() { Name = "Time", Type = "DateTimeOffset?", DefaultValue = "null", Description = "The time the text is placed at; wins over Percent. Clamped to the bar or section. Has no effect at the start and end sides." },
+                new() { Name = "Percent", Type = "double?", DefaultValue = "null", Description = "The point the text is placed at as a percentage (0-100) of the duration of the bar or section, from its start. Used when Time is null. Has no effect at the start and end sides." },
             ]
         },
         new()
@@ -543,9 +563,9 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "BarHeight", Type = "int?", DefaultValue = "null", Description = "Height of a bar without a Height of its own in px (4)." },
                 new() { Name = "BarMargin", Type = "int?", DefaultValue = "null", Description = "Gap between bars stacked for overlapping in time, in px (2)." },
                 new() { Name = "StackLabelClearance", Type = "bool?", DefaultValue = "null", Description = "Whether stacked bars also keep room for their labels and icons (true). The room between two lanes is the same at every zoom level; how many lanes there are follows StackOnLabelCollision." },
-                new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true)." },
+                new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true). The texts above and below the sections of a bar are then on a line of their own too, between the bar and its own texts, with StackLabelClearance on; otherwise they share one line, where a text in the way of another is left out unless AlwaysShowBarTexts is on." },
                 new() { Name = "CollapseMatchingEdgeLabels", Type = "bool?", DefaultValue = "null", Description = "Whether neighbouring bars whose facing labels match (one's Texts.End, the next one's Texts.Start) draw that text once in the gap between them, without stacking for it, while the gap holds the word but is too narrow to show both clearly (false). Follows the zoom; the allocations keep both texts." },
-                new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts stay beside the bar." },
+                new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts, the ones past the ends of the bar and the PlacedTexts stay where they are. The top and bottom texts of a section are held within it. With AlwaysShowBarTexts, a placed text above or below a bar leaves the bar's own texts and icons on that side where they are too." },
                 new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Each text stays at its own bar. Stacking follows its own options: with StackOnLabelCollision and StackLabelClearance (both on by default), bars whose texts would collide are moved apart, higher or lower in their row, so rows grow as the timeline is zoomed out and MaxStackLanes caps them; with either off, texts of different bars may overlap. The texts inside a bar (its Sections) are drawn too, cut off at the edges of their section where they do not fit. Narrow bars still omit icons, and an icon in the way of a section's text gives way to it. CollapseMatchingEdgeLabels still draws a merged label once." },
                 new() { Name = "MinBarWidth", Type = "int?", DefaultValue = "null", Description = "Minimum drawn width of a bar in px (2)." },
                 new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24). AlwaysShowBarTexts draws the texts of a narrower bar all the same." },
@@ -899,6 +919,31 @@ public partial class BitResourceTimelineDemo
         },
         new()
         {
+            Id = "bar-text-side-enum",
+            Name = "BitResourceTimelineBarTextSide",
+            Description = "The side of a bar, or of a section of it, a placed text is drawn at.",
+            Items =
+            [
+                new() { Name = "Top", Value = "0", Description = "Above the bar." },
+                new() { Name = "Bottom", Value = "1", Description = "Below the bar." },
+                new() { Name = "Start", Value = "2", Description = "Before the start of the bar or section, on the center line of the bar." },
+                new() { Name = "End", Value = "3", Description = "After the end of the bar or section, on the center line of the bar." },
+            ]
+        },
+        new()
+        {
+            Id = "bar-text-align-enum",
+            Name = "BitResourceTimelineBarTextAlign",
+            Description = "Which part of a placed text is at the point it is placed at.",
+            Items =
+            [
+                new() { Name = "Start", Value = "0", Description = "The text starts at the point." },
+                new() { Name = "Center", Value = "1", Description = "The text is centered on the point." },
+                new() { Name = "End", Value = "2", Description = "The text ends at the point." },
+            ]
+        },
+        new()
+        {
             Id = "empty-drag-action-enum",
             Name = "BitResourceTimelineEmptyDragAction",
             Description = "What a pointer drag on empty content (no bar hit) does while editing.",
@@ -1188,6 +1233,13 @@ public partial class BitResourceTimelineDemo
                         new() { Source = BitResourceTimelineDemoData.LockIcon, Position = BitResourceTimelineBarIconPosition.Center },
                         new() { Source = BitResourceTimelineDemoData.CheckIcon, Position = BitResourceTimelineBarIconPosition.End, Inside = true, Size = 14 },
                     ],
+                    Texts = new() { TopBefore = "EK47", TopAfter = "Dubai" },
+                    PlacedTexts =
+                    [
+                        new() { Text = "Catering", Percent = 25 },
+                        new() { Text = "Fueling", Percent = 70, Color = "#e8590c" },
+                        new() { Text = "Doors close", Side = BitResourceTimelineBarTextSide.Bottom, Time = today.AddHours(8), Align = BitResourceTimelineBarTextAlign.End },
+                    ],
                 },
                 new()
                 {
@@ -1220,7 +1272,13 @@ public partial class BitResourceTimelineDemo
 
     private readonly BitResourceTimelineConfig sectionsConfig = CreateSectionsConfig();
     private bool showSectionTexts;
+    private bool stackSectionTexts = true;
     private BitResourceTimelineOptions sectionsOptions = new();
+
+    private void ApplySectionsOptions()
+    {
+        sectionsOptions = new() { AlwaysShowBarTexts = showSectionTexts, StackOnLabelCollision = stackSectionTexts };
+    }
 
     private static BitResourceTimelineConfig CreateSectionsConfig()
     {
@@ -1242,9 +1300,17 @@ public partial class BitResourceTimelineDemo
                     EndTime = today.AddHours(8),
                     Color = "#1971c2",
                     Height = 18,
+                    Texts = new() { TopCenter = new() { Text = "Frankfurt", Font = "600 11px sans-serif" } },
                     Sections =
                     [
-                        new() { EndTime = today.AddHours(3), BackgroundColor = "#fab005", ForegroundColor = "#212529", Text = "Deboard" },
+                        new()
+                        {
+                            EndTime = today.AddHours(3),
+                            BackgroundColor = "#fab005",
+                            ForegroundColor = "#212529",
+                            Text = "Deboard",
+                            Texts = new() { TopStart = "02:00" },
+                        },
                         new()
                         {
                             StartTime = today.AddHours(3),
@@ -1253,6 +1319,12 @@ public partial class BitResourceTimelineDemo
                             Text = "LH441",
                             Icon = BitResourceTimelineDemoData.PlaneIcon,
                             IconSize = 14,
+                            Texts = new() { TopStart = "03:00" },
+                            PlacedTexts =
+                            [
+                                new() { Text = "Clean", Side = BitResourceTimelineBarTextSide.Bottom, Percent = 25 },
+                                new() { Text = "Fuel", Side = BitResourceTimelineBarTextSide.Bottom, Time = today.AddHours(5.5) },
+                            ],
                         },
                         new()
                         {
@@ -1262,6 +1334,7 @@ public partial class BitResourceTimelineDemo
                             ForegroundColor = "#1971c2",
                             Text = "Board",
                             TextPosition = BitResourceTimelineBarSectionPosition.End,
+                            Texts = new() { TopStart = "06:30", TopAfter = "08:00" },
                         },
                     ],
                 },

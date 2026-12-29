@@ -353,6 +353,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
 
 
+    /// <summary>
+    /// The item the keyboard is on, once the user has acted on the list, for a component built out of list boxes that answers
+    /// a key of its own on it (the Delete of a BitTransferList).
+    /// </summary>
+    internal TItem? ActiveItem => _activeIndex >= 0 && _activeIndex < _items.Count ? _items[_activeIndex] : null;
+
     internal void RegisterOption(BitListBoxOption<TValue> option)
     {
         // Appended in place: a copy per option would make a list of them cost the square of its length to register.

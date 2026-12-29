@@ -1,0 +1,11 @@
+﻿<button id="btn-island" @onclick="() => _open = true">Modal</button>
+
+<BitModal @bind-IsOpen="_open" CloseOnBack AriaLabel="Island">
+    <div id="island-content"><button id="island-close" @onclick="() => _open = false">Close</button></div>
+</BitModal>
+
+<E2EStatus />
+
+@code {
+    private bool _open;
+}

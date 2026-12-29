@@ -66,6 +66,48 @@ still dismisses it as before, and a responsive panel still keeps to its edge of 
 - A `BitCallout` opened with an `AnchorEl` is laid out again against that element, by `Reposition()` too, rather than against
   its own root.
 
+### A tool choice of the AI packages forces only the tools of its own side ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `ToChatOptions` and `StreamBitAiEventsAsync` of `Bit.BlazorUI.AI.ChatClient` and
+`BitAiWireSerializer.ToRequest` keep a `BitAiRequestOptions.ToolChoice` read off the wire only where it lands on a tool the
+browser declares:
+
+- `Specific` is dropped for a tool the browser does not declare, or that the server's `ChatOptions.Tools` has under the
+  same name. A server tool that is only a declaration of the browser's still counts as the browser's.
+- `Required` is dropped when the browser declares no tools. When the server has tools too, it becomes a choice of the
+  browser's only tool, and is dropped when the browser has several.
+
+To have the model always call one of the server's tools, set `ChatOptions.ToolMode` on the server:
+`new ChatOptions { Tools = [search], ToolMode = ChatToolMode.RequireSpecific("search") }`. When the chat client's pipeline
+adds tools that are not in those options, set it to `ChatToolMode.Auto`, so the browser's choice is never applied. An app that runs its chat client
+where its components run (`UseChatClient`) keeps every choice; a transport of your own that calls `ToChatOptions` sets
+`ToolMode` instead.
+
+`BitAiChatSession` now also sends a `Required` or `Specific` choice with the first request of a turn alone. It used to repeat
+it with the result of each tool, so the model called the tool again until the turn stopped with `tool_loop_limit`.
+
+### A request no AI provider can be sent is answered with 400 ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `BitAiWireSerializer.ToRequest` throws a `JsonException` for a `temperature` or `topP` out of the range of a
+`float` and for a schema that is not a JSON object, and `DeserializeRequest` throws one, rather than an `ArgumentException`,
+for a tool with no name, an attachment with no id or a citation with no source. The endpoints answer each as a bad request.
+A blank `modelId` is read as none.
+
+### An attachment address of the browser reaches the AI provider only when it is public ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `StreamBitAiEventsAsync` and `ToChatMessagesAsync` of `Bit.BlazorUI.AI.ChatClient` leave out an image or a
+file whose address is not `http` or `https` (`gs://`, `s3://`), or whose host is internal: a private, loopback or link-local
+IP address, a name with no dot, `.local`, `.internal`. The provider would fetch it with the server's reach rather than the
+browser's. To allow an address of yours, pass a check of your own:
+
+```csharp
+chatClient.StreamBitAiEventsAsync(request, chatOptions,
+    uri => BitAiChatClientExtensions.IsPublicAddress(uri) || uri is { Scheme: "gs", Host: "my-app-uploads" },
+    cancellationToken);
+```
+
+An app that runs its chat client where its components run (`UseChatClient`) sends every address, as before.
+
 ### `DeriveTokens` of `BitAccentColorConfig` takes a context ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
 
 Only for an app on a 12.0.0 pre-release: no stable version has `DeriveTokens`. It received the seed and whether the theme

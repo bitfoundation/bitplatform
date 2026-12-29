@@ -1,0 +1,25 @@
+﻿@page "/e2e/surface-back-lock"
+
+<PageTitle>Surface back lock E2E</PageTitle>
+
+@* A page opened from inside a surface of another one, which refuses to be left until it is told to allow it. *@
+<h1 id="lock-page">Locked</h1>
+<span id="lock-asked">@_asked</span>
+<button id="lock-allow" @onclick="() => _allowed = true">Allow</button>
+<span id="lock-allowed">@_allowed</span>
+
+<NavigationLock OnBeforeInternalNavigation="Ask" />
+
+<E2EStatus />
+
+@code {
+    private int _asked;
+    private bool _allowed;
+
+    private void Ask(LocationChangingContext context)
+    {
+        _asked++;
+        if (_allowed is false) context.PreventNavigation();
+        StateHasChanged();
+    }
+}

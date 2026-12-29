@@ -70,6 +70,11 @@ public class BitPanelParameters
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the panel instead of leaving the page when the user goes back. See <see cref="BitPanel.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// Whether the panel is closed when the app navigates to another page. Default: true; a persistent panel is never
     /// closed by a navigation.
     /// </summary>
@@ -275,6 +280,7 @@ public class BitPanelParameters
             CloseButtonTitle = params1.CloseButtonTitle ?? params2.CloseButtonTitle,
             CloseIcon = params1.CloseIcon ?? params2.CloseIcon,
             CloseIconName = params1.CloseIconName ?? params2.CloseIconName,
+            CloseOnBack = params1.CloseOnBack ?? params2.CloseOnBack,
             CloseOnNavigation = params1.CloseOnNavigation ?? params2.CloseOnNavigation,
             Dir = params1.Dir ?? params2.Dir,
             Footer = params1.Footer ?? params2.Footer,

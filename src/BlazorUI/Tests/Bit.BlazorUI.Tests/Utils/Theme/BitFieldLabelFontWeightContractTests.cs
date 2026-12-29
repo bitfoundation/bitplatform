@@ -60,6 +60,7 @@ public sealed class BitFieldLabelFontWeightContractTests
         (".bit-rte-lbl", "Bit.BlazorUI.Extras/Components/RichTextEditor/BitRichTextEditor.scss"),
         (".bit-bke-lbl", "Bit.BlazorUI.Extras/Components/BlockEditor/BitBlockEditor.scss"),
         (".bit-cde-lbl", "Bit.BlazorUI.Extras/Components/CodeEditor/BitCodeEditor.scss"),
+        (".bit-tsl-lbl", "Bit.BlazorUI.Extras/Components/TransferList/BitTransferList.scss"),
     ];
 
     // The classes named like a caption that caption no field, so their weight is their own component's decision.

@@ -106,6 +106,11 @@ internal static class ExtrasScenarios
     // list draws the rows in view of it.
     private static readonly BitFileManagerMemoryProvider Files = CreateFiles();
 
+    private static readonly List<BitListBoxItem<string>> TransferItems =
+        [.. Enumerable.Range(0, 200).Select(i => new BitListBoxItem<string> { Text = $"Item {i}", Value = $"v{i}" })];
+
+    private static readonly List<string> TransferValue = ["v5", "v3", "v150"];
+
     // Ten conditions in three groups, which keep every row of the grid, so a grid with the filter draws what one without does.
     private static readonly List<BitDataGridFilterField> FilterFields = BitDataGridFilterField.From<GridRow>();
 
@@ -195,6 +200,7 @@ internal static class ExtrasScenarios
         Many<BitFileManager>("BitFileManager[1000 items]", ("Provider", Files)),
         Many<BitFileManager>("BitFileManager[1000 items, tiles]", ("Provider", Files), ("View", BitFileManagerView.Tiles)),
         Many<BitFilterBuilder>("BitFilterBuilder[10 conditions]", ("Fields", FilterFields), ("DefaultValue", Filter)),
+        Many<BitTransferList<BitListBoxItem<string>, string>>("BitTransferList[200]", ("Items", TransferItems), ("DefaultValue", TransferValue)),
         Many<BitInfiniteScrolling<Card>>("BitInfiniteScrolling[200]", ("ItemsProvider", CardsProvider), ("Preload", true), ("ItemTemplate", CardTemplate)),
         Many<BitAccordionList<BitAccordionListItem>>("BitAccordionList[20]", ("Items", AccordionItems)),
         Many<BitNavPanel<BitNavItem>>("BitNavPanel[200]", ("Items", NavItems)),

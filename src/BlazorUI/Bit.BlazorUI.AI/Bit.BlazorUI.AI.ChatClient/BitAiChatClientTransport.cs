@@ -12,6 +12,11 @@ namespace Bit.BlazorUI;
 /// the whole integration: the mapping both ways is <see cref="BitAiChatClientExtensions"/>'.
 /// </para>
 /// <para>
+/// The requests are the app's own, never read off the wire, so their <see cref="BitAiRequestOptions.ToolChoice"/> may
+/// force a tool of the chat options as well as one of the session's, and an image or a file of theirs may be at any
+/// address the provider can fetch.
+/// </para>
+/// <para>
 /// A WebAssembly app keeps its keys off the browser by streaming from its server instead
 /// (<see cref="BitAiSseTransport"/>, <see cref="BitAiWebSocketTransport"/> or <c>BitAiSignalRTransport</c>), where the same
 /// mapping runs.
@@ -33,6 +38,10 @@ public sealed class BitAiChatClientTransport : IBitAiTransport
     }
 
     /// <inheritdoc />
-    public IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken cancellationToken = default) =>
-        _chatClient.StreamBitAiEventsAsync(request, _options, cancellationToken);
+    public IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return BitAiChatClientExtensions.StreamAsync(_chatClient, request, _options, isAppRequest: true, isAddressAllowed: static _ => true, cancellationToken);
+    }
 }
