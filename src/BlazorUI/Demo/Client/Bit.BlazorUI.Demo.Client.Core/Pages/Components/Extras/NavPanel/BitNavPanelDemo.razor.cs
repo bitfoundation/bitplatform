@@ -29,6 +29,13 @@ public partial class BitNavPanelDemo
         },
         new()
         {
+            Name = "AutoReorderOptions",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Keeps the order of the options (what the arrow keys, Home, End and type-ahead walk), at every level of the tree, in sync with their markup order when options are added, removed or reordered after the first render, as an AuthorizeView does once it knows the user. Opt-in, since it reads the DOM order back after each change.",
+        },
+        new()
+        {
             Name = "ChevronDownIcon",
             Type = "BitIconInfo?",
             DefaultValue = "null",
@@ -42,6 +49,15 @@ public partial class BitNavPanelDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The custom icon name of the chevron-down element of each nav item.",
+        },
+        new()
+        {
+            Name = "ChildContent",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The items of the nav panel as BitNavOption children, with TItem=\"BitNavOption\". They take the place of the Items, and the search box filters them the same way.",
+            Href = "#nav-option",
+            LinkType = LinkType.Link,
         },
         new()
         {
@@ -329,7 +345,7 @@ public partial class BitNavPanelDemo
             Name = "NoLazyDrawer",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Renders the content of the drawer of a small screen while it is still closed. By default the header, the search box, the nav and the footer of a drawer that has never been opened are left out until it first opens, and kept from then on, so the start of the app does not build what is not on screen. That needs the shape of the panel before its first render, which only a WebAssembly app can ask the browser synchronously; on Server, Hybrid and the first page of a lazy-scripts app the content is rendered as before, and a prerender and a static SSR page always render it. The content is also rendered at once while the app listens to the selection of the automatic NavMode (SelectedItemChanged, @bind-SelectedItem, OnSelectItem), and the moment a method that acts on the nav (SelectItem, ExpandItem, IsItemExpanded, ...) is called. Set it to true when the app reads any other navigation state before the drawer has ever been opened, such as the side effects of a template: a nav that is not rendered calls no template.",
+            Description = "Renders the content of the drawer of a small screen while it is still closed. By default the header, the search box, the nav and the footer of a drawer that has never been opened are left out until it first opens, and kept from then on, so the start of the app does not build what is not on screen. That needs the shape of the panel before its first render, which only a WebAssembly app can ask the browser synchronously; on Server, Hybrid and the first page of a lazy-scripts app the content is rendered as before, and a prerender and a static SSR page always render it. The content is also rendered at once while the app listens to the selection of the automatic NavMode (SelectedItemChanged, @bind-SelectedItem, OnSelectItem) or has BitNavOption children, and the moment a method that acts on the nav (SelectItem, ExpandItem, IsItemExpanded, ...) is called. Set it to true when the app reads any other navigation state before the drawer has ever been opened, such as the side effects of a template: a nav that is not rendered calls no template.",
         },
         new()
         {
@@ -418,6 +434,13 @@ public partial class BitNavPanelDemo
             Name = "OnSelectItem",
             Type = "EventCallback<TItem>",
             Description = "Callback invoked when an item is selected."
+        },
+        new()
+        {
+            Name = "Options",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Alias of ChildContent.",
         },
         new()
         {
@@ -895,6 +918,227 @@ public partial class BitNavPanelDemo
                    Type = "IEnumerable<string>?",
                    DefaultValue = "null",
                    Description = "Alternative URLs to be considered when auto mode tries to detect the selected nav item by the current URL.",
+               }
+            ]
+        },
+        new()
+        {
+            Id = "nav-option",
+            Title = "BitNavOption",
+            Parameters =
+            [
+               new()
+               {
+                   Name = "AriaCurrent",
+                   Type = "BitNavAriaCurrent",
+                   DefaultValue = "BitNavAriaCurrent.Page",
+                   Description = "Aria-current token for active nav option. Must be a valid token value, and defaults to 'page'.",
+                   Href = "#nav-aria-current-enum",
+                   LinkType = LinkType.Link,
+               },
+               new()
+               {
+                   Name = "AriaLabel",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The accessible name of the nav option, in place of its text. It also names a group header, whose CollapseAriaLabel/ExpandAriaLabel only apply when it is not set.",
+               },
+               new()
+               {
+                   Name = "Badge",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The badge text to render after the text of the nav option, for a count or a short status (\"3\", \"New\"). The option keeps its icon, its text and its states; a template in the Normal mode replaces the default icon and text, but the badge remains. Wins over Dot. Group headers, separators and a template in the Replace mode do not render it; the IconOnly nav pins it to the corner of the icon.",
+               },
+               new()
+               {
+                   Name = "BadgeAriaLabel",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The accessible description of the badge (or the dot) of the nav option, folded into its accessible name (\"Inbox (3 unread)\"). It falls back to the Badge text, and a Dot is only announced while this is set.",
+               },
+               new()
+               {
+                   Name = "Class",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS class for the nav option.",
+               },
+               new()
+               {
+                   Name = "ChildContent",
+                   Type = "RenderFragment?",
+                   DefaultValue = "null",
+                   Description = "A list of options to render as children of the current nav option.",
+               },
+               new()
+               {
+                   Name = "CollapseAriaLabel",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Aria label of the toggle button when the nav option is expanded and can be collapsed.",
+               },
+               new()
+               {
+                   Name = "Data",
+                   Type = "object?",
+                   DefaultValue = "null",
+                   Description = "The custom data for the nav option to provide additional state.",
+               },
+               new()
+               {
+                   Name = "Description",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The description for the nav option.",
+               },
+               new()
+               {
+                   Name = "Dot",
+                   Type = "bool",
+                   DefaultValue = "false",
+                   Description = "Renders a small dot after the text of the nav option, to mark it as needing attention without showing a number. Ignored while Badge is set.",
+               },
+               new()
+               {
+                   Name = "ExpandAriaLabel",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Aria label of the toggle button when the nav option is collapsed and can be expanded.",
+               },
+               new()
+               {
+                   Name = "ForceAnchor",
+                   Type = "bool",
+                   DefaultValue = "false",
+                   Description = "Forces an anchor element render instead of button.",
+               },
+               new()
+               {
+                   Name = "Icon",
+                   Type = "BitIconInfo?",
+                   DefaultValue = "null",
+                   Description = "The icon to render next to the nav option. Takes precedence over IconName when both are set.",
+                   LinkType = LinkType.Link,
+                   Href = "#bit-icon-info",
+               },
+               new()
+               {
+                   Name = "IconName",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Name of an icon to render next to the nav option.",
+               },
+               new()
+               {
+                   Name = "IsDisabled",
+                   Type = "bool",
+                   DefaultValue = "false",
+                   Description = "Whether or not the nav option is disabled.",
+               },
+               new()
+               {
+                   Name = "IsExpanded",
+                   Type = "bool",
+                   DefaultValue = "false",
+                   Description = "Whether or not the nav option is in an expanded state.",
+               },
+               new()
+               {
+                   Name = "IsSeparator",
+                   Type = "bool",
+                   DefaultValue = "false",
+                   Description = "Indicates that the nav option should render as a separator.",
+               },
+               new()
+               {
+                   Name = "Key",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "A unique value to use as a key or id of the nav option.",
+               },
+               new()
+               {
+                   Name = "Match",
+                   Type = "BitNavMatch?",
+                   DefaultValue = "null",
+                   Description = "Gets or sets a value representing the URL matching behavior of the nav option.",
+                   Href = "#nav-match-enum",
+                   LinkType = LinkType.Link,
+               },
+               new()
+               {
+                   Name = "Rel",
+                   Type = "BitLinkRels?",
+                   DefaultValue = "null",
+                   Description = "The rel attribute of the link of the nav option. A Target of _blank adds noopener to it, unless it already says NoOpener, NoReferrer or Opener; noreferrer is never added on its own.",
+                   LinkType = LinkType.Link,
+                   Href = "#link-rels-enum",
+               },
+               new()
+               {
+                   Name = "Style",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS style for the nav option.",
+               },
+               new()
+               {
+                   Name = "SuffixTemplate",
+                   Type = "RenderFragment<BitNavOption>?",
+                   DefaultValue = "null",
+                   Description = "The custom template to render at the end of the nav option, after its text and ahead of its badge, while the option keeps its default content. Wins over the ItemSuffixTemplate of the nav. It holds content to look at, never a control of its own, and the IconOnly nav does not render it.",
+               },
+               new()
+               {
+                   Name = "Target",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Link target, specifies how to open the nav option's link.",
+               },
+               new()
+               {
+                   Name = "Template",
+                   Type = "RenderFragment<BitNavOption>?",
+                   DefaultValue = "null",
+                   Description = "The custom template for the nav option to render.",
+               },
+               new()
+               {
+                   Name = "TemplateRenderMode",
+                   Type = "BitNavItemTemplateRenderMode",
+                   DefaultValue = "BitNavItemTemplateRenderMode.Normal",
+                   Description = "The render mode of the nav option's custom template.",
+                   Href = "#nav-item-template-render-mode-enum",
+                   LinkType = LinkType.Link,
+               },
+               new()
+               {
+                   Name = "Text",
+                   Type = "string",
+                   DefaultValue = "string.Empty",
+                   Description = "Text to render for the nav option.",
+               },
+               new()
+               {
+                   Name = "Title",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Text for the tooltip of the nav option.",
+               },
+               new()
+               {
+                   Name = "Url",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "The nav option's link URL.",
+               },
+               new()
+               {
+                   Name = "AdditionalUrls",
+                   Type = "IEnumerable<string>?",
+                   DefaultValue = "null",
+                   Description = "Alternative URLs to be considered when auto mode tries to detect the selected nav option by the current URL.",
                }
             ]
         },
@@ -1436,6 +1680,7 @@ public partial class BitNavPanelDemo
         DemoSharedEnums.BitPlacement(),
         DemoSharedEnums.BitNavRenderType(),
         DemoSharedEnums.BitNavItemTemplateRenderMode(),
+        DemoSharedEnums.BitLinkRels(),
         DemoSharedEnums.BitSize(),
     ];
 
@@ -1453,6 +1698,8 @@ public partial class BitNavPanelDemo
     private bool selectionIsOpen;
     private bool singleExpandIsOpen;
     private bool customIsOpen;
+    private bool isAdmin = true;
+    private bool optionsIsOpen;
     private bool behaviorIsOpen;
     private bool templateIsOpen;
     private bool eventIsOpen;

@@ -58,6 +58,12 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
     public bool? AutoFocus { get; set; }
 
     /// <summary>
+    /// Keeps the order of the options in sync with their markup order when options are added, removed or reordered after the
+    /// first render, reading the DOM order back after each change.
+    /// </summary>
+    public bool? AutoReorderOptions { get; set; }
+
+    /// <summary>
     /// The icon for the chevron-down element of each nav item, from an external icon library.
     /// Takes precedence over <see cref="ChevronDownIconName"/> when both are set, and is not applied to a panel
     /// that sets its own ChevronDownIcon or ChevronDownIconName.
@@ -424,6 +430,11 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
         if (AutoFocus.HasValue)
         {
             bitNavPanel.TakeFromCascade(nameof(AutoFocus), AutoFocus.Value, static n => n.AutoFocus, static (n, v) => n.AutoFocus = v);
+        }
+
+        if (AutoReorderOptions.HasValue)
+        {
+            bitNavPanel.TakeFromCascade(nameof(AutoReorderOptions), AutoReorderOptions.Value, static n => n.AutoReorderOptions, static (n, v) => n.AutoReorderOptions = v);
         }
 
 
