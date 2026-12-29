@@ -153,13 +153,24 @@ public class McpToolTests
     }
 
     [TestMethod]
+    public async Task A_hybrid_app_registers_once_and_links_the_stylesheet_from_its_own_host_page()
+    {
+        var guide = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = "hybrid" });
+
+        Assert.Contains("AddMauiBlazorWebView()", guide);
+        Assert.Contains("wwwroot/index.html", guide);
+        Assert.AreEqual(BonboardingSetupGuide.Get("hybrid"), BonboardingSetupGuide.Get("MAUI"));
+        Assert.AreEqual(BonboardingSetupGuide.Get("hybrid"), BonboardingSetupGuide.Get("Blazor Hybrid"));
+    }
+
+    [TestMethod]
     public async Task An_unknown_render_mode_lists_the_known_ones()
     {
-        // [AllowedValues] puts the four values in the schema for a client to honour; a value that gets
+        // [AllowedValues] puts the values in the schema for a client to honour; a value that gets
         // past it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = "hybrid" });
+        var answer = await McpCall.TextAsync("GetBonboardingSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'hybrid' is not a known hosting model", answer);
+        Assert.Contains("'electron' is not a known hosting model", answer);
         foreach (var mode in BonboardingSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 

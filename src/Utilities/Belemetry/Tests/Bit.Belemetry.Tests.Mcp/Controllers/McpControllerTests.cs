@@ -44,6 +44,7 @@ public class McpControllerTests
     {
         StringAssert.Contains(_mcp.GetBelemetrySetupGuide("MAUI"), "Blazor Hybrid");
         StringAssert.Contains(_mcp.GetBelemetrySetupGuide("wasm"), "InteractiveWebAssembly");
+        Assert.AreEqual(_mcp.GetBelemetrySetupGuide("wasm"), _mcp.GetBelemetrySetupGuide("webassembly"), "'webassembly' is the value this tool published before.");
 
         var unknown = _mcp.GetBelemetrySetupGuide("winui");
 

@@ -195,6 +195,15 @@ public class McpControllerTests
         Assert.IsTrue(pages.All(file => file.Kind == "Demo page"));
         Assert.IsTrue(pages.Any(file => file.Path == "Demo/Client/Pages/Avatar.razor" && file.Slug == "avatar"));
 
+        // Nearly every path starts with "Demo/", so the kind of that name must not be read as a part of a path.
+        var demo = BmageSourceCatalog.FilterSourceFiles("Demo");
+
+        Assert.IsNotEmpty(demo);
+        Assert.IsTrue(demo.All(file => file.Kind == "Demo"));
+
+        // The list says what each page covers, which is all "watermark" is found by.
+        StringAssert.Contains(_controller.GetBmageSourceFile(), "watermark");
+
         StringAssert.Contains(_controller.GetBmageSourceFile(filter: "Host"), "`Demo/Server/Program.cs`");
         StringAssert.Contains(_controller.GetBmageSourceFile(filter: "teleporter"), "No source file matches the filter 'teleporter'");
 
@@ -205,6 +214,21 @@ public class McpControllerTests
 
         // Out of range is clamped, and the header says what came back.
         StringAssert.Contains(_controller.GetBmageSourceFile("Demo/Client/Pages/Avatar.razor", 5000, 6000), "lines ");
+
+        // The header counts the lines the list counts.
+        foreach (var file in BmageSourceCatalog.SourceFiles)
+        {
+            StringAssert.Contains(_controller.GetBmageSourceFile(file.Path, 1, 1), $"lines 1-1 of {file.Lines}\n", file.Path);
+        }
+    }
+
+    [TestMethod]
+    public void AnArgumentThatNeedsAKey_SaysSoWithoutOne()
+    {
+        StringAssert.StartsWith(_controller.GetBmageSourceFile(fromLine: 10), "Lines are read from one file");
+        StringAssert.StartsWith(_controller.GetBmageDocument(section: "The optimiser"), "A section is read from one guide");
+        StringAssert.StartsWith(_controller.GetBmageSourceFile(), "# Bit.Bmage source files");
+        StringAssert.StartsWith(_controller.GetBmageDocument(), "# Bit.Bmage guides");
     }
 
     [TestMethod]

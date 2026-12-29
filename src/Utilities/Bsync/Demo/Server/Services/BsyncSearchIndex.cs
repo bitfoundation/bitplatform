@@ -153,7 +153,7 @@ public static class BsyncSearchIndex
         {
             yield return new McpSearchEntry("Setup guide", $"Setup: {host}", null,
                 $"GetBsyncSetupGuide(hostingModel: \"{host}\")", BsyncSetupGuide.Summary(host),
-                $"setup install wiring register host {host.Replace('-', ' ')}");
+                $"setup install wiring register hosting model {host.Replace('-', ' ')}{(host == "web-app" ? " wasm webassembly auto" : null)}");
         }
 
         foreach (var file in BsyncSourceCatalog.SourceFiles)

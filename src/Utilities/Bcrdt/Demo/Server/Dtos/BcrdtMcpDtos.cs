@@ -28,7 +28,7 @@ public record BcrdtGuideSectionDto
     public required int Lines { get; init; }
 }
 
-/// <summary>A public type of one of the four Bit.Bcrdt packages.</summary>
+/// <summary>A public type of one of the ten Bit.Bcrdt packages.</summary>
 public record BcrdtApiTypeDto
 {
     public required string Name { get; init; }

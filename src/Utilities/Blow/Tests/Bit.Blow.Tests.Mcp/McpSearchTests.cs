@@ -37,6 +37,19 @@ public partial class McpSearchTests
         ("focus outline", ":focus"),
     ];
 
+    /// <summary>The guide's own sections on hosting models lead, and a setup guide still makes the default page of hits.</summary>
+    [TestMethod]
+    public async Task The_setup_guides_are_found_by_the_name_of_the_argument_that_picks_one()
+    {
+        foreach (var query in new[] { "hosting model", "render mode" })
+        {
+            var result = await McpCall.StructuredAsync<BlowSearchResultDto>("SearchBlow", new() { ["query"] = query });
+
+            Assert.IsTrue(result.Hits.Any(hit => hit.Tool.StartsWith("GetBlowSetupGuide(", StringComparison.Ordinal)),
+                          $"'{query}' offers no setup guide, only: {string.Join(" | ", result.Hits.Select(hit => hit.Title))}");
+        }
+    }
+
     [TestMethod]
     public async Task Common_questions_find_their_answer_among_the_first_hits()
     {

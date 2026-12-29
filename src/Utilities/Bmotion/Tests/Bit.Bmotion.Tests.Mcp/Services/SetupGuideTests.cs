@@ -119,13 +119,34 @@ public class SetupGuideTests
                       "which is the step that fails during prerendering rather than at compile time.");
     }
 
+    /// <summary>A Hybrid app has one container and no prerendering, and like Server no frame loop.</summary>
+    [TestMethod]
+    public void Get_TheHybridGuide_RegistersOnce_AndSaysWhatDoesNotWorkThere()
+    {
+        var hybrid = BmotionSetupGuide.Get("hybrid")!;
+
+        StringAssert.Contains(hybrid, "AddMauiBlazorWebView()");
+        StringAssert.Contains(hybrid, "AddBitBmotionServices");
+        StringAssert.Contains(hybrid, "Transition.OnUpdate");
+        StringAssert.Contains(hybrid, "SupportsFrameLoop");
+        Assert.IsFalse(hybrid.Contains("BOTH containers", StringComparison.Ordinal), "A hybrid app has no second container.");
+    }
+
     [TestMethod]
     [DataRow("webassembly", "wasm")]
     [DataRow("InteractiveWebAssembly", "wasm")]
     [DataRow("Blazor Server", "server")]
     [DataRow("interactiveserver", "server")]
     [DataRow("InteractiveAuto", "auto")]
+    [DataRow("Blazor Web App", "wasm")]
+    [DataRow("web app", "wasm")]
     [DataRow("standalone", "standalone-wasm")]
+    [DataRow("standalone wasm", "standalone-wasm")]
+    [DataRow("blazor-wasm", "standalone-wasm")]
+    [DataRow("blazorwasm", "standalone-wasm")]
+    [DataRow("Blazor WebAssembly", "standalone-wasm")]
+    [DataRow("MAUI", "hybrid")]
+    [DataRow("Blazor Hybrid", "hybrid")]
     [DataRow("  SERVER  ", "server")]
     public void Get_AcceptsTheNamesARenderModeIsActuallyCalledBy(string alias, string canonical)
     {
@@ -139,7 +160,7 @@ public class SetupGuideTests
     /// </summary>
     [TestMethod]
     [DataRow("blazor")]
-    [DataRow("maui")]
+    [DataRow("electron")]
     [DataRow("ssr")]
     [DataRow("")]
     [DataRow("   ")]

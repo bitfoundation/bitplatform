@@ -180,6 +180,10 @@ public class ReferenceToolTests : McpTestBase
     [DataRow("InteractiveWebAssembly", "web-app")]
     [DataRow("blazorwasm", "standalone-wasm")]
     [DataRow("standalone", "standalone-wasm")]
+    [DataRow("Blazor WebAssembly", "standalone-wasm")]
+    [DataRow("Blazor Web App", "web-app")]
+    [DataRow("InteractiveServer", "server")]
+    [DataRow("Blazor Hybrid", "hybrid")]
     public async Task The_setup_guide_reads_wasm_as_a_web_app(string spelling, string hostingModel)
     {
         var expected = await CallAsync("GetBitBlazorUISetupGuide", new { hostingModel });
@@ -240,7 +244,11 @@ public class ReferenceToolTests : McpTestBase
         // Matching ignores case and punctuation, and reaches the sub-headings the index advertises.
         var sub = await CallAsync("GetBitBlazorUIThemingGuide", new { section = "overriding a token" });
 
-        Assert.DoesNotContain("has no chapter called", sub, "A sub-heading the index lists does not resolve.");
+        // A sub-heading answers with its own part, not with the chapter around it.
+        StringAssert.StartsWith(sub, "### Overriding a token");
+        StringAssert.Contains(chapter, sub);
+        Assert.DoesNotContain("\n### ", sub, "The part brought its neighbour with it.");
+        Assert.IsLessThan(chapter.Length / 5, sub.Length, "The part is nearly the whole chapter.");
     }
 
     [TestMethod]

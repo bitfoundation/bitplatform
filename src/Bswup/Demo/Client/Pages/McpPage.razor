@@ -944,6 +944,13 @@ else
     private static string Shorten(string text)
     {
         var stop = text.IndexOf(". ", StringComparison.Ordinal);
+
+        // An "e.g." ends no sentence.
+        while (stop > 0 && text[..(stop + 1)].EndsWith("e.g.", StringComparison.Ordinal))
+        {
+            stop = text.IndexOf(". ", stop + 1, StringComparison.Ordinal);
+        }
+
         var summary = stop > 0 ? text[..(stop + 1)] : text;
 
         return summary.Length <= 200 ? summary : $"{summary[..197]}...";

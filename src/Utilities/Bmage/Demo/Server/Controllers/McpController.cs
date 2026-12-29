@@ -152,12 +152,18 @@ public class McpController : ControllerBase
     [HttpGet]
     [McpServerTool(Name = nameof(GetBmageDocument), Title = "Read one guide or section, or the list of guides",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one Bit.Bmage guide as Markdown, or one section of it, with its code samples - e.g. name 'pipelines', 'formats', 'metadata-and-privacy', 'troubleshooting' or 'readme'; section 'The optimiser' or 'Quality and size budgets'. Sub-sections are included. Name and section matching ignore case and punctuation. Omit the name for the list of guides - the README and every document under docs/ - with a summary and the sections of each.")]
+    [Description("Gets one Bit.Bmage guide as Markdown, or one section of it, with its code samples - e.g. name 'pipelines', 'formats', 'metadata-and-privacy', 'troubleshooting' or 'readme'; section 'The optimiser' or 'Quality and size budgets'. Sub-sections are included. Name and section matching ignore case and punctuation. Omit the name for the list of guides - the README and every document under docs/ (getting started, architecture, pipelines, the editor, headless processing, formats, metadata and privacy, performance, security, browser support, extending, troubleshooting) - with a summary and the sections of each.")]
     public string GetBmageDocument(
         [Description("The guide's name, e.g. 'pipelines', 'headless' or 'readme'. Omit it for the list of guides.")] string? name = null,
         [Description("Optional. One heading of that guide, e.g. 'The six resize modes'. Omitted, the whole guide is returned.")] string? section = null)
     {
-        if (string.IsNullOrWhiteSpace(name)) return BmageSourceCatalog.RenderDocumentIndex();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            var index = BmageSourceCatalog.RenderDocumentIndex();
+
+            // The list on its own would read as the answer to the section asked for.
+            return string.IsNullOrWhiteSpace(section) ? index : $"A section is read from one guide: pass its name along with section '{section}'. The guides and their sections:\n\n{index}";
+        }
 
         var resolved = BmageSourceCatalog.ResolveDocumentName(name);
 
@@ -243,7 +249,13 @@ public class McpController : ControllerBase
         [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null,
         [Description("Optional, for the list only. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the shared components and the site's page catalog, 'Site chrome' for the documentation site's header, nav, search palette and footer, 'Sample' for the hosting samples' wiring (the MAUI app), or any substring of a path, a title or a page's keywords. Omitted, every file is listed.")] string? filter = null)
     {
-        if (string.IsNullOrWhiteSpace(path)) return BmageSourceCatalog.RenderSourceIndex(filter);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var index = BmageSourceCatalog.RenderSourceIndex(filter);
+
+            // The list on its own would read as the answer to the lines asked for.
+            return fromLine is null && toLine is null ? index : $"Lines are read from one file: pass its path along with fromLine and toLine. The files:\n\n{index}";
+        }
 
         var content = BmageSourceCatalog.GetSourceFile(path);
 
@@ -264,6 +276,9 @@ public class McpController : ControllerBase
         if (fromLine is null && toLine is null) return Truncate(content, path);
 
         var lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        // A trailing newline ends the last line rather than starting another one, as the list counts it.
+        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
 
         // Both ends are clamped rather than rejected: asking for lines 400-600 of a 380-line file is an
         // off-by-something, not a request worth refusing, and the header says what was returned.

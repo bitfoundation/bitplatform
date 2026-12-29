@@ -21,6 +21,23 @@ public class SetupGuideTests
     }
 
     [TestMethod]
+    [DataRow("Blazor Web App", "wasm")]
+    [DataRow("web-app", "wasm")]
+    [DataRow("Blazor Server", "server")]
+    [DataRow("blazor-wasm", "standalone-wasm")]
+    [DataRow("Blazor WebAssembly", "standalone-wasm")]
+    [DataRow("standalone wasm", "standalone-wasm")]
+    [DataRow(".NET MAUI", "hybrid")]
+    [DataRow("blazor-hybrid", "hybrid")]
+    [DataRow("Windows Forms", "hybrid")]
+    [DataRow("ASP.NET Core", "headless")]
+    [DataRow("no browser", "headless")]
+    public void AMode_IsReadUnderTheNamesPeopleCallIt(string alias, string mode)
+    {
+        Assert.AreEqual(mode, BmageSetupGuide.Resolve(alias));
+    }
+
+    [TestMethod]
     public void TheBrowserModes_UseTheBrowserRegistration_AndWarnAboutPrerendering()
     {
         foreach (var mode in new[] { "wasm", "server", "auto", "standalone-wasm", "hybrid" })

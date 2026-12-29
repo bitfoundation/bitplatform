@@ -22,7 +22,7 @@ public static class McpPrompts
     [Description("Builds an animation with Bit.Bmotion - an entrance, an exit, a gesture, a list, a scroll reveal - using its real API, and verifies the motion before finishing.")]
     public static string AnimateWithBmotion(
         [Description("What should move, and how it should feel, in your own words - e.g. 'the cards should appear one after another as I scroll to them' or 'the dialog should pop in and fade out quickly'.")] string request,
-        [Description("The app's hosting model: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: wasm, server, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Build this with Bit.Bmotion: {request}
@@ -32,8 +32,9 @@ public static class McpPrompts
             Work in this order:
 
             1. If the hosting model is 'unknown', determine it from the project before writing anything: look for
-               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
-               .Client project. It decides which features are available at all, not just how fast they are.
+               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
+               .Client project and for a BlazorWebView (hybrid). It decides which features are available at all, not
+               just how fast they are.
             2. Call `GetBmotionRecipe` with no id and look for a pattern that already covers the request. If one does, fetch
                it by its id and follow its shape - including its Notes, which carry the caveat the
                code cannot show. If none fits, call `SearchBmotion` with the request as written.
@@ -61,7 +62,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-bmotion-to-app")]
     [Description("Walks through adding Bit.Bmotion to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBmotionToApp(
-        [Description("The app's hosting model: wasm, server, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: wasm, server, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add Bit.Bmotion to this Blazor app. Its hosting model is: {hostingModel}.
@@ -69,8 +70,8 @@ public static class McpPrompts
             Work in this order:
 
             1. If the hosting model is 'unknown', determine it from the project first: look for
-               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
-               .Client project, then continue with what you find.
+               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
+               .Client project and for a BlazorWebView (hybrid), then continue with what you find.
             2. Call `GetBmotionSetupGuide` with that hosting model and follow it. Registering the services in only one
                of a Blazor Web App's two DI containers is the most common setup bug - it fails with "Bit.Bmotion's
                services are not registered" during prerendering or in the browser, not at compile time. Only a
@@ -89,8 +90,8 @@ public static class McpPrompts
                end to end, and build.
 
             Show me the diff for each file you change, and say explicitly which DI containers you registered the
-            services in. If the render mode is 'server' or 'auto', also summarise for me which parts of the library
-            will not be available.
+            services in. If the hosting model is 'server', 'auto' or 'hybrid', also summarise for me which parts of the
+            library will not be available.
             """;
     }
 

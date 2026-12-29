@@ -568,7 +568,7 @@ public static class BbScannerSearchIndex
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
                 $"GetBbScannerSetupGuide(hostingModel: \"{mode}\")", BbScannerSetupGuide.Summary(mode),
-                $"setup install wiring render mode {mode.Replace('-', ' ')}"));
+                $"setup install wiring hosting model render mode {mode.Replace('-', ' ')}"));
         }
 
         entries.Add(new Entry("Decode lab", "Inspect a decoded symbol", null,

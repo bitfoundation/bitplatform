@@ -327,6 +327,18 @@ public partial class McpOracleTests
     }
 
     [TestMethod]
+    public async Task A_hosting_model_refused_over_plain_http_names_the_ones_there_are()
+    {
+        using var http = McpTestHost.CreateHttpClient();
+        using var response = await http.GetAsync("/api/mcp/GetBormSetupGuide?hostingModel=webassembly");
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, body);
+        foreach (var model in BormSetupGuide.HostingModels) Assert.Contains(model, body);
+    }
+
+    [TestMethod]
     public async Task Every_tool_is_reachable_as_a_plain_get_with_the_same_answer()
     {
         using var http = McpTestHost.CreateHttpClient();

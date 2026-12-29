@@ -92,11 +92,19 @@ public static class ButilIndexes
     public static string SourceFiles(string? filter = null)
     {
         var term = filter?.Trim() ?? string.Empty;
+
+        // A kind is matched exactly and on its own first: the paths of the samples' files start with
+        // "Sample/", but a page whose path or description says "sample" is not one of them.
         var files = ButilSourceCatalog.SourceFiles
-            .Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
-                        || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || (file.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+            .Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+
+        if (files.Length == 0)
+        {
+            files = [.. ButilSourceCatalog.SourceFiles
+                .Where(file => file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (file.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
+        }
 
         if (files.Length == 0) return $"No source file matches the filter '{filter}'. Call GetButilSourceFile with no arguments for every file.";
 

@@ -131,6 +131,11 @@ public class McpResourcePromptTests
         Assert.AreEqual("BsyncClientBuilder", types[0], "A value the typed text starts should rank first.");
         CollectionAssert.Contains(documents.ToArray(), "migrating-from-datasync");
         CollectionAssert.Contains(paths.ToArray(), "Demo/Server/Program.cs");
+
+        var setup = new ResourceTemplateReference { Uri = "bsync://setup/{hostingModel}" };
+
+        CollectionAssert.AreEquivalent(BsyncSetupGuide.Hosts, (await McpTestHost.Client.CompleteAsync(setup, "hostingModel", "")).Completion.Values.ToArray());
+        CollectionAssert.Contains((await McpTestHost.Client.CompleteAsync(setup, "hostingModel", "web")).Completion.Values.ToArray(), "web-app");
     }
 
     [TestMethod]

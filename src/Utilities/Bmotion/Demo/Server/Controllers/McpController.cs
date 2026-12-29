@@ -136,7 +136,7 @@ public class McpController : ControllerBase
 
     [HttpGet]
     [McpServerTool(Name = nameof(GetBmotionSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Bmotion to a Blazor app in one hosting model, as the real files of a working project: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto) or 'standalone-wasm'. Call this before writing any setup code - which DI containers register the services, and which library features work at all, both differ per hosting model. Only a WebAssembly app that lazy loads Bit.Bmotion leaves the registration out of the browser's Program.cs - see GetBmotionGuideSection(heading: \"Lazy loading on WebAssembly\").")]
+    [Description("Gets the complete wiring needed to add Bit.Bmotion to a Blazor app in one hosting model, as the real files of a working project: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing any setup code - which DI containers register the services, and which library features work at all, both differ per hosting model. Only a WebAssembly app that lazy loads Bit.Bmotion leaves the registration out of the browser's Program.cs - see GetBmotionGuideSection(heading: \"Lazy loading on WebAssembly\").")]
     public string GetBmotionSetupGuide(string hostingModel)
     {
         return BmotionSetupGuide.Get(hostingModel)
@@ -392,7 +392,13 @@ public class McpController : ControllerBase
         [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null,
         [Description("Optional, for the list only. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the client's wiring and shared components, or any substring of a path, a title or a page's keywords. Omitted, every file is listed.")] string? filter = null)
     {
-        if (string.IsNullOrWhiteSpace(path)) return BmotionSourceCatalog.RenderSourceIndex(filter);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var index = BmotionSourceCatalog.RenderSourceIndex(filter);
+
+            // The list on its own would read as the answer to the lines asked for.
+            return fromLine is null && toLine is null ? index : $"Lines are read from one file: pass its path along with fromLine and toLine. The files:\n\n{index}";
+        }
 
         var content = BmotionSourceCatalog.GetSourceFile(path);
 
@@ -412,6 +418,9 @@ public class McpController : ControllerBase
         if (fromLine is null && toLine is null) return Truncate(content, path);
 
         var lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        // A trailing newline ends the last line rather than starting another one, as the list counts it.
+        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
 
         // Both ends are clamped rather than rejected. An agent asking for lines 400-600 of a 380-line
         // file has made an off-by-something, not a request worth refusing; the header below says what

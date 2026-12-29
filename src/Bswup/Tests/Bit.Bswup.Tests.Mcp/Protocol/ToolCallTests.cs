@@ -466,6 +466,14 @@ public class ToolCallTests
     }
 
     [TestMethod]
+    public async Task GetBswupSourceFile_AStartLineWithoutAPath_SaysThePathIsMissing()
+    {
+        var text = await _server.CallTextAsync("GetBswupSourceFile", new { startLine = 200 });
+
+        StringAssert.StartsWith(text, "Lines are read from one file");
+    }
+
+    [TestMethod]
     public async Task GetBswupSourceFile_ForAPartialPath_SuggestsTheMatchesInstead()
     {
         var text = await _server.CallTextAsync("GetBswupSourceFile", new { path = "service-worker.published.js" });

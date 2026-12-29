@@ -65,7 +65,7 @@ public class McpController : ControllerBase
     public string GetBormSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
         // where a model cannot pass another one past them, and a client offers them as completions.
-        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid")]
+        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", ErrorMessage = "Use one of these hosting models: web-app, standalone-wasm, server, hybrid.")]
         [Description("The app's Blazor hosting model.")] string hostingModel)
     {
         return Truncate(BormSetupGuide.Get(hostingModel)

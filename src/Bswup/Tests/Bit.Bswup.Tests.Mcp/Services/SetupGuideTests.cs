@@ -36,7 +36,8 @@ public class SetupGuideTests
     [DataRow("web-app", "Blazor Web App")]
     [DataRow("blazorwebapp", "Blazor Web App")]
     [DataRow("interactivewebassembly", "Blazor Web App")]
-    [DataRow("hosted", "Blazor Web App")]
+    [DataRow("hosted", "standalone Blazor WebAssembly")]
+    [DataRow("hosted wasm", "standalone Blazor WebAssembly")]
     [DataRow("  Blazor Web App  ", "Blazor Web App")]
     public void Get_AcceptsTheNamesPeopleActuallyUseForAHostingModel(string input, string expectedTitle)
     {

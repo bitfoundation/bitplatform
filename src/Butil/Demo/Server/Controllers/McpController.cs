@@ -162,7 +162,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilDocsPage), Title = "Read one documentation page",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one page of the Bit.Butil documentation site as Markdown, including its code samples and its API-reference table. Take this one to learn how to use one browser API; GetButilApiDetails is shorter when only a signature is in question. Pass a slug, e.g. 'clipboard', 'indexed-db', 'render-modes' or 'troubleshooting'. Omit the slug to get the index of every page instead, which doubles as the browser-support matrix: each API with the services behind it, the engines that implement it and what it demands of the page.")]
+    [Description("Gets one page of the Bit.Butil documentation site as Markdown, including its code samples and its API-reference table. Take this one to learn how to use one browser API; GetButilApiDetails has the exact signature of every member. Pass a slug, e.g. 'clipboard', 'indexed-db', 'render-modes' or 'troubleshooting'. Omit the slug to get the index of every page instead, which doubles as the browser-support matrix: each API with the services behind it, the engines that implement it and what it demands of the page.")]
     // The token is defaulted only so the slug can be: the SDK injects it either way, and an
     // optional parameter cannot sit in front of a required one.
     public async Task<string> GetButilDocsPage(string? slug = null, CancellationToken cancellationToken = default)
@@ -194,7 +194,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilGuideSection), Title = "Read one section of the guide",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one section of the Bit.Butil reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The patterns worth knowing', 'Prerendering is safe by default', 'Subscriptions are disposable', 'Trimming and AOT'. Take this one for what applies to every Butil API - setup, prerendering, disposal, script delivery, trimming; a single browser API is on its GetButilDocsPage page. Sub-sections are included and heading matching ignores case and punctuation. Omit the heading to get the list of every section instead.")]
+    [Description("Gets one section of the Bit.Butil reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The patterns worth knowing', 'Prerendering is safe by default', 'Subscriptions are disposable', 'Trimming and AOT'. Take this one for what applies to every Butil API - prerendering, disposal, script delivery, trimming; the wiring of an app is GetButilSetupGuide, and a single browser API is on its GetButilDocsPage page. Sub-sections are included and heading matching ignores case and punctuation. Omit the heading to get the list of every section instead.")]
     public string GetButilGuideSection(string? heading = null)
     {
         if (string.IsNullOrWhiteSpace(heading)) return Truncate(ButilIndexes.GuideSections());

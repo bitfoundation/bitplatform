@@ -466,7 +466,7 @@ public static class BlowSearchIndex
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
                 $"GetBlowSetupGuide(hostingModel: \"{mode}\")", BlowSetupGuide.Summary(mode),
-                $"setup install wiring stylesheet render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
+                $"setup install wiring stylesheet hosting model render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
         }
 
         // The checklist every setup guide opens with is where the silent failures are explained - a

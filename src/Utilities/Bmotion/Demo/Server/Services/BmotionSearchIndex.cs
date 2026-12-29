@@ -110,9 +110,9 @@ public static class BmotionSearchIndex
         {
             var guide = BmotionSetupGuide.Get(hostingModel) ?? string.Empty;
 
-            entries.Add(new McpSearchEntry("Setup guide", $"Setup for {hostingModel}", "Render mode",
+            entries.Add(new McpSearchEntry("Setup guide", $"Setup for {hostingModel}", "Hosting model",
                 $"GetBmotionSetupGuide(hostingModel: \"{hostingModel}\")", guide,
-                $"{hostingModel} render mode install register services DI container degrade capability"));
+                $"{hostingModel} hosting model render mode install register services DI container degrade capability"));
         }
 
         // Two entries for the tools that answer by running the engine. They are the right response

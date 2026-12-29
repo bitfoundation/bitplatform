@@ -12,8 +12,9 @@ public class BrouterSetupGuideTests
     [TestMethod]
     public void A_hosting_model_is_recognized_however_it_is_spelled()
     {
-        // The tool's own argument is a closed set, but the same method answers the plain HTTP
-        // endpoint, where a caller types what their project calls the hosting model.
+        // The tool's own argument is a closed set, but over MCP it is only the schema that says so: a
+        // model that types what the project calls the hosting model still gets here. The plain HTTP
+        // endpoint does not take these - there [AllowedValues] is validation, and refuses them with a 400.
         (string Spelling, string Mode)[] spellings =
         [
             ("Server", "server"),

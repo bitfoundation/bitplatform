@@ -62,7 +62,7 @@ public static class McpPrompts
             2. Call `ReviewBelemetryConfiguration` with all of it at once (the rules about missing pieces need every file).
             3. For each finding, check the option involved with `GetBelemetryApiDetails` before proposing the fix.
             4. Check that every project the components run in registers AddBitBelemetryServices with the same configuration
-               (`GetBelemetrySetupGuide` for the host says which).
+               (`GetBelemetrySetupGuide` for the hosting model says which).
             5. Report the findings with their fixes, most severe first.
             """ + attached;
     }

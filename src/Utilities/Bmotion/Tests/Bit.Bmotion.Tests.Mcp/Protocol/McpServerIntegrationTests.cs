@@ -204,18 +204,20 @@ public class McpServerIntegrationTests
     [TestMethod]
     public async Task CallTool_ARetrievalToolWithNoArguments_AnswersWithItsList()
     {
-        foreach (var (tool, expected) in new[]
+        // The refusals name what there is too, so finding a name in the answer does not tell a list from one of them.
+        foreach (var (tool, expected, refusal) in new[]
         {
-            (nameof(McpController.GetBmotionRecipe), "staggered-list"),
-            (nameof(McpController.GetBmotionGuideSection), "Installation"),
-            (nameof(McpController.GetBmotionApiDetails), "BmotionSpring"),
-            (nameof(McpController.GetBmotionSourceFile), "Demo/Client/Pages/Springs.razor"),
+            (nameof(McpController.GetBmotionRecipe), "staggered-list", "There is no recipe called"),
+            (nameof(McpController.GetBmotionGuideSection), "Installation", "The guide has no section called"),
+            (nameof(McpController.GetBmotionApiDetails), "BmotionSpring", "has no public type called"),
+            (nameof(McpController.GetBmotionSourceFile), "Demo/Client/Pages/Springs.razor", "No source file at"),
         })
         {
             var result = await Server.Client.CallToolAsync(tool, new Dictionary<string, object?>());
 
             Assert.IsFalse(result.IsError is true, $"'{tool}' answered with an error: {Render(result)}");
             StringAssert.Contains(Render(result), expected, $"'{tool}' did not answer with its list.");
+            Assert.DoesNotContain(refusal, Render(result), $"'{tool}' refused a call without arguments.");
         }
     }
 

@@ -57,11 +57,11 @@ public class McpController : ControllerBase
 
     [HttpGet]
     [McpServerTool(Name = nameof(GetBonboardingSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Bonboarding to a Blazor app in one hosting model: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto) or 'standalone-wasm'. The Web App modes come with the real files of this demo. Call this before writing any setup code - which DI containers register the services, where the stylesheet and the BonboardingRoot host go, and where tours may start differ per hosting model.")]
+    [Description("Gets the complete wiring needed to add Bit.Bonboarding to a Blazor app in one hosting model: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). The Web App modes come with the real files of this demo. Call this before writing any setup code - which DI containers register the services, where the stylesheet and the BonboardingRoot host go, and where tours may start differ per hosting model.")]
     public string GetBonboardingSetupGuide(
-        // Declared rather than merely described: the four values then sit in the JSON schema itself,
-        // where a model cannot pass a fifth past them, and a client offers them as completions.
-        [AllowedValues("server", "wasm", "auto", "standalone-wasm")]
+        // Declared rather than merely described: the values then sit in the JSON schema itself,
+        // where a model cannot pass another one past them, and a client offers them as completions.
+        [AllowedValues("server", "wasm", "auto", "standalone-wasm", "hybrid")]
         [Description("The app's hosting model.")] string hostingModel)
     {
         return BonboardingSetupGuide.Get(hostingModel)

@@ -21,16 +21,17 @@ public static class McpPrompts
     [Description("Walks through adding Bit.Blex to an existing Blazor or .NET MAUI app, in the right order for its hosting model.")]
     public static string AddBlexToApp(
         [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid", "maui")]
-        [Description("The app's hosting model: server, wasm, auto, standalone-wasm, hybrid or maui. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm, hybrid (Blazor in a BlazorWebView, e.g. a .NET MAUI Blazor Hybrid app) or maui (.NET MAUI with native XAML pages and no BlazorWebView). Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add Bit.Blex to this app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the hosting model is 'unknown', determine it from the project first: look for MauiProgram.cs and
-               BlazorWebView (MAUI), for AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in
-               Program.cs and for a separate .Client project (Blazor Web App), then continue with what you find.
+            1. If the hosting model is 'unknown', determine it from the project first: a MauiProgram.cs with a
+               BlazorWebView is 'hybrid', and one without is 'maui' (native XAML pages); otherwise look for
+               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
+               .Client project (Blazor Web App), then continue with what you find.
             2. Call `GetBlexSetupGuide` with that hosting model and follow it. Reference `Bit.Blex` directly from every
                project that declares stores - it carries the source generator, and without it a store compiles to nothing.
             3. Register Blex in every DI container that renders components. A Blazor Web App with an interactive

@@ -316,6 +316,7 @@ public class McpToolTests
 
         Assert.AreEqual(BormSetupGuide.Get("standalone-wasm"), BormSetupGuide.Get("Standalone WASM"));
         Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("wasm"), "'wasm' is a Blazor Web App in every bit library's setup guide.");
+        Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("webassembly"));
         Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("InteractiveAuto"));
         Assert.AreEqual(BormSetupGuide.Get("hybrid"), BormSetupGuide.Get("MAUI"));
         Assert.Contains("wwwroot/index.html", wasm);

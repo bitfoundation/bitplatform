@@ -13,6 +13,7 @@ public partial class McpSearchTests
     /// <summary>Questions phrased the way a developer asks them, and a title that has to rank among the first hits.</summary>
     private static readonly (string Query, string ExpectedTitle)[] _questions =
     [
+        ("hosting model", "Setup: "),
         ("a signature pad that exports a PNG", "A signature field"),
         ("save the drawing and load it back", "Saving and loading"),
         ("pressure sensitive pen", "Drawing, brushes and pressure"),

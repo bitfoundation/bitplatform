@@ -364,8 +364,8 @@ The demo website hosts a [Model Context Protocol](https://modelcontextprotocol.i
 `https://bsync.bitplatform.dev/mcp` (`http://localhost:5590/mcp` locally). Point your coding agent at it to let it read
 the library itself instead of guessing: `SearchBsync` searches this README, the guides, every public type and member,
 the setup guides and the demo's sources at once; `GetBsyncDocument` returns this README or a guide, whole or one
-section; `GetBsyncSetupGuide` the wiring for one host (a Blazor Web App, WebAssembly, Server, a native app, or a server
-on PostgreSQL, SQL Server or EF Core); `GetBsyncApi` one public type with its members and documentation; and
+section; `GetBsyncSetupGuide` the wiring for one hosting model (a Blazor Web App, standalone WebAssembly, Server,
+Hybrid, or a server on PostgreSQL, SQL Server or EF Core); `GetBsyncApi` one public type with its members and documentation; and
 `GetBsyncSourceFile` one of the demo's files. Each returns its index when called without a key, every tool is
 read-only, and every one is also a plain HTTP GET under `/api/mcp/...`. See the MCP server page of the demo website for
 the resources and prompts.

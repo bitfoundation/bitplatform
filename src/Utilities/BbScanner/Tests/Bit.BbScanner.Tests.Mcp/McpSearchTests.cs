@@ -18,6 +18,7 @@ public partial class McpSearchTests
     /// </summary>
     private static readonly (string Query, string[] Expected, string[] Unexpected)[] _questions =
     [
+        ("hosting model", ["Setup: "], []),
         ("scan a qr code from an uploaded photo", ["Scanning still images", "QR Code"], []),
         ("qr", ["QR Code"], []),
         ("qr code", ["QR Code"], []),

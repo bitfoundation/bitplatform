@@ -291,7 +291,13 @@ public class McpController(HtmlRenderer htmlRenderer, ILogger<McpController> log
         [Description("The file's path as the list gives it, e.g. 'Demo/Client/wwwroot/service-worker.published.js' or 'Library/Scripts/bit-bswup.sw.ts'. Omit it for the list of files.")] string? path = null,
         [Description("The 1-based line to start reading at, up to the file's line count as the list reports it - past that the call is answered with the range rather than with lines. Defaults to the start of the file; a windowed answer names the line to pass here to continue.")] int startLine = 1)
     {
-        if (string.IsNullOrWhiteSpace(path)) return BswupSourceCatalog.RenderSourceIndex();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var index = BswupSourceCatalog.RenderSourceIndex();
+
+            // The list on its own would read as the answer to the lines asked for.
+            return startLine <= 1 ? index : $"Lines are read from one file: pass its path along with startLine. The files:\n\n{index}";
+        }
 
         var content = BswupSourceCatalog.GetSourceFile(path);
 

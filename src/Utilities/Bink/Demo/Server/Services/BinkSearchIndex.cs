@@ -442,7 +442,7 @@ public static class BinkSearchIndex
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
                 $"GetBinkSetupGuide(hostingModel: \"{mode}\")", BinkSetupGuide.Summary(mode),
-                $"setup install wiring render mode {mode.Replace('-', ' ')}"));
+                $"setup install wiring hosting model render mode {mode.Replace('-', ' ')}"));
         }
 
         entries.Add(new Entry("Document lab", "Inspect a Bink document", null,

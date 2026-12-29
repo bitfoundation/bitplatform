@@ -24,47 +24,51 @@ public static class BmageSetupGuide
     /// <summary>The hosting models a guide exists for.</summary>
     public static readonly string[] HostingModels = ["wasm", "server", "auto", "standalone-wasm", "hybrid", "headless"];
 
+    // Looked up with every space already turned into a hyphen, so "Blazor Server" is "blazor-server" here.
     private static readonly FrozenDictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["wasm"] = "wasm",
         ["webassembly"] = "wasm",
         ["interactivewebassembly"] = "wasm",
-        ["web app"] = "wasm",
+        ["web-app"] = "wasm",
         ["webapp"] = "wasm",
+        ["blazor-web-app"] = "wasm",
         ["server"] = "server",
-        ["blazor server"] = "server",
+        ["blazor-server"] = "server",
         ["interactiveserver"] = "server",
         ["auto"] = "auto",
         ["interactiveauto"] = "auto",
         ["standalone-wasm"] = "standalone-wasm",
         ["standalone"] = "standalone-wasm",
-        ["standalone wasm"] = "standalone-wasm",
+        ["standalone-webassembly"] = "standalone-wasm",
+        ["blazor-wasm"] = "standalone-wasm",
         ["blazorwasm"] = "standalone-wasm",
+        ["blazor-webassembly"] = "standalone-wasm",
         ["hybrid"] = "hybrid",
-        ["blazor hybrid"] = "hybrid",
+        ["blazor-hybrid"] = "hybrid",
         ["blazorhybrid"] = "hybrid",
         ["maui"] = "hybrid",
-        [".net maui"] = "hybrid",
-        ["maui blazor"] = "hybrid",
-        ["maui hybrid"] = "hybrid",
+        [".net-maui"] = "hybrid",
+        ["maui-blazor"] = "hybrid",
+        ["maui-hybrid"] = "hybrid",
         ["blazorwebview"] = "hybrid",
         ["webview"] = "hybrid",
         ["wpf"] = "hybrid",
         ["winforms"] = "hybrid",
-        ["windows forms"] = "hybrid",
+        ["windows-forms"] = "hybrid",
         ["headless"] = "headless",
         ["console"] = "headless",
         ["aspnetcore"] = "headless",
-        ["asp.net core"] = "headless",
+        ["asp.net-core"] = "headless",
         ["api"] = "headless",
-        ["minimal api"] = "headless",
+        ["minimal-api"] = "headless",
         ["worker"] = "headless",
-        ["no browser"] = "headless",
+        ["no-browser"] = "headless",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The canonical name of a hosting model, or null when it is not one of <see cref="HostingModels"/>.</summary>
     public static string? Resolve(string? hostingModel)
-        => _aliases.TryGetValue((hostingModel ?? string.Empty).Trim(), out var mode) ? mode : null;
+        => _aliases.TryGetValue((hostingModel ?? string.Empty).Trim().Replace(' ', '-'), out var mode) ? mode : null;
 
     /// <summary>The guide for a hosting model, or null when it is not one of <see cref="HostingModels"/>.</summary>
     public static string? Get(string? hostingModel)

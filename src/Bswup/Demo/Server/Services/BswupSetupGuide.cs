@@ -34,8 +34,9 @@ public static partial class BswupSetupGuide
 
         model = model switch
         {
-            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
-            "blazor-web-app" or "webapp" or "blazorwebapp" or "blazor-web-app-wasm" or "wasm" or "webassembly" or "interactivewebassembly" or "hosted" or "hosted-wasm" => "web-app",
+            // An ASP.NET Core hosted WebAssembly app has a server, but wwwroot/index.html is still its host document.
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" or "hosted" or "hosted-wasm" => "standalone-wasm",
+            "blazor-web-app" or "webapp" or "blazorwebapp" or "blazor-web-app-wasm" or "wasm" or "webassembly" or "interactivewebassembly" => "web-app",
             _ => model
         };
 

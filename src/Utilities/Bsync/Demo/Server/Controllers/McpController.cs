@@ -54,7 +54,7 @@ public class McpController : ControllerBase
     public string GetBsyncSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself, where a model cannot
         // pass another one past them, and a client offers them as completions.
-        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", "postgresql", "sqlserver", "efcore")]
+        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", "postgresql", "sqlserver", "efcore", ErrorMessage = "Use one of these hosting models: web-app, standalone-wasm, server, hybrid, postgresql, sqlserver, efcore.")]
         [Description("The app's hosting model, or where the server keeps the feed. Omit it for the index of guides.")] string? hostingModel = null)
     {
         if (string.IsNullOrWhiteSpace(hostingModel)) return BsyncSetupGuide.RenderIndex();

@@ -256,6 +256,18 @@ public partial class McpToolTests
     }
 
     [TestMethod]
+    public async Task A_hosting_model_refused_over_plain_http_names_the_ones_there_are()
+    {
+        using var http = McpTestHost.CreateHttpClient();
+        using var response = await http.GetAsync("/api/mcp/GetBsyncSetupGuide?hostingModel=native");
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, body);
+        foreach (var host in BsyncSetupGuide.Hosts) Assert.Contains(host, body);
+    }
+
+    [TestMethod]
     public async Task The_live_collection_is_served_by_the_ef_core_authority()
     {
         // The demo server's own registration, resolved from its container: the live page's feed is the EF Core

@@ -188,8 +188,8 @@ this guide and the demo's working pages - instead of guessing at an API it half 
 ```
 
 Start with `SearchBdnd`, which searches the guide, every public type and member, the setup guides and the demo's
-pages at once, and points each hit at the exact follow-up call. `GetBdndSetupGuide` gives the wiring for one render
-mode, `GetBdndGuideSection` one section of this guide, `GetBdndApi` one public type with its members, real defaults
+pages at once, and points each hit at the exact follow-up call. `GetBdndSetupGuide` gives the wiring for one hosting
+model, `GetBdndGuideSection` one section of this guide, `GetBdndApi` one public type with its members, real defaults
 and documentation, and `GetBdndSourceFile` one of the demo's working pages; each returns its index when called
 without a key. `InspectBdndDrop` runs a drag - a draggable's type and a tree of drop targets, as JSON - through the
 real components and reports which targets can drop, which are hovered, the order the drops run in and what `OnEnd`

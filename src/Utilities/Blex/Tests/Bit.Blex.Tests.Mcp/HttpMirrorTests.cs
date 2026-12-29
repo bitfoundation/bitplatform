@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Bit.Blex.Demo.Server.Services;
 
 namespace Bit.Blex.Tests.Mcp;
 
@@ -49,6 +50,18 @@ public class HttpMirrorTests
 
             StringAssert.Contains(body, "# Bit.Blex", $"GET /api/mcp/{tool} with no argument did not answer with an index.");
         }
+    }
+
+    [TestMethod]
+    public async Task A_hosting_model_refused_over_plain_http_names_the_ones_there_are()
+    {
+        using var http = McpTestHost.CreateHttpClient();
+
+        var response = await http.GetAsync("/api/mcp/GetBlexSetupGuide?hostingModel=maui-hybrid");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, body);
+        foreach (var model in BlexSetupGuide.HostingModels) StringAssert.Contains(body, model);
     }
 
     [TestMethod]

@@ -579,7 +579,7 @@ public static class BdndSearchIndex
         {
             entries.Add(new Entry("Setup guide", $"Setup: {mode}", null,
                 $"GetBdndSetupGuide(hostingModel: \"{mode}\")", BdndSetupGuide.Summary(mode),
-                $"setup install wiring services register render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
+                $"setup install wiring services register hosting model render mode {mode.Replace('-', ' ')}", SharesAnswer: true));
         }
 
         // The checklist every setup guide opens with is where the failures are explained - the missing

@@ -92,7 +92,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the wiring against `GetBsyncSetupGuide` for the client's host and for the server's storage first: the
+            1. Check the wiring against `GetBsyncSetupGuide` for the client's hosting model and for the server's storage first: the
                same collection name and schema id on both sides, a JSON context that declares the four protocol types,
                exactly one `IBsyncCollection<T>` per container (the browser's IndexedDB replica is never registered in the
                server's container), a scope resolver that returns a scope for the caller, and - with the EF Core authority -
@@ -125,7 +125,7 @@ public static class McpPrompts
             1. Read `GetBsyncDocument(name: "migrating-from-datasync")` in full: it maps each Datasync piece to its Bsync
                replacement and says what happens to data already on devices and servers.
             2. Call `GetBsyncSetupGuide` with 'efcore' for the server - Datasync apps keep their data with EF Core - and with
-               the client's host.
+               the client's hosting model.
             3. Follow the guide's steps in order, calling `GetBsyncApi` for every Bsync type before using it, and keep its
                checklist as the definition of done.
 

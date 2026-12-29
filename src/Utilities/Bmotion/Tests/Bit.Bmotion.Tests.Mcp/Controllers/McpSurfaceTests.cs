@@ -264,7 +264,7 @@ public class McpSurfaceTests
         StringAssert.Contains(McpResources.ApiType("Teleporter"), "no public type called");
         StringAssert.Contains(McpResources.Source("nowhere.razor"), "No source file at");
 
-        var setup = McpResources.Setup("maui");
+        var setup = McpResources.Setup("electron");
 
         foreach (var mode in BmotionSetupGuide.HostingModels)
         {

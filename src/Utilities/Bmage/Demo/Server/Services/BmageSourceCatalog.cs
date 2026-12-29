@@ -62,8 +62,8 @@ public static partial class BmageSourceCatalog
     }
 
     /// <summary>
-    /// The source files whose kind is <paramref name="filter"/>, or whose path, title or keywords contain it; every
-    /// file when there is no filter.
+    /// The source files whose kind is <paramref name="filter"/>, else those whose path, title or keywords contain it;
+    /// every file when there is no filter.
     /// </summary>
     public static BmageSourceFileDto[] FilterSourceFiles(string? filter)
     {
@@ -71,8 +71,13 @@ public static partial class BmageSourceCatalog
 
         var term = filter.Trim();
 
-        return [.. SourceFiles.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
-                                          || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+        // A kind is matched exactly and on its own first: most paths start with "Demo/", so as a substring
+        // the kind "Demo" would be nearly every file there is.
+        var kind = SourceFiles.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        if (kind.Length > 0) return kind;
+
+        return [.. SourceFiles.Where(file => file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
                                           || (file.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
                                           || (file.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
     }
@@ -98,6 +103,7 @@ public static partial class BmageSourceCatalog
                 builder.Append($"- `{file.Path}` ({file.Lines} lines)");
                 if (string.IsNullOrEmpty(file.Slug) is false) builder.Append($" - {file.Title}, the page at /{file.Slug}");
                 if (file.Description is not null) builder.Append($" - {file.Description}");
+                if (string.IsNullOrEmpty(file.Keywords) is false) builder.Append($" Covers: {file.Keywords}.");
                 builder.AppendLine();
             }
 

@@ -522,6 +522,15 @@ public class ToolBehaviourTests : McpTestBase
             Assert.DoesNotContain("(0 lines)", listing);
         }
 
+        // A kind is only that kind, whatever else has the word in its path or its description.
+        var samples = Text(await CallAsync("GetButilSourceFile", new { filter = "sample" }));
+
+        using (Assert.Scope())
+        {
+            Assert.Contains("## Sample", samples);
+            Assert.DoesNotContain("- `Demo/", samples);
+        }
+
         // The whole list is the longest answer of this server, so a filter has to narrow it to what was asked for.
         var filtered = Text(await CallAsync("GetButilSourceFile", new { filter = "clipboardpage" }));
 
