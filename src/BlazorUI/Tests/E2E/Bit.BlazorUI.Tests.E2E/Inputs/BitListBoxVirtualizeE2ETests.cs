@@ -223,6 +223,86 @@ public class BitListBoxVirtualizeE2ETests : E2ETestBase
         await ExpectActiveAsync("lbx-v-tall", 1);
     }
 
+    // Clicked by script, which leaves the focus where it is.
+    private Task ToggleVirtualizeAsync() => Page.Locator("#toggle-virtualize").EvaluateAsync("b => b.click()");
+
+    [TestMethod]
+    public async Task TurningVirtualizeOn_HandsTheFocusOfAnItemToTheList()
+    {
+        await OpenAsync(Url);
+
+        // Only moved into, with no key pressed on it yet.
+        await Page.Locator("#toggle-virtualize").FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Options("lbx-v-toggled").First).ToBeFocusedAsync();
+        await ToggleVirtualizeAsync();
+        await ExpectActiveAsync("lbx-v-toggled", 1);
+
+        await Page.Keyboard.PressAsync("End");
+        await ExpectActiveAsync("lbx-v-toggled", 200);
+    }
+
+    [TestMethod]
+    public async Task TurningVirtualizeOn_KeepsTheItemTheKeyboardWasOnInView()
+    {
+        await OpenAsync(Url);
+
+        await Options("lbx-v-toggled").First.FocusAsync();
+        await Page.Keyboard.PressAsync("End");
+        await Expect(Options("lbx-v-toggled").Last).ToBeFocusedAsync();
+        await ToggleVirtualizeAsync();
+        await ExpectActiveAsync("lbx-v-toggled", 200);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TurningVirtualizeOn_LeavesAFocusThatIsNotInTheListAlone(bool used)
+    {
+        await OpenAsync(Url);
+
+        if (used)
+        {
+            await Options("lbx-v-toggled").First.FocusAsync();
+            await Page.Keyboard.PressAsync("ArrowDown");
+            await Expect(Options("lbx-v-toggled").Nth(1)).ToBeFocusedAsync();
+            await Page.Locator("#before-single").FocusAsync();
+        }
+
+        await ToggleVirtualizeAsync();
+        await Expect(Page.Locator("#lbx-v-toggled")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("bit-lbx-vir"));
+        await Expect(Option("lbx-v-toggled", 1)).ToHaveCountAsync(1);
+        await NextFramesAsync();
+
+        if (used) await Expect(Page.Locator("#before-single")).ToBeFocusedAsync();
+        else Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnItemLookedForOnlyWhileTheListHasTheFocus_IsGivenUpAsTheFocusLeaves(bool onlyFocused)
+    {
+        await OpenAsync(Url);
+
+        // An item that is never drawn is looked for until it times out, and the list scrolled to its place on every frame.
+        var scroll = await List("lbx-v-multi").EvaluateAsync<double[]>(@"async (l, onlyFocused) => {
+            const frames = async () => { for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); };
+            l.focus({ preventScroll: true });
+            BitBlazorUI.Utils.showOption(l, 'no-such-item', 5000, 33, onlyFocused);
+            await frames();
+            const followed = l.scrollTop;
+            document.querySelector('#before-multi').focus({ preventScroll: true });
+            l.scrollTop = 0;
+            await frames();
+            return [followed, l.scrollTop];
+        }", onlyFocused);
+
+        Assert.IsTrue(scroll[0] > 1_000, $"the list was scrolled to the item: {scroll[0]}.");
+        if (onlyFocused) Assert.AreEqual(0, scroll[1], "the list stays where it is once the focus has left it.");
+        else Assert.IsTrue(scroll[1] > 1_000, $"the item is looked for wherever the focus is: {scroll[1]}.");
+    }
+
     [TestMethod]
     public async Task TheLists_HaveNoAxeViolations()
     {

@@ -1,7 +1,8 @@
 ﻿@page "/e2e/listbox-virtualize"
 
 @* BitListBox drawing only the items in view (BL-58 stage 4): a multi select list of 10,000 whose items can be taken out, a
-   single select one that starts out on an item far down, and one whose items are not of one height. *@
+   single select one that starts out on an item far down, one whose items are not of one height, and one that is virtualized
+   while it is on the page. *@
 
 <PageTitle>BitListBox Virtualize E2E</PageTitle>
 
@@ -24,17 +25,25 @@
     <BitListBox Id="lbx-v-tall" Label="Tall and short" Items="_tall" TItem="BitListBoxItem<int>" TValue="int" MultiSelect Virtualize MaxHeight="15rem" />
 </E2ESection>
 
+<E2ESection Id="toggled" Title="Virtualize turned on and off">
+    <button id="toggle-virtualize" type="button" @onclick="() => _virtualize = !_virtualize">Toggle</button>
+    <BitListBox Id="lbx-v-toggled" Label="Toggled" Items="_few" TItem="BitListBoxItem<int>" TValue="int" MultiSelect Virtualize="_virtualize" MaxHeight="15rem" />
+</E2ESection>
+
 @* Room under the sections, so the page can scroll and a key that scrolled it would show. *@
 <div style="height: 150vh;"></div>
 
 <E2EStatus />
 
 @code {
+    private bool _virtualize;
     private int _value = 5000;
     private IEnumerable<int>? _values;
 
     private static readonly List<BitListBoxItem<int>> _all =
         [.. Enumerable.Range(1, 10_000).Select(i => new BitListBoxItem<int> { Text = $"Item-{i}", Value = i })];
+
+    private static readonly List<BitListBoxItem<int>> _few = [.. _all.Take(200)];
 
     private static readonly List<BitListBoxItem<int>> _tall =
         [.. Enumerable.Range(1, 2_000).Select(i => new BitListBoxItem<int>

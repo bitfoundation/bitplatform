@@ -11,9 +11,13 @@
 
         // Scrolls the option of a listbox into view, inside the list and with the list. The list may be virtualized, and the
         // option not rendered: then the list is scrolled to where the option should be, by the options that are there, until
-        // it is. A later call takes over from an earlier one. With onlyFocused, a list the focus is not on stays as it is.
+        // it is. A later call takes over from an earlier one. With onlyFocused, a list the focus is not on stays as it is,
+        // from the moment the focus leaves it.
         export function showOption(list: HTMLElement, optionId: string, index: number, itemSize: number, onlyFocused = false) {
-            if (!list || !optionId || (onlyFocused && document.activeElement !== list)) return;
+            if (!list || !optionId) return;
+
+            const isLeft = () => onlyFocused && document.activeElement !== list;
+            if (isLeft()) return;
 
             const el = list as any;
             const call = el.__bitShownOption = {};
@@ -21,7 +25,7 @@
             let kept = 0;
 
             const step = () => {
-                if (el.__bitShownOption !== call || list.isConnected === false) return;
+                if (el.__bitShownOption !== call || list.isConnected === false || isLeft()) return;
 
                 const option = document.getElementById(optionId);
 

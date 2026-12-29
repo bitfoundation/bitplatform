@@ -844,7 +844,7 @@ public class BitListBoxTests : BunitTestContext
 
         com.Render(parameters => parameters.Add(p => p.Items, Fruits().Skip(1).ToList()));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations[TrackFocus].Count);
+        Assert.AreEqual(1, Context.JSInterop.Invocations[TrackFocus].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations[FollowFocus].Count);
         CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1" }, TabIndexes(com));
     }

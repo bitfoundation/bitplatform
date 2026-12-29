@@ -57,6 +57,10 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     private bool _focusTracked;
     private bool _followFocusAfterRender;
 
+    // Set when Virtualize is turned on, which draws the items anew: the focus one of them had goes on to the list.
+    private bool _focusListAfterRender;
+    private bool? _oldVirtualize;
+
     // Whether Virtualize has rendered items of its own by now, so the list box no longer draws the first ones in its place.
     private bool _virtualizeTookOver;
     private float _watchedItemSize;
@@ -328,6 +332,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         if (Virtualize is false) _virtualizeTookOver = false;
 
+        if (Virtualize != _oldVirtualize)
+        {
+            _focusListAfterRender = Virtualize && _oldVirtualize is false;
+            _oldVirtualize = Virtualize;
+        }
+
         base.OnParametersSet();
     }
 
@@ -350,13 +360,24 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
             await _js.BitUtilsWatchActiveOption(_listRef, _ItemSize);
         }
 
-        // Only a list the user has acted on has an item the keyboard is on, so an untouched one is never tracked. The focus of
-        // a virtualized one is never on an item.
-        if (_focusTracked is false && Virtualize is false && (_activeIndex >= 0 || _followFocusAfterRender))
+        // From the start, since the focus may be on an item the user has not acted on when Virtualize takes the item away. The
+        // focus of a virtualized list is never on an item.
+        if (_focusTracked is false && Virtualize is false)
         {
             _focusTracked = true;
 
             await _js.BitUtilsTrackFocus(_listRef);
+        }
+
+        if (_focusListAfterRender)
+        {
+            _focusListAfterRender = false;
+
+            if (Disabled is false)
+            {
+                await _js.BitUtilsFollowFocus(_listRef, _listRef);
+                await ShowItemAsync(GetTabStopIndex(), true);
+            }
         }
 
         if (_focusActiveAfterRender)

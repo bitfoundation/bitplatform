@@ -17,6 +17,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.ListBox;
 public class BitListBoxVirtualizeTests : BunitTestContext
 {
     private const string FocusOption = "BitBlazorUI.Utils.focusOption";
+    private const string FollowFocus = "BitBlazorUI.Utils.followFocus";
     private const string ShowOption = "BitBlazorUI.Utils.showOption";
     private const string TrackFocus = "BitBlazorUI.Utils.trackFocus";
     private const string WatchActiveOption = "BitBlazorUI.Utils.watchActiveOption";
@@ -230,5 +231,34 @@ public class BitListBoxVirtualizeTests : BunitTestContext
         Assert.AreEqual(2, Active(com));
         Assert.AreEqual(10, com.FindAll("[role=option]").Count);
         Assert.AreEqual(0, com.FindAll("[role=option][tabindex]").Count);
+    }
+
+    [TestMethod]
+    public void TurningVirtualizeOnShouldHandTheFocusOfAnItemToTheListOnce()
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(p => p.Add(x => x.Items, Numbers(10)));
+
+        // The script knows whether the focus was in the list, one the user has only moved into included.
+        Assert.AreEqual(1, Context.JSInterop.Invocations[TrackFocus].Count);
+
+        com.Render(p => p.Add(x => x.Virtualize, true));
+        var arguments = Context.JSInterop.Invocations[FollowFocus].Single().Arguments;
+        Assert.AreEqual(((ElementReference)arguments[0]!).Id, ((ElementReference)arguments[1]!).Id);
+        Assert.AreEqual(true, Context.JSInterop.Invocations[ShowOption].Single().Arguments[4]);
+
+        com.Render(p => p.Add(x => x.MaxHeight, "10rem"));
+        com.Render(p => p.Add(x => x.Virtualize, false));
+        Assert.AreEqual(1, Context.JSInterop.Invocations[FollowFocus].Count);
+    }
+
+    [TestMethod]
+    public void AListVirtualizedFromTheStartOrDisabledShouldTakeNoFocus()
+    {
+        Render();
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(p => p.Add(x => x.Items, Numbers(10)).Add(x => x.Disabled, true));
+
+        com.Render(p => p.Add(x => x.Virtualize, true));
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations[FollowFocus].Count);
     }
 }
