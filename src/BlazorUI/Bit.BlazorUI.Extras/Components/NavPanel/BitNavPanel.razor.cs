@@ -78,6 +78,10 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private List<TItem>? _foundNavItems;
     // Whether the options have changed since the search last went through them (see OnOptionsChanged).
     private bool _optionsSearchPending;
+    // Whether what the last search found is still to be drawn.
+    private bool _foundUndrawn;
+    // The options that have reported a change since the page (or the browser) last had its turn (see OnOptionEdited).
+    private HashSet<TItem>? _editedOptions;
     // Which Escapes a part of the panel claimed first (see _OnEscapeVerdict), for the key handler. Made on first use,
     // so a panel disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<BitNavPanel<TItem>>? _escapeWatch;
@@ -402,6 +406,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// (<see cref="SelectItem"/>, <see cref="ExpandItem"/>, <see cref="IsItemExpanded"/>, ...) renders it the moment
     /// it is called.
     /// <br />
+    /// So is the content of a panel with <see cref="BitNavOption"/> children, which only exist once they are rendered: a
+    /// page that holds a reference to one can hand it to those methods whether the drawer has been opened or not.
+    /// <br />
     /// Set it to <c>true</c> when the app reads any other navigation state before the drawer has ever been opened,
     /// such as the side effects of a template: a nav that is not rendered calls no template.
     /// </remarks>
@@ -718,7 +725,20 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public async ValueTask FocusItem(TItem item)
     {
-        if (await GetNavAsync() is { } nav) await nav.FocusItem(item);
+        if (await GetNavAsync() is not { } nav) return;
+
+        // The end of a search the same handler asked for (ClearSearch) brings the item back on screen with the render after
+        // it, and nothing hidden takes the focus. A prerender has no render to wait for, and no focus to move.
+        if (_foundUndrawn && IsRendered && IsDisposed is false)
+        {
+            StateHasChanged();
+
+            await (_contentRendering ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+
+            if (IsDisposed) return;
+        }
+
+        await nav.FocusItem(item);
     }
 
     /// <summary>
@@ -917,6 +937,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             _drawerAtStart = IsDrawerAtStart();
         }
 
+        _editedOptions?.Clear();
+
+        // Only the page can have reordered its options, which registers nothing the nav would see.
+        if (AutoReorderOptions) _bitNavRef?.FlagOptionsOrder();
+
         // The Items collection is re-read here rather than only when the parameter is assigned a new
         // instance, so a collection that is mutated in place (an item appended to the same list) reaches
         // the filtered list a search is showing as well.
@@ -930,15 +955,10 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // The options take their parameters after the panel has searched them, so a render that changed what one of them
-        // says (its text, the data a SearchFilter reads) is only searched right once they have.
-        if (_HasOptions && _foundNavItems is not null && FindNavItems(_searchText)?.SequenceEqual(_foundNavItems) is false)
-        {
-            OnOptionsChanged();
-        }
+        _editedOptions?.Clear();
 
-        // The content a method of the panel asked for is in place, and with it the nav that method acts on.
-        if (_contentRendered && _contentRendering is { } contentRendering)
+        // The content a method of the panel asked for is in place, and with it the nav (and the items) that method acts on.
+        if (_contentRendered && _foundUndrawn is false && _contentRendering is { } contentRendering)
         {
             _contentRendering = null;
             contentRendering.TrySetResult();
@@ -1250,12 +1270,12 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // on its own.
     private void SearchNavItems(string? searchText)
     {
+        _foundUndrawn = true;
         _optionsSearchPending = false;
 
         _foundNavItems = FindNavItems(searchText);
 
-        // The Items are handed to the nav already filtered. The options are in its markup, so it hides them itself.
-        _bitNavRef?.FilterOptions(_HasOptions ? _foundNavItems : null);
+        _bitNavRef?.FilterItems(_FiltersInPlace ? _foundNavItems : null, _NavItems);
     }
 
     private List<TItem>? FindNavItems(string? searchText)
@@ -1405,7 +1425,24 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         StateHasChanged();
     }
 
+    // An option that says something else than it did is searched again the same way. Each is heard once until the page or the
+    // browser has had its turn: the render asked for here hands every option its parameters again, and one given another
+    // value each time it is (a new Guid) would keep the panel rendering for good.
+    private void OnOptionEdited(TItem option)
+    {
+        if (_searchText.HasNoValue()) return;
+
+        if ((_editedOptions ??= new(ReferenceEqualityComparer.Instance)).Add(option) is false) return;
+
+        OnOptionsChanged();
+    }
+
     private bool _HasOptions => (Options ?? ChildContent) is not null;
+
+    // Whether the nav is handed every item, and hides the ones a search left out itself, rather than the found ones alone as
+    // its roots. The options are in its markup, so nothing else can leave them out, and the roots of the Grouped render type
+    // are its groups: a found item among them would be drawn as the header of one, and away from the group it is in.
+    private bool _FiltersInPlace => _HasOptions || RenderType is BitNavRenderType.Grouped;
 
     // Every item of the panel, whichever way it was given them, and the ones a search has left of them.
     private IList<TItem> _NavItems => _HasOptions ? (_bitNavRef?._items ?? []) : (Items ?? []);
@@ -1427,7 +1464,12 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
             _bitNavRef = value;
 
-            if (value is not null) value.OnOptionsChanged = OnOptionsChanged;
+            if (value is not null)
+            {
+                value.IsOptionsOrderTold = true;
+                value.OnOptionEdited = OnOptionEdited;
+                value.OnOptionsChanged = OnOptionsChanged;
+            }
 
             if (value is null || _searchText.HasNoValue()) return;
 
@@ -1494,10 +1536,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
     }
 
-    // Whether the content of a drawer never opened may be left out. Not with NoLazyDrawer, and not while the app listens
-    // to the selection the automatic mode reads off the current URL: the nav reports it as it first renders, which the
-    // app hears as it starts rather than in the middle of the first opening of the drawer.
-    private bool _LeavesDrawerContentOut => NoLazyDrawer is false
+    // Whether the content of a drawer never opened may be left out. Not with NoLazyDrawer, not with options, which only
+    // exist once rendered (the page's references to them are null until then), and not while the app listens to the
+    // selection the automatic mode reads off the current URL: the nav reports it as it first renders, which the app hears
+    // as it starts rather than in the middle of the first opening of the drawer.
+    private bool _LeavesDrawerContentOut => NoLazyDrawer is false && _HasOptions is false
         && (NavMode is not BitNavMode.Automatic || (SelectedItemChanged.HasDelegate is false && OnSelectItem.HasDelegate is false));
 
     // The breakpoints the stylesheet lays the panel out at until the browser has reported its shape (see _ShapeClass):

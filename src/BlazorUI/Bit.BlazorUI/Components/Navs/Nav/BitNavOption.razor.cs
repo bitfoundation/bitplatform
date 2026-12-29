@@ -12,6 +12,8 @@ public partial class BitNavOption : ComponentBase, IDisposable
     private bool _disposed;
     private bool _isExpanded;
     private bool? _isExpandedParameter;
+    // What a search of the container read of the option last (see OnParametersSet).
+    private Searched? _searched;
 
 
 
@@ -224,8 +226,8 @@ public partial class BitNavOption : ComponentBase, IDisposable
 
 
 
-    // What a search found below an option it passes through is listed at the root, in place of that option.
-    internal int Depth => Parent is null || Nav?.IsPassedThrough(Parent) is true ? 0 : Parent.Depth + 1;
+    // What a search found below an option without a row is listed in place of that option.
+    internal int Depth => Parent is null ? 0 : (Nav?.IsRowless(Parent) is true ? Parent.Depth : Parent.Depth + 1);
 
     // The expansion state the nav moves the option to, which the IsExpanded handed over by the markup only replaces
     // once that value changes.
@@ -235,7 +237,7 @@ public partial class BitNavOption : ComponentBase, IDisposable
     {
         StateHasChanged();
 
-        foreach (var child in ChildItems)
+        foreach (var child in ChildItems.ToArray())
         {
             child.InternalRecursiveStateHasChanged();
         }
@@ -282,6 +284,24 @@ public partial class BitNavOption : ComponentBase, IDisposable
         await base.OnInitializedAsync();
     }
 
+    // The options take their parameters after the container (BitNavPanel) has searched them, and may be rendered without it,
+    // by a component of the page inside it. So an option that says something else than before tells it.
+    protected override void OnParametersSet()
+    {
+        if (Nav?.OnOptionEdited is { } onOptionEdited)
+        {
+            var searched = new Searched(Text, Description, Data, Url, Key, Title, AriaLabel, Badge, BadgeAriaLabel, Dot, IconName,
+                                        IsDisabled, IsSeparator, AdditionalUrls);
+            var isEdited = _searched is not null && _searched != searched;
+
+            _searched = searched;
+
+            if (isEdited) onOptionEdited(this);
+        }
+
+        base.OnParametersSet();
+    }
+
 
 
     public void Dispose()
@@ -309,4 +329,11 @@ public partial class BitNavOption : ComponentBase, IDisposable
 
         _disposed = true;
     }
+
+
+
+    // What an option says of itself: what the search box looks in, and what a filter of the page may.
+    private readonly record struct Searched(string? Text, string? Description, object? Data, string? Url, string? Key, string? Title,
+                                            string? AriaLabel, string? Badge, string? BadgeAriaLabel, bool Dot, string? IconName,
+                                            bool IsDisabled, bool IsSeparator, IEnumerable<string>? AdditionalUrls);
 }

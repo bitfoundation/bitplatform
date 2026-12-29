@@ -39,6 +39,8 @@
         SearchNavItems(_searchText);
     }
 
+    _foundUndrawn = false;
+
     var isToggled = _Toggled;
     var isEmpty = _foundNavItems is { Count: 0 } && _NavItems.Count > 0;
     var searchAnnouncement = GetSearchAnnouncement();
@@ -242,7 +244,7 @@
                     IndentReversedPadding="IndentReversedPadding"
                     IndentValue="IndentValue"
                     Disabled="Disabled"
-                    Items="_ShownNavItems"
+                    Items="@(_FiltersInPlace ? _NavItems : _ShownNavItems)"
                     ItemTemplate="ItemTemplate"
                     ItemTemplateRenderMode="ItemTemplateRenderMode"
                     ItemSuffixTemplate="ItemSuffixTemplate"
@@ -288,16 +290,12 @@
      style="@GetPanelStyle(isToggled)"
      class="@((ClassBuilder.Value + $"{(isToggled ? $" bit-npn-tgl {Classes?.Toggled}" : "")}").Trim())"
      dir="@Dir.ToHtmlDir()">
-    @* A panel whose swipe gesture is turned off gets a plain wrapper instead: the trap of a gesture nothing
-       listens for is a set of pointer listeners installed on every panel of every page for nothing. So does a
-       drawer whose content is not rendered yet: only an open drawer answers a swipe, and it has its content. *@
+    @* A panel whose swipe gesture is turned off keeps its trap, disabled: another wrapper in its place would build the
+       content again whenever NoSwipe changes, and with it the nav, its open branches and its options. A drawer whose
+       content is not rendered yet needs none: only an open drawer answers a swipe, and it has its content. *@
     @if (rendersContent is false)
     {
         <div class="bit-npn-swp"></div>
-    }
-    else if (NoSwipe)
-    {
-        <div class="bit-npn-swp">@content</div>
     }
     else
     {
@@ -305,6 +303,7 @@
                       Style="width:100%; height:100%"
                       Threshold="5"
                       Throttle="10"
+                      Disabled="NoSwipe"
                       OnEnd="HandleOnSwipeEnd"
                       OnMove="HandleOnSwipeMove"
                       OnStart="HandleOnSwipeStart"

@@ -397,6 +397,47 @@ public class BitNavPanelE2ETests : E2ETestBase
         await Expect(template).ToBeVisibleAsync();
     }
 
+    [TestMethod]
+    [DataRow("npn-options", "#btn-options-focus")]
+    [DataRow("npn-api", "#btn-api-clear-focus")]
+    public async Task FocusItem_RightAfterClearSearchReachesAnItemTheSearchHadHidden(string id, string button)
+    {
+        await OpenAsync(Route);
+        await ShowAsync(id);
+
+        await Search(id).FillAsync("settings");
+        await Expect(Item(id, "Home")).ToBeHiddenAsync();
+
+        await Page.Locator(button).ClickAsync();
+        await Expect(Item(id, "Home")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Options_TheEndOfTheSearchKeepsTheFocusOnANestedOption()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("npn-options");
+        await Page.Locator("#btn-options-admin").ClickAsync();
+        await Expect(Item("npn-options", "Management")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeHiddenAsync();
+
+        // Found inside a collapsed option, which would hide it again once the search is over.
+        var search = Search("npn-options");
+        await search.FillAsync("users");
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Item("npn-options", "Users").FocusAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(search).ToHaveValueAsync("");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeFocusedAsync();
+
+        // The keys go on from it.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Roles")).ToBeFocusedAsync();
+    }
+
     // ---------- selection ----------
 
     [TestMethod]

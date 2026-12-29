@@ -13,18 +13,20 @@
     // to draw, so it renders nothing rather than throw.
     if (Nav is null || Item is null) return;
 
-    // An option a search passes through is there for the options found below it alone: it draws no row, and it and its
-    // list are taken out of the accessibility tree, so what was found reads as items of the list this one is in. An
-    // option filtered out stays rendered, hidden, which is what keeps it (and the ones nested in it) registered.
+    // An item a search passes through is there for the items found below it alone: it draws no row, and it and its
+    // list are taken out of the accessibility tree, so what was found reads as items of the list this one is in. Only a
+    // group keeps its header, as the label of what was found in it. An item filtered out stays rendered, hidden, which is
+    // what keeps an option (and the ones nested in it) registered - whatever display its own class or style gives it.
     var isPassedThrough = Nav.IsPassedThrough(Item);
-    var itemStyle = isPassedThrough ? null : Nav.GetStyle(Item);
+    var isRowless = Nav.IsRowless(Item);
+    var itemStyle = isRowless ? null : Nav.GetStyle(Item);
     if (Nav.IsFilteredOut(Item))
     {
-        itemStyle = $"{itemStyle};display:none".TrimStart(';');
+        itemStyle = $"{itemStyle};display:none!important".TrimStart(';');
     }
 }
 
-<li role="@(isPassedThrough ? "presentation" : "listitem")" style="@itemStyle" class="@(isPassedThrough ? null : Nav.GetClass(Item))" @attributes="Nav.GetItemMarkerAttributes(Item)">
+<li role="@(isRowless ? "presentation" : "listitem")" style="@itemStyle" class="@(isRowless ? null : Nav.GetClass(Item))" @attributes="Nav.GetItemMarkerAttributes(Item)">
     @{
         var template = Nav.GetTemplate(Item);
         var templateRenderMode = Nav.GetTemplateRenderMode(Item);
@@ -47,7 +49,8 @@
         var renderLink = url.HasValue() || Nav.GetForceAnchor(Item);
         var isSelected = Nav.IsSelected(Item);
         var href = isDisabled ? null : Nav.ResolveHref(url);
-        var isToggleable = childItems.Any() && Nav.NoCollapse is false;
+        // What was found below an item a search passes through is shown whatever its state is, so there is nothing to toggle.
+        var isToggleable = childItems.Any() && Nav.NoCollapse is false && isPassedThrough is false;
         var hasChevron = isToggleable && Nav.IconOnly is false;
         // The chevron is a control of its own wherever the item renders as an anchor: an item with a URL
         // navigates, so its chevron is the one way to open it with the pointer, and an anchor without an href
@@ -127,6 +130,8 @@
         // The list of a group is named after its header, so a screen reader that jumps from list to list tells
         // the groups apart instead of announcing a run of unnamed ones.
         var groupLabel = isGroupHeader ? (Nav.GetAriaLabel(Item) ?? text) : null;
+        // The gap a list keeps from the row of the item that owns it has no row to be kept from below an item without one.
+        var listStyle = isRowless ? "margin-top:0" : null;
         // The rel and the new-tab sentence follow the rule every anchor of the library shares (BitNewTabUtils):
         // a rel is document metadata, so it stays on an item that is disabled for now, while the sentence only
         // describes a link that can be followed and so goes with the href.
@@ -135,7 +140,7 @@
         var hint = BitNewTabUtils.PlaceHint(newTabHint, ariaLabel, null, string.Empty);
     }
 
-    @if (isPassedThrough is false && isGroupHeader)
+    @if (isRowless is false && isGroupHeader)
     {
         @if (isSeparator)
         {
@@ -261,7 +266,7 @@
             }
         }
     }
-    else if (isPassedThrough is false)
+    else if (isRowless is false)
     {
         @if (isSeparator)
         {
@@ -415,23 +420,23 @@
     {
         @* The nav options render their children in place, so the children have to stay rendered (but
            hidden) while collapsed to keep their registrations (and expand/collapse chevron) alive. *@
-        <ul role="@(isPassedThrough ? "presentation" : "list")"
+        <ul role="@(isRowless ? "presentation" : "list")"
             class="bit-nav-lst"
-            aria-label="@(isPassedThrough ? null : groupLabel)"
-            style="@(isPassedThrough || (childItems.Any() && isExpanded) ? null : "display:none")">
+            aria-label="@groupLabel"
+            style="@(isPassedThrough || (childItems.Any() && isExpanded) ? listStyle : "display:none")">
             <CascadingValue Value="this" IsFixed="true">
                 @ChildrenFragment
             </CascadingValue>
         </ul>
     }
-    else if ((childItems.Any()) && (isExpanded))
+    else if (childItems.Any() && (isExpanded || isPassedThrough))
     {
-        <ul role="list" class="bit-nav-lst" aria-label="@groupLabel">
+        <ul role="@(isRowless ? "presentation" : "list")" class="bit-nav-lst" aria-label="@groupLabel" style="@listStyle">
             <CascadingValue Value="this" IsFixed="true">
                 @for (var i = 0; i < childItems.Count; i++)
                 {
                     var item = childItems[i];
-                    <_BitNavChild @key="Nav.GetRenderKey(item, i)" Item="item" Depth="Depth + 1" />
+                    <_BitNavChild @key="Nav.GetRenderKey(item, i)" Item="item" Depth="@(isRowless ? Depth : Depth + 1)" />
                 }
             </CascadingValue>
         </ul>

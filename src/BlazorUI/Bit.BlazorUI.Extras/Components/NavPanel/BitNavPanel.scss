@@ -312,8 +312,8 @@ $npn-private-properties: w, tw;
     }
 }
 
-// The layer between the root element and the content: it is either the swipe trap of a panel that closes on
-// a gesture, or a plain element of the same shape for one that does not.
+// The layer between the root element and the content: the swipe trap, or a plain element of the same shape while the
+// content of a drawer that has never been opened is left out.
 .bit-npn-swp {
     width: 100%;
     height: 100%;

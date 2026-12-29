@@ -4,6 +4,7 @@ using System.Linq;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Navs.Nav;
@@ -280,6 +281,40 @@ public class BitNavOptionTests : BunitTestContext
         component.Render(p => p.Add(c => c.FruitsExpanded, true));
 
         Assert.AreEqual("true", Item(component, "Fruits").GetAttribute("aria-expanded"));
+    }
+
+    [TestMethod]
+    public void BitNavOptionOfTheCurrentPageShouldBeSelectedWhenItArrivesInsideAnother()
+    {
+        Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/users");
+
+        // Only the parent of the late option renders for it: a component of the page inside it has learned who the user is.
+        var component = RenderComponent<BitNav<BitNavOption>>(parameters => parameters.AddChildContent<BitNavOption>(management =>
+        {
+            management.Add(p => p.Text, "Management");
+            management.AddChildContent<LateOption>();
+        }));
+        Assert.AreEqual(0, component.FindAll(".bit-nav-sel").Count);
+
+        component.FindComponent<LateOption>().Render(parameters => parameters.Add(p => p.Show, true));
+
+        Assert.AreEqual("Users", component.Find(".bit-nav-sel .bit-nav-itx").TextContent);
+        Assert.AreEqual("true", component.Find("[aria-expanded]").GetAttribute("aria-expanded"));
+    }
+
+    private sealed class LateOption : ComponentBase
+    {
+        [Parameter] public bool Show { get; set; }
+
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            if (Show is false) return;
+
+            builder.OpenComponent<BitNavOption>(0);
+            builder.AddAttribute(1, nameof(BitNavOption.Text), "Users");
+            builder.AddAttribute(2, nameof(BitNavOption.Url), "/users");
+            builder.CloseComponent();
+        }
     }
 
     [TestMethod]
