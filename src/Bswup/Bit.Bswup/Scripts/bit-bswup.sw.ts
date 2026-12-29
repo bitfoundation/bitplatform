@@ -2402,14 +2402,15 @@ const CAN_RELOAD_TIMEOUT_MS = 2000;
 
 // Asks every client in scope except the asking one whether it can be reloaded right now (the
 // page's canReload option). Uncontrolled clients are asked too: the claim that follows
-// SKIP_WAITING takes them over and reloads them like the rest.
+// SKIP_WAITING takes them over and reloads them like the rest. A no is passed on at once instead of
+// after the silent tabs have timed out: the page waits only so long before it takes silence for a yes.
 async function canOtherClientsReload(askingClientId?: string): Promise<boolean> {
     // Same best-effort rule as sendMessage: failing to enumerate the tabs must not block the update.
     const clients = await matchScopeClients().catch((err: any) => {
         diag('*** CAN_RELOAD - client enumeration failed:', err);
         return [];
     });
-    const answers = await Promise.all(clients
+    const answers = clients
         .filter((client: any) => client.id !== askingClientId)
         .map((client: any) => new Promise<boolean>((resolve) => {
             const channel = new MessageChannel();
@@ -2421,8 +2422,11 @@ async function canOtherClientsReload(askingClientId?: string): Promise<boolean> 
             const timer = setTimeout(() => settle(true), CAN_RELOAD_TIMEOUT_MS);
             channel.port1.onmessage = (e) => settle(e.data !== false);
             client.postMessage('CAN_RELOAD', [channel.port2]);
-        })));
-    return answers.every(can => can);
+        }));
+    return new Promise<boolean>((resolve, reject) => {
+        answers.forEach((answer: Promise<boolean>) => answer.then(can => can || resolve(false), reject));
+        Promise.all(answers).then(() => resolve(true), reject);
+    });
 }
 
 // Broadcasts a message to every client under this registration's scope (controlled or not),

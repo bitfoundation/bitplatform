@@ -64,6 +64,18 @@ if (!BitBswup.initialized) {
         worker.postMessage('CAN_RELOAD', [channel.port2]);
     });
 
+    // Activates the staged worker once `ask` allows it; resolves with whether it did. Asking takes
+    // time, and a newer version can take the waiting slot meanwhile: activating the replaced worker
+    // would do nothing, so the newer one is asked about and activated instead. An empty slot means
+    // another tab activated the worker already, where the repeated message is harmless.
+    const activateStaged = async (reg: ServiceWorkerRegistration, waiting: ServiceWorker, ask: (worker: ServiceWorker) => boolean | Promise<boolean>): Promise<boolean> => {
+        if (!(await ask(waiting))) return false;
+        if (reg.waiting && reg.waiting !== waiting) return activateStaged(reg, reg.waiting, ask);
+
+        waiting.postMessage('SKIP_WAITING');
+        return true;
+    };
+
     (function () {
         // Level ordering (lowest priority first). A message is logged when its
         // level is at or below the configured threshold. `none` silences everything.
@@ -414,11 +426,10 @@ if (!BitBswup.initialized) {
                     if (hasActiveWorker) {
                         return whenStaged().then(async (waiting) => {
                             if (waiting) {
-                                if (!request?.force && !(await canActivate(waiting, !!request?.auto))) {
+                                if (!(await activateStaged(reg, waiting, worker => request?.force || canActivate(worker, !!request?.auto)))) {
                                     info('update held back - an open tab cannot be reloaded right now.');
                                     return false;
                                 }
-                                waiting.postMessage('SKIP_WAITING');
                             } else {
                                 // Nothing staged and nothing installing (e.g. the Retry button
                                 // after a failed update install): a plain reload re-checks for
@@ -1425,10 +1436,7 @@ if (!BitBswup.initialized) {
         const waiting = reg?.waiting;
         if (waiting) {
             // Without an active worker this is a first install: activating it reloads nothing.
-            if (reg.active && !request?.force && !(await canOtherTabsReload(waiting))) return false;
-
-            waiting.postMessage('SKIP_WAITING');
-            return true;
+            return activateStaged(reg, waiting, worker => !reg.active || request?.force || canOtherTabsReload(worker));
         }
 
         return false;

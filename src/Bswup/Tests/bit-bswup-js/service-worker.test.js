@@ -1670,8 +1670,9 @@ describe('cache identity is scoped per registration', () => {
 // A page asks before it sends SKIP_WAITING; the worker puts the question to the other tabs.
 describe('CAN_RELOAD', () => {
     /** Asks from the first client; each of `others` is a tab answering with that value (undefined: silent). */
-    async function ask(others) {
+    async function ask(others, { silentTabsTimeOut = true } = {}) {
         const sw = boot();
+        if (!silentTabsTimeOut) sw.self.setTimeout = () => 0;
         const [asking] = sw.clients;
         const asked = [];
         asking.postMessage = () => asked.push('asking');
@@ -1707,5 +1708,10 @@ describe('CAN_RELOAD', () => {
     it('does not let a tab that never answers block the update, or hide another one\'s no', async () => {
         expect((await ask([undefined])).answers).toEqual([true]);
         expect((await ask([undefined, false])).answers).toEqual([false]);
+    });
+
+    // The page takes silence for a yes after a while, so a no must not wait for the silent tabs.
+    it('passes a no on without waiting for the tabs that have not answered', async () => {
+        expect((await ask([undefined, false, undefined], { silentTabsTimeOut: false })).answers).toEqual([false]);
     });
 });

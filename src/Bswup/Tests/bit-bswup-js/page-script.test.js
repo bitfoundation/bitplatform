@@ -1489,7 +1489,7 @@ describe('canReload', () => {
         if (bitBswup) ctx.window.bitBswup = bitBswup;
         ctx.load('bit-bswup.js');
         await ctx.settle();
-        return { ctx, staged, reload: seen.find(([message]) => message === 'UPDATE_READY')?.[1].reload };
+        return { ctx, staged, registration, reload: seen.find(([message]) => message === 'UPDATE_READY')?.[1].reload };
     }
 
     /** What the page answers when the worker asks it on another tab's behalf. */
@@ -1564,6 +1564,44 @@ describe('canReload', () => {
         reload({ type: 'click' });
         await ctx.settle();
         expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    // A newer version can finish installing while the tabs are being asked about the staged one.
+    describe('when a newer version replaces the staged one during the question', () => {
+        async function replacedPage(newerCanReload) {
+            const page = await stagedPage();
+            const newer = fakeWorker('installed');
+            newer.otherTabsCanReload = newerCanReload;
+            const answer = page.staged.postMessage;
+            page.staged.postMessage = function (...args) {
+                page.registration.waiting = newer;
+                answer.apply(this, args);
+            };
+            return { ...page, newer };
+        }
+
+        it('skipWaiting() asks again and activates the newer one', async () => {
+            const { ctx, staged, newer } = await replacedPage(true);
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+            expect(newer.asked).toBe(1);
+            expect([staged.posted, newer.posted]).toEqual([[], ['SKIP_WAITING']]);
+        });
+
+        it('reload() asks again and activates the newer one', async () => {
+            const { ctx, staged, newer, reload } = await replacedPage(true);
+            reload();
+            await ctx.settle();
+            expect(newer.asked).toBe(1);
+            expect([staged.posted, newer.posted]).toEqual([[], ['SKIP_WAITING']]);
+        });
+
+        it('both leave the newer one waiting when a tab says no to it', async () => {
+            const first = await replacedPage(false);
+            expect(await first.ctx.window.BitBswup.skipWaiting()).toBe(false);
+            const second = await replacedPage(false);
+            expect(await second.reload()).toBe(false);
+            expect([first.staged.posted, first.newer.posted, second.staged.posted, second.newer.posted]).toEqual([[], [], [], []]);
+        });
     });
 
     it('answers for this tab, and only an explicit false is a no', async () => {
