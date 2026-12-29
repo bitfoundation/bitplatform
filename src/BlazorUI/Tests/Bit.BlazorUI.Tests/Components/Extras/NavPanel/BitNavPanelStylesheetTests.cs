@@ -232,6 +232,17 @@ public partial class BitNavPanelStylesheetTests
         Assert.AreEqual(1, stylesheet.Split(".bit-npn-tic").Length - 1, "Another rule reaches the toggle glyph.");
     }
 
+    [TestMethod]
+    public void BitNavPanelShouldTakeTheHeightOfTheWindowOnEveryPlatform()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-npn {"), "\n    height: $bit-env-height-available;");
+
+        // The class tells the system the app's process runs on, which is not the browser's in a Blazor Server app.
+        Assert.IsFalse(stylesheet.Contains(".bit-macos"), "The height of the panel depends on the system the app runs on.");
+    }
+
     private static string[] DocumentedVariables(string stylesheet)
     {
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();

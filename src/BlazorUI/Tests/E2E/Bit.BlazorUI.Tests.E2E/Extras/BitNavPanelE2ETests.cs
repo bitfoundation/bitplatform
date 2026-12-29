@@ -654,6 +654,26 @@ public class BitNavPanelE2ETests : E2ETestBase
         await Expect(Search("npn-sticky")).ToBeInViewportAsync();
     }
 
+    // ---------- height ----------
+
+    // The class BitExtraServices.AddRootCssClasses puts on the root element for the system the app's process runs on.
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("bit-macos")]
+    public async Task Height_ThePanelOfALongPage_IsTheWindowsAndStaysInPlace(string rootClass)
+    {
+        await OpenAsync(Route);
+        await Page.EvaluateAsync("c => { if (c) document.documentElement.classList.add(c); }", rootClass);
+
+        var panel = await Panel("npn-window").ElementHandleAsync();
+        var difference = await panel!.EvaluateAsync<double>("e => e.getBoundingClientRect().height - innerHeight");
+        Assert.AreEqual(0, difference, 1, "The panel is as tall as the window rather than the page.");
+
+        // Scrolled into the middle of the long content, the panel sticks to the top of the window.
+        await panel.EvaluateAsync("e => window.scrollBy({ top: e.parentElement.getBoundingClientRect().top + 1000, behavior: 'instant' })");
+        await Page.WaitForFunctionAsync("e => e.parentElement.getBoundingClientRect().top < -900 && Math.abs(e.getBoundingClientRect().top) < 1", panel);
+    }
+
     // ---------- cascading ----------
 
     [TestMethod]
