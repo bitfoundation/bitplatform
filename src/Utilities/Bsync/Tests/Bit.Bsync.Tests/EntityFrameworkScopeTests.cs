@@ -104,6 +104,43 @@ public sealed class EntityFrameworkScopeTests
         Assert.HasCount(2, await RowsAsync());
     }
 
+    [TestMethod(DisplayName = "D9: a parent that a query filter hides still gives the scope: its rows are refused or accepted by it, not a server error")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task HiddenParentGivesTheScope(bool tolerant)
+    {
+        await using (var db = Db())
+        {
+            db.Add(new FiledRow { Id = "theirs", Title = "theirs", FolderId = "x" });
+            await db.SaveChangesAsync();
+        }
+
+        await using var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<FiledDocument, FiledRow, HidingDb>(
+            connection => new HidingDb(new DbContextOptionsBuilder<HidingDb>().UseSqlite(connection).Options),
+            tolerant ? new() { ScopeOf = row => row.Folder?.Tenant ?? "" } : ByFolder));
+
+        var planted = await PushAsync(authority, new() { Id = "n1", FolderId = "x" });
+        var created = await PushAsync(authority, new() { Id = "n2", FolderId = "a" });
+        var outside = await PushAsync(authority, new() { Id = "n2", FolderId = "x" }, created.Version);
+        var taken = await PushAsync(authority, new() { Id = "theirs", FolderId = "a" });
+        var removed = await PushAsync(authority, new() { Id = "theirs", Deleted = true });
+
+        AssertRejected(BsyncPushErrorCodes.Forbidden, planted);
+        AssertAccepted(created);
+        AssertRejected(BsyncPushErrorCodes.Forbidden, outside);
+        AssertRejected(BsyncPushErrorCodes.Forbidden, taken);
+        AssertRejected(BsyncPushErrorCodes.Forbidden, removed);
+
+        // Hidden, but the caller's own.
+        var hidden = await PushAsync(authority, new() { Id = "n2", FolderId = "b" }, created.Version);
+        var changed = await PushAsync(authority, new() { Id = "n2", Title = "2", FolderId = "b" }, hidden.Version);
+        var deleted = await PushAsync(authority, new() { Id = "n2", Deleted = true }, changed.Version);
+        AssertAccepted(hidden);
+        AssertAccepted(changed);
+        AssertAccepted(deleted);
+        CollectionAssert.AreEquivalent(new[] { "theirs:x" }, (await RowsAsync()).Select(r => $"{r.Id}:{r.FolderId}").ToArray());
+    }
+
     [TestMethod(DisplayName = "D9: a document that arrives before the row its scope comes from is retried, not rejected; one that names none is refused")]
     [DataRow(true)]
     [DataRow(false)]
@@ -429,6 +466,20 @@ public sealed class EntityFrameworkScopeTests
                 row.Navigation(r => r.Folder).AutoInclude();
                 row.HasQueryFilter(r => !r.Archived);
                 row.Property(r => r.Number).HasDefaultValueSql("1640");
+            });
+        }
+    }
+
+    /// <summary>Hides the folders of other tenants, and one of the caller's own; rows are not filtered.</summary>
+    private sealed class HidingDb(DbContextOptions<HidingDb> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Folder>().ToTable("folders").HasQueryFilter(f => f.Tenant == "team" && f.Id != "b");
+            modelBuilder.Entity<FiledRow>(row =>
+            {
+                row.ToTable("filed");
+                row.Navigation(r => r.Folder).AutoInclude();
             });
         }
     }

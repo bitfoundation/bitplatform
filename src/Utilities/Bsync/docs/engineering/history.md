@@ -13,7 +13,8 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   changed the scope, of existing rows too, and a write whose saved row, read again from the database, is in another scope
   than the caller's is `forbidden` and undone. Without `AssignScope`, that includes a new row whose scope nothing sets: set
   it in `AssignScope`, the document or your `DbContext`'s save. A row whose scope comes from another row that has not
-  arrived yet is retried (`dependency-missing`), and a constraint no longer tells a caller that another scope has a value.
+  arrived yet is retried (`dependency-missing`); when a query filter hides that other row, its scope is still used instead of
+  failing with `server-error`. A constraint no longer tells a caller that another scope has a value.
   [Upgrade note](../guide.md#upgrading-between-versions).
 - **Security: an id in another letter case reached another document's row.** On a case-insensitive collation (SQL Server's
   and MySQL's default), a replica that could not write `plan` could create or delete `PLAN`, and the EF Core write handler

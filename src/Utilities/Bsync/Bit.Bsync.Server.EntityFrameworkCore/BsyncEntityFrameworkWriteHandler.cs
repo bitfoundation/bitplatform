@@ -55,10 +55,17 @@ public sealed class BsyncEntityFrameworkWriteHandler<
         }
 
         var entity = await context.Set<TEntity>().FindAsync([key], cancellationToken).ConfigureAwait(false);
-        if (entity is not null && !string.Equals(set.ScopeOf(entity), write.Caller.Scope, StringComparison.Ordinal))
+        if (entity is not null && !IsInScope(context, entity, write.Caller.Scope))
         {
-            // Rows are keyed by id alone; documents of another scope must not be touched.
-            return BsyncWriteDecision<TDocument>.Reject(BsyncPushErrorCodes.Forbidden, "The id belongs to another scope.");
+            // A query filter can hide the row the scope comes from: the stored row decides, as it does after the save.
+            if (!EmptyReferences(context).Any() || await RefuseScopeAsync(context, key, write.Caller.Scope, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                // Rows are keyed by id alone; documents of another scope must not be touched.
+                return BsyncWriteDecision<TDocument>.Reject(BsyncPushErrorCodes.Forbidden, "The id belongs to another scope.");
+            }
+
+            context.ChangeTracker.Clear();
+            entity = await context.Set<TEntity>().FindAsync([key], cancellationToken).ConfigureAwait(false);
         }
 
         if (entity is not null && !IsRowOf(entity))
@@ -175,22 +182,28 @@ public sealed class BsyncEntityFrameworkWriteHandler<
             return OtherScope();
         }
 
-        try
+        if (IsInScope(context, stored, scope))
         {
-            if (string.Equals(set.ScopeOf(stored), scope, StringComparison.Ordinal))
-            {
-                return null;
-            }
-        }
-        catch (Exception) when (EmptyReferences(context).Any())
-        {
-            // ScopeOf reads a row that is not there.
+            return null;
         }
 
         // Without a foreign key constraint a document can arrive before the one it refers to: it is sent again after it.
         return EmptyReferences(context).Any(static missing => missing)
             ? BsyncWriteDecision<TDocument>.RetryLater(BsyncPushErrorCodes.DependencyMissing, "A row this document refers to has not reached the server yet.")
             : OtherScope();
+    }
+
+    /// <summary>Whether <paramref name="entity"/>, tracked by <paramref name="context"/>, is in <paramref name="scope"/>.</summary>
+    private bool IsInScope(TContext context, TEntity entity, string scope)
+    {
+        try
+        {
+            return string.Equals(set.ScopeOf(entity), scope, StringComparison.Ordinal);
+        }
+        catch (Exception) when (EmptyReferences(context).Any())
+        {
+            return false; // ScopeOf reads a row that is not there.
+        }
     }
 
     /// <summary>
