@@ -205,6 +205,40 @@ public partial class BitTransferListTests
         string? Scrolled() => (string?)Context.JSInterop.Invocations[ScrollIntoView][^1].Arguments[0];
     }
 
+    [TestMethod, DataRow(false), DataRow(true)]
+    public void ThePlaceShouldBeThatOfTheValueWhereItemsAreEqual(bool newObjects)
+    {
+        // Every one is equal to every other, and a query hands out other objects for them each time it is read.
+        var items = Enumerable.Range(1, 4).Select(i => new Alike { Id = i });
+        var com = RenderComponent<BitTransferList<Alike, int>>(parameters =>
+        {
+            parameters.Add(p => p.Items, newObjects ? items : items.ToArray());
+            parameters.Add(p => p.NameSelectors, new BitListBoxNameSelectors<Alike, int>
+            {
+                Text = { Selector = i => $"Item {i.Id}" },
+                Value = { Selector = i => i.Id }
+            });
+            parameters.Add(p => p.DefaultValue, [1, 2, 3, 4]);
+            parameters.Add(p => p.Reorderable, true);
+        });
+
+        Mark(com, "Item 4");
+        OrderButton(com, "Move up").Click();
+
+        CollectionAssert.AreEqual(new[] { "Item 1", "Item 2", "Item 4", "Item 3" }, Texts(com, 1));
+        Assert.AreEqual("Item 4 moved to position 3 of 4.", Said(com));
+        Assert.AreEqual(Option(com, 1, "Item 4").Id, (string?)Context.JSInterop.Invocations[ScrollIntoView][^1].Arguments[0]);
+    }
+
+    public class Alike
+    {
+        public int Id { get; set; }
+
+        public override bool Equals(object? obj) => obj is Alike;
+
+        public override int GetHashCode() => 0;
+    }
+
     [TestMethod]
     public void OrderingShouldNotBeReportedAsAMove()
     {

@@ -645,7 +645,7 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         }
 
         var moved = items.FindAll(i => moving.Contains(GetValue(i)) && GetIsDisabled(i) is false);
-        var place = items.IndexOf(moved[0]) + 1;
+        var place = GetPlace(items, moved[0]) + 1;
 
         await SetValueAsync(value, () =>
         {
@@ -661,7 +661,16 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
         });
 
         int GetShownPlace(IEnumerable<TItem> candidates) =>
-            candidates.Select(c => _target.Shown.IndexOf(c)).FirstOrDefault(i => i >= 0, -1);
+            candidates.Select(c => GetPlace(_target.Shown, c)).FirstOrDefault(i => i >= 0, -1);
+
+        // By the value, which is what tells the items apart: a custom class may call two of them equal, and a page may have
+        // given new objects for the same items by the time the change is committed.
+        int GetPlace(List<TItem> list, TItem item)
+        {
+            var value = GetValue(item);
+
+            return list.FindIndex(i => EqualityComparer<TValue?>.Default.Equals(GetValue(i), value));
+        }
     }
 
     // The items in the order asked for. The ones that move keep the order they have among themselves, and so do the others. A
