@@ -32,7 +32,7 @@ public partial class McpController : ControllerBase
     [HttpGet]
     [McpServerTool(Name = nameof(SearchBheadless), Title = "Search everything about bit Bheadless",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Searches the component families, every part and parameter, the library's other types, every demo example and the guide at once, and returns the best matches, each with the exact follow-up call that returns its full text. Ask by what the UI has to do ('dropdown menu with submenus', 'pick several options', 'close on escape') or by a name or hook ('BitBhListbox', 'data-highlighted').")]
+    [Description("Searches everything known about Bit.Bheadless at once - the component families, every part and parameter, the library's other types, every demo example and the guide - and returns the best matches, each with the exact follow-up call that returns its full text. Ask by what the UI has to do ('dropdown menu with submenus', 'pick several options', 'close on escape') or by a name or hook ('BitBhListbox', 'data-highlighted').")]
     public string SearchBheadless(
         [Description("What the UI has to do, in your own words, or a name.")] string query,
         [Description("How many matches to return.")] int limit = 10)

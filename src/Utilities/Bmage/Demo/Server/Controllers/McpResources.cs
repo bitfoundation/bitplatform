@@ -169,9 +169,9 @@ public static class McpResources
             : McpController.Truncate(content, path);
     }
 
-    [McpServerResource(UriTemplate = "bmage://setup/{renderMode}", Name = "Setup guide", MimeType = "text/markdown")]
+    [McpServerResource(UriTemplate = "bmage://setup/{hostingModel}", Name = "Setup guide", MimeType = "text/markdown")]
     [Description("The complete wiring for one hosting model, e.g. bmage://setup/wasm, bmage://setup/server, bmage://setup/hybrid or bmage://setup/headless.")]
-    public static string Setup(string renderMode)
-        => BmageSetupGuide.Get(renderMode)
-           ?? $"'{renderMode}' is not a known hosting model. Use one of: {string.Join(", ", BmageSetupGuide.RenderModes)}.";
+    public static string Setup(string hostingModel)
+        => BmageSetupGuide.Get(hostingModel)
+           ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BmageSetupGuide.HostingModels)}.";
 }

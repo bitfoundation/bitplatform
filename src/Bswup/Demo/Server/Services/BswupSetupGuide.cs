@@ -19,7 +19,7 @@ namespace Bit.Bswup.Demo.Server.Services;
 /// </summary>
 public static partial class BswupSetupGuide
 {
-    public static readonly string[] HostingModels = ["standalone-wasm", "blazor-web-app"];
+    public static readonly string[] HostingModels = ["standalone-wasm", "web-app"];
 
     // Composing a guide reads and splices in the whole matching sample project, and the answer is
     // the same every time - so each one is built once and handed out from there.
@@ -34,15 +34,16 @@ public static partial class BswupSetupGuide
 
         model = model switch
         {
-            "standalone" or "wasm" or "webassembly" or "standalone-webassembly" or "blazor-wasm" => "standalone-wasm",
-            "web-app" or "blazorwebapp" or "blazor-web-app-wasm" or "interactivewebassembly" or "hosted" or "hosted-wasm" => "blazor-web-app",
+            // An ASP.NET Core hosted WebAssembly app has a server, but wwwroot/index.html is still its host document.
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" or "hosted" or "hosted-wasm" => "standalone-wasm",
+            "blazor-web-app" or "webapp" or "blazorwebapp" or "blazor-web-app-wasm" or "wasm" or "webassembly" or "interactivewebassembly" => "web-app",
             _ => model
         };
 
         return model switch
         {
             "standalone-wasm" => _standaloneWasmGuide.Value,
-            "blazor-web-app" => _blazorWebAppGuide.Value,
+            "web-app" => _blazorWebAppGuide.Value,
             _ => null
         };
     }

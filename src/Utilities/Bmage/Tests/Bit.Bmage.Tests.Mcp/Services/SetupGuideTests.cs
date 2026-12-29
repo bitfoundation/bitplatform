@@ -10,7 +10,7 @@ public class SetupGuideTests
     [TestMethod]
     public void EveryMode_HasAGuide_WithATitleAndCode()
     {
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             var guide = BmageSetupGuide.Get(mode);
 
@@ -18,6 +18,23 @@ public class SetupGuideTests
             StringAssert.StartsWith(guide, "# Bit.Bmage");
             StringAssert.Contains(guide, "```csharp");
         }
+    }
+
+    [TestMethod]
+    [DataRow("Blazor Web App", "wasm")]
+    [DataRow("web-app", "wasm")]
+    [DataRow("Blazor Server", "server")]
+    [DataRow("blazor-wasm", "standalone-wasm")]
+    [DataRow("Blazor WebAssembly", "standalone-wasm")]
+    [DataRow("standalone wasm", "standalone-wasm")]
+    [DataRow(".NET MAUI", "hybrid")]
+    [DataRow("blazor-hybrid", "hybrid")]
+    [DataRow("Windows Forms", "hybrid")]
+    [DataRow("ASP.NET Core", "headless")]
+    [DataRow("no browser", "headless")]
+    public void AMode_IsReadUnderTheNamesPeopleCallIt(string alias, string mode)
+    {
+        Assert.AreEqual(mode, BmageSetupGuide.Resolve(alias));
     }
 
     [TestMethod]
@@ -235,7 +252,7 @@ public class SetupGuideTests
     [TestMethod]
     public void EverySourceFileAGuideNames_Exists()
     {
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(BmageSetupGuide.Get(mode)!, "path: \"(?<path>[^\"]+)\""))
             {

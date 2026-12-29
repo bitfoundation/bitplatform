@@ -18,7 +18,7 @@ public class SearchIndexTests
     [DataRow("prerendering", "GetBmageDocument(name: \"browser-support\", section: \"Prerendering\")")]
     [DataRow("browser call during prerender", "ReviewBmageCode(code: \"...\")")]
     [DataRow("how many bytes at quality 0.8", "RunBmagePipeline(pipeline: \"...\")")]
-    [DataRow("headless console registration", "GetBmageSetupGuide(renderMode: \"headless\")")]
+    [DataRow("headless console registration", "GetBmageSetupGuide(hostingModel: \"headless\")")]
     public void Search_FindsTheAnswer_NearTheTop(string query, string expected)
     {
         var hits = BmageSearchIndex.Search(query, 8).Hits;

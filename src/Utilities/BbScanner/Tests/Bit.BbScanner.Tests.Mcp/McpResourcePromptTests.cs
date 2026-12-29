@@ -56,7 +56,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-bbscanner-to-app", new() { ["renderMode"] = "wasm" }),
+        ("add-bbscanner-to-app", new() { ["hostingModel"] = "wasm" }),
         ("implement-bbscanner-feature", new() { ["feature"] = "scan a barcode from an uploaded photo" }),
         ("debug-bbscanner", new() { ["symptom"] = "the scanner shows NotSupported instead of the camera" }),
     ];
@@ -136,10 +136,10 @@ public class McpResourcePromptTests
     public async Task Prompt_arguments_complete_with_the_phrasings_they_were_written_for()
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bbscanner" }, "symptom", "")).Completion.Values;
-        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bbscanner-to-app" }, "renderMode", "")).Completion.Values;
+        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bbscanner-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
-        CollectionAssert.IsSubsetOf(BbScannerSetupGuide.RenderModes, modes.ToArray());
+        CollectionAssert.IsSubsetOf(BbScannerSetupGuide.HostingModels, modes.ToArray());
     }
 
     private static async Task<string> ReadAsync(string uri)

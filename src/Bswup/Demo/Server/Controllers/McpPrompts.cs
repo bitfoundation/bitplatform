@@ -19,7 +19,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-bswup-to-app", Title = "Add Bswup to a Blazor app")]
     [Description("Walks through adding bit Bswup to an existing Blazor WebAssembly app, in the right order for its hosting model.")]
     public static string AddBswupToApp(
-        [Description("The app's hosting model: standalone-wasm or blazor-web-app. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: standalone-wasm or web-app. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add bit Bswup to this Blazor app. Its hosting model is: {hostingModel}.

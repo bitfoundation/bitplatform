@@ -547,7 +547,7 @@ public static class BsqliteSearchIndex
         foreach (var scenario in BsqliteSetupGuide.Scenarios)
         {
             entries.Add(new Entry("Setup guide", $"Setup: {BsqliteSetupGuide.Title(scenario)}", scenario,
-                $"GetBsqliteSetupGuide(scenario: \"{scenario}\")", BsqliteSetupGuide.Summary(scenario),
+                $"GetBsqliteSetupGuide(hostingModel: \"{scenario}\")", BsqliteSetupGuide.Summary(scenario),
                 $"setup install wiring register {scenario.Replace('-', ' ')}"));
         }
 

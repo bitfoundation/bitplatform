@@ -60,9 +60,9 @@ public class McpControllerTests
     [TestMethod]
     public void GetBmotionSetupGuide_AnUnknownRenderMode_NamesTheOnesThatExist()
     {
-        var answer = _controller.GetBmotionSetupGuide("maui");
+        var answer = _controller.GetBmotionSetupGuide("electron");
 
-        foreach (var mode in BmotionSetupGuide.RenderModes)
+        foreach (var mode in BmotionSetupGuide.HostingModels)
         {
             StringAssert.Contains(answer, mode, $"The answer does not offer '{mode}'.");
         }
@@ -134,7 +134,7 @@ public class McpControllerTests
         var result = _controller.GetBmotionApiDetails("Teleporter");
 
         Assert.IsNull(result.Details);
-        StringAssert.Contains(result.Message!, nameof(McpController.GetBmotionApiList));
+        StringAssert.Contains(result.Message!, "GetBmotionApiDetails with no type name");
     }
 
     [TestMethod]
@@ -159,7 +159,7 @@ public class McpControllerTests
     public void GetBmotionSourceFile_APathLikeNothingAtAll_PointsAtTheListing()
     {
         StringAssert.Contains(_controller.GetBmotionSourceFile("nowhere/at/all.txt"),
-                              nameof(McpController.GetBmotionSourceFiles));
+                              "GetBmotionSourceFile with no path");
     }
 
     /// <summary>
@@ -419,9 +419,10 @@ public class McpControllerTests
     /// what the page demonstrates - has to survive the merge, or the merge lost the better half.
     /// </summary>
     [TestMethod]
-    public void GetBmotionSourceFiles_CarriesEveryDemoPage_Described()
+    public void SourceFiles_CarriesEveryDemoPage_Described()
     {
-        var files = _controller.GetBmotionSourceFiles();
+        var files = BmotionSourceCatalog.FilterSourceFiles(null);
+        var listing = _controller.GetBmotionSourceFile().Split('\n');
 
         foreach (var page in DocsCatalog.AllPages)
         {
@@ -437,13 +438,21 @@ public class McpControllerTests
             // Not merely non-empty: the description has to be the page's own sentence rather than
             // whatever comment came first in the file, which is what it used to be.
             Assert.AreEqual(page.Description, file.Description);
+
+            // And the list the tool answers with says all of it: an agent that reads the list rather than
+            // filtering it has nothing else to find "parallax" by.
+            var line = listing.Single(entry => entry.StartsWith($"- `{path}` ", StringComparison.Ordinal));
+
+            StringAssert.Contains(line, page.Title);
+            StringAssert.Contains(line, page.Description);
+            StringAssert.Contains(line, page.Keywords);
         }
     }
 
     [TestMethod]
-    public void GetBmotionSourceFiles_Filter_NarrowsWithoutLosingTheKind()
+    public void SourceFiles_Filter_NarrowsWithoutLosingTheKind()
     {
-        var pages = _controller.GetBmotionSourceFiles("Demo page");
+        var pages = BmotionSourceCatalog.FilterSourceFiles("Demo page");
 
         Assert.IsTrue(pages.All(page => page.Kind == "Demo page"));
 
@@ -452,10 +461,23 @@ public class McpControllerTests
         Assert.IsTrue(pages.Length >= DocsCatalog.AllPages.Length);
         Assert.IsTrue(DocsCatalog.AllPages.All(page => pages.Any(file => file.Path == BmotionSourceCatalog.SourcePathOf(page))));
 
+        // Nearly every path starts with "Demo/", so the kind of that name must not be read as a part of a path.
+        var demo = BmotionSourceCatalog.FilterSourceFiles("demo");
+
+        Assert.IsNotEmpty(demo);
+        Assert.IsTrue(demo.All(file => file.Kind == "Demo"));
+
         // A keyword only a catalog entry knows, so a hit proves the merged fields are searched.
-        var dragging = _controller.GetBmotionSourceFiles("constraints");
+        var dragging = BmotionSourceCatalog.FilterSourceFiles("constraints");
 
         Assert.IsTrue(dragging.Any(file => file.Path.EndsWith("DragPage.razor", StringComparison.Ordinal)));
+
+        // And the tool's own list is that selection.
+        var listed = _controller.GetBmotionSourceFile(filter: "constraints");
+
+        StringAssert.Contains(listed, "DragPage.razor");
+        Assert.IsLessThan(_controller.GetBmotionSourceFile().Length, listed.Length);
+        StringAssert.Contains(_controller.GetBmotionSourceFile(filter: "teleporter"), "No source file matches the filter 'teleporter'");
     }
 
     [TestMethod]
@@ -467,6 +489,23 @@ public class McpControllerTests
 
         // The header, a blank line, and the five lines asked for.
         Assert.AreEqual(7, answer.Split('\n').Length);
+    }
+
+    /// <summary>The header counts the lines the list counts, and the last of them is a line with something in it.</summary>
+    [TestMethod]
+    public void GetBmotionSourceFile_ALineRange_CountsTheLinesTheListCounts()
+    {
+        foreach (var file in BmotionSourceCatalog.SourceFiles)
+        {
+            StringAssert.Contains(_controller.GetBmotionSourceFile(file.Path, fromLine: 1, toLine: 1), $"lines 1-1 of {file.Lines}\n", file.Path);
+        }
+    }
+
+    [TestMethod]
+    public void GetBmotionSourceFile_ALineRangeWithoutAPath_SaysThePathIsMissing()
+    {
+        StringAssert.StartsWith(_controller.GetBmotionSourceFile(fromLine: 10), "Lines are read from one file");
+        StringAssert.StartsWith(_controller.GetBmotionSourceFile(), "# Bit.Bmotion source files");
     }
 
     /// <summary>
@@ -497,7 +536,7 @@ public class McpControllerTests
     {
         var catalog = _controller.GetMcpCatalog();
 
-        Assert.IsTrue(catalog.Tools.Length >= 15, $"Only {catalog.Tools.Length} tools were found.");
+        Assert.IsTrue(catalog.Tools.Length >= 12, $"Only {catalog.Tools.Length} tools were found.");
         Assert.AreNotEqual(0, catalog.Prompts.Length);
         Assert.AreNotEqual(0, catalog.Resources.Length);
 

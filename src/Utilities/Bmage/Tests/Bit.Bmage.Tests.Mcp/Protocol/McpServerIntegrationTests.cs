@@ -121,13 +121,11 @@ public class McpServerIntegrationTests
         foreach (var (name, expected) in new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [nameof(McpController.SearchBmage)] = ["query", "limit"],
-            [nameof(McpController.GetBmageSetupGuide)] = ["renderMode"],
+            [nameof(McpController.GetBmageSetupGuide)] = ["hostingModel"],
             [nameof(McpController.GetBmageRecipe)] = ["id"],
             [nameof(McpController.GetBmageDocument)] = ["name", "section"],
-            [nameof(McpController.GetBmageApiList)] = ["filter"],
-            [nameof(McpController.GetBmageApiDetails)] = ["typeName"],
-            [nameof(McpController.GetBmageSourceFiles)] = ["filter"],
-            [nameof(McpController.GetBmageSourceFile)] = ["path", "fromLine", "toLine"],
+            [nameof(McpController.GetBmageApiDetails)] = ["typeName", "filter"],
+            [nameof(McpController.GetBmageSourceFile)] = ["path", "fromLine", "toLine", "filter"],
             [nameof(McpController.ReviewBmageCode)] = ["code"],
             [nameof(McpController.RunBmagePipeline)] = ["pipeline", "source", "width", "height", "formats", "qualities", "maxFileSize"],
             [nameof(McpController.CompareBmageMetadataPolicies)] = ["format"],
@@ -155,7 +153,7 @@ public class McpServerIntegrationTests
         var arguments = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal)
         {
             [nameof(McpController.SearchBmage)] = new Dictionary<string, object?> { ["query"] = "avatar size budget", ["limit"] = 5 },
-            [nameof(McpController.GetBmageSetupGuide)] = new Dictionary<string, object?> { ["renderMode"] = "wasm" },
+            [nameof(McpController.GetBmageSetupGuide)] = new Dictionary<string, object?> { ["hostingModel"] = "wasm" },
             [nameof(McpController.GetBmageRecipe)] = new Dictionary<string, object?> { ["id"] = "avatar-crop" },
             [nameof(McpController.GetBmageDocument)] = new Dictionary<string, object?> { ["name"] = "pipelines", ["section"] = "The optimiser" },
             [nameof(McpController.GetBmageApiDetails)] = new Dictionary<string, object?> { ["typeName"] = "BmageImageExportOptions" },
@@ -178,7 +176,7 @@ public class McpServerIntegrationTests
             called++;
         }
 
-        Assert.IsGreaterThanOrEqualTo(14, called, $"Only {called} tools were called.");
+        Assert.IsGreaterThanOrEqualTo(10, called, $"Only {called} tools were called.");
     }
 
     /// <summary>
@@ -344,7 +342,7 @@ public class McpServerIntegrationTests
             new Dictionary<string, object?>
             {
                 ["request"] = "let users crop an avatar to a circle",
-                ["renderMode"] = "server",
+                ["hostingModel"] = "server",
             });
 
         Assert.AreNotEqual(0, result.Messages.Count);
@@ -431,7 +429,7 @@ public class McpServerIntegrationTests
         CollectionAssert.Contains(types.Completion.Values.ToArray(), "BmageImageExportOptions");
         CollectionAssert.Contains(types.Completion.Values.ToArray(), "BmageImageExporter");
 
-        var recipes = await _server.Client.CompleteAsync(new PromptReference { Name = "build-with-bmage" }, "renderMode", "head");
+        var recipes = await _server.Client.CompleteAsync(new PromptReference { Name = "build-with-bmage" }, "hostingModel", "head");
 
         CollectionAssert.AreEqual(new[] { "headless" }, recipes.Completion.Values.ToArray());
     }
@@ -448,11 +446,11 @@ public class McpServerIntegrationTests
         {
             (nameof(McpController.RunBmagePipeline), new() { ["pipeline"] = "MaxSize(300, 300)", ["width"] = 600, ["height"] = 400, ["formats"] = "png" }),
             (nameof(McpController.SearchBmage), new() { ["query"] = "strip gps" }),
-            (nameof(McpController.GetBmageApiList), new()),
+            (nameof(McpController.GetBmageApiDetails), new()),
             (nameof(McpController.CompareBmageMetadataPolicies), new()),
             (nameof(McpController.ReviewBmageCode), new() { ["code"] = "BmageMetadataPolicy.Preserve" }),
             (nameof(McpController.RunBmagePipeline), new() { ["pipeline"] = "Cover(200, 200)", ["width"] = 640, ["height"] = 480, ["formats"] = "jpeg" }),
-            (nameof(McpController.GetBmageRecipes), new()),
+            (nameof(McpController.GetBmageRecipe), new()),
             (nameof(McpController.RunBmagePipeline), new() { ["pipeline"] = "MaxSize(300, 300)", ["width"] = 600, ["height"] = 400, ["formats"] = "png" }),
         };
 

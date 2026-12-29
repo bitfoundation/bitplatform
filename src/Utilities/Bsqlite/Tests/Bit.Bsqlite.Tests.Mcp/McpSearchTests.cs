@@ -258,7 +258,7 @@ public partial class McpSearchTests
             Assert.DoesNotContain("There is no Bit.Bsqlite document", text, call);
             Assert.DoesNotContain("has no public type called", text, call);
             Assert.DoesNotContain("No first-party storage backend", text, call);
-            Assert.DoesNotContain("is not a known scenario", text, call);
+            Assert.DoesNotContain("is not a known hosting model or scenario", text, call);
             Assert.DoesNotContain("No source file at", text, call);
         }
     }

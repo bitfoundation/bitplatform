@@ -26,7 +26,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-butil-to-app", Title = "Add Bit.Butil to a Blazor app")]
     [Description("Walks through adding Bit.Butil to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddButilToApp(
-        [Description("The app's hosting model: wasm, web-app, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: standalone-wasm, web-app, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add Bit.Butil to this Blazor app. Its hosting model is: {hostingModel}.

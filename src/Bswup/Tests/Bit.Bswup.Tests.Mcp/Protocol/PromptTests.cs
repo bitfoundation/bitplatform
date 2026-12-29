@@ -115,9 +115,9 @@ public class PromptTests
     [TestMethod]
     public async Task AddBswupToApp_CarriesTheHostingModelItWasGiven()
     {
-        var text = await TextOfAsync("add-bswup-to-app", new { hostingModel = "blazor-web-app" });
+        var text = await TextOfAsync("add-bswup-to-app", new { hostingModel = "web-app" });
 
-        StringAssert.Contains(text, "blazor-web-app");
+        StringAssert.Contains(text, "Its hosting model is: web-app.");
     }
 
     [TestMethod]

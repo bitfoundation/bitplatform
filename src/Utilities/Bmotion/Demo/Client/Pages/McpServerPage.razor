@@ -920,6 +920,12 @@
         // are long by design. The table wants the first sentence.
         var stop = description.IndexOf(". ", StringComparison.Ordinal);
 
+        // An "e.g." ends no sentence.
+        while (stop > 0 && description[..(stop + 1)].EndsWith("e.g.", StringComparison.Ordinal))
+        {
+            stop = description.IndexOf(". ", stop + 1, StringComparison.Ordinal);
+        }
+
         return stop > 0 ? description[..(stop + 1)] : description;
     }
 }

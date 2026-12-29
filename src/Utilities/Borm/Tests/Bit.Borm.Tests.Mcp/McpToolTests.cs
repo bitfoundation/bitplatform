@@ -312,9 +312,11 @@ public class McpToolTests
     [TestMethod]
     public async Task The_hosting_model_is_read_under_the_names_people_call_it()
     {
-        var wasm = await McpCall.TextAsync("GetBormSetupGuide", new() { ["hostingModel"] = "webassembly" });
+        var wasm = await McpCall.TextAsync("GetBormSetupGuide", new() { ["hostingModel"] = "standalone-wasm" });
 
-        Assert.AreEqual(BormSetupGuide.Get("webassembly"), BormSetupGuide.Get("Standalone WASM"));
+        Assert.AreEqual(BormSetupGuide.Get("standalone-wasm"), BormSetupGuide.Get("Standalone WASM"));
+        Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("wasm"), "'wasm' is a Blazor Web App in every bit library's setup guide.");
+        Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("webassembly"));
         Assert.AreEqual(BormSetupGuide.Get("web-app"), BormSetupGuide.Get("InteractiveAuto"));
         Assert.AreEqual(BormSetupGuide.Get("hybrid"), BormSetupGuide.Get("MAUI"));
         Assert.Contains("wwwroot/index.html", wasm);

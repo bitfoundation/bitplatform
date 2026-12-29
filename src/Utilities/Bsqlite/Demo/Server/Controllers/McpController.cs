@@ -62,18 +62,18 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBsqliteSetupGuide), Title = "Setup guide for one scenario", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring for one Bit.Bsqlite scenario, with real code: 'standalone-wasm' (Blazor WebAssembly), 'wasm' (Blazor Web App on InteractiveWebAssembly with prerendering - how this demo is built, with its real files), 'auto' (InteractiveAuto), 'server' (InteractiveServer: not supported, and what to do instead), 'hybrid' (Blazor Hybrid on MAUI, WPF or Windows Forms: the same registration, databases on the device), 'storage' (choosing and adding storage backends), 'testing' (Bit.Bsqlite.Testing: the in-process transport and the conformance kit) or 'custom-provider' (writing a storage backend). Call this before writing setup code: where the services are registered, when a page may open the database, and which backend is first are the mistakes that compile.")]
+    [McpServerTool(Name = nameof(GetBsqliteSetupGuide), Title = "Setup guide for one hosting model or scenario", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring for Bit.Bsqlite in one hosting model or scenario, with real code: 'standalone-wasm' (Blazor WebAssembly), 'wasm' (Blazor Web App on InteractiveWebAssembly with prerendering - how this demo is built, with its real files), 'auto' (InteractiveAuto), 'server' (InteractiveServer: not supported, and what to do instead), 'hybrid' (Blazor Hybrid on MAUI, WPF or Windows Forms: the same registration, databases on the device), 'storage' (choosing and adding storage backends), 'testing' (Bit.Bsqlite.Testing: the in-process transport and the conformance kit) or 'custom-provider' (writing a storage backend). Call this before writing setup code: where the services are registered, when a page may open the database, and which backend is first are the mistakes that compile.")]
     public string GetBsqliteSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself, where a
         // model cannot pass another one past them.
         [AllowedValues("standalone-wasm", "wasm", "auto", "server", "hybrid", "storage", "testing", "custom-provider")]
-        [Description("The scenario.")] string scenario)
+        [Description("The app's hosting model, or one of the storage scenarios.")] string hostingModel)
     {
-        var guide = BsqliteSetupGuide.Get(scenario);
+        var guide = BsqliteSetupGuide.Get(hostingModel);
 
         return guide is null
-            ? $"'{BsqliteText.Quote(scenario)}' is not a known scenario. Use one of: {string.Join(", ", BsqliteSetupGuide.Scenarios)}."
+            ? $"'{BsqliteText.Quote(hostingModel)}' is not a known hosting model or scenario. Use one of: {string.Join(", ", BsqliteSetupGuide.Scenarios)}."
             : Truncate(guide);
     }
 
@@ -145,7 +145,7 @@ public class McpController : ControllerBase
         if (string.IsNullOrWhiteSpace(provider)) return BsqliteStorageCatalog.RenderIndex();
 
         return BsqliteStorageCatalog.Render(provider)
-            ?? $"No first-party storage backend is called '{BsqliteText.Quote(provider)}'. The backends are: {string.Join(", ", BsqliteStorageCatalog.Providers.Select(p => p.Name))}. A backend of your own implements IBsqliteStorageProvider - see GetBsqliteSetupGuide(scenario: \"custom-provider\").";
+            ?? $"No first-party storage backend is called '{BsqliteText.Quote(provider)}'. The backends are: {string.Join(", ", BsqliteStorageCatalog.Providers.Select(p => p.Name))}. A backend of your own implements IBsqliteStorageProvider - see GetBsqliteSetupGuide(hostingModel: \"custom-provider\").";
     }
 
     [HttpGet]

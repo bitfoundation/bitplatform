@@ -36,7 +36,7 @@ public static class BelemetryConfigGenerator
         var found = BelemetrySetupGuide.Find(host);
         if (found is null)
         {
-            notes.Add($"'{host}' is not a known host; generated for 'web-app'. Use one of: {string.Join(", ", BelemetrySetupGuide.HostIds)}.");
+            notes.Add($"'{host}' is not a known hosting model; generated for 'web-app'. Use one of: {string.Join(", ", BelemetrySetupGuide.HostIds)}.");
             found = BelemetrySetupGuide.Find("web-app")!;
         }
 
@@ -64,7 +64,7 @@ public static class BelemetryConfigGenerator
         var featureExpression = FeatureExpression(features, notes);
         var transportValue = TransportValue(transport, found.Id, notes);
 
-        var hasClientProject = found.Id is "web-app" or "webassembly" or "auto";
+        var hasClientProject = found.Id is "web-app" or "wasm" or "auto";
         var setupFile = hasClientProject ? "Client/BelemetrySetup.cs" : "BelemetrySetup.cs";
 
         files.Add(new(setupFile, "C#", SetupClass(exporterSet, consentModel, featureExpression, transportValue, found.Id)));
@@ -156,7 +156,7 @@ public static class BelemetryConfigGenerator
 
         files.Add(new("_Imports.razor", "Razor", "@using Bit.Belemetry"));
 
-        if (found.Id is "web-app" or "webassembly" or "auto" or "standalone-wasm")
+        if (found.Id is "web-app" or "wasm" or "auto" or "standalone-wasm")
         {
             notes.Add("Metrics in WebAssembly: the WebAssembly SDK turns System.Diagnostics.Metrics off by default, and the Bit.Belemetry package turns it back on (MetricsSupport). Do not set <MetricsSupport>false</MetricsSupport> in the client .csproj, or no Meter records anything (Belemetry logs a warning at startup when that happens).");
         }

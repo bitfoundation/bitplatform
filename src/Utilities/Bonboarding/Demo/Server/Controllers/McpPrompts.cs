@@ -18,22 +18,22 @@ namespace Bit.Bonboarding.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-bonboarding-to-app", Title = "Add Bit.Bonboarding to a Blazor app")]
-    [Description("Walks through adding Bit.Bonboarding to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Bonboarding to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBonboardingToApp(
-        // The five values go into the prompt's own argument schema, which is what a client offers as
+        // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
-        [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm")]
-        [Description("The app's Blazor render mode: server, wasm, auto or standalone-wasm. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid")]
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Bonboarding to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Bonboarding to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
-               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
-               .Client project, then continue with what you find.
-            2. Call `GetBonboardingSetupGuide` with that render mode and follow it. Registering the services in only one
+            1. If the hosting model is 'unknown', determine it from the project first: look for
+               AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
+               .Client project and for a BlazorWebView (hybrid), then continue with what you find.
+            2. Call `GetBonboardingSetupGuide` with that hosting model and follow it. Registering the services in only one
                of a Blazor Web App's two DI containers is the most common setup bug, and nothing catches it at compile
                time - nor necessarily while prerendering: prerendering runs on the server, so a registration missing in
                the client project fails only once the page turns interactive on WebAssembly, with an error that names
@@ -95,7 +95,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the setup against `GetBonboardingSetupGuide` for this render mode first: the services registered in
+            1. Check the setup against `GetBonboardingSetupGuide` for this hosting model first: the services registered in
                every DI container, the stylesheet referenced, exactly one `<BonboardingRoot />` rendered, the tour started
                after the first render rather than in `OnInitializedAsync`. Most "nothing happens" reports end here.
             2. Call `SearchBonboarding` with the symptom, and read the guide section it points to - "Dynamic and async

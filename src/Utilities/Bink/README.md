@@ -156,7 +156,7 @@ guide and the demo's working pages - instead of guessing at an API it half remem
 
 Start with `SearchBink`, which searches the guide, every public type and member, the built-in brushes, the setup
 guides, the stylesheet and the demo's pages at once, and points each hit at the exact follow-up call.
-`GetBinkSetupGuide` gives the wiring for one render mode, `GetBinkGuideSection` one section of this guide,
+`GetBinkSetupGuide` gives the wiring for one hosting model, `GetBinkGuideSection` one section of this guide,
 `GetBinkApi` one public type with its members, real defaults and documentation, `GetBinkBrushes` the built-in
 brushes with their defaults and serialized form, and `GetBinkSourceFile` one of the demo's working pages; each
 returns its index when called without a key. `InspectBinkDocument` runs a saved document through the library's own

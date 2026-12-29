@@ -516,7 +516,7 @@ public static class BormSearchIndex
         {
             entries.Add(new Entry("Setup guide", $"Setup: {model}", null,
                 $"GetBormSetupGuide(hostingModel: \"{model}\")", BormSetupGuide.Summary(model),
-                $"setup install wiring AddBorm stylesheet hosting model {model.Replace('-', ' ')}", SharesAnswer: true));
+                $"setup install wiring AddBorm stylesheet hosting model {model.Replace('-', ' ')}{(model == "web-app" ? " wasm webassembly auto" : null)}", SharesAnswer: true));
         }
 
         // The checklist every setup guide opens with is where the failures are explained - a missing

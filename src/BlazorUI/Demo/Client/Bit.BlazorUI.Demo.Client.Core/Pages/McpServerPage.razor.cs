@@ -52,7 +52,7 @@ public partial class McpServerPage
         ["GetBitBlazorUIComponent"] = "name=Toast",
         ["GetBitBlazorUIComponentExamples"] = "name=BitDialog&example=Basic",
         ["GetBitBlazorUIType"] = "typeName=BitVariant",
-        ["GetBitBlazorUISetupGuide"] = "hostingModel=wasm",
+        ["GetBitBlazorUISetupGuide"] = "hostingModel=standalone-wasm",
         ["GetBitBlazorUIThemingGuide"] = "section=Presets",
         ["FindBitBlazorUIIcons"] = "query=chevron down",
     };

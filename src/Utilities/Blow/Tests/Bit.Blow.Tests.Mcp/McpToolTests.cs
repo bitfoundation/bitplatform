@@ -225,9 +225,9 @@ public class McpToolTests
     [TestMethod]
     public async Task Every_render_mode_gets_the_checklist_the_stylesheet_and_the_guide_on_its_hosting_model()
     {
-        foreach (var mode in BlowSetupGuide.RenderModes)
+        foreach (var mode in BlowSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("dotnet add package Bit.Blow", guide, mode);
             Assert.Contains("@using Bit.Blow", guide, mode);
@@ -243,7 +243,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_server_mode_explains_the_round_trip()
     {
-        var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["renderMode"] = "server" });
+        var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["hostingModel"] = "server" });
 
         Assert.Contains("SignalR", guide);
         Assert.Contains("### Blazor Server", guide, "The guide's own section on Blazor Server should be quoted.");
@@ -253,7 +253,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_webassembly_mode_quotes_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["renderMode"] = "wasm" });
+        var guide = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains(BlowSourceCatalog.GetSourceFile("Demo/Server/Program.cs")!.TrimEnd(), guide);
         Assert.Contains("### `Demo/Server/Components/App.razor`", guide);
@@ -265,10 +265,10 @@ public class McpToolTests
     {
         // [AllowedValues] puts the values in the schema for a client to honour; a value that gets past
         // it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["renderMode"] = "electron" });
+        var answer = await McpCall.TextAsync("GetBlowSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'electron' is not a known render mode", answer);
-        foreach (var mode in BlowSetupGuide.RenderModes) Assert.Contains(mode, answer);
+        Assert.Contains("'electron' is not a known hosting model", answer);
+        foreach (var mode in BlowSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 
     // ---- Source files ------------------------------------------------------

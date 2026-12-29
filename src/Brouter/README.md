@@ -40,7 +40,7 @@ also a plain HTTP GET under `/api/mcp/...` if you just want to look. It offers:
 
 - **Search** across everything at once (`SearchBrouter`) - the guide below, the docs pages, every
   public member, the constraints and the demo's sources - with the exact follow-up call on each hit.
-- **Setup** per Blazor render mode, Blazor Hybrid included (`GetBrouterSetupGuide`), as the real
+- **Setup** per Blazor hosting model, Blazor Hybrid included (`GetBrouterSetupGuide`), as the real
   files of a working project.
 - **The exact API** (`GetBrouterApi`), reflected out of the shipped assembly with every parameter's
   type, default value and XML documentation.

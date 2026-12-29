@@ -85,7 +85,7 @@ public static partial class BcrdtSetupGuide
         mode = mode switch
         {
             "wasm" or "webassembly" or "interactivewebassembly" or "auto" or "interactiveauto" or "webapp" or "blazor-web-app" or "signalr" => "web-app",
-            "standalone" or "standalone-webassembly" or "blazor-webassembly" or "blazor-wasm" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "blazor-webassembly" or "blazor-wasm" or "blazorwasm" => "standalone-wasm",
             "interactiveserver" or "blazor-server" => "server",
             "maui" or "maui-hybrid" or "blazor-hybrid" or "wpf" or "winforms" => "hybrid",
             "websockets" or "web-socket" or "ws" => "websocket",
