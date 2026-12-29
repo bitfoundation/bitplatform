@@ -240,6 +240,10 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     /// reordering, dynamic measurements follow their item across those mutations, and the item in view stays
     /// in place when items get inserted or removed before it.
     /// </summary>
+    /// <remarks>
+    /// An item that comes twice is rendered twice, but its two rows share one measured size, and the state of one may
+    /// move to the other as the list changes.
+    /// </remarks>
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
     /// <summary>

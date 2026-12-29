@@ -118,7 +118,7 @@ public partial class BitVirtualizeDemo
             Name = "ItemKey",
             Type = "Func<TItem, object>?",
             DefaultValue = "null",
-            Description = "A function that returns a stable and unique identity key for an item. When provided, rendered rows are keyed by identity (instead of by index) so per-item DOM/component state survives insertions, removals and reordering, dynamic measurements follow their item across those mutations, and the item in view stays in place when items get inserted or removed before it.",
+            Description = "A function that returns a stable and unique identity key for an item. When provided, rendered rows are keyed by identity (instead of by index) so per-item DOM/component state survives insertions, removals and reordering, dynamic measurements follow their item across those mutations, and the item in view stays in place when items get inserted or removed before it. An item that comes twice is rendered twice, but its two rows share one measured size, and the state of one may move to the other as the list changes.",
          },
          new()
          {

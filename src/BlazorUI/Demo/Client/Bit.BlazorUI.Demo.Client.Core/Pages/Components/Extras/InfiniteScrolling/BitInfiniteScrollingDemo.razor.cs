@@ -95,7 +95,7 @@ public partial class BitInfiniteScrollingDemo
             Name = "ItemKey",
             Type = "Func<TItem, object>?",
             DefaultValue = "null",
-            Description = "The function that returns a stable key for each item, which is rendered as the @key of that item. A keyed item is matched by its key instead of by its position, so a page prepended above the rendered items inserts new nodes rather than rewriting the content of every node below it.",
+            Description = "The function that returns a stable key for each item, which is rendered as the @key of that item. A keyed item is matched by its key instead of by its position, so a page prepended above the rendered items inserts new nodes rather than rewriting the content of every node below it. The keys should be unique among the loaded items; an item that comes twice is rendered twice.",
          },
          new()
          {
