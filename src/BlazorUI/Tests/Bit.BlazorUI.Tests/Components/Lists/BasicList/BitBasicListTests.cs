@@ -1730,6 +1730,51 @@ public class BitBasicListTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitBasicListLoadMoreShouldRenderAnItemThatComesTwice()
+    {
+        // An item added at the top moves the others down by one, so the second page starts with the last one of the first.
+        var source = GetTestData(4);
+
+        var component = RenderComponent<BitBasicList<Person>>(p =>
+        {
+            p.Add(x => x.LoadMore, true);
+            p.Add(x => x.LoadMoreSize, 2);
+            p.Add(x => x.RowTemplate, RowTemplate);
+            p.Add(x => x.ItemKey, person => person.Id);
+            p.Add(x => x.ItemsProvider, CreateProvider(source));
+        });
+
+        string[] Rows() => [.. component.FindAll(".row").Select(r => r.TextContent)];
+
+        source.Insert(0, new() { Id = 9, FirstName = "Person 9" });
+        await component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+        CollectionAssert.AreEqual(new[] { "Person 1", "Person 2", "Person 2", "Person 3" }, Rows());
+
+        // The list goes on from there as any other.
+        await component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+        CollectionAssert.AreEqual(new[] { "Person 1", "Person 2", "Person 2", "Person 3", "Person 4" }, Rows());
+    }
+
+    [TestMethod]
+    public void BitBasicListShouldRenderAnItemThatComesTwice()
+    {
+        var people = GetTestData(3);
+        var component = RenderComponent<BitBasicList<Person>>(p =>
+        {
+            p.Add(x => x.Items, people);
+            p.Add(x => x.ItemKey, person => person.Id);
+            p.Add(x => x.RowTemplate, StatefulRowTemplate);
+        });
+
+        List<Person> changed = [people[0], people[1], people[1], people[2]];
+        component.Render(p => p.Add(x => x.Items, changed));
+
+        CollectionAssert.AreEqual(
+            new[] { "Person 1 made for Person 1", "Person 2 made for Person 2", "Person 2 made for Person 2", "Person 3 made for Person 3" },
+            component.FindAll(".row").Select(r => r.TextContent).ToArray());
+    }
+
+    [TestMethod]
     public void BitBasicListShouldMatchItsRowsByPositionWithoutAKey()
     {
         var people = GetTestData(2);

@@ -19,6 +19,7 @@ public partial class BitBasicList<TItem> : BitComponentBase
     private bool _internalVirtualize;
     private bool _virtualizeTookOver;
     private int _internalLoadMoreSize = 20;
+    private readonly BitItemKeys _itemKeys = new();
     private ICollection<TItem> _viewItems = [];
     private List<TItem>? _loadedItems;
     private CancellationTokenSource? _globalCts;
@@ -261,7 +262,8 @@ public partial class BitBasicList<TItem> : BitComponentBase
     /// takes its row with it - along with whatever state the row holds - rather than rewriting every row below it.
     /// </summary>
     /// <remarks>
-    /// The key adds nothing to the markup. The keys have to be unique among the items of the list.
+    /// The key adds nothing to the markup. The keys should be unique among the items of the list; an item that comes
+    /// twice is rendered twice, except in <see cref="Virtualize"/> mode, where the keys have to be unique.
     /// </remarks>
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
