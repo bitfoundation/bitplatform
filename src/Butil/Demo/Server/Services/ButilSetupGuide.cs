@@ -17,7 +17,7 @@ namespace Bit.Butil.Demo.Server.Services;
 /// </summary>
 public static partial class ButilSetupGuide
 {
-    public static readonly string[] HostingModels = ["wasm", "web-app", "server", "hybrid"];
+    public static readonly string[] HostingModels = ["standalone-wasm", "web-app", "server", "hybrid"];
 
     public static string? Get(string? hostingModel)
     {
@@ -25,8 +25,8 @@ public static partial class ButilSetupGuide
 
         mode = mode switch
         {
-            "webassembly" or "blazor-wasm" or "standalone-wasm" or "standalone" => "wasm",
-            "blazor-web-app" or "webapp" or "auto" or "interactiveauto" or "interactivewebassembly" => "web-app",
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
+            "blazor-web-app" or "webapp" or "auto" or "interactiveauto" or "wasm" or "webassembly" or "interactivewebassembly" => "web-app",
             "blazor-server" or "interactiveserver" => "server",
             "maui" or "blazor-hybrid" or "webview" or "wpf" or "winforms" => "hybrid",
             _ => mode
@@ -34,7 +34,7 @@ public static partial class ButilSetupGuide
 
         return mode switch
         {
-            "wasm" => Compose(
+            "standalone-wasm" => Compose(
                 "standalone Blazor WebAssembly",
                 """
                 One project, one DI container, and `wwwroot/index.html` is the host page that carries both script

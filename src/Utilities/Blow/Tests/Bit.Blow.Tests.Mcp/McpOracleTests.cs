@@ -342,7 +342,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBlow", "?query=custom%20node&limit=3", new() { ["query"] = "custom node", ["limit"] = 3 }),
-            ("GetBlowSetupGuide", "?renderMode=server", new() { ["renderMode"] = "server" }),
+            ("GetBlowSetupGuide", "?hostingModel=server", new() { ["hostingModel"] = "server" }),
             ("GetBlowGuideSection", "?heading=Theming", new() { ["heading"] = "Theming" }),
             ("GetBlowApi", "?typeName=BlowNode", new() { ["typeName"] = "BlowNode" }),
             ("GetBlowTheme", "?property=--bit-blow-edge-stroke", new() { ["property"] = "--bit-blow-edge-stroke" }),

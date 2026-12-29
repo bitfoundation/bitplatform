@@ -549,7 +549,7 @@
     [
         new("web-app", "Blazor Web App"),
         new("server", "Blazor Server"),
-        new("webassembly", "Blazor Web App, WebAssembly render mode"),
+        new("wasm", "Blazor Web App, WebAssembly render mode"),
         new("auto", "Blazor Web App, Auto render mode"),
         new("static-ssr", "Static SSR"),
         new("standalone-wasm", "Standalone WebAssembly"),
@@ -711,7 +711,7 @@
             // In the order the choices are listed, so the same selection always builds the same URL.
             var exporters = string.Join(",", _exporterChoices.Select(c => c.Value).Where(_exporters.Contains));
             var result = await GetJsonAsync<GeneratedConfiguration>(
-                $"api/mcp/GenerateBelemetryConfiguration?host={Uri.EscapeDataString(_host)}" +
+                $"api/mcp/GenerateBelemetryConfiguration?hostingModel={Uri.EscapeDataString(_host)}" +
                 $"&exporters={Uri.EscapeDataString(exporters)}&consent={Uri.EscapeDataString(_consent)}");
 
             _generateError = result is null ? Unreachable : null;

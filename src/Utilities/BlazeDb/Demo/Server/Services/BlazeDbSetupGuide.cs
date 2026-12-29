@@ -43,8 +43,8 @@ public static partial class BlazeDbSetupGuide
 
         mode = mode switch
         {
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" or "web-app" or "blazor-web-app" => "wasm",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "webassembly" or "interactivewebassembly" or "web-app" or "blazor-web-app" => "wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "interactiveauto" => "auto",
             "interactiveserver" or "blazor-server" or "aspnetcore" or "asp.net-core" => "server",
             "maui" or "blazor-hybrid" or "wpf" or "winforms" or "maui-hybrid" => "hybrid",

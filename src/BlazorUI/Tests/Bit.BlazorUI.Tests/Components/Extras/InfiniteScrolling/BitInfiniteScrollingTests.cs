@@ -1872,6 +1872,38 @@ public class BitInfiniteScrollingTests : BunitTestContext
         });
     }
 
+    [TestMethod,
+        DataRow(false),
+        DataRow(true)
+    ]
+    public async Task BitInfiniteScrollingShouldRenderAnItemThatComesTwice(bool feed)
+    {
+        // An item added at the top moves the others down by one, so the second page starts with the last one of the first.
+        List<string> source = ["mug", "plate", "knife", "spoon"];
+
+        var component = RenderComponent<BitInfiniteScrolling<string>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<string>>(source.Skip(request.Skip).Take(request.Count).ToList()));
+            parameters.Add(p => p.ItemTemplate, item => builder => builder.AddContent(0, item));
+            parameters.Add(p => p.ItemKey, item => item);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.Preload, true);
+            parameters.Add(p => p.Feed, feed);
+        });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        source.Insert(0, "bowl");
+        await component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+
+        var rows = feed ? "article" : ".bit-isc-itm";
+        CollectionAssert.AreEqual(new[] { "mug", "plate", "plate", "knife" }, component.FindAll(rows).Select(row => row.TextContent.Trim()).ToArray());
+
+        // The list goes on from there as any other.
+        await component.InvokeAsync(() => component.Instance.LoadMoreAsync());
+        CollectionAssert.AreEqual(new[] { "mug", "plate", "plate", "knife", "spoon" }, component.FindAll(rows).Select(row => row.TextContent.Trim()).ToArray());
+    }
+
     [TestMethod]
     public void BitInfiniteScrollingShouldKeepTheLiveRegionOutOfTheBusyState()
     {

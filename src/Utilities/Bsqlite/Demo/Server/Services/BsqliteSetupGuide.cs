@@ -59,7 +59,7 @@ public static partial class BsqliteSetupGuide
 
         key = key switch
         {
-            "standalone" or "standalone-webassembly" or "blazor-webassembly" or "webassembly-standalone" or "wasm-standalone" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" or "webassembly-standalone" or "wasm-standalone" => "standalone-wasm",
             "webassembly" or "interactivewebassembly" or "blazor-web-app" or "web-app" or "prerendering" or "prerendered" => "wasm",
             "interactiveauto" or "interactive-auto" => "auto",
             "interactiveserver" or "interactive-server" or "blazor-server" => "server",
@@ -148,7 +148,7 @@ public static partial class BsqliteSetupGuide
             ServerCode,
             [],
             [("readme", "Where it runs")],
-            "For the pages that do run on WebAssembly, follow `GetBsqliteSetupGuide(scenario: \"wasm\")`."),
+            "For the pages that do run on WebAssembly, follow `GetBsqliteSetupGuide(hostingModel: \"wasm\")`."),
 
         "hybrid" => new Scenario(
             "Blazor Hybrid - MAUI, WPF, Windows Forms",
@@ -202,7 +202,7 @@ public static partial class BsqliteSetupGuide
             [],
             [("Bit.Bsqlite.Testing", "1. Run the stack without a browser"), ("Bit.Bsqlite.Testing", "2. The storage conformance kit")],
             "`GetBsqliteApi(typeName: \"BsqliteInProcessTransport\")` has the transport's constructor and what it records; " +
-            "`GetBsqliteSetupGuide(scenario: \"custom-provider\")` is the conformance kit's other half."),
+            "`GetBsqliteSetupGuide(hostingModel: \"custom-provider\")` is the conformance kit's other half."),
 
         "custom-provider" => new Scenario(
             "Writing a custom storage provider",
@@ -894,7 +894,7 @@ public static partial class BsqliteSetupGuide
     private const string NextHosting = """
         The rest is ordinary EF Core and ADO.NET - `GetBsqliteDocument(name: "getting-started")` covers contexts, raw
         ADO.NET and the shared database, `GetBsqliteDocument(name: "live-queries")` queries that re-run themselves,
-        `GetBsqliteSetupGuide(scenario: "storage")` choosing backends, and `GetBsqliteSourceFile()` the demo's working pages.
+        `GetBsqliteSetupGuide(hostingModel: "storage")` choosing backends, and `GetBsqliteSourceFile()` the demo's working pages.
         """;
 
     /// <summary>

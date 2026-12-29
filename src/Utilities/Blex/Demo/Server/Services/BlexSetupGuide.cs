@@ -16,7 +16,7 @@ namespace Bit.Blex.Demo.Server.Services;
 /// </summary>
 public static partial class BlexSetupGuide
 {
-    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "maui-hybrid", "maui"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "hybrid", "maui"];
 
     public static string? Get(string? hostingModel)
     {
@@ -25,10 +25,10 @@ public static partial class BlexSetupGuide
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" => "standalone-wasm",
-            "hybrid" or "blazor-hybrid" or "maui-blazor" => "maui-hybrid",
+            "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
+            "maui-hybrid" or "blazor-hybrid" or "maui-blazor" => "hybrid",
             "maui-native" or "xaml" or "native" => "maui",
             _ => mode
         };
@@ -60,7 +60,7 @@ public static partial class BlexSetupGuide
                 ["Sample/Standalone/Bit.Blex.Samples.Standalone.csproj", "Sample/Standalone/Program.cs",
                  "Sample/Core/Extensions/IServiceCollectionExtensions.cs", "Sample/Core/Routes.razor",
                  "Sample/Core/Stores/CounterStore.cs", "Sample/Core/Pages/Counter.razor"]),
-            "maui-hybrid" => FromGuide(
+            "hybrid" => FromGuide(
                 ".NET MAUI Blazor Hybrid",
                 """
                 A Blazor Hybrid app is a Blazor app inside a `BlazorWebView`: register Blex in `MauiProgram.cs` exactly

@@ -33,7 +33,7 @@ public class McpResourcePromptTests
     {
         var templates = (await McpTestHost.Client.ListResourceTemplatesAsync()).Select(template => template.UriTemplate).ToArray();
 
-        CollectionAssert.IsSubsetOf(new[] { "bsync://docs/{name}", "bsync://api/{typeName}", "bsync://setup/{host}", "bsync://source/{path}" }, templates);
+        CollectionAssert.IsSubsetOf(new[] { "bsync://docs/{name}", "bsync://api/{typeName}", "bsync://setup/{hostingModel}", "bsync://source/{path}" }, templates);
     }
 
     [TestMethod]
@@ -63,7 +63,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-bsync-to-app", new() { ["host"] = "web-app" }),
+        ("add-bsync-to-app", new() { ["hostingModel"] = "web-app" }),
         ("implement-bsync-feature", new() { ["feature"] = "a notes list that works offline in the browser" }),
         ("debug-bsync-sync", new() { ["symptom"] = "changes saved offline never reach the server" }),
         ("migrate-from-datasync", new() { ["constraints"] = "existing offline data must not be lost" }),
@@ -131,6 +131,11 @@ public class McpResourcePromptTests
         Assert.AreEqual("BsyncClientBuilder", types[0], "A value the typed text starts should rank first.");
         CollectionAssert.Contains(documents.ToArray(), "migrating-from-datasync");
         CollectionAssert.Contains(paths.ToArray(), "Demo/Server/Program.cs");
+
+        var setup = new ResourceTemplateReference { Uri = "bsync://setup/{hostingModel}" };
+
+        CollectionAssert.AreEquivalent(BsyncSetupGuide.Hosts, (await McpTestHost.Client.CompleteAsync(setup, "hostingModel", "")).Completion.Values.ToArray());
+        CollectionAssert.Contains((await McpTestHost.Client.CompleteAsync(setup, "hostingModel", "web")).Completion.Values.ToArray(), "web-app");
     }
 
     [TestMethod]
@@ -138,11 +143,11 @@ public class McpResourcePromptTests
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-bsync-sync" }, "symptom", "")).Completion.Values;
         var features = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "implement-bsync-feature" }, "feature", "offline")).Completion.Values;
-        var hosts = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bsync-to-app" }, "host", "")).Completion.Values;
+        var hosts = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-bsync-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
         Assert.IsNotEmpty(features);
-        CollectionAssert.IsSubsetOf(new[] { "web-app", "wasm", "server", "native" }, hosts.ToArray());
+        CollectionAssert.IsSubsetOf(new[] { "web-app", "standalone-wasm", "server", "hybrid" }, hosts.ToArray());
     }
 
     private static async Task<string> PromptTextAsync(string name, Dictionary<string, object?>? arguments)

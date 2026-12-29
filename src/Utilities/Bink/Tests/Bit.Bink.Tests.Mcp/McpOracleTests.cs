@@ -156,7 +156,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBink", "?query=signature&limit=3", new() { ["query"] = "signature", ["limit"] = 3 }),
-            ("GetBinkSetupGuide", "?renderMode=server", new() { ["renderMode"] = "server" }),
+            ("GetBinkSetupGuide", "?hostingModel=server", new() { ["hostingModel"] = "server" }),
             ("GetBinkGuideSection", "?heading=Serialization", new() { ["heading"] = "Serialization" }),
             ("GetBinkApi", "?typeName=BinkCanvas", new() { ["typeName"] = "BinkCanvas" }),
             ("GetBinkBrushes", "?kind=pen", new() { ["kind"] = "pen" }),

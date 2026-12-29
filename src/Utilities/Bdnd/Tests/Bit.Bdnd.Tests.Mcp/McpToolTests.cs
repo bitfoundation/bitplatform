@@ -197,9 +197,9 @@ public class McpToolTests
     [TestMethod]
     public async Task Every_render_mode_gets_the_checklist_the_service_and_the_guide_on_its_hosting_model()
     {
-        foreach (var mode in BdndSetupGuide.RenderModes)
+        foreach (var mode in BdndSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("dotnet add package Bit.Bdnd", guide, mode);
             Assert.Contains("@using Bit.Bdnd", guide, mode);
@@ -218,7 +218,7 @@ public class McpToolTests
     {
         foreach (var mode in new[] { "wasm", "auto" })
         {
-            var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("BOTH Program.cs", guide, mode);
             Assert.Contains("### Blazor Web App", guide, mode);
@@ -228,7 +228,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_server_mode_explains_the_round_trip()
     {
-        var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["renderMode"] = "server" });
+        var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["hostingModel"] = "server" });
 
         Assert.Contains("SignalR", guide);
         Assert.Contains("### Blazor Server", guide, "The guide's own section on Blazor Server should be quoted.");
@@ -239,7 +239,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_webassembly_mode_quotes_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["renderMode"] = "wasm" });
+        var guide = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains(BdndSourceCatalog.GetSourceFile("Demo/Server/Program.cs")!.TrimEnd(), guide);
         Assert.Contains(BdndSourceCatalog.GetSourceFile("Demo/Client/Extensions/IServiceCollectionExtensions.cs")!.TrimEnd(), guide);
@@ -252,10 +252,10 @@ public class McpToolTests
     {
         // [AllowedValues] puts the values in the schema for a client to honour; a value that gets past
         // it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["renderMode"] = "electron" });
+        var answer = await McpCall.TextAsync("GetBdndSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'electron' is not a known render mode", answer);
-        foreach (var mode in BdndSetupGuide.RenderModes) Assert.Contains(mode, answer);
+        Assert.Contains("'electron' is not a known hosting model", answer);
+        foreach (var mode in BdndSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 
     // ---- Source files ------------------------------------------------------

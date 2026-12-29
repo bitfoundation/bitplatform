@@ -114,7 +114,7 @@ public partial class McpToolTests
     {
         foreach (var host in BsyncSetupGuide.Hosts)
         {
-            var guide = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["host"] = host });
+            var guide = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["hostingModel"] = host });
 
             Assert.StartsWith("# Setting Bsync up - ", guide, host);
             Assert.Contains("## Checklist", guide, host);
@@ -123,7 +123,7 @@ public partial class McpToolTests
             Assert.IsTrue(Regex.IsMatch(guide, @"## From the docs\s+###"), $"'{host}' quotes no section of the docs.");
         }
 
-        var webApp = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["host"] = "web-app" });
+        var webApp = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["hostingModel"] = "web-app" });
 
         Assert.Contains("### `Demo/Server/Program.cs`", webApp);
         Assert.Contains("### `Demo/Client/Program.cs`", webApp);
@@ -135,7 +135,12 @@ public partial class McpToolTests
     public async Task The_setup_index_and_an_unknown_host_list_the_hosts()
     {
         var index = await McpCall.TextAsync("GetBsyncSetupGuide");
-        var unknown = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["host"] = "mainframe" });
+
+        Assert.AreEqual(BsyncSetupGuide.Get("web-app"), BsyncSetupGuide.Get("wasm"), "'wasm' is a Blazor Web App in every bit library's setup guide.");
+        Assert.AreEqual(BsyncSetupGuide.Get("standalone-wasm"), BsyncSetupGuide.Get("standalone"));
+        Assert.AreEqual(BsyncSetupGuide.Get("hybrid"), BsyncSetupGuide.Get("native"));
+
+        var unknown = await McpCall.TextAsync("GetBsyncSetupGuide", new() { ["hostingModel"] = "mainframe" });
 
         foreach (var host in BsyncSetupGuide.Hosts)
         {
@@ -241,13 +246,25 @@ public partial class McpToolTests
     {
         using var http = McpTestHost.CreateHttpClient();
 
-        foreach (var url in new[] { "/api/mcp/SearchBsync?query=conflict", "/api/mcp/GetBsyncSetupGuide?host=efcore", "/api/mcp/GetBsyncDocument?name=concepts", "/api/mcp/GetBsyncApi?typeName=BsyncSession", "/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs" })
+        foreach (var url in new[] { "/api/mcp/SearchBsync?query=conflict", "/api/mcp/GetBsyncSetupGuide?hostingModel=efcore", "/api/mcp/GetBsyncDocument?name=concepts", "/api/mcp/GetBsyncApi?typeName=BsyncSession", "/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs" })
         {
             using var response = await http.GetAsync(url);
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, url);
             Assert.IsFalse(string.IsNullOrWhiteSpace(await response.Content.ReadAsStringAsync()), url);
         }
+    }
+
+    [TestMethod]
+    public async Task A_hosting_model_refused_over_plain_http_names_the_ones_there_are()
+    {
+        using var http = McpTestHost.CreateHttpClient();
+        using var response = await http.GetAsync("/api/mcp/GetBsyncSetupGuide?hostingModel=native");
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, body);
+        foreach (var host in BsyncSetupGuide.Hosts) Assert.Contains(host, body);
     }
 
     [TestMethod]

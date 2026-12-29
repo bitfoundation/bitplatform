@@ -98,7 +98,7 @@ public static class BmageSearchIndex
                 ? $"Nothing matched {string.Join(" + ", words)}. The closest names are listed in didYouMean - " +
                    "search for one of those, or for a single word out of this query."
                 : $"Nothing matched {string.Join(" + ", words)}. Try one word rather than several, or call " +
-                   "GetBmageRecipes or GetBmageApiList for the index of what there is.",
+                   "GetBmageRecipe with no id or GetBmageApiDetails with no type name for the index of what there is.",
             DidYouMean = result.DidYouMean.Length > 0 ? result.DidYouMean : null
         };
     }
@@ -124,10 +124,10 @@ public static class BmageSearchIndex
         // codecs - where the answer to "works in development, fails at prerender" lives. Prerendering
         // is left to their prose, which says it only for the hosts that prerender: named on all six,
         // it filled the page for every question about it with six copies of one answer.
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             yield return new McpSearchEntry("Setup guide", $"Setup for {mode}", "Hosting model",
-                $"GetBmageSetupGuide(renderMode: \"{mode}\")", BmageSetupGuide.Get(mode) ?? string.Empty,
+                $"GetBmageSetupGuide(hostingModel: \"{mode}\")", BmageSetupGuide.Get(mode) ?? string.Empty,
                 $"{mode} install register services addbitbmageservices addbitbmageheadlessservices container host program");
         }
 

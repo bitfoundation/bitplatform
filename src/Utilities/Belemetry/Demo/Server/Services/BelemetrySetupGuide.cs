@@ -41,7 +41,7 @@ public static class BelemetrySetupGuide
             ],
             ["Samples/Server/Program.cs", "Samples/Server/Components/App.razor", "Samples/Core/Routes.razor", "Samples/Core/Components/ConsentBanner.razor", "Samples/Server/appsettings.json"]),
 
-        new("webassembly", "Blazor Web App, InteractiveWebAssembly", "Blazor Web App",
+        new("wasm", "Blazor Web App, InteractiveWebAssembly", "Blazor Web App",
             [
                 "Register `AddBitBelemetryServices` in BOTH the server and the client project, with the same service name and exporters.",
                 "`<BelemetryScript />` in the server's App.razor `<head>`, `<BelemetryInitializer />` in Routes.razor.",
@@ -85,7 +85,7 @@ public static class BelemetrySetupGuide
     /// <summary>The ids <see cref="Get"/> accepts.</summary>
     public static string[] HostIds => [.. Hosts.Select(h => h.Id)];
 
-    /// <summary>Finds a host by id, also accepting the common spellings (<c>wasm</c>, <c>maui</c>, <c>ssr</c>...).</summary>
+    /// <summary>Finds a host by id, also accepting the common spellings (<c>webassembly</c>, <c>maui</c>, <c>ssr</c>...).</summary>
     public static Host? Find(string? host)
     {
         var id = (host ?? string.Empty).Trim().ToLowerInvariant().Replace(' ', '-').Replace('_', '-');
@@ -94,10 +94,10 @@ public static class BelemetrySetupGuide
         {
             "blazor-web-app" or "webapp" or "web" => "web-app",
             "interactiveserver" or "blazor-server" => "server",
-            "wasm" or "interactivewebassembly" or "web-assembly" => "webassembly",
+            "webassembly" or "interactivewebassembly" or "web-assembly" => "wasm",
             "interactiveauto" => "auto",
             "ssr" or "static" or "static-server" => "static-ssr",
-            "standalone" or "standalone-webassembly" or "wasm-standalone" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "wasm-standalone" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "maui" or "wpf" or "winforms" or "blazor-hybrid" => "hybrid",
             _ => id,
         };

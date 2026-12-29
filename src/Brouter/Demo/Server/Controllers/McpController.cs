@@ -66,17 +66,17 @@ public class McpController(HtmlRenderer htmlRenderer, IOptions<BrouterOptions> b
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBrouterSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Brouter to a Blazor app in one render mode, as the real files of a working project: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (Blazor Hybrid: MAUI, WPF, WinForms). Call this before writing any setup code - which DI container registers the services and where the catch-all host page lives differ per render mode. It stands in for several shorter answers: do not also fetch the getting-started page for the same task.")]
+    [McpServerTool(Name = nameof(GetBrouterSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring needed to add Bit.Brouter to a Blazor app in one hosting model, as the real files of a working project: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (Blazor Hybrid: MAUI, WPF, WinForms). Call this before writing any setup code - which DI container registers the services and where the catch-all host page lives differ per hosting model. It stands in for several shorter answers: do not also fetch the getting-started page for the same task.")]
     public string GetBrouterSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
         // where a model cannot pass another one past them, and a client offers them as completions
         // instead of asking a person to remember how this server spells "standalone-wasm".
         [AllowedValues("server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode.")] string renderMode)
+        [Description("The app's hosting model.")] string hostingModel)
     {
-        return BrouterSetupGuide.Get(renderMode)
-            ?? $"'{renderMode}' is not a known render mode. Use one of: {string.Join(", ", BrouterSetupGuide.RenderModes)}.";
+        return BrouterSetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BrouterSetupGuide.HostingModels)}.";
     }
 
     [HttpGet]

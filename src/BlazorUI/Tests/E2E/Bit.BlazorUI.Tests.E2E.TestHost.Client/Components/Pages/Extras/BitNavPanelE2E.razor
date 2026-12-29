@@ -90,6 +90,27 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="options" Title="Options">
+    <button id="btn-options-admin" @onclick="() => _optionsAdmin = !_optionsAdmin">Toggle the admin options</button>
+    <button id="btn-options-focus" @onclick="ClearAndFocusOptionAsync">Clear the search and focus Home</button>
+    <div class="npn-box">
+        <BitNavPanel @ref="_optionsRef" Id="npn-options" TItem="BitNavOption" AutoReorderOptions SearchDebounceTime="0" Style="height:420px">
+            <BitNavOption @ref="_optionsHome" Text="Home" IconName="@BitIconName.Home" Url="/e2e/nav-panel/page/home" />
+            @if (_optionsAdmin)
+            {
+                <BitNavOption Text="Management" IconName="@BitIconName.SettingsSecure">
+                    <BitNavOption Text="Users" IconName="@BitIconName.SecurityGroup" Url="/e2e/nav-panel/page/users" />
+                    <BitNavOption Text="Roles" IconName="@BitIconName.Permissions" Url="/e2e/nav-panel/page/roles" />
+                </BitNavOption>
+            }
+            <BitNavOption Text="Settings" IconName="@BitIconName.Settings" Url="/e2e/nav-panel/page/settings" />
+            <BitNavOption Text="Upgrade" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+                <Template><b class="npn-option-tpl">@context.Text now</b></Template>
+            </BitNavOption>
+        </BitNavPanel>
+    </div>
+</E2ESection>
+
 <E2ESection Id="templates" Title="Templates">
     <BitNavPanel @ref="_templateRef" Id="npn-templates" Items="@I("templates")" FitWidth Style="height:300px">
         <Header>
@@ -122,6 +143,7 @@
     <button id="btn-api-focus-item" @onclick="@(() => _apiRef!.FocusItem(I("api")[2]))">FocusItem</button>
     <button id="btn-api-focus-search" @onclick="() => _apiRef!.FocusSearchBox()">FocusSearchBox</button>
     <button id="btn-api-clear-search" @onclick="() => _apiRef!.ClearSearch()">ClearSearch</button>
+    <button id="btn-api-clear-focus" @onclick="ClearAndFocusItemAsync">ClearSearch and FocusItem</button>
     <button id="btn-api-read" @onclick="@(() => _apiState = _apiRef!.IsItemExpanded(I("api")[1]).ToString())">IsItemExpanded</button>
     <span id="api-state">@_apiState</span>
     <span id="api-toggled">@_apiToggled</span>
@@ -296,6 +318,9 @@
     private string? _searchText;
     private string? _lastSearch;
     private bool _hiddenToggled;
+    private bool _optionsAdmin;
+    private BitNavOption? _optionsHome;
+    private BitNavPanel<BitNavOption>? _optionsRef;
     private bool _apiToggled;
     private string _apiState = "-";
     private bool _drawerOpen;
@@ -359,5 +384,17 @@
             },
             new() { Text = "Settings", IconName = BitIconName.Settings, Url = "/e2e/nav-panel/page/settings" },
         ];
+    }
+
+    private async Task ClearAndFocusOptionAsync()
+    {
+        await _optionsRef!.ClearSearch();
+        await _optionsRef.FocusItem(_optionsHome!);
+    }
+
+    private async Task ClearAndFocusItemAsync()
+    {
+        await _apiRef!.ClearSearch();
+        await _apiRef.FocusItem(I("api")[0]);
     }
 }

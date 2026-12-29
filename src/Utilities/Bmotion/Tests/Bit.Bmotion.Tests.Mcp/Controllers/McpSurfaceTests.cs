@@ -195,7 +195,7 @@ public class McpSurfaceTests
                             $"The guide section '{section.Heading}' reads differently through the resource.");
         }
 
-        foreach (var mode in BmotionSetupGuide.RenderModes)
+        foreach (var mode in BmotionSetupGuide.HostingModels)
         {
             Assert.AreEqual(controller.GetBmotionSetupGuide(mode), McpResources.Setup(mode));
         }
@@ -264,9 +264,9 @@ public class McpSurfaceTests
         StringAssert.Contains(McpResources.ApiType("Teleporter"), "no public type called");
         StringAssert.Contains(McpResources.Source("nowhere.razor"), "No source file at");
 
-        var setup = McpResources.Setup("maui");
+        var setup = McpResources.Setup("electron");
 
-        foreach (var mode in BmotionSetupGuide.RenderModes)
+        foreach (var mode in BmotionSetupGuide.HostingModels)
         {
             StringAssert.Contains(setup, mode);
         }

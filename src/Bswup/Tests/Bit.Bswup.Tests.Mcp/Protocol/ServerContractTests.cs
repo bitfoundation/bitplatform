@@ -73,7 +73,7 @@ public class ServerContractTests
                 "SearchBswup", "GetBswupSetupGuide", "GetBswupScriptOptions",
                 "GetBswupServiceWorkerSettings", "InspectBswupServiceWorker",
                 "GetBswupEvents", "GetBswupJsApi", "GetBswupProgressUI",
-                "GetBswupDocsPage", "GetBswupSourceFiles", "GetBswupSourceFile",
+                "GetBswupDocsPage", "GetBswupSourceFile",
             },
             tools.Select(tool => tool.Name).ToArray());
     }

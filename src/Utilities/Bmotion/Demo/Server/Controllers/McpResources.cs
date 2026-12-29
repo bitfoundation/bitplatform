@@ -58,7 +58,7 @@ public static class McpResources
     [Description("Every public Bit.Bmotion type with its kind and summary.")]
     public static string ApiList()
     {
-        // The one-line summaries, as GetBmotionApiList uses: a pinned index of 66 types is read to
+        // The one-line summaries, as GetBmotionApiDetails lists them: a pinned index of 66 types is read to
         // find a name, and the full prose behind each one is what bmotion://api/{typeName} is for.
         var lines = BmotionApiCatalog.TypeSummaries.Select(type => $"- **{type.Name}** ({type.Kind}) - {type.Summary}");
 
@@ -172,9 +172,9 @@ public static class McpResources
             : McpController.Truncate(content, path);
     }
 
-    [McpServerResource(UriTemplate = "bmotion://setup/{renderMode}", Name = "Setup guide", MimeType = "text/markdown")]
-    [Description("The complete wiring for one Blazor render mode, e.g. bmotion://setup/wasm or bmotion://setup/server.")]
-    public static string Setup(string renderMode)
-        => BmotionSetupGuide.Get(renderMode)
-           ?? $"'{renderMode}' is not a known render mode. Use one of: {string.Join(", ", BmotionSetupGuide.RenderModes)}.";
+    [McpServerResource(UriTemplate = "bmotion://setup/{hostingModel}", Name = "Setup guide", MimeType = "text/markdown")]
+    [Description("The complete wiring for one hosting model, e.g. bmotion://setup/wasm or bmotion://setup/server.")]
+    public static string Setup(string hostingModel)
+        => BmotionSetupGuide.Get(hostingModel)
+           ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BmotionSetupGuide.HostingModels)}.";
 }

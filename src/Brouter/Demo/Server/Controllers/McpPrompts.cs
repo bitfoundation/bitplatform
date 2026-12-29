@@ -18,23 +18,23 @@ namespace Bit.Brouter.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-brouter-to-app", Title = "Add Bit.Brouter to a Blazor app")]
-    [Description("Walks through adding Bit.Brouter to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Brouter to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBrouterToApp(
         // The six values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
         [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode: server, wasm, auto, standalone-wasm or hybrid (MAUI, WPF, WinForms). Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm or hybrid (MAUI, WPF, WinForms). Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Brouter to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Brouter to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs and for a separate
                .Client project - or for AddMauiBlazorWebView / AddWpfBlazorWebView / AddWindowsFormsBlazorWebView,
                which make it a Blazor Hybrid app - then continue with what you find.
-            2. Call `GetBrouterSetupGuide` with that render mode and follow it. Registering the services in only one
+            2. Call `GetBrouterSetupGuide` with that hosting model and follow it. Registering the services in only one
                of a Blazor Web App's two DI containers is the single most common setup bug - it fails during
                prerendering, not at compile time.
             3. Replace Blazor's built-in `<Router>`: add the catch-all host page and render `<Brouter>` from it (a
@@ -90,7 +90,7 @@ public static class McpPrompts
 
             1. Call `GetBrouterGuideSection` with heading "Migrating from the built-in Router" and read it in full,
                then `GetBrouterDocsPage` with slug "migration" for the parameter-by-parameter mapping table.
-            2. Call `GetBrouterSetupGuide` for this app's render mode and reconcile it with what the app already has.
+            2. Call `GetBrouterSetupGuide` for this app's hosting model and reconcile it with what the app already has.
             3. Keep every existing `@page` component where it is: enable discovery with `AppAssembly` /
                `AdditionalAssemblies` instead of rewriting templates. Route templates are superset-compatible.
             4. Map the built-in Router's pieces rather than dropping them - `Found`/`RouteView`, `NotFound`,
@@ -123,7 +123,7 @@ public static class McpPrompts
             3. Call `SearchBrouter` with the symptom for anything the FAQ did not cover.
             4. Confirm the API you are relying on with `GetBrouterApi` before concluding it is a bug - check
                the actual default value of the parameter involved.
-            5. Check the setup itself against `GetBrouterSetupGuide` for this render mode: services registered in
+            5. Check the setup itself against `GetBrouterSetupGuide` for this hosting model: services registered in
                every DI container, the catch-all host page present, the built-in `<Router>` gone, `AppAssembly` set
                if the route is a discovered `@page`.
 

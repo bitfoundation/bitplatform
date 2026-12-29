@@ -136,6 +136,59 @@ private readonly List<BitListBoxItem<int>> people =
 ];";
 
     private readonly string example7RazorCode = @"
+<BitTransferList Label=""Team members"" ShowSearchBox Items=""people"" DefaultValue=""@([2, 3])"" NoResultsText=""Nobody by that name"" />
+
+<BitTransferList Label=""SearchFunction: the start of a name""
+                 TItem=""BitListBoxItem<int>""
+                 TValue=""int""
+                 ShowSearchBox
+                 Items=""people""
+                 SearchFunction=""FindByStart""
+                 OnSearch=""HandleOnSearch"" />
+<br />
+<div>@searchText</div>";
+    private readonly string example7CsharpCode = @"
+private string? searchText;
+
+private ICollection<BitListBoxItem<int>> FindByStart(ICollection<BitListBoxItem<int>> items, string text)
+{
+    return [.. items.Where(i => i.Text!.StartsWith(text, StringComparison.OrdinalIgnoreCase))];
+}
+
+private void HandleOnSearch(BitTransferListSearchArgs args)
+{
+    searchText = $""{args.Side} is searched for '{args.Text}'."";
+}
+
+private readonly List<BitListBoxItem<int>> people =
+[
+    new() { Text = ""Ada Lovelace"", Value = 1 },
+    new() { Text = ""Alan Turing"", Value = 2 },
+    new() { Text = ""Barbara Liskov"", Value = 3 },
+    new() { Text = ""Dennis Ritchie"", Value = 4 },
+    new() { Text = ""Edsger Dijkstra"", Value = 5 },
+    new() { Text = ""Grace Hopper"", Value = 6 },
+    new() { Text = ""Ken Thompson"", Value = 7 },
+    new() { Text = ""Margaret Hamilton"", Value = 8 }
+];";
+
+    private readonly string example8RazorCode = @"
+<BitTransferList Label=""Columns of the report"" Reorderable Items=""columns"" @bind-Value=""orderedColumns"" />
+<br />
+<div>Value: @(orderedColumns is null ? ""null"" : string.Join("", "", orderedColumns))</div>";
+    private readonly string example8CsharpCode = @"
+private ICollection<string>? orderedColumns = [""name"", ""price"", ""rating""];
+
+private readonly List<BitListBoxItem<string>> columns =
+[
+    new() { Text = ""Name"", Description = ""Text"", IconName = BitIconName.TextField, Value = ""name"" },
+    new() { Text = ""Price"", Description = ""Number"", IconName = BitIconName.NumberField, Value = ""price"" },
+    new() { Text = ""Released"", Description = ""Date"", IconName = BitIconName.Calendar, Value = ""released"" },
+    new() { Text = ""Rating"", Description = ""Number"", IconName = BitIconName.FavoriteStar, Value = ""rating"" },
+    new() { Text = ""Category"", Description = ""Text"", IconName = BitIconName.Tag, Value = ""category"" }
+];";
+
+    private readonly string example9RazorCode = @"
 <BitTransferList Label=""Up to three""
                  TItem=""BitListBoxItem<int>""
                  TValue=""int""
@@ -145,7 +198,7 @@ private readonly List<BitListBoxItem<int>> people =
                  OnMove=""HandleOnMove"" />
 <br />
 <div>@eventText</div>";
-    private readonly string example7CsharpCode = @"
+    private readonly string example9CsharpCode = @"
 private string? eventText;
 private ICollection<int>? limitedValue = [1];
 
@@ -175,20 +228,20 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example8RazorCode = @"
+    private readonly string example10RazorCode = @"
 <BitTransferList Label=""Numbers"" Height=""10rem"" Items=""numbers"" @bind-Value=""numbersValue"">
     <SourceFooterTemplate>Choose the ones you like.</SourceFooterTemplate>
     <TargetFooterTemplate>
         <BitButton Variant=""BitVariant.Text"" Size=""BitSize.Small"" OnClick=""() => numbersValue = null"">Clear</BitButton>
     </TargetFooterTemplate>
 </BitTransferList>";
-    private readonly string example8CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private ICollection<int>? numbersValue = [7, 13];
 
 private readonly List<BitListBoxItem<int>> numbers =
     [.. Enumerable.Range(1, 60).Select(i => new BitListBoxItem<int> { Text = $""Number {i}"", Value = i })];";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example11RazorCode = @"
 <BitTransferList Label=""EmptyText"" Height=""6rem"" Items=""people"" TItem=""BitListBoxItem<int>"" TValue=""int"" EmptyText=""Nobody here"" />
 <br /><br />
 <BitTransferList Label=""EmptyTemplate"" Height=""6rem"" Items=""people"" TItem=""BitListBoxItem<int>"" TValue=""int"">
@@ -196,7 +249,7 @@ private readonly List<BitListBoxItem<int>> numbers =
         <BitIcon IconName=""@BitIconName.People"" /> Nobody here yet
     </EmptyTemplate>
 </BitTransferList>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly List<BitListBoxItem<int>> people =
 [
     new() { Text = ""Ada Lovelace"", Value = 1 },
@@ -209,7 +262,7 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example12RazorCode = @"
 <EditForm Model=""validationModel"" OnValidSubmit=""() => submitted = true"" OnInvalidSubmit=""() => submitted = false"">
     <DataAnnotationsValidator />
     <BitTransferList Label=""Team members""
@@ -223,7 +276,7 @@ private readonly List<BitListBoxItem<int>> people =
 </EditForm>
 <br />
 <div>@(submitted ? ""Submitted."" : null)</div>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 public class TeamModel
 {
     [Required(ErrorMessage = ""Choose at least one member."")]
@@ -246,11 +299,11 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div style=""max-width: 20rem;"">
     <BitTransferList Label=""Team members"" Height=""10rem"" Items=""people"" DefaultValue=""@([1, 3])"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly List<BitListBoxItem<int>> people =
 [
     new() { Text = ""Ada Lovelace"", Value = 1 },
@@ -263,9 +316,9 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example12RazorCode = @"
-<BitTransferList Label=""Équipe"" Items=""people"" DefaultValue=""@([1, 3])"" Strings=""frenchStrings"" EmptyText=""Aucun élément"" />";
-    private readonly string example12CsharpCode = @"
+    private readonly string example14RazorCode = @"
+<BitTransferList Label=""Équipe"" ShowSearchBox Reorderable Items=""people"" DefaultValue=""@([1, 3])"" Strings=""frenchStrings"" EmptyText=""Aucun élément"" NoResultsText=""Aucun résultat"" />";
+    private readonly string example14CsharpCode = @"
 private readonly BitTransferListStrings frenchStrings = new()
 {
     SourceTitle = ""Disponibles"",
@@ -277,7 +330,18 @@ private readonly BitTransferListStrings frenchStrings = new()
     MoveFormat = ""Déplacer vers {0}"",
     MoveAllFormat = ""Tout déplacer vers {0}"",
     ItemMovedFormat = ""{0} déplacé vers {1}. {2} choisis."",
-    ItemsMovedFormat = ""{0} éléments déplacés vers {1}. {2} choisis.""
+    ItemsMovedFormat = ""{0} éléments déplacés vers {1}. {2} choisis."",
+    ItemReorderedFormat = ""{0} déplacé en position {1} sur {2}."",
+    ItemsReorderedFormat = ""{0} éléments déplacés, le premier en position {1} sur {2}."",
+    MoveToTopText = ""Déplacer au début"",
+    MoveUpText = ""Monter"",
+    MoveDownText = ""Descendre"",
+    MoveToBottomText = ""Déplacer à la fin"",
+    SearchFormat = ""Rechercher dans {0}"",
+    ClearSearchText = ""Effacer la recherche"",
+    SearchResultText = ""1 résultat"",
+    SearchResultsFormat = ""{0} résultats"",
+    SelectedHiddenFormat = ""{0} sur {1} sélectionnés, {2} masqués""
 };
 
 private readonly List<BitListBoxItem<int>> people =
@@ -292,7 +356,7 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example15RazorCode = @"
 <style>
     .custom-class {
         padding: 1rem;
@@ -314,7 +378,7 @@ private readonly List<BitListBoxItem<int>> people =
                  DefaultValue=""@([1, 3])""
                  Styles=""@(new() { Title = ""text-transform: uppercase;"", ListBox = new() { List = ""border-radius: 0.75rem;"" } })""
                  Classes=""@(new() { Count = ""custom-count"" })"" />";
-    private readonly string example13CsharpCode = @"
+    private readonly string example15CsharpCode = @"
 private readonly List<BitListBoxItem<int>> people =
 [
     new() { Text = ""Ada Lovelace"", Value = 1 },
@@ -327,11 +391,11 @@ private readonly List<BitListBoxItem<int>> people =
     new() { Text = ""Margaret Hamilton"", Value = 8 }
 ];";
 
-    private readonly string example14RazorCode = @"
+    private readonly string example16RazorCode = @"
 <div dir=""rtl"">
-    <BitTransferList Dir=""BitDir.Rtl"" Label=""اعضای تیم"" Items=""rtlPeople"" DefaultValue=""@([2])"" Strings=""rtlStrings"" />
+    <BitTransferList Dir=""BitDir.Rtl"" Label=""اعضای تیم"" ShowSearchBox Reorderable Items=""rtlPeople"" DefaultValue=""@([2])"" Strings=""rtlStrings"" />
 </div>";
-    private readonly string example14CsharpCode = @"
+    private readonly string example16CsharpCode = @"
 private readonly BitTransferListStrings rtlStrings = new()
 {
     SourceTitle = ""موجود"",
@@ -343,7 +407,18 @@ private readonly BitTransferListStrings rtlStrings = new()
     MoveFormat = ""انتقال به {0}"",
     MoveAllFormat = ""انتقال همه به {0}"",
     ItemMovedFormat = ""{0} به {1} منتقل شد. {2} مورد انتخاب شده است."",
-    ItemsMovedFormat = ""{0} مورد به {1} منتقل شد. {2} مورد انتخاب شده است.""
+    ItemsMovedFormat = ""{0} مورد به {1} منتقل شد. {2} مورد انتخاب شده است."",
+    ItemReorderedFormat = ""{0} به جایگاه {1} از {2} رفت."",
+    ItemsReorderedFormat = ""{0} مورد جابه‌جا شد، اولین آن‌ها به جایگاه {1} از {2}."",
+    MoveToTopText = ""انتقال به ابتدا"",
+    MoveUpText = ""یک جایگاه بالاتر"",
+    MoveDownText = ""یک جایگاه پایین‌تر"",
+    MoveToBottomText = ""انتقال به انتها"",
+    SearchFormat = ""جستجو در {0}"",
+    ClearSearchText = ""پاک کردن جستجو"",
+    SearchResultText = ""۱ نتیجه"",
+    SearchResultsFormat = ""{0} نتیجه"",
+    SelectedHiddenFormat = ""{0} از {1} علامت‌خورده، {2} پنهان""
 };
 
 private readonly List<BitListBoxItem<int>> rtlPeople =

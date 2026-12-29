@@ -4,20 +4,20 @@ using System.Text.RegularExpressions;
 namespace Bit.Bink.Demo.Server.Services;
 
 /// <summary>
-/// Assembles the wiring for one Blazor render mode: the checklist, the guide's own section on that
+/// Assembles the wiring for one hosting model: the checklist, the guide's own section on that
 /// hosting model, and - where the demo is that render mode - the demo's real hosting files.
 /// <para>
 /// Bink needs less wiring than most libraries - no services, and a stylesheet that injects itself -
 /// which is exactly why an agent gets it wrong: it registers services that do not exist, adds a
 /// stylesheet twice, or drops a canvas onto a statically rendered page where it never attaches. What
-/// does differ per render mode is where the engine runs, so where the component has to live and
+/// does differ per hosting model is where the engine runs, so where the component has to live and
 /// what Blazor Server's latency changes; the guide's hosting section, quoted verbatim, says so in
 /// the library's own words.
 /// </para>
 /// </summary>
 public static partial class BinkSetupGuide
 {
-    public static readonly string[] RenderModes = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
 
     /// <summary>The demo files that make up its wiring - the demo is a Blazor Web App using InteractiveWebAssembly.</summary>
     private static readonly string[] _hostingFiles =
@@ -32,22 +32,22 @@ public static partial class BinkSetupGuide
 
     private sealed record Mode(string Title, string Summary, string[] GuideSections, string? Files, bool IncludeDemo);
 
-    /// <summary>The wiring for one render mode as Markdown, or null when the mode is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Get(string? renderMode) => Describe(renderMode) is { } mode ? Compose(mode) : null;
+    /// <summary>The wiring for one hosting model as Markdown, or null when the mode is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Get(string? hostingModel) => Describe(hostingModel) is { } mode ? Compose(mode) : null;
 
-    /// <summary>What sets one render mode apart, in a paragraph - the line the search index ranks a setup guide by.</summary>
-    public static string Summary(string renderMode) => Describe(renderMode) is { } mode ? $"{mode.Title}. {mode.Summary.ReplaceLineEndings(" ")}" : string.Empty;
+    /// <summary>What sets one hosting model apart, in a paragraph - the line the search index ranks a setup guide by.</summary>
+    public static string Summary(string hostingModel) => Describe(hostingModel) is { } mode ? $"{mode.Title}. {mode.Summary.ReplaceLineEndings(" ")}" : string.Empty;
 
-    private static Mode? Describe(string? renderMode)
+    private static Mode? Describe(string? hostingModel)
     {
-        var mode = (renderMode ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
+        var mode = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
 
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "maui" or "blazor-hybrid" or "wpf" or "winforms" => "hybrid",
             _ => mode
         };

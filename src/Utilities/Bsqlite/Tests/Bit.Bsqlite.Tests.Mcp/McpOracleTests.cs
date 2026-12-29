@@ -221,7 +221,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBsqlite", "?query=live%20query&limit=3", new() { ["query"] = "live query", ["limit"] = 3 }),
-            ("GetBsqliteSetupGuide", "?scenario=storage", new() { ["scenario"] = "storage" }),
+            ("GetBsqliteSetupGuide", "?hostingModel=storage", new() { ["hostingModel"] = "storage" }),
             ("GetBsqliteDocument", "?name=storage&section=Selection", new() { ["name"] = "storage", ["section"] = "Selection" }),
             ("GetBsqliteApi", "?typeName=BsqliteDatabase", new() { ["typeName"] = "BsqliteDatabase" }),
             ("GetBsqliteStorageProviders", "?provider=opfs", new() { ["provider"] = "opfs" }),

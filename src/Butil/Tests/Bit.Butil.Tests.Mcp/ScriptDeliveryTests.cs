@@ -77,7 +77,7 @@ public class ScriptDeliveryTests : McpTestBase
         // and that is not something an agent can infer from the property's name. A guide that lists
         // the switch without saying which side of that line its hosting model falls on has told the
         // agent nothing it can act on.
-        var wasm = Text(await CallAsync("GetButilSetupGuide", new { hostingModel = "wasm" }));
+        var wasm = Text(await CallAsync("GetButilSetupGuide", new { hostingModel = "standalone-wasm" }));
         var webApp = Text(await CallAsync("GetButilSetupGuide", new { hostingModel = "web-app" }));
 
         using (Assert.Scope())
@@ -311,7 +311,7 @@ public class ScriptDeliveryTests : McpTestBase
         // add one - and the real cause goes unlooked-at.
         var prompts = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal)
         {
-            ["add-butil-to-app"] = new(StringComparer.Ordinal) { ["hostingModel"] = "wasm" },
+            ["add-butil-to-app"] = new(StringComparer.Ordinal) { ["hostingModel"] = "standalone-wasm" },
             ["debug-butil-issue"] = new(StringComparer.Ordinal) { ["symptom"] = "every Butil call does nothing" },
         };
 

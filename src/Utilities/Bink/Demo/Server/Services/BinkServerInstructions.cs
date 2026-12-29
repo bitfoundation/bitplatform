@@ -46,7 +46,7 @@ public static class BinkServerInstructions
           public type is prefixed `Bink` (`BinkCanvas`, `BinkDocument`, `BinkPenBrush`, `BinkSerializer`...);
           `GetBinkApi` gives the real names, types and default values.
         - Call `GetBinkSetupGuide` before writing wiring. There are no services to register and the stylesheet injects
-          itself, but where the canvas may live and what changes under Blazor Server differ per render mode.
+          itself, but where the canvas may live and what changes under Blazor Server differ per hosting model.
         - Brushes are immutable records: derive variants with `with`, and read the defaults from `GetBinkBrushes`.
         - To check a saved document, or to see the JSON format, call `InspectBinkDocument` - it runs the library's own
           serializer and exporters on it.

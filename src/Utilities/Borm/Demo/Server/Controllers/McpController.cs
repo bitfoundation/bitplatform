@@ -61,11 +61,11 @@ public class McpController : ControllerBase
 
     [HttpGet]
     [McpServerTool(Name = nameof(GetBormSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Borm to a Blazor app in one hosting model: 'web-app' (a Blazor Web App with an InteractiveWebAssembly or InteractiveAuto client, which is how this demo is built and comes with its real files), 'webassembly' (standalone Blazor WebAssembly), 'server' (Blazor Server, or a Web App rendering InteractiveServer) or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - AddBorm() must be registered in every container that renders a form (both of a Web App's), the stylesheet link is required, and the page must render interactively.")]
+    [Description("Gets the complete wiring needed to add Bit.Borm to a Blazor app in one hosting model: 'web-app' (a Blazor Web App with an InteractiveWebAssembly or InteractiveAuto client, which is how this demo is built and comes with its real files), 'standalone-wasm' (standalone Blazor WebAssembly), 'server' (Blazor Server, or a Web App rendering InteractiveServer) or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - AddBorm() must be registered in every container that renders a form (both of a Web App's), the stylesheet link is required, and the page must render interactively.")]
     public string GetBormSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
         // where a model cannot pass another one past them, and a client offers them as completions.
-        [AllowedValues("web-app", "webassembly", "server", "hybrid")]
+        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", ErrorMessage = "Use one of these hosting models: web-app, standalone-wasm, server, hybrid.")]
         [Description("The app's Blazor hosting model.")] string hostingModel)
     {
         return Truncate(BormSetupGuide.Get(hostingModel)

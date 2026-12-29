@@ -118,11 +118,12 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
                    Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
                    Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.ResolveHref(Nav.GetUrl(Item)), Nav.GetTarget(Item), Nav.GetRel(Item),
                    Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
-                   Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
+                   Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item),
+                   Nav.IsFilteredOut(Item), Nav.IsPassedThrough(Item));
     }
 
-    // The children drawn below the item, which are those of an open one.
-    private Span<TItem> CurrentChildItems() => Nav.IsItemOpen(Item) ? CollectionsMarshal.AsSpan(Nav.GetChildItems(Item)) : default;
+    // The children drawn below the item, which are those of an open one, or of one a search passes through.
+    private Span<TItem> CurrentChildItems() => Nav.IsItemOpen(Item) || Nav.IsPassedThrough(Item) ? CollectionsMarshal.AsSpan(Nav.GetChildItems(Item)) : default;
 
     // Everything of an item (and of its place in the nav) that it draws. Its icon is its classes, since an icon can be
     // changed in place.
@@ -130,7 +131,8 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
                                          bool IsSelectedAncestor, bool IsDisabled, bool IsSeparator, bool ForceAnchor, bool Dot, string? Text,
                                          string? Title, string? Description, string? Url, string? Target, BitLinkRels? Rel,
                                          string? IconCss, string? Badge, string? BadgeAriaLabel, string? AriaLabel, BitNavAriaCurrent AriaCurrent,
-                                         string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style);
+                                         string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style,
+                                         bool IsFilteredOut, bool IsPassedThrough);
 
     protected override void OnAfterRender(bool firstRender)
     {

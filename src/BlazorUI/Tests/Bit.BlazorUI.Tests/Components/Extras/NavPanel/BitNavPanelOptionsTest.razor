@@ -1,0 +1,81 @@
+﻿@using Bit.BlazorUI
+
+@* A side menu written in Razor: a branch only some users see, options that come and go or are renamed at run time, and
+   one that draws itself through a template written in place. *@
+<BitNavPanel @ref="Panel"
+             TItem="BitNavOption"
+             NavMode="NavMode"
+             RenderType="RenderType"
+             SearchText="@SearchText"
+             SearchFilter="SearchFilter"
+             SearchDebounceTime="0"
+             AutoReorderOptions="AutoReorderOptions"
+             DrawerBreakpoint="DrawerBreakpoint"
+             IsOpen="IsOpen"
+             NoSwipe="NoSwipe"
+             OnItemClick="(BitNavOption option) => ClickedText = option.Text">
+    <BitNavOption @ref="Home" Text="Home" Url="/home" Description="Home page" Data="@(UnstableData ? $"{++_renders % 2}" : "landing")" />
+    @if (ShowManagement)
+    {
+        <BitNavOption @ref="Management" Text="Management" Class="management">
+            <BitNavOption Text="@UsersText" Url="/users" />
+            <BitNavOption Text="Access">
+                <BitNavOption Text="Roles" Url="/roles" />
+                @if (ShowPolicies)
+                {
+                    <BitNavOption Text="Policies" Url="/policies" />
+                }
+            </BitNavOption>
+        </BitNavOption>
+    }
+    <BitNavOption Text="Settings" Url="/settings" />
+    <BitNavOption Text="Upgrade" Url="/pricing" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+        <Template>
+            <span class="upgrade-banner">@context.Text now</span>
+        </Template>
+    </BitNavOption>
+</BitNavPanel>
+
+<button class="clear-and-focus" @onclick="ClearAndFocus"></button>
+
+@code {
+    private int _renders;
+
+    public BitNavPanel<BitNavOption> Panel = default!;
+
+    public BitNavOption? Home;
+
+    public BitNavOption? Management;
+
+    public string? ClickedText;
+
+    [Parameter] public bool AutoReorderOptions { get; set; }
+
+    [Parameter] public BitNavPanelBreakpoint? DrawerBreakpoint { get; set; }
+
+    [Parameter] public bool IsOpen { get; set; } = true;
+
+    [Parameter] public BitNavMode NavMode { get; set; }
+
+    [Parameter] public bool NoSwipe { get; set; }
+
+    [Parameter] public BitNavRenderType RenderType { get; set; }
+
+    [Parameter] public Func<BitNavOption, string, bool>? SearchFilter { get; set; }
+
+    [Parameter] public string? SearchText { get; set; }
+
+    [Parameter] public bool ShowManagement { get; set; } = true;
+
+    [Parameter] public bool ShowPolicies { get; set; }
+
+    [Parameter] public bool UnstableData { get; set; }
+
+    [Parameter] public string UsersText { get; set; } = "Users";
+
+    private async Task ClearAndFocus()
+    {
+        await Panel.ClearSearch();
+        await Panel.FocusItem(Home!);
+    }
+}

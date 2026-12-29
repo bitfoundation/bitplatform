@@ -122,7 +122,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBonboarding", "?query=spotlight&limit=3", new() { ["query"] = "spotlight", ["limit"] = 3 }),
-            ("GetBonboardingSetupGuide", "?renderMode=server", new() { ["renderMode"] = "server" }),
+            ("GetBonboardingSetupGuide", "?hostingModel=server", new() { ["hostingModel"] = "server" }),
             ("GetBonboardingGuideSection", "?heading=Persistence", new() { ["heading"] = "Persistence" }),
             ("GetBonboardingApi", "?typeName=BonboardingRoot", new() { ["typeName"] = "BonboardingRoot" }),
             ("GetBonboardingThemeVariables", "", null),

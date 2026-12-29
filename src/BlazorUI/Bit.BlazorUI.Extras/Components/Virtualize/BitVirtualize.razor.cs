@@ -43,6 +43,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     private BitVirtualizePrefixSumTree? _tree;  // dynamic mode only: one entry per track (a row, or a column when horizontal), its size plus the gap after it
     private Dictionary<object, double>? _sizeByKey; // dynamic + ItemKey (single lane): measured sizes keyed by item identity
+    private readonly BitItemKeys _itemKeys = new(); // the @key of each rendered item with an ItemKey
     private Dictionary<int, double>? _laneSizes; // dynamic + Lanes: the measured size of each item, of which its track takes the largest
     private double _realTotal;                  // the rendered (capped) size of the spacer (px)
     private double _ratio = 1d;                 // virtual px per real px of scrolling (1 unless the extent exceeds MaxCssSize)
@@ -1726,7 +1727,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         if (ItemKey is null) return index;
 
         // Rows without an identity get a key of their own type so they can never collide with an item's key.
-        return (hasItem ? ItemKey(item) : null) ?? new IndexKey(index);
+        return (hasItem ? _itemKeys.Next(ItemKey(item)) : null) ?? new IndexKey(index);
     }
 
     private void CacheMeasuredSize(int index, double size)

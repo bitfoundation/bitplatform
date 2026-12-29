@@ -48,6 +48,10 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     private TItem? _selectedAncestorsOf;
     private List<TItem>? _selectedAncestors;
     private BitNavCurrentUrlMatcher<TItem>? _currentUrlMatcher;
+    // What a search of the container left of the items (see FilterItems), both null while none is in place.
+    private HashSet<TItem>? _filteredOutItems;
+    private HashSet<TItem>? _passedThroughItems;
+    private bool _filterDirty;
 
 
 
@@ -99,6 +103,8 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     /// </summary>
     public async Task ToggleItem(TItem item)
     {
+        if (item is null) return;
+
         // A nav without expanders shows every branch whatever its state says, so a toggle would change
         // nothing on screen while still reporting one through OnItemToggle.
         if (NoCollapse) return;
@@ -132,17 +138,17 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     /// <summary>
     /// Expands an item, and does nothing when it is already expanded (which every item is while <see cref="NoCollapse"/> is set).
     /// </summary>
-    public Task ExpandItem(TItem item) => IsItemOpen(item) ? Task.CompletedTask : ToggleItem(item);
+    public Task ExpandItem(TItem item) => item is null || IsItemOpen(item) ? Task.CompletedTask : ToggleItem(item);
 
     /// <summary>
     /// Collapses an item, and does nothing when it is already collapsed or while <see cref="NoCollapse"/> is set.
     /// </summary>
-    public Task CollapseItem(TItem item) => NoCollapse is false && GetItemExpanded(item) ? ToggleItem(item) : Task.CompletedTask;
+    public Task CollapseItem(TItem item) => item is not null && NoCollapse is false && GetItemExpanded(item) ? ToggleItem(item) : Task.CompletedTask;
 
     /// <summary>
     /// Whether the children of an item are currently shown, which is always the case while <see cref="NoCollapse"/> is set.
     /// </summary>
-    public bool IsItemExpanded(TItem item) => IsItemOpen(item);
+    public bool IsItemExpanded(TItem item) => item is not null && IsItemOpen(item);
 
     /// <summary>
     /// Selects an item programmatically, exactly like a click on that item would in the manual mode.
@@ -155,10 +161,15 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     /// </summary>
     public ValueTask FocusItem(TItem item)
     {
+        if (item is null) return ValueTask.CompletedTask;
+
         // Whether the item is on screen is read from the expansion state of the branches it is nested in,
         // rather than from the presence of a registered element: the options API keeps the children of a
         // collapsed item rendered (hidden) to keep their registrations alive, so an element exists long
         // before the item is reachable and focusing it would move the focus onto a display:none element.
+        // An item a search has filtered out is off the screen as well, and no branch opened brings it back.
+        if (IsFilteredOut(item) || IsPassedThrough(item)) return ValueTask.CompletedTask;
+
         if (IsItemOnScreen(item) && _itemElements.ContainsKey(item)) return FocusItemElement(item);
 
         // A static group header is a label rather than a control, so it has no element that could ever take
@@ -245,6 +256,8 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         MarkSelectionDirty();
         InvalidateSelectedAncestors();
 
+        OnOptionsChanged?.Invoke();
+
         RefreshOptions();
         StateHasChanged();
     }
@@ -280,6 +293,8 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         if (IsDisposing) return;
 
         InvalidateSelectedAncestors();
+
+        OnOptionsChanged?.Invoke();
 
         if (IsSelected(option as TItem))
         {
@@ -351,6 +366,85 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         _selectedAncestors = null;
     }
+
+    // Tells the component the nav is rendered by (BitNavPanel) that an option was added, removed or moved, at any level.
+    internal Action? OnOptionsChanged { get; set; }
+
+    // The same, for an option that says something else than it did (see BitNavOption.OnParametersSet).
+    internal Action<TItem>? OnOptionEdited { get; set; }
+
+    // Whether the component the nav is rendered by says when the options may have been reordered (FlagOptionsOrder), since
+    // it renders the nav far more often than the page hands it other options.
+    internal bool IsOptionsOrderTold { get; set; }
+
+    internal void FlagOptionsOrder() => _optionsOrderDirty = true;
+
+    // Shows only the items a search found below the roots, each with its whole branch, or all of them again for null. The
+    // options render themselves where the markup puts them and register as they do, so they cannot be left out of the list,
+    // and the groups of the Grouped render type say what the items below them belong to: an item that is filtered out stays
+    // rendered but hidden, and one that only leads to a found item is passed through - what was found below it is listed
+    // whether it is open or not, in place of its own row (see IsRowless). The items are drawn with it on the next parameter
+    // pass, which every render of the container brings.
+    internal void FilterItems(IEnumerable<TItem>? found, IEnumerable<TItem> roots)
+    {
+        if (found is null && _filteredOutItems is null) return;
+
+        if (found is null) OpenPathToFocusedItem();
+
+        _filterDirty = true;
+        _filteredOutItems = null;
+        _passedThroughItems = null;
+
+        if (found is null) return;
+
+        var shown = found.ToHashSet();
+        _filteredOutItems = [];
+        _passedThroughItems = [];
+
+        foreach (var item in roots)
+        {
+            LeadsToFound(item);
+        }
+
+        bool LeadsToFound(TItem item)
+        {
+            if (shown.Contains(item)) return true;
+
+            var leads = false;
+            foreach (var child in GetChildItems(item))
+            {
+                leads |= LeadsToFound(child);
+            }
+
+            (leads ? _passedThroughItems : _filteredOutItems).Add(item);
+
+            return leads;
+        }
+    }
+
+    // A found item is on screen whether the branches it is nested in are open or not, so the end of the search would hide
+    // the one that has the focus with a collapsed one, and the browser would drop the focus out of the nav.
+    private void OpenPathToFocusedItem()
+    {
+        if (_focusedItem is null || IsFilteredOut(_focusedItem)) return;
+
+        List<TItem> path = [];
+        if (CollectAncestors(_items, _focusedItem, path) is false) return;
+
+        foreach (var ancestor in path.Where(IsPassedThrough))
+        {
+            SetItemExpanded(ancestor, true);
+        }
+    }
+
+    internal bool IsFilteredOut(TItem item) => _filteredOutItems?.Contains(item) is true;
+
+    internal bool IsPassedThrough(TItem item) => _passedThroughItems?.Contains(item) is true;
+
+    // Whether an item a search passes through draws no row of its own, only what was found below it. A group of the Grouped
+    // render type keeps its header, as a label: without it, what was found in the group would read as part of the one above.
+    internal bool IsRowless(TItem item)
+        => IsPassedThrough(item) && (RenderType is not BitNavRenderType.Grouped || _items.Any(root => AreEqual(root, item)) is false);
 
 
 
@@ -465,15 +559,17 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         // Options render their items themselves and Blazor skips re-rendering them when only the
         // nav's own parameters (Styles, IconOnly, ItemTemplate, ...) change, so a re-render is pushed to each one when
         // something they draw of the nav has changed. A template may read anything of the page, so it always has.
-        if (UpdateItemsRenderVersion() || HasItemTemplates || AreEqual(_refreshedSelection, SelectedItem) is false)
+        if (UpdateItemsRenderVersion() || HasItemTemplates || _filterDirty || AreEqual(_refreshedSelection, SelectedItem) is false)
         {
+            _filterDirty = false;
+
             RefreshOptions();
         }
 
         // A pure reorder of the options registers and unregisters nothing, so the read-back is flagged to run
         // after this render to detect it. It only mutates the lists when the order actually changed, so a set
         // of options that stayed put costs a single DOM read.
-        if (AutoReorderOptions && (Options ?? ChildContent) is not null)
+        if (AutoReorderOptions && IsOptionsOrderTold is false && (Options ?? ChildContent) is not null)
         {
             _optionsOrderDirty = true;
         }
@@ -659,7 +755,14 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         MarkSelectionDirty();
 
-        if (IsRendered || IsCurrentUrlItem(item) is false) return;
+        // Only the parent renders for an option added to it, so the nav is asked to as well, for its after-render pass.
+        if (IsRendered)
+        {
+            StateHasChanged();
+            return;
+        }
+
+        if (IsCurrentUrlItem(item) is false) return;
 
         var previous = SelectedItem;
 
@@ -831,7 +934,11 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     // compared rather than only its identity, so a list that is mutated in place is picked up too.
     private void SyncItems()
     {
-        if ((Options ?? ChildContent) is not null) return;
+        if ((Options ?? ChildContent) is not null)
+        {
+            ForgetItems();
+            return;
+        }
 
         var items = Items ?? [];
 
@@ -896,6 +1003,20 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         // a single SetParametersAsync are assigned one by one: matching now would read a Mode (or a Match)
         // that the same parameter set is still about to change.
         MarkSelectionDirty();
+    }
+
+    // Drops what was read of the Items as options take their place, which register themselves from then on.
+    private void ForgetItems()
+    {
+        if (_initializedItems.Count == 0) return;
+
+        _items = [];
+        _focusedItem = null;
+        _pendingFocusItem = null;
+        _syncedTree.Clear();
+        _itemIdentities.Clear();
+        _initializedItems.Clear();
+        _itemExpandStates.Clear();
     }
 
     // Applies the initial expansion state to the items the nav has not seen yet, so items that arrive
@@ -999,7 +1120,9 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
 
         _refreshedSelection = SelectedItem;
 
-        foreach (var item in _items)
+        // Rendering an option can add or remove others (a render of the container brings the options of the page's latest
+        // state), so the list is not the one walked.
+        foreach (var item in _items.ToArray())
         {
             (item as BitNavOption)?.InternalRecursiveStateHasChanged();
         }
@@ -1091,8 +1214,10 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
             // siblings alone, exactly like the chevron and the arrow keys do.
             case "*":
                 if (current is null || NoCollapse || SingleExpand) return;
-                foreach (var sibling in GetSiblingsOf(current).ToList())
+                foreach (var sibling in GetSiblingsOf(current))
                 {
+                    if (IsPassedThrough(sibling)) continue;
+
                     if (GetIsDisabled(sibling) is false && GetChildItems(sibling).Any() && GetItemExpanded(sibling) is false)
                     {
                         await ToggleItem(sibling);
@@ -1191,7 +1316,14 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         {
             foreach (var item in items)
             {
-                if (GetIsSeparator(item)) continue;
+                if (GetIsSeparator(item) || IsFilteredOut(item)) continue;
+
+                // An item a search passes through is no stop itself, only what was found below it.
+                if (IsPassedThrough(item))
+                {
+                    Collect(GetChildItems(item), false);
+                    continue;
+                }
 
                 // A static group header is a label that takes no focus, and an item a template renders in place of its
                 // anchor (or button) has no element of the nav's to focus at all, but their children are walked all the same.
@@ -1254,7 +1386,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
 
         while (parent is not null)
         {
-            if (IsItemOpen(parent) is false) return false;
+            if (IsPassedThrough(parent) is false && IsItemOpen(parent) is false) return false;
 
             parent = FindParentOf(_items, parent);
         }
@@ -1290,11 +1422,38 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         return null;
     }
 
+    // The items listed at the level of an item. What a search found takes the place of the items without a row it is nested
+    // in, so those are looked through both ways.
     private List<TItem> GetSiblingsOf(TItem item)
     {
         var parent = FindParentOf(_items, item);
+        while (parent is not null && IsRowless(parent))
+        {
+            parent = FindParentOf(_items, parent);
+        }
 
-        return parent is null ? _items : GetChildItems(parent);
+        List<TItem> result = [];
+
+        Collect(parent is null ? _items : GetChildItems(parent));
+
+        return result;
+
+        void Collect(List<TItem> level)
+        {
+            foreach (var sibling in level)
+            {
+                if (IsFilteredOut(sibling)) continue;
+
+                if (IsRowless(sibling))
+                {
+                    Collect(GetChildItems(sibling));
+                }
+                else
+                {
+                    result.Add(sibling);
+                }
+            }
+        }
     }
 
 

@@ -174,10 +174,10 @@ public class McpSurfaceTests
     {
         var tool = _tools.Single(tool => tool.Name == "GetBinkSetupGuide");
 
-        var values = tool.JsonSchema.GetProperty("properties").GetProperty("renderMode").GetProperty("enum")
+        var values = tool.JsonSchema.GetProperty("properties").GetProperty("hostingModel").GetProperty("enum")
                          .EnumerateArray().Select(value => value.GetString()).ToArray();
 
-        CollectionAssert.AreEquivalent(BinkSetupGuide.RenderModes, values);
+        CollectionAssert.AreEquivalent(BinkSetupGuide.HostingModels, values);
     }
 
     [TestMethod]

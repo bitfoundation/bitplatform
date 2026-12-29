@@ -11,7 +11,8 @@
 //   --bit-TransferList-error-color      color of the error message                    (default: $clr-err)
 //
 // The two lists share the width, with the buttons in a column between them. Where that leaves them too narrow the lists are
-// stacked, the buttons lie in a row between them and their arrows point down and up.
+// stacked, the buttons lie in a row between them and their arrows point down and up. The buttons that order the chosen items
+// stand after their list: in a column at its side, or in a row under it.
 
 $tsl-private-properties: hgt;
 
@@ -108,15 +109,19 @@ $tsl-narrow: 36rem;
     font-size: $tg-fs-sm;
 }
 
-.bit-tsl-act {
-    --bit-tsl-to-target: 0deg;
-    --bit-tsl-to-source: 180deg;
+.bit-tsl-act,
+.bit-tsl-ord {
     flex: none;
     display: flex;
     gap: spacing(1);
     align-items: center;
     flex-direction: column;
     justify-content: center;
+}
+
+.bit-tsl-act {
+    --bit-tsl-to-target: 0deg;
+    --bit-tsl-to-source: 180deg;
 }
 
 // The lists swap sides, and the arrows with them.
@@ -129,8 +134,14 @@ $tsl-narrow: 36rem;
 .bit-tsl-itg,
 .bit-tsl-isg,
 .bit-tsl-ita,
-.bit-tsl-isa {
+.bit-tsl-isa,
+.bit-tsl-dwn {
     display: inline-block;
+}
+
+// The ones that order the items point up by themselves, in every layout.
+.bit-tsl-dwn {
+    transform: rotate(180deg);
 }
 
 .bit-tsl-itg {
@@ -154,7 +165,7 @@ $tsl-narrow: 36rem;
     color: var(--bit-TransferList-error-color, #{$clr-err});
 }
 
-// What screen readers hear of a move.
+// What screen readers hear of a move and of a search.
 .bit-tsl-liv {
     @include visually-hidden;
 }
@@ -173,7 +184,8 @@ $tsl-narrow: 36rem;
         flex: none;
     }
 
-    .bit-tsl-act {
+    .bit-tsl-act,
+    .bit-tsl-ord {
         flex-direction: row;
     }
 

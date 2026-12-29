@@ -49,9 +49,9 @@ public class McpController(HtmlRenderer htmlRenderer, ILoggerFactory loggerFacto
 
     [HttpGet]
     [McpServerTool(Name = nameof(GetBlexSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Blex to an app, as the real files of a working project where there is one: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly with prerendering), 'auto' (InteractiveAuto), 'standalone-wasm', 'maui-hybrid' (MAUI Blazor Hybrid) or 'maui' (native XAML). Call this before writing any setup code - which DI container registers the stores, with which lifetime, and where <BlexProvider> goes differ per hosting model.")]
+    [Description("Gets the complete wiring needed to add Bit.Blex to an app, as the real files of a working project where there is one: 'server' (Blazor Web App, InteractiveServer), 'wasm' (InteractiveWebAssembly with prerendering), 'auto' (InteractiveAuto), 'standalone-wasm', 'hybrid' (MAUI Blazor Hybrid) or 'maui' (native XAML). Call this before writing any setup code - which DI container registers the stores, with which lifetime, and where <BlexProvider> goes differ per hosting model.")]
     public string GetBlexSetupGuide(
-        [AllowedValues("server", "wasm", "auto", "standalone-wasm", "maui-hybrid", "maui")]
+        [AllowedValues("server", "wasm", "auto", "standalone-wasm", "hybrid", "maui", ErrorMessage = "Use one of these hosting models: server, wasm, auto, standalone-wasm, hybrid, maui.")]
         [Description("The app's hosting model, e.g. 'wasm' for a Blazor Web App rendering InteractiveWebAssembly.")] string hostingModel)
     {
         return BlexSetupGuide.Get(hostingModel)

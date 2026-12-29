@@ -19,22 +19,22 @@ namespace Bit.Blow.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-blow-to-app", Title = "Add Bit.Blow to a Blazor app")]
-    [Description("Walks through adding Bit.Blow to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.Blow to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBlowToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
         [AllowedValues("unknown", "server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: server, wasm, auto, standalone-wasm or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.Blow to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.Blow to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
                .Client project, and for a MAUI/WPF/Windows Forms BlazorWebView host, then continue with what you find.
-            2. Call `GetBlowSetupGuide` with that render mode and follow it. In a Blazor Web App with an interactive
+            2. Call `GetBlowSetupGuide` with that hosting model and follow it. In a Blazor Web App with an interactive
                client the package and the pages with a canvas belong in the .Client project.
             3. Do NOT register services: Bit.Blow has none. Inventing an `AddBlow...` call is the most common mistake.
             4. DO link the stylesheet from the host page - `_content/Bit.Blow/bit-blow.css` (App.razor, or
@@ -94,7 +94,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the setup against `GetBlowSetupGuide` for this render mode first - the three silent failures:
+            1. Check the setup against `GetBlowSetupGuide` for this hosting model first - the three silent failures:
                the stylesheet `_content/Bit.Blow/bit-blow.css` linked from the host page (without it nodes pile up
                unstyled), a container with a height around the canvas (without one it is zero pixels tall and shows
                nothing), and an interactively rendered page (on a static one nothing can be dragged, connected or

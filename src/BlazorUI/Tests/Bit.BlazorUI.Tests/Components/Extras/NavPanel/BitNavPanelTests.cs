@@ -1865,7 +1865,7 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNavPanelNoSwipeShouldNotRenderTheSwipeTrap()
+    public void BitNavPanelNoSwipeShouldDisableTheSwipeTrapAndKeepTheContent()
     {
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
@@ -1874,6 +1874,9 @@ public class BitNavPanelTests : BunitTestContext
 
         // The gesture is trapped by default, and the trap is what the content sits in.
         Assert.IsTrue(component.Find(".bit-npn-swp").ClassList.Contains("bit-stp"));
+        Assert.IsFalse(component.FindComponent<BitSwipeTrap>().Instance.Disabled);
+
+        var nav = component.FindComponent<BitNav<BitNavItem>>().Instance;
 
         component.Render(parameters =>
         {
@@ -1881,7 +1884,8 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.NoSwipe, true);
         });
 
-        Assert.AreEqual(0, component.FindAll(".bit-stp").Count);
+        Assert.IsTrue(component.FindComponent<BitSwipeTrap>().Instance.Disabled);
+        Assert.AreSame(nav, component.FindComponent<BitNav<BitNavItem>>().Instance);
         Assert.AreEqual(1, component.FindAll(".bit-npn-swp").Count);
         Assert.AreEqual(1, component.FindAll(".bit-npn-cnt").Count);
     }

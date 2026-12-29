@@ -89,15 +89,32 @@ public static class ButilIndexes
     }
 
     /// <summary>Every source file this server can hand out verbatim.</summary>
-    public static string SourceFiles()
+    public static string SourceFiles(string? filter = null)
     {
+        var term = filter?.Trim() ?? string.Empty;
+
+        // A kind is matched exactly and on its own first: the paths of the samples' files start with
+        // "Sample/", but a page whose path or description says "sample" is not one of them.
+        var files = ButilSourceCatalog.SourceFiles
+            .Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (files.Length == 0)
+        {
+            files = [.. ButilSourceCatalog.SourceFiles
+                .Where(file => file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (file.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
+        }
+
+        if (files.Length == 0) return $"No source file matches the filter '{filter}'. Call GetButilSourceFile with no arguments for every file.";
+
         var builder = new StringBuilder();
 
         builder.AppendLine("# Bit.Butil working source files").AppendLine();
         builder.AppendLine("Pass a path to `GetButilSourceFile`. Every page of this site is a complete working")
-               .AppendLine("example of the API it documents; the samples are the minimal hosting for one model.").AppendLine();
+               .AppendLine("example of the API it documents; the samples are the minimal hosting for one model. Narrow the list with `filter`.").AppendLine();
 
-        foreach (var group in ButilSourceCatalog.SourceFiles.GroupBy(file => file.Kind))
+        foreach (var group in files.GroupBy(file => file.Kind))
         {
             builder.AppendLine($"## {group.Key}").AppendLine();
 

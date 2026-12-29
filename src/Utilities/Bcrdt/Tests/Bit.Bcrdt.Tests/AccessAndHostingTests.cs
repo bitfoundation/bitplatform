@@ -814,10 +814,11 @@ public class AccessAndHostingTests
     [TestMethod]
     public async Task The_websocket_keep_alive_hears_a_client_while_the_host_is_busy_with_its_message()
     {
-        // Generous enough for a loaded CI runner to answer every ping in time, and still a fraction of how long the
-        // host stays busy, so a server that stopped reading meanwhile is given up on several times over.
-        TimeSpan keepAliveTimeout = TimeSpan.FromSeconds(1);
-        TimeSpan busy = 3 * keepAliveTimeout;
+        // Generous enough for a loaded CI runner to answer every ping in time: a runner that stalls for longer than
+        // this loses the client through no fault of the server, and CI has stalled for more than a second.
+        // The host stays busy for twice as long, so a server that stopped reading meanwhile still gives the client up.
+        TimeSpan keepAliveTimeout = TimeSpan.FromSeconds(4);
+        TimeSpan busy = 2 * keepAliveTimeout;
         await using var documentHost = new BcrdtDocumentHost(new BcrdtDocumentHostOptions
         {
             ValidateUpdate = async _ =>
@@ -847,7 +848,7 @@ public class AccessAndHostingTests
         doc.GetText("body").Insert(0, "slow to validate");
         await client.SendAsync(BcrdtSyncProtocol.EncodeUpdate(change!), WebSocketMessageType.Binary, true, CancellationToken.None);
 
-        // The client keeps reading, and so answers every ping, for several times the keep-alive timeout while the
+        // The client keeps reading, and so answers every ping, for longer than the keep-alive timeout while the
         // host validates; a server that stopped reading meanwhile would never hear the answers and give it up.
         Assert.IsNull(await RawSocket.ReceiveAsync(client, busy + TimeSpan.FromSeconds(1)));
         Assert.AreEqual(WebSocketState.Open, client.State, "the server must not have given the client up");
