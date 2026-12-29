@@ -229,7 +229,43 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Drawer" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Options" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                With <b>TItem</b> <b>BitNavOption</b> the items are written in Razor, as <b>BitNavOption</b> children of the
+                panel, so an <code>@@if</code> or an <b>AuthorizeView</b> decides which of them are there, and the
+                <b>Template</b> of one is written in place. The search box filters them the same way.
+                <b>AutoReorderOptions</b> keeps the arrow keys in the markup order when options are added later.
+            </div>
+            <br />
+            <BitToggle @bind-Value="isAdmin" Label="Is admin" Inline />
+            <br />
+            <div class="open-btn">
+                <BitToggleButton @bind-Checked="optionsIsOpen" OnText="Close" OffText="Open" />
+            </div>
+            <div style="width:222px">
+                <BitNavPanel @bind-IsOpen="optionsIsOpen" TItem="BitNavOption" AutoReorderOptions>
+                    <BitNavOption Text="Home" IconName="@BitIconName.Home" Url="HomePage" />
+                    @if (isAdmin)
+                    {
+                        <BitNavOption Text="Management" IconName="@BitIconName.SettingsSecure">
+                            <BitNavOption Text="Users" IconName="@BitIconName.SecurityGroup" Url="UsersPage" />
+                            <BitNavOption Text="Roles" IconName="@BitIconName.Permissions" Url="RolesPage" />
+                        </BitNavOption>
+                    }
+                    <BitNavOption Text="Settings" IconName="@BitIconName.Equalizer" Url="SettingsPage" />
+                    <BitNavOption Text="Upgrade" Url="PricingPage" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+                        <Template>
+                            <BitCard FullWidth>
+                                <BitText Typography="BitTypography.Body2">Get more out of the app.</BitText>
+                                <BitLink Href="@context.Url">@context.Text</BitLink>
+                            </BitCard>
+                        </Template>
+                    </BitNavOption>
+                </BitNavPanel>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Drawer" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
             <div>
                 Below <b>DrawerBreakpoint</b> (<b>Md</b> by default, or <b>Sm</b> / <b>Lg</b> / <b>Xl</b>;
                 <b>Never</b> and <b>Always</b> fix the shape) the panel is a modal drawer opened by <b>IsOpen</b>:
@@ -270,7 +306,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Templates" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Templates" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 <b>Header</b> and <b>Footer</b> replace the two ends of the panel (a custom header drops the
                 built-in buttons, so call <b>Toggle</b> / <b>Close</b> from your own). <b>ItemTemplate</b> and
@@ -299,7 +335,7 @@
             </BitNavPanel>
         </DemoExample>
 
-        <DemoExample Title="Events" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Events" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 <b>OnItemClick</b> reports every click on an item, <b>OnItemToggle</b> every expand and collapse,
                 and <b>OnSelectItem</b> each newly selected item.
@@ -321,7 +357,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Public APIs" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="Public APIs" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 A reference drives the panel: <b>Toggle</b>, <b>Open</b> / <b>Close</b>, <b>ExpandAll</b> /
                 <b>CollapseAll</b>, <b>FocusSearchBox</b> and <b>ClearSearch</b>; per item, <b>ExpandItem</b>,
@@ -345,7 +381,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Grouped" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="Grouped" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 <b>RenderType</b> <b>Grouped</b> turns each root item into a group header. <b>ReversedChevron</b>
                 moves the chevron to the row end, <b>IndentValue</b> sets the indent per level
@@ -365,7 +401,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="StickyEnds" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+        <DemoExample Title="StickyEnds" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
             <div>
                 <b>StickyEnds</b> keeps the header, the search box and the footer in place and scrolls only the
                 items between them.
@@ -387,7 +423,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Cascading parameters" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+        <DemoExample Title="Cascading parameters" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
                 <b>BitParams</b> carries a <b>BitNavPanelParams</b> to every panel under it - the one place to set
                 an app's shared look, behavior and localized texts. It only fills what a panel leaves unset: the
@@ -415,7 +451,7 @@
             </BitParams>
         </DemoExample>
 
-        <DemoExample Title="Accessibility" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="Accessibility" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 The items sit in a <b>nav</b> landmark named by <b>AriaLabel</b>; name it whenever the page has more
                 than one navigation. They behave as in <BitLink Underlined Href="/components/nav">BitNav</BitLink>: an item with a
@@ -462,7 +498,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Color" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="Color" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 <b>Color</b> colors the icons, the search box and the selection; <b>Accent</b> paints the panel
                 background and the hovered/selected item.
@@ -476,7 +512,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="External Icons" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="External Icons" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 The item <b>Icon</b>, <b>ToggleIcon</b>, <b>ChevronDownIcon</b>, <b>SearchIcon</b> and
                 <b>CloseIcon</b> take icons of any external library (FontAwesome, Bootstrap Icons, ...) and win
@@ -495,7 +531,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Size" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+        <DemoExample Title="Size" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
             <div>
                 <b>Size</b> scales the row height, the icons and the text of every item.
             </div>
@@ -519,7 +555,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
+        <DemoExample Title="Style & Class" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
             <div>
                 <b>Styles</b> / <b>Classes</b> reach every part of the panel; <b>NavStyles</b> / <b>NavClasses</b>
                 and <b>SearchBoxStyles</b> / <b>SearchBoxClasses</b> pass on to the nav and the search box. The
@@ -564,7 +600,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
+        <DemoExample Title="RTL" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
             <div>
                 <b>Dir</b> <b>Rtl</b> mirrors the panel: it docks to the right, the indentation and chevrons flip,
                 and the closing swipe goes the other way.

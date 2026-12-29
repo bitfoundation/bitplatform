@@ -22,6 +22,7 @@ public class BitNavPanelParamsTests : BunitTestContext
     private static readonly string[] _notCascaded =
     [
         nameof(BitNavPanel<BitNavItem>.CascadingParameters),
+        nameof(BitNavPanel<BitNavItem>.ChildContent),
         nameof(BitNavPanel<BitNavItem>.DefaultSelectedItem),
         nameof(BitNavPanel<BitNavItem>.HeaderTemplate),
         nameof(BitNavPanel<BitNavItem>.IsOpen),
@@ -36,6 +37,7 @@ public class BitNavPanelParamsTests : BunitTestContext
         nameof(BitNavPanel<BitNavItem>.OnItemToggle),
         nameof(BitNavPanel<BitNavItem>.OnSearch),
         nameof(BitNavPanel<BitNavItem>.OnSelectItem),
+        nameof(BitNavPanel<BitNavItem>.Options),
         nameof(BitNavPanel<BitNavItem>.SearchFilter),
         nameof(BitNavPanel<BitNavItem>.SearchText),
         nameof(BitNavPanel<BitNavItem>.SearchTextChanged),

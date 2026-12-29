@@ -224,7 +224,8 @@ public partial class BitNavOption : ComponentBase, IDisposable
 
 
 
-    internal int Depth => Parent is null ? 0 : Parent.Depth + 1;
+    // What a search found below an option it passes through is listed at the root, in place of that option.
+    internal int Depth => Parent is null || Nav?.IsPassedThrough(Parent) is true ? 0 : Parent.Depth + 1;
 
     // The expansion state the nav moves the option to, which the IsExpanded handed over by the markup only replaces
     // once that value changes.
@@ -259,6 +260,8 @@ public partial class BitNavOption : ComponentBase, IDisposable
         // A nested option only re-renders its parent, not the nav, so the tree the nav has cached the
         // ancestors of its selected item from is told it changed shape.
         Nav?.InvalidateSelectedAncestors();
+
+        Nav?.OnOptionsChanged?.Invoke();
 
         if (Nav is not null)
         {

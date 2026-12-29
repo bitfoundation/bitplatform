@@ -8,7 +8,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// column of a wide screen and its rail (the toggle button, Toggled two-way, ExpandOnHover, NoToggle, HideToggle,
 /// the toggle's name and icon), Width / ToggledWidth / FitWidth / FullWidth, the logo, title and their link, the search
 /// box filtering the items (SearchText two-way, OnSearch, SearchFilter, the empty message and template, the live
-/// announcement, NoSearchBox, the rail's search button), navigation selecting the item (Automatic) and the Manual
+/// announcement, NoSearchBox, the rail's search button), the BitNavOption children and their search, navigation selecting the item (Automatic) and the Manual
 /// selection with its binding, the expansion modes, custom items, the templates, the events, every public method, a
 /// drawer on a wide screen (DrawerBreakpoint Always / Never: overlay, dialog role, focus trap and restore, Escape,
 /// close button, Placement End, AutoFocus, NoOverlay, NoFocusTrap), StickyEnds, the BitParams cascade, Accent / Color / Size,
@@ -345,6 +345,56 @@ public class BitNavPanelE2ETests : E2ETestBase
 
         await Expect(Search("npn-nosearch")).ToHaveCountAsync(0);
         await Expect(Item("npn-nosearch", "Home")).ToBeVisibleAsync();
+    }
+
+    // ---------- options ----------
+
+    [TestMethod]
+    public async Task Options_TheSearchFiltersTheOptionsAndTheKeysWalkWhatItFound()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("npn-options");
+
+        var search = Search("npn-options");
+        var template = Panel("npn-options").Locator(".npn-option-tpl");
+        var announcement = Panel("npn-options").Locator(".bit-npn-lvr");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(template).ToHaveTextAsync("Upgrade now");
+
+        // The options arrive while a search is in place, and are searched as they do.
+        await search.FillAsync("s");
+        await Expect(Item("npn-options", "Settings")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Home")).ToBeHiddenAsync();
+        await Expect(template).ToBeHiddenAsync();
+        await Expect(announcement).ToHaveTextAsync("1 item found.");
+
+        await Page.Locator("#btn-options-admin").ClickAsync();
+        await Expect(announcement).ToHaveTextAsync("3 items found.");
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Management")).ToHaveCountAsync(0);
+
+        // A nested option that was found takes the place of the one it is nested in, level with the ones of the root.
+        var users = (await Item("npn-options", "Users").BoundingBoxAsync())!;
+        var settings = (await Item("npn-options", "Settings").BoundingBoxAsync())!;
+        Assert.AreEqual(settings.X, users.X, 0.5);
+        Assert.AreEqual(settings.Width, users.Width, 0.5);
+        Assert.AreEqual(await Item("npn-options", "Settings").EvaluateAsync<string>("e => getComputedStyle(e).paddingInlineStart"),
+                        await Item("npn-options", "Users").EvaluateAsync<string>("e => getComputedStyle(e).paddingInlineStart"));
+
+        // The arrow keys walk what was found, in the order it is shown, and nothing else.
+        await Item("npn-options", "Users").FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Roles")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Settings")).ToBeFocusedAsync();
+
+        // Escape empties the search, which brings every option back.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(search).ToHaveValueAsync("");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Management")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeHiddenAsync();
+        await Expect(template).ToBeVisibleAsync();
     }
 
     // ---------- selection ----------

@@ -33,9 +33,14 @@
 }
 
 @{
+    // The options that came or went since the last search are searched before anything here reads what it found.
+    if (_optionsSearchPending)
+    {
+        SearchNavItems(_searchText);
+    }
+
     var isToggled = _Toggled;
-    var items = Items ?? [];
-    var isEmpty = items.Count > 0 && _filteredNavItems.Count == 0;
+    var isEmpty = _foundNavItems is { Count: 0 } && _NavItems.Count > 0;
     var searchAnnouncement = GetSearchAnnouncement();
     // The drawer that covers the page is a modal surface, and says so. Only the one that holds the focus
     // reports itself as a modal one, though: a drawer the keyboard can walk out of is not a surface the rest
@@ -222,6 +227,7 @@
                     Accent="Accent"
                     AllExpanded="AllExpanded"
                     AriaLabel="@AriaLabel"
+                    AutoReorderOptions="AutoReorderOptions"
                     ChevronDownIcon="ChevronDownIcon"
                     ChevronDownIconName="@ChevronDownIconName"
                     Classes="NavClasses"
@@ -236,7 +242,7 @@
                     IndentReversedPadding="IndentReversedPadding"
                     IndentValue="IndentValue"
                     Disabled="Disabled"
-                    Items="_filteredNavItems"
+                    Items="_ShownNavItems"
                     ItemTemplate="ItemTemplate"
                     ItemTemplateRenderMode="ItemTemplateRenderMode"
                     ItemSuffixTemplate="ItemSuffixTemplate"
@@ -247,6 +253,7 @@
                     OnItemClick="(TItem item) => HandleNavItemClick(item)"
                     OnItemToggle="OnItemToggle"
                     OnSelectItem="OnSelectItem"
+                    Options="@(Options ?? ChildContent)"
                     RenderType="RenderType"
                     Reselectable="Reselectable"
                     ReversedChevron="ReversedChevron"

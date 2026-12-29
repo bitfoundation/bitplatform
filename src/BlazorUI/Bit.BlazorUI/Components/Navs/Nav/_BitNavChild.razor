@@ -12,9 +12,19 @@
     // A child its nav renders, never a component of its own: written without its nav or its item there is nothing
     // to draw, so it renders nothing rather than throw.
     if (Nav is null || Item is null) return;
+
+    // An option a search passes through is there for the options found below it alone: it draws no row, and it and its
+    // list are taken out of the accessibility tree, so what was found reads as items of the list this one is in. An
+    // option filtered out stays rendered, hidden, which is what keeps it (and the ones nested in it) registered.
+    var isPassedThrough = Nav.IsPassedThrough(Item);
+    var itemStyle = isPassedThrough ? null : Nav.GetStyle(Item);
+    if (Nav.IsFilteredOut(Item))
+    {
+        itemStyle = $"{itemStyle};display:none".TrimStart(';');
+    }
 }
 
-<li role="listitem" style="@Nav.GetStyle(Item)" class="@Nav.GetClass(Item)" @attributes="Nav.GetItemMarkerAttributes(Item)">
+<li role="@(isPassedThrough ? "presentation" : "listitem")" style="@itemStyle" class="@(isPassedThrough ? null : Nav.GetClass(Item))" @attributes="Nav.GetItemMarkerAttributes(Item)">
     @{
         var template = Nav.GetTemplate(Item);
         var templateRenderMode = Nav.GetTemplateRenderMode(Item);
@@ -125,7 +135,7 @@
         var hint = BitNewTabUtils.PlaceHint(newTabHint, ariaLabel, null, string.Empty);
     }
 
-    @if (isGroupHeader)
+    @if (isPassedThrough is false && isGroupHeader)
     {
         @if (isSeparator)
         {
@@ -251,7 +261,7 @@
             }
         }
     }
-    else
+    else if (isPassedThrough is false)
     {
         @if (isSeparator)
         {
@@ -405,7 +415,10 @@
     {
         @* The nav options render their children in place, so the children have to stay rendered (but
            hidden) while collapsed to keep their registrations (and expand/collapse chevron) alive. *@
-        <ul role="list" class="bit-nav-lst" aria-label="@groupLabel" style="@(childItems.Any() && isExpanded ? null : "display:none")">
+        <ul role="@(isPassedThrough ? "presentation" : "list")"
+            class="bit-nav-lst"
+            aria-label="@(isPassedThrough ? null : groupLabel)"
+            style="@(isPassedThrough || (childItems.Any() && isExpanded) ? null : "display:none")">
             <CascadingValue Value="this" IsFixed="true">
                 @ChildrenFragment
             </CascadingValue>

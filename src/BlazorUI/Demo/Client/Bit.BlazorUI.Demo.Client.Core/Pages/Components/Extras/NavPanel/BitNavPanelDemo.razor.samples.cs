@@ -333,6 +333,36 @@ private readonly List<CustomNavItem> customNavItems =
 ];";
 
     private readonly string example9RazorCode = @"
+<BitToggle @bind-Value=""isAdmin"" Label=""Is admin"" Inline />
+
+<BitToggleButton @bind-Checked=""optionsIsOpen"" OnText=""Close"" OffText=""Open"" />
+
+<div style=""width:222px"">
+    <BitNavPanel @bind-IsOpen=""optionsIsOpen"" TItem=""BitNavOption"" AutoReorderOptions>
+        <BitNavOption Text=""Home"" IconName=""@BitIconName.Home"" Url=""HomePage"" />
+        @if (isAdmin)
+        {
+            <BitNavOption Text=""Management"" IconName=""@BitIconName.SettingsSecure"">
+                <BitNavOption Text=""Users"" IconName=""@BitIconName.SecurityGroup"" Url=""UsersPage"" />
+                <BitNavOption Text=""Roles"" IconName=""@BitIconName.Permissions"" Url=""RolesPage"" />
+            </BitNavOption>
+        }
+        <BitNavOption Text=""Settings"" IconName=""@BitIconName.Equalizer"" Url=""SettingsPage"" />
+        <BitNavOption Text=""Upgrade"" Url=""PricingPage"" TemplateRenderMode=""BitNavItemTemplateRenderMode.Replace"">
+            <Template>
+                <BitCard FullWidth>
+                    <BitText Typography=""BitTypography.Body2"">Get more out of the app.</BitText>
+                    <BitLink Href=""@context.Url"">@context.Text</BitLink>
+                </BitCard>
+            </Template>
+        </BitNavOption>
+    </BitNavPanel>
+</div>";
+    private readonly string example9CsharpCode = @"
+private bool isAdmin = true;
+private bool optionsIsOpen;";
+
+    private readonly string example10RazorCode = @"
 <div style=""width:222px"">
     <div>Modal, at the end edge</div>
     <BitToggleButton @bind-Checked=""drawerIsOpen"" OnText=""Close"" OffText=""Open"" />
@@ -357,7 +387,7 @@ private readonly List<CustomNavItem> customNavItems =
                  ShowCloseButton
                  DrawerBreakpoint=""BitNavPanelBreakpoint.Always"" />
 </div>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example10CsharpCode = @"
 private bool drawerIsOpen;
 private bool behaviorIsOpen;
 private bool alwaysDrawerIsOpen;
@@ -368,7 +398,7 @@ private List<BitNavItem> behaviorNavItems = CreateBasicNavItems();
 private List<BitNavItem> alwaysDrawerNavItems = CreateBasicNavItems();
 " + createBasicNavItemsCsharpCode;
 
-    private readonly string example10RazorCode = @"
+    private readonly string example11RazorCode = @"
 <BitToggleButton @bind-Checked=""templateIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <BitNavPanel @bind-IsOpen=""templateIsOpen"" Items=""templateNavItems"" FitWidth NoToggle>
@@ -387,11 +417,11 @@ private List<BitNavItem> alwaysDrawerNavItems = CreateBasicNavItems();
         <BitActionButton IconName=""@BitIconName.PowerButton"">Logout</BitActionButton>
     </Footer>
 </BitNavPanel>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private bool templateIsOpen;
 " + basicNavItemsCsharpCode.Replace("basicNavItems", "templateNavItems");
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <BitToggleButton @bind-Checked=""eventIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div>
@@ -406,7 +436,7 @@ private bool templateIsOpen;
                  OnItemClick=""(BitNavItem item) => HandleOnItemClick(item)""
                  OnItemToggle=""(BitNavItem item) => HandleOnItemToggle(item)"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private bool eventIsOpen;
 private BitNavItem? onItemClick;
 private BitNavItem? onItemToggle;
@@ -456,7 +486,7 @@ private List<BitNavItem> eventNavItems =
     }
 ];";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <BitToggleButton @bind-Checked=""publicApiIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <BitButton OnClick=""() => navPanelRef.Toggle()"">Toggle</BitButton>
@@ -468,12 +498,12 @@ private List<BitNavItem> eventNavItems =
 <div style=""width:222px"">
     <BitNavPanel @bind-IsOpen=""publicApiIsOpen"" @ref=""navPanelRef"" Items=""publicApiNavItems"" HideToggle />
 </div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private bool publicApiIsOpen;
 private BitNavPanel<BitNavItem> navPanelRef = default!;
 " + basicNavItemsCsharpCode.Replace("basicNavItems", "publicApiNavItems");
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <BitToggleButton @bind-Checked=""groupedIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div style=""width:240px"">
@@ -483,12 +513,12 @@ private BitNavPanel<BitNavItem> navPanelRef = default!;
                  IndentValue=""24""
                  ReversedChevron />
 </div>";
-    private readonly string example13CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 private bool groupedIsOpen;
 
 private List<BitNavItem> groupedNavItems =" + expansionNavItemsBodyCsharpCode;
 
-    private readonly string example14RazorCode = @"
+    private readonly string example15RazorCode = @"
 <BitToggleButton @bind-Checked=""stickyIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div style=""width:240px"">
@@ -502,12 +532,12 @@ private List<BitNavItem> groupedNavItems =" + expansionNavItemsBodyCsharpCode;
         </Footer>
     </BitNavPanel>
 </div>";
-    private readonly string example14CsharpCode = @"
+    private readonly string example15CsharpCode = @"
 private bool stickyIsOpen;
 
 private List<BitNavItem> stickyNavItems =" + expansionNavItemsBodyCsharpCode;
 
-    private readonly string example15RazorCode = @"
+    private readonly string example16RazorCode = @"
 <BitParams Parameters=""navPanelParams"">
     <div style=""width:222px"">
         <div>Cascaded</div>
@@ -521,7 +551,7 @@ private List<BitNavItem> stickyNavItems =" + expansionNavItemsBodyCsharpCode;
         <BitNavPanel @bind-IsOpen=""cascadeOwnIsOpen"" Items=""cascadeOwnNavItems"" SearchBoxPlaceholder=""Its own placeholder"" />
     </div>
 </BitParams>";
-    private readonly string example15CsharpCode = @"
+    private readonly string example16CsharpCode = @"
 private bool cascadeIsOpen;
 private bool cascadeOwnIsOpen;
 
@@ -542,7 +572,7 @@ private List<BitNavItem> cascadeNavItems = CreateBasicNavItems();
 private List<BitNavItem> cascadeOwnNavItems = CreateBasicNavItems();
 " + createBasicNavItemsCsharpCode;
 
-    private readonly string example16RazorCode = @"
+    private readonly string example17RazorCode = @"
 <BitToggleButton @bind-Checked=""a11yIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div style=""width:222px"">
@@ -552,7 +582,7 @@ private List<BitNavItem> cascadeOwnNavItems = CreateBasicNavItems();
                  SearchBoxPlaceholder=""Search pages""
                  SearchAnnouncementProvider=""a11ySearchAnnouncement"" />
 </div>";
-    private readonly string example16CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private bool a11yIsOpen;
 
 private readonly Func<int, string?> a11ySearchAnnouncement = count => count switch
@@ -563,17 +593,17 @@ private readonly Func<int, string?> a11ySearchAnnouncement = count => count swit
 };
 " + basicNavItemsCsharpCode.Replace("basicNavItems", "a11yNavItems");
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <BitToggleButton @bind-Checked=""colorIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div style=""width:222px"">
     <BitNavPanel @bind-IsOpen=""colorIsOpen"" Items=""colorNavItems"" Color=""BitColor.Secondary"" Accent=""BitColor.SecondaryBackground"" />
 </div>";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private bool colorIsOpen;
 " + basicNavItemsCsharpCode.Replace("basicNavItems", "colorNavItems");
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
 <BitToggleButton @bind-Checked=""externalIconIsOpen"" OnText=""Close"" OffText=""Open"" />
@@ -584,7 +614,7 @@ private bool colorIsOpen;
                  ToggleIcon=""@BitIconInfo.Fa(""solid bars"")""
                  ChevronDownIcon=""@BitIconInfo.Fa(""solid chevron-down"")"" />
 </div>";
-    private readonly string example18CsharpCode = @"
+    private readonly string example19CsharpCode = @"
 private bool externalIconIsOpen;
 
 private readonly List<BitNavItem> externalIconNavItems =
@@ -613,7 +643,7 @@ private readonly List<BitNavItem> externalIconNavItems =
     }
 ];";
 
-    private readonly string example19RazorCode = @"
+    private readonly string example20RazorCode = @"
 <BitToggleButton @bind-Checked=""sizeIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div style=""width:180px"">
@@ -628,7 +658,7 @@ private readonly List<BitNavItem> externalIconNavItems =
     <div>Large</div>
     <BitNavPanel @bind-IsOpen=""sizeIsOpen"" Items=""sizeLargeNavItems"" Size=""BitSize.Large"" NoSearchBox NoToggle />
 </div>";
-    private readonly string example19CsharpCode = @"
+    private readonly string example20CsharpCode = @"
 private bool sizeIsOpen;
 
 // one tree per panel: the expanded state of an item lives on the item itself
@@ -637,7 +667,7 @@ private List<BitNavItem> sizeMediumNavItems = CreateBasicNavItems();
 private List<BitNavItem> sizeLargeNavItems = CreateBasicNavItems();
 " + createBasicNavItemsCsharpCode;
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <style>
 
 @media(hover: hover) {
@@ -712,7 +742,7 @@ private List<BitNavItem> sizeLargeNavItems = CreateBasicNavItems();
                         --bit-NavPanel-toggled-width: 3.5rem;
                         --bit-Nav-item-radius: 999px;"" />
 </div>";
-    private readonly string example20CsharpCode = @"
+    private readonly string example21CsharpCode = @"
 private bool classStyleIsOpen;
 private bool cssVariablesIsOpen;
 
@@ -721,7 +751,7 @@ private List<BitNavItem> classStyleNavItems = CreateBasicNavItems();
 private List<BitNavItem> cssVariablesNavItems = CreateBasicNavItems();
 " + createBasicNavItemsCsharpCode;
 
-    private readonly string example21RazorCode = @"
+    private readonly string example22RazorCode = @"
 <BitToggleButton @bind-Checked=""rtlIsOpen"" OnText=""Close"" OffText=""Open"" />
 
 <div dir=""rtl"">
@@ -729,7 +759,7 @@ private List<BitNavItem> cssVariablesNavItems = CreateBasicNavItems();
         <BitNavPanel @bind-IsOpen=""rtlIsOpen"" Items=""rtlNavItems"" Dir=""BitDir.Rtl"" />
     </div>
 </div>";
-    private readonly string example21CsharpCode = @"
+    private readonly string example22CsharpCode = @"
 private bool rtlIsOpen;
 
 private List<BitNavItem> rtlNavItems =

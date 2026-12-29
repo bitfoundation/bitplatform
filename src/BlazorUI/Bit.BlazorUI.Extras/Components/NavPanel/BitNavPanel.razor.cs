@@ -74,7 +74,10 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _focusSearchBoxPending;
     private BitNav<TItem>? _bitNavRef;
     private BitSearchBox? _searchBoxRef;
-    private IList<TItem> _filteredNavItems = [];
+    // The items the search in place found, or null while there is none.
+    private List<TItem>? _foundNavItems;
+    // Whether the options have changed since the search last went through them (see OnOptionsChanged).
+    private bool _optionsSearchPending;
     // Which Escapes a part of the panel claimed first (see _OnEscapeVerdict), for the key handler. Made on first use,
     // so a panel disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<BitNavPanel<TItem>>? _escapeWatch;
@@ -138,6 +141,13 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     [Parameter] public bool AutoFocus { get; set; }
 
     /// <summary>
+    /// Keeps the order of the options (what the arrow keys, Home, End and type-ahead walk), at every level of the tree, in
+    /// sync with their markup order when options are added, removed or reordered after the first render, as an
+    /// AuthorizeView does once it knows the user. Opt-in, since it reads the DOM order back after each change.
+    /// </summary>
+    [Parameter] public bool AutoReorderOptions { get; set; }
+
+    /// <summary>
     /// The icon for the chevron-down element of each nav item.
     /// Takes precedence over <see cref="ChevronDownIconName"/> when both are set.
     /// Use this property to render icons from external libraries like FontAwesome, Material Icons, or Bootstrap Icons.
@@ -149,6 +159,12 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// The custom icon name of the chevron-down element of each nav item.
     /// </summary>
     [Parameter] public string? ChevronDownIconName { get; set; }
+
+    /// <summary>
+    /// The items of the nav panel as <see cref="BitNavOption"/> children, with <c>TItem="BitNavOption"</c>. They take the
+    /// place of the <see cref="Items"/>, and the search box filters them the same way.
+    /// </summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the nav panel.
@@ -463,6 +479,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Callback invoked when an item is selected.
     /// </summary>
     [Parameter] public EventCallback<TItem> OnSelectItem { get; set; }
+
+    /// <summary>
+    /// Alias of <see cref="ChildContent"/>.
+    /// </summary>
+    [Parameter] public RenderFragment? Options { get; set; }
 
     /// <summary>
     /// The edge the off-canvas drawer of a small screen comes from, and the side it is docked to while it
@@ -909,6 +930,13 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The options take their parameters after the panel has searched them, so a render that changed what one of them
+        // says (its text, the data a SearchFilter reads) is only searched right once they have.
+        if (_HasOptions && _foundNavItems is not null && FindNavItems(_searchText)?.SequenceEqual(_foundNavItems) is false)
+        {
+            OnOptionsChanged();
+        }
+
         // The content a method of the panel asked for is in place, and with it the nav that method acts on.
         if (_contentRendered && _contentRendering is { } contentRendering)
         {
@@ -1013,9 +1041,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             await RootElement.FocusAsync(preventScroll: true);
         }
 
-        if (AutoFocus && _bitNavRef is not null && _filteredNavItems.Count > 0)
+        if (AutoFocus && _bitNavRef is not null && _ShownNavItems.Count > 0)
         {
-            await _bitNavRef.FocusItem(_filteredNavItems[0]);
+            await _bitNavRef.FocusItem(_ShownNavItems[0]);
         }
     }
 
@@ -1222,20 +1250,26 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // on its own.
     private void SearchNavItems(string? searchText)
     {
-        var items = Items ?? [];
+        _optionsSearchPending = false;
 
-        _filteredNavItems = items;
+        _foundNavItems = FindNavItems(searchText);
 
-        if (searchText.HasNoValue() || _bitNavRef is null) return;
+        // The Items are handed to the nav already filtered. The options are in its markup, so it hides them itself.
+        _bitNavRef?.FilterOptions(_HasOptions ? _foundNavItems : null);
+    }
+
+    private List<TItem>? FindNavItems(string? searchText)
+    {
+        if (searchText.HasNoValue() || _bitNavRef is null) return null;
 
         var terms = searchText!.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (terms.Length == 0) return;
+        if (terms.Length == 0) return null;
 
         List<TItem> result = [];
 
-        Collect(items);
+        Collect(_NavItems);
 
-        _filteredNavItems = result;
+        return result;
 
         void Collect(IList<TItem> list)
         {
@@ -1258,7 +1292,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         if (_searchText.HasNoValue()) return null;
 
-        var count = _filteredNavItems.Count;
+        var count = _ShownNavItems.Count;
 
         if (SearchAnnouncementProvider is not null) return SearchAnnouncementProvider(count);
 
@@ -1360,6 +1394,24 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         SearchNavItems(_searchText);
     }
 
+    // The options register with the nav (and leave it) one by one as they render, after the panel has: an active search
+    // is run again once for all of them, by the render asked for here, which a prerender goes through as well.
+    private void OnOptionsChanged()
+    {
+        if (IsDisposed || _searchText.HasNoValue()) return;
+
+        _optionsSearchPending = true;
+
+        StateHasChanged();
+    }
+
+    private bool _HasOptions => (Options ?? ChildContent) is not null;
+
+    // Every item of the panel, whichever way it was given them, and the ones a search has left of them.
+    private IList<TItem> _NavItems => _HasOptions ? (_bitNavRef?._items ?? []) : (Items ?? []);
+
+    private IList<TItem> _ShownNavItems => _foundNavItems ?? _NavItems;
+
     // The item accessors of the nav (which know how to read a custom item type) are what a search reads the
     // items through, so a search text that arrived as a parameter can filter nothing before there is a nav. The
     // nav is handed over as soon as the render that creates it is processed - before the nav renders, and long
@@ -1374,6 +1426,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             if (ReferenceEquals(_bitNavRef, value)) return;
 
             _bitNavRef = value;
+
+            if (value is not null) value.OnOptionsChanged = OnOptionsChanged;
 
             if (value is null || _searchText.HasNoValue()) return;
 

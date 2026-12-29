@@ -1,0 +1,56 @@
+﻿@using Bit.BlazorUI
+
+@* A side menu written in Razor: a branch only some users see, options that come and go or are renamed at run time, and
+   one that draws itself through a template written in place. *@
+<BitNavPanel @ref="Panel"
+             TItem="BitNavOption"
+             NavMode="NavMode"
+             RenderType="RenderType"
+             SearchText="@SearchText"
+             SearchFilter="SearchFilter"
+             SearchDebounceTime="0"
+             AutoReorderOptions="AutoReorderOptions"
+             OnItemClick="(BitNavOption option) => ClickedText = option.Text">
+    <BitNavOption Text="Home" Url="/home" Description="Home page" Data="@("landing")" />
+    @if (ShowManagement)
+    {
+        <BitNavOption Text="Management" Class="management">
+            <BitNavOption Text="@UsersText" Url="/users" />
+            <BitNavOption Text="Access">
+                <BitNavOption Text="Roles" Url="/roles" />
+                @if (ShowPolicies)
+                {
+                    <BitNavOption Text="Policies" Url="/policies" />
+                }
+            </BitNavOption>
+        </BitNavOption>
+    }
+    <BitNavOption Text="Settings" Url="/settings" />
+    <BitNavOption Text="Upgrade" Url="/pricing" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+        <Template>
+            <span class="upgrade-banner">@context.Text now</span>
+        </Template>
+    </BitNavOption>
+</BitNavPanel>
+
+@code {
+    public BitNavPanel<BitNavOption> Panel = default!;
+
+    public string? ClickedText;
+
+    [Parameter] public bool AutoReorderOptions { get; set; }
+
+    [Parameter] public BitNavMode NavMode { get; set; }
+
+    [Parameter] public BitNavRenderType RenderType { get; set; }
+
+    [Parameter] public Func<BitNavOption, string, bool>? SearchFilter { get; set; }
+
+    [Parameter] public string? SearchText { get; set; }
+
+    [Parameter] public bool ShowManagement { get; set; } = true;
+
+    [Parameter] public bool ShowPolicies { get; set; }
+
+    [Parameter] public string UsersText { get; set; } = "Users";
+}

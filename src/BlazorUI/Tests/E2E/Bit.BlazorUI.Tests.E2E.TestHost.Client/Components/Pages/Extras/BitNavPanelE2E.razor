@@ -90,6 +90,26 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="options" Title="Options">
+    <button id="btn-options-admin" @onclick="() => _optionsAdmin = !_optionsAdmin">Toggle the admin options</button>
+    <div class="npn-box">
+        <BitNavPanel Id="npn-options" TItem="BitNavOption" AutoReorderOptions SearchDebounceTime="0" Style="height:420px">
+            <BitNavOption Text="Home" IconName="@BitIconName.Home" Url="/e2e/nav-panel/page/home" />
+            @if (_optionsAdmin)
+            {
+                <BitNavOption Text="Management" IconName="@BitIconName.SettingsSecure">
+                    <BitNavOption Text="Users" IconName="@BitIconName.SecurityGroup" Url="/e2e/nav-panel/page/users" />
+                    <BitNavOption Text="Roles" IconName="@BitIconName.Permissions" Url="/e2e/nav-panel/page/roles" />
+                </BitNavOption>
+            }
+            <BitNavOption Text="Settings" IconName="@BitIconName.Settings" Url="/e2e/nav-panel/page/settings" />
+            <BitNavOption Text="Upgrade" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+                <Template><b class="npn-option-tpl">@context.Text now</b></Template>
+            </BitNavOption>
+        </BitNavPanel>
+    </div>
+</E2ESection>
+
 <E2ESection Id="templates" Title="Templates">
     <BitNavPanel @ref="_templateRef" Id="npn-templates" Items="@I("templates")" FitWidth Style="height:300px">
         <Header>
@@ -271,6 +291,7 @@
     private string? _searchText;
     private string? _lastSearch;
     private bool _hiddenToggled;
+    private bool _optionsAdmin;
     private bool _apiToggled;
     private string _apiState = "-";
     private bool _drawerOpen;
