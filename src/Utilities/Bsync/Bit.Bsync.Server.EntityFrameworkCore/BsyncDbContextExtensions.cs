@@ -30,12 +30,24 @@ public static class BsyncDbContextExtensions
     }
 
     /// <summary>
-    /// Saves without accepting the changes, runs <paramref name="steps"/>, commits a transaction it started, then accepts the
-    /// changes and announces what the steps <paramref name="published"/>.
+    /// Makes a context of the application's factory track what it reads and notice changes to it, as the code here that
+    /// changes loaded rows needs; the application may have configured it not to.
+    /// </summary>
+    internal static TContext Tracking<TContext>(this TContext context)
+        where TContext : DbContext
+    {
+        context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.TrackAll;
+        context.ChangeTracker.AutoDetectChangesEnabled = true;
+        return context;
+    }
+
+    /// <summary>
+    /// Prepares <paramref name="steps"/>, saves without accepting the changes, publishes the steps, commits a transaction it
+    /// started, then accepts the changes and announces what the steps <paramref name="published"/>.
     /// </summary>
     internal static async Task<int> SaveAndPublishAsync(
         DbContext context,
-        List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> steps,
+        List<BsyncProjectionStep> steps,
         BsyncPublishedScopes published,
         CancellationToken cancellationToken)
     {
@@ -44,6 +56,11 @@ public static class BsyncDbContextExtensions
             : null;
         try
         {
+            foreach (var step in steps)
+            {
+                await step.PrepareAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             int saved;
             using (BsyncPublishingInterceptor.Suppress())
             {
@@ -53,7 +70,7 @@ public static class BsyncDbContextExtensions
             var transaction = context.Database.CurrentTransaction!.GetDbTransaction();
             foreach (var step in steps)
             {
-                await step(context, transaction, cancellationToken).ConfigureAwait(false);
+                await step.PublishAsync(transaction, cancellationToken).ConfigureAwait(false);
             }
 
             if (own is not null)

@@ -182,6 +182,65 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
         Assert.AreEqual((BsyncErrorCodes.Unavailable, true), (error.ErrorCode, error.IsTransient));
     }
 
+    private sealed class Folder
+    {
+        public string Id { get; set; } = string.Empty;
+
+        public string Tenant { get; set; } = string.Empty;
+    }
+
+    /// <summary>A row whose scope is that of the folder it is in, which the document names (its body).</summary>
+    private sealed class FiledRow
+    {
+        public string Id { get; set; } = string.Empty;
+
+        public string Title { get; set; } = string.Empty;
+
+        public string Body { get; set; } = string.Empty;
+
+        public Folder? Folder { get; set; }
+    }
+
+    private sealed class FiledDb(DbContextOptions<FiledDb> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Folder>().ToTable("folders");
+            modelBuilder.Entity<FiledRow>(row =>
+            {
+                row.ToTable("filed_rows");
+                row.HasOne(r => r.Folder).WithMany().HasForeignKey(r => r.Body);
+                row.Navigation(r => r.Folder).AutoInclude();
+            });
+        }
+    }
+
+    [TestMethod(DisplayName = "D9: a scope read through a navigation is the one of the row as saved: moves within the scope are accepted, others refused")]
+    public async Task ScopeOfANavigationIsChecked()
+    {
+        await using var db = new FiledDb(new DbContextOptionsBuilder<FiledDb>().UseSqlite(_file.ConnectionString).Options);
+        await db.Database.ExecuteSqlRawAsync(db.Database.GenerateCreateScript());
+        db.AddRange(new Folder { Id = "a", Tenant = "team" }, new Folder { Id = "b", Tenant = "team" }, new Folder { Id = "x", Tenant = "other" });
+        await db.SaveChangesAsync();
+        var set = new BsyncEntitySet<Note, FiledRow> { ScopeOf = row => row.Folder!.Tenant };
+        var authority = await AuthorityAsync(new BsyncEntityFrameworkWriteHandler<Note, FiledRow, FiledDb>(connection => new FiledDb(new DbContextOptionsBuilder<FiledDb>().UseSqlite(connection).Options), set));
+        await using var _ = (IAsyncDisposable)authority;
+        var team = new BsyncCallContext(new System.Security.Claims.ClaimsPrincipal(), "team");
+        async Task<BsyncPushOutcome<Note>> Push(string operation, string id, long? version, string folder) =>
+            (await authority.PushAsync(team, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>(operation, id, version, new Note { Id = id, Body = folder, UpdatedAt = new BsyncHlcTimestamp(1000, 0, "n") })]))).Outcomes.Single();
+
+        var planted = await Push("o1", "n1", null, "x");
+        var created = await Push("o2", "n2", null, "a");
+        var within = await Push("o3", "n2", created.Version, "b");
+        var outside = await Push("o4", "n2", within.Version, "x");
+
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (planted.Kind, planted.ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, null), (created.Kind, created.ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Accepted, null), (within.Kind, within.ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (outside.Kind, outside.ErrorCode));
+        Assert.AreEqual("b", (await db.Set<FiledRow>().AsNoTracking().SingleAsync()).Body);
+    }
+
     /// <summary>Writes a marker row in the authority's transaction and accepts a canonical document with another title.</summary>
     private sealed class MarkerHandler : IBsyncWriteHandler<Note>
     {

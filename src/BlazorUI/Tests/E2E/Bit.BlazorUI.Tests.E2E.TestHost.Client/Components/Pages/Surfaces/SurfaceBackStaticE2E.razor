@@ -1,0 +1,17 @@
+﻿@page "/e2e/static/surface-back"
+@page "/e2e/static/surface-back/{Section}"
+
+<PageTitle>Surface back static E2E</PageTitle>
+
+@* Pages under /e2e/static are rendered without an interactive router (App.razor), so Blazor's enhanced navigation answers
+   the Back button. What is static here changes with every fetch of the page. *@
+<h1>CloseOnBack without an interactive router</h1>
+<span id="static-section">@(Section ?? "-")</span>
+<span id="static-stamp">@Guid.NewGuid()</span>
+<a id="static-next" href="/e2e/static/surface-back/next">Next</a>
+
+<SurfaceBackIsland @rendermode="RenderMode.InteractiveServer" />
+
+@code {
+    [Parameter] public string? Section { get; set; }
+}

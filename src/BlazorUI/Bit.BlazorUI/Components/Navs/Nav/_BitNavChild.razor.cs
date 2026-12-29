@@ -116,7 +116,7 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         return new(Nav.ItemsRenderVersion, Item, Depth, childCount, isExpanded, isSelected,
                    isSelected is false && isExpanded is false && childCount > 0 && Nav.HasSelectedDescendant(Item),
                    Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
-                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
+                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.ResolveHref(Nav.GetUrl(Item)), Nav.GetTarget(Item), Nav.GetRel(Item),
                    Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
                    Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
     }
@@ -178,11 +178,15 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
 
 
 
+    // The item takes a callback without arguments, which hands the event over all the same to a handler that reads it. The
+    // delegate of a method group equals the one before, so the handler id survives re-renders (see HandleOnClick).
+    private EventCallback ClickCallback => new(this, (Func<MouseEventArgs, Task>)HandleOnClick);
+
     // Method group (not a closure) so the EventCallback stays delegate-equal across renders and the DOM
     // click handler id survives re-renders; a per-render lambda gets disposed/recreated on each render,
     // making clicks that race a re-render (e.g. the swipe-trap pointerup re-render in BitNavPanel)
     // dispatch a stale handler id and silently fail on WebAssembly.
-    private async Task HandleOnClick()
+    private async Task HandleOnClick(MouseEventArgs e)
     {
         if (Nav is null) return;
         if (Nav.Disabled) return;
@@ -200,6 +204,10 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         else if (Nav.Mode == BitNavMode.Manual)
         {
             await Nav.SetSelectedItem(Item);
+        }
+        else
+        {
+            Nav.FollowInPageItem(Item, e);
         }
 
         if (wasSelected is false || Nav.Reselectable)

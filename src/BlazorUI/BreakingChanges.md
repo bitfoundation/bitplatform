@@ -18,6 +18,84 @@ only in this file.
 
 ## 12.0.0
 
+### The `Actions` of a `BitCard` move under a title they do not fit beside ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. The header of a `BitCard` with `Actions` used to stay on one line, squeezing the title and running past a
+narrow container. The actions now move to a line of their own where less than a third of the header (6rem at most, in the
+default spacing) is left for the title, and buttons, links, icons, menus and tooltips that do not fit one line wrap onto
+more, at the end of the header. Where the slot holds anything else (a dropdown, a stack) they stay on one line; set
+`flex-wrap: wrap` on `Styles.Actions` to have them wrap there too. A header without a title does the same. That of a `HeaderTemplate` is laid out as before.
+
+- To keep a header on one line, set `flex-wrap: nowrap` on it, through `Styles="@(new() { Header = "flex-wrap: nowrap;" })"`
+  or a class in `Classes.Header`.
+- A header given a fixed `height` does not grow for the second line, which is drawn over the top of the body, or past the
+  edge of a card without one. Give it a `min-height` instead, or keep it on one line.
+- The title block (`Classes.HeaderText` / `Styles.HeaderText`) of a card with `Actions` is only as wide as its text, so a
+  title centered or aligned to the end, or a background on the block, no longer spans the room up to the actions, and
+  actions put before the title with an `order` do not reach the start of the header. Set `max-width: none` on the block to
+  have it fill the header again. On a card as wide as its content (without `FullWidth` or a width of its own) add
+  `flex-basis: auto` for a short title, or the actions move under it.
+- A `width`, a `flex-basis` or a `max-width` of your own on the title block meets the ones it has now. Set
+  `max-width: none; flex-basis: auto` ahead of a `width`, and `max-width: none` ahead of a `flex-basis`. To cap a long
+  title, put the `max-width` on `Styles.Title` rather than on the block.
+- A title block told not to grow (`flex-grow: 0`), to keep the actions right after the title, breaks into a narrow column
+  with the actions at the far end. Add `flex-basis: auto; margin-inline-end: 0` to it.
+- The title block has a `margin-inline-end: auto`. In a header turned into a centered column, set it back to `0`, and set
+  `flex-wrap: nowrap` on the header: one stretched by a grid or a flex parent would send the actions to a second column.
+- A `margin-inline-start` of your own on the actions replaces the auto margin that keeps them at the end of a line of their
+  own, so they start that line instead. Use a `padding-inline-start`. With a margin on the title block as well (a class
+  setting the margins of both to 0) they follow the title on its line too: leave the inline margins of the two alone, or
+  set `max-width: none` on the title block.
+- The buttons of an `Actions` slot stretched wider than its content (`width: 100%`, `flex: 1`) sit at its end rather than at
+  its start. Set `justify-content: flex-start` on `Styles.Actions` to have them back.
+- An action whose width changes as it is used (a `BitButton` with a longer `LoadingLabel`, a toggle with two texts) can move
+  to the second line while it is pressed, which on a card with an `Href` leaves the link under the pointer. Give it the
+  width of its longest label, or keep the header on one line.
+- A `FullWidth` button, link or tag (or one with `width: 100%`) beside any other action takes a line of its own however wide
+  the card is, since it asks for the whole width of the slot. Drop its `FullWidth`, or set `flex-wrap: nowrap` on
+  `Styles.Actions`.
+
+### An open popup follows the element it was opened from ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. A menu, a dropdown, a picker or a `BitCallout` that is open used to follow its trigger only where that
+changed size, and was left behind where the layout of the page moved it: a banner above it, a button beside it, a header
+that wraps. It now moves along with its trigger, and stays where it was while the trigger is off the screen. A scroll
+still dismisses it as before, and a responsive panel still keeps to its edge of the screen.
+
+- A `Reposition()` called after such a move is no longer needed. It still is for a `BitCallout` whose own content changed size.
+- A `BitCallout` opened with an `AnchorEl` is laid out again against that element, by `Reposition()` too, rather than against
+  its own root.
+
+### An in-page `Href` is rendered with the page it is on ([#16177](https://github.com/bitfoundation/bitplatform/issues/16177))
+
+No name changes. The browser resolves a fragment alone against the `<base href="/">` of the app, so an in-page link such as
+`#reviews` led to the home page: before the app had started, and as a copied address or in a new tab. The components that
+render an anchor from an address of the app now write it as `./product/5/mug#reviews`: `BitLink`, `BitButton`,
+`BitActionButton`, `BitButtonGroup`, `BitMenuButton`, `BitBreadcrumb`, `BitNav`, `BitNavBar`, `BitPagination` (`GetPageHref`),
+`BitTag`, `BitBadge`, `BitCard`, `BitPersona` and `BitNavPanel` (`IconNavUrl`); a `BitCommandPalette` command follows its
+`Href` the same way. The links of `BitAiMarkdownView` stay as the model wrote them. On the base address, and where there is
+no page (no initialized `NavigationManager`), it stays `#reviews`.
+
+- A click on an in-page link of any of them but `BitLink` used to leave the page for the home page in a running app too, and
+  now goes to the element on the page. Blazor looks the element up by the fragment as it is encoded in the address, so an
+  id with a space or a non-ASCII character is only found by `BitLink`: give the element a plain id for the others.
+- An in-page item of `BitNav`, `BitNavBar` or `BitMenuButton` is matched against the page it is on, rather than against the
+  home page alone, and a click on it makes it the current one. In `BitNav` and `BitNavBar` an item naming the section of the
+  address wins over one of the page alone, whichever comes first; an item whose address is a bare `#` is never the current one.
+- The page is the one Blazor knows of (`NavigationManager.Uri`): an interactive island in a static layout that is kept through
+  an enhanced form's redirect, or a re-executed not-found page, may name another one than the address bar. Write the whole
+  address of the page there.
+- A link to a section of the home page that is shown on other pages too, such as `#features` in a header, now names the
+  page it is on. Write it as `./#features`.
+- The page needs a `<base>` element, since the address is written relative to the base address of the app. Without one, such
+  as in the stock layout of an MVC or Razor Pages app, the link breaks on a page more than one segment deep: add
+  `<base href="~/" />` to the layout.
+- The address carries the query string of the request, so an output cache has to vary by the whole query string for a page
+  with in-page links. Otherwise the query string of one visitor is served to the others.
+- An `HtmlRenderer` given the services of a running circuit or form handler writes the page of the app into an email. On the
+  server, give it a DI scope of its own.
+- A selector or a test that reads the attribute (`a[href="#reviews"]`) matches its end instead: `a[href$="#reviews"]`.
+
 ### A tool choice of the AI packages forces only the tools of its own side ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
 
 No name changes. `ToChatOptions` and `StreamBitAiEventsAsync` of `Bit.BlazorUI.AI.ChatClient` and

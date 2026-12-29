@@ -31,6 +31,9 @@ public partial class BitNavBar<TItem>
     private ElementReference _drawerRef;
     // Where the one finger on the overlay came down, or null once the touch is no tap (see HandleOnOverlayTouchEnd).
     private (double X, double Y)? _overlayTouch;
+    // Set as the drawer closes on a link to a place in the page, which has just scrolled there: the focus is then handed
+    // back without scrolling the page to the toggle button.
+    private bool _keepScroll;
     // Bound to a receiver that is not the component: a touch that only notes where it began has nothing to render.
     private EventCallback<TouchEventArgs> _onOverlayTouchStart;
     // The same for the key handlers of the drawer and its toggle button: the drawer hears every key pressed on the
@@ -363,11 +366,16 @@ public partial class BitNavBar<TItem>
 
     // Closes the open drawer once an item of it was clicked: the item navigated (or, in the manual mode, selected a
     // destination), which is what the drawer was opened for.
-    private async Task CloseDrawerOnItemClick()
+    private async Task CloseDrawerOnItemClick(bool keepScroll = false)
     {
         if (DrawerOpen is false || _isDrawer is false) return;
 
+        _keepScroll = keepScroll;
+
         await SetDrawerOpen(false);
+
+        // A page that holds the drawer open leaves nothing to hand back yet.
+        if (DrawerOpen) _keepScroll = false;
     }
 
     private async Task SetDrawerOpen(bool open)
@@ -457,11 +465,14 @@ public partial class BitNavBar<TItem>
 
         _focusOriginStored = false;
 
+        var keepScroll = _keepScroll;
+        _keepScroll = false;
+
         if (IsDisposed) return;
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_DrawerId!, onlyWhenLost: true, scopeId: _DrawerId);
+            await _js.BitUtilsRestoreFocus(_DrawerId!, onlyWhenLost: true, scopeId: _DrawerId, preventScroll: keepScroll);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }

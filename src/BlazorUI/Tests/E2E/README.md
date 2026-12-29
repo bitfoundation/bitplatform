@@ -170,7 +170,10 @@ with an error event instead, which logs nothing.
 
 ## Render modes
 
-Every page runs in both modes: the tests put an `e2e-render-mode` cookie on each browser context (from
+The pages under `/e2e/static/` are the exception: `App.razor` renders them without an interactive router, as an app with
+interactivity per component does, and each names the render mode of its interactive parts itself (`SurfaceBackStaticE2E`).
+
+Every other page runs in both modes: the tests put an `e2e-render-mode` cookie on each browser context (from
 `E2E_RENDER_MODE`) and the host renders the page with that mode. A test that genuinely differs between the two branches
 on `IsWasm`; everything else is written once. In `wasm` mode there is no circuit: an unhandled exception shows
 `#blazor-error-ui` and logs a console error (which fails the test), and the host only prerenders. Each browser context

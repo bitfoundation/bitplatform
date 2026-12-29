@@ -1,7 +1,10 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Bit.Bsync;
@@ -10,9 +13,10 @@ namespace Bit.Bsync;
 /// Maps an Entity Framework Core entity set to a sync collection (D9). The entity's primary key (one property: string,
 /// <see cref="Guid"/> written in <see cref="GuidFormat"/>, or a number) is the document id. Members are copied by name
 /// and type between the document and the entity's mapped properties as the EF model describes them, except the envelope
-/// (<c>Id</c>, <c>UpdatedAt</c>, <c>Deleted</c>), the key, store-generated values and concurrency tokens (which are read
-/// but never written) and <see cref="IgnoredMembers"/>; <see cref="ToDocument"/> and <see cref="Apply"/> replace that copy
-/// where the shapes differ. A deleted document removes the row.
+/// (<c>Id</c>, <c>UpdatedAt</c>, <c>Deleted</c>), the key, values the database generates on updates and concurrency tokens
+/// (which are read but never written) and <see cref="IgnoredMembers"/>; <see cref="ToDocument"/> and <see cref="Apply"/>
+/// replace that copy where the shapes differ. A value the database generates only on insert is generated when the document
+/// leaves it at its default, and written like any other afterwards. A deleted document removes the row.
 /// </summary>
 /// <typeparam name="TDocument">The synchronized document type.</typeparam>
 /// <typeparam name="TEntity">The EF entity type.</typeparam>
@@ -25,16 +29,28 @@ public sealed class BsyncEntitySet<
     private readonly Lock _gate = new();
     private Mapping? _mapping;
 
-    /// <summary>The scope a row belongs to (for example its tenant column).</summary>
+    /// <summary>
+    /// The scope a row belongs to (for example its tenant column): exactly the string the endpoints' <c>ResolveScope</c>
+    /// gives, compared ordinally. A navigation it reads must be auto-included (<c>AutoInclude</c>) or lazily loaded.
+    /// </summary>
     public required Func<TEntity, string> ScopeOf { get; init; }
 
-    /// <summary>Sets the scope of a row that a replica creates (for example its tenant column). Default: none.</summary>
+    /// <summary>
+    /// Sets the scope of a row that a replica writes (for example its tenant column). Called with the caller's scope for a new
+    /// row, before the document is copied, and again for a new or changed row when the document changed what
+    /// <see cref="ScopeOf"/> gives for the row's own columns, so a document cannot choose the scope. It may run more than once
+    /// for a row: set the scope and nothing else. Default: none. A write that leaves the row in another scope than the
+    /// caller's is refused as <c>forbidden</c>, unless the application's <c>DbContext</c> sets the scope while saving.
+    /// </summary>
     public Action<TEntity, string>? AssignScope { get; init; }
 
-    /// <summary>Builds the document of a row. Default: same-named members, as mapped by the EF model.</summary>
+    /// <summary>
+    /// Builds the document of a row. Default: same-named members, as mapped by the EF model. A replicated write is published
+    /// with the saved row's values by the default copy only; with this set, it is published as the replica sent it.
+    /// </summary>
     public Func<TEntity, TDocument>? ToDocument { get; init; }
 
-    /// <summary>Writes a document into a row. Default: same-named members, except keys and store-generated values.</summary>
+    /// <summary>Writes a document into a row. Default: same-named members, except the key, values generated on updates and concurrency tokens.</summary>
     public Action<TDocument, TEntity>? Apply { get; init; }
 
     /// <summary>
@@ -51,8 +67,8 @@ public sealed class BsyncEntitySet<
 
     /// <summary>
     /// Entity members the default copy leaves alone in both directions, for values the application maintains itself
-    /// (a tenant column set by its <c>DbContext</c>, audit stamps). Concurrency tokens and store-generated values are
-    /// already never written.
+    /// (a tenant column set by its <c>DbContext</c>, audit stamps). Concurrency tokens and values the database generates on
+    /// updates are already never written.
     /// </summary>
     public IReadOnlySet<string> IgnoredMembers { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
@@ -84,6 +100,41 @@ public sealed class BsyncEntitySet<
         else
         {
             Map(context.Model).Apply(document, entity);
+        }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="document"/> the values of the row it was written to, as the application's own publishing would:
+    /// the scope column, values the application's context set while saving, generated values and concurrency tokens.
+    /// </summary>
+    internal void ReadBack(DbContext context, TEntity entity, TDocument document)
+    {
+        if (ToDocument is null)
+        {
+            Map(context.Model).Read(entity, document);
+        }
+    }
+
+    /// <summary>
+    /// The row with <paramref name="key"/> as the database has it, whatever the context's query filters hide:
+    /// <see cref="ScopeOf"/> decides about it, not they.
+    /// </summary>
+    internal IQueryable<TEntity> Stored(DbContext context, object key) =>
+        context.Set<TEntity>().IgnoreQueryFilters().Where(Map(context.Model).HasKey(key));
+
+    /// <summary>
+    /// <see cref="ScopeOf"/> of a copy holding only <paramref name="values"/>, the row's own columns;
+    /// <see langword="null"/> when it cannot tell from them (it reads a navigation).
+    /// </summary>
+    internal string? ScopeOfColumns(PropertyValues values)
+    {
+        try
+        {
+            return ScopeOf((TEntity)values.ToObject());
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -147,15 +198,29 @@ public sealed class BsyncEntitySet<
             return string.Equals(IdOfKey(key), id, StringComparison.Ordinal);
         }
 
+        /// <summary>Matches the row with <paramref name="key"/>. The key is a member of an object, so EF Core makes it a parameter.</summary>
+        public Expression<Func<TEntity, bool>> HasKey(object key)
+        {
+            var row = Expression.Parameter(typeof(TEntity), "row");
+            var value = Expression.Field(Expression.Constant(new StrongBox<object>(key)), nameof(StrongBox<>.Value));
+            return Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(Expression.Property(row, _key), Expression.Convert(value, _key.PropertyType)), row);
+        }
+
+        public object KeyOf(TEntity entity) => _key.GetValue(entity) ?? throw new InvalidOperationException("The entity has no key.");
+
         public TDocument ToDocument(TEntity entity)
         {
             var document = new TDocument();
+            Read(entity, document);
+            return document;
+        }
+
+        public void Read(TEntity entity, TDocument document)
+        {
             foreach (var (member, property, _) in _members)
             {
                 member.SetValue(document, property.GetValue(entity));
             }
-
-            return document;
         }
 
         public void Apply(TDocument document, TEntity entity)

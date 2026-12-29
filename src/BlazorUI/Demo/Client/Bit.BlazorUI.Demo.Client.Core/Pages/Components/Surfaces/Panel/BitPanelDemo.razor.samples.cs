@@ -104,6 +104,7 @@ private bool isPositionPanelOpen;";
 <BitToggle @bind-Value=""overlayBlocking"" Label=""Blocking"" />
 <BitToggle @bind-Value=""overlayNoEscape"" Label=""NoDismissOnEscape"" />
 <BitToggle @bind-Value=""overlayModeless"" Label=""Modeless"" />
+<BitToggle @bind-Value=""overlayCloseOnBack"" Label=""CloseOnBack"" />
 
 <BitButton OnClick=""() => isOverlayPanelOpen = true"">Open panel</BitButton>
 <div>Overlay clicks: <b>@overlayClickCount</b>, Escape presses: <b>@escapeKeyCount</b>, dismissals: <b>@dismissCount</b></div>
@@ -113,6 +114,7 @@ private bool isPositionPanelOpen;";
           Blocking=""overlayBlocking""
           NoDismissOnEscape=""overlayNoEscape""
           Modeless=""overlayModeless""
+          CloseOnBack=""overlayCloseOnBack""
           HeaderText=""Overlay and dismissal""
           ShowCloseButton
           OnOverlayClick=""() => overlayClickCount++""
@@ -131,6 +133,7 @@ private bool overlayModeFull;
 private bool overlayBlocking;
 private bool overlayNoEscape;
 private bool overlayModeless;
+private bool overlayCloseOnBack;
 private int overlayClickCount;
 private int escapeKeyCount;
 private int dismissCount;

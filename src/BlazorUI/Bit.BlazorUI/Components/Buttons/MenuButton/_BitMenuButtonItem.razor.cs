@@ -226,11 +226,11 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
 
 
 
-    private async Task HandleOnClick()
+    private async Task HandleOnClick(MouseEventArgs e)
     {
         if (_hasSubmenu is false)
         {
-            await MenuButton.HandleOnItemClick(Item);
+            await MenuButton.HandleOnItemClick(Item, e);
             return;
         }
 

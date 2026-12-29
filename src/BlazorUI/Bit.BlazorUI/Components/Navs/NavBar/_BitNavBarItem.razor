@@ -64,9 +64,11 @@
 
 @* The item sits in a list item of its own rather than being the list item itself, so the anchor (or the
    button) the reader interacts with stays the very same element it has always been, and the marker the
-   option reordering reads back is carried by a wrapper that is always a direct child of the list. *@
+   option reordering reads back is carried by a wrapper that is always a direct child of the list.
+   It listens to the clicks of a template that replaced the item in a drawer alone (HandleOnReplacedItemClick). *@
 <li style="@NavBar.Styles?.ItemWrapper"
     class="bit-nbr-lit @NavBar.Classes?.ItemWrapper"
+    @onclick="ReplacedClickHandler"
     @attributes="NavBar.GetItemMarkerAttributes(Item)">
     @if (replacedTemplate is not null)
     {
@@ -75,12 +77,12 @@
     else
     {
         <_BitNavBarChild @ref="_child"
-                         Href="@url"
+                         Href="@NavBar.ResolveHref(url)"
                          Target="@target"
                          AriaLabel="@hint.AriaLabel"
                          NewTabHint="@hint.HintText"
                          AriaCurrent="@ariaCurrent"
-                         OnClick="HandleOnClick"
+                         OnClick="ClickCallback"
                          OnFocusIn="HandleOnFocusIn"
                          OnKeyDown="HandleOnKeyDown"
                          Disabled="isDisabled"

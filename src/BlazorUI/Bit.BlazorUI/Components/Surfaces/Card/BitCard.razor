@@ -142,7 +142,7 @@
         <a @ref="_stretchedRef"
            style="@Styles?.Link"
            class="bit-crd-lnk @Classes?.Link"
-           href="@(Disabled ? null : Href)"
+           href="@(Disabled ? null : ResolveHref(Href))"
            rel="@_rel"
            target="@Target"
            download="@Download"
@@ -221,7 +221,11 @@
             <div style="@Styles?.Main" class="bit-crd-mai @Classes?.Main">
                 @if (_HasHeader)
                 {
-                    <div style="@Styles?.Header" class="bit-crd-hdr @Classes?.Header">
+                    @* The class tells the stylesheet that the card lays the header out itself, so its Actions may move
+                       to a line of their own. A HeaderTemplate lays itself out, and its header stays on one line. *@
+                    var wrapsActions = hasHeaderTemplate is false && Actions is not null;
+
+                    <div style="@Styles?.Header" class="bit-crd-hdr @(wrapsActions ? "bit-crd-hac" : null) @Classes?.Header">
                         @if (HeaderTemplate is not null)
                         {
                             @HeaderTemplate

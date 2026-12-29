@@ -67,6 +67,10 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private Task<bool>? _swipeRtl;
     private string? _searchText;
     private bool _focusOriginStored;
+    // Set as the drawer closes on a link to a place in the page, which has just scrolled there: the focus is then handed
+    // back without scrolling the page to what opened the drawer.
+    private bool _keepScroll;
+    private BitInPageHref? _inPageHref;
     private bool _focusSearchBoxPending;
     private BitNav<TItem>? _bitNavRef;
     private BitSearchBox? _searchBoxRef;
@@ -78,6 +82,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private NavigationManager _navigationManager { get; set; } = default!;
 
 
 
@@ -972,8 +978,17 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (NoAutoClose) return;
 
+        _keepScroll = BitNavUrlMatcher.LeadsInPage(_bitNavRef?.GetUrl(item), _navigationManager);
+
         await ClosePanel();
+
+        // A page that holds the panel open leaves nothing to hand back yet.
+        if (IsOpen) _keepScroll = false;
     }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
 
     private Task HandleSelectedItemChanged(TItem? item) => AssignSelectedItem(item);
 
@@ -1599,11 +1614,14 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         _focusOriginStored = false;
 
+        var keepScroll = _keepScroll;
+        _keepScroll = false;
+
         if (NoRestoreFocus || IsDisposed) return;
 
         try
         {
-            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id, preventScroll: keepScroll);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1646,6 +1664,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
 
         // The page and the focus are handed back before the component goes: a drawer disposed while it is
         // open would otherwise leave the page held by a key nothing will ever release again.

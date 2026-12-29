@@ -447,6 +447,55 @@ i.bit-crd-hic {
     gap: #{$crd-gap};
 }
 
+// Where the title and the actions do not fit side by side, the actions move to a second line. What decides it is the
+// basis of the title, not its text: a long title still wraps beside a single button, and only once less than the basis is
+// left for it do the actions go. The share of the header is what keeps a small button beside the title of a very narrow
+// card, and the title beside a picture in the leading slot. The max-width keeps a title shorter than the basis from
+// claiming more room than it needs, and the auto margin gives the room it leaves to the gap before the actions, so on the
+// line of the title they stay at the end of the header even with a margin of an app's own. On a line of their own it is
+// the auto margin of the actions that keeps them there, so there such a margin does move them.
+//
+// The class is the component's: it is on a header with Actions the card lays out itself, with or without a title in it,
+// and never on that of a HeaderTemplate, which lays itself out. A selector finding the title beside the actions would not
+// do, since WebKit does not always look again once a title that was still loading arrives. Actions that render nothing are
+// no reason to wrap.
+.bit-crd-hdr:where(.bit-crd-hac:has(> .bit-crd-act:not(:empty))) {
+    flex-wrap: wrap;
+}
+
+:where(.bit-crd-hac:has(> .bit-crd-act:not(:empty))) > .bit-crd-htx {
+    max-width: max-content;
+    margin-inline-end: auto;
+    flex-basis: min(#{spacing(12)}, 33%);
+}
+
+// On a line of their own the actions are held to the header and may wrap in turn, each line of them at its end - as far
+// as the header itself may, so the actions of one an app keeps on one line stay on one too. Only what is as wide as its
+// content does: buttons, links, icons, and the menus, tooltips and callouts of the library with the popups they render
+// beside them, or a dialog, a modal or a panel, which take no room in the slot. A control as wide as the slot it is in (a
+// dropdown, a stack, a FullWidth menu) would take a line for itself wherever the slot may wrap, however wide the card is,
+// so a slot holding one shrinks what it holds instead. The max-width does it rather than a flex-shrink, which would
+// also stack the actions beside the title of a header an app keeps on one line.
+//
+// The slot is above the stretched link of the card, so the room beside a wrapped line of actions does nothing on a click,
+// as the gaps between them do not - a near miss of a button never opens the card - and the cursor says so.
+:where(.bit-crd-hac) > .bit-crd-act {
+    cursor: default;
+    max-width: 100%;
+    justify-content: safe flex-end;
+}
+
+$crd-act-inline: 'button, a, span, i, '
+               + '.bit-drm:not(.bit-drm-flw), .bit-drm-ovl, .bit-drm-cal, '
+               + '.bit-mnb:not(.bit-mnb-flw), .bit-mnb-pnt, .bit-mnb-ovl, .bit-mnb-cal, '
+               + '.bit-ttp:not(.bit-ttp-flw), '
+               + '.bit-clo, .bit-clo-pnt, .bit-clo-ovl, .bit-clo-arw, .bit-clo-cal, '
+               + '.bit-dlg, .bit-mdl, .bit-pnl';
+
+:where(.bit-crd-hac) > .bit-crd-act:where(:not(:has(> :not(#{$crd-act-inline})))) {
+    flex-wrap: inherit;
+}
+
 .bit-crd-bdy {
     min-width: 0;
     flex: 1 1 auto;

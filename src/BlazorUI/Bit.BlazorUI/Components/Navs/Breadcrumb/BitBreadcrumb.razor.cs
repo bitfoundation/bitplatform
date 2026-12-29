@@ -11,6 +11,7 @@ namespace Bit.BlazorUI;
 public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     private bool _isCalloutOpen;
+    private BitInPageHref? _inPageHref;
     private bool _optionsOrderDirty;
     private bool _focusFirstItemOnOpen;
     private bool _isOverflowExpanded;
@@ -322,7 +323,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     /// search engines read to show the hierarchy of the page in their results.
     /// <br />
     /// The whole hierarchy is written, including the items the overflow menu holds, and the Href of each
-    /// item is resolved against the base address of the app. It is off by default.
+    /// item is resolved against the base address of the app - an in-page one (<c>#section</c>) against the page the
+    /// breadcrumb is on, without its query string. It is off by default.
     /// </summary>
     [Parameter] public bool StructuredData { get; set; }
 
@@ -689,7 +691,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
 
         await CloseCallout();
 
-        await FocusOverflowButton();
+        // A link to a place in the page has just scrolled there, which the focus must not scroll it back from.
+        await FocusOverflowButton(preventScroll: BitNavUrlMatcher.LeadsInPage(GetRawItemHref(item), _navigationManager));
     }
 
     // The overflow button either reveals the collapsed items in place or opens them in a menu, and in the
@@ -1084,8 +1087,12 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     // either one keeps its address but renders none.
     private string? GetItemHref(TItem item)
     {
-        return GetIsDisabled(item) is false && IsPlainText(item) is false ? GetRawItemHref(item) : null;
+        return GetIsDisabled(item) is false && IsPlainText(item) is false ? ResolveHref(GetRawItemHref(item)) : null;
     }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_navigationManager, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
 
     // Opening a link in another browsing context hands the opener over to it unless it is turned down,
     // which the rel of the link does, by the rule every anchor of the library shares (BitNewTabUtils).
@@ -1602,9 +1609,9 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
         catch (JSException) { } // the trail may already be gone with the items it revealed
     }
 
-    private async Task FocusOverflowButton()
+    private async Task FocusOverflowButton(bool preventScroll = false)
     {
-        await _overflowButtonRef.FocusSafelyAsync();
+        await _overflowButtonRef.FocusSafelyAsync(preventScroll);
     }
 
     private string GetItemKey(TItem item, string defaultKey)
@@ -1662,12 +1669,23 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     }
 
     // The address of a step of the hierarchy is an absolute one for a search engine, which the base
-    // address of the app is what turns the relative addresses of the items into.
+    // address of the app is what turns the relative addresses of the items into (an in-page one names its page first).
     private string? GetStructuredDataUrl(TItem item)
     {
-        var href = GetRawItemHref(item);
+        var rawHref = GetRawItemHref(item);
+        var href = ResolveHref(rawHref);
 
         if (href.HasValue() is false) return null;
+
+        // The query string belongs to the visit (a campaign, a session), so it is not published as a part of the
+        // address of the page, while the link the reader follows keeps it.
+        if (BitInPageHref.IsInPage(rawHref))
+        {
+            var page = href![..^rawHref!.Length];
+            var queryIndex = page.IndexOf('?');
+
+            href = $"{(queryIndex < 0 ? page : page[..queryIndex])}{rawHref}";
+        }
 
         try
         {
@@ -1681,6 +1699,8 @@ public partial class BitBreadcrumb<[DynamicallyAccessedMembers(DynamicallyAccess
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
 
