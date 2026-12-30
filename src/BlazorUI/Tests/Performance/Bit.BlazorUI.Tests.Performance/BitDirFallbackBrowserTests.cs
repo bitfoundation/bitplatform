@@ -246,9 +246,10 @@ public class BitDirFallbackBrowserTests : PerformanceTestBase
         AssertSet(nested, ltr, rtl, expected, "Dir=Ltr inside a right-to-left component of its own kind, without :dir()");
     }
 
-    // Drops the :dir() rules, then waits out the transitions that starts: a part that animates the property its
-    // right-to-left rule turns (the chevron of BitAiToolCallView turns on a transform transition) still
-    // reads its old value the moment the rule goes, which says nothing about the rules left.
+    // Drops the :dir() rules, then waits out the transitions that starts: a part that animated the property its
+    // right-to-left rule turns would still read its old value the moment the rule goes, which says nothing about the
+    // rules left. No probe has such a part today (the chevron of BitAiToolCallView animates its transform, but is
+    // mirrored by its scale), so the wait is there for the next one that does.
     private async Task<int> DropDirAndSettle()
     {
         var dropped = await Page.EvaluateAsync<int>(DropDir);
