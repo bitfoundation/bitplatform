@@ -29,6 +29,9 @@ public class BitDatePickerResponsiveE2ETests : BitDatePickersE2ETestBase
 
         await Input(rootId).TapAsync();
         await Expect(Input(rootId)).ToHaveAttributeAsync("aria-expanded", "true");
+        // The opacity tells an open Responsive panel from a closed one only: a callout that is not Responsive reads 1
+        // before it is shown too, so it is waited to be shown and to slide in first.
+        await SettleAsync(Callout(pid));
         await Expect(Callout(pid)).ToHaveCSSAsync("opacity", "1");
 
         return pid;

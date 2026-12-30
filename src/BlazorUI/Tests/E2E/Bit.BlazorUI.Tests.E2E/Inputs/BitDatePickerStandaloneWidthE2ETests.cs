@@ -55,8 +55,11 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
         var needed = await PanesWidthAsync(pid, sidePane);
         await AssertBesideTheDaysAsync(pid, sidePane);
 
+        // The room is checked in the frame after the one the resize is laid out in, and the panes fold only once .NET has
+        // answered what the check reports.
         await ResizeAsync(box, needed + 2);
-        await CatchUpWithThePageAsync();
+        await NextFramesAsync();
+        await PingAsync();
         await AssertBesideTheDaysAsync(pid, sidePane);
 
         await ResizeAsync(box, needed - 2);
@@ -137,7 +140,9 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
         await other.FocusAsync();
         await ResizeAsync("plain", 300);
         await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToHaveCountAsync(0);
-        await CatchUpWithThePageAsync();
+        // A focus .NET moves after the fold arrives after its render, and before the render that brings the pane back.
+        await ResizeAsync("plain", 900);
+        await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToHaveCountAsync(1);
         await Expect(other).ToBeFocusedAsync();
     }
 
@@ -184,6 +189,7 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
             document.body.prepend(calendar);
             BitBlazorUI.Calendars.watchWidth(calendar.id, { invokeMethodAsync: () => Promise.resolve() }, true);
         }");
+        await NextFramesAsync();
         await CatchUpWithThePageAsync();
         Assert.IsFalse(await Page.EvaluateAsync<bool>("() => window.endedListeners.includes('resize')"));
 

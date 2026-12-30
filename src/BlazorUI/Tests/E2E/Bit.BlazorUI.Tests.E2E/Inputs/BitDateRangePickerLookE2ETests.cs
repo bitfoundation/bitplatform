@@ -51,6 +51,7 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
         await Input(rootId).ClickAsync();
         await Expect(Callout(pid)).ToBeVisibleAsync();
         await SettleAsync(Callout(pid));
+        await FocusEntersTheCalloutAsync(pid);
 
         return pid;
     }
@@ -308,6 +309,8 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
         await Expect(Callout(pid).Locator(".bit-dtrp-nbt[title='Go to previous month']")).ToHaveCSSAsync("opacity", "0.5");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Callout(pid)).ToBeHiddenAsync();
+        // The closed picker takes the focus back a round trip later, so the next field is focused only after that.
+        await Expect(Input("drp-styles")).ToBeFocusedAsync();
 
         var classed = Page.Locator("#drp-classes");
         await Expect(classed).ToHaveClassAsync(HasClass("e2e-c-root"));

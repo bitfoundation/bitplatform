@@ -2239,40 +2239,22 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             curValue.EndDate = null;
         }
 
-        var hour = curValue.StartDate.HasValue ? _endTimeHour : _startTimeHour;
-        var minute = curValue.StartDate.HasValue ? _endTimeMinute : _startTimeMinute;
+        var completesRange = curValue.StartDate.HasValue;
+
+        var hour = completesRange ? _endTimeHour : _startTimeHour;
+        var minute = completesRange ? _endTimeMinute : _startTimeMinute;
 
         selectedDate = selectedDate.AddHours(hour);
         selectedDate = selectedDate.AddMinutes(minute);
 
         var selectedDateTimeOffset = new DateTimeOffset(selectedDate, _timeZone.GetUtcOffset(selectedDate));
-        if (curValue.StartDate.HasValue is false)
+        if (completesRange)
         {
-            curValue.StartDate = selectedDateTimeOffset;
+            curValue.EndDate = selectedDateTimeOffset;
         }
         else
         {
-            curValue.EndDate = selectedDateTimeOffset;
-
-            // A one-way bound IsOpen cannot be closed by the selection, so the callout stays open on the
-            // range that was just completed instead - the selection itself still goes through. A callout
-            // waiting for its Apply button stays open for the same reason.
-            if (AutoClose && AutoApply && Standalone is false &&
-                (IsOpenHasBeenSet is false || IsOpenChanged.HasDelegate))
-            {
-                await AssignIsOpenInternal(false);
-
-                await ToggleCallout();
-
-                await OnClose.InvokeAsync();
-
-                // The day that was activated is inside the callout that just closed, so the focus has to be
-                // handed back to the input - otherwise a keyboard selection drops the focus onto the body.
-                if (IsOpen is false)
-                {
-                    await InputElement.FocusSafelyAsync();
-                }
-            }
+            curValue.StartDate = selectedDateTimeOffset;
         }
 
         if (curValue.EndDate.HasValue && curValue.StartDate > curValue.EndDate)
@@ -2310,11 +2292,14 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             }
         }
 
-        CurrentValue = new BitDateRangePickerValue
+        // The value is set before the callout closes: closing it takes round trips on a Blazor Server app, and a form
+        // submitted meanwhile, or an OnClose handler reading the bound value, would still get a range without its end.
+        var pickedValue = new BitDateRangePickerValue
         {
             StartDate = curValue.StartDate,
             EndDate = curValue.EndDate
         };
+        CurrentValue = pickedValue;
 
         // The days ExcludeDisabledDates puts out of reach follow the start just picked (or are lifted by the end), now
         // rather than at the next parameter set: the focus below and the render read them.
@@ -2334,13 +2319,33 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         GenerateMonthData(_currentYear, _currentMonth);
 
+        // A one-way bound IsOpen cannot be closed by the selection, so the callout stays open on the
+        // range that was just completed instead - the selection itself still goes through. A callout
+        // waiting for its Apply button stays open for the same reason.
+        if (completesRange && AutoClose && AutoApply && Standalone is false &&
+            (IsOpenHasBeenSet is false || IsOpenChanged.HasDelegate))
+        {
+            await AssignIsOpenInternal(false);
+
+            await ToggleCallout();
+
+            await OnClose.InvokeAsync();
+
+            // The day that was activated is inside the callout that just closed, so the focus has to be
+            // handed back to the input - otherwise a keyboard selection drops the focus onto the body.
+            if (IsOpen is false)
+            {
+                await InputElement.FocusSafelyAsync();
+            }
+        }
+
         await NotifyMonthChange(previousYear, previousMonth);
 
         // With a MinRange, the start just picked disables its own day and the days around it until the end is picked,
         // and a disabled button cannot keep the focus: the browser drops it onto the body, outside the open callout,
         // and a keyboard user loses their place. It moves to the nearest day that can close the range instead - one
         // on screen when there is one, so a click does not slide the calendar away.
-        if (CurrentValue?.StartDate is not null && CurrentValue.EndDate.HasValue is false && IsDayDisabled(pickedDay))
+        if (completesRange is false && CurrentValue?.StartDate is not null && CurrentValue.EndDate.HasValue is false && IsDayDisabled(pickedDay))
         {
             var later = FindEnabledDay(pickedDay, 1);
             var earlier = FindEnabledDay(pickedDay, -1);
@@ -2361,7 +2366,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
             }
         }
 
-        await OnSelectDate.InvokeAsync(CurrentValue);
+        // The range picked rather than CurrentValue, which a page that has not taken the new value yet may have set
+        // back while the callout was closing.
+        await OnSelectDate.InvokeAsync(pickedValue);
     }
 
     private async Task SelectPreset(BitDateRangePickerPreset preset)

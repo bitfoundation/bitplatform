@@ -50,6 +50,7 @@ public class BitDatePickerLookE2ETests : BitDatePickersE2ETestBase
         await Input(rootId).ClickAsync();
         await Expect(Callout(pid)).ToBeVisibleAsync();
         await SettleAsync(Callout(pid));
+        await FocusEntersTheCalloutAsync(pid);
 
         return pid;
     }
@@ -393,6 +394,8 @@ public class BitDatePickerLookE2ETests : BitDatePickersE2ETestBase
         await Expect(MonthCell(pid, 3)).ToHaveCSSAsync("font-weight", "700");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Callout(pid)).ToBeHiddenAsync();
+        // The closed picker takes the focus back a round trip later, so the next field is focused only after that.
+        await Expect(Input("dp-styles")).ToBeFocusedAsync();
 
         var classed = Page.Locator("#dp-classes");
         await Expect(classed).ToHaveClassAsync(HasClass("e2e-c-root"));

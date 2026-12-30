@@ -304,9 +304,18 @@ public class BitCalendarE2ETests : E2ETestBase
         await Expect(Month("cal-minmax", 2)).ToBeDisabledAsync();
         await Expect(Month("cal-minmax", 3)).ToBeEnabledAsync();
 
-        await Day("cal-minmax", "2024-03-10").FocusAsync();
+        await Day("cal-minmax", "2024-03-11").FocusAsync();
         await Page.Keyboard.PressAsync("ArrowLeft");
         await Expect(Day("cal-minmax", "2024-03-10")).ToBeFocusedAsync();
+        await Expect(Day("cal-minmax", "2024-03-10")).ToHaveAttributeAsync("tabindex", "0");
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        // The day has the focus already, so the key is waited to be answered first: .NET asks the page for the direction
+        // before it moves the focus, so two later clicks are answered, the second one after the move there would be.
+        await Day("cal-basic", "2024-03-21").ClickAsync();
+        await Expect(Span("basic-value")).ToHaveTextAsync("2024-03-21 00:00 +00:00");
+        await Day("cal-basic", "2024-03-22").ClickAsync();
+        await Expect(Span("basic-value")).ToHaveTextAsync("2024-03-22 00:00 +00:00");
+        await Expect(Day("cal-minmax", "2024-03-10")).ToHaveAttributeAsync("tabindex", "0");
 
         // The year navigation of the month picker stops at the year of the bound.
         for (var i = 0; i < 5; i++)
@@ -630,11 +639,17 @@ public class BitCalendarE2ETests : E2ETestBase
         await open.ClickAsync();
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToBeVisibleAsync();
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToHaveAttributeAsync("data-bit-esc", "claim");
+        // Each press takes its own button away, so .NET hands the focus on to the day a round trip later; nothing else is
+        // focused before that, or the late focus would take the Escape away from the overlay.
+        await Expect(Day(id, "2024-03-15")).ToBeFocusedAsync();
 
         await Page.Locator($"#{id} button[aria-label='Close the clock']").ClickAsync();
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToHaveCountAsync(0);
+        await Expect(Day(id, "2024-03-15")).ToBeFocusedAsync();
 
         await open.ClickAsync();
+        await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToBeVisibleAsync();
+        await Expect(Day(id, "2024-03-15")).ToBeFocusedAsync();
         await HourInput(id).FocusAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToHaveCountAsync(0);
@@ -1367,6 +1382,41 @@ public class BitCalendarE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task EscapeInADialog_PressedBeforeTheFocusEntersTheEventDialog_ClosesTheEventDialogOnly()
+    {
+        await OpenAsync(Url);
+
+        await Page.Locator("#btn-open-dialog").ClickAsync();
+        await Expect(Root("cal-in-dialog")).ToBeVisibleAsync();
+        await Expect(Page.Locator("[role=dialog]:has(#cal-in-dialog) :focus")).ToHaveCountAsync(1);
+
+        // The key is pressed the moment the event dialog is in the page, which is before .NET has moved the focus into it.
+        await Page.EvaluateAsync(@"() => {
+            const calendar = document.getElementById('cal-in-dialog');
+            new MutationObserver((_, observer) => {
+                if (!calendar.querySelector('.bit-cal-emc')) return;
+                observer.disconnect();
+                window.escapedFrom = document.activeElement.id;
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+            }).observe(calendar, { childList: true, subtree: true });
+        }");
+
+        var day = Day("cal-in-dialog", "2024-03-12");
+        await day.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Page.WaitForFunctionAsync("() => window.escapedFrom !== undefined");
+        Assert.AreEqual(await day.GetAttributeAsync("id"), await Page.EvaluateAsync<string>("() => window.escapedFrom"));
+
+        await Expect(EventDialog("cal-in-dialog")).ToHaveCountAsync(0);
+        await Expect(day).ToBeFocusedAsync();
+        await Expect(Span("dialog-open")).ToHaveTextAsync("True");
+
+        // With the event dialog gone, the next press is the one of the dialog around the calendar.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Span("dialog-open")).ToHaveTextAsync("False");
+    }
+
+    [TestMethod]
     public async Task EscapeInADialog_IsTakenByTheCalendarWhileItsOverlayIsOpenAndLeftToTheDialogAfter()
     {
         await OpenAsync(Url);
@@ -1385,6 +1435,8 @@ public class BitCalendarE2ETests : E2ETestBase
         await Expect(Page.Locator("#cal-in-dialog .bit-cal-mwp")).ToHaveCountAsync(0);
         await Expect(Span("dialog-open")).ToHaveTextAsync("True");
         await Expect(Root("cal-in-dialog")).ToBeVisibleAsync();
+        // The day the focus is handed back to; pressed before that, the next day would lose the focus to it.
+        await Expect(Day("cal-in-dialog", "2024-03-15")).ToBeFocusedAsync();
 
         // The event dialog of the calendar takes its own Escape too.
         await Day("cal-in-dialog", "2024-03-12").ClickAsync();
@@ -1484,6 +1536,8 @@ public class BitCalendarE2ETests : E2ETestBase
 
         await Day("cal-motion", "2024-03-12").ClickAsync();
         StringAssert.StartsWith(await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration"), "0.1s");
+        // The dialog moves the focus into itself once it is open, and closes on an Escape pressed inside it only.
+        await Expect(EventDialog("cal-motion").Locator(":focus")).ToHaveCountAsync(1);
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator("#cal-motion .bit-cal-eov")).ToHaveCountAsync(0);
 
@@ -1492,7 +1546,9 @@ public class BitCalendarE2ETests : E2ETestBase
         await Day("cal-motion", "2024-03-12").ClickAsync();
         var reduced = await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration");
         Assert.IsFalse(reduced.StartsWith("0.1s"), $"Reduced motion collapses the overlay animation ({reduced}).");
+        await Expect(EventDialog("cal-motion").Locator(":focus")).ToHaveCountAsync(1);
         await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#cal-motion .bit-cal-eov")).ToHaveCountAsync(0);
 
         await Expect(Root("cal-motion-forced")).ToHaveClassAsync(HasClass("bit-fam"));
         await Day("cal-motion-forced", "2024-03-12").ClickAsync();

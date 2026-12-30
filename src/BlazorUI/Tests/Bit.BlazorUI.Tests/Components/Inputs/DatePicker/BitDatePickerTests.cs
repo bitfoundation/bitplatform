@@ -2483,6 +2483,36 @@ public class BitDatePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDatePickerShouldHaveSetThePickedDateByTheTimeItClosesOnIt()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var isOpen = true;
+        DateTimeOffset? value = new DateTimeOffset(2024, 6, 5, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset? valueOnIsOpenChanged = null;
+        DateTimeOffset? valueOnClose = null;
+        DateTimeOffset? selected = null;
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Bind(p => p.IsOpen, isOpen, v => { isOpen = v; valueOnIsOpenChanged = value; });
+            parameters.Add(p => p.OnClose, () => valueOnClose = value);
+            parameters.Add(p => p.OnSelectDate, v => selected = v);
+        });
+
+        component.Find("[id$='-day-2024-06-20']").Click();
+
+        // A form submitted, or a handler run, while the callout closes gets the date that was just picked.
+        Assert.IsFalse(isOpen);
+        Assert.AreEqual(20, valueOnIsOpenChanged!.Value.Day);
+        Assert.AreEqual(20, valueOnClose!.Value.Day);
+        Assert.AreEqual(20, selected!.Value.Day);
+    }
+
+    [TestMethod]
     public async Task BitDatePickerShouldCloseWithoutTakingTheFocusBackWhenTheJsSideDismissesIt()
     {
         var closed = 0;

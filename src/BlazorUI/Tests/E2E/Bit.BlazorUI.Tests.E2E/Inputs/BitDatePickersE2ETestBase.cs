@@ -49,6 +49,25 @@ public abstract class BitDatePickersE2ETestBase : E2ETestBase
     }
 
     /// <summary>
+    /// Waits until the focus is inside the open callout. It follows a round trip after the callout is shown, and a key
+    /// pressed before that is not the callout's. A picker that takes typed text leaves the focus on its field instead.
+    /// </summary>
+    protected Task FocusEntersTheCalloutAsync(string pickerId)
+    {
+        return Page.WaitForFunctionAsync("id => document.getElementById(id)?.contains(document.activeElement)", $"{pickerId}-callout");
+    }
+
+    /// <summary>
+    /// Waits for an answer of .NET to a click made now, which comes after its answers to all the page reported before it.
+    /// </summary>
+    protected async Task PingAsync()
+    {
+        var pings = int.Parse(await Page.Locator("#pings").InnerTextAsync(), CultureInfo.InvariantCulture);
+        await Page.Locator("#btn-ping").DispatchEventAsync("click");
+        await Expect(Page.Locator("#pings")).ToHaveTextAsync((pings + 1).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
     /// Waits until no animation of the element or of anything inside it is running any more - the entry animation
     /// of a callout slides it into place, so it is measured once it has arrived there.
     /// </summary>

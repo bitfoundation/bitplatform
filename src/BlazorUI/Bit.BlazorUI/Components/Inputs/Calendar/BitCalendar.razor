@@ -260,9 +260,13 @@
                                        description of its grid, which a screen reader reads as the focus enters it
                                        rather than after every day arrowed over - and which holds whether any day of
                                        the month can be picked or not. The grid itself takes no aria-required, which
-                                       is not a state of its role. *@
+                                       is not a state of its role.
+
+                                       While the event dialog is open a day claims the Escape as the dialog does
+                                       (see EventDialogDayEscapeClaim). *@
                                     <button @onclick="() => HandleDayClick(date, dayEvents)"
                                             @onkeydown="e => HandleDayKeyDown(e, date)"
+                                            data-bit-esc="@EventDialogDayEscapeClaim"
                                             type="button"
                                             role="gridcell"
                                             id="@GetDayButtonId(date)"
