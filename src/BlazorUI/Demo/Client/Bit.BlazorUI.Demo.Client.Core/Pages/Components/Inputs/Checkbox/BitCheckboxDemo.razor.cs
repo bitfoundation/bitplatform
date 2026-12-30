@@ -513,7 +513,7 @@ public partial class BitCheckboxDemo
         new()
         {
             Name = "--bit-Checkbox-error-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err-fg",
             Description = "Color of the error message under the checkbox. The box and the card of an invalid checkbox keep the error color of the theme.",
         },
         new()

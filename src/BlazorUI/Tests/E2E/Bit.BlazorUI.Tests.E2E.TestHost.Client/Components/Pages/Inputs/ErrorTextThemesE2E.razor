@@ -1,0 +1,71 @@
+﻿@page "/e2e/error-text-themes"
+
+@* Every input that says what is wrong with its value, saying it on each of the three surfaces a page is made of. A test sets
+   each packaged theme on the page and measures the messages over what is behind them. *@
+
+@* The three packaged design systems are override-only bundles, linked after the core stylesheet. *@
+<HeadContent>
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" />
+</HeadContent>
+
+<PageTitle>Error text themes E2E</PageTitle>
+
+<h1>Error text: themes</h1>
+
+<E2EStatus />
+
+@foreach (var surface in _surfaces)
+{
+    <E2ESection @key="surface" Id="@($"err-{surface}")" Title="@($"On the {surface} background")" style="@($"color: var(--bit-clr-fg-pri); background-color: var(--bit-clr-bg-{surface});")">
+        <BitTextField Label="Text" ErrorMessage="@Message" />
+        <BitNumberField TValue="int" Label="Number" ErrorMessage="@Message" />
+        <BitDropdown Label="Choice" Items="_items" TItem="BitDropdownItem<string>" TValue="string" ErrorMessage="@Message" />
+        <BitDatePicker Label="Date" ErrorMessage="@Message" />
+        <BitDateRangePicker Label="Dates" ErrorMessage="@Message" />
+        <BitTimePicker Label="Time" ErrorMessage="@Message" />
+        <BitCheckbox Label="Agree" ErrorMessage="@Message" />
+        <BitChoiceGroup Label="Radio" Items="_choices" TItem="BitChoiceGroupItem<string>" TValue="string" ErrorMessage="@Message" />
+        <BitColorPicker ErrorMessage="@Message" />
+        <BitFileInput Label="File" ErrorMessage="@Message" />
+        <BitOtpInput Label="Code" Length="4" Invalid Description="@Message" />
+        <BitRating Label="Rating" ErrorMessage="@Message" />
+        <BitSearchBox Label="Search" ErrorMessage="@Message" />
+        <BitSlider Label="Slider" ErrorMessage="@Message" />
+        @* The one of them only a form can make invalid. *@
+        <EditForm EditContext="_context">
+            <BitTagsInput Label="Tags" Description="@Message" @bind-Value="_model.Tags" />
+        </EditForm>
+        <BitToggle Label="Toggle" ErrorMessage="@Message" />
+        <BitListBox Label="List" Items="_list" TItem="BitListBoxItem<string>" TValue="string" ErrorMessage="@Message" />
+        <BitCountryPicker Label="Country" ErrorMessage="@Message" />
+        <BitPhoneInput Label="Phone" ErrorMessage="@Message" />
+        <BitTimeZonePicker TValue="string" Label="Time zone" ErrorMessage="@Message" />
+        <BitTransferList TItem="BitListBoxItem<string>" TValue="string" Label="Transfer" Items="_list" ErrorMessage="@Message" Height="4rem" />
+        <BitStepper Items="_steps" TItem="BitStepperItem" />
+    </E2ESection>
+}
+
+@code {
+    private const string Message = "This is wrong";
+
+    private readonly Model _model = new();
+    private EditContext _context = default!;
+    private readonly string[] _surfaces = ["pri", "sec", "ter"];
+    private readonly List<BitDropdownItem<string>> _items = [new() { Text = "One", Value = "one" }];
+    private readonly List<BitChoiceGroupItem<string>> _choices = [new() { Text = "One", Value = "one" }];
+    private readonly List<BitListBoxItem<string>> _list = [new() { Text = "One", Value = "one" }];
+    private readonly List<BitStepperItem> _steps = [new() { Text = Message, IsError = true }, new() { Text = "Next" }];
+
+    protected override void OnInitialized()
+    {
+        _context = new(_model);
+        new ValidationMessageStore(_context).Add(() => _model.Tags!, Message);
+    }
+
+    private sealed class Model
+    {
+        public ICollection<string>? Tags { get; set; }
+    }
+}

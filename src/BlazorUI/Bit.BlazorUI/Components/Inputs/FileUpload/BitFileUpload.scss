@@ -50,8 +50,8 @@
 //   --bit-FileUpload-list-max-height            tallest the file list grows before it
 //                                               scrolls, for a folder or a long batch          (default: none)
 //
-//   --bit-FileUpload-success-color              status line of a completed file                (default: $clr-suc)
-//   --bit-FileUpload-error-color                status line of a failed or rejected file       (default: $clr-err)
+//   --bit-FileUpload-success-color              status line of a completed file                (default: $clr-suc-fg)
+//   --bit-FileUpload-error-color                status line of a failed or rejected file       (default: $clr-err-fg)
 //   --bit-FileUpload-paused-color               status line of a paused or canceled file       (default: $clr-pri)
 //   --bit-FileUpload-preloaded-color            status line of a file that was already on
 //                                               the server when the list was built             (default: $clr-fg-sec)
@@ -493,13 +493,13 @@ $upl-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
 
 .bit-upl-uld {
     .bit-upl-us {
-        color: var(--bit-FileUpload-success-color, #{$clr-suc});
+        color: var(--bit-FileUpload-success-color, #{$clr-suc-fg});
     }
 }
 
 .bit-upl-fld {
     .bit-upl-us {
-        color: var(--bit-FileUpload-error-color, #{$clr-err});
+        color: var(--bit-FileUpload-error-color, #{$clr-err-fg});
     }
 }
 

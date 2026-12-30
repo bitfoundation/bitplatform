@@ -8,7 +8,7 @@
 //   --bit-InfiniteScrolling-status-padding        padding of every status block               (default: spacing(1))
 //   --bit-InfiniteScrolling-status-gap            room between the spinner and its text       (default: spacing(1))
 //   --bit-InfiniteScrolling-status-text-align     alignment of every status block             (default: center)
-//   --bit-InfiniteScrolling-error-color           text of the default error block            (default: $clr-err)
+//   --bit-InfiniteScrolling-error-color           text of the default error block            (default: $clr-err-fg)
 //   --bit-InfiniteScrolling-spinner-size          diameter of the default loading spinner     (default: $siz-icon-md)
 //   --bit-InfiniteScrolling-spinner-color         the spinner's moving arc                    (default: $clr-pri)
 //   --bit-InfiniteScrolling-spinner-track-color   the ring the arc travels on                 (default: $clr-brd-pri)
@@ -176,7 +176,7 @@ $isc-ring-room: calc(#{$shp-focus-ring-offset} + #{$shp-focus-ring-width});
 // The message sits on the list's own ground, so it takes the error color itself; $clr-err-text is the text
 // color ON an error fill.
 .bit-isc-err {
-    color: var(--bit-InfiniteScrolling-error-color, #{$clr-err});
+    color: var(--bit-InfiniteScrolling-error-color, #{$clr-err-fg});
 }
 
 // A link-like button with the least style a control can get away with: a primary-colored label, no box of

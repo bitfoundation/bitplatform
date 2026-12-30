@@ -25,7 +25,7 @@
 //                                            in the tab order                              (default: $clr-fg-dis)
 //   --bit-Toggle-error-color                 stroke, checked fill, state text, error
 //                                            message and focus ring while the state
-//                                            is invalid                                    (default: $clr-err)
+//                                            is invalid                                    (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-Toggle-required-color              the asterisk of a required toggle             (default: $clr-req)
 //   --bit-Toggle-focus-color                 focus ring color                              (default: $clr-pri-focus)
 //   --bit-Toggle-track-width                 smallest width of the track; it still grows
@@ -216,7 +216,7 @@ $tgl-private-properties: clr, clr-hover, clr-text, clr-focus, gap, trk-w-base, t
         }
 
         .bit-tgl-stx {
-            color: var(--bit-Toggle-error-color, #{$clr-err});
+            color: var(--bit-Toggle-error-color, #{$clr-err-fg});
         }
 
         &.bit-tgl-chk {
@@ -380,7 +380,7 @@ $tgl-private-properties: clr, clr-hover, clr-text, clr-focus, gap, trk-w-base, t
     order: var(--bit-tgl-erm-order);
     overflow-wrap: break-word;
     flex-basis: var(--bit-tgl-line-basis);
-    color: var(--bit-Toggle-error-color, #{$clr-err});
+    color: var(--bit-Toggle-error-color, #{$clr-err-fg});
     font-size: var(--bit-tgl-des-fontsize, var(--bit-Toggle-error-font-size, #{$tg-fs-xs}));
 }
 

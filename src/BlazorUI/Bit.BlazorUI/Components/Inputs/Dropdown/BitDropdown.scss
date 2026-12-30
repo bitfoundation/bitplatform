@@ -16,7 +16,7 @@
 //   --bit-Dropdown-hover-border-color      border on hover                          (default: $clr-brd-pri-hover)
 //   --bit-Dropdown-focus-color             focus indicator color                    (default: $clr-pri-focus)
 //   --bit-Dropdown-invalid-color           border, focus indicator and ErrorMessage
-//                                          text while the value is rejected         (default: $clr-err / $clr-err-focus)
+//                                          text while the value is rejected         (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-Dropdown-disabled-color          text and glyphs when disabled            (default: $clr-fg-dis)
 //   --bit-Dropdown-disabled-background     background when disabled                 (default: $clr-bg-dis)
 //   --bit-Dropdown-disabled-border-color   border when disabled                     (default: $clr-brd-dis)
@@ -348,7 +348,7 @@ $drp-private-properties: sz-fs, sz-h, sz-itm-h, sz-itm-fs, sz-ico, sz-sel, role-
     overflow-wrap: break-word;
     padding-top: spacing(0.5);
     font-size: var(--bit-Dropdown-description-font-size, #{$tg-fs-2xs});
-    color: var(--bit-Dropdown-invalid-color, #{$clr-err});
+    color: var(--bit-Dropdown-invalid-color, #{$clr-err-fg});
 
     span {
         color: inherit;

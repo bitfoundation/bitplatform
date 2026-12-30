@@ -404,7 +404,7 @@ public partial class BitAiFormDemo
         new() { Name = "--bit-AiForm-legend-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the legend of a group of fields." },
         new() { Name = "--bit-AiForm-legend-font-size", DefaultValue = "var(--bit-tpg-fs-sm)", Description = "Size of the legend of a group of fields." },
         new() { Name = "--bit-AiForm-required-color", DefaultValue = "var(--bit-clr-req)", Description = "Color of the marker of a required list (the inputs mark themselves)." },
-        new() { Name = "--bit-AiForm-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the border of an invalid list and of the error messages the form renders itself." },
+        new() { Name = "--bit-AiForm-error-color", DefaultValue = "--bit-clr-err / --bit-clr-err-fg", Description = "Color of the border of an invalid list and of the error messages the form renders itself." },
         new() { Name = "--bit-AiForm-error-font-size", DefaultValue = "var(--bit-tpg-fs-2xs)", Description = "Size of the error messages the form renders itself." },
         new() { Name = "--bit-AiForm-actions-gap", DefaultValue = "spacing(1)", Description = "Room between the actions." },
         new() { Name = "--bit-AiForm-actions-justify", DefaultValue = "flex-end", Description = "How the actions, and the confirmation that replaces them, sit along their row." },

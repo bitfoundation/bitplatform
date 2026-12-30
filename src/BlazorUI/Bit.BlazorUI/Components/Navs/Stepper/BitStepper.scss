@@ -9,7 +9,7 @@
 //                                     and of their segments of the compact bar                   (default: $clr-pri)
 //   --bit-Stepper-active-text-color   number and icon color on that fill                         (default: $clr-pri-text)
 //   --bit-Stepper-error-color         fill of the indicator and color of the text of a step in error,
-//                                     and fill of its segment of the compact bar                 (default: $clr-err)
+//                                     and fill of its segment of the compact bar                 (default: $clr-err / $clr-err-fg)
 //   --bit-Stepper-connector-color     color of the line between two steps,
 //                                     and of the segments of the upcoming steps in the compact bar (default: $clr-brd-sec)
 //   --bit-Stepper-connector-width     thickness of the line between two steps                    (default: $shp-border-width-thick)
@@ -181,7 +181,7 @@ button.bit-str-btn {
 }
 
 .bit-str-err .bit-str-txt {
-    color: var(--bit-Stepper-error-color, #{$clr-err});
+    color: var(--bit-Stepper-error-color, #{$clr-err-fg});
 }
 
 .bit-str-con {
@@ -230,7 +230,7 @@ button.bit-str-btn {
 }
 
 .bit-str-cte {
-    color: var(--bit-Stepper-error-color, #{$clr-err});
+    color: var(--bit-Stepper-error-color, #{$clr-err-fg});
 }
 
 .bit-str-prg {

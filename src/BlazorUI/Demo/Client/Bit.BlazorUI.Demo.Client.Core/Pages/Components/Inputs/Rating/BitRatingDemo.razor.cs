@@ -543,7 +543,7 @@ public partial class BitRatingDemo
         new()
         {
             Name = "--bit-Rating-invalid-color",
-            DefaultValue = "--bit-clr-err (items), --bit-clr-err-focus (ring)",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "Color of both parts of the items, of the focus ring and of the error message while the value is invalid.",
         },
         new()

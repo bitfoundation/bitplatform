@@ -23,7 +23,7 @@
 //   --bit-PhoneInput-focus-color             focused frame, focus ring and the
 //                                            keyboard cues inside the field and list  (default: $clr-pri-focus)
 //   --bit-PhoneInput-invalid-color           frame, ring and message of a rejected
-//                                            value                                    (default: $clr-err / $clr-err-focus)
+//                                            value                                    (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-PhoneInput-disabled-color          text and glyphs when disabled            (default: $clr-fg-dis)
 //   --bit-PhoneInput-disabled-background     fill when disabled                       (default: $clr-bg-dis)
 //   --bit-PhoneInput-disabled-border-color   frame when disabled                      (default: $clr-brd-dis)
@@ -418,7 +418,7 @@ $phi-private-properties: sz-fs, sz-h, sz-pad, sz-icon, sz-itm-h, role-main, role
 .bit-phi-erm {
     @include phi-under-field;
 
-    color: var(--bit-PhoneInput-invalid-color, #{$clr-err});
+    color: var(--bit-PhoneInput-invalid-color, #{$clr-err-fg});
 
     span {
         color: inherit;

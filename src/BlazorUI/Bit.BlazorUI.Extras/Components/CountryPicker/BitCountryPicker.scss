@@ -23,7 +23,7 @@
 //   --bit-CountryPicker-focus-color             focused frame, focus ring and the
 //                                               keyboard cues inside the list            (default: $clr-pri-focus)
 //   --bit-CountryPicker-invalid-color           frame, ring and message of a rejected
-//                                               value                                    (default: $clr-err / $clr-err-focus)
+//                                               value                                    (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-CountryPicker-disabled-color          text and glyphs when disabled            (default: $clr-fg-dis)
 //   --bit-CountryPicker-disabled-background     fill when disabled                       (default: $clr-bg-dis)
 //   --bit-CountryPicker-disabled-border-color   frame when disabled                      (default: $clr-brd-dis)
@@ -295,7 +295,7 @@ $cnp-private-properties: sz-fs, sz-h, sz-pad, sz-icon, sz-itm-h, role-main, role
 .bit-cnp-erm {
     @include cnp-under-field;
 
-    color: var(--bit-CountryPicker-invalid-color, #{$clr-err});
+    color: var(--bit-CountryPicker-invalid-color, #{$clr-err-fg});
 
     span {
         color: inherit;

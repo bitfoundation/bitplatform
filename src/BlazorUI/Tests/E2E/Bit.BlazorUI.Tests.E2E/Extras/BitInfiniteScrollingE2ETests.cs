@@ -231,7 +231,7 @@ public class BitInfiniteScrollingE2ETests : E2ETestBase
         var error = List("isc-error").Locator(".bit-isc-err");
         await Expect(error).ToHaveTextAsync("Something went wrong while loading the items.");
         await Expect(error).ToHaveAttributeAsync("role", "alert");
-        await Expect(error).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err)"));
+        await Expect(error).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err-fg)"));
         await Expect(Log).ToHaveTextAsync("error:Server down");
         var button = Button("isc-error");
         await Expect(button).ToHaveTextAsync("Try again");

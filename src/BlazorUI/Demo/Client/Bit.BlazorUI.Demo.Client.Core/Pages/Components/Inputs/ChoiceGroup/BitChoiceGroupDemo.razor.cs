@@ -347,7 +347,7 @@ public partial class BitChoiceGroupDemo
         new()
         {
             Name = "--bit-ChoiceGroup-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
             Description = "Circle, card border and error message while the group is invalid. The focus ring keeps its own error color.",
         },
         new()

@@ -1596,7 +1596,7 @@ public class BitTextFieldE2ETests : E2ETestBase
         var counter = Page.Locator("#tf-count-over .bit-tfl-cnt");
         await Expect(counter).ToHaveTextAsync($"{"A value longer than the limit of the field".Length}/10");
         await Expect(counter).ToHaveClassAsync(HasClass("bit-tfl-cno"));
-        await Expect(counter).ToHaveCSSAsync("color", await ColorOfAsync("--bit-clr-err"));
+        await Expect(counter).ToHaveCSSAsync("color", await ColorOfAsync("--bit-clr-err-fg"));
     }
 
     [TestMethod]
@@ -2466,7 +2466,7 @@ public class BitTextFieldE2ETests : E2ETestBase
 
         var message = Page.Locator("#tf-errmsg .bit-tfl-erm");
         await Expect(message).ToHaveTextAsync("That user name is already taken.");
-        await Expect(message).ToHaveCSSAsync("color", await ColorOfAsync("--bit-clr-err"));
+        await Expect(message).ToHaveCSSAsync("color", await ColorOfAsync("--bit-clr-err-fg"));
         await Expect(Root("tf-errmsg")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Input("tf-errmsg")).ToHaveAttributeAsync("aria-invalid", "true");
         await Expect(Input("tf-errmsg")).ToHaveAttributeAsync("aria-describedby", (await message.GetAttributeAsync("id"))!);

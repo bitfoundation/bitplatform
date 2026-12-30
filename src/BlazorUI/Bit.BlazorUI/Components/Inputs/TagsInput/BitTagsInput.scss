@@ -24,7 +24,7 @@
 //   --bit-TagsInput-focus-border-color      rule around the focused field                     (default: $clr-pri)
 //   --bit-TagsInput-invalid-color           rule and helper text of a field failing validation, the mark a
 //                                           refused tag leaves on the field and on the chip it collided
-//                                           with, and the sentence saying why it was refused  (default: $clr-err)
+//                                           with, and the sentence saying why it was refused  (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-TagsInput-disabled-color          text of a disabled field and of its chips         (default: $clr-fg-dis)
 //   --bit-TagsInput-disabled-background     fill of a disabled field and of its chips         (default: $clr-bg-dis)
 //   --bit-TagsInput-disabled-border-color   rule of a disabled field and of its chips         (default: $clr-brd-dis)
@@ -178,7 +178,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
 //invalid color, so the field says why in words as well as in the rule it wears - a message a color alone
 //has to carry is a message half the readers of the page never get.
 .bit-tgi-ivm {
-    color: var(--bit-TagsInput-invalid-color, #{$clr-err});
+    color: var(--bit-TagsInput-invalid-color, #{$clr-err-fg});
 }
 
 //the announcement of an added, removed or rejected tag, the sentence telling what the keyboard can do with
@@ -818,7 +818,7 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     //the helper text is what says why the tags were refused, so it reads as the message of the error
     //state rather than as a hint standing next to it, and the failure is not carried by a color alone.
     .bit-tgi-dsc {
-        color: var(--bit-TagsInput-invalid-color, #{$clr-err});
+        color: var(--bit-TagsInput-invalid-color, #{$clr-err-fg});
     }
 
     .bit-tgi-cnt {

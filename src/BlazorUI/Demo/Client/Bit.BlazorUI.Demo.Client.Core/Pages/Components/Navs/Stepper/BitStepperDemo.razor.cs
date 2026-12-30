@@ -273,7 +273,7 @@ public partial class BitStepperDemo
         new() { Name = "--bit-Stepper-indicator-size", DefaultValue = "2rem", Description = "Diameter of the indicator of a step." },
         new() { Name = "--bit-Stepper-active-color", DefaultValue = "var(--bit-clr-pri)", Description = "Fill of the indicator of the completed and current steps, of the line after a completed step, and of their segments of the compact bar." },
         new() { Name = "--bit-Stepper-active-text-color", DefaultValue = "var(--bit-clr-pri-text)", Description = "Number and icon color on the active fill." },
-        new() { Name = "--bit-Stepper-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Fill of the indicator, and color of the text, of a step in error, and fill of its segment of the compact bar." },
+        new() { Name = "--bit-Stepper-error-color", DefaultValue = "--bit-clr-err / --bit-clr-err-fg", Description = "Fill of the indicator, and color of the text, of a step in error, and fill of its segment of the compact bar." },
         new() { Name = "--bit-Stepper-connector-color", DefaultValue = "var(--bit-clr-brd-sec)", Description = "Color of the line between two steps, and of the segments of the upcoming steps in the compact bar." },
         new() { Name = "--bit-Stepper-connector-width", DefaultValue = "var(--bit-shp-brd-width-thick)", Description = "Thickness of the line between two steps." },
     ];

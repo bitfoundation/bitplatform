@@ -305,8 +305,8 @@ public partial class BitAiPromptInputDemo
         new() { Name = "--bit-AiPromptInput-menu-max-height", DefaultValue = "var(--bit-siz-popup-max-height)", Description = "Height past which the menu scrolls." },
         new() { Name = "--bit-AiPromptInput-item-hover-background", DefaultValue = "var(--bit-clr-bg-pri-hover)", Description = "Fill of the option under the pointer, and of the one the arrow keys have reached." },
         new() { Name = "--bit-AiPromptInput-hint-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Color of the hint, the character counter, the descriptions of the options and the provisional dictation." },
-        new() { Name = "--bit-AiPromptInput-near-limit-color", DefaultValue = "var(--bit-clr-wrn)", Description = "Color of the counter of a MaxLength once the text is close to it." },
-        new() { Name = "--bit-AiPromptInput-over-limit-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the counter of a MaxLength once the text is past it." },
+        new() { Name = "--bit-AiPromptInput-near-limit-color", DefaultValue = "var(--bit-clr-wrn-fg)", Description = "Color of the counter of a MaxLength once the text is close to it." },
+        new() { Name = "--bit-AiPromptInput-over-limit-color", DefaultValue = "var(--bit-clr-err-fg)", Description = "Color of the counter of a MaxLength once the text is past it." },
         new() { Name = "--bit-AiPromptInput-disabled-color", DefaultValue = "var(--bit-clr-fg-dis)", Description = "Color of the text and of the placeholder of a composer whose Disabled is true." },
         new() { Name = "--bit-AiPromptInput-disabled-background", DefaultValue = "var(--bit-clr-bg-dis)", Description = "Fill of the frame of a composer whose Disabled is true." },
     ];

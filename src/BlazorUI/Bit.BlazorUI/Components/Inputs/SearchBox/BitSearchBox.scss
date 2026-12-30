@@ -24,7 +24,7 @@
 //   --bit-SearchBox-disabled-color              text, icon and affix color when disabled           (default: $clr-pri-dis-text)
 //   --bit-SearchBox-disabled-background         background and border color when disabled          (default: $clr-pri-dis)
 //   --bit-SearchBox-invalid-color               border and icon color of a rejected field, and the
-//                                               color of its error message                        (default: $clr-err)
+//                                               color of its error message                        (default: $clr-err / $clr-err-fg)
 //   --bit-SearchBox-label-color                 color of the label                                 (default: $clr-fg-pri)
 //   --bit-SearchBox-label-font-weight           weight of the label                                (default: $tg-field-label-font-weight)
 //   --bit-SearchBox-required-color              color of the asterisk of a required field          (default: $clr-req)
@@ -56,7 +56,7 @@
 //   --bit-SearchBox-callout-text-color          color of the header, the footer and the loading,
 //                                               empty and too-short messages                      (default: $clr-fg-pri / $clr-fg-sec)
 //   --bit-SearchBox-callout-failed-color        color of the message a failing suggest items
-//                                               provider is reported with                         (default: $clr-err)
+//                                               provider is reported with                         (default: $clr-err-fg)
 //   --bit-SearchBox-spinner-color               arc color of the loading spinner                   (default: $clr-pri)
 //   --bit-SearchBox-spinner-track-color         the ring the arc of the loading spinner travels on (default: $clr-brd-pri)
 //   --bit-SearchBox-spinner-size                diameter of the loading spinner, in the field and
@@ -772,7 +772,7 @@ $srb-private-properties: siz-height, siz-fontsize, siz-iconsize, siz-cbt-iconsiz
     padding-top: spacing(0.5);
     box-sizing: border-box;
     overflow-wrap: break-word;
-    color: var(--bit-srb-err-clr);
+    color: var(--bit-SearchBox-invalid-color, #{$clr-err-fg});
     font-size: var(--bit-SearchBox-footer-font-size, #{$tg-fs-2xs});
 }
 
@@ -1052,7 +1052,7 @@ $srb-cal-private-properties: siz-item-height, siz-item-fontsize, siz-spn-size, c
 // A search that could not run at all, which is told apart from one that found nothing by the same color
 // a rejected value is: it is a fault to react to, not an answer to read.
 .bit-srb-fld {
-    color: var(--bit-SearchBox-callout-failed-color, #{$clr-err});
+    color: var(--bit-SearchBox-callout-failed-color, #{$clr-err-fg});
 }
 
 // The callout carries the color role class of the component for exactly this, so the progress of a search is

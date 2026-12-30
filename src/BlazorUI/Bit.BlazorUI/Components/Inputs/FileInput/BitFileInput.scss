@@ -44,7 +44,7 @@
 //   --bit-FileInput-item-font-size            text size of the file name                       (default: $tg-fs-sm)
 //   --bit-FileInput-file-name-color           color of the file name                           (default: $clr-fg-pri)
 //   --bit-FileInput-file-size-color           color of the file size and of the folder         (default: $clr-fg-sec)
-//   --bit-FileInput-error-color               message and border of an invalid file item       (default: $clr-err)
+//   --bit-FileInput-error-color               message and border of an invalid file item       (default: $clr-err / $clr-err-fg)
 //   --bit-FileInput-invalid-color             role color, and focus ring, of the browse button
 //                                             while the value is invalid, and the error message
 //                                             under it                       (default: $clr-err / $clr-err-focus / $clr-err-fg)
@@ -438,7 +438,7 @@ $fin-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     }
 
     .bit-fin-msg {
-        color: var(--bit-FileInput-error-color, #{$clr-err});
+        color: var(--bit-FileInput-error-color, #{$clr-err-fg});
     }
 }
 

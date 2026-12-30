@@ -468,7 +468,7 @@ public partial class BitSliderDemo
         new()
         {
             Name = "--bit-Slider-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "The fill, the thumb ring, the focus ring and the error message while the value is invalid. The focus ring falls back to the error focus color rather than to --bit-clr-err.",
         },
         new()

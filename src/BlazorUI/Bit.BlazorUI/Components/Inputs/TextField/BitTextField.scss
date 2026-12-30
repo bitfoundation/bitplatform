@@ -63,7 +63,7 @@
 //   --bit-TextField-description-color       color of the description under the field        (default: $clr-fg-pri)
 //   --bit-TextField-count-color             color of the character counter                  (default: $clr-fg-sec)
 //   --bit-TextField-error-color             color of the message under a rejected value,
-//                                           and of a counter that is over the limit         (default: $clr-err)
+//                                           and of a counter that is over the limit         (default: $clr-err-fg)
 //   --bit-TextField-invalid-border-color    frame color of a rejected value                 (default: $clr-err)
 //   --bit-TextField-invalid-focus-color     focus ring color of a rejected value            (default: $clr-err-focus)
 //   --bit-TextField-footer-font-size        size of the description, the counter and the
@@ -575,11 +575,11 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
 .bit-tfl-erm {
     overflow-wrap: break-word;
     padding-top: var(--bit-TextField-footer-gap, #{spacing(0.625)});
-    color: var(--bit-TextField-error-color, #{$clr-err});
+    color: var(--bit-TextField-error-color, #{$clr-err-fg});
     font-size: var(--bit-TextField-footer-font-size, #{$tg-fs-2xs});
 
     span {
-        color: var(--bit-TextField-error-color, #{$clr-err});
+        color: var(--bit-TextField-error-color, #{$clr-err-fg});
     }
 }
 
@@ -619,7 +619,7 @@ $tfl-private-properties: font-size, line-height, min-height, icon-font-size, btn
 // A count above the limit is a state of the value, not a decoration of the counter, so it is colored like
 // every other rejected value of the library instead of staying the muted grey of a count within the limit.
 .bit-tfl-cno {
-    color: var(--bit-TextField-error-color, #{$clr-err});
+    color: var(--bit-TextField-error-color, #{$clr-err-fg});
 }
 
 .bit-tfl-pre,

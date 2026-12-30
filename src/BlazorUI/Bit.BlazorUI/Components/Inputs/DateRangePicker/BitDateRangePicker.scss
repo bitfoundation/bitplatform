@@ -23,7 +23,7 @@
 //   --bit-DateRangePicker-focus-color              focus ring of the field and of every cell
 //                                                  and button in the calendar     (default: $clr-pri-focus)
 //   --bit-DateRangePicker-invalid-color            border and underline while invalid, and the error message
-//                                                                       (default: $clr-err)
+//                                                                       (default: $clr-err / $clr-err-fg)
 //   --bit-DateRangePicker-error-font-size          text size of the error message (default: $tg-fs-2xs)
 //   --bit-DateRangePicker-required-color           the asterisk after a required label        (default: $clr-req)
 //   --bit-DateRangePicker-disabled-color           text of every disabled part                (default: $clr-fg-dis)
@@ -319,7 +319,7 @@ $dtrp-private-properties: rl-clr, rl-txt, rl-hover, rl-active, rl-body, rl-focus
     overflow-wrap: break-word;
     padding-top: spacing(0.5);
     font-size: var(--bit-DateRangePicker-error-font-size, #{$tg-fs-2xs});
-    color: var(--bit-DateRangePicker-invalid-color, #{$clr-err});
+    color: var(--bit-DateRangePicker-invalid-color, #{$clr-err-fg});
 }
 
 .bit-dtrp-icn {
