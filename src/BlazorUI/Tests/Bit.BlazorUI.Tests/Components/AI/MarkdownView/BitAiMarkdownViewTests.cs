@@ -387,7 +387,23 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         Assert.AreEqual("_blank", link.GetAttribute("target"));
     }
 
-    // An href of "#" would still be followed - to the home page of the app, in a new tab - so a link whose address was
+    [TestMethod]
+    [DataRow("/settings", null)]
+    [DataRow("settings?tab=profile", null)]
+    [DataRow("http://localhost/settings", null)]
+    [DataRow("//example.com/settings", "_blank")]
+    [DataRow("/\\\\example.com/settings", "_blank")]
+    [DataRow("http://localhost.example.com/settings", "_blank")]
+    [DataRow("mailto:help@example.com", "_blank")]
+    public void LinksToTheAppsOwnPagesStayInItsTab(string url, string? target)
+    {
+        var link = RenderMarkdown($"[link]({url})").Find("a.bit-aimdv-lnk");
+
+        Assert.AreEqual(target, link.GetAttribute("target"));
+        Assert.AreEqual(target is not null, link.HasAttribute("rel"));
+    }
+
+    // An href of "#" would still be followed - to the home page of the app - so a link whose address was
     // neutralised keeps its text and no address at all.
     [TestMethod]
     public void ScriptUrlsInLinksAreNeutralised()
