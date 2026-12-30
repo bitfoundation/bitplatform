@@ -77,6 +77,22 @@
     <BitImage Id="img-placeholder" Width="120" Height="60" FadeIn PlaceholderSrc="@_placeholder" Alt="With a placeholder" Src="samples/image-slow.svg?case=placeholder" />
     <BitImage Id="img-placeholder-nofade" Width="120" Height="60" PlaceholderSrc="@_placeholder" Alt="Placeholder without fade" Src="samples/image-slow.svg?case=nofade" />
     <BitImage Id="img-fade-force" Width="120" Height="60" FadeIn ForceAnimation Alt="Forced fade" Src="samples/image-slow.svg?case=force" />
+    <button id="btn-show-late" @onclick="() => _showLate = true">Show the late image</button>
+    @if (_showLate)
+    {
+        <BitImage Id="img-late" Width="120" Height="60" FadeIn Alt="Appears later" Src="@_placeholder" Style="--bit-Image-fade-duration: 60s" />
+    }
+    <button id="btn-show-focused" @onclick="ShowFocusedImage">Show an image and focus it</button>
+    @if (_showLateFocused)
+    {
+        <BitImage @ref="_lateFocusedImage" Id="img-late-focused" Width="120" Height="60" Alt="Appears focused" Src="samples/image-landscape.svg?case=focused" OnClick="() => { }" />
+    }
+    <button id="btn-show-lazy-attribute" @onclick="() => _showLateLazyAttribute = true">Show an image made lazy by its attribute</button>
+    @if (_showLateLazyAttribute)
+    {
+        <BitImage Id="img-late-lazy-attribute" Width="120" Height="60" Alt="Appears lazy" Src="samples/image-landscape.svg?case=lazy-attribute"
+                  ImageAttributes="@(new Dictionary<string, object> { ["loading"] = "lazy" })" />
+    }
 </E2ESection>
 
 <E2ESection Id="native" Title="Native loading attributes">
@@ -217,6 +233,10 @@
     private int _captionClicks;
     private BitImage _focusableImage = default!;
     private string? _lazyState;
+    private bool _showLate;
+    private bool _showLateFocused;
+    private bool _showLateLazyAttribute;
+    private BitImage _lateFocusedImage = default!;
     private bool _showLateLazy;
     private string? _lateLazyState;
     private string _runtimeSrc = "samples/image-landscape.svg";
@@ -254,6 +274,15 @@
             Shadow = true,
         }
     ];
+
+    private async Task ShowFocusedImage()
+    {
+        _showLateFocused = true;
+        await Task.Yield();
+
+        // Rendered by now, and hidden until its load event has been handled.
+        await _lateFocusedImage.FocusAsync();
+    }
 
     private static string Append(string log, BitImageState state) => $"{log}>{state}";
 

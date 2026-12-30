@@ -235,6 +235,35 @@
             return 0;
         }
 
+        // Whether an interactive router has navigated to the page shown now: it numbers the history entries it writes,
+        // which an enhanced navigation (whose page is prerendered) does not.
+        export function isRoutedPage(): boolean {
+            return typeof history.state?._index === 'number';
+        }
+
+        // Focuses an element that is hidden by a class as soon as it no longer is, unless the focus has moved on by then.
+        export function focusOnceShown(element: HTMLElement, hiddenClass: string, preventScroll: boolean) {
+            if (!element) return;
+
+            if (!element.classList.contains(hiddenClass)) {
+                element.focus({ preventScroll });
+                return;
+            }
+
+            const focused = document.activeElement;
+
+            const observer = new MutationObserver(() => {
+                if (element.classList.contains(hiddenClass)) return;
+
+                observer.disconnect();
+
+                const current = document.activeElement;
+                if (current === focused || !current || current === document.body) element.focus({ preventScroll });
+            });
+
+            observer.observe(element, { attributes: true, attributeFilter: ['class'] });
+        }
+
         export function getChildrenAttributes(containerId: string, attribute: string): string[] {
             const container = document.getElementById(containerId);
             if (!container) return [];

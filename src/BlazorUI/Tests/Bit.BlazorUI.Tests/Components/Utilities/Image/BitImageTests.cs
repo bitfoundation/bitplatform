@@ -796,6 +796,24 @@ public class BitImageTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow("loading", "lazy", null, true),
+        DataRow("Loading", "LAZY", null, true),
+        DataRow("loading", "eager", null, false),
+        DataRow("loading", "lazy", BitImageLoading.Eager, false)
+    ]
+    public void BitImageShouldNotHideAnImageMadeLazyThroughItsAttributesOutOfTheLayout(string name, string value, BitImageLoading? loading, bool isLazy)
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "image.png");
+            parameters.Add(p => p.Loading, loading);
+            parameters.Add(p => p.ImageAttributes, new Dictionary<string, object> { [name] = value });
+        });
+
+        Assert.AreEqual(isLazy, component.Find(".bit-img-img").ClassList.Contains("bit-img-lzy"));
+    }
+
+    [TestMethod,
         DataRow(BitImageDecoding.Auto, "auto"),
         DataRow(BitImageDecoding.Sync, "sync"),
         DataRow(BitImageDecoding.Async, "async"),
@@ -1563,6 +1581,31 @@ public class BitImageTests : BunitTestContext
 
         Assert.AreEqual("another.png", component.Find(".bit-img-img").GetAttribute("src"));
         Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
+    }
+
+    [TestMethod]
+    public async Task BitImageShouldShowTheImageWhileOnLoadRuns()
+    {
+        var onLoad = new TaskCompletionSource();
+        var states = new List<BitImageState>();
+
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "image.png");
+            parameters.Add(p => p.OnLoad, () => onLoad.Task);
+            parameters.Add(p => p.OnLoadingStateChange, (BitImageState s) => states.Add(s));
+        });
+
+        var load = component.Find(".bit-img-img").TriggerEventAsync("onload", new ProgressEventArgs());
+
+        Assert.IsTrue(component.Find(".bit-img-img").ClassList.Contains("bit-img-vis"));
+        Assert.IsEmpty(states, "the state is reported after the load");
+
+        onLoad.SetResult();
+        await load;
+
+        CollectionAssert.AreEqual(new[] { BitImageState.Loaded }, states);
+        Assert.AreEqual(BitImageState.Loaded, component.Instance.LoadingState);
     }
 
     [TestMethod]
@@ -2553,6 +2596,8 @@ public class BitImageTests : BunitTestContext
             parameters.Add(p => p.OnClick, () => { });
         });
 
+        component.Find(".bit-img-img").TriggerEvent("onload", new ProgressEventArgs());
+
         if (preventScroll)
         {
             await component.Instance.FocusAsync(true);
@@ -2569,6 +2614,27 @@ public class BitImageTests : BunitTestContext
         Assert.AreEqual(1, invocations.Count);
         Assert.AreEqual(component.Instance.ImageElement, invocations[0].Arguments[0]);
         Assert.AreEqual(preventScroll, invocations[0].Arguments[1]);
+    }
+
+    [TestMethod]
+    public async Task BitImageFocusAsyncShouldWaitForAnImageThatIsStillHidden()
+    {
+        var component = RenderComponent<BitImage>(parameters =>
+        {
+            parameters.Add(p => p.Src, "image.png");
+            parameters.Add(p => p.OnClick, () => { });
+        });
+
+        await component.Instance.FocusAsync(true);
+
+        // The browser focuses nothing that is hidden, so it is left to the script to do once the image is shown.
+        Assert.AreEqual(0, Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count);
+
+        var invocations = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusOnceShown"];
+        Assert.AreEqual(1, invocations.Count);
+        Assert.AreEqual(component.Instance.ImageElement, invocations[0].Arguments[0]);
+        Assert.AreEqual("bit-img-hid", invocations[0].Arguments[1]);
+        Assert.AreEqual(true, invocations[0].Arguments[2]);
     }
 
     [TestMethod]

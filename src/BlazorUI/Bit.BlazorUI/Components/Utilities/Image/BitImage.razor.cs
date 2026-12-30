@@ -58,6 +58,11 @@ public partial class BitImage : BitComponentBase
     private const string ImageFadeInAnimation = "bit-img-fade-in";
 
     /// <summary>
+    /// The class of an img that is not on screen (BitImage.scss).
+    /// </summary>
+    private const string HiddenImageClass = "bit-img-hid";
+
+    /// <summary>
     /// The state of the component as <see cref="LoadingState"/> reports it: the state of the img of
     /// <see cref="Src"/>, or with a <see cref="DarkSrc"/> what the states of the two imgs add up to (see
     /// <see cref="GetLoadingState"/>).
@@ -113,10 +118,11 @@ public partial class BitImage : BitComponentBase
     // hiding: nothing attaches a handler to their img at all. The interactive render that replaces a prerendered
     // one renders it the same way, so the hand-over changes nothing on screen, and the first render in the
     // browser is where the component takes the image over (see TakeOverFromBrowserAsync) - unless the browser is
-    // already painting it by then, which keeps it the browser's until it has finished. A page that was never
-    // prerendered has nothing on screen to keep, so its image is the component's from its first render. An img
-    // with nothing to load has nothing for the browser to show either, so it is hidden from the start as it always is.
-    // Each img of a DarkSrc is left to the browser, and taken over, on its own.
+    // already painting it by then, which keeps it the browser's until it has finished. An image that was never
+    // prerendered - of a page that was not, or one that appears after the hand-over - has nothing on screen to keep, so
+    // it is the component's from its first render. An img with nothing to load has nothing for the browser to show
+    // either, so it is hidden from the start as it always is. Each img of a DarkSrc is left to the browser, and taken
+    // over, on its own.
     private bool IsLeftToBrowser(SchemeImage image) => (image.AwaitsTakeOver || image.IsKeptByBrowser) &&
                                                        image.State is BitImageState.Loading &&
                                                        HasSomethingToLoad(image);
@@ -762,7 +768,8 @@ public partial class BitImage : BitComponentBase
     /// nothing. Nothing is captured before the first render either, where it does nothing rather than
     /// fail on an element that is not there. Where a <see cref="DarkSrc"/> is given, it is the img of the
     /// scheme on screen that takes the focus: the browser focuses nothing that is out of the layout, so both
-    /// are asked, and only that one answers.
+    /// are asked, and only that one answers. An image that is still hidden while it loads takes the focus as
+    /// soon as it is shown, after the call has returned, unless the focus has moved on by then.
     /// </remarks>
     public ValueTask FocusAsync() => FocusImagesAsync(null);
 
@@ -852,10 +859,30 @@ public partial class BitImage : BitComponentBase
 
     protected override void OnInitialized()
     {
-        _light.AwaitsTakeOver = _dark.AwaitsTakeOver = BitPrerender.IsHandOver(_services, IsStaticRender(_js));
+        _light.AwaitsTakeOver = _dark.AwaitsTakeOver = IsShownByBrowser();
 
         base.OnInitialized();
     }
+
+    // Whether the browser has the image to itself: a static render, or the interactive one of an image a prerender
+    // rendered. One that first appears later - on the same page, or on a page the app navigates to - was never on
+    // screen, so it is the component's from its first render.
+    private bool IsShownByBrowser()
+    {
+        if (IsStaticRender(_js) is false) return BitPrerender.IsImageHandOver(_services, GetHandOverKey());
+
+        // A static SSR page (no render mode) is followed by no interactive render to hand the image over to.
+        if (AssignedRenderMode is { } renderMode)
+        {
+            BitPrerender.CarryOverImage(_services, renderMode, () => IsDisposed ? null : GetHandOverKey());
+        }
+
+        return true;
+    }
+
+    // What the image and the prerendered one it replaces are recognized by: the sources a page gives them, which no
+    // BitParams cascades, so they are all there as the component initializes.
+    private string GetHandOverKey() => BitPrerender.GetImageKey([Src, Srcset, DarkSrc, DarkSrcset, .. Sources?.Select(s => s?.Srcset) ?? []]);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -967,12 +994,20 @@ public partial class BitImage : BitComponentBase
     {
         if (_hasDarkImage && _darkImageElement.Context is not null)
         {
-            await (preventScroll.HasValue ? _darkImageElement.FocusAsync(preventScroll.Value) : _darkImageElement.FocusAsync());
+            await FocusImageAsync(_dark, _darkImageElement, preventScroll);
         }
 
         if (_imageElement.Context is null) return;
 
-        await (preventScroll.HasValue ? _imageElement.FocusAsync(preventScroll.Value) : _imageElement.FocusAsync());
+        await FocusImageAsync(_light, _imageElement, preventScroll);
+    }
+
+    private ValueTask FocusImageAsync(SchemeImage image, ElementReference element, bool? preventScroll)
+    {
+        // The browser focuses nothing that is hidden, as an image is until its load event has been handled.
+        if (IsImageVisible(image) is false) return _js.BitUtilsFocusOnceShown(element, HiddenImageClass, preventScroll ?? false);
+
+        return preventScroll.HasValue ? element.FocusAsync(preventScroll.Value) : element.FocusAsync();
     }
 
 
@@ -1106,8 +1141,8 @@ public partial class BitImage : BitComponentBase
     /// <see cref="OnLoad"/> as it always does; the state it would move to is already reached. An image the browser
     /// is still painting stays the browser's until that event, for the same reason. Only an image with nothing of it
     /// on screen yet goes back to the loading state as the component shows it - hidden, behind its
-    /// <see cref="LoadingTemplate"/> or its <see cref="PlaceholderSrc"/> - to be revealed by that event. A component
-    /// of a page that was never prerendered never gets here: its image was the component's from its first render.
+    /// <see cref="LoadingTemplate"/> or its <see cref="PlaceholderSrc"/> - to be revealed by that event. An image
+    /// that was never prerendered is never asked about: it was the component's from its first render.
     /// <br />
     /// The two imgs of a <see cref="DarkSrc"/> are asked about, and taken over, each on its own: only the stylesheet
     /// knows which one is on screen, so each is kept as far as the browser got with it - the one of the other scheme,
@@ -1481,13 +1516,14 @@ public partial class BitImage : BitComponentBase
         }
         else
         {
-            className.Append(" bit-img-hid");
+            className.Append(' ').Append(HiddenImageClass);
 
             // A lazy image is only fetched once the browser expects it to be needed, and it decides
             // that from where the image sits in the page - which a display:none element does not. So a
             // hidden lazy image keeps its box and is merely not painted, or it would never load at all
             // and so never stop being hidden.
-            if (Loading is BitImageLoading.Lazy)
+            if (Loading is BitImageLoading.Lazy ||
+                (Loading is null && string.Equals(GetImageAttribute("loading"), "lazy", StringComparison.OrdinalIgnoreCase)))
             {
                 className.Append(" bit-img-lzy");
             }
@@ -1669,33 +1705,32 @@ public partial class BitImage : BitComponentBase
         var version = image.Version;
         var isArrival = image.State is not BitImageState.Loaded;
 
-        // The other img is reporting its own arrival while its OnLoad is still running, before its state moves on.
-        var isSecondArrival = _hasDarkImage && isArrival && (other.State is BitImageState.Loaded || other.ReportingArrival);
+        var isSecondArrival = _hasDarkImage && isArrival && other.State is BitImageState.Loaded;
+
+        // Shown before the load is reported rather than after: the image is there, however long the callback runs. It is
+        // also what tells the other img, arriving meanwhile, that it is not the first.
+        SetImageState(image, BitImageState.Loaded);
 
         if (isSecondArrival is false)
         {
-            // The arrival claims the report of the pair before awaiting it, so the other img arriving meanwhile
-            // does not take itself for the first. A new load of an img already there claims nothing.
-            image.ReportingArrival = isArrival;
-
-            try
-            {
-                await OnLoad.InvokeAsync();
-            }
-            finally
-            {
-                image.ReportingArrival = false;
-            }
+            await OnLoad.InvokeAsync();
         }
 
         // The callback may well start the img over (new parameters, a reload), and the load is then about a source
         // that is no longer the one there.
         if (image.Version != version) return;
 
-        await SetImageStateAsync(image, BitImageState.Loaded);
+        await UpdateLoadingStateAsync(forceRender: false);
     }
 
-    private async Task SetImageStateAsync(SchemeImage image, BitImageState state, bool forceRender = false)
+    private Task SetImageStateAsync(SchemeImage image, BitImageState state, bool forceRender = false)
+    {
+        SetImageState(image, state);
+
+        return UpdateLoadingStateAsync(forceRender);
+    }
+
+    private void SetImageState(SchemeImage image, BitImageState state)
     {
         var changed = image.State != state;
 
@@ -1724,8 +1759,6 @@ public partial class BitImage : BitComponentBase
                 image.FadeEnded = false;
             }
         }
-
-        await UpdateLoadingStateAsync(forceRender);
     }
 
     /// <summary>
@@ -1791,7 +1824,7 @@ public partial class BitImage : BitComponentBase
         /// Whether the image is the browser's until the first render in the browser takes it over (see
         /// <see cref="IsLeftToBrowser"/>): a prerendered or a statically rendered one, which never gets that far, and
         /// the one of the interactive render that replaces a prerendered one (see <see cref="BitPrerender"/>). An image
-        /// of a page that was never prerendered is the component's from the start, so it costs no look at the browser.
+        /// that was never prerendered is the component's from the start, so it costs no look at the browser.
         /// </summary>
         public bool AwaitsTakeOver;
 
@@ -1808,12 +1841,6 @@ public partial class BitImage : BitComponentBase
         /// cross-fade with.
         /// </summary>
         public bool ArrivedOnScreen;
-
-        /// <summary>
-        /// Whether the img is reporting its arrival through <see cref="OnLoad"/> - raised once for the pair of a
-        /// <see cref="DarkSrc"/> - and its state has not moved to loaded yet (see <see cref="HandleOnLoadAsync"/>).
-        /// </summary>
-        public bool ReportingArrival;
 
         /// <summary>
         /// Whether the fade of the image has played since it arrived, which takes the fade off it (see
