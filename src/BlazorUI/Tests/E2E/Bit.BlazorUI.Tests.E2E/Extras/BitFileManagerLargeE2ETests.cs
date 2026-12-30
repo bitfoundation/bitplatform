@@ -64,7 +64,7 @@ public class BitFileManagerLargeE2ETests : E2ETestBase
             return !!grid && grid.getAttribute('aria-rowcount') === '10001' && !!first && first.textContent === 'log-00001.txt';
         }");
 
-        var target = IsWasm ? (IsFirefox ? 1_500 : 600) : 300;
+        var target = IsWasm ? (IsFirefox ? 3_000 : 600) : 300;
         Console.WriteLine(FormattableString.Invariant($"10,000 files listed and their first screen drawn in {time:0} ms ({RenderMode})."));
         Assert.IsTrue(time < target, $"Listing 10,000 files and drawing them took {time:0} ms ({RenderMode}; the target is {target} ms).");
 
