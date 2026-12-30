@@ -510,14 +510,15 @@
             case BitAiLinkInline link:
                 var linkUrl = BitAiSafeUrls.Link(link.Url);
                 var linkLeadsNowhere = linkUrl == "#";
+                var linkOpensNewTab = linkLeadsNowhere is false && LeadsOutsideTheApp(linkUrl);
 
                 @* An address of a scheme that can run script (javascript:) is replaced by "#", which leads nowhere: written
-                   as the href, it would open the home page of the app in a new tab. So such a link keeps its text and its
+                   as the href, it would open the home page of the app. So such a link keeps its text and its
                    styles but no address - an anchor without one is no link at all. *@
                 <a href="@(linkLeadsNowhere ? null : linkUrl)"
                    title="@link.Title"
-                   target="@(linkLeadsNowhere ? null : "_blank")"
-                   rel="@(linkLeadsNowhere ? null : "noopener noreferrer nofollow")"
+                   target="@(linkOpensNewTab ? "_blank" : null)"
+                   rel="@(linkOpensNewTab ? "noopener noreferrer nofollow" : null)"
                    style="@Styles?.Link"
                    class="bit-aimdv-lnk @Classes?.Link">@RenderInlines(link.Inlines)</a>
                 break;

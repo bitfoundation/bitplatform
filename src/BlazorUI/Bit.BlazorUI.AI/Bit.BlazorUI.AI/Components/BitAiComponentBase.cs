@@ -66,7 +66,7 @@ public abstract class BitAiComponentBase : BitComponentBase
     // The base address of the document, which a relative image is fetched against - or null where there is none to read:
     // no NavigationManager registered (a component rendered by an HtmlRenderer of the app's own), or one never
     // initialized. Looked up rather than injected for that reason, and only read when a policy needs the host of a
-    // relative image (BitAiSafeUrls.Decide) or a placeholder names it.
+    // relative image (BitAiSafeUrls.Decide), a placeholder names it or a link is drawn (LeadsOutsideTheApp).
     private string? DocumentBaseUri
     {
         get
@@ -81,6 +81,12 @@ public abstract class BitAiComponentBase : BitComponentBase
             }
         }
     }
+
+    /// <summary>
+    /// Whether a link already made safe (<see cref="BitAiSafeUrls.Link"/>) leads away from the app, and so opens in a new tab.
+    /// </summary>
+    private protected bool LeadsOutsideTheApp(string url) =>
+        DocumentBaseUri is not { } baseUri || BitAiSafeUrls.Resolve(url, () => baseUri).StartsWith(baseUri, StringComparison.OrdinalIgnoreCase) is false;
 
     /// <summary>
     /// What the <see cref="BitAiUiOptions.Images"/> policy in force decides about an image source already made safe
