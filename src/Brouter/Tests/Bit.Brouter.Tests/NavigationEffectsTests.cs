@@ -71,6 +71,37 @@ public class NavigationEffectsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void Focus_stays_when_only_the_query_changes()
+    {
+        Services.Configure<BrouterOptions>(o =>
+        {
+            o.FocusOnNavigateSelector = "h1";
+            o.ScrollBehavior = BrouterScrollMode.ToTop; // So the module is invoked for each navigation.
+        });
+        var module = Context!.JSInterop.SetupModule(ModuleUrl);
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo("http://localhost/home");
+
+        var cut = RenderComponent<NavigationEffectsHost>();
+        cut.WaitForAssertion(() => Assert.AreEqual("h1", module.Invocations["applyNavigationEffects"].Single().Arguments[1]));
+
+        nav.NavigateTo("http://localhost/home?tab=2");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(2, module.Invocations["applyNavigationEffects"].Count);
+            Assert.IsNull(module.Invocations["applyNavigationEffects"].Last().Arguments[1]);
+        });
+
+        nav.NavigateTo("http://localhost/docs?tab=2");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(3, module.Invocations["applyNavigationEffects"].Count);
+            Assert.AreEqual("h1", module.Invocations["applyNavigationEffects"].Last().Arguments[1]);
+        });
+    }
+
+    [TestMethod]
     public void ScrollToTop_is_forwarded_when_configured()
     {
         Services.Configure<BrouterOptions>(o => o.ScrollBehavior = BrouterScrollMode.ToTop);

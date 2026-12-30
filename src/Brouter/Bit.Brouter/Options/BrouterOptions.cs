@@ -70,7 +70,9 @@ public sealed class BrouterOptions
     /// A CSS selector for the element to move focus to after each successful navigation, mirroring
     /// Blazor's <c>FocusOnNavigate</c>. Moving focus lets assistive technologies announce the new page
     /// instead of leaving focus on the activated link, which is a WCAG-relevant concern for an SPA
-    /// router. A fragment target (see <see cref="ScrollToFragment"/>) takes precedence when present.
+    /// router. A navigation that changes only the query or the fragment leaves the focus where it is, so a
+    /// page can keep its selected tab or filter in its address.
+    /// A fragment target (see <see cref="ScrollToFragment"/>) takes precedence when present.
     /// If the selector matches an element that isn't natively focusable, a <c>tabindex="-1"</c> is
     /// added so it can receive programmatic focus without entering the sequential Tab order.
     /// Defaults to <c>null</c> (no focus change). Common values are <c>"h1"</c> or a main-content
