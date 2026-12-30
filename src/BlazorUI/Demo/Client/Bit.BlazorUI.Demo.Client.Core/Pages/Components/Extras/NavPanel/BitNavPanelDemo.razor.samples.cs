@@ -350,10 +350,11 @@ private readonly List<CustomNavItem> customNavItems =
 </div>
 
 <div style=""width:222px"">
-    <div>A drawer on every screen</div>
+    <div>A drawer on every screen, closed by going back</div>
     <BitToggleButton @bind-Checked=""alwaysDrawerIsOpen"" OnText=""Close"" OffText=""Open"" />
     <BitNavPanel @bind-IsOpen=""alwaysDrawerIsOpen""
                  Items=""alwaysDrawerNavItems""
+                 CloseOnBack
                  ShowCloseButton
                  DrawerBreakpoint=""BitNavPanelBreakpoint.Always"" />
 </div>";

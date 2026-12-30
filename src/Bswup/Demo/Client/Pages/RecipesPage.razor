@@ -99,7 +99,7 @@
 <CodeBlock Language="javascript" Code="@BannerJsCode" />
 <Callout Type="note" Title="Why hide rather than omit">
     <code>#bit-bswup-reload</code> is always rendered by the component, even with custom
-    <code>ChildContent</code> - it is the only way a finished update surfaces under the default
+    <code>ChildContent</code> - it is the only way a finished update surfaces under
     <code>AutoReload="false"</code>. Hiding it and driving your own element keeps that guarantee intact while
     the UI stays yours.
 </Callout>
@@ -275,7 +275,7 @@ self.importScripts('_content/Bit.Bswup/bit-bswup.sw.js');";
     private const string BannerRazorCode = @"<BswupProgress AutoReload=""false"" HideApp=""true"" Handler=""appUpdateHandler"" />
 
 <div id=""my-update-banner"" hidden>
-    A new version is ready.
+    <span id=""my-update-text"">A new version is ready.</span>
     <button type=""button"" id=""my-update-accept"">Reload now</button>
 </div>
 
@@ -291,7 +291,13 @@ window.appUpdateHandler = (type, data) => {
 
     const banner = document.getElementById('my-update-banner');
     banner.hidden = false;
-    document.getElementById('my-update-accept').onclick = data.reload;
+    document.getElementById('my-update-accept').onclick = async () => {
+        // false: another open tab holds the update back (see the canReload option).
+        if (await data.reload() === false) {
+            document.getElementById('my-update-text').textContent =
+                'Another open tab has unfinished work. Finish or close it, then try again.';
+        }
+    };
 };";
 
     private const string ApiCode = @"// Never enters the offline pipeline - straight to the network, every time.
@@ -337,6 +343,12 @@ window.appUpdateHandler = (type) => {
         button.disabled = false;
         status.textContent = ""Couldn't check right now - you're still on the current version."";
     }
+    if (type === BswupMessage.updateReady) {
+        // Reached by an update that waits for the user, or that an open tab holds back.
+        button.disabled = false;
+        status.textContent = 'A new version is ready.';
+    }
+    if (type === BswupMessage.error) button.disabled = false;
 };";
 
     private const string CspCode = @"Content-Security-Policy:

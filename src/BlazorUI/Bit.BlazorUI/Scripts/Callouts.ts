@@ -2331,6 +2331,8 @@ namespace BitBlazorUI {
         BitBlazorUI.Callouts.followComponents();
     };
 
+    BitBlazorUI.Callouts._closeTop = () => BitBlazorUI.Callouts.closeTop();
+
     window.addEventListener('scroll', (e: Event) => {
         const now = performance.now();
         const sinceLastScroll = now - BitBlazorUI.Callouts._lastScroll;

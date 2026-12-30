@@ -126,6 +126,7 @@ public class BitNavPanelParamsTests : BunitTestContext
             ToggledWidth = 72,
             Top = 10,
             ShowCloseButton = true,
+            CloseOnBack = true,
             CloseAriaLabel = "Schließen",
             ToggleAriaLabel = "Umschalten",
             SearchBoxPlaceholder = "Suchen",
@@ -153,6 +154,7 @@ public class BitNavPanelParamsTests : BunitTestContext
 
         Assert.AreEqual(1, component.FindAll(".bit-npn-cnt.cascaded-container").Count);
         Assert.AreEqual("Schließen", component.Find(".bit-npn-cbn").GetAttribute("aria-label"));
+        Assert.IsTrue(component.FindComponent<BitNavPanel<BitNavItem>>().Instance.CloseOnBack);
         Assert.AreEqual("Umschalten", component.Find(".bit-npn-tbn").GetAttribute("aria-label"));
         Assert.AreEqual("Suchen", component.Find(".bit-srb input").GetAttribute("placeholder"));
         Assert.AreEqual("Startseite", component.Find(".bit-npn-img").GetAttribute("alt"));

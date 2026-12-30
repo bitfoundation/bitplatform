@@ -249,6 +249,20 @@
         }
 
         /**
+         * Moves the focus to the input the typing goes on in after a whole code was written into another one, as long as
+         * the focus is inside the component: a code handed over from the prerendered page, or filled in by a browser
+         * extension, does not take it from where the user is by then.
+         */
+        public static focusAfterCode(to: HTMLInputElement, from: HTMLInputElement) {
+            if (!to || !from) return;
+
+            const active = (from.getRootNode() as Document | ShadowRoot).activeElement;
+            if (!active || !from.closest('.bit-otp')?.contains(active)) return;
+
+            to.focus();
+        }
+
+        /**
          * Tells the script that .NET has refused the key just typed into an input, while the event of that key is still on
          * its way (on WebAssembly, where .NET runs within it), so the focus is not moved on to come right back.
          */

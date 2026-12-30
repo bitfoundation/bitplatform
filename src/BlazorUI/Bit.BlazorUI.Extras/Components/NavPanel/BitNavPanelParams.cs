@@ -98,6 +98,12 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the open drawer of a small screen instead of leaving the page when the user goes back.
+    /// See <see cref="BitNavPanel{TItem}.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// The default aria-label of the expand/collapse button of an expanded item of the nav.
     /// </summary>
     public string? CollapseAriaLabel { get; set; }
@@ -467,6 +473,11 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
         if (CloseIconName.HasValue())
         {
             bitNavPanel.TakeFromCascade(nameof(CloseIconName), CloseIconName, static n => n.CloseIconName, static (n, v) => n.CloseIconName = v);
+        }
+
+        if (CloseOnBack.HasValue)
+        {
+            bitNavPanel.TakeFromCascade(nameof(CloseOnBack), CloseOnBack.Value, static n => n.CloseOnBack, static (n, v) => n.CloseOnBack = v);
         }
 
         if (CollapseAriaLabel.HasValue())

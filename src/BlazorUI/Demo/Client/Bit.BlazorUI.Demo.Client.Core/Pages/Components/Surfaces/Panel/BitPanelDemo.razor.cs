@@ -81,7 +81,7 @@ public partial class BitPanelDemo
             Name = "CloseOnBack",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Closes the panel instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it, which keeps the panel and the page; with several open, the last one opened closes, and one opened over the panel without CloseOnBack holds the press until it is closed. While it is open the panel has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a panel opened as the page loads. In an app without an interactive Router, load bit.blazorui.js before Blazor's script.",
+            Description = "Closes the panel instead of leaving the page when the user goes back, with the browser's Back button or the back gesture of a phone. OnDismissing can refuse it, which keeps the panel and the page; with several open, the last one opened closes, and a modal surface opened over the panel without CloseOnBack holds the press until it is closed. A menu or dropdown open inside the panel closes first. While it is open the panel has an entry of its own in the browser's history. A browser may skip that entry when the user has not touched the page yet, as for a panel opened as the page loads. In an app without an interactive Router, load bit.blazorui.js before Blazor's script.",
         },
         new()
         {

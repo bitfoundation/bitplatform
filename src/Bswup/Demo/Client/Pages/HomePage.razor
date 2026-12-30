@@ -109,7 +109,7 @@
                 <tr>
                     <td><b>Updates</b></td>
                     <td>Staged silently, applied only after every tab closes. Users can run a stale build indefinitely.</td>
-                    <td>Downloaded in the background, then announced. The user accepts, and every open tab moves together.</td>
+                    <td>Downloaded in the background, then applied automatically or once the user accepts. Every open tab moves together.</td>
                 </tr>
                 <tr>
                     <td><b>Flaky network</b></td>
@@ -174,7 +174,7 @@
         <a class="feature-card" href="events">
             <span class="feature-icon"><Icon Name="arrow-sync" /></span>
             <h3>Controlled updates</h3>
-            <p>Updates download silently in the background and wait for the user to accept - no unprompted reloads, consistent across every open tab.</p>
+            <p>Updates download in the background, then apply on their own or wait for the user to accept - consistent across every open tab, and a tab with unsaved work can hold one back.</p>
             <span class="feature-more">Events &amp; Handler <Icon Name="arrow-right" /></span>
         </a>
         <a class="feature-card" href="service-worker">

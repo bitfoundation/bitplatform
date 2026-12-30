@@ -120,6 +120,9 @@ public class HarnessHostingTests
         Assert.IsTrue(button.Success, "The update button is not rendered.");
         StringAssert.Contains(button.Value, "type=\"button\"");
         StringAssert.Contains(button.Value, "display: none");
+        // Enhanced navigation would otherwise reset the prompt of a waiting update, which is announced only once.
+        foreach (var id in new[] { "bit-bswup-reload", "bit-bswup-reload-held", "bit-bswup-reload-status" })
+            StringAssert.Matches(html, new Regex($@"<\w+ id=""{id}""[^>]* data-permanent"));
 
         // Everything between the retry button (the splash's last element) and the update button closes the splash.
         var between = html[splashEnd..button.Index];

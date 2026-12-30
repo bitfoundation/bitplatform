@@ -346,6 +346,15 @@ public abstract class E2ETestBase
         return LeaveThePageAsync(() => Page.ReloadAsync(), status);
     }
 
+    /// <summary>
+    /// Goes back to the page before this one, as the browser's back button does, and waits until its first interactive
+    /// render has run again ("Ready", or the status given), as <see cref="ReloadAsync"/> does for the page it reloads.
+    /// </summary>
+    protected Task OpenPreviousAsync(string status = "Ready")
+    {
+        return LeaveThePageAsync(() => Page.GoBackAsync(new() { WaitUntil = WaitUntilState.Commit }), status);
+    }
+
     // Takes the page somewhere else and waits for the status of the page it arrives on. Firefox closes the connection of
     // the page it leaves first and keeps running that page's scripts until the next page commits, so a call to .NET the
     // page makes in that time - a debounced report of the caret, a resize, a blur - fails with an error that only says

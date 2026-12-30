@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Surfaces;
@@ -21,6 +23,7 @@ public class CloseOnBackTests : BunitTestContext
 {
     private const string Watch = "BitBlazorUI.Utils.watchBackButton";
     private const string Unwatch = "BitBlazorUI.Utils.unwatchBackButton";
+    private const string Acknowledge = "BitBlazorUI.Utils.acknowledgeBackPress";
     private const string Sync = "BitBlazorUI.Utils.syncBackButton";
 
     private IReadOnlyList<JSRuntimeInvocation> Calls(string identifier) => Context.JSInterop.Invocations[identifier];
@@ -54,6 +57,12 @@ public class CloseOnBackTests : BunitTestContext
             parameters.Add(p => p.Parameters, new Dictionary<string, object> { ["IsOpen"] = isOpen, ["CloseOnBack"] = closeOnBack }!);
         });
     }
+
+    private static object Surface(IRenderedComponent<IComponent> component) => ((DynamicComponent)component.Instance).Instance!;
+
+    // A render of the surface itself: given the parameters it has already, it is not rendered at all.
+    private static Task RenderAgain(IRenderedComponent<IComponent> component)
+        => component.InvokeAsync(() => typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Surface(component), null));
 
     [TestMethod]
     [DataRow(typeof(BitModal))]
@@ -103,6 +112,79 @@ public class CloseOnBackTests : BunitTestContext
 
         Set(component, surface, isOpen: true, closeOnBack: false);
         component.WaitForAssertion(() => Assert.HasCount(1, Calls(Unwatch)));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitModal), false)]
+    [DataRow(typeof(BitDialog), false)]
+    [DataRow(typeof(BitPanel), false)]
+    [DataRow(typeof(BitModal), true)]
+    public async Task AWatchThatFailedShouldBeAskedForAgainWithTheNextRender(Type surface, bool timedOut)
+    {
+        Context.JSInterop.SetupVoid(Watch, _ => true).SetException<Exception>(timedOut ? new TaskCanceledException() : new JSException("no script"));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        var component = Render(surface, isOpen: true, closeOnBack: true);
+        var failed = Calls(Watch).Count;
+        Assert.AreNotEqual(0, failed);
+
+        // With a render, and never on its own.
+        await Task.Delay(50);
+        Assert.HasCount(failed, Calls(Watch));
+
+        Context.JSInterop.SetupVoid(Watch, _ => true).SetVoidResult();
+        await RenderAgain(component);
+        component.WaitForAssertion(() => Assert.HasCount(failed + 1, Calls(Watch)));
+        Assert.AreEqual(Calls(Watch)[0].Arguments[0], Calls(Watch)[^1].Arguments[0]);
+
+        // It got through, so there is nothing more to ask for, and the navigations are heard of once.
+        await RenderAgain(component);
+        Assert.HasCount(failed + 1, Calls(Watch));
+        navigation.NavigateTo("/next");
+        component.WaitForAssertion(() => Assert.HasCount(1, Calls(Sync)));
+
+        // A press is put to the surface, which stays: its IsOpen is not bound.
+        Assert.AreEqual(0, await AnswerBack(component));
+    }
+
+    // Nothing else would ask once the surface has settled.
+    [TestMethod]
+    public async Task ARenderWhileTheWatchIsFailingShouldAskForItAgain()
+    {
+        var watch = Context.JSInterop.SetupVoid(Watch, _ => true);
+
+        var component = Render(typeof(BitModal), isOpen: true, closeOnBack: true);
+        await RenderAgain(component);
+        Assert.HasCount(1, Calls(Watch));
+
+        await component.InvokeAsync(() => watch.SetException(new JSException("not yet")));
+        component.WaitForAssertion(() => Assert.HasCount(2, Calls(Watch)));
+
+        // That one failed as well, and nothing has asked since.
+        await Task.Delay(50);
+        Assert.HasCount(2, Calls(Watch));
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitModal))]
+    [DataRow(typeof(BitDialog))]
+    [DataRow(typeof(BitPanel))]
+    public async Task APressShouldNotCloseOneGivenUpWhileItsWatchIsOnItsWay(Type surface)
+    {
+        var watch = Context.JSInterop.SetupVoid(Watch, _ => true);
+
+        var component = Render(surface, isOpen: true, closeOnBack: true);
+        Set(component, surface, isOpen: true, closeOnBack: false);
+        Assert.IsEmpty(Calls(Unwatch));
+
+        Assert.AreEqual(2, await AnswerBack(component));
+        Assert.IsTrue((bool)Surface(component).GetType().GetProperty("IsOpen")!.GetValue(Surface(component))!);
+
+        // The script let go of it with the answer, so it is watched anew once it is asked for again.
+        await component.InvokeAsync(() => watch.SetVoidResult());
+        Set(component, surface, isOpen: true, closeOnBack: true);
+        component.WaitForAssertion(() => Assert.HasCount(2, Calls(Watch)));
+        Assert.IsEmpty(Calls(Unwatch));
     }
 
     [TestMethod]
@@ -281,6 +363,10 @@ public class CloseOnBackTests : BunitTestContext
 
         var pending = AnswerBack(component);
         Assert.IsFalse(pending.IsCompleted);
+
+        // The script is told right away that the press was heard, or it would take it for one lost with the connection.
+        Assert.HasCount(1, Calls(Acknowledge));
+        Assert.AreEqual(Calls(Watch)[0].Arguments[0], Calls(Acknowledge)[0].Arguments[0]);
 
         if (reopen)
         {

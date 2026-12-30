@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPageContext, ORIGIN, waitFor, fakeWorker, progress100 } from './harness.js';
+import { createPageContext, createBroadcastChannel, ORIGIN, waitFor, fakeWorker, progress100 } from './harness.js';
 
 /** A page with the bswup + blazor script tags in place, before bit-bswup.js is loaded. */
 function page(options = {}, { swOptions, blazor = true } = {}) {
@@ -1474,5 +1474,392 @@ describe('malformed worker messages', () => {
         await ctx.settle();
         expect(() => ctx.message(JSON.stringify({ type: 'progress' }))).not.toThrow();
         expect(() => ctx.message(JSON.stringify({ type: 'progress', data: null }))).not.toThrow();
+    });
+});
+
+// Activating a staged version reloads every open tab, so the tabs are asked first.
+describe('canReload', () => {
+    /** A page running the old version with an update staged; `bitBswup` is its options object. */
+    async function stagedPage({ bitBswup, active = fakeWorker('activated'), options } = {}) {
+        const staged = fakeWorker('installed');
+        const registration = { scope: `${ORIGIN}/`, active, waiting: staged, installing: null, addEventListener() { }, update: async () => { } };
+        const ctx = page(options, { swOptions: { registration, controller: active } });
+        const seen = [];
+        ctx.window.bitBswupHandler = (message, data) => seen.push([message, data]);
+        if (bitBswup) ctx.window.bitBswup = bitBswup;
+        ctx.load('bit-bswup.js');
+        await ctx.settle();
+        return { ctx, staged, registration, reload: seen.find(([message]) => message === 'UPDATE_READY')?.[1].reload };
+    }
+
+    /** What the page answers when the worker asks it on another tab's behalf. */
+    async function answerOf(ctx, { scope = `${ORIGIN}/`, source } = {}) {
+        const channel = new ctx.window.MessageChannel();
+        const answers = [];
+        channel.port1.onmessage = e => answers.push(e.data);
+        ctx.message({ type: 'CAN_RELOAD', scope }, source, [channel.port2]);
+        await ctx.settle();
+        return answers;
+    }
+
+    it('skipWaiting() activates the staged version when the other tabs allow it', async () => {
+        const { ctx, staged } = await stagedPage();
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.asked).toBe(1);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting() leaves the version waiting and returns false when a tab says no', async () => {
+        const { ctx, staged } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(false);
+        expect(staged.posted).toEqual([]);
+
+        staged.otherTabsCanReload = true;
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting({ force: true }) does not ask', async () => {
+        const { ctx, staged } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await ctx.window.BitBswup.skipWaiting({ force: true })).toBe(true);
+        expect(staged.asked).toBe(0);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('skipWaiting() does not ask on a first install, which reloads nothing', async () => {
+        const { ctx, staged } = await stagedPage({ active: null });
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        expect(staged.asked).toBe(0);
+    });
+
+    it('reload() resolves with false when a tab says no, and can be tried again', async () => {
+        const { ctx, staged, reload } = await stagedPage();
+        staged.otherTabsCanReload = false;
+        expect(await reload()).toBe(false);
+        expect(staged.posted).toEqual([]);
+        expect(ctx.reloads.count).toBe(0);
+
+        staged.otherTabsCanReload = true;
+        reload();
+        await ctx.settle();
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    it('reload({ force: true }) does not ask', async () => {
+        const { ctx, staged, reload } = await stagedPage({ bitBswup: { canReload: () => false } });
+        reload({ force: true, auto: true });
+        await ctx.settle();
+        expect(staged.asked).toBe(0);
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    // The documented wiring is button.onclick = data.reload, so it is also called with an event.
+    it('reload() asks this tab only for an automatic reload', async () => {
+        const { ctx, staged, reload } = await stagedPage({ bitBswup: { canReload: () => false } });
+        expect(await reload({ auto: true })).toBe(false);
+        expect(staged.posted).toEqual([]);
+
+        reload({ type: 'click' });
+        await ctx.settle();
+        expect(staged.posted).toEqual(['SKIP_WAITING']);
+    });
+
+    // A newer version can finish installing while the tabs are being asked about the staged one.
+    describe('when a newer version replaces the staged one during the question', () => {
+        async function replacedPage(newerCanReload) {
+            const page = await stagedPage();
+            const newer = fakeWorker('installed');
+            newer.otherTabsCanReload = newerCanReload;
+            const answer = page.staged.postMessage;
+            page.staged.postMessage = function (...args) {
+                page.registration.waiting = newer;
+                answer.apply(this, args);
+            };
+            return { ...page, newer };
+        }
+
+        it('skipWaiting() asks again and activates the newer one', async () => {
+            const { ctx, staged, newer } = await replacedPage(true);
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+            expect(newer.asked).toBe(1);
+            expect([staged.posted, newer.posted]).toEqual([[], ['SKIP_WAITING']]);
+        });
+
+        it('reload() asks again and activates the newer one', async () => {
+            const { ctx, staged, newer, reload } = await replacedPage(true);
+            reload();
+            await ctx.settle();
+            expect(newer.asked).toBe(1);
+            expect([staged.posted, newer.posted]).toEqual([[], ['SKIP_WAITING']]);
+        });
+
+        it('both leave the newer one waiting when a tab says no to it', async () => {
+            const first = await replacedPage(false);
+            expect(await first.ctx.window.BitBswup.skipWaiting()).toBe(false);
+            const second = await replacedPage(false);
+            expect(await second.reload()).toBe(false);
+            expect([first.staged.posted, first.newer.posted, second.staged.posted, second.newer.posted]).toEqual([[], [], [], []]);
+        });
+    });
+
+    it('answers for this tab, and only an explicit false is a no', async () => {
+        const { ctx } = await stagedPage({ bitBswup: { canReload: () => false } });
+        expect(await answerOf(ctx)).toEqual([false]);
+
+        for (const canReload of [() => true, () => undefined, () => { throw new Error('bug'); }, undefined]) {
+            ctx.window.bitBswup.canReload = canReload;
+            expect(await answerOf(ctx)).toEqual([true]);
+        }
+    });
+
+    it('picks up a canReload the app sets after startup', async () => {
+        const { ctx } = await stagedPage();
+        expect(await answerOf(ctx)).toEqual([true]);
+        ctx.window.bitBswup = { canReload: () => false };
+        expect(await answerOf(ctx)).toEqual([false]);
+    });
+
+    // A callback into .NET can only return a promise on Blazor Server.
+    it('waits for a promise, for this tab and for the answer to another one', async () => {
+        const { ctx, staged, reload } = await stagedPage({ bitBswup: { canReload: () => Promise.resolve(false) } });
+        expect(await answerOf(ctx)).toEqual([false]);
+        expect(await reload({ auto: true })).toBe(false);
+        expect(staged.posted).toEqual([]);
+
+        ctx.window.bitBswup.canReload = () => Promise.resolve(true);
+        expect(await answerOf(ctx)).toEqual([true]);
+    });
+
+    it('takes a promise that rejects or never settles for a yes', async () => {
+        for (const canReload of [() => Promise.reject(new Error('bug')), () => new Promise(() => { })]) {
+            const { ctx, staged } = await stagedPage({ bitBswup: { canReload }, options: { clampLongTimers: true } });
+            expect(await ctx.window.BitBswup.skipWaiting({ auto: true })).toBe(true);
+            expect(staged.posted).toEqual(['SKIP_WAITING']);
+        }
+    });
+
+    it('skipWaiting({ auto: true }) asks this tab too', async () => {
+        const { ctx, staged } = await stagedPage({ bitBswup: { canReload: () => false } });
+        expect(await ctx.window.BitBswup.skipWaiting({ auto: true })).toBe(false);
+        expect([staged.asked, staged.posted]).toEqual([0, []]);
+        expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+    });
+
+    it('an automatic request asks this tab again once the others have answered', async () => {
+        let dirty = false;
+        const { staged, reload } = await stagedPage({ bitBswup: { canReload: () => !dirty } });
+        const answer = staged.postMessage;
+        staged.postMessage = function (...args) {
+            dirty = true; // the user starts typing while the other tabs are asked
+            answer.apply(this, args);
+        };
+        expect(await reload({ auto: true })).toBe(false);
+        expect([staged.asked, staged.posted]).toEqual([1, []]);
+    });
+
+    // reload() ends in a plain page reload when there is no staged version to activate.
+    describe('without a staged version', () => {
+        const noWorker = { active: null, waiting: null, installing: null, addEventListener() { }, update: async () => { } };
+        const cases = {
+            'an update that has already activated': { registration: { ...noWorker, active: fakeWorker('activated') } },
+            'a first install that failed': { registration: noWorker },
+            'a registration that failed': { registerError: new Error('404') },
+        };
+
+        for (const [name, swOptions] of Object.entries(cases)) {
+            it(`an automatic reload() asks this tab after ${name}`, async () => {
+                const ctx = page({}, { swOptions });
+                const seen = [];
+                ctx.window.bitBswupHandler = (message, data) => seen.push([message, data]);
+                ctx.window.bitBswup = { canReload: () => false };
+                ctx.load('bit-bswup.js');
+                await ctx.settle();
+                ctx.message(progress100);
+                const { reload } = seen.find(([message]) => message === 'DOWNLOAD_FINISHED')[1];
+
+                expect(await reload({ auto: true })).toBe(false);
+                expect(ctx.reloads.count).toBe(0);
+
+                reload({ auto: true, force: true });
+                await ctx.settle();
+                expect(ctx.reloads.count).toBe(1);
+
+                reload();
+                await ctx.settle();
+                expect(ctx.reloads.count).toBe(2);
+            });
+        }
+
+        it('the first install completed without a handler asks this tab too', async () => {
+            const ctx = page({}, { swOptions: { registration: noWorker } });
+            ctx.window.bitBswup = { canReload: () => false };
+            ctx.load('bit-bswup.js');
+            await ctx.settle();
+            ctx.message(progress100);
+            await ctx.settle();
+            expect(ctx.reloads.count).toBe(0);
+        });
+    });
+
+    // The worker can be from before the question existed, or be held up by a blocked tab.
+    describe('when the staged worker never answers', () => {
+        async function twoTabs(otherTab) {
+            const options = { clampLongTimers: true, BroadcastChannel: createBroadcastChannel() };
+            const other = await stagedPage({ bitBswup: otherTab, options });
+            const { ctx, staged } = await stagedPage({ options });
+            staged.otherTabsCanReload = undefined;
+            return { ctx, staged, other };
+        }
+
+        it('asks the tabs directly, and a no holds the update back', async () => {
+            const { ctx, staged, other } = await twoTabs({ canReload: () => false });
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(false);
+            expect(staged.posted).toEqual([]);
+
+            other.ctx.window.bitBswup.canReload = () => true;
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+            expect(staged.posted).toEqual(['SKIP_WAITING']);
+        });
+
+        it('does not take this tab\'s own answer for another one\'s', async () => {
+            const { ctx } = await twoTabs({});
+            ctx.window.bitBswup = { canReload: () => false };
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        });
+
+        it('activates the version when the browser has no BroadcastChannel', async () => {
+            const { ctx, staged } = await stagedPage({ options: { clampLongTimers: true, BroadcastChannel: undefined } });
+            // A default parameter would have replaced the undefined above.
+            staged.otherTabsCanReload = undefined;
+            delete ctx.window.BroadcastChannel;
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+        });
+
+        it('leaves the back/forward cache alone, and answers again after it', async () => {
+            const { ctx, other } = await twoTabs({ canReload: () => false });
+            other.ctx.listeners.pagehide.forEach(fn => fn({ persisted: true }));
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(true);
+
+            other.ctx.listeners.pageshow.forEach(fn => fn({ persisted: true }));
+            expect(await ctx.window.BitBswup.skipWaiting()).toBe(false);
+        });
+
+        it('does not wait for a worker that a newer version replaces', async () => {
+            const { ctx, staged, registration } = await stagedPage();
+            staged.otherTabsCanReload = undefined;
+            const start = Date.now();
+            const activated = ctx.window.BitBswup.skipWaiting();
+            await ctx.settle();
+
+            const newer = fakeWorker('installed');
+            staged.state = 'redundant';
+            staged.fireStateChange();
+            await ctx.settle();
+            registration.waiting = newer; // the slot changes only after the old one was reported redundant
+
+            expect(await activated).toBe(true);
+            expect([staged.posted, newer.asked, newer.posted]).toEqual([[], 1, ['SKIP_WAITING']]);
+            expect(Date.now() - start).toBeLessThan(2000); // long timers keep their real length here
+        });
+    });
+
+    // The worker of an app at '/' also reaches the pages of one at '/sub/'.
+    describe('asked by the worker of another scope', () => {
+        const worker = (scriptURL) => Object.assign(fakeWorker('activated'), { scriptURL });
+        const rootWorker = worker(`${ORIGIN}/service-worker.js?v=2`);
+
+        async function subPage(controller) {
+            const { ctx, registration } = await stagedPage({ bitBswup: { canReload: () => false }, active: controller });
+            registration.scope = `${ORIGIN}/sub/`;
+            return ctx;
+        }
+
+        it('says yes, because its update leaves this page alone', async () => {
+            const ctx = await subPage(worker(`${ORIGIN}/sub/service-worker.js`));
+            expect(await answerOf(ctx, { source: rootWorker })).toEqual([true]);
+            expect(await answerOf(ctx, { source: rootWorker, scope: `${ORIGIN}/sub/` })).toEqual([false]);
+        });
+
+        it('lets the app answer when that worker controls this page', async () => {
+            const ctx = await subPage(worker(`${ORIGIN}/service-worker.js?v=1`));
+            expect(await answerOf(ctx, { source: rootWorker })).toEqual([false]);
+        });
+    });
+});
+
+// A BswupProgress rendered by the interactive app registers its handler only once Blazor is up,
+// after an update already staged at load was found.
+describe('an updateReady raised before the handler registers', () => {
+    async function stagedAtLoad() {
+        const active = fakeWorker('activated');
+        const staged = fakeWorker('installed');
+        const registration = { scope: `${ORIGIN}/`, active, waiting: staged, installing: null, addEventListener() { }, update: async () => { } };
+        const ctx = page({}, { swOptions: { registration, controller: active } });
+        ctx.load('bit-bswup.js');
+        await ctx.settle();
+        return { ctx, registration };
+    }
+
+    it('is raised again, once, when it does', async () => {
+        const { ctx } = await stagedAtLoad();
+        ctx.tickIntervals();
+        const seen = [];
+        ctx.window.bitBswupHandler = (message) => seen.push(message);
+        ctx.tickIntervals();
+        ctx.tickIntervals();
+        expect(seen).toEqual(['UPDATE_READY']);
+    });
+
+    it('is dropped when the version is no longer waiting, and the wait ends at some point', async () => {
+        const gone = await stagedAtLoad();
+        gone.registration.waiting = null;
+        const seen = [];
+        gone.ctx.window.bitBswupHandler = (message) => seen.push(message);
+        gone.ctx.tickIntervals();
+        expect(seen).toEqual([]);
+        expect(gone.ctx.intervals.every(i => i.cleared)).toBe(true);
+
+        const { ctx } = await stagedAtLoad();
+        for (let i = 0; i < 120; i++) ctx.tickIntervals();
+        expect(ctx.intervals.every(i => i.cleared)).toBe(true);
+    });
+});
+
+describe('the error payload', () => {
+    it('says whether an earlier update is still waiting', async () => {
+        for (const waiting of [fakeWorker('installed'), null]) {
+            const active = fakeWorker('activated');
+            const registration = { active, waiting, installing: null, addEventListener() { }, update: async () => { } };
+            const ctx = page({}, { swOptions: { registration, controller: active } });
+            const errors = [];
+            ctx.window.bitBswupHandler = (message, data) => message === 'ERROR' && errors.push(data.updateStaged);
+            ctx.load('bit-bswup.js');
+            await ctx.settle();
+            ctx.message(JSON.stringify({ type: 'error', data: { reason: 'manifest', fatal: true } }));
+            expect(errors).toEqual([!!waiting]);
+        }
+    });
+});
+
+// A secondary tab can finish the download before its own registration resolves.
+describe('the reload() handed out before the registration resolves', () => {
+    it('passes its request on', async () => {
+        const active = fakeWorker('activated');
+        const staged = fakeWorker('installed');
+        const registration = { scope: `${ORIGIN}/`, active, waiting: staged, installing: null, addEventListener() { }, update: async () => { } };
+        const ctx = page({}, { swOptions: { registration, controller: active } });
+        let register;
+        ctx.window.navigator.serviceWorker.register = () => new Promise(resolve => { register = () => resolve(registration); });
+        const seen = [];
+        ctx.window.bitBswupHandler = (message, data) => seen.push([message, data]);
+        ctx.window.bitBswup = { canReload: () => false };
+        ctx.load('bit-bswup.js');
+        ctx.message(progress100);
+        const answer = seen.find(([message]) => message === 'DOWNLOAD_FINISHED')[1].reload({ auto: true });
+        register();
+        expect(await answer).toBe(false);
+        expect(staged.posted).toEqual([]);
     });
 });

@@ -26,12 +26,12 @@
             <tr><th>Parameter</th><th>Default</th><th>Description</th></tr>
         </thead>
         <tbody>
-            <tr><td><code>AutoReload</code></td><td><code>true</code></td><td>Reload automatically when an update finishes. Set it to <code>false</code> to show the reload button and let the user accept the update instead.</td></tr>
+            <tr><td><code>AutoReload</code></td><td><code>true</code></td><td>Reload automatically when an update finishes. Set it to <code>false</code> to show the reload button and let the user accept the update instead. The button also appears when a tab's <a href="script-options#canreload"><code>canReload</code></a> holds the automatic reload back.</td></tr>
             <tr><td><code>ShowOnUpdate</code></td><td><code>true</code></td><td>Drive the splash during a background update - one downloading behind an already-installed, running app - as well as during a first install. Set it to <code>false</code> when the splash is a full-viewport take-over that should not paint over a live UI.</td></tr>
             <tr><td><code>ShowLogs</code></td><td><code>false</code></td><td>Log lifecycle messages to the console.</td></tr>
             <tr><td><code>ShowAssets</code></td><td><code>false</code></td><td>List each downloaded asset inside the splash.</td></tr>
             <tr><td><code>AppContainer</code></td><td><code>#app</code></td><td>Selector of the element to hide while installing (used with <code>HideApp</code>). An invalid selector is tolerated - only the hiding is skipped.</td></tr>
-            <tr><td><code>HideApp</code></td><td><code>false</code></td><td>Hide the app container while the first install downloads.</td></tr>
+            <tr><td><code>HideApp</code></td><td><code>false</code></td><td>Hide the app container while the splash shows a download. After an update's download the app comes back, with the reload button when the update waits.</td></tr>
             <tr><td><code>AutoHide</code></td><td><code>false</code></td><td>Hide the splash automatically when the download finishes.</td></tr>
             <tr><td><code>Handler</code></td><td>-</td><td>Name of an additional custom handler invoked <em>after</em> the built-in handling, so you can layer your own behavior without replacing the UI. (Do not point it at <code>bitBswupHandler</code> itself - self-references are detected and ignored.)</td></tr>
             <tr><td><code>ChildContent</code></td><td>-</td><td>Replaces the default splash markup with your own - see <a href="#custom-markup">below</a>.</td></tr>
@@ -84,14 +84,15 @@
             <tr><td><code>bit-bswup-assets</code></td><td>Each downloaded asset prepended as a list item.</td></tr>
             <tr><td><code>bit-bswup-error</code> (+ <code>-message</code>, <code>-details</code>, <code>-retry</code>)</td><td>The failure panel for fatal first-install errors.</td></tr>
             <tr><td><code>bit-bswup-reload</code> / <code>bit-bswup-reload-status</code></td><td>The update-ready button and its screen-reader status region.</td></tr>
+            <tr><td><code>bit-bswup-reload-held</code></td><td>The note shown when accepting the update did nothing because another tab's <a href="script-options#canreload"><code>canReload</code></a> holds it back.</td></tr>
         </tbody>
     </table>
 </div>
 <Callout Type="warning" Title="Don't render your own reload button">
-    The update-ready button (<code>#bit-bswup-reload</code>) and its status region are always rendered by
+    The update-ready button (<code>#bit-bswup-reload</code>), its note and its status region are always rendered by
     the component itself, <em>outside</em> the overlay, even with custom content - they are what an app
     running under <code>AutoReload="false"</code> relies on to surface a finished update. A custom splash
-    should not render its own copy of those two; restyle them by id instead.
+    should not render its own copy of those; restyle them by id instead.
 </Callout>
 
 <h2>Standalone WebAssembly apps</h2>
