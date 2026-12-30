@@ -220,6 +220,11 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
             }
             await Nav.OnItemClick.InvokeAsync(Item);
         }
+        else if (Nav.OnSelectedItemClick.HasDelegate)
+        {
+            await Task.Yield();
+            await Nav.OnSelectedItemClick.InvokeAsync(Item);
+        }
     }
 
     // Only remembered for the keyboard to move on from: rendering it would render the whole branch under this item.

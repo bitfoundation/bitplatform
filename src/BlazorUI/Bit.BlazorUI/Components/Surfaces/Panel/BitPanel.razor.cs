@@ -206,7 +206,8 @@ public partial class BitPanel : BitComponentBase
     /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
     /// last one opened. A surface opened over the panel that holds the page without closing on Back itself (a message box,
     /// a Modal without its CloseOnBack) keeps the press from closing the panel under it: going back does nothing until it is
-    /// closed, so set CloseOnBack on that one too.
+    /// closed, so set CloseOnBack on that one too. A menu, a dropdown or another popup opened from inside the panel closes
+    /// first, and the panel with the next press.
     /// <br />
     /// Going back is a dismissal by the user like the Escape key: <see cref="OnDismissing"/> can refuse it, and the panel and
     /// the page then both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are about the overlay and the

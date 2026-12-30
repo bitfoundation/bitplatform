@@ -238,6 +238,8 @@
                 <b>Placement</b> picks the edge (Start or End), and <b>ShowCloseButton</b> adds a close button (<b>CloseIcon</b>, <b>CloseIconName</b>,
                 <b>CloseAriaLabel</b>). <b>NoScrollLock</b>, <b>NoFocusTrap</b>, <b>NoRestoreFocus</b>,
                 <b>NoAutoClose</b> and <b>NoSwipe</b> opt out one by one; <b>NoOverlay</b> makes it non-modal.
+                With <b>CloseOnBack</b>, the browser's Back button - or the back gesture of a phone - closes the open drawer
+                instead of leaving the page.
             </div>
             <br />
             <div class="example-content">
@@ -260,10 +262,11 @@
                     <BitNavPanel @bind-IsOpen="behaviorIsOpen" Items="behaviorNavItems" NoOverlay NoAutoClose NoSwipe />
                 </div>
                 <div style="width:222px">
-                    <div>A drawer on every screen</div>
+                    <div>A drawer on every screen, closed by going back</div>
                     <BitToggleButton @bind-Checked="alwaysDrawerIsOpen" OnText="Close" OffText="Open" />
                     <BitNavPanel @bind-IsOpen="alwaysDrawerIsOpen"
                                  Items="alwaysDrawerNavItems"
+                                 CloseOnBack
                                  ShowCloseButton
                                  DrawerBreakpoint="BitNavPanelBreakpoint.Always" />
                 </div>

@@ -250,7 +250,8 @@ public partial class BitModal : BitComponentBase
     /// back takes; closed any other way, it takes the entry out again. Where several are open, going back closes the
     /// last one opened. A surface opened over the Modal that holds the page without closing on Back itself (a message box,
     /// a Dialog without its CloseOnBack) keeps the press from closing the Modal under it: going back does nothing until it is
-    /// closed, so set CloseOnBack on that one too.
+    /// closed, so set CloseOnBack on that one too. A menu, a dropdown or another popup opened from inside the Modal closes
+    /// first, and the Modal with the next press.
     /// <br />
     /// Going back is a dismissal by the user like the Escape key: <see cref="CanClose"/> is asked first, and while it
     /// answers false the Modal and the page both stay. <see cref="Blocking"/> and <see cref="NoDismissOnEscape"/> are

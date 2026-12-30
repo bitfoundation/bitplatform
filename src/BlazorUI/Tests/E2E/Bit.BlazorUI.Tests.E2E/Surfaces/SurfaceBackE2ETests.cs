@@ -1,8 +1,10 @@
-﻿namespace Bit.BlazorUI.Tests.E2E.Surfaces;
+﻿using System.Text.RegularExpressions;
+
+namespace Bit.BlazorUI.Tests.E2E.Surfaces;
 
 /// <summary>
-/// End-to-end tests of CloseOnBack on BitModal, BitDialog and BitPanel, and on the modals and panels of the services, over
-/// the real history of a browser (/e2e/surface-back): going back closes the surface and keeps the page, unseen by the
+/// End-to-end tests of CloseOnBack on BitModal, BitDialog, BitPanel and the drawer of BitNavPanel, and on the modals and
+/// panels of the services, over the real history of a browser (/e2e/surface-back): going back closes the surface and keeps the page, unseen by the
 /// router; a surface closed any other way leaves no entry behind; nested surfaces close one at a time; a guard keeps the
 /// surface and the page; and the navigations of the app - out of a surface, behind one, right after one closes - end up
 /// where they were going, with one press per page on the way back.
@@ -579,6 +581,285 @@ public class SurfaceBackE2ETests : E2ETestBase
 
         await Expect(Page.Locator("#modal-content")).ToBeHiddenAsync();
         await AssertPageKeptAsync();
+    }
+
+    // On a phone, where the nav panel is a drawer.
+    private async Task OpenNavDrawerAsync()
+    {
+        await Page.SetViewportSizeAsync(390, 844);
+        await OpenPageAsync();
+        await Expect(Page.Locator("#back-nav")).ToHaveClassAsync(HasClass("bit-npn-drw"));
+        await ShowAsync("#btn-nav", "#back-nav");
+    }
+
+    [TestMethod]
+    public async Task Back_ClosesTheNavDrawerAndKeepsThePage()
+    {
+        await OpenNavDrawerAsync();
+
+        for (var i = 0; i < 2; i++)
+        {
+            await GoBackAsync();
+            await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+            await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("False");
+            await AssertPageKeptAsync();
+
+            // Opened again, it holds the page again.
+            if (i == 0) await ShowAsync("#btn-nav", "#back-nav");
+        }
+
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    [DataRow("button")]
+    [DataRow("escape")]
+    public async Task ClosingTheNavDrawerAnotherWay_TakesTheEntryOut(string way)
+    {
+        await OpenNavDrawerAsync();
+
+        var close = Page.Locator("#back-nav .bit-npn-cbn");
+        if (way == "button") await close.ClickAsync();
+        else await close.PressAsync("Escape");
+
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await WaitForDepthAsync(0);
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task AnItemOfTheNavDrawer_NavigatesAndIsOnePressAwayFromThePage()
+    {
+        await OpenNavDrawerAsync();
+
+        await Page.Locator("#back-nav .bit-nav-ict[title='Next']").ClickAsync();
+        await Expect(Page.Locator("#back-section")).ToHaveTextAsync("next");
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        Assert.AreEqual($"{PagePath}/next", new Uri(Page.Url).AbsolutePath);
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#back-section")).ToHaveTextAsync("-");
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task Back_ClosesASurfaceOverTheNavDrawerFirst()
+    {
+        const string panel = "#back-panel .bit-pnl-cnt.bit-pnl-opn";
+
+        await OpenNavDrawerAsync();
+        await Page.Locator("#nav-panel-over").ClickAsync();
+        await Expect(Page.Locator(panel)).ToBeVisibleAsync();
+        await WaitForDepthAsync(2);
+
+        await GoBackAsync();
+        await Expect(Page.Locator(panel)).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task ASurfaceOverTheNavDrawer_WithoutCloseOnBack_HoldsThePress()
+    {
+        await OpenNavDrawerAsync();
+        await Page.Locator("#nav-plain-over").ClickAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+
+        await GoBackAsync();
+
+        await AssertPageKeptAsync();
+        await WaitForDepthAsync(1);
+        await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+
+        // The user can answer it: the overlay of the drawer is under it, along with the drawer.
+        await Page.Locator("#plain-close").ClickAsync();
+        await Expect(Page.Locator("#plain-content")).ToBeHiddenAsync();
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+    }
+
+    // The navigation takes its time, and the script takes the entry of the closed drawer out meanwhile unless it waits.
+    [TestMethod]
+    [DataRow("Elsewhere", "https://elsewhere.test/page", 50)]
+    [DataRow("Elsewhere", "https://elsewhere.test/page", 800)]
+    [DataRow("Unrouted", "/unrouted/page", 50)]
+    [DataRow("Unrouted", "/unrouted/page", 800)]
+    public async Task AnItemOfTheNavDrawer_ToAnotherDocument_OpensItOnePressAway(string item, string url, int delay)
+    {
+        // The connection of the page being left goes down as it is left, which Firefox still raises there, uncaught.
+        AllowConsoleErrors = true;
+        AllowPageErrors = IsFirefox;
+
+        await Page.RouteAsync(new Regex(Regex.Escape(url)), async route =>
+        {
+            await Task.Delay(delay);
+            await route.FulfillAsync(new() { ContentType = "text/html", Body = "<!DOCTYPE html><p id='elsewhere'>Elsewhere</p>" });
+        });
+
+        await OpenNavDrawerAsync();
+        await Page.Locator($"#back-nav .bit-nav-ict[title='{item}']").ClickAsync();
+
+        await Expect(Page.Locator("#elsewhere")).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+        Assert.AreEqual(url, item == "Elsewhere" ? Page.Url : new Uri(Page.Url).PathAndQuery);
+
+        await GoBackAsync();
+        await WaitForStatusAsync("Ready");
+        await Expect(Page.Locator("#btn-nav")).ToBeVisibleAsync();
+        Assert.AreEqual(PagePath, new Uri(Page.Url).AbsolutePath);
+    }
+
+    [TestMethod]
+    public async Task Back_ClosesAMenuInsideTheNavDrawerFirst()
+    {
+        await OpenNavDrawerAsync();
+        await Page.Locator("#nav-menu button").First.ClickAsync();
+        var menu = Page.GetByRole(AriaRole.Menuitem, new() { Name = "Two" });
+        await Expect(menu).ToBeVisibleAsync();
+
+        await GoBackAsync();
+        await Expect(menu).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+        await WaitForDepthAsync(1);
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    // A call sent while the connection of a circuit is down never settles.
+    [TestMethod]
+    public async Task APressThatIsLost_IsAskedAgainOnTheNextOne()
+    {
+        await OpenNavDrawerAsync();
+        await Page.EvaluateAsync("""
+            () => {
+                const layer = BitBlazorUI.Utils._back.layers[0];
+                window.heard = layer.dotnetObj;
+                layer.dotnetObj = { invokeMethodAsync: () => new Promise(() => { }) };
+            }
+            """);
+
+        await GoBackAsync();
+        await WaitForDepthAsync(1);
+        await Page.EvaluateAsync("() => { BitBlazorUI.Utils._back.layers[0].dotnetObj = window.heard; }");
+        await Page.WaitForFunctionAsync("() => BitBlazorUI.Utils._back.layers[0].state === 'open'");
+
+        await GoBackAsync();
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await AssertNextBackLeavesAsync();
+    }
+
+    [TestMethod]
+    public async Task ANavDrawerThatWasAColumnForAWhile_StaysUnderWhatWasOpenedOverIt()
+    {
+        const string panel = "#back-panel .bit-pnl-cnt.bit-pnl-opn";
+
+        await OpenNavDrawerAsync();
+        await Page.Locator("#nav-panel-over").ClickAsync();
+        await Expect(Page.Locator(panel)).ToBeVisibleAsync();
+        await WaitForDepthAsync(2);
+
+        await Page.SetViewportSizeAsync(1280, 800);
+        await Expect(Page.Locator("#back-nav")).ToHaveClassAsync(HasClass("bit-npn-col"));
+        await WaitForDepthAsync(1);
+        await Page.SetViewportSizeAsync(390, 844);
+        await Expect(Page.Locator("#back-nav")).ToHaveClassAsync(HasClass("bit-npn-drw"));
+        await WaitForDepthAsync(2);
+
+        await GoBackAsync();
+        await Expect(Page.Locator(panel)).ToBeHiddenAsync();
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+    }
+
+    // The drawer covers the page whether it closes on Back or not.
+    [TestMethod]
+    public async Task ANavDrawerWithoutCloseOnBack_HoldsThePressForWhatIsUnderIt()
+    {
+        const string panel = "#back-modeless .bit-pnl-cnt.bit-pnl-opn";
+
+        await OpenPageAsync();
+        await ShowAsync("#btn-modeless", panel);
+        await Page.Locator("#btn-nav-plain").ClickAsync();
+        await Expect(Page.Locator("#back-nav-plain")).ToBeVisibleAsync();
+
+        await GoBackAsync();
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator(panel)).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nav-plain-open")).ToHaveTextAsync("True");
+        await WaitForDepthAsync(1);
+    }
+
+    // At an url with a fragment, a browser takes a move between the entries of the page for a visit to that part of it.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AtAPartOfThePage_TheFocusAndTheScrollStay(bool held)
+    {
+        await OpenNavDrawerAsync();
+        await Page.Locator("#back-nav .bit-nav-ict[title='Part']").ClickAsync();
+        await Page.WaitForFunctionAsync("() => location.hash === '#back-part'");
+        await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+        await Page.WaitForTimeoutAsync(SettleTime);
+
+        // Away from that part, to where what opens the drawer is on the screen, so the focus handed back to it scrolls nothing.
+        await Page.EvaluateAsync("() => window.scrollTo({ top: 0, behavior: 'instant' })");
+
+        // By the keyboard: Safari does not focus a button that is clicked, and there would be nothing to hand the focus back to.
+        await Page.Locator("#btn-nav").PressAsync("Enter");
+        await WaitForDepthAsync(1);
+        await Page.WaitForFunctionAsync("() => document.querySelector('#back-nav').contains(document.activeElement)");
+        var scroll = await Page.EvaluateAsync<double>("() => window.scrollY");
+
+        if (held)
+        {
+            await Page.Locator("#nav-plain-over").ClickAsync();
+            await Expect(Page.Locator("#plain-content")).ToBeVisibleAsync();
+            await Page.Locator("#plain-close").FocusAsync();
+            await GoBackAsync();
+            await Page.WaitForTimeoutAsync(SettleTime);
+            await WaitForDepthAsync(1);
+            await Expect(Page.Locator("#plain-close")).ToBeFocusedAsync();
+        }
+        else
+        {
+            await Page.Keyboard.PressAsync("Escape");
+            await Expect(Page.Locator("#back-nav")).ToBeHiddenAsync();
+            await WaitForDepthAsync(0);
+            await Page.WaitForTimeoutAsync(SettleTime);
+            await Expect(Page.Locator("#btn-nav")).ToBeFocusedAsync();
+        }
+
+        Assert.AreEqual(scroll, await Page.EvaluateAsync<double>("() => window.scrollY"), 1);
+    }
+
+    [TestMethod]
+    public async Task ANavPanelThatIsAColumn_LeavesTheHistoryAlone()
+    {
+        await OpenNavDrawerAsync();
+
+        // The open drawer turns into the column of a wide screen, and gives its entry up.
+        await Page.SetViewportSizeAsync(1280, 800);
+        await Expect(Page.Locator("#back-nav")).ToHaveClassAsync(HasClass("bit-npn-col"));
+        await WaitForDepthAsync(0);
+        await Expect(Page.Locator("#nav-open")).ToHaveTextAsync("True");
+        await AssertPageKeptAsync();
+        await Expect(Page.Locator("#back-nav")).ToBeVisibleAsync();
+
+        await AssertNextBackLeavesAsync();
     }
 
     [TestMethod]
