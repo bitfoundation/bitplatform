@@ -3121,6 +3121,109 @@ public class BitVirtualizeTests : BunitTestContext
         Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 
+    // Hands out the work after its latest render, which goes on past the disposal of a list removed meanwhile.
+    private sealed class AfterRenderList : BitVirtualize<int>
+    {
+        public Task AfterRender { get; private set; } = Task.CompletedTask;
+
+        protected override Task OnAfterRenderAsync(bool firstRender) => AfterRender = base.OnAfterRenderAsync(firstRender);
+    }
+
+    // Removes the list while the setup it waits for is on its way, and then has the setup return.
+    private async Task DisposeDuringSetupAsync(AfterRenderList list, JSRuntimeInvocationHandler<BitVirtualizeMetrics?> setup, double viewportSize)
+    {
+        await Context.DisposeComponentsAsync();
+        Assert.IsFalse(list.AfterRender.IsCompleted);
+
+        setup.SetResult(new BitVirtualizeMetrics { ViewportSize = viewportSize });
+        await list.AfterRender;
+    }
+
+    private static void AddCallbacks<TList>(ComponentParameterCollectionBuilder<TList> parameters, List<string> raised) where TList : BitVirtualize<int>
+    {
+        parameters.Add(p => p.OnEndReached, () => raised.Add("end reached"));
+        parameters.Add(p => p.OnStartReached, () => raised.Add("start reached"));
+        parameters.Add(p => p.OnAtStartChanged, (bool _) => raised.Add("at start"));
+        parameters.Add(p => p.OnAtEndChanged, (bool _) => raised.Add("at end"));
+        parameters.Add(p => p.OnVisibleRangeChanged, ((int, int) _) => raised.Add("visible range"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldNotLoadOnceDisposedDuringItsSetup()
+    {
+        var setup = Context.JSInterop.Setup<BitVirtualizeMetrics?>(SetupFn, _ => true);
+
+        var provider = new ControlledProvider { AnswersAtOnce = true };
+        var list = RenderComponent<AfterRenderList>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, provider.Provide);
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
+        }).Instance;
+
+        await DisposeDuringSetupAsync(list, setup, 300);
+
+        Assert.IsEmpty(provider.Requests);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldRaiseNoCallbackOnceDisposedDuringItsSetup()
+    {
+        var setup = Context.JSInterop.Setup<BitVirtualizeMetrics?>(SetupFn, _ => true);
+
+        var raised = new List<string>();
+        var list = RenderComponent<AfterRenderList>(parameters =>
+        {
+            parameters.Add(p => p.Items, Enumerable.Range(0, 20).ToArray());
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
+            parameters.Add(p => p.Reversed, true);
+            AddCallbacks(parameters, raised);
+        }).Instance;
+        raised.Clear();
+
+        await DisposeDuringSetupAsync(list, setup, 100);
+
+        Assert.IsEmpty(raised);
+        Assert.IsEmpty(Calls(ScrollToEdgeFn));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldRaiseNoCallbackOnceDisposedDuringTheSetupOfAnotherScroller()
+    {
+        Context.JSInterop.Setup<BitVirtualizeMetrics?>(SetupFn, i => i.Arguments[5] is null)
+                         .SetResult(new BitVirtualizeMetrics { ViewportSize = 100 });
+        var setup = Context.JSInterop.Setup<BitVirtualizeMetrics?>(SetupFn, i => i.Arguments[5] is not null);
+
+        var raised = new List<string>();
+        var component = RenderComponent<AfterRenderList>(parameters =>
+        {
+            parameters.Add(p => p.Items, Enumerable.Range(0, 20).ToArray());
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
+            AddCallbacks(parameters, raised);
+        });
+        component.Render(parameters => parameters.Add(p => p.ScrollerSelector, "body"));
+        raised.Clear();
+
+        await DisposeDuringSetupAsync(component.Instance, setup, 2000);
+
+        Assert.IsEmpty(raised);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldRaiseNoCallbackForAScrollOnceDisposed()
+    {
+        SetupViewport(100);
+
+        var raised = new List<string>();
+        var list = RenderList(20, 50, p => AddCallbacks(p, raised)).Instance;
+        raised.Clear();
+
+        await Context.DisposeComponentsAsync();
+        await Renderer.Dispatcher.InvokeAsync(() => list.ScrollToEndAsync());
+        await Renderer.Dispatcher.InvokeAsync(() => list.ScrollToStartAsync());
+
+        Assert.IsEmpty(raised);
+    }
+
     [TestMethod]
     public async Task BitVirtualizeScrollShouldBeNoOpAfterDispose()
     {

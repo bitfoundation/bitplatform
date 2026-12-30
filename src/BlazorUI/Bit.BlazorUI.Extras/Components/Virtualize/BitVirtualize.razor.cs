@@ -918,6 +918,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
                 _sentScroller = ScrollerSelector;
                 var metrics = await _js.BitVirtualizeSetup(UniqueId, RootElement, Horizontal, Dynamic, _sentThreshold, ScrollerSelector, _dotnetObj);
 
+                // The page may be left while the setup is on its way.
+                if (IsDisposing) return;
+
                 // metrics is null when the js runtime is not available (e.g. prerendering).
                 if (metrics is not null)
                 {
@@ -947,6 +950,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
                     _sentThreshold = ScrollThreshold;
                     _sentScroller = ScrollerSelector;
                     var metrics = await _js.BitVirtualizeSetup(UniqueId, RootElement, Horizontal, Dynamic, _sentThreshold, ScrollerSelector, _dotnetObj!);
+
+                    if (IsDisposing) return;
+
                     if (metrics is not null)
                     {
                         int prevRenderStart = _renderStart, prevRenderEnd = _renderEnd;
@@ -2014,7 +2020,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     private void CheckEdgesReached()
     {
-        if (_itemCount == 0) return;
+        if (IsDisposing || _itemCount == 0) return;
 
         var threshold = Threshold;
 
@@ -2058,7 +2064,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // scrolls counts as at its start while the viewport is still before it, and at its end once past it.
     private void NotifyEdgeStates()
     {
-        if (IsDisposed || _initialized is false || _initialScrollDone is false) return;
+        if (IsDisposing || _initialized is false || _initialScrollDone is false) return;
 
         bool atStart, atEnd;
         if (_itemCount == 0)
@@ -2103,7 +2109,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     private void NotifyRangeChanged()
     {
-        if (OnVisibleRangeChanged.HasDelegate is false) return;
+        if (IsDisposing || OnVisibleRangeChanged.HasDelegate is false) return;
 
         _ = ObserveCallbackAsync(OnVisibleRangeChanged.InvokeAsync((_visibleStart, _visibleEnd)));
     }
@@ -2119,7 +2125,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         }
         catch (Exception ex)
         {
-            await DispatchExceptionAsync(ex);
+            // The renderer throws an exception of its own over a component it no longer has.
+            if (IsDisposing is false) await DispatchExceptionAsync(ex);
         }
     }
 
