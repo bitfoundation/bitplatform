@@ -542,6 +542,37 @@ public class BitOtpInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitOtpInputShouldReportACutDownValueOnceWhenTheParentKeepsPassingIt()
+    {
+        const string cutDown = "12a456";
+        var reports = new List<string?>();
+        IRenderedComponent<BitOtpInput> com = default!;
+
+        com = RenderComponent<BitOtpInput>(parameters =>
+        {
+            parameters.Add(p => p.Length, 6);
+            parameters.Add(p => p.Type, BitInputType.Number);
+            parameters.Add(p => p.Value, "123456");
+            parameters.Add(p => p.ValueChanged, value =>
+            {
+                reports.Add(value);
+                if (reports.Count < 10) com.Render(p => p.Add(c => c.Value, cutDown)); // As a parent that ignores the report does.
+            });
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Value, cutDown));
+
+        CollectionAssert.AreEqual(new[] { "12456" }, reports);
+        Assert.AreEqual("12456", string.Concat(com.FindAll(".bit-otp-inp").Select(input => input.GetAttribute("value"))));
+
+        // The same value after another one is news again.
+        com.Render(parameters => parameters.Add(p => p.Value, "123456"));
+        com.Render(parameters => parameters.Add(p => p.Value, cutDown));
+
+        CollectionAssert.AreEqual(new[] { "12456", "12456" }, reports);
+    }
+
+    [TestMethod]
     public async Task BitOtpInputClearShouldEmptyEveryInputAndTheValue()
     {
         var com = RenderComponent<BitOtpInput>(parameters =>
