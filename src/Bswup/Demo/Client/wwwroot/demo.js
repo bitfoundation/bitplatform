@@ -181,7 +181,7 @@
     async function skipWaiting() {
         if (window.BitBswup && BitBswup.skipWaiting) {
             const result = await BitBswup.skipWaiting();
-            record('(playground)', `BitBswup.skipWaiting() returned ${result} (${result ? 'a staged update is being activated' : 'no update was waiting'})`);
+            record('(playground)', `BitBswup.skipWaiting() returned ${result} (${result ? 'a staged update is being activated' : 'no update was waiting, or another tab held it back'})`);
         }
     }
 
