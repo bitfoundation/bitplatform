@@ -1531,7 +1531,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     private async Task LoadProviderWindowAsync(bool forceCount, bool followCount = true)
     {
-        if (ItemsProvider is null) return;
+        // The page may be left while the js setup ahead of the first load is on its way.
+        if (ItemsProvider is null || IsDisposing) return;
 
         var start = Math.Max(0, _renderStart);
         // When the count is still unknown, fetch a screen-sized window from the top.
@@ -1630,7 +1631,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             _fetching = false;
             // The item a focus waits for did not come either.
             _pendingFocusIndex = -1;
-            await DispatchExceptionAsync(ex);
+            // The renderer throws an exception of its own over a component it no longer has.
+            if (IsDisposing is false) await DispatchExceptionAsync(ex);
         }
     }
 
