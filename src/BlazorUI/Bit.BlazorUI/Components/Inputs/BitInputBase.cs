@@ -375,6 +375,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         base.OnInitialized();
     }
 
+    private bool _isFocusElsewhere;
     private bool _takesOverPrerendered;
 
     /// <summary>
@@ -405,22 +406,24 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     /// <summary>
     /// Has the first interactive render of a text input take over what was typed into its prerendered element, which it
     /// has just replaced: the browser raises it on the new element as if it was typed there, caret and focus included.
+    /// Only the first call asks the browser, and the ones after it answer what it did.
     /// </summary>
     /// <returns>Whether the user has moved on to another prerendered input, which an auto focus must not take the focus from.</returns>
     private protected async Task<bool> TakeOverPrerenderedText(IJSRuntime js)
     {
-        if (_takesOverPrerendered is false) return false;
+        if (_takesOverPrerendered is false) return _isFocusElsewhere;
 
         _takesOverPrerendered = false;
 
         try
         {
-            return await js.BitUtilsTakeOverPrerendered(RootElement);
+            _isFocusElsewhere = await js.BitUtilsTakeOverPrerendered(RootElement);
         }
         catch (JSDisconnectedException) { } // the circuit is gone
         catch (JSException) { } // what was typed is lost, the input still works
+        catch (OperationCanceledException) { } // the interop call timed out or was cancelled
 
-        return false;
+        return _isFocusElsewhere;
     }
 
     private void BuildInputCssClasses(BitCssParts parts)

@@ -1221,7 +1221,7 @@ public partial class BitOtpInput : BitInputBase<string?>
 
                     CurrentValueAsString = string.Join(string.Empty, _inputValues);
 
-                    await FocusFirstEmptyInput(startIndex);
+                    await FocusAfterCode(startIndex, index);
 
                     await OnInput.InvokeAsync((e, index));
                     await CallOnFill();
@@ -1647,6 +1647,20 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// </summary>
     private async Task FocusFirstEmptyInput(int fromIndex)
     {
+        await _inputRefs[GetFirstEmptyIndex(fromIndex)].FocusSafelyAsync();
+    }
+
+    /// <summary>
+    /// Moves the focus on from a code written into an input at once, unless the user is somewhere else on the page by
+    /// then: a code typed before the app started is handed over whenever it starts (see TakeOverPrerenderedText).
+    /// </summary>
+    private async Task FocusAfterCode(int fromIndex, int index)
+    {
+        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterCode(_inputRefs[GetFirstEmptyIndex(fromIndex)], _inputRefs[index]));
+    }
+
+    private int GetFirstEmptyIndex(int fromIndex)
+    {
         var emptyIndex = Array.FindIndex(_inputValues, Math.Clamp(fromIndex, 0, _length - 1), v => v.HasNoValue());
 
         if (emptyIndex < 0)
@@ -1654,7 +1668,7 @@ public partial class BitOtpInput : BitInputBase<string?>
             emptyIndex = Array.FindIndex(_inputValues, v => v.HasNoValue());
         }
 
-        await _inputRefs[emptyIndex < 0 ? _length - 1 : emptyIndex].FocusSafelyAsync();
+        return emptyIndex < 0 ? _length - 1 : emptyIndex;
     }
 
     /// <summary>
