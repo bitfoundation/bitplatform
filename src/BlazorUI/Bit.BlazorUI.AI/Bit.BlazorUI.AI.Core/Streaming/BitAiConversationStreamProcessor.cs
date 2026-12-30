@@ -535,6 +535,9 @@ public sealed class BitAiConversationStreamProcessor
     private static void GiveResult(BitAiToolCallPart part, HeldToolResult result)
     {
         part.SetResult(result.Event.Outcome);
+        // A declined call never ran: its result is only what the model was told, and the call stays declined, as one the
+        // session runs itself does.
+        if (part.Approval is BitAiApprovalDecision.Rejected) part.SetStatus(BitAiToolCallStatus.Rejected);
         AddCitations(result.Message, result.Event.Outcome);
     }
 
