@@ -179,6 +179,7 @@
                    id="@_InputId"
                    readonly="@(ReadOnly || InputReadOnly)"
                    data-bit-esc="@(ClearsOnEscape() ? "claim" : null)"
+                   data-bit-prerendered="@PrerenderedMark"
                    data-bit-focus-value="@GetPlainText()"
                    data-bit-select-focus="@(NoSelectOnFocus is false)"
                    required="@Required"

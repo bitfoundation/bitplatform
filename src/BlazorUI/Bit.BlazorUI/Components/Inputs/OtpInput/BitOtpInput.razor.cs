@@ -13,6 +13,7 @@ public partial class BitOtpInput : BitInputBase<string?>
     private int _length;
     private bool _isSetup;
     private bool _autoFocused;
+    private bool _isTakingOverPrerendered;
     private bool _setupSmsAutoFill;
     private string? _statusMessage;
     private string _LabelId => field ??= $"BitOtpInput-{UniqueId}-label";
@@ -633,6 +634,8 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         SetDefaultValue();
 
+        InitializePrerenderedText(_js);
+
         base.OnInitialized();
     }
 
@@ -729,9 +732,19 @@ public partial class BitOtpInput : BitInputBase<string?>
             InputElement = _inputRefs[0];
         }
 
+        if (firstRender)
+        {
+            _isTakingOverPrerendered = true;
+
+            // The user is typing somewhere else on the page already, which is where the focus stays.
+            if (await TakeOverPrerenderedText(_js)) _autoFocused = true;
+
+            _isTakingOverPrerendered = false;
+        }
+
         // A disabled input cannot take the focus, so a component that starts out disabled is focused on
         // the first render that finds it enabled rather than losing the auto focus altogether.
-        if (Disabled is false && AutoFocus && _autoFocused is false)
+        if (Disabled is false && AutoFocus && _autoFocused is false && _isTakingOverPrerendered is false)
         {
             _autoFocused = true;
 

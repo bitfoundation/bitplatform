@@ -375,6 +375,54 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         base.OnInitialized();
     }
 
+    private bool _takesOverPrerendered;
+
+    /// <summary>
+    /// What a text input renders as the data-bit-prerendered of its element: an empty mark while the element is one the
+    /// first interactive render replaces, so the browser keeps what is typed into it until then (see
+    /// <see cref="TakeOverPrerenderedText"/>), and null - no attribute - on a static page and once interactive.
+    /// </summary>
+    private protected string? PrerenderedMark { get; private set; }
+
+    /// <summary>
+    /// Finds out, as a text input initializes, whether it is prerendered or replaces what a prerender rendered.
+    /// </summary>
+    private protected void InitializePrerenderedText(IJSRuntime js)
+    {
+        if (_inputBaseServices is null) return;
+
+        var isStatic = IsStaticRender(js);
+
+        // A static page (no render mode assigned) keeps its elements, so there is nothing to hand over.
+        if (isStatic && AssignedRenderMode is null) return;
+
+        var isHandOver = BitPrerender.IsHandOver(_inputBaseServices, isStatic);
+
+        PrerenderedMark = isStatic ? string.Empty : null;
+        _takesOverPrerendered = isHandOver && isStatic is false;
+    }
+
+    /// <summary>
+    /// Has the first interactive render of a text input take over what was typed into its prerendered element, which it
+    /// has just replaced: the browser raises it on the new element as if it was typed there, caret and focus included.
+    /// </summary>
+    /// <returns>Whether the user has moved on to another prerendered input, which an auto focus must not take the focus from.</returns>
+    private protected async Task<bool> TakeOverPrerenderedText(IJSRuntime js)
+    {
+        if (_takesOverPrerendered is false) return false;
+
+        _takesOverPrerendered = false;
+
+        try
+        {
+            return await js.BitUtilsTakeOverPrerendered(RootElement);
+        }
+        catch (JSDisconnectedException) { } // the circuit is gone
+        catch (JSException) { } // what was typed is lost, the input still works
+
+        return false;
+    }
+
     private void BuildInputCssClasses(BitCssParts parts)
     {
         // One class for both kinds of rejection, so an input the app marks invalid never carries it twice.
