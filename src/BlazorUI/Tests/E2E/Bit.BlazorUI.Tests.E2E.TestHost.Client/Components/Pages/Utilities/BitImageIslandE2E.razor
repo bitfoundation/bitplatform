@@ -4,25 +4,33 @@
 
 <PageTitle>BitImage island E2E</PageTitle>
 
-@* A page rendered statically, whose link is followed by an enhanced navigation: the image of the next page is prerendered
-   again, and then replaced by an interactive one in an app that is already running. *@
-<h1>BitImage - island, @(Next ? "next" : "first") page</h1>
+@* Pages rendered statically, whose links are followed by enhanced navigations: the image of the next page is prerendered
+   again, and then replaced by an interactive one in an app that is already running. Nothing but the islands is
+   interactive, and none stays as it is from one page to the next. *@
+<h1>BitImage - island, @(Case ?? "first") page</h1>
 
-<a id="to-next" href="/e2e/image/island?next=true">Next</a>
+<a id="to-next" href="/e2e/image/island?case=next">Next</a>
+<a id="to-counter" href="/e2e/image/island?case=counter">With another island first</a>
+<a id="to-changed" href="/e2e/image/island?case=changed">With a parameter changed</a>
 
-@if (Next)
+@switch (Case)
 {
-    <ImageIsland Id="island-next" @rendermode="IslandRenderMode" />
+    case "next":
+        <div><ImageIsland Id="island-next" @rendermode="IslandRenderMode" /></div>
+        break;
+    case "counter":
+        <section>
+            <PlainIsland @rendermode="IslandRenderMode" />
+            <ImageIsland Id="island-counter" @rendermode="IslandRenderMode" />
+        </section>
+        break;
+    default:
+        <ImageIsland Id="@(Case is null ? "island-first" : "island-changed")" @rendermode="IslandRenderMode" />
+        break;
 }
-else
-{
-    <ImageIsland Id="island-first" @rendermode="IslandRenderMode" />
-}
-
-<E2EStatus @rendermode="IslandRenderMode" />
 
 @code {
     [CascadingParameter(Name = "IslandRenderMode")] private IComponentRenderMode? IslandRenderMode { get; set; }
 
-    [SupplyParameterFromQuery] private bool Next { get; set; }
+    [SupplyParameterFromQuery] private string? Case { get; set; }
 }

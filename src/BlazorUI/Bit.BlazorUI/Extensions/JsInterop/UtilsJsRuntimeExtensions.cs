@@ -47,6 +47,20 @@ internal static class UtilsJsRuntimeExtensions
     }
 
 
+    // Whether an interactive router has navigated to the page shown now, rather than a page load or an enhanced navigation.
+    internal static ValueTask<bool> BitUtilsIsRoutedPage(this IJSRuntime jsRuntime)
+    {
+        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.isRoutedPage");
+    }
+
+
+    // Focuses an element as soon as it no longer has the class hiding it, unless the focus has moved on by then.
+    internal static ValueTask BitUtilsFocusOnceShown(this IJSRuntime jsRuntime, ElementReference element, string hiddenClass, bool preventScroll)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.focusOnceShown", element, hiddenClass, preventScroll);
+    }
+
+
     // Whether an auto focus of the component has to be left out, as the user is in another input (see Utils.Prerendered.ts).
     internal static ValueTask<bool> BitUtilsTakeOverPrerendered(this IJSRuntime jsRuntime, ElementReference root)
     {

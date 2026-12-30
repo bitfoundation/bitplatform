@@ -58,6 +58,11 @@ public partial class BitImage : BitComponentBase
     private const string ImageFadeInAnimation = "bit-img-fade-in";
 
     /// <summary>
+    /// The class of an img that is not on screen (BitImage.scss).
+    /// </summary>
+    private const string HiddenImageClass = "bit-img-hid";
+
+    /// <summary>
     /// The state of the component as <see cref="LoadingState"/> reports it: the state of the img of
     /// <see cref="Src"/>, or with a <see cref="DarkSrc"/> what the states of the two imgs add up to (see
     /// <see cref="GetLoadingState"/>).
@@ -763,7 +768,8 @@ public partial class BitImage : BitComponentBase
     /// nothing. Nothing is captured before the first render either, where it does nothing rather than
     /// fail on an element that is not there. Where a <see cref="DarkSrc"/> is given, it is the img of the
     /// scheme on screen that takes the focus: the browser focuses nothing that is out of the layout, so both
-    /// are asked, and only that one answers.
+    /// are asked, and only that one answers. An image that is still hidden while it loads takes the focus as
+    /// soon as it is shown, after the call has returned, unless the focus has moved on by then.
     /// </remarks>
     public ValueTask FocusAsync() => FocusImagesAsync(null);
 
@@ -863,16 +869,20 @@ public partial class BitImage : BitComponentBase
     // screen, so it is the component's from its first render.
     private bool IsShownByBrowser()
     {
-        if (IsStaticRender(_js) is false) return BitPrerender.IsHandOver(_services, BitPrerenderedPart.Image);
+        if (IsStaticRender(_js) is false) return BitPrerender.IsImageHandOver(_services, GetHandOverKey());
 
         // A static SSR page (no render mode) is followed by no interactive render to hand the image over to.
-        if (AssignedRenderMode is not null)
+        if (AssignedRenderMode is { } renderMode)
         {
-            BitPrerender.CarryOver(_services, BitPrerenderedPart.Image);
+            BitPrerender.CarryOverImage(_services, renderMode, () => IsDisposed ? null : GetHandOverKey());
         }
 
         return true;
     }
+
+    // What the image and the prerendered one it replaces are recognized by: the sources a page gives them, which no
+    // BitParams cascades, so they are all there as the component initializes.
+    private string GetHandOverKey() => BitPrerender.GetImageKey([Src, Srcset, DarkSrc, DarkSrcset, .. Sources?.Select(s => s?.Srcset) ?? []]);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -984,12 +994,20 @@ public partial class BitImage : BitComponentBase
     {
         if (_hasDarkImage && _darkImageElement.Context is not null)
         {
-            await (preventScroll.HasValue ? _darkImageElement.FocusAsync(preventScroll.Value) : _darkImageElement.FocusAsync());
+            await FocusImageAsync(_dark, _darkImageElement, preventScroll);
         }
 
         if (_imageElement.Context is null) return;
 
-        await (preventScroll.HasValue ? _imageElement.FocusAsync(preventScroll.Value) : _imageElement.FocusAsync());
+        await FocusImageAsync(_light, _imageElement, preventScroll);
+    }
+
+    private ValueTask FocusImageAsync(SchemeImage image, ElementReference element, bool? preventScroll)
+    {
+        // The browser focuses nothing that is hidden, as an image is until its load event has been handled.
+        if (IsImageVisible(image) is false) return _js.BitUtilsFocusOnceShown(element, HiddenImageClass, preventScroll ?? false);
+
+        return preventScroll.HasValue ? element.FocusAsync(preventScroll.Value) : element.FocusAsync();
     }
 
 
@@ -1498,13 +1516,14 @@ public partial class BitImage : BitComponentBase
         }
         else
         {
-            className.Append(" bit-img-hid");
+            className.Append(' ').Append(HiddenImageClass);
 
             // A lazy image is only fetched once the browser expects it to be needed, and it decides
             // that from where the image sits in the page - which a display:none element does not. So a
             // hidden lazy image keeps its box and is merely not painted, or it would never load at all
             // and so never stop being hidden.
-            if (Loading is BitImageLoading.Lazy)
+            if (Loading is BitImageLoading.Lazy ||
+                (Loading is null && string.Equals(GetImageAttribute("loading"), "lazy", StringComparison.OrdinalIgnoreCase)))
             {
                 className.Append(" bit-img-lzy");
             }
@@ -1686,33 +1705,32 @@ public partial class BitImage : BitComponentBase
         var version = image.Version;
         var isArrival = image.State is not BitImageState.Loaded;
 
-        // The other img is reporting its own arrival while its OnLoad is still running, before its state moves on.
-        var isSecondArrival = _hasDarkImage && isArrival && (other.State is BitImageState.Loaded || other.ReportingArrival);
+        var isSecondArrival = _hasDarkImage && isArrival && other.State is BitImageState.Loaded;
+
+        // Shown before the load is reported rather than after: the image is there, however long the callback runs. It is
+        // also what tells the other img, arriving meanwhile, that it is not the first.
+        SetImageState(image, BitImageState.Loaded);
 
         if (isSecondArrival is false)
         {
-            // The arrival claims the report of the pair before awaiting it, so the other img arriving meanwhile
-            // does not take itself for the first. A new load of an img already there claims nothing.
-            image.ReportingArrival = isArrival;
-
-            try
-            {
-                await OnLoad.InvokeAsync();
-            }
-            finally
-            {
-                image.ReportingArrival = false;
-            }
+            await OnLoad.InvokeAsync();
         }
 
         // The callback may well start the img over (new parameters, a reload), and the load is then about a source
         // that is no longer the one there.
         if (image.Version != version) return;
 
-        await SetImageStateAsync(image, BitImageState.Loaded);
+        await UpdateLoadingStateAsync(forceRender: false);
     }
 
-    private async Task SetImageStateAsync(SchemeImage image, BitImageState state, bool forceRender = false)
+    private Task SetImageStateAsync(SchemeImage image, BitImageState state, bool forceRender = false)
+    {
+        SetImageState(image, state);
+
+        return UpdateLoadingStateAsync(forceRender);
+    }
+
+    private void SetImageState(SchemeImage image, BitImageState state)
     {
         var changed = image.State != state;
 
@@ -1741,8 +1759,6 @@ public partial class BitImage : BitComponentBase
                 image.FadeEnded = false;
             }
         }
-
-        await UpdateLoadingStateAsync(forceRender);
     }
 
     /// <summary>
@@ -1825,12 +1841,6 @@ public partial class BitImage : BitComponentBase
         /// cross-fade with.
         /// </summary>
         public bool ArrivedOnScreen;
-
-        /// <summary>
-        /// Whether the img is reporting its arrival through <see cref="OnLoad"/> - raised once for the pair of a
-        /// <see cref="DarkSrc"/> - and its state has not moved to loaded yet (see <see cref="HandleOnLoadAsync"/>).
-        /// </summary>
-        public bool ReportingArrival;
 
         /// <summary>
         /// Whether the fade of the image has played since it arrived, which takes the fade off it (see

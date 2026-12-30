@@ -518,7 +518,7 @@ public class BitImageDarkSrcTests : BunitTestContext
     {
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
-        state.Persist("BitPrerenderedImages", 1);
+        state.Persist("BitPrerenderedImages", BitImagePrerenderTests.KeyOf("light.png", "dark.png"));
 
         // The img of Src is asked first: nothing of the light picture is on screen yet, while the browser has already
         // finished the dark one.
@@ -598,6 +598,9 @@ public class BitImageDarkSrcTests : BunitTestContext
     public async Task BitImageShouldAskBothImgsToTakeTheFocus()
     {
         var component = RenderPair(parameters => parameters.Add(p => p.OnClick, () => { }));
+
+        Light(component).TriggerEvent("onload", new ProgressEventArgs());
+        Dark(component).TriggerEvent("onload", new ProgressEventArgs());
 
         await component.InvokeAsync(() => component.Instance.FocusAsync(true).AsTask());
 

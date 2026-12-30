@@ -1,9 +1,13 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Infrastructure;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Utilities.Image;
@@ -211,7 +215,7 @@ public class BitImagePrerenderTests : BunitTestContext
     {
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
-        state.Persist("BitPrerenderedImages", 1);
+        state.Persist("BitPrerenderedImages", KeyOf("missing.png"));
 
         // The browser is still being asked about the image when its error event lands.
         var progress = Context.JSInterop.Setup<int>("BitBlazorUI.Utils.getImageProgress", _ => true);
@@ -281,11 +285,27 @@ public class BitImagePrerenderTests : BunitTestContext
         // The prerender rendered one image, and the browser has finished each one by the time it is asked (#16229).
         SetupImage(complete: true, naturalWidth: 100);
 
-        var prerendered = RenderComponent<BitImage>(FadingImage);
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+        AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+    }
 
-        prerendered.WaitForAssertion(() => Assert.AreEqual(BitImageState.Loaded, prerendered.Instance.LoadingState));
-        Assert.IsFalse(prerendered.Find(".bit-img-img").ClassList.Contains("bit-img-fde"), "it was on screen all along");
+    [TestMethod]
+    public void BitImageShouldNotTakeTheHandOverOfAnotherImage()
+    {
+        // An image only the interactive render has initializes ahead of the one the prerender rendered.
+        SetupImage(complete: true, naturalWidth: 100);
 
+        AssertItsOwn(RenderComponent<BitImage>(p => FadingImage(p, "avatar.png")));
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+    }
+
+    [TestMethod]
+    public void BitImageShouldNotTakeTheHandOverOfAnImageOfTheOtherRuntime()
+    {
+        // The state of a page with islands of both runtimes reaches each of them.
+        SetupImage(complete: true, naturalWidth: 100, images: $"w{KeyOf("image.png")[1..]} s{KeyOf("image.png")[1..]}");
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
         AssertItsOwn(RenderComponent<BitImage>(FadingImage));
     }
 
@@ -293,21 +313,87 @@ public class BitImagePrerenderTests : BunitTestContext
     public void BitImageShouldFadeInTheImagesOfAPageThePrerenderedOneNavigatesTo()
     {
         // The interactive render of the first page has only one of the two images its prerender rendered, and the one
-        // left is not handed to the next page, which a globally interactive app renders in the browser.
-        SetupImage(complete: true, naturalWidth: 100, images: 2);
+        // left is not handed to the next page, which a globally interactive app renders in the browser - nor to the
+        // first page once it is navigated back to.
+        SetupImage(complete: true, naturalWidth: 100, images: $"{KeyOf("image.png")} {KeyOf("image.png")}");
+        SetupRouter(isRouted: true);
 
-        var prerendered = RenderComponent<BitImage>(FadingImage);
-        prerendered.WaitForAssertion(() => Assert.AreEqual(BitImageState.Loaded, prerendered.Instance.LoadingState));
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
 
-        Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/next");
+        var navigation = Context.Services.GetRequiredService<NavigationManager>();
+        var first = navigation.Uri;
 
+        navigation.NavigateTo("/next");
         AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+
+        navigation.NavigateTo(first);
+        AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+    }
+
+    [TestMethod]
+    public void BitImageShouldTakeOverAnImageOfAPageThatChangesItsOwnQueryAsItStarts()
+    {
+        SetupImage(complete: true, naturalWidth: 100, images: $"{KeyOf("logo.png")} {KeyOf("image.png")}");
+        SetupRouter(isRouted: true);
+
+        AssertHandedOver(RenderComponent<BitImage>(p => FadingImage(p, "logo.png")));
+
+        var navigation = Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(navigation.GetUriWithQueryParameter("page", 1));
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+        AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+    }
+
+    [TestMethod]
+    public async Task BitImageShouldAskTheBrowserUntilTheStateOfAnEnhancedNavigationArrives()
+    {
+        var page = await StartPageAsync(images: KeyOf("image.png"));
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+        AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+
+        // The component of an island whose parameters the navigation changes is replaced before the state arrives, while
+        // the image is on screen.
+        // A circuit is sent an empty state along with that change.
+        Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/next");
+        await page.ArriveAsync([]);
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+
+        // Taken as it arrives, ahead of the first image that asks: the framework empties what is left of it by then.
+        await page.ArriveAsync(new() { ["BitPrerendered"] = true, ["BitPrerenderedPath"] = "/next", ["BitPrerenderedImages"] = KeyOf("image.png") });
+        page.Empty();
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+        AssertItsOwn(RenderComponent<BitImage>(FadingImage));
+    }
+
+    [TestMethod]
+    public async Task BitImageShouldAskTheBrowserWhereTheStateArrivedBeforeAnyComponentAskedForIt()
+    {
+        // Nothing of the library was on the first page, nor in the first island of the next one, after which the
+        // framework empties the state.
+        var page = await StartPageAsync(images: null);
+        await page.ArriveAsync(new() { ["BitPrerendered"] = true, ["BitPrerenderedImages"] = KeyOf("image.png") });
+        page.Empty();
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+    }
+
+    [TestMethod]
+    public void BitImageShouldAskTheBrowserWhereTheStateIsTheOneOfAnotherPage()
+    {
+        // A link followed before the circuit had connected: the state is the one of the page it was left from.
+        SetupImage(complete: true, naturalWidth: 100, path: "/previous");
+
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
+        AssertHandedOver(RenderComponent<BitImage>(FadingImage));
     }
 
     [TestMethod]
     public void BitImageShouldNotTakeTheHandOverOfALazyContent()
     {
-        // Each kind is counted on its own.
+        // Each kind is handed over on its own.
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
         state.Persist("BitPrerenderedContents", 1);
@@ -315,17 +401,59 @@ public class BitImagePrerenderTests : BunitTestContext
         AssertItsOwn(RenderComponent<BitImage>(FadingImage));
     }
 
-    private static void FadingImage(ComponentParameterCollectionBuilder<BitImage> parameters)
+    [TestMethod]
+    public void BitImageShouldCarryOverTheImagesItsPrerenderEndsWith()
     {
-        parameters.Add(p => p.Src, "image.png");
+        var state = Context.AddBunitPersistentComponentState();
+        Context.SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+
+        // The page replaces a skeleton once its data has loaded, and gives another image its source.
+        var skeleton = RenderComponent<Island>(p => p.Add(i => i.Src, "skeleton.png").SetAssignedRenderMode(RenderMode.InteractiveServer));
+        skeleton.Render(p => p.Add(i => i.Src, null));
+
+        var late = RenderComponent<BitImage>(p => p.SetAssignedRenderMode(RenderMode.InteractiveServer));
+        late.Render(p => p.Add(i => i.Src, "late.png"));
+
+        RenderComponent<BitImage>(p => p.Add(i => i.Src, "browser.png").SetAssignedRenderMode(RenderMode.InteractiveWebAssembly));
+        RenderComponent<BitImage>(p => p.Add(i => i.Src, "auto.png").SetAssignedRenderMode(RenderMode.InteractiveAuto));
+
+        // One of a static page is followed by no interactive render.
+        RenderComponent<BitImage>(p => p.Add(i => i.Src, "static.png"));
+
+        state.TriggerOnPersisting();
+
+        Assert.IsTrue(state.TryTake<bool>("BitPrerendered", out var prerendered) && prerendered);
+        Assert.IsTrue(state.TryTake<string>("BitPrerenderedImages", out var images));
+        Assert.AreEqual($"s{KeyOf("late.png")[1..]} w{KeyOf("browser.png")[1..]} {KeyOf("auto.png")}", images);
+    }
+
+    private static void FadingImage(ComponentParameterCollectionBuilder<BitImage> parameters) => FadingImage(parameters, "image.png");
+
+    private static void FadingImage(ComponentParameterCollectionBuilder<BitImage> parameters, string src)
+    {
+        parameters.Add(p => p.Src, src);
         parameters.Add(p => p.FadeIn, true);
         parameters.Add(p => p.LoadingTemplate, (RenderFragment)(b => b.AddContent(0, "loading...")));
     }
 
+    private int AskedCount => Context.JSInterop.Invocations["BitBlazorUI.Utils.getImageProgress"].Count;
+
+    private int _asked;
+
+    // The image was on screen all along: the browser is asked about it, and it does not fade in.
+    private void AssertHandedOver(IRenderedComponent<BitImage> component)
+    {
+        component.WaitForAssertion(() => Assert.AreEqual(BitImageState.Loaded, component.Instance.LoadingState));
+
+        Assert.AreEqual(++_asked, AskedCount);
+        Assert.IsFalse(component.Find(".bit-img-img").ClassList.Contains("bit-img-fde"));
+    }
+
     // The image is the component's from its first render: held back behind its loading template without a look at the
     // browser, and faded in when it arrives.
-    private static void AssertItsOwn(IRenderedComponent<BitImage> component)
+    private void AssertItsOwn(IRenderedComponent<BitImage> component)
     {
+        Assert.AreEqual(_asked, AskedCount);
         Assert.AreEqual(BitImageState.Loading, component.Instance.LoadingState);
         Assert.IsTrue(component.Find(".bit-img-img").ClassList.Contains("bit-img-hid"));
         Assert.AreEqual(1, component.FindAll(".bit-img-tpl").Count);
@@ -335,18 +463,85 @@ public class BitImagePrerenderTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-img-img").ClassList.Contains("bit-img-fde"));
     }
 
+    // What the prerender carries over of an image either runtime may take over: the FNV-1a hash of its Src, Srcset,
+    // DarkSrc and DarkSrcset, each one ended by a line feed.
+    internal static string KeyOf(string src, string? darkSrc = null)
+    {
+        var hash = $"{src}\n\n{darkSrc}\n\n".Aggregate(2166136261u, (hash, character) => unchecked((hash ^ character) * 16777619u));
 
+        return $"a{hash:x8}";
+    }
 
     // Answers the way Utils.getImageProgress reads an img: 2 finished, 1 painting, 0 nothing on screen (or broken),
     // to the interactive render that replaces a prerendered one, which the prerender carries over in the state along
-    // with how many images it rendered.
-    private void SetupImage(bool complete, int naturalWidth, int images = 1)
+    // with the images it rendered.
+    private void SetupImage(bool complete, int naturalWidth, string? images = null, string? path = null)
     {
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
-        state.Persist("BitPrerenderedImages", images);
+        state.Persist("BitPrerenderedImages", images ?? KeyOf("image.png"));
+        if (path is not null) state.Persist("BitPrerenderedPath", path);
 
-        Context.JSInterop.Setup<int>("BitBlazorUI.Utils.getImageProgress", _ => true)
-                         .SetResult(naturalWidth > 0 ? (complete ? 2 : 1) : 0);
+        SetupProgress(naturalWidth > 0 ? (complete ? 2 : 1) : 0);
+    }
+
+    private void SetupProgress(int progress) =>
+        Context.JSInterop.Setup<int>("BitBlazorUI.Utils.getImageProgress", _ => true).SetResult(progress);
+
+    private void SetupRouter(bool isRouted) =>
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRoutedPage", _ => true).SetResult(isRouted);
+
+    // A page of islands whose state the framework delivers, the way it does to a circuit or a WebAssembly app.
+    private async Task<IslandsPage> StartPageAsync(string? images)
+    {
+        SetupProgress(2);
+        SetupRouter(isRouted: false);
+
+        var page = new IslandsPage();
+        Context.Services.AddSingleton(page.State);
+
+        await page.StartAsync(images is null ? [] : new() { ["BitPrerendered"] = true, ["BitPrerenderedImages"] = images });
+
+        return page;
+    }
+
+    private sealed class IslandsPage : IPersistentComponentStateStore
+    {
+        private readonly ComponentStatePersistenceManager _manager = new(NullLogger<ComponentStatePersistenceManager>.Instance);
+
+        private Dictionary<string, byte[]> _entries = [];
+
+        public PersistentComponentState State => _manager.State;
+
+        public Task StartAsync(Dictionary<string, object> entries) => RestoreAsync(entries, RestoreContext.InitialValue);
+
+        public Task ArriveAsync(Dictionary<string, object> entries) => RestoreAsync(entries, RestoreContext.ValueUpdate);
+
+        public void Empty() => _entries.Clear();
+
+        private Task RestoreAsync(Dictionary<string, object> entries, RestoreContext context)
+        {
+            _entries = entries.ToDictionary(e => e.Key, e => JsonSerializer.SerializeToUtf8Bytes(e.Value));
+
+            return _manager.RestoreStateAsync(this, context);
+        }
+
+        Task<IDictionary<string, byte[]>> IPersistentComponentStateStore.GetPersistedStateAsync() => Task.FromResult<IDictionary<string, byte[]>>(_entries);
+
+        Task IPersistentComponentStateStore.PersistStateAsync(IReadOnlyDictionary<string, byte[]> state) => Task.CompletedTask;
+    }
+
+    private sealed class Island : ComponentBase
+    {
+        [Parameter] public string? Src { get; set; }
+
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            if (Src is null) return;
+
+            builder.OpenComponent<BitImage>(0);
+            builder.AddAttribute(1, nameof(BitImage.Src), Src);
+            builder.CloseComponent();
+        }
     }
 }

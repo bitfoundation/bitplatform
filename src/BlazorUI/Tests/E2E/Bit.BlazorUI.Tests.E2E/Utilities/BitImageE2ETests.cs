@@ -33,7 +33,11 @@ public class BitImageE2ETests : E2ETestBase
         StringAssert.Matches(html, new Regex("id=\"img-basic\" class=\"bit-img\"><img alt=\"A landscape picture\" title=\"Hover title\" class=\"[^\"]*bit-img-vis bit-img-nat[^\"]*\" src=\"samples/image-landscape.svg\""));
         StringAssert.Contains(html, "<span id=\"status\">Loading</span>");
 
+        await RecordInsertedImagesAsync("#img-basic", fromTheStart: true);
         await OpenAsync(Path);
+
+        // The prerendered one, and the interactive one that replaces it: neither is ever inserted hidden.
+        await AssertInsertedImagesAreShownAsync();
 
         var img = Page.Locator("#img-basic img");
         await Expect(img).ToBeVisibleAsync();
@@ -56,29 +60,76 @@ public class BitImageE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Prerender_AnEnhancedNavigation_HandsOverTheImageOfTheNextPageToo()
+    [DataRow("next", DisplayName = "to a page of new islands")]
+    [DataRow("counter", DisplayName = "to a page whose first island has nothing of the library in it")]
+    [DataRow("changed", DisplayName = "to a page that changes a parameter of the island")]
+    public async Task Prerender_AnEnhancedNavigation_HandsOverTheImageOfTheNextPageToo(string page)
     {
         await OpenAsync(IslandPath);
         await Expect(Page.Locator("#island-first .ready")).ToHaveTextAsync("True");
 
-        // What each img of the next page is inserted as: the prerendered one, and the interactive one that replaces it.
-        await Page.EvaluateAsync("""
-            () => {
+        await RecordInsertedImagesAsync(page is "changed" ? "#island-first, #island-changed" : $"#island-{page}");
+
+        await Page.Locator($"#to-{page}").ClickAsync();
+        await Expect(Page.Locator($"#island-{page} .ready")).ToHaveTextAsync("True");
+
+        // An island whose parameter changes keeps its interactive img until the next one replaces it, so there is no
+        // prerendered one in between.
+        await AssertInsertedImagesAreShownAsync(page is "changed" ? 1 : 2);
+    }
+
+    [TestMethod]
+    public async Task FocusAsync_OfAnImageThatHasJustAppeared_FocusesItOnceItIsShown()
+    {
+        await OpenAsync(Path);
+
+        await Page.Locator("#btn-show-focused").ClickAsync();
+
+        await Expect(Page.Locator("#img-late-focused img")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Lazy_ThroughTheImageAttributes_LoadsAnImageThatAppearsLater()
+    {
+        await OpenAsync(Path);
+
+        await Page.Locator("#btn-show-lazy-attribute").ClickAsync();
+
+        await Expect(Page.Locator("#img-late-lazy-attribute img")).ToHaveClassAsync(HasClass("bit-img-vis"));
+    }
+
+    // Records the classes each img of a container is inserted with, from here on or from the start of the next page load.
+    private async Task RecordInsertedImagesAsync(string container, bool fromTheStart = false)
+    {
+        var script = $$"""
+            (() => {
+                const isKnown = img => window.__imgs.some(i => i.img === img);
+                const find = () => document.querySelector('{{container}}')?.querySelector('img.bit-img-img');
                 window.__imgs = [];
+                const current = find();
                 new MutationObserver(() => {
-                    const img = document.querySelector('#island-next img.bit-img-img');
-                    if (!img || window.__imgs.some(i => i.img === img)) return;
+                    const img = find();
+                    if (!img || img === current || isKnown(img)) return;
                     window.__imgs.push({ img, className: img.className });
                 }).observe(document, { subtree: true, childList: true });
-            }
-            """);
+            })()
+            """;
 
-        await Page.Locator("#to-next").ClickAsync();
-        await Expect(Page.Locator("#island-next .ready")).ToHaveTextAsync("True");
+        if (fromTheStart)
+        {
+            await Page.AddInitScriptAsync(script);
+        }
+        else
+        {
+            await Page.EvaluateAsync(script);
+        }
+    }
 
-        // Null had the navigation been a full page load.
+    // Fails as well where the records are gone, had a navigation been a full page load.
+    private async Task AssertInsertedImagesAreShownAsync(int count = 2)
+    {
         var classes = await Page.EvaluateAsync<string[]>("() => window.__imgs.map(i => i.className)");
-        Assert.HasCount(2, classes, string.Join(" / ", classes));
+        Assert.HasCount(count, classes, string.Join(" / ", classes));
         foreach (var className in classes) StringAssert.Contains(className, "bit-img-nat", string.Join(" / ", classes));
     }
 

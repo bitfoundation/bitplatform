@@ -196,7 +196,7 @@ public partial class BitLazy : BitComponentBase
             // A static SSR page (no render mode) is followed by no interactive render to hand anything over to.
             if (AssignedRenderMode is not null)
             {
-                BitPrerender.CarryOver(_services, BitPrerenderedPart.Content);
+                BitPrerender.CarryOverContent(_services);
             }
 
             return;
@@ -205,7 +205,7 @@ public partial class BitLazy : BitComponentBase
         // Only a content that prerender rendered: one that appears later on the page (once its data loads), or on a page
         // the app navigates to afterwards (a globally interactive app renders it in the browser), was not prerendered, so
         // it waits for the viewport like any other.
-        if (BitPrerender.IsHandOver(_services, BitPrerenderedPart.Content))
+        if (BitPrerender.IsContentHandOver(_services))
         {
             _revealed = true;
             _revealedOnStart = true;
