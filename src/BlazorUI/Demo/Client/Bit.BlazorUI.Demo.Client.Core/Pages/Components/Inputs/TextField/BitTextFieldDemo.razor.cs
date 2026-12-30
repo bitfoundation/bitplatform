@@ -1173,7 +1173,7 @@ public partial class BitTextFieldDemo : IDisposable
         new()
         {
             Name = "--bit-TextField-error-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err-fg",
             Description = "Color of the message under a rejected value, and of a counter that is over its limit.",
         },
         new()

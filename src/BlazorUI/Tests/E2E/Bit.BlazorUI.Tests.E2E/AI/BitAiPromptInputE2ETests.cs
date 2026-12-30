@@ -1078,7 +1078,7 @@ public class BitAiPromptInputE2ETests : E2ETestBase
         await input.FillAsync("123456789012");
         await Expect(counter).ToHaveTextAsync("12 / 20");
         await Expect(counter).ToHaveClassAsync(HasClass("bit-aipri-ctn"));
-        await Expect(counter).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-wrn)"));
+        await Expect(counter).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-wrn-fg)"));
         await Expect(live).ToHaveTextAsync("8 characters remaining");
 
         // The browser holds the text at the limit.
@@ -1100,7 +1100,7 @@ public class BitAiPromptInputE2ETests : E2ETestBase
         var counter = Page.Locator("#pi-max-ctr");
         await Expect(counter).ToHaveTextAsync("25 / 20");
         await Expect(counter).ToHaveClassAsync(HasClass("bit-aipri-cto"));
-        await Expect(counter).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-err)"));
+        await Expect(counter).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-err-fg)"));
         await Expect(Send("pi-max")).ToHaveAttributeAsync("aria-disabled", "true");
 
         await Input("pi-max").FocusAsync();

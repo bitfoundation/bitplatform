@@ -1025,7 +1025,7 @@ public partial class BitNumberFieldDemo
         new()
         {
             Name = "--bit-NumberField-error-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "Color of the error message, and of the border and focus indicator of an invalid field.",
         },
         new()

@@ -938,7 +938,7 @@ public partial class BitTagsInputDemo
         new()
         {
             Name = "--bit-TagsInput-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "Rule and helper text of a field failing validation and its focus ring, and the mark a refused tag leaves on the field and on the chip it collided with.",
         },
         new()

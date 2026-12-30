@@ -28,7 +28,7 @@
 //   --bit-OtpInput-label-color             label above the boxes                         (default: $clr-fg-pri)
 //   --bit-OtpInput-description-color       helper text under the boxes                   (default: $clr-fg-sec)
 //   --bit-OtpInput-separator-color         text drawn between the groups                 (default: $clr-fg-sec)
-//   --bit-OtpInput-invalid-color           rule, helper text and bar in the error state  (default: $clr-err)
+//   --bit-OtpInput-invalid-color           rule, helper text and bar in the error state  (default: $clr-err / $clr-err-fg)
 //   --bit-OtpInput-invalid-focus-color     focus ring in the error state                 (default: $clr-err-focus)
 //   --bit-OtpInput-disabled-color          character, label, helper text and separator
 //                                          when disabled                                 (default: $clr-fg-dis)
@@ -561,7 +561,7 @@ $otp-private-properties: size, fontsize, dsc-fontsize, clr, clr-focus;
     //rather than as a hint standing next to it. It is also what keeps the failure from being carried by the
     //color of the boxes alone.
     .bit-otp-dsc {
-        color: var(--bit-OtpInput-invalid-color, #{$clr-err});
+        color: var(--bit-OtpInput-invalid-color, #{$clr-err-fg});
     }
 
     //a code that is being checked again after it came back rejected keeps the error state while it waits,

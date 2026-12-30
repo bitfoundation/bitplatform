@@ -90,7 +90,7 @@ public class BitDateRangePickerStylesheetTests
         var stylesheet = ReadStylesheet();
 
         // The message follows the variable the invalid border does, so restyling one restyles the other.
-        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtrp-erm {"), "color: var(--bit-DateRangePicker-invalid-color, #{$clr-err});");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtrp-erm {"), "color: var(--bit-DateRangePicker-invalid-color, #{$clr-err-fg});");
 
         // Nothing else styles it - the disabled picker dims its own parts by name - so a message gone grey never
         // stops reading as the reason.

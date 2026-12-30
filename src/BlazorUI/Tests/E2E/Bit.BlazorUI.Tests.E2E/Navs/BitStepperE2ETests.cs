@@ -143,7 +143,7 @@ public class BitStepperE2ETests : E2ETestBase
 
         var error = await Page.ResolveColorAsync("var(--bit-clr-err)");
         await Expect(Page.StepperIndicators("stp-states").Nth(1)).ToHaveCSSAsync("background-color", error);
-        await Expect(Page.Locator("#stp-states .bit-str-err .bit-str-txt")).ToHaveCSSAsync("color", error);
+        await Expect(Page.Locator("#stp-states .bit-str-err .bit-str-txt")).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-err-fg)"));
         await Expect(Page.StepperButtons("stp-states").Nth(1)).ToHaveAccessibleNameAsync(new Regex(@"^Address\s*Error$"));
 
         // The disabled step is a disabled button, so Tab goes past it.

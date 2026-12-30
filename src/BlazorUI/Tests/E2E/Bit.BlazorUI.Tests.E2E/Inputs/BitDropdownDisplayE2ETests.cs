@@ -86,10 +86,11 @@ public class BitDropdownDisplayE2ETests : BitDropdownE2ETestBase
         await Expect(trigger).ToHaveAttributeAsync("aria-invalid", "true");
         await Expect(root.Locator(".bit-drp-lvr")).ToHaveTextAsync("Out of stock");
         await Expect(root.Locator(".bit-drp-lvr")).ToHaveAttributeAsync("role", "status");
-        // The border follows the message color once its transition has run.
-        var messageColor = await StyleAsync(message, "color");
-        Assert.AreNotEqual(validBorder, messageColor, "The rejection has a color of its own.");
-        await Expect(trigger).ToHaveCSSAsync("border-top-color", messageColor);
+        // The message is in the readable shade of the error color, and the border in the color itself once its transition has run.
+        await Expect(message).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-err-fg)"));
+        var errorColor = await Page.ResolveColorAsync("var(--bit-clr-err)");
+        Assert.AreNotEqual(validBorder, errorColor, "The rejection has a color of its own.");
+        await Expect(trigger).ToHaveCSSAsync("border-top-color", errorColor);
 
         var describedBy = (await trigger.GetAttributeAsync("aria-describedby"))!.Split(' ');
         Assert.AreEqual(await message.GetAttributeAsync("id"), describedBy[0], "What is wrong is read first.");

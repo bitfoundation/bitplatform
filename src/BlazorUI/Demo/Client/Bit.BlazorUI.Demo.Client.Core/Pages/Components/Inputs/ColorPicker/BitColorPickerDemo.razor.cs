@@ -611,7 +611,7 @@ public partial class BitColorPickerDemo
         new()
         {
             Name = "--bit-ColorPicker-invalid-color",
-            DefaultValue = "--bit-clr-err / --bit-clr-err-focus",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "Color of every border the panel draws, and of the keyboard focus ring, while the value is invalid - failing the validation of the EditForm it is in, or rejected by the app through Invalid or ErrorMessage - and the color of the error message. It replaces --bit-ColorPicker-border-color and --bit-ColorPicker-focus-color for that time only.",
         },
         new()
@@ -791,13 +791,13 @@ public partial class BitColorPickerDemo
         new()
         {
             Name = "--bit-ColorPicker-contrast-pass-color",
-            DefaultValue = "--bit-clr-suc",
+            DefaultValue = "--bit-clr-suc-fg",
             Description = "Color of a badge whose color clears the WCAG bar. The badge also carries a check mark, so the verdict never rests on color alone.",
         },
         new()
         {
             Name = "--bit-ColorPicker-contrast-fail-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err-fg",
             Description = "Color of a badge that does not clear it, which also carries a cross.",
         },
     ];

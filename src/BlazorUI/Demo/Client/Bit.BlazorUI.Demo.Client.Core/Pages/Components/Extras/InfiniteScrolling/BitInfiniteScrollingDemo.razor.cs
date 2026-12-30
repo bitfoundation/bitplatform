@@ -285,7 +285,7 @@ public partial class BitInfiniteScrollingDemo
         new() { Name = "--bit-InfiniteScrolling-status-padding", DefaultValue = "spacing(1)", Description = "Padding of every status block." },
         new() { Name = "--bit-InfiniteScrolling-status-gap", DefaultValue = "spacing(1)", Description = "Room between the loading spinner and its text." },
         new() { Name = "--bit-InfiniteScrolling-status-text-align", DefaultValue = "center", Description = "Alignment of every status block." },
-        new() { Name = "--bit-InfiniteScrolling-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Text color of the default error block." },
+        new() { Name = "--bit-InfiniteScrolling-error-color", DefaultValue = "var(--bit-clr-err-fg)", Description = "Text color of the default error block." },
         new() { Name = "--bit-InfiniteScrolling-spinner-size", DefaultValue = "var(--bit-siz-icon-md)", Description = "Diameter of the default loading spinner." },
         new() { Name = "--bit-InfiniteScrolling-spinner-color", DefaultValue = "var(--bit-clr-pri)", Description = "The moving arc of the spinner." },
         new() { Name = "--bit-InfiniteScrolling-spinner-track-color", DefaultValue = "var(--bit-clr-brd-pri)", Description = "The ring the arc of the spinner travels on." },

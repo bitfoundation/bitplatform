@@ -455,7 +455,7 @@ public partial class BitTimeZonePickerDemo
         new() { Name = "--bit-TimeZonePicker-font-size", DefaultValue = "--bit-tpg-fs-sm", Description = "Text size of the field and of the time zone list. The Size parameter wins over it." },
         new() { Name = "--bit-TimeZonePicker-padding", DefaultValue = "0 spacing(1)", Description = "Padding of the field." },
         new() { Name = "--bit-TimeZonePicker-focus-color", DefaultValue = "--bit-clr-pri-focus", Description = "Focused frame and focus ring, and the keyboard cues of the active row and the close button of the list. The Color parameter wins over it. While it is unset, the focus ring is the library's own --bit-shd-focus-ring, so replacing that token re-shapes it too." },
-        new() { Name = "--bit-TimeZonePicker-invalid-color", DefaultValue = "--bit-clr-err / --bit-clr-err-focus", Description = "Frame, focus ring and error message of a rejected value." },
+        new() { Name = "--bit-TimeZonePicker-invalid-color", DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg", Description = "Frame, focus ring and error message of a rejected value." },
         new() { Name = "--bit-TimeZonePicker-disabled-color", DefaultValue = "--bit-clr-fg-dis", Description = "Text and glyphs when disabled." },
         new() { Name = "--bit-TimeZonePicker-disabled-background", DefaultValue = "--bit-clr-bg-dis", Description = "Fill when disabled." },
         new() { Name = "--bit-TimeZonePicker-disabled-border-color", DefaultValue = "--bit-clr-brd-dis", Description = "Frame when disabled." },

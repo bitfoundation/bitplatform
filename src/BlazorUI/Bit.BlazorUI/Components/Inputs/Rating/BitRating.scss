@@ -11,7 +11,7 @@
 //   --bit-Rating-focus-color        color of the keyboard focus ring of an item    (default: $clr-pri-focus)
 //   --bit-Rating-disabled-color     color of both parts when Disabled is true    (default: $clr-fg-dis)
 //   --bit-Rating-invalid-color      color of both parts, of the focus ring and of
-//                                   the error message while the value is invalid  (default: $clr-err / $clr-err-focus)
+//                                   the error message while the value is invalid  (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-Rating-size               size of the item glyphs                        (default: $siz-icon-md)
 //   --bit-Rating-target-size        smallest pointer target of an item, which the
 //                                   glyph is centred in; 0 shrinks the items to
@@ -195,7 +195,7 @@ $rtg-private-properties: clr, clr-hover, clr-active, clr-focus, size, lbl-size, 
     display: block;
     max-width: 100%;
     overflow-wrap: break-word;
-    color: var(--bit-Rating-invalid-color, #{$clr-err});
+    color: var(--bit-Rating-invalid-color, #{$clr-err-fg});
     font-size: var(--bit-rtg-dsc-size, var(--bit-Rating-description-font-size, #{$tg-fs-xs}));
 }
 

@@ -683,7 +683,7 @@ public partial class BitOtpInputDemo
         new()
         {
             Name = "--bit-OtpInput-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
             Description = "Input rule, helper text and loading bar while Invalid is on or a validation is failing.",
         },
         new()

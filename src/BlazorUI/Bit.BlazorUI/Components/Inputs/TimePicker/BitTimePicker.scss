@@ -14,7 +14,7 @@
 //   --bit-TimePicker-focus-color              color of the keyboard focus ring     (default: $clr-pri-focus)
 //   --bit-TimePicker-invalid-color            border and underline of an invalid
 //                                             field (the frame of a standalone
-//                                             one), and its error text             (default: $clr-err)
+//                                             one), and its error text             (default: $clr-err / $clr-err-fg)
 //   --bit-TimePicker-background               background of the input field        (default: $clr-bg-pri)
 //   --bit-TimePicker-text-color               text color of the input field        (default: $clr-fg-pri)
 //   --bit-TimePicker-placeholder-color        text color of the placeholder        (default: $clr-fg-sec)
@@ -362,7 +362,7 @@ $tpc-private-properties: rl-clr, rl-fg, rl-txt, rl-hover, rl-active, rl-focus, i
 .bit-tpc-erm {
     padding-top: spacing(0.5);
     font-size: var(--bit-tpc-des-fs, var(--bit-TimePicker-description-font-size, #{$tg-fs-xs}));
-    color: var(--bit-TimePicker-invalid-color, #{$clr-err});
+    color: var(--bit-TimePicker-invalid-color, #{$clr-err-fg});
 }
 
 .bit-tpc-lic {

@@ -684,7 +684,7 @@ public class BitToggleE2ETests : E2ETestBase
         var errorBox = await BoxOfAsync(error);
         var descriptionBox = await BoxOfAsync(Page.Locator("#tg-2fa .bit-tgl-des"));
         Assert.IsTrue(errorBox.Y < descriptionBox.Y, "The error line sits above the description.");
-        await Expect(error).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err)"));
+        await Expect(error).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err-fg)"));
 
         await Button("tg-2fa").ClickAsync();
 

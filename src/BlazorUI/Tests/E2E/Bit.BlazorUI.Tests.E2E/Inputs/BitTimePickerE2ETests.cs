@@ -1252,7 +1252,7 @@ public class BitTimePickerE2ETests : E2ETestBase
 
         var invalidBorder = await StyleOfAsync(Page.Locator("#error .bit-tpc-icn"), "border-top-color");
         Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-err)"), invalidBorder);
-        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-err)"), await StyleOfAsync(error, "color"));
+        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-err-fg)"), await StyleOfAsync(error, "color"));
     }
 
     [TestMethod]

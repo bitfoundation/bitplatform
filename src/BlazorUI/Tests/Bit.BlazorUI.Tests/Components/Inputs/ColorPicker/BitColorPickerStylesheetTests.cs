@@ -66,7 +66,7 @@ public class BitColorPickerStylesheetTests
 
         // The message follows the variable the invalid borders and focus ring do, and the caption size - which an
         // explicit Size wins over.
-        StringAssert.Contains(declarations, "color: var(--bit-ColorPicker-invalid-color, #{$clr-err});");
+        StringAssert.Contains(declarations, "color: var(--bit-ColorPicker-invalid-color, #{$clr-err-fg});");
         StringAssert.Contains(declarations, "font-size: var(--bit-clp-fs-sub-sz, var(--bit-ColorPicker-caption-font-size, #{$tg-fs-xs}));");
 
         // Nothing else styles it - the disabled picker only dims its controls - so a message gone grey never stops

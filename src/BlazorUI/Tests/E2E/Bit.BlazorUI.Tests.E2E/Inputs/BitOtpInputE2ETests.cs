@@ -1233,7 +1233,7 @@ public class BitOtpInputE2ETests : E2ETestBase
         await Expect(Root("otp-loading")).ToHaveClassAsync(HasClass("bit-inv"));
         await Expect(Box("otp-loading", 0)).ToHaveAttributeAsync("aria-invalid", "true");
         await Expect(Box("otp-loading", 0)).ToHaveCSSAsync("border-top-color", await ResolveAsync("border-top-color", "var(--bit-clr-err)"));
-        await Expect(Page.Locator("#otp-loading .bit-otp-dsc")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err)"));
+        await Expect(Page.Locator("#otp-loading .bit-otp-dsc")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err-fg)"));
         await Expect(Page.Locator("#otp-loading .bit-otp-sts")).ToHaveTextAsync("That code has expired.");
 
         await Page.ClickAsync("#btn-toggle-invalid");

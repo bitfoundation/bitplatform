@@ -18,6 +18,21 @@ only in this file.
 
 ## 12.0.0
 
+### Error messages and status texts take the readable shade of their color
+
+No name changes. The error message of an input, a counter past its limit, the text of a step in error, a destructive command
+of `BitCommandPalette` and the status line of a file were written in the main color of their role (`--bit-clr-err`,
+`--bit-clr-suc`, `--bit-clr-wrn`), which is picked to fill a surface and is too light to be read in some themes. They are now
+written in the role's foreground (`--bit-clr-err-fg` and its siblings), which is darker in a light theme and lighter in a
+dark one. Borders, fills, focus rings and icons on their own keep the main color.
+
+- To have the previous color back on one component, set its variable, such as
+  `--bit-TextField-error-color: var(--bit-clr-err)`. Every variable is listed on the demo page of its component. The ones named
+  `--bit-<Component>-invalid-color` (and the `error` ones of `BitNumberField`, `BitToggle`, `BitFileInput`, `BitStepper` and
+  `BitAiForm`) paint the borders as well, and the focus ring of some.
+- To have it back everywhere, set `--bit-clr-err-fg: var(--bit-clr-err)` on `:root`. The outlined and text variants of the
+  components with a `Color` read the same token, and change with it.
+
 ### A `BitNavPanel` measures its padding in and fits its container ([#16188](https://github.com/bitfoundation/bitplatform/issues/16188))
 
 No name changes. The column used to be as tall as the window with its padding on top, on a page without a

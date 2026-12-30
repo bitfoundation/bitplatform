@@ -738,7 +738,7 @@ public partial class BitSearchBoxDemo
         new()
         {
             Name = "--bit-SearchBox-invalid-color",
-            DefaultValue = "$clr-err",
+            DefaultValue = "$clr-err / $clr-err-fg",
             Description = "Border and icon color of a rejected field, and the color of its error message.",
         },
         new()
@@ -888,7 +888,7 @@ public partial class BitSearchBoxDemo
         new()
         {
             Name = "--bit-SearchBox-callout-failed-color",
-            DefaultValue = "$clr-err",
+            DefaultValue = "$clr-err-fg",
             Description = "Color of the message a failing suggest items provider is reported with.",
         },
         new()

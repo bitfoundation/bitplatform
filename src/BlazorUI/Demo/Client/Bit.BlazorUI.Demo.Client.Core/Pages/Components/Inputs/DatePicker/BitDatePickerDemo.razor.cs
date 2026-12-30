@@ -2035,7 +2035,7 @@ public partial class BitDatePickerDemo
         new()
         {
             Name = "--bit-DatePicker-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
             Description = "Border of an invalid field, and the error message below it.",
         },
         new()

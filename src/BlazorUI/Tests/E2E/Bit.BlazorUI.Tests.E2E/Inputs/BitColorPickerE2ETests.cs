@@ -766,12 +766,12 @@ public class BitColorPickerE2ETests : E2ETestBase
         await Expect(badges.Nth(0)).ToHaveClassAsync(HasClass("bit-clp-cnf"));
         await Expect(badges.Nth(1)).ToHaveClassAsync(HasClass("bit-clp-cnf"));
         await Expect(badges.Nth(1)).ToHaveAttributeAsync("aria-label", "WCAG AA for large text: fail");
-        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-err)"), await StyleOfAsync(badges.Nth(0), "color"));
+        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-err-fg)"), await StyleOfAsync(badges.Nth(0), "color"));
 
         await Page.ClickAsync("#btn-contrast-black");
         await Expect(ratio).ToHaveTextAsync(new Regex(@"^9\.\d+:1$"));
         await Expect(badges.Nth(0)).ToHaveClassAsync(HasClass("bit-clp-cnp"));
-        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-suc)"), await StyleOfAsync(badges.Nth(0), "color"));
+        Assert.AreEqual(await ResolveColorAsync("var(--bit-clr-suc-fg)"), await StyleOfAsync(badges.Nth(0), "color"));
     }
 
     [TestMethod]

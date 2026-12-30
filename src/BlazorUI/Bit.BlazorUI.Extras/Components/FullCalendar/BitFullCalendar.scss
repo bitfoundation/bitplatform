@@ -1674,7 +1674,7 @@ $bfc-private-properties: evt-color, now-hour-gap;
 }
 
 .bit-bfc-field .bit-bfc-field-error {
-    color: var(--bit-bfc-danger);
+    color: $clr-err-fg;
     font-size: $tg-fs-xs;
     margin-top: spacing(0.25);
 }
