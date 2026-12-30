@@ -92,6 +92,27 @@ public class BitAiServerDrivenChatTests
     }
 
     [TestMethod]
+    public async Task ACallTheUserDeclinesStaysDeclinedOnceItsResultArrives()
+    {
+        foreach (var result in new[] { BitAiToolOutcome.FromText("The user declined."), BitAiToolOutcome.Failure(new BitAiError("declined")) })
+        {
+            var transport = new HoldingTransport { DeclinedResult = result };
+            await using var session = new BitAiChatSession(transport, null, ServerTools);
+
+            var turn = session.SubmitAsync("clear");
+            await WaitFor(() => session.Conversation.Messages.Count == 2
+                                && session.Conversation.Messages[1].FindToolCall("c1") is { Status: BitAiToolCallStatus.AwaitingApproval });
+
+            session.Approve("c1", BitAiApprovalDecision.Rejected);
+            await turn;
+
+            var call = session.Conversation.Messages[1].FindToolCall("c1")!;
+            Assert.AreEqual(BitAiToolCallStatus.Rejected, call.Status);
+            Assert.AreSame(result, call.Result);
+        }
+    }
+
+    [TestMethod]
     public async Task ADecisionOnACallTheSessionRunsItselfIsNeverSentToTheTransport()
     {
         var registry = new BitAiToolRegistry();
@@ -518,6 +539,8 @@ public class BitAiServerDrivenChatTests
 
         public bool AllowApproveAlways { get; init; } = true;
 
+        public BitAiToolOutcome DeclinedResult { get; init; } = BitAiToolOutcome.Failure(new BitAiError("declined"));
+
         public async IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return new BitAiToolCallStartedEvent("c1", "clear_files") { Arguments = NoArguments };
@@ -526,7 +549,7 @@ public class BitAiServerDrivenChatTests
             var decision = await _decision.Task.WaitAsync(cancellationToken);
 
             yield return decision is BitAiApprovalDecision.Rejected
-                ? new BitAiToolResultEvent("c1", BitAiToolOutcome.Failure(new BitAiError("declined")))
+                ? new BitAiToolResultEvent("c1", DeclinedResult)
                 : new BitAiToolResultEvent("c1", BitAiToolOutcome.FromText("cleared"));
 
             // Asked for the next event, so the session has applied the result.
