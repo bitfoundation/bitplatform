@@ -55,10 +55,11 @@ public class BitDateRangePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBa
         var needed = await PanesWidthAsync(pid, sidePane);
         await AssertBesideTheDaysAsync(pid, sidePane);
 
-        // The room is checked in the frame after the one the resize is laid out in.
+        // The room is checked in the frame after the one the resize is laid out in, and the panes fold only once .NET has
+        // answered what the check reports.
         await ResizeAsync(box, needed + 2);
         await NextFramesAsync();
-        await CatchUpWithThePageAsync();
+        await PingAsync();
         await AssertBesideTheDaysAsync(pid, sidePane);
 
         await ResizeAsync(box, needed - 2);
@@ -139,7 +140,9 @@ public class BitDateRangePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBa
         await other.FocusAsync();
         await ResizeAsync("plain", 300);
         await Expect(Callout(pid).Locator(".bit-dtrp-mwp")).ToHaveCountAsync(0);
-        await CatchUpWithThePageAsync();
+        // A focus .NET moves after the fold arrives after its render, and before the render that brings the pane back.
+        await ResizeAsync("plain", 900);
+        await Expect(Callout(pid).Locator(".bit-dtrp-mwp")).ToHaveCountAsync(1);
         await Expect(other).ToBeFocusedAsync();
     }
 }

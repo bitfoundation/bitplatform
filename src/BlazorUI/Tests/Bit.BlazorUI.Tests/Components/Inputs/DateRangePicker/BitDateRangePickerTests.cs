@@ -2444,6 +2444,42 @@ public class BitDateRangePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDateRangePickerShouldHaveSetThePickedRangeByTheTimeItClosesOnIt()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var isOpen = true;
+        BitDateRangePickerValue? value = null;
+        BitDateRangePickerValue? valueOnIsOpenChanged = null;
+        BitDateRangePickerValue? valueOnClose = null;
+        BitDateRangePickerValue? selected = null;
+
+        var component = RenderComponent<BitDateRangePicker>(parameters =>
+        {
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.Today, new DateTimeOffset(2024, 6, 12, 0, 0, 0, TimeSpan.Zero));
+            parameters.Bind(p => p.Value, value, v => value = v);
+            parameters.Bind(p => p.IsOpen, isOpen, v => { isOpen = v; valueOnIsOpenChanged = value; });
+            parameters.Add(p => p.OnClose, () => valueOnClose = value);
+            parameters.Add(p => p.OnSelectDate, v => selected = v);
+        });
+
+        // Picked backwards, so the value is only right once the two ends have been put in order too.
+        component.Find("[id$='-day-2024-06-11']").Click();
+        Assert.IsTrue(isOpen);
+        component.Find("[id$='-day-2024-06-10']").Click();
+
+        // A form submitted, or a handler run, while the callout closes gets the whole range.
+        Assert.IsFalse(isOpen);
+        foreach (var range in new[] { valueOnIsOpenChanged, valueOnClose, selected })
+        {
+            Assert.AreEqual(10, range!.StartDate!.Value.Day);
+            Assert.AreEqual(11, range.EndDate!.Value.Day);
+        }
+    }
+
+    [TestMethod]
     public async Task BitDateRangePickerShouldCloseWithoutTakingTheFocusBackWhenTheJsSideDismissesIt()
     {
         var closed = 0;

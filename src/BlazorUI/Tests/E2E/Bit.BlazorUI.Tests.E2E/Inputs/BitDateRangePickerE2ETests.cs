@@ -23,7 +23,7 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
 
     private static ILocator Title(ILocator callout) => callout.Locator(".bit-dtrp-dwp .bit-dtrp-pkh").First.Locator(".bit-dtrp-pkt, .bit-dtrp-ptb").First;
 
-    private async Task<string> OpenPickerAsync(string rootId)
+    private async Task<string> OpenPickerAsync(string rootId, bool takesText = false)
     {
         await NoCalloutOpenAsync();
 
@@ -32,6 +32,11 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         await Input(rootId).ClickAsync();
         await Expect(Input(rootId)).ToHaveAttributeAsync("aria-expanded", "true");
         await SettleAsync(Callout(pid));
+
+        if (takesText is false)
+        {
+            await FocusEntersTheCalloutAsync(pid);
+        }
 
         return pid;
     }
@@ -822,6 +827,8 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         Assert.IsTrue(second.X >= first.X + first.Width - 1, "The months are laid out side by side.");
 
         await Day(pid, 2024, 6, 28).ClickAsync();
+        // The days hear the pointer only from the render that has the start of the range.
+        await Expect(Day(pid, 2024, 6, 28)).ToHaveAttributeAsync("aria-selected", "true");
         await Day(pid, 2024, 7, 3).HoverAsync();
         await Expect(Day(pid, 2024, 7, 1)).ToHaveClassAsync(HasClass("bit-dtrp-dhr"));
         await Day(pid, 2024, 7, 3).ClickAsync();
@@ -898,7 +905,7 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
 
         await input.EvaluateAsync("el => { el.value = 'Start: 1/1/2020 - End: 1/2/2020'; el.dispatchEvent(new Event('change', { bubbles: true })); }");
 
-        var pid = await OpenPickerAsync("drp-ro");
+        var pid = await OpenPickerAsync("drp-ro", takesText: true);
         await Expect(Callout(pid)).ToHaveClassAsync(HasClass("bit-dtrp-rol"));
         await Expect(Day(pid, 2024, 6, 20)).ToHaveAttributeAsync("aria-readonly", "true");
 
@@ -954,6 +961,8 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         await Input("drp-valid").ClickAsync();
         await Day(pid, 2024, 6, 10).ClickAsync();
         await Day(pid, 2024, 6, 11).ClickAsync();
+        // The start alone makes the field valid already, so the end is waited for before the form is submitted.
+        await Expect(Input("drp-valid")).ToHaveValueAsync("Start: 6/10/2024 - End: 6/11/2024");
         await Expect(Page.Locator("#valid-message")).ToHaveTextAsync("");
         await Expect(Page.Locator("#drp-valid")).Not.ToHaveClassAsync(HasClass("bit-inv"));
 
@@ -1000,8 +1009,14 @@ public class BitDateRangePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(Callout(pid)).ToBeVisibleAsync();
         await SettleAsync(Callout(pid));
 
+        await Expect(Day(pid, Today)).ToBeFocusedAsync();
+        // The press on the overlay leaves the focus on the body, where the picker hears no key, so the Escape is pressed on
+        // a day. The arrow after it is answered after it, and moves the focus only in a callout that is still open.
         await Page.Mouse.ClickAsync(1200, 650);
+        await Day(pid, Today).FocusAsync();
         await Page.Keyboard.PressAsync("Escape");
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(Day(pid, Today.AddDays(1))).ToBeFocusedAsync();
         await Day(pid, 2024, 6, 10).ClickAsync();
         await Day(pid, 2024, 6, 11).ClickAsync();
 

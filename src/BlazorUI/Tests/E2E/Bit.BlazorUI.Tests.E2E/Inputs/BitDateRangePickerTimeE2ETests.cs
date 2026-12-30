@@ -23,6 +23,7 @@ public class BitDateRangePickerTimeE2ETests : BitDatePickersE2ETestBase
         await Input(rootId).ClickAsync();
         await Expect(Callout(pid)).ToBeVisibleAsync();
         await SettleAsync(Callout(pid));
+        await FocusEntersTheCalloutAsync(pid);
 
         return pid;
     }

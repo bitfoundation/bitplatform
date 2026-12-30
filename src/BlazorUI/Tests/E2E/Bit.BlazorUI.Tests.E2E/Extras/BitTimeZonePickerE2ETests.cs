@@ -928,6 +928,7 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         var callout = await CalloutAsync("tzp-controlled");
         await Expect(callout).ToBeVisibleAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("True");
+        await Expect(callout.Locator(".bit-tzp-srch")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("False");
@@ -1072,6 +1073,10 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         await Field(id).ClickAsync();
         var callout = await CalloutAsync(id);
         await Expect(callout).ToBeVisibleAsync();
+        // The focus follows once the list is shown - a round trip later on Blazor Server - and a key pressed before it
+        // is there is lost: on the search box, or on the field when there is none.
+        var searchBox = callout.Locator(".bit-tzp-srch");
+        await Expect(await searchBox.CountAsync() > 0 ? searchBox : Field(id)).ToBeFocusedAsync();
         return callout;
     }
 

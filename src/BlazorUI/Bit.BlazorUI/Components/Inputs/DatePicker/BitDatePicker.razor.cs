@@ -2120,6 +2120,21 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         selectedDate = selectedDate.AddMinutes(_minute);
         selectedDate = selectedDate.AddSeconds(_second);
 
+        // The value is set before the callout closes: closing it takes round trips on a Blazor Server app, and a form
+        // submitted meanwhile, or an OnClose handler reading the bound value, would still get the previous date.
+        DateTimeOffset? pickedValue = new DateTimeOffset(selectedDate, _timeZone.GetUtcOffset(selectedDate));
+        CurrentValue = pickedValue;
+
+        // A day of a month the strip already shows leaves the view where it is - which is what keeps a
+        // multi-month picker still while its second and third months are picked from.
+        if (IsInRenderedMonths(selectedDate.Date) is false)
+        {
+            _currentYear = _culture.DateTimeFormat.Calendar.GetYear(selectedDate);
+            _currentMonth = _culture.DateTimeFormat.Calendar.GetMonth(selectedDate);
+        }
+
+        GenerateMonthData(_currentYear, _currentMonth);
+
         // With the time picker on screen, picking a day is only half of the value: closing right away
         // would send the user back to reopen the callout to set the time they were about to set.
         // A one-way bound IsOpen cannot be closed by the selection either, so the callout stays open on
@@ -2141,19 +2156,9 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
             }
         }
 
-        CurrentValue = new DateTimeOffset(selectedDate, _timeZone.GetUtcOffset(selectedDate));
-
-        // A day of a month the strip already shows leaves the view where it is - which is what keeps a
-        // multi-month picker still while its second and third months are picked from.
-        if (IsInRenderedMonths(selectedDate.Date) is false)
-        {
-            _currentYear = _culture.DateTimeFormat.Calendar.GetYear(selectedDate);
-            _currentMonth = _culture.DateTimeFormat.Calendar.GetMonth(selectedDate);
-        }
-
-        GenerateMonthData(_currentYear, _currentMonth);
-
-        await OnSelectDate.InvokeAsync(CurrentValue);
+        // The date picked rather than CurrentValue, which a page that has not taken the new value yet may have set
+        // back while the callout was closing.
+        await OnSelectDate.InvokeAsync(pickedValue);
 
         await NotifyMonthChange(previousYear, previousMonth);
     }

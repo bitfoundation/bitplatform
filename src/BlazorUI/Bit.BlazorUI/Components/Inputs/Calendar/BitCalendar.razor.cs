@@ -2320,6 +2320,12 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private async Task HandleDayKeyDown(KeyboardEventArgs e, DateTime date)
     {
+        if (_showEventModal && e.IsPlainEscape())
+        {
+            CloseEventModal();
+            return;
+        }
+
         if (Disabled) return;
 
         var isRtl = await IsRtlArrowAsync(_js, e.Key);
@@ -2558,6 +2564,11 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     {
         _showEventModal = false;
     }
+
+    // The focus enters the event dialog only a few round trips after it opens (SyncEventDialogFocus), and until then the
+    // keys go to the day it was opened from. So the days close it on Escape too while it is open (HandleDayKeyDown), and
+    // claim the key for it (see Utils.claimEscape), or a dialog around the calendar would close on that press instead.
+    private string? EventDialogDayEscapeClaim => _showEventModal ? "claim" : null;
 
     // Escape closes the dialog, the way every dismissible surface in the library is left, and hands the
     // keyboard back to the day that opened it (SyncEventDialogFocus).

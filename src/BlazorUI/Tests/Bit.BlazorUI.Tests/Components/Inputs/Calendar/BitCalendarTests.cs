@@ -1969,6 +1969,36 @@ public class BitCalendarTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitCalendarDayShouldCloseTheEventDialogOnAnEscapePressedBeforeTheFocusEntersIt()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.StartingValue, new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero));
+            parameters.Add(p => p.Events, [
+                new BitCalendarEvent { Title = "Meeting", Date = new DateOnly(2026, 1, 15) }
+            ]);
+        });
+
+        AngleSharp.Dom.IElement Day() => component.FindAll(".bit-cal-dbt").First(b => b.TextContent.Trim() == "15");
+
+        // Without the dialog, the key is left to the surface around the calendar.
+        Assert.IsFalse(Day().HasAttribute("data-bit-esc"));
+
+        Day().Click();
+        Assert.AreEqual("claim", Day().GetAttribute("data-bit-esc"));
+
+        // An Escape with a modifier is not claimed, so it does not close the dialog either.
+        Day().KeyDown(new KeyboardEventArgs { Key = "Escape", ShiftKey = true });
+        Assert.IsNotEmpty(component.FindAll(".bit-cal-eov"));
+
+        Day().KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.IsEmpty(component.FindAll(".bit-cal-eov"));
+        Assert.IsFalse(Day().HasAttribute("data-bit-esc"));
+    }
+
+    [TestMethod]
     public void BitCalendarShouldRespectShowEventDetails()
     {
         DateTimeOffset? value = null;

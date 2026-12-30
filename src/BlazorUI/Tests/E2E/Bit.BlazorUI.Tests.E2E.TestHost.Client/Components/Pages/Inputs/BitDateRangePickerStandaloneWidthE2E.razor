@@ -39,9 +39,15 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="w-ping" Title="An answer of .NET to wait for">
+    <button id="btn-ping" type="button" @onclick="() => _pings++">Ping</button> <span id="pings">@_pings</span>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
+    private int _pings;
+
     private static readonly CultureInfo _en = CultureInfo.GetCultureInfo("en-US");
 
     private static readonly DateTimeOffset _today = new(new DateTime(2024, 6, 12, 10, 30, 0), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2024, 6, 12, 10, 30, 0)));

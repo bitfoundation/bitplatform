@@ -30,6 +30,7 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(Input(rootId)).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(Callout(pid)).ToBeVisibleAsync();
         await SettleAsync(Callout(pid));
+        await FocusEntersTheCalloutAsync(pid);
 
         return pid;
     }
@@ -1189,8 +1190,14 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Page.Locator("#btn-oneway-open").ClickAsync();
         await Expect(Callout(pid)).ToBeVisibleAsync();
 
+        await Expect(Day(pid, Today)).ToBeFocusedAsync();
+        // The press on the overlay leaves the focus on the body, where the picker hears no key, so the Escape is pressed on
+        // a day. The arrow after it is answered after it, and moves the focus only in a callout that is still open.
         await Page.Mouse.ClickAsync(1200, 650);
+        await Day(pid, Today).FocusAsync();
         await Page.Keyboard.PressAsync("Escape");
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(Day(pid, Today.AddDays(1))).ToBeFocusedAsync();
         await Day(pid, 2024, 6, 20).ClickAsync();
 
         await Expect(Page.Locator("#oneway-value")).ToHaveTextAsync("2024-06-20 00:00");
