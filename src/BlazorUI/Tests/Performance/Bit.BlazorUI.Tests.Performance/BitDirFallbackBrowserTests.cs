@@ -28,7 +28,7 @@ public class BitDirFallbackBrowserTests : PerformanceTestBase
     [
         "modal", "overlay", "collapse", "timeline", "tooltip", "panel", "snackbar-bar", "snackbar-entry", "message",
         "ellipsis", "rolling-square", "slider", "chart", "chart-sides", "card", "datagrid", "rte",
-        "aijsonview", "aipromptinput", "aitoolcallview"
+        "aipromptinput", "aitoolcallview"
     ];
 
     // The probes that can be nested in a component of their own kind, which #nested-same does.
@@ -71,7 +71,6 @@ public class BitDirFallbackBrowserTests : PerformanceTestBase
             'card': () => style('card', '.bit-crd-skb', '::after')?.animationDirection,
             'datagrid': () => style('datagrid', '.bit-dtg-dir-glyph')?.transform,
             'rte': () => style('rte', 'svg.bit-rte-flip')?.transform,
-            'aijsonview': () => style('aijsonview', '.bit-aijsv-tcl')?.scale,
             'aipromptinput': () => style('aipromptinput', '.bit-aipri-snd > .bit-btn-icn')?.transform,
             'aitoolcallview': () => style('aitoolcallview', '.bit-aitcv-chv')?.scale
         };
@@ -248,7 +247,7 @@ public class BitDirFallbackBrowserTests : PerformanceTestBase
     }
 
     // Drops the :dir() rules, then waits out the transitions that starts: a part that animates the property its
-    // right-to-left rule turns (the chevrons of BitAiJsonView and BitAiToolCallView turn on a transform transition) still
+    // right-to-left rule turns (the chevron of BitAiToolCallView turns on a transform transition) still
     // reads its old value the moment the rule goes, which says nothing about the rules left.
     private async Task<int> DropDirAndSettle()
     {

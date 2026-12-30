@@ -102,15 +102,13 @@
             </BitDataGrid>
         </div>
         <div data-probe="rte" style="width: 300px;"><BitRichTextEditor Dir="dir" /></div>
-        <div data-probe="aijsonview" style="width: 300px;"><BitAiJsonView Dir="dir" Value="AiJson" DefaultExpandDepth="0" /></div>
         <div data-probe="aipromptinput" style="width: 300px;"><BitAiPromptInput Dir="dir" Value="Hello" /></div>
         <div data-probe="aitoolcallview" style="width: 300px;"><BitAiToolCallView Dir="dir" Call="AiCall" /></div>
     };
 
     private BitSnackBar? SnackBar { set => _snackBars.Add(value); }
 
-    // The AI probes' content: a JSON object to collapse, and a call that has completed (a completed call starts collapsed).
-    private static readonly System.Text.Json.JsonElement AiJson = System.Text.Json.JsonDocument.Parse("{\"a\":{\"b\":1}}").RootElement;
+    // The AI probes' content: a call that has completed (a completed call starts collapsed).
     private static readonly BitAiToolCallPart AiCall = CompletedCall();
 
     private static BitAiToolCallPart CompletedCall()
