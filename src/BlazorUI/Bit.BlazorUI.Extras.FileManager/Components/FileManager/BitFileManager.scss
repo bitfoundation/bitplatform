@@ -934,11 +934,15 @@ $flm-pko-private-properties: pbg;
     width: 100%;
 }
 
-// The box a PdfPreviewTemplate draws its viewer in, which fills it.
+// The box a PdfPreviewTemplate draws its viewer in, which fills it: a BitPdfViewer has a height of its own, taken off it
+// through its public variable, so the box stretches it, its border included (100% would leave the border out). What is taller
+// all the same (a viewer given a Height) scrolls in the box rather than being drawn over the name and the properties under it.
 .bit-flm-ppd {
     width: 100%;
     height: 16rem;
     display: flex;
+    overflow: auto;
+    --bit-PdfViewer-height: auto;
 
     > * {
         flex: 1 1 auto;

@@ -110,15 +110,19 @@ public class BitLazyLoadTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task AnAssemblyTheLoaderRefusesIsLoadedWithTheApp()
+    public void AnAssemblyThatCameWithTheAppIsLoadedRightAwayWithoutADownload()
     {
-        // One that came with the app is not marked as a lazy one, which the framework's loader throws for: any assembly of
+        // One that is not marked as a lazy one, as none is in an AOT build, though nothing has used it yet: any assembly of
         // the shared framework this process has not loaded stands in for it.
         var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet();
         var name = new[] { "System.IO.Pipes.AccessControl", "System.Net.Ping", "System.Web.HttpUtility", "Microsoft.VisualBasic" }.First(n => loaded.Contains(n) is false);
 
-        await BitLazyAssemblies.LoadAsync([name], _ => Task.FromException(new InvalidOperationException("not marked")));
+        var requested = 0;
 
+        // Completed as it returns, so a BitLazyLoad renders its content in its first pass rather than its LoadingTemplate.
+        Assert.IsTrue(BitLazyAssemblies.LoadAsync([name], _ => { requested++; return Task.CompletedTask; }).IsCompletedSuccessfully);
+
+        Assert.AreEqual(0, requested);
         Assert.IsTrue(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == name));
     }
 

@@ -93,7 +93,12 @@
                         <BitButton>Schedule</BitButton>
                     </BitStack>
                     <BitLazyLoad Assembly="@LazyPackages.Editors">
-                        <BitMarkdownViewer Markdown="@("**Release notes** take their look from a params object made only now.")" />
+                        <ErrorTemplate Context="error">
+                            <PackageLoadError Error="error" Message="The markdown viewer could not be downloaded." />
+                        </ErrorTemplate>
+                        <ChildContent>
+                            <BitMarkdownViewer Markdown="@("**Release notes** take their look from a params object made only now.")" />
+                        </ChildContent>
                     </BitLazyLoad>
                 </BitStack>
             }

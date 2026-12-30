@@ -50,7 +50,11 @@ internal static class BitLazyAssemblies
 
             if (_downloads.TryGetValue(name, out var running) is false)
             {
-                running = DownloadOrLoadAsync(name, download);
+                // One that is not marked as a lazy one, as none is in an AOT build, came with the app though nothing has used
+                // it yet: it is loaded by its name right here, where the download would only be refused, and later.
+                if (TryLoad(name)) continue;
+
+                running = DownloadOnceAsync(name, download);
                 if (running.IsCompleted is false) _downloads[name] = running;
             }
 
@@ -62,29 +66,30 @@ internal static class BitLazyAssemblies
 
 
 
-    private static async Task DownloadOrLoadAsync(string name, Func<string, Task> download)
+    private static async Task DownloadOnceAsync(string name, Func<string, Task> download)
     {
         try
         {
             await download(name);
             _loaded[name] = true;
         }
-        catch (Exception exception)
-        {
-            // The loader refuses an assembly that is not marked as a lazy one, which came with the app: it is loaded by its
-            // name. One that is neither there failed to download, and that is the failure worth telling.
-            try
-            {
-                Load(name);
-            }
-            catch
-            {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(exception);
-            }
-        }
         finally
         {
             _downloads.Remove(name);
+        }
+    }
+
+    private static bool TryLoad(string name)
+    {
+        try
+        {
+            Load(name);
+            return true;
+        }
+        catch
+        {
+            // Not there: it has to be downloaded, and what that says is the failure worth telling.
+            return false;
         }
     }
 

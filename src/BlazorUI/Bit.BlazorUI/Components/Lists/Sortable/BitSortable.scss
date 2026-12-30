@@ -51,7 +51,15 @@
     color: var(--bit-srt-nst-clr, inherit);
 }
 
+// What the item picked up publishes: its background, which a component whose items have one of their own (a BitKanban's
+// cards) reads ahead of it. Its stylesheet comes after this one, so the rule below alone would lose to it.
+$srt-itm-private-properties: chs-bg;
+
 .bit-srt-itm {
+    @each $name in $srt-itm-private-properties {
+        --bit-srt-#{$name}: initial;
+    }
+
     cursor: grab;
     user-select: none;
     -webkit-user-select: none;
@@ -95,7 +103,8 @@
 
 // The item picked up.
 .bit-srt-chs {
-    background-color: var(--bit-Sortable-chosen-background, #{$clr-bg-pri-hover});
+    --bit-srt-chs-bg: var(--bit-Sortable-chosen-background, #{$clr-bg-pri-hover});
+    background-color: var(--bit-srt-chs-bg);
 }
 
 // The item picked up from the keyboard is chosen and focused: its ring is dashed, which tells it from a focused one.

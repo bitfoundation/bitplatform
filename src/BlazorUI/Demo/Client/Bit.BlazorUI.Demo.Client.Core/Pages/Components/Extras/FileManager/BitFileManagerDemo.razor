@@ -229,7 +229,12 @@
                 <BitFileManager Provider="files" @bind-ShowDetails="showDetails">
                     <PdfPreviewTemplate>
                         <BitLazyLoad Assembly="@LazyPackages.Pdf">
-                            <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+                            <ErrorTemplate Context="error">
+                                <PackageLoadError Error="error" Message="The PDF viewer could not be downloaded." />
+                            </ErrorTemplate>
+                            <ChildContent>
+                                <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+                            </ChildContent>
                         </BitLazyLoad>
                     </PdfPreviewTemplate>
                 </BitFileManager>

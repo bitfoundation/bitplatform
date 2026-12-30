@@ -20,6 +20,20 @@ public class BitSortableStylesheetTests
         Assert.IsFalse(Regex.IsMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-srt.bit-dis > .bit-srt-itm {"), @"(^|[\s;{])color\s*:"));
     }
 
+    // A component whose items have a background of their own is styled after this stylesheet, so at the same weight its rule
+    // wins over the chosen one's: it reads the chosen background ahead of its own instead. Reset on every item, so the ones
+    // of a list nested in the item picked up keep theirs.
+    [TestMethod]
+    public void BitSortableShouldHandTheChosenBackgroundToItemsWithOneOfTheirOwn()
+    {
+        var sortable = SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Lists", "Sortable", "BitSortable.scss");
+        var kanban = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "Kanban", "BitKanban.scss");
+
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(sortable, "\n.bit-srt-itm {"), "--bit-srt-chs-bg: initial;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(sortable, "\n.bit-srt-chs {"), "--bit-srt-chs-bg: var(--bit-Sortable-chosen-background,");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(kanban, "\n.bit-kbn-itm {"), "background-color: var(--bit-srt-chs-bg, var(--bit-Kanban-item-background,");
+    }
+
     // A selected item and the swap target lay the primary's tint over the item's own background rather than fill it: the
     // item keeps its surface (a BitKanban card's, an app's Classes.Item) and its text the colors it reads in there, which
     // hold on the tint in every palette (BitThemePaletteContrastTests).

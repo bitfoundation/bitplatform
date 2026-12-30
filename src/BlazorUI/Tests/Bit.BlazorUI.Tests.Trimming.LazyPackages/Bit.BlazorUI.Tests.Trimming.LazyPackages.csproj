@@ -7,8 +7,9 @@
 
          Bit.BlazorUI.Tests.Trimming publishes it (LazyPackagesTrimmingTests) and runs it in a browser: nothing of a package
          is requested before its page opens, and once it does its component renders, styled, with its script imported. It also
-         measures what each package costs such an app (TrimmedSizeReportTests). Published with RunAOTCompilation it marks
-         nothing, and the same pages render without a download. -->
+         measures what each package costs such an app (TrimmedSizeReportTests). Published with RunAOTCompilation, or
+         with MarkLazyPackages=false (the same app without the time an AOT build takes), it marks nothing, and the same pages
+         render without a download. -->
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <LangVersion>14</LangVersion>
@@ -19,7 +20,7 @@
         <BitBlazorUILazyScripts>true</BitBlazorUILazyScripts>
     </PropertyGroup>
 
-    <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+    <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' And '$(MarkLazyPackages)' != 'false' ">
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Chart.wasm" />
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.DataGrid.wasm" />
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.FileManager.wasm" />

@@ -70,7 +70,8 @@ fragment, in a browser of its own, which the router's `OnNavigateAsync` still lo
 `Bit.BlazorUI.Tests.Trimming.LazyPackages`, set up as the Trimming page's "Lazy-loading a package" section tells an app to: the
 pages are in the app's own assembly, each shows its component in a `BitLazyLoad`, and the components name the lazy types in
 their fields. With `RUN_BROWSER_TESTS=1` it checks that opening a page downloads that page's package alone, that a link
-straight to a page works, and that a download that failed can be tried again. A package split out of Extras from now on is a
+straight to a page works, and that a download that failed can be tried again; published once more with
+`MarkLazyPackages=false`, as an AOT build leaves the marks out, that no page shows its loading template. A package split out of Extras from now on is a
 page of this app rather than a fixture of its own.
 
 `LazyScriptsTrimmingTests` publishes both apps with `BitBlazorUILazyScripts`: one module per script and the boot modules

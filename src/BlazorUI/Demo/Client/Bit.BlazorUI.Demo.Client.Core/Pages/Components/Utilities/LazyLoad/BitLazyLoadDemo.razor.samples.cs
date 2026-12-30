@@ -11,7 +11,14 @@ public partial class BitLazyLoadDemo
 
 @* The page: it names no type of the package itself. *@
 <BitLazyLoad Assembly=""Bit.BlazorUI.Extras.Chart"">
-    <SalesChart />
+    <ErrorTemplate Context=""error"">
+        <BitText>The chart could not be downloaded.</BitText>
+        <br />
+        <BitButton OnClick=""error.RetryAsync"">Try again</BitButton>
+    </ErrorTemplate>
+    <ChildContent>
+        <SalesChart />
+    </ChildContent>
 </BitLazyLoad>
 
 
@@ -47,7 +54,14 @@ public partial class BitLazyLoadDemo
 @if (showGrid)
 {
     <BitLazyLoad Assembly=""Bit.BlazorUI.Extras.DataGrid"" OnLoaded=""() => loaded = true"">
-        <ProductsGrid />
+        <ErrorTemplate Context=""error"">
+            <BitText>The data grid could not be downloaded.</BitText>
+            <br />
+            <BitButton OnClick=""error.RetryAsync"">Try again</BitButton>
+        </ErrorTemplate>
+        <ChildContent>
+            <ProductsGrid />
+        </ChildContent>
     </BitLazyLoad>
     <BitText>Loaded: @loaded</BitText>
 }";

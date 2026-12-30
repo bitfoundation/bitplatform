@@ -144,6 +144,43 @@ public sealed class LazyPackagesTrimmingTests
         await AssertShownAsync(session, Pages[0]);
     }
 
+    /// <summary>
+    /// An app that marks nothing, as an AOT build does: the assemblies came with it, though none is in use as its page opens,
+    /// so the content is rendered right away and the loading template never is.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(BrowserSession.Engines), typeof(BrowserSession))]
+    public async Task AnAssemblyThatIsNotMarkedShouldRenderWithoutTheLoadingTemplate(string engine)
+    {
+        await using var session = await BrowserSession.OpenAsync(engine);
+
+        var published = Publisher.Publish(Publisher.LazyPackages, "MarkLazyPackages=false");
+        published.AssertSucceeded();
+
+        await using var server = await AppServer.StartStaticAsync(published.WebRoot);
+        var page = session.Page;
+
+        await page.AddInitScriptAsync("""
+            window.loadingShown = 0;
+            new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n => {
+                if (n.nodeType === 1 && (n.id === 'loading' || n.querySelector('#loading'))) window.loadingShown++;
+            }))).observe(document, { childList: true, subtree: true });
+            """);
+        await page.GotoAsync(server.Url);
+        await page.WaitForSelectorAsync("#home-ready .bit-tfl", new() { Timeout = 90_000 });
+
+        foreach (var opened in Pages)
+        {
+            await page.GetByRole(AriaRole.Link, new() { Name = opened.Link }).ClickAsync();
+            await AssertShownAsync(session, opened);
+            Assert.AreEqual(0, await page.EvaluateAsync<int>("() => window.loadingShown"), $"The loading template was shown for {opened.Package}, which came with the app.");
+            await page.GoBackAsync();
+            await page.WaitForSelectorAsync("#home-ready .bit-tfl");
+        }
+
+        session.AssertNoErrors($"The app with no lazy assembly in {engine}");
+    }
+
     private static Task AssertShownAsync(BrowserSession session, LazyPackagePage page)
         => session.WaitForAsync($"() => (document.querySelector('#{page.Route}-ready {page.Root}')?.textContent ?? '').includes('{page.Shows}')",
                                 $"The component of {page.Package} did not render");

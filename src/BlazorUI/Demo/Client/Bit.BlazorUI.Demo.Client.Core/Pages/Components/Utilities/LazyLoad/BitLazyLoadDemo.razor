@@ -35,12 +35,21 @@
     <Examples>
         <DemoExample Title="Basic" RazorCode="@example1RazorCode" Id="example1">
             <div>
-                Name the <b>Assembly</b>, or several <b>Assemblies</b>, and put the component using it inside. In the browser this
-                chart's package is downloaded as this page opens, once: every page after it has the package already.
+                Name the <b>Assembly</b>, or several <b>Assemblies</b>, and put the component using it inside as the
+                <b>ChildContent</b>. An <b>ErrorTemplate</b> beside it is shown when the download fails, handed a
+                <b>RetryAsync</b> to try again with; without one nothing is shown then. In the browser this chart's package is
+                downloaded as this page opens, once: every page after it has the package already.
             </div>
             <br />
             <BitLazyLoad Assembly="Bit.BlazorUI.Extras.Chart">
-                <_BitLazyLoadChartDemo />
+                <ErrorTemplate Context="error">
+                    <BitText>The chart could not be downloaded.</BitText>
+                    <br />
+                    <BitButton OnClick="error.RetryAsync">Try again</BitButton>
+                </ErrorTemplate>
+                <ChildContent>
+                    <_BitLazyLoadChartDemo />
+                </ChildContent>
             </BitLazyLoad>
         </DemoExample>
 
@@ -77,7 +86,14 @@
             @if (showGrid)
             {
                 <BitLazyLoad Assembly="Bit.BlazorUI.Extras.DataGrid" OnLoaded="() => loaded = true">
-                    <_PopularDataGrid />
+                    <ErrorTemplate Context="error">
+                        <BitText>The data grid could not be downloaded.</BitText>
+                        <br />
+                        <BitButton OnClick="error.RetryAsync">Try again</BitButton>
+                    </ErrorTemplate>
+                    <ChildContent>
+                        <_PopularDataGrid />
+                    </ChildContent>
                 </BitLazyLoad>
                 <br />
                 <BitText>Loaded: @loaded</BitText>

@@ -24,6 +24,16 @@ test('only the request of the assembly asked for is forgotten', () => {
     assert.equal(dll.pendingDownloadInternal, undefined);
 });
 
+test('the symbols a debug build downloads with the assembly are forgotten with it', () => {
+    const chart = asset('Bit.Chart.wasm'), symbols = asset('Bit.Chart.pdb'), other = asset('Bit.Chart.Core.pdb');
+    globalThis.getDotnetRuntime = () => ({ getConfig: () => ({ resources: { lazyAssembly: [chart, symbols, other] } }) });
+
+    LazyLoad.forget('Bit.Chart');
+
+    assert.deepEqual([chart, symbols].map(a => a.pendingDownloadInternal), [undefined, undefined]);
+    assert.equal(other.pendingDownloadInternal, 2);
+});
+
 test('a page with no runtime, or one shaped otherwise, is left alone', () => {
     for (const runtime of [undefined, {}, { getConfig: () => undefined }, { getConfig: () => ({ resources: {} }) }]) {
         globalThis.getDotnetRuntime = () => runtime;

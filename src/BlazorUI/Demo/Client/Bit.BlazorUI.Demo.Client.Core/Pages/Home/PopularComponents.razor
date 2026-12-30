@@ -54,6 +54,7 @@
                 {
                     <BitLazyLoad Assembly="@LazyPackages.DataGrid">
                         <LoadingTemplate><BitShimmer Height="260px" Width="100%" /></LoadingTemplate>
+                        <ErrorTemplate Context="error"><PackageLoadError Error="error" Message="The data grid could not be downloaded." /></ErrorTemplate>
                         <ChildContent><_PopularDataGrid /></ChildContent>
                     </BitLazyLoad>
                     <BitText Typography="BitTypography.Caption1" Color="BitColor.SecondaryForeground">
@@ -71,6 +72,7 @@
                 {
                     <BitLazyLoad Assembly="@LazyPackages.Scheduling">
                         <LoadingTemplate><BitShimmer Height="260px" Width="100%" /></LoadingTemplate>
+                        <ErrorTemplate Context="error"><PackageLoadError Error="error" Message="The calendar could not be downloaded." /></ErrorTemplate>
                         <ChildContent><_PopularFullCalendar /></ChildContent>
                     </BitLazyLoad>
                     <BitText Typography="BitTypography.Caption1" Color="BitColor.SecondaryForeground">
