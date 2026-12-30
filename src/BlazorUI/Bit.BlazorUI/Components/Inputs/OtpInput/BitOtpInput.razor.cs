@@ -13,6 +13,7 @@ public partial class BitOtpInput : BitInputBase<string?>
     private int _length;
     private bool _isSetup;
     private bool _autoFocused;
+    private bool _isTakingOverPrerendered;
     private bool _setupSmsAutoFill;
     private string? _statusMessage;
     private string _LabelId => field ??= $"BitOtpInput-{UniqueId}-label";
@@ -633,6 +634,8 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         SetDefaultValue();
 
+        InitializePrerenderedText(_js);
+
         base.OnInitialized();
     }
 
@@ -729,9 +732,19 @@ public partial class BitOtpInput : BitInputBase<string?>
             InputElement = _inputRefs[0];
         }
 
+        if (firstRender)
+        {
+            _isTakingOverPrerendered = true;
+
+            // The user is typing somewhere else on the page already, which is where the focus stays.
+            if (await TakeOverPrerenderedText(_js)) _autoFocused = true;
+
+            _isTakingOverPrerendered = false;
+        }
+
         // A disabled input cannot take the focus, so a component that starts out disabled is focused on
         // the first render that finds it enabled rather than losing the auto focus altogether.
-        if (Disabled is false && AutoFocus && _autoFocused is false)
+        if (Disabled is false && AutoFocus && _autoFocused is false && _isTakingOverPrerendered is false)
         {
             _autoFocused = true;
 
@@ -1208,7 +1221,7 @@ public partial class BitOtpInput : BitInputBase<string?>
 
                     CurrentValueAsString = string.Join(string.Empty, _inputValues);
 
-                    await FocusFirstEmptyInput(startIndex);
+                    await FocusAfterCode(startIndex, index);
 
                     await OnInput.InvokeAsync((e, index));
                     await CallOnFill();
@@ -1634,6 +1647,20 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// </summary>
     private async Task FocusFirstEmptyInput(int fromIndex)
     {
+        await _inputRefs[GetFirstEmptyIndex(fromIndex)].FocusSafelyAsync();
+    }
+
+    /// <summary>
+    /// Moves the focus on from a code written into an input at once, unless the user is somewhere else on the page by
+    /// then: a code typed before the app started is handed over whenever it starts (see TakeOverPrerenderedText).
+    /// </summary>
+    private async Task FocusAfterCode(int fromIndex, int index)
+    {
+        await ElementReferenceExtensions.FocusSafelyAsync(() => _js.BitOtpInputFocusAfterCode(_inputRefs[GetFirstEmptyIndex(fromIndex)], _inputRefs[index]));
+    }
+
+    private int GetFirstEmptyIndex(int fromIndex)
+    {
         var emptyIndex = Array.FindIndex(_inputValues, Math.Clamp(fromIndex, 0, _length - 1), v => v.HasNoValue());
 
         if (emptyIndex < 0)
@@ -1641,7 +1668,7 @@ public partial class BitOtpInput : BitInputBase<string?>
             emptyIndex = Array.FindIndex(_inputValues, v => v.HasNoValue());
         }
 
-        await _inputRefs[emptyIndex < 0 ? _length - 1 : emptyIndex].FocusSafelyAsync();
+        return emptyIndex < 0 ? _length - 1 : emptyIndex;
     }
 
     /// <summary>

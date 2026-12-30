@@ -1,0 +1,166 @@
+﻿@page "/e2e/prerendered-inputs"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@inject NavigationManager Navigation
+
+<PageTitle>Prerendered inputs E2E</PageTitle>
+
+<h1>Prerendered inputs</h1>
+
+@* What is typed before the app starts, into inputs given no Id: the ids of the two renders differ. *@
+
+<E2ESection Id="text" Title="BitTextField">
+    <BitTextField Label="Email" @bind-Value="_email" OnChange="v => _emailChanges++" />
+    <span id="text-value">[@_email]</span>
+    <span id="text-changes">@_emailChanges</span>
+    <BitTextField Label="Notes" Multiline @bind-Value="_notes" />
+    <span id="notes-value">[@_notes]</span>
+    <BitTextField Label="Phone mask" Mask="(###) ###" @bind-Value="_masked" />
+    <span id="masked-value">[@_masked]</span>
+</E2ESection>
+
+<E2ESection Id="immediate" Title="Immediate, debounced">
+    <BitTextField Label="Filter" Immediate DebounceTime="300" @bind-Value="_filter" OnChange="v => _filterChanges++" />
+    <span id="immediate-value">[@_filter]</span>
+    <span id="immediate-changes">@_filterChanges</span>
+</E2ESection>
+
+<E2ESection Id="twins" Title="Two alike">
+    <BitTextField @bind-Value="_first" />
+    <BitTextField @bind-Value="_second" />
+    <span id="twins-value">[@_first|@_second]</span>
+</E2ESection>
+
+<E2ESection Id="seeded" Title="A value of the app's own">
+    <BitTextField Label="Seeded" @bind-Value="_seeded" />
+    <span id="seeded-value">[@_seeded]</span>
+    <BitTextField Label="Seeded once interactive" @bind-Value="_late" />
+    <span id="late-value">[@_late]</span>
+    <BitTextField Label="Lines" Multiline @bind-Value="_lines" OnChange="v => _linesChanges++" />
+    <span id="lines-changes">@_linesChanges</span>
+</E2ESection>
+
+<E2ESection Id="rows" Title="Fewer once interactive">
+    @for (var i = 0; i < _rows.Count; i++)
+    {
+        var index = i;
+        <BitTextField @key="index" Placeholder="Row" @bind-Value="_rows[index]" />
+    }
+    <button id="btn-add-row" @onclick="() => _rows.Add(null)">add row</button>
+    <span id="rows-value">[@string.Join('|', _rows)]</span>
+</E2ESection>
+
+<E2ESection Id="named" Title="More once interactive, told apart by their Id">
+    @if (RendererInfo.IsInteractive)
+    {
+        <BitTextField Id="named-new" Placeholder="Named" />
+    }
+    <BitTextField Id="named-first" Placeholder="Named" @bind-Value="_namedFirst" />
+    <BitTextField Id="named-second" Placeholder="Named" @bind-Value="_namedSecond" />
+    <span id="named-value">[@_namedFirst|@_namedSecond]</span>
+</E2ESection>
+
+<E2ESection Id="loading" Title="Disabled or read-only until its data is loaded">
+    <BitTextField Label="Disabled" Disabled="_loading" @bind-Value="_disabled" />
+    <span id="disabled-value">[@_disabled]</span>
+    <BitTextField Label="ReadOnly" ReadOnly="_loading" @bind-Value="_readOnly" />
+    <span id="readonly-value">[@_readOnly]</span>
+</E2ESection>
+
+@* In no element with an id, so there is only its place in the whole page to know it by. *@
+<BitTextField Class="no-section" Placeholder="No section" @bind-Value="_noSection" />
+<div class="no-section-value">[@_noSection]</div>
+
+<E2ESection Id="search" Title="BitSearchBox">
+    <BitSearchBox Placeholder="Search" @bind-Value="_search" />
+    <span id="search-value">[@_search]</span>
+</E2ESection>
+
+<E2ESection Id="number" Title="BitNumberField">
+    <BitNumberField Label="Amount" NumberFormat="N0" @bind-Value="_number" />
+    <span id="number-value">[@_number]</span>
+    <BitNumberField Label="Price" @bind-Value="_price" />
+    <span id="price-value">[@_price]</span>
+</E2ESection>
+
+<E2ESection Id="otp" Title="BitOtpInput">
+    <BitOtpInput Label="Code" Length="4" @bind-Value="_code" OnFill="v => _fills++" />
+    <span id="otp-value">[@_code]</span>
+    <span id="otp-fills">@_fills</span>
+</E2ESection>
+
+<E2ESection Id="phone" Title="BitPhoneInput">
+    <BitPhoneInput Label="Phone" @bind-Value="_phone" />
+    <span id="phone-value">[@_phone]</span>
+</E2ESection>
+
+<E2ESection Id="form" Title="In a form">
+    <EditForm Model="_model" OnValidSubmit="() => _submitted = _model.Address">
+        <DataAnnotationsValidator />
+        <BitTextField Label="Address" AutoFocus @bind-Value="_model.Address" OnChange="v => _addressChanges++" />
+        <ValidationMessage For="() => _model.Address" />
+        <button id="btn-submit" type="submit">submit</button>
+    </EditForm>
+    <span id="form-submitted">[@_submitted]</span>
+    <span id="form-changes">@_addressChanges</span>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private string? _email;
+    private int _emailChanges;
+    private string? _notes;
+    private string? _masked;
+    private string? _filter;
+    private int _filterChanges;
+    private string? _first;
+    private string? _second;
+    private string? _seeded = "from the app";
+    private string? _late;
+    private string? _lines = "one\r\ntwo";
+    private int _linesChanges;
+    private readonly List<string?> _rows = [null, null];
+    private string? _namedFirst;
+    private string? _namedSecond;
+    private bool _loading;
+    private string? _disabled;
+    private string? _readOnly;
+    private string? _noSection;
+    private string? _search;
+    private int? _number;
+    private int? _price = 1234;
+    private string? _code;
+    private int _fills;
+    private string? _phone;
+    private string? _submitted;
+    private int _addressChanges;
+    private readonly FormModel _model = new();
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive is false) return;
+
+        _late = "from storage";
+        _loading = true;
+
+        // The same address with every row still there, for coming back to the page (a fragment is no other page).
+        if (Navigation.Uri.EndsWith("#rows", StringComparison.Ordinal) is false) _rows.RemoveAt(1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender is false) return;
+
+        await Task.Delay(500);
+
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private class FormModel
+    {
+        [EmailAddress(ErrorMessage = "Not an email address.")]
+        public string? Address { get; set; }
+    }
+}

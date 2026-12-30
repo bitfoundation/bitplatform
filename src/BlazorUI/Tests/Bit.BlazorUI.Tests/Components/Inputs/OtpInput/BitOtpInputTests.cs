@@ -18,7 +18,7 @@ public class BitOtpInputTests : BunitTestContext
     // own script, which drops a focus the user has since moved on from (see BitOtpInput.ts focusAfterArrow), and every
     // other move asks through Blazor's.
     private ElementReference[] FocusedInputs() => Context.JSInterop.Invocations
-        .Where(i => i.Identifier is "Blazor._internal.domWrapper.focus" or "BitBlazorUI.OtpInput.focusAfterArrow" or "BitBlazorUI.OtpInput.focusAfterInput")
+        .Where(i => i.Identifier is "Blazor._internal.domWrapper.focus" or "BitBlazorUI.OtpInput.focusAfterArrow" or "BitBlazorUI.OtpInput.focusAfterInput" or "BitBlazorUI.OtpInput.focusAfterCode")
         .Select(i => (ElementReference)i.Arguments[0]!)
         .ToArray();
 
