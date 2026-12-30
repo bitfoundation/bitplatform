@@ -1484,6 +1484,8 @@ public class BitCalendarE2ETests : E2ETestBase
 
         await Day("cal-motion", "2024-03-12").ClickAsync();
         StringAssert.StartsWith(await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration"), "0.1s");
+        // The dialog moves the focus into itself once it is open, and closes on an Escape pressed inside it only.
+        await Expect(EventDialog("cal-motion").Locator(":focus")).ToHaveCountAsync(1);
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator("#cal-motion .bit-cal-eov")).ToHaveCountAsync(0);
 
@@ -1492,7 +1494,9 @@ public class BitCalendarE2ETests : E2ETestBase
         await Day("cal-motion", "2024-03-12").ClickAsync();
         var reduced = await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration");
         Assert.IsFalse(reduced.StartsWith("0.1s"), $"Reduced motion collapses the overlay animation ({reduced}).");
+        await Expect(EventDialog("cal-motion").Locator(":focus")).ToHaveCountAsync(1);
         await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#cal-motion .bit-cal-eov")).ToHaveCountAsync(0);
 
         await Expect(Root("cal-motion-forced")).ToHaveClassAsync(HasClass("bit-fam"));
         await Day("cal-motion-forced", "2024-03-12").ClickAsync();

@@ -55,7 +55,9 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
         var needed = await PanesWidthAsync(pid, sidePane);
         await AssertBesideTheDaysAsync(pid, sidePane);
 
+        // The room is checked in the frame after the one the resize is laid out in.
         await ResizeAsync(box, needed + 2);
+        await NextFramesAsync();
         await CatchUpWithThePageAsync();
         await AssertBesideTheDaysAsync(pid, sidePane);
 
@@ -184,6 +186,7 @@ public class BitDatePickerStandaloneWidthE2ETests : BitDatePickersE2ETestBase
             document.body.prepend(calendar);
             BitBlazorUI.Calendars.watchWidth(calendar.id, { invokeMethodAsync: () => Promise.resolve() }, true);
         }");
+        await NextFramesAsync();
         await CatchUpWithThePageAsync();
         Assert.IsFalse(await Page.EvaluateAsync<bool>("() => window.endedListeners.includes('resize')"));
 
