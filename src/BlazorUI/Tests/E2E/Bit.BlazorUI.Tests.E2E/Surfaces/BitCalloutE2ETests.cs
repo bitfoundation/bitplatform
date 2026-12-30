@@ -202,8 +202,71 @@ public class BitCalloutE2ETests : E2ETestBase
         Near(anchor.Y + anchor.Height + 1, box.Y, "top below the element");
         Near(anchor.X, box.X, "left aligned with the element");
 
+        // Laid out again, it stays against that element rather than going to the root of the BitCallout.
+        await El("extel-anchor").EvaluateAsync("el => el.style.height = el.offsetHeight + 40 + 'px'");
+        anchor = await BoxAsync(El("extel-anchor"));
+        await PollAsync(async () => (await BoxAsync(callout)).Y, y => Math.Abs(y - anchor.Y - anchor.Height - 1) <= 1.5, "The callout did not follow the element.");
+        Near(anchor.X, (await BoxAsync(callout)).X, "left aligned with the resized element");
+
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task AnAnchorMovedByThePage_TakesTheOpenCalloutWithIt_AndLeavesItInPlaceWhileOffScreen()
+    {
+        await OpenAsync(Url);
+
+        await Page.EvaluateAsync("() => { const spacer = document.createElement('div'); spacer.id = 'spacer'; document.body.prepend(spacer); }");
+        await El("ext-anchor").ClickAsync();
+        var callout = Cal("ext-body");
+        await Expect(callout).ToBeVisibleAsync();
+        await SettleAsync(callout);
+        await El("ext-inner").FocusAsync();
+        var start = (await BoxAsync(callout)).Y;
+
+        await El("spacer").EvaluateAsync("el => el.style.height = '60px'");
+        await PollAsync(async () => (await BoxAsync(callout)).Y, y => Math.Abs(y - start - 60) <= 1.5, "The callout did not follow its anchor.");
+
+        // Off the screen there is nothing to follow, and hiding the callout would take the focus inside it away.
+        await El("spacer").EvaluateAsync("el => el.style.height = '3000px'");
+        await NextFramesAsync();
+        await NextFramesAsync();
+        await Expect(callout).ToBeVisibleAsync();
+        await Expect(El("ext-inner")).ToBeFocusedAsync();
+        Near(start + 60, (await BoxAsync(callout)).Y, "left where it was");
+
+        await El("spacer").EvaluateAsync("el => el.style.height = '0px'");
+        await PollAsync(async () => (await BoxAsync(callout)).Y, y => Math.Abs(y - start) <= 1.5, "The callout did not follow its anchor back.");
+        await Expect(El("ext-inner")).ToBeFocusedAsync();
+    }
+
+    // The browser reports a resize it could not deliver in its frame as an error of the page, which is what observing the
+    // ancestors of the anchor makes of a page's own observer resizing one of them.
+    [TestMethod]
+    public async Task AnOpenCallout_LeavesTheResizeObserversOfThePageAlone()
+    {
+        await OpenAsync(Url);
+
+        await El("ext-anchor").ClickAsync();
+        await Expect(Cal("ext-body")).ToBeVisibleAsync();
+
+        var errors = await Page.EvaluateAsync<int>("""
+            async () => {
+                let errors = 0;
+                window.addEventListener('error', () => errors++);
+                const watched = document.body.appendChild(document.createElement('div'));
+                new ResizeObserver(() => document.body.style.paddingBottom = watched.offsetHeight + 'px').observe(watched);
+                for (const height of [20, 40, 60]) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    watched.style.height = height + 'px';
+                }
+                await new Promise(resolve => setTimeout(resolve, 100));
+                return errors;
+            }
+            """);
+
+        Assert.AreEqual(0, errors);
     }
 
     [TestMethod]
@@ -920,7 +983,7 @@ public class BitCalloutE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Methods_Reposition_LaysTheCalloutOutAgainAgainstAMovedAnchor()
+    public async Task Methods_Reposition_LaysTheCalloutOutAgainAgainstItsAnchor()
     {
         await OpenAsync(Url);
 
@@ -932,12 +995,16 @@ public class BitCalloutE2ETests : E2ETestBase
 
         await El("btn-m-move").ClickAsync();
         await PollAsync(async () => (await BoxAsync(AnchorOf("clo-m-trigger"))).X, x => x > before.X + 60, "the anchor did not move");
+        var anchor = await BoxAsync(AnchorOf("clo-m-trigger"));
+        await PollAsync(async () => (await BoxAsync(callout)).X, x => Math.Abs(x - anchor.X) < 1.5, "the callout did not follow the anchor");
+
+        // Out of place with the anchor where it was, it is left alone until Reposition is called.
+        await callout.EvaluateAsync("el => el.style.left = '0px'");
         await NextFramesAsync();
-        Near(before.X, (await BoxAsync(callout)).X, "the callout moved before Reposition");
+        Near(0, (await BoxAsync(callout)).X, "the callout moved before Reposition");
 
         await El("btn-m-reposition").ClickAsync();
-        var anchor = await BoxAsync(AnchorOf("clo-m-trigger"));
-        await PollAsync(async () => (await BoxAsync(callout)).X, x => Math.Abs(x - anchor.X) < 1.5, "Reposition did not follow the anchor");
+        await PollAsync(async () => (await BoxAsync(callout)).X, x => Math.Abs(x - anchor.X) < 1.5, "Reposition did not lay the callout out again");
         Near(anchor.Y + anchor.Height + 1, (await BoxAsync(callout)).Y, "below the moved anchor");
     }
 

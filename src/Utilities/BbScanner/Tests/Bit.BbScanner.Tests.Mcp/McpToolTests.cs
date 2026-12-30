@@ -200,9 +200,9 @@ public class McpToolTests
     [TestMethod]
     public async Task Every_render_mode_gets_the_checklist_and_the_guide_on_its_hosting_model()
     {
-        foreach (var mode in BbScannerSetupGuide.RenderModes)
+        foreach (var mode in BbScannerSetupGuide.HostingModels)
         {
-            var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = mode });
+            var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = mode });
 
             Assert.Contains("dotnet add package Bit.BbScanner", guide, mode);
             Assert.Contains("@using Bit.BbScanner", guide, mode);
@@ -215,7 +215,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_server_mode_explains_how_frames_reach_the_server()
     {
-        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = "server" });
+        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = "server" });
 
         Assert.Contains("@rendermode InteractiveServer", guide);
         Assert.Contains("MaximumReceiveMessageSize", guide);
@@ -227,7 +227,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_hybrid_mode_sets_up_the_device_camera_and_its_permission_on_each_platform()
     {
-        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = "hybrid" });
+        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = "hybrid" });
 
         Assert.Contains("Bit.BbScanner.Maui", guide);
         Assert.Contains("builder.UseBbScanner();", guide);
@@ -243,7 +243,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_auto_mode_does_not_send_the_scanner_to_webassembly()
     {
-        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = "auto" });
+        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = "auto" });
 
         Assert.Contains("no page needs `@rendermode InteractiveWebAssembly` of its own", guide);
         Assert.Contains("AddInteractiveServerRenderMode()", guide);
@@ -252,7 +252,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_webassembly_mode_quotes_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = "wasm" });
+        var guide = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains(BbScannerSourceCatalog.GetSourceFile("Demo/Server/Program.cs")!.TrimEnd(), guide);
         Assert.Contains("### `Demo/Server/Components/App.razor`", guide);
@@ -263,10 +263,10 @@ public class McpToolTests
     {
         // [AllowedValues] puts the values in the schema for a client to honour; a value that gets past
         // it anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["renderMode"] = "electron" });
+        var answer = await McpCall.TextAsync("GetBbScannerSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'electron' is not a known render mode", answer);
-        foreach (var mode in BbScannerSetupGuide.RenderModes) Assert.Contains(mode, answer);
+        Assert.Contains("'electron' is not a known hosting model", answer);
+        foreach (var mode in BbScannerSetupGuide.HostingModels) Assert.Contains(mode, answer);
     }
 
     // ---- Source files ------------------------------------------------------

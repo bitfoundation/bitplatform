@@ -19,7 +19,7 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-bswup-to-app", Title = "Add Bswup to a Blazor app")]
     [Description("Walks through adding bit Bswup to an existing Blazor WebAssembly app, in the right order for its hosting model.")]
     public static string AddBswupToApp(
-        [Description("The app's hosting model: standalone-wasm or blazor-web-app. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [Description("The app's hosting model: standalone-wasm or web-app. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add bit Bswup to this Blazor app. Its hosting model is: {hostingModel}.
@@ -108,7 +108,7 @@ public static class McpPrompts
                `GetBswupJsApi(name: "checkForUpdate")`.
             5. Confirm the API you are relying on with `GetBswupEvents` or `GetBswupProgressUI` before concluding
                it is a bug - check the actual default of the parameter involved. "updates no longer apply
-               themselves" is usually `AutoReload="false"`, and "no progress is shown while an update
+               themselves" is usually `AutoReload="false"` or an open tab whose `canReload` returns false, and "no progress is shown while an update
                downloads" is usually `ShowOnUpdate="false"`; both default to `true`.
             6. Call `SearchBswup` with the symptom for anything the troubleshooting page did not cover.
 

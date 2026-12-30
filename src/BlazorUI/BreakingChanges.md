@@ -155,6 +155,181 @@ not told about - a field of the page, a static - is drawn again a little later t
 - **The table `BitChart` writes for screen readers** follows data edited in place once `Refresh()` is called, as the drawing
   already did.
 
+### The drawer of a `BitNavPanel` is a surface of the page ([#16205](https://github.com/bitfoundation/bitplatform/issues/16205))
+
+No name changes. The open drawer now takes its place among the open modals, dialogs and panels: what is opened over it is
+over its overlay too, and what is under it is not closed by going back.
+
+- The panel and its overlay are rendered inside one more element, `.bit-npn-srf`, which has no box (`display: contents`)
+  and leaves the layout as it was. A selector that names the parent of the panel (`.my-layout > .bit-npn`), or its place
+  among its siblings (`:first-child`), no longer matches: use a descendant selector, or a `Class` of your own.
+- A closed drawer is `inert`.
+- Clicking the item that is selected already closes the drawer as well, and clears the search, as any other item with a
+  url does. `OnItemClick` is still raised for it only with `Reselectable`. Set `NoAutoClose` to keep the drawer open.
+- A swipe no longer closes, or drags, the drawer of a `Disabled` panel.
+- Going back while a menu, a dropdown or another popup opened from inside a surface with `CloseOnBack` is open closes the
+  popup first and keeps the surface, on `BitModal`, `BitDialog` and `BitPanel` too.
+
+### A `BitNavPanel` measures its padding in and fits its container ([#16188](https://github.com/bitfoundation/bitplatform/issues/16188))
+
+No name changes. The column used to be as tall as the window with its padding on top, on a page without a
+`box-sizing: border-box` reset, and ran past a region shorter than the window. On a page with such a reset the first two
+points change nothing.
+
+- `Width`, `ToggledWidth`, `--bit-NavPanel-width` and `--bit-NavPanel-toggled-width` are the width of the whole panel, its
+  padding and its border included, and a `height` in its `Style` is its whole height. Without a reset, add the padding
+  (32px by default, nothing with `NoPad`) to a width or a height you set, or set `box-sizing: content-box` on its `Style`.
+- The rail is 96px wide by default there, rather than 128px.
+- The column is never taller than a container with a height of its own (`max-height: 100%`). To have it run past the
+  container as before, set `max-height: none` on its `Style`.
+- The rules of `.bit-macos` are gone: the column has the same height on every system.
+- The drawer keeps clear of the safe areas of a `BitAppShell` (`--bit-AppShell-safe-area-*`) and of the insets of the
+  screen at its two sides too. An offset of your own that made up for them is no longer needed.
+- With `StickyEnds`, a `Header` or a `Footer` with a height of its own keeps it, and a `BitNav` in either no longer
+  scrolls on its own. Give one that is too tall for the panel an `overflow` of its own.
+
+### The `Actions` of a `BitCard` move under a title they do not fit beside ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. The header of a `BitCard` with `Actions` used to stay on one line, squeezing the title and running past a
+narrow container. The actions now move to a line of their own where less than a third of the header (6rem at most, in the
+default spacing) is left for the title, and buttons, links, icons, menus and tooltips that do not fit one line wrap onto
+more, at the end of the header. Where the slot holds anything else (a dropdown, a stack) they stay on one line; set
+`flex-wrap: wrap` on `Styles.Actions` to have them wrap there too. A header without a title does the same. That of a `HeaderTemplate` is laid out as before.
+
+- To keep a header on one line, set `flex-wrap: nowrap` on it, through `Styles="@(new() { Header = "flex-wrap: nowrap;" })"`
+  or a class in `Classes.Header`.
+- A header given a fixed `height` does not grow for the second line, which is drawn over the top of the body, or past the
+  edge of a card without one. Give it a `min-height` instead, or keep it on one line.
+- The title block (`Classes.HeaderText` / `Styles.HeaderText`) of a card with `Actions` is only as wide as its text, so a
+  title centered or aligned to the end, or a background on the block, no longer spans the room up to the actions, and
+  actions put before the title with an `order` do not reach the start of the header. Set `max-width: none` on the block to
+  have it fill the header again. On a card as wide as its content (without `FullWidth` or a width of its own) add
+  `flex-basis: auto` for a short title, or the actions move under it.
+- A `width`, a `flex-basis` or a `max-width` of your own on the title block meets the ones it has now. Set
+  `max-width: none; flex-basis: auto` ahead of a `width`, and `max-width: none` ahead of a `flex-basis`. To cap a long
+  title, put the `max-width` on `Styles.Title` rather than on the block.
+- A title block told not to grow (`flex-grow: 0`), to keep the actions right after the title, breaks into a narrow column
+  with the actions at the far end. Add `flex-basis: auto; margin-inline-end: 0` to it.
+- The title block has a `margin-inline-end: auto`. In a header turned into a centered column, set it back to `0`, and set
+  `flex-wrap: nowrap` on the header: one stretched by a grid or a flex parent would send the actions to a second column.
+- A `margin-inline-start` of your own on the actions replaces the auto margin that keeps them at the end of a line of their
+  own, so they start that line instead. Use a `padding-inline-start`. With a margin on the title block as well (a class
+  setting the margins of both to 0) they follow the title on its line too: leave the inline margins of the two alone, or
+  set `max-width: none` on the title block.
+- The buttons of an `Actions` slot stretched wider than its content (`width: 100%`, `flex: 1`) sit at its end rather than at
+  its start. Set `justify-content: flex-start` on `Styles.Actions` to have them back.
+- An action whose width changes as it is used (a `BitButton` with a longer `LoadingLabel`, a toggle with two texts) can move
+  to the second line while it is pressed, which on a card with an `Href` leaves the link under the pointer. Give it the
+  width of its longest label, or keep the header on one line.
+- A `FullWidth` button, link or tag (or one with `width: 100%`) beside any other action takes a line of its own however wide
+  the card is, since it asks for the whole width of the slot. Drop its `FullWidth`, or set `flex-wrap: nowrap` on
+  `Styles.Actions`.
+
+### An open popup follows the element it was opened from ([#16160](https://github.com/bitfoundation/bitplatform/issues/16160))
+
+No name changes. A menu, a dropdown, a picker or a `BitCallout` that is open used to follow its trigger only where that
+changed size, and was left behind where the layout of the page moved it: a banner above it, a button beside it, a header
+that wraps. It now moves along with its trigger, and stays where it was while the trigger is off the screen. A scroll
+still dismisses it as before, and a responsive panel still keeps to its edge of the screen.
+
+- A `Reposition()` called after such a move is no longer needed. It still is for a `BitCallout` whose own content changed size.
+- A `BitCallout` opened with an `AnchorEl` is laid out again against that element, by `Reposition()` too, rather than against
+  its own root.
+
+### An in-page `Href` is rendered with the page it is on ([#16177](https://github.com/bitfoundation/bitplatform/issues/16177))
+
+No name changes. The browser resolves a fragment alone against the `<base href="/">` of the app, so an in-page link such as
+`#reviews` led to the home page: before the app had started, and as a copied address or in a new tab. The components that
+render an anchor from an address of the app now write it as `./product/5/mug#reviews`: `BitLink`, `BitButton`,
+`BitActionButton`, `BitButtonGroup`, `BitMenuButton`, `BitBreadcrumb`, `BitNav`, `BitNavBar`, `BitPagination` (`GetPageHref`),
+`BitTag`, `BitBadge`, `BitCard`, `BitPersona` and `BitNavPanel` (`IconNavUrl`); a `BitCommandPalette` command follows its
+`Href` the same way. The links of `BitAiMarkdownView` stay as the model wrote them. On the base address, and where there is
+no page (no initialized `NavigationManager`), it stays `#reviews`.
+
+- A click on an in-page link of any of them but `BitLink` used to leave the page for the home page in a running app too, and
+  now goes to the element on the page. Blazor looks the element up by the fragment as it is encoded in the address, so an
+  id with a space or a non-ASCII character is only found by `BitLink`: give the element a plain id for the others.
+- An in-page item of `BitNav`, `BitNavBar` or `BitMenuButton` is matched against the page it is on, rather than against the
+  home page alone, and a click on it makes it the current one. In `BitNav` and `BitNavBar` an item naming the section of the
+  address wins over one of the page alone, whichever comes first; an item whose address is a bare `#` is never the current one.
+- The page is the one Blazor knows of (`NavigationManager.Uri`): an interactive island in a static layout that is kept through
+  an enhanced form's redirect, or a re-executed not-found page, may name another one than the address bar. Write the whole
+  address of the page there.
+- A link to a section of the home page that is shown on other pages too, such as `#features` in a header, now names the
+  page it is on. Write it as `./#features`.
+- The page needs a `<base>` element, since the address is written relative to the base address of the app. Without one, such
+  as in the stock layout of an MVC or Razor Pages app, the link breaks on a page more than one segment deep: add
+  `<base href="~/" />` to the layout.
+- The address carries the query string of the request, so an output cache has to vary by the whole query string for a page
+  with in-page links. Otherwise the query string of one visitor is served to the others.
+- An `HtmlRenderer` given the services of a running circuit or form handler writes the page of the app into an email. On the
+  server, give it a DI scope of its own.
+- A selector or a test that reads the attribute (`a[href="#reviews"]`) matches its end instead: `a[href$="#reviews"]`.
+
+### A tool choice of the AI packages forces only the tools of its own side ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `ToChatOptions` and `StreamBitAiEventsAsync` of `Bit.BlazorUI.AI.ChatClient` and
+`BitAiWireSerializer.ToRequest` keep a `BitAiRequestOptions.ToolChoice` read off the wire only where it lands on a tool the
+browser declares:
+
+- `Specific` is dropped for a tool the browser does not declare, or that the server's `ChatOptions.Tools` has under the
+  same name. A server tool that is only a declaration of the browser's still counts as the browser's.
+- `Required` is dropped when the browser declares no tools. When the server has tools too, it becomes a choice of the
+  browser's only tool, and is dropped when the browser has several.
+
+To have the model always call one of the server's tools, set `ChatOptions.ToolMode` on the server:
+`new ChatOptions { Tools = [search], ToolMode = ChatToolMode.RequireSpecific("search") }`. When the chat client's pipeline
+adds tools that are not in those options, set it to `ChatToolMode.Auto`, so the browser's choice is never applied. An app that runs its chat client
+where its components run (`UseChatClient`) keeps every choice; a transport of your own that calls `ToChatOptions` sets
+`ToolMode` instead.
+
+`BitAiChatSession` now also sends a `Required` or `Specific` choice with the first request of a turn alone. It used to repeat
+it with the result of each tool, so the model called the tool again until the turn stopped with `tool_loop_limit`.
+
+### A request no AI provider can be sent is answered with 400 ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `BitAiWireSerializer.ToRequest` throws a `JsonException` for a `temperature` or `topP` out of the range of a
+`float` and for a schema that is not a JSON object, and `DeserializeRequest` throws one, rather than an `ArgumentException`,
+for a tool with no name, an attachment with no id or a citation with no source. The endpoints answer each as a bad request.
+A blank `modelId` is read as none.
+
+### An attachment address of the browser reaches the AI provider only when it is public ([#16179](https://github.com/bitfoundation/bitplatform/issues/16179))
+
+No name changes. `StreamBitAiEventsAsync` and `ToChatMessagesAsync` of `Bit.BlazorUI.AI.ChatClient` leave out an image or a
+file whose address is not `http` or `https` (`gs://`, `s3://`), or whose host is internal: a private, loopback or link-local
+IP address, a name with no dot, `.local`, `.internal`. The provider would fetch it with the server's reach rather than the
+browser's. To allow an address of yours, pass a check of your own:
+
+```csharp
+chatClient.StreamBitAiEventsAsync(request, chatOptions,
+    uri => BitAiChatClientExtensions.IsPublicAddress(uri) || uri is { Scheme: "gs", Host: "my-app-uploads" },
+    cancellationToken);
+```
+
+An app that runs its chat client where its components run (`UseChatClient`) sends every address, as before.
+
+### `DeriveTokens` of `BitAccentColorConfig` takes a context ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+Only for an app on a 12.0.0 pre-release: no stable version has `DeriveTokens`. It received the seed and whether the theme
+is dark, and now receives one `BitAccentColorDerivationContext`, which also names the design system of the page:
+
+```csharp
+options.DeriveTokens = (seed, isDark) => Derive(seed, isDark);               // before
+options.DeriveTokens = context => Derive(context.Seed, context.IsDark);      // after
+```
+
+- Returning `null` keeps the palette `BitThemeFactory` derives, where it applied nothing. Return an empty dictionary to
+  apply nothing.
+- The overloads of `BitAccentColorSsr.BuildStaticCss` and `BuildPrerenderCss` that took the delegate take the
+  configuration: `BuildStaticCss(config.Accents, config.DeriveTokens)` is `BuildStaticCss(config)`, and
+  `BuildPrerenderCss(accent, config.Accents, config.DeriveTokens)` is `BuildPrerenderCss(accent, config)`.
+
+### The high-contrast tokens outrank the first paint of an accent ([#16159](https://github.com/bitfoundation/bitplatform/issues/16159))
+
+No name changes. The tokens the core stylesheet sets on the document element under `forced-colors: active` and
+`prefers-contrast: more` are declared at six `:root`s rather than three, so the first-paint CSS of an accent no longer
+paints over them. A rule of your own that re-values one of them on the root element in those modes needs the same weight.
+
 ### A `Dynamic` `BitDropdown` keeps the typed text when it is left ([#15910](https://github.com/bitfoundation/bitplatform/issues/15910))
 
 No name changes. A text typed into the ComboBox of a `BitDropdown` with `Combo` and `Dynamic` used to be dropped when the
@@ -200,6 +375,22 @@ var attributes = BitThemeSsr.BuildRootThemeAttributeMap(cookies[BitThemeCookie.P
     PersistedThemePair = cookies[BitThemeCookie.PairCookieName],
 });
 ```
+
+### `BitAccentColorSwitcher` skips an accent that is not a hex color ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. An item of the `Accents` whose `Color` is not a `#RGB` or `#RRGGBB` hex (`rebeccapurple`, `rgb(...)`) used to be
+drawn as a swatch that raised `OnChange` and applied nothing. It is now left out, as its documentation already said, and a
+warning is logged. Write the color as hex to offer it. A `null` item, which used to throw, is left out too.
+
+### An `aria-label` attribute wins over the `AriaLabel` of a `BitParams` ([#16167](https://github.com/bitfoundation/bitplatform/issues/16167))
+
+No name changes. A component written with a plain `aria-label` attribute under a `BitParams` that sets its `AriaLabel` used to
+take the cascaded name. It now keeps its own, since what a `BitParams` carries is a default. This covers the components whose
+`AriaLabel` names their root; one that names a part inside it, such as the input of a field, still takes the cascaded name.
+The `AriaLabel` parameter set on the component itself still wins over the attribute.
+
+`BitAvatarGroup`, `BitFileManager`, `BitKanban` and `BitVirtualKeyboard` used to drop an `aria-label` attribute even without a
+`BitParams`, and now keep it.
 
 ### The `=` and `≠` filters of a `BitDataGrid` over an `IQueryable` ignore case ([#16137](https://github.com/bitfoundation/bitplatform/issues/16137))
 
@@ -883,6 +1074,12 @@ line where the content leaves it more; only where both are too long do they spli
 - The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
   `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
   them, needs a `display: flex` on the wrapper to go with it.
+- Several actions keep 8px between them, in either layout, and those of a single-line message are centered on its line, or
+  on the height of its expander and dismiss buttons where it has them, instead of sitting at its top
+  ([#16155](https://github.com/bitfoundation/bitplatform/issues/16155)). An app that spaced them with margins of its own
+  drops those, or sets `gap: 0` on them through `Classes.Actions` / `Styles.Actions`.
+- Actions of different heights keep their own height and share a middle, in either layout, instead of being stretched to
+  the tallest one. To stretch them again, set `align-items: stretch` through `Classes.Actions` / `Styles.Actions`.
 - The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
   a large one, instead of 8px on every one.
 

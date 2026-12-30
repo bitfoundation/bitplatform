@@ -8,7 +8,7 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// column of a wide screen and its rail (the toggle button, Toggled two-way, ExpandOnHover, NoToggle, HideToggle,
 /// the toggle's name and icon), Width / ToggledWidth / FitWidth / FullWidth, the logo, title and their link, the search
 /// box filtering the items (SearchText two-way, OnSearch, SearchFilter, the empty message and template, the live
-/// announcement, NoSearchBox, the rail's search button), navigation selecting the item (Automatic) and the Manual
+/// announcement, NoSearchBox, the rail's search button), the BitNavOption children and their search, navigation selecting the item (Automatic) and the Manual
 /// selection with its binding, the expansion modes, custom items, the templates, the events, every public method, a
 /// drawer on a wide screen (DrawerBreakpoint Always / Never: overlay, dialog role, focus trap and restore, Escape,
 /// close button, Placement End, AutoFocus, NoOverlay, NoFocusTrap), StickyEnds, the BitParams cascade, Accent / Color / Size,
@@ -203,10 +203,9 @@ public class BitNavPanelE2ETests : E2ETestBase
         await OpenAsync(Route);
         await ShowAsync("npn-width");
 
-        // Width is the width of the panel's content box, inside its padding.
+        // Width is the width of the whole panel, its padding included, on a page without a border-box reset too.
         await Expect(Panel("npn-width")).ToHaveCSSAsync("width", "200px");
-        var padding = await Panel("npn-width").EvaluateAsync<double>("e => parseFloat(getComputedStyle(e).paddingLeft) + parseFloat(getComputedStyle(e).paddingRight)");
-        Assert.AreEqual(200 + padding, await WidthAsync("npn-width"), 1);
+        Assert.AreEqual(200, await WidthAsync("npn-width"), 1);
         await Expect(Panel("npn-fit")).ToHaveClassAsync(HasClass("bit-npn-fiw"));
         var fit = await WidthAsync("npn-fit");
         Assert.IsTrue(fit < 300, $"FitWidth takes its widest item's width, was {fit}.");
@@ -214,11 +213,11 @@ public class BitNavPanelE2ETests : E2ETestBase
         await Expect(Panel("npn-full")).ToHaveClassAsync(HasClass("bit-npn-fuw"));
         // FullWidth fills its container, its padding included, and ignores Width.
         Assert.AreEqual(300, await WidthAsync("npn-full"), 1, "FullWidth stretches over its container and ignores Width.");
-        await Expect(Panel("npn-full")).ToHaveCSSAsync("width", $"{300 - padding}px");
+        await Expect(Panel("npn-full")).ToHaveCSSAsync("width", "300px");
 
         await ToggleButton("npn-width").ClickAsync();
         await Expect(Panel("npn-width")).ToHaveCSSAsync("max-width", "72px");
-        await Page.WaitForFunctionAsync("([e, p]) => Math.abs(e.getBoundingClientRect().width - 72 - p) < 1", new object[] { await Panel("npn-width").ElementHandleAsync(), padding });
+        await Page.WaitForFunctionAsync("e => Math.abs(e.getBoundingClientRect().width - 72) < 1", await Panel("npn-width").ElementHandleAsync());
     }
 
     [TestMethod]
@@ -345,6 +344,97 @@ public class BitNavPanelE2ETests : E2ETestBase
 
         await Expect(Search("npn-nosearch")).ToHaveCountAsync(0);
         await Expect(Item("npn-nosearch", "Home")).ToBeVisibleAsync();
+    }
+
+    // ---------- options ----------
+
+    [TestMethod]
+    public async Task Options_TheSearchFiltersTheOptionsAndTheKeysWalkWhatItFound()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("npn-options");
+
+        var search = Search("npn-options");
+        var template = Panel("npn-options").Locator(".npn-option-tpl");
+        var announcement = Panel("npn-options").Locator(".bit-npn-lvr");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(template).ToHaveTextAsync("Upgrade now");
+
+        // The options arrive while a search is in place, and are searched as they do.
+        await search.FillAsync("s");
+        await Expect(Item("npn-options", "Settings")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Home")).ToBeHiddenAsync();
+        await Expect(template).ToBeHiddenAsync();
+        await Expect(announcement).ToHaveTextAsync("1 item found.");
+
+        await Page.Locator("#btn-options-admin").ClickAsync();
+        await Expect(announcement).ToHaveTextAsync("3 items found.");
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Management")).ToHaveCountAsync(0);
+
+        // A nested option that was found takes the place of the one it is nested in, level with the ones of the root.
+        var users = (await Item("npn-options", "Users").BoundingBoxAsync())!;
+        var settings = (await Item("npn-options", "Settings").BoundingBoxAsync())!;
+        Assert.AreEqual(settings.X, users.X, 0.5);
+        Assert.AreEqual(settings.Width, users.Width, 0.5);
+        Assert.AreEqual(await Item("npn-options", "Settings").EvaluateAsync<string>("e => getComputedStyle(e).paddingInlineStart"),
+                        await Item("npn-options", "Users").EvaluateAsync<string>("e => getComputedStyle(e).paddingInlineStart"));
+
+        // The arrow keys walk what was found, in the order it is shown, and nothing else.
+        await Item("npn-options", "Users").FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Roles")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Settings")).ToBeFocusedAsync();
+
+        // Escape empties the search, which brings every option back.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(search).ToHaveValueAsync("");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Management")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeHiddenAsync();
+        await Expect(template).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    [DataRow("npn-options", "#btn-options-focus")]
+    [DataRow("npn-api", "#btn-api-clear-focus")]
+    public async Task FocusItem_RightAfterClearSearchReachesAnItemTheSearchHadHidden(string id, string button)
+    {
+        await OpenAsync(Route);
+        await ShowAsync(id);
+
+        await Search(id).FillAsync("settings");
+        await Expect(Item(id, "Home")).ToBeHiddenAsync();
+
+        await Page.Locator(button).ClickAsync();
+        await Expect(Item(id, "Home")).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task Options_TheEndOfTheSearchKeepsTheFocusOnANestedOption()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("npn-options");
+        await Page.Locator("#btn-options-admin").ClickAsync();
+        await Expect(Item("npn-options", "Management")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeHiddenAsync();
+
+        // Found inside a collapsed option, which would hide it again once the search is over.
+        var search = Search("npn-options");
+        await search.FillAsync("users");
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Item("npn-options", "Users").FocusAsync();
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(search).ToHaveValueAsync("");
+        await Expect(Item("npn-options", "Home")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeVisibleAsync();
+        await Expect(Item("npn-options", "Users")).ToBeFocusedAsync();
+
+        // The keys go on from it.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Item("npn-options", "Roles")).ToBeFocusedAsync();
     }
 
     // ---------- selection ----------
@@ -501,8 +591,10 @@ public class BitNavPanelE2ETests : E2ETestBase
         await Expect(panel).ToHaveClassAsync(HasClass("bit-npn-cls"));
         await Expect(panel).ToBeHiddenAsync();
 
+        // Opened with the keyboard: WebKit does not focus a button that is clicked, so there would be nothing to restore.
         var opener = Page.Locator("#btn-open-drawer");
-        await opener.ClickAsync();
+        await opener.FocusAsync();
+        await opener.PressAsync("Enter");
         await Expect(Page.Locator("#drawer-open")).ToHaveTextAsync("True");
         await Expect(panel).ToBeVisibleAsync();
         await Expect(panel).ToHaveCSSAsync("position", "fixed");
@@ -525,6 +617,63 @@ public class BitNavPanelE2ETests : E2ETestBase
         await Expect(Page.Locator("#drawer-open")).ToHaveTextAsync("False");
         await Expect(panel).ToBeHiddenAsync();
         await Expect(opener).ToBeFocusedAsync();
+    }
+
+    // WebKit's Tab skips the links the drawer ends with, so the wrap is not the one from the last of them there.
+    [TestMethod]
+    public async Task Drawer_ShiftTab_StaysInsideTheDrawer()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#btn-open-drawer").ClickAsync();
+        var panel = Panel("npn-drawer");
+        await Expect(panel).ToBeVisibleAsync();
+        await Page.WaitForFunctionAsync("p => p.contains(document.activeElement)", await panel.ElementHandleAsync());
+
+        for (var i = 0; i < 12; i++)
+        {
+            await Page.Keyboard.PressAsync("Shift+Tab");
+            Assert.IsTrue(await panel.EvaluateAsync<bool>("p => p.contains(document.activeElement)"), $"Shift+Tab {i} left the drawer.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Drawer_InAnAppShellWithSafeAreas_KeepsClearOfThem()
+    {
+        await OpenAsync(Route);
+        await Page.EvaluateAsync(
+            """
+            () => {
+                const style = document.documentElement.style;
+                style.setProperty('--bit-AppShell-safe-area-top', '47px');
+                style.setProperty('--bit-AppShell-safe-area-bottom', '34px');
+                style.setProperty('--bit-AppShell-safe-area-start', '20px');
+                style.setProperty('--bit-AppShell-safe-area-end', '10px');
+            }
+            """);
+
+        await Page.Locator("#btn-open-drawer").ClickAsync();
+        await Page.WaitForFunctionAsync(
+            "e => { const r = e.getBoundingClientRect(); return Math.abs(r.top - 47) < 1 && Math.abs(r.bottom - (innerHeight - 34)) < 1 && Math.abs(r.left - 20) < 1; }",
+            await Panel("npn-drawer").ElementHandleAsync());
+        await Panel("npn-drawer").Locator(".bit-npn-cbn").ClickAsync();
+        await Expect(Page.Locator("#drawer-open")).ToHaveTextAsync("False");
+
+        await Page.Locator("#btn-open-end").ClickAsync();
+        await Page.WaitForFunctionAsync(
+            "e => Math.abs(e.getBoundingClientRect().right - (document.documentElement.clientWidth - 10)) < 2",
+            await Panel("npn-drawer-end").ElementHandleAsync());
+    }
+
+    // Content that fits is not scrollable by the padding of its container.
+    [TestMethod]
+    public async Task Drawer_WithContentThatFits_DoesNotScroll()
+    {
+        await OpenAsync(Route);
+
+        await Page.Locator("#btn-open-drawer").ClickAsync();
+        await Expect(Panel("npn-drawer")).ToBeVisibleAsync();
+        Assert.IsTrue(await Panel("npn-drawer").EvaluateAsync<bool>("e => e.scrollHeight <= e.clientHeight"));
     }
 
     [TestMethod]
@@ -652,6 +801,91 @@ public class BitNavPanelE2ETests : E2ETestBase
         Assert.IsTrue(await nav.EvaluateAsync<bool>("n => n.scrollHeight > n.clientHeight"), "The items scroll between the ends.");
         await nav.EvaluateAsync("n => n.scrollTop = 200");
         await Expect(Search("npn-sticky")).ToBeInViewportAsync();
+    }
+
+    [TestMethod]
+    public async Task StickyEnds_EndsWithAHeightOfTheirOwn_KeepItAndOnlyThePanelsNavScrolls()
+    {
+        await OpenAsync(Route);
+        await ShowAsync("npn-ends");
+
+        var panel = Panel("npn-ends");
+        Assert.AreEqual(56, (await panel.Locator(".npn-ends-header").BoundingBoxAsync())!.Height, 1);
+        Assert.AreEqual(64, (await panel.Locator(".npn-ends-footer").BoundingBoxAsync())!.Height, 1);
+
+        // A BitNav an app puts in an end is as tall as its items.
+        await Expect(Page.Locator("#npn-ends-nav")).ToHaveCSSAsync("overflow-y", "visible");
+        Assert.IsTrue(await Page.Locator("#npn-ends-nav").EvaluateAsync<bool>("n => n.scrollHeight <= n.clientHeight + 1"));
+    }
+
+    // A panel in the Header or the Footer of one with an Accent is not painted in the outer one's color.
+    [TestMethod]
+    public async Task Accent_APanelNestedInOneWithAnAccent_KeepsItsOwnBackground()
+    {
+        await OpenAsync(Route);
+
+        await Expect(Page.Locator("#npn-ends > .bit-npn-swp > .bit-npn-cnt")).Not.ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
+        await Expect(Page.Locator("#npn-ends-inner > .bit-npn-swp > .bit-npn-cnt")).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
+    }
+
+    // ---------- height ----------
+
+    // The class BitExtraServices.AddRootCssClasses puts on the root element for the system the app's process runs on.
+    [TestMethod]
+    [DataRow("", "npn-window")]
+    [DataRow("bit-macos", "npn-window")]
+    [DataRow("", "npn-window-pad")]
+    [DataRow("bit-macos", "npn-window-pad")]
+    public async Task Height_ThePanelOfALongPage_IsTheWindowsAndStaysInPlace(string rootClass, string id)
+    {
+        await OpenAsync(Route);
+        await Page.EvaluateAsync("c => { if (c) document.documentElement.classList.add(c); }", rootClass);
+
+        var panel = await Panel(id).ElementHandleAsync();
+        var difference = await panel!.EvaluateAsync<double>("e => e.getBoundingClientRect().height - innerHeight");
+        Assert.AreEqual(0, difference, 1, "The panel is as tall as the window rather than the page.");
+
+        // Scrolled into the middle of the long content, the panel sticks to the top of the window. (The element right around
+        // it has no box.)
+        await panel.EvaluateAsync("e => window.scrollBy({ top: e.parentElement.parentElement.getBoundingClientRect().top + 1000, behavior: 'instant' })");
+        await Page.WaitForFunctionAsync("e => e.parentElement.parentElement.getBoundingClientRect().top < -900 && Math.abs(e.getBoundingClientRect().top) < 1", panel);
+    }
+
+    [TestMethod]
+    public async Task Height_ARegionShorterThanTheWindow_IsFitted()
+    {
+        await OpenAsync(Route);
+
+        Assert.AreEqual(350, (await Panel("npn-region").BoundingBoxAsync())!.Height, 1);
+    }
+
+    // What an enhanced navigation of Blazor does to the inline style of the root element, and what it is before the page
+    // has loaded.
+    [TestMethod]
+    public async Task Height_WithoutTheMeasuredWindow_IsStillTheWindows()
+    {
+        await OpenAsync(Route);
+        await Page.EvaluateAsync("() => document.documentElement.removeAttribute('style')");
+
+        var difference = await Panel("npn-window").EvaluateAsync<double>("e => e.getBoundingClientRect().height - document.documentElement.clientHeight");
+        Assert.AreEqual(0, difference, 20, "The panel is as tall as the viewport, a scrollbar aside, rather than the page.");
+    }
+
+    [TestMethod]
+    [DataRow("npn-window-pad")]
+    [DataRow("npn-sticky")]
+    public async Task Print_ThePanel_IsAsTallAsItsContent(string id)
+    {
+        await OpenAsync(Route);
+        await Page.EmulateMediaAsync(new() { Media = Media.Print });
+
+        var panel = Panel(id);
+        await Expect(panel).ToHaveCSSAsync("position", "static");
+        await Expect(panel).ToHaveCSSAsync("overflow-y", "visible");
+        Assert.IsTrue(await panel.EvaluateAsync<bool>(
+            "e => { const items = e.querySelectorAll('.bit-nav-ict'); return items[items.length - 1].getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 1; }"),
+            "Every item is inside the printed panel.");
+        Assert.IsTrue(await panel.Locator("nav.bit-npn-nav").EvaluateAsync<bool>("n => n.scrollHeight <= n.clientHeight + 1"), "None of them is scrolled away.");
     }
 
     // ---------- cascading ----------

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bit.Brouter.Demo.Server.Services;
 
 /// <summary>
-/// Assembles the wiring for one Blazor render mode (or Blazor Hybrid): the checklist, plus the
+/// Assembles the wiring for one hosting model (or Blazor Hybrid): the checklist, plus the
 /// real files of the matching project under Samples/.
 /// <para>
 /// Setting a router up is where a render mode's differences actually bite - which DI container has
@@ -15,18 +15,18 @@ namespace Bit.Brouter.Demo.Server.Services;
 /// </summary>
 public static partial class BrouterSetupGuide
 {
-    public static readonly string[] RenderModes = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
 
-    public static string? Get(string? renderMode)
+    public static string? Get(string? hostingModel)
     {
-        var mode = (renderMode ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
+        var mode = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
 
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
             "maui" or "blazor-hybrid" or "wpf" or "winforms" or "blazorwebview" => "hybrid",
             _ => mode
         };

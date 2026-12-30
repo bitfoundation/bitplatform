@@ -120,7 +120,13 @@
         // accessibility tree - so the announcement rides on the live region instead.
         function showReloadButton(reload, message) {
             reloadButton.style.display = 'block';
-            reloadButton.onclick = reload;
+            reloadButton.onclick = async () => {
+                // false: another open tab holds the update back (see the canReload option in the README).
+                if (await reload() !== false) return;
+                descriptionLabel.textContent = reloadStatus.textContent =
+                    'Another open tab has unfinished work. Finish or close it, then try again.';
+                alert(reloadStatus.textContent);
+            };
             reloadStatus.textContent = message;
         }
 

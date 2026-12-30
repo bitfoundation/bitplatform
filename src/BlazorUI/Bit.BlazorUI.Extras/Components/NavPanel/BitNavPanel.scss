@@ -36,6 +36,17 @@ $npn-fallback-breakpoints: (
     bxl: $mq-xl-min
 );
 
+// How far the drawer keeps from each edge of the screen: the inset the browser reports, or the safe area a
+// BitAppShell was given for that edge when it is larger - the bars of the shell are drawn over the drawer. The shell
+// names its side areas in the text direction and the drawer is docked to a physical edge, so each side of the screen
+// has one value for the drawer that starts there and one for the drawer that ends there.
+$npn-safe-top: max(var(--bit-AppShell-safe-area-top, 0px), #{$bit-env-inset-top}, #{$bit-env-max-inset-top});
+$npn-safe-bottom: max(var(--bit-AppShell-safe-area-bottom, 0px), #{$bit-env-inset-bottom}, #{$bit-env-max-inset-bottom});
+$npn-safe-left-start: max(var(--bit-AppShell-safe-area-start, 0px), #{$bit-env-inset-left});
+$npn-safe-left-end: max(var(--bit-AppShell-safe-area-end, 0px), #{$bit-env-inset-left});
+$npn-safe-right-start: max(var(--bit-AppShell-safe-area-start, 0px), #{$bit-env-inset-right});
+$npn-safe-right-end: max(var(--bit-AppShell-safe-area-end, 0px), #{$bit-env-inset-right});
+
 // The rail and the open panel are the two ends of a transition rather than a jump, whichever of them
 // asked for it - the toggle button, the Toggle method, or the pointer over an ExpandOnHover rail. Only
 // on the screens the panel is a column of the page on: below the breakpoint it is an off-canvas drawer,
@@ -43,6 +54,10 @@ $npn-fallback-breakpoints: (
 // A FitWidth panel is the exception: its width is its content's, far short of the container its open
 // bound is, so the travel would spend most of its time where nothing visibly moves - it jumps instead.
 @mixin npn-column {
+    // The height is the window's, which a region of the page with a height of its own (a layout under a header, an
+    // app shell) can be shorter than: the column fits the region then. A container as tall as its content gives the
+    // percentage nothing to resolve against, so beside a long page the column stays as tall as the window.
+    max-height: 100%;
     box-shadow: var(--bit-NavPanel-shadow, none);
 
     &:not(.bit-npn-fiw) {
@@ -66,7 +81,7 @@ $npn-fallback-breakpoints: (
 }
 
 @mixin npn-drawer {
-    left: 0;
+    left: $npn-safe-left-start;
     right: unset;
     padding: var(--bit-NavPanel-padding, 0);
     opacity: 1;
@@ -74,10 +89,10 @@ $npn-fallback-breakpoints: (
     visibility: visible;
     height: unset !important;
     z-index: $zindex-callout;
-    bottom: $bit-env-inset-bottom;
-    top: $bit-env-inset-top !important;
+    bottom: $npn-safe-bottom;
+    top: $npn-safe-top !important;
     // A drawer given a Width wider than the screen it opens on would run off its far edge.
-    max-width: 100%;
+    max-width: calc(100% - #{$npn-safe-left-start} - #{$npn-safe-right-end});
     // The drawer is a surface lifted over the page, so it casts the shadow of one.
     box-shadow: var(--bit-NavPanel-drawer-shadow, #{$box-shadow-sheet});
     // The drawer enters decelerating and leaves accelerating (see the closed state below): the transition
@@ -89,15 +104,20 @@ $npn-fallback-breakpoints: (
     // screen, and a panel that is both is back where it started. The direction is the one the panel is laid
     // out in - its Dir, the page's or its content's (Auto) - with the class an explicit Dir renders for an
     // engine without :dir().
-    &:is(.bit-rtl, :dir(rtl)),
-    &.bit-npn-end {
-        right: 0;
+    &:is(.bit-rtl, :dir(rtl)) {
         left: unset;
+        right: $npn-safe-right-start;
+        max-width: calc(100% - #{$npn-safe-right-start} - #{$npn-safe-left-end});
+    }
+
+    &.bit-npn-end {
+        left: unset;
+        right: $npn-safe-right-end;
     }
 
     &:is(.bit-rtl, :dir(rtl)).bit-npn-end {
-        left: 0;
         right: unset;
+        left: $npn-safe-left-end;
     }
 
     &.bit-npn-cls {
@@ -143,16 +163,25 @@ $npn-fallback-breakpoints: (
     }
 }
 
-$npn-private-properties: w, tw;
+// The element around the panel and its overlay, which only carries the layers of both (see the markup).
+.bit-npn-srf {
+    display: contents;
+}
+
+$npn-private-properties: w, tw, clr-bg;
 
 .bit-npn {
-    // What the component writes into an inline style starts out unset on every root, so an instance nested in
-    // another one never takes the outer one's value for its own; the inline declaration still wins on its element.
+    // What the component writes into an inline style, and what the class of an Accent publishes, starts out unset on
+    // every root, so an instance nested in another one never takes the outer one's value for its own; the inline
+    // declaration and the class, which comes later in this file, still win on their element.
     @each $name in $npn-private-properties {
         --bit-npn-#{$name}: initial;
     }
     top: 0;
     position: sticky;
+    // The height below is the window's, and the padding is part of it: on a page without a border-box reset it would
+    // come on top, and the end of the panel would be under the bottom edge of the window.
+    box-sizing: border-box;
     padding: var(--bit-NavPanel-padding, #{spacing(2)});
     overflow: hidden auto;
     border-radius: var(--bit-NavPanel-radius, #{$shp-radius-sheet});
@@ -195,9 +224,15 @@ $npn-private-properties: w, tw;
         .bit-npn-cnt {
             height: 100%;
             min-height: 0;
+
+            // Only the nav gives way to a long list: a header or a footer with a height of its own keeps it.
+            > :where(:not(.bit-npn-nav)) {
+                flex-shrink: 0;
+            }
         }
 
-        .bit-nav {
+        // The panel's own nav, by a class of its own: a BitNav in the Header or the Footer is no scroller.
+        .bit-npn-nav {
             flex: 1 1 auto;
             min-height: 0;
             overflow: hidden auto;
@@ -261,29 +296,12 @@ $npn-private-properties: w, tw;
     }
 }
 
-.bit-macos .bit-npn {
-    height: -webkit-fill-available;
-
-    .bit-npn-cnt {
-        height: -webkit-fill-available;
-    }
-
-    // A panel that pins its ends bounds its own flex column instead, which is what lets the nav between them
-    // take the overflow: a container sized to fill what is available would grow with the list rather than
-    // hand it a scrollbar.
-    &.bit-npn-ste .bit-npn-cnt {
-        height: 100%;
-    }
-}
-
 .bit-npn-fiw {
     width: fit-content;
 }
 
-// A full-width panel fills its container with its padding and its border included, rather than taking the
-// container's whole width for its content and running past it by its own inset. The stretch keyword sizes the
-// outer box and leaves the box model alone, so the rail (ToggledWidth) and every other width the panel takes still
-// measure its content; an engine that knows none of the keywords keeps the plain 100%.
+// A full-width panel fills its container with its padding, its border and any margin of its own included. The
+// stretch keyword leaves the room of a margin; an engine that knows none of the keywords keeps the plain 100%.
 .bit-npn-fuw {
     width: 100%;
     width: -moz-available;
@@ -312,8 +330,8 @@ $npn-private-properties: w, tw;
     }
 }
 
-// The layer between the root element and the content: it is either the swipe trap of a panel that closes on
-// a gesture, or a plain element of the same shape for one that does not.
+// The layer between the root element and the content: the swipe trap, or a plain element of the same shape while the
+// content of a drawer that has never been opened is left out.
 .bit-npn-swp {
     width: 100%;
     height: 100%;
@@ -326,6 +344,8 @@ $npn-private-properties: w, tw;
     position: relative;
     width: auto;
     display: flex;
+    // As tall as the panel at least, its own padding included, so content that fits never scrolls by that padding.
+    box-sizing: border-box;
     gap: var(--bit-NavPanel-gap, #{spacing(2)});
     min-height: 100%;
     height: fit-content;
@@ -459,6 +479,31 @@ $npn-private-properties: w, tw;
     --bit-npn-clr-bg: #{$clr-brd-ter};
 }
 
+// Paper does not scroll. The column is as tall as the window and scrolls the rest of its items, so a page printed as it
+// stands on the screen would leave everything past the first screenful out: it is printed at the length of its content
+// instead. Top, or the Style of an app, may have written the height into the style attribute, so lifting it takes
+// !important. A drawer is left as it is: closed it takes no part in the page, and open it is over it.
+@media print {
+    .bit-npn:where(:not(.bit-npn-drw)) {
+        position: static;
+        max-height: none;
+        overflow: visible;
+        height: auto !important;
+
+        &.bit-npn-ste {
+            overflow: visible;
+
+            .bit-npn-cnt {
+                height: auto;
+            }
+
+            .bit-npn-nav {
+                flex: none;
+                overflow: visible;
+            }
+        }
+    }
+}
 
 // A forced-colors mode throws away the background, the shadow and the overlay tint, which between them are the
 // whole of what tells the panel apart from the page beside it - and, for the drawer, from the page under it.

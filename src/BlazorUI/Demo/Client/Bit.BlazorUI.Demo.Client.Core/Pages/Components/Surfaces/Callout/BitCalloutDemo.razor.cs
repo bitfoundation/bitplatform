@@ -554,7 +554,7 @@ public partial class BitCalloutDemo
         {
             Name = "Reposition",
             Type = "Task",
-            Description = "Lays the open callout out again against what it is placed on, without reopening it or replaying its entry animation. It is for what the callout cannot see on its own: a content that has grown or shrunk, or an anchor moved by something other than a resize of it.",
+            Description = "Lays the open callout out again against what it is placed on, without reopening it or replaying its entry animation. It is for what the callout does not follow on its own: a content that has grown or shrunk.",
         }
     ];
 

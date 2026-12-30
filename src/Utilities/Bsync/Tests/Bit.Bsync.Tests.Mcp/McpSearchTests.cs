@@ -13,6 +13,8 @@ public partial class McpSearchTests
     /// <summary>Questions phrased the way a developer asks them, and a title that has to rank among the first hits.</summary>
     private static readonly (string Query, string ExpectedTitle)[] _questions =
     [
+        ("hosting model", "Setup: "),
+        ("wasm", "Setup: web-app"),
         ("conflict handler", "Conflict handlers"),
         ("last write wins", "BsyncLastWriteWinsConflictHandler"),
         ("sign out on a shared device", "Accounts on a shared device"),

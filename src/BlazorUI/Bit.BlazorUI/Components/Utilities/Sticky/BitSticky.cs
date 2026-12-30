@@ -418,9 +418,9 @@ public partial class BitSticky : BitComponentBase
         // drops the attribute of the same name that came out of HtmlAttributes, so the two that are
         // not always written are only added while the parameter itself carries a value, and the
         // splatted one is left alone otherwise.
-        if (AriaLabel is not null)
+        if (AriaLabelOverAttribute is { } ariaLabel)
         {
-            builder.AddAttribute(4, "aria-label", AriaLabel);
+            builder.AddAttribute(4, "aria-label", ariaLabel);
         }
 
         if (Dir is not null)

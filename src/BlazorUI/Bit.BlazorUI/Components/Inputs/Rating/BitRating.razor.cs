@@ -661,7 +661,7 @@ public partial class BitRating : BitInputBase<double>
     {
         get
         {
-            if (AriaLabel.HasValue()) return AriaLabel;
+            if (AriaLabelOverAttribute.HasValue()) return AriaLabelOverAttribute;
 
             if (GetAriaLabel is not null) return GetAriaLabel(CurrentValue, _Max);
 
@@ -692,7 +692,7 @@ public partial class BitRating : BitInputBase<double>
         {
             if (AriaLabelledBy.HasValue()) return AriaLabelledBy;
 
-            if (AriaLabel.HasValue() || GetAriaLabel is not null) return null;
+            if (AriaLabelOverAttribute.HasValue() || GetAriaLabel is not null) return null;
 
             if (HasLabel) return _LabelId;
 

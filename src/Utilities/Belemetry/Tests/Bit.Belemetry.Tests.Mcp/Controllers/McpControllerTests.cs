@@ -12,7 +12,7 @@ public class McpControllerTests
     [TestMethod]
     [DataRow("web-app")]
     [DataRow("server")]
-    [DataRow("webassembly")]
+    [DataRow("wasm")]
     [DataRow("auto")]
     [DataRow("static-ssr")]
     [DataRow("standalone-wasm")]
@@ -44,10 +44,11 @@ public class McpControllerTests
     {
         StringAssert.Contains(_mcp.GetBelemetrySetupGuide("MAUI"), "Blazor Hybrid");
         StringAssert.Contains(_mcp.GetBelemetrySetupGuide("wasm"), "InteractiveWebAssembly");
+        Assert.AreEqual(_mcp.GetBelemetrySetupGuide("wasm"), _mcp.GetBelemetrySetupGuide("webassembly"), "'webassembly' is the value this tool published before.");
 
         var unknown = _mcp.GetBelemetrySetupGuide("winui");
 
-        StringAssert.Contains(unknown, "not a known host");
+        StringAssert.Contains(unknown, "not a known hosting model");
         StringAssert.Contains(unknown, "standalone-wasm");
     }
 
@@ -109,7 +110,7 @@ public class McpControllerTests
     [TestMethod]
     public void Generator_WritesASharedConfigure_RegisteredInBothProjects_ForAWebApp()
     {
-        var result = _mcp.GenerateBelemetryConfiguration("webassembly", "otlp,console", "opt-in");
+        var result = _mcp.GenerateBelemetryConfiguration("wasm", "otlp,console", "opt-in");
 
         var setup = result.Files.Single(f => f.Path == "Client/BelemetrySetup.cs").Content;
 
@@ -267,7 +268,7 @@ public class McpControllerTests
 
         var generator = catalog.Tools.Single(t => t.Name == nameof(McpController.GenerateBelemetryConfiguration));
 
-        CollectionAssert.AreEqual(new[] { "host", "exporters", "consent", "features", "transport" }, generator.Parameters.Select(p => p.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "hostingModel", "exporters", "consent", "features", "transport" }, generator.Parameters.Select(p => p.Name).ToArray());
         Assert.IsTrue(generator.Parameters[0].Required);
         Assert.IsFalse(generator.Parameters[1].Required);
         Assert.IsTrue(catalog.Tools.All(t => t.Parameters.All(p => string.IsNullOrWhiteSpace(p.Description) is false)));

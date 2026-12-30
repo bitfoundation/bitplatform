@@ -109,6 +109,49 @@ public class BitAiWireRequestTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow(""","tools":[]""")]
+    [DataRow(""","tools":[null]""")]
+    public void ABrowserWithNoToolsCannotRequireOne(string tools)
+    {
+        var back = BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest($$"""
+            {"messages":[],"options":{"toolChoice":{"mode":"required"},"temperature":0.2}{{tools}}}
+            """));
+
+        Assert.IsNull(back.Options!.ToolChoice, "With no tool of the browser's, the one required would be the server's.");
+        Assert.AreEqual(0.2, back.Options.Temperature);
+    }
+
+    [TestMethod]
+    [DataRow(""" "messages":[],"tools":[{"name":""}] """)]
+    [DataRow(""" "messages":[],"tools":[{"description":"no name"}] """)]
+    [DataRow(""" "messages":[{"messageId":"m","attachments":[{"name":"a.txt"}]}] """)]
+    [DataRow(""" "messages":[{"messageId":"m","citations":[{"citationId":"c"}]}] """)]
+    [DataRow(""" "messages":[],"tools":[{"name":"a","parametersSchema":[1]}] """)]
+    [DataRow(""" "messages":[],"options":{"temperature":1e39} """)]
+    [DataRow(""" "messages":[],"options":{"topP":-1e39} """)]
+    [DataRow(""" "messages":[],"options":{"responseFormat":{"kind":"jsonSchema","schema":"x"}} """)]
+    public async Task WhatNoServerCanUseIsNotARequest(string members)
+    {
+        var json = $"{{{members}}}";
+        using var document = JsonDocument.Parse(json);
+
+        Assert.ThrowsExactly<JsonException>(() => BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest(json)));
+        Assert.ThrowsExactly<JsonException>(() => BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest(document.RootElement)));
+        await Assert.ThrowsExactlyAsync<JsonException>(async () =>
+            BitAiWireSerializer.ToRequest(await BitAiWireSerializer.DeserializeRequestAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))));
+    }
+
+    [TestMethod]
+    public void ABlankModelIsTheServersToPick()
+    {
+        var back = BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest("""{"messages":[],"options":{"modelId":" ","temperature":0.2}}"""));
+
+        Assert.IsNull(back.Options!.ModelId);
+        Assert.AreEqual(0.2, back.Options.Temperature);
+    }
+
+    [TestMethod]
     public void ARequestWithoutMessagesFails()
     {
         Assert.ThrowsExactly<JsonException>(() => BitAiWireSerializer.DeserializeRequest("""{"conversationId":"c"}"""));

@@ -136,7 +136,7 @@ public partial class McpOracleTests
     [TestMethod]
     public void The_setup_guides_quote_sections_the_guide_has()
     {
-        foreach (var mode in BbScannerSetupGuide.RenderModes)
+        foreach (var mode in BbScannerSetupGuide.HostingModels)
         {
             var guide = BbScannerSetupGuide.Get(mode)!;
             var quoted = guide[guide.IndexOf("## From the guide", StringComparison.Ordinal)..];
@@ -154,7 +154,7 @@ public partial class McpOracleTests
         (string Tool, string Query, Dictionary<string, object?>? Arguments)[] calls =
         [
             ("SearchBbScanner", "?query=torch&limit=3", new() { ["query"] = "torch", ["limit"] = 3 }),
-            ("GetBbScannerSetupGuide", "?renderMode=server", new() { ["renderMode"] = "server" }),
+            ("GetBbScannerSetupGuide", "?hostingModel=server", new() { ["hostingModel"] = "server" }),
             ("GetBbScannerGuideSection", "?heading=Symbologies", new() { ["heading"] = "Symbologies" }),
             ("GetBbScannerApi", "?typeName=BbScanner", new() { ["typeName"] = "BbScanner" }),
             ("GetBbScannerFormats", "?format=QrCode", new() { ["format"] = "QrCode" }),

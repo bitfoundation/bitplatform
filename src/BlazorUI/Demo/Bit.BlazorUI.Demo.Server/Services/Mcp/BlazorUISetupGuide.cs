@@ -15,18 +15,18 @@ namespace Bit.BlazorUI.Demo.Server.Services.Mcp;
 public static class BlazorUISetupGuide
 {
     /// <summary>The hosting models this guide is written for - the values the tool accepts.</summary>
-    public static string[] HostingModels { get; } = ["web-app", "wasm", "server", "hybrid"];
+    public static string[] HostingModels { get; } = ["web-app", "standalone-wasm", "server", "hybrid"];
 
     public static string? Get(string? hostingModel)
     {
-        var model = (hostingModel ?? string.Empty).Trim().ToLowerInvariant();
+        var model = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(' ', '-');
 
         return model switch
         {
-            "web-app" or "webapp" or "blazor-web-app" or "auto" => WebApp(),
-            "wasm" or "webassembly" or "standalone-wasm" => Wasm(),
-            "server" or "blazor-server" => Server(),
-            "hybrid" or "maui" or "wpf" or "winforms" => Hybrid(),
+            "web-app" or "webapp" or "blazor-web-app" or "auto" or "interactiveauto" or "wasm" or "webassembly" or "interactivewebassembly" => WebApp(),
+            "standalone-wasm" or "standalone" or "standalone-webassembly" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => Wasm(),
+            "server" or "blazor-server" or "interactiveserver" => Server(),
+            "hybrid" or "blazor-hybrid" or "maui" or "wpf" or "winforms" => Hybrid(),
             _ => null
         };
     }

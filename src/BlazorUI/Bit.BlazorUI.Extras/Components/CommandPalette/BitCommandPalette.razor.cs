@@ -1834,13 +1834,16 @@ public partial class BitCommandPalette : BitComponentBase
 
         await RunHandlerAsync(cmd, async ctx =>
         {
+            // An in-page address names the page it is followed on, not the home page the base address would lead it to.
+            var href = BitInPageHref.Resolve(ctx.Navigation, cmd.Href!);
+
             if (newTab && _handle is not null)
             {
-                await TryInvokeAsync("openInNewTab", cmd.Href);
+                await TryInvokeAsync("openInNewTab", href);
             }
             else
             {
-                ctx.Navigation.NavigateTo(cmd.Href!, cmd.ForceLoad);
+                ctx.Navigation.NavigateTo(href, cmd.ForceLoad);
             }
 
             return BitCommandPaletteCommandResult.Close;

@@ -475,7 +475,8 @@ public class BitExtrasRenderGateTests : BunitTestContext
     public async Task ASwipeShouldRenderANavPanelOnlyWhereItMovesIt()
     {
         var panel = RenderComponent<BitNavPanel<BitNavItem>>(p => p
-            .Add(c => c.Items, [new BitNavItem { Text = "Home" }]).Add(c => c.IsOpen, true).Add(c => c.Dir, BitDir.Ltr));
+            .Add(c => c.Items, [new BitNavItem { Text = "Home" }]).Add(c => c.IsOpen, true).Add(c => c.Dir, BitDir.Ltr)
+            .Add(c => c.DrawerBreakpoint, BitNavPanelBreakpoint.Always));
         var trap = panel.FindComponent<BitSwipeTrap>().Instance;
         Task Move(int x) => panel.InvokeAsync(() => trap._OnMove(0, 0, x, 0, 0, 0));
 
@@ -496,6 +497,26 @@ public class BitExtrasRenderGateTests : BunitTestContext
         await Move(5);
         Assert.AreEqual(2, log.Root);
         Assert.IsFalse((panel.Find(".bit-npn").GetAttribute("style") ?? "").Contains("translateX", StringComparison.Ordinal));
+    }
+
+    // A column stays where it is, and so does a disabled drawer, whatever was on its way when it was disabled.
+    [TestMethod, DataRow(BitNavPanelBreakpoint.Never, false), DataRow(BitNavPanelBreakpoint.Always, true)]
+    public async Task ASwipeShouldRenderNothingOfANavPanelItDoesNotMove(BitNavPanelBreakpoint breakpoint, bool disabled)
+    {
+        var panel = RenderComponent<BitNavPanel<BitNavItem>>(p => p
+            .Add(c => c.Items, [new BitNavItem { Text = "Home" }]).Add(c => c.IsOpen, true).Add(c => c.Dir, BitDir.Ltr)
+            .Add(c => c.DrawerBreakpoint, breakpoint).Add(c => c.Disabled, disabled));
+        var trap = panel.FindComponent<BitSwipeTrap>().Instance;
+
+        using var log = RenderLog.Start(Renderer, panel);
+
+        await panel.InvokeAsync(() => trap.OnStart.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, 0, 0)));
+        await panel.InvokeAsync(() => trap.OnMove.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, -40, 0)));
+        await panel.InvokeAsync(() => trap.OnTrigger.InvokeAsync(new BitSwipeTrapTriggerArgs(BitPlacement.Left, -40, 0)));
+        await panel.InvokeAsync(() => trap.OnEnd.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, -40, 0)));
+
+        Assert.AreEqual(0, log.Root);
+        Assert.IsTrue(panel.Instance.IsOpen);
     }
 
     // ------------------------------------------------------------------ ContextMenu and ImageViewer

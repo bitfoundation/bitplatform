@@ -148,6 +148,7 @@ public class BitResourceTimelineTrimmingTests
             typeof(BitResourceTimelineBarSection),
             typeof(BitResourceTimelineBarTexts),
             typeof(BitResourceTimelineBarText),
+            typeof(BitResourceTimelineBarPlacedText),
             LayoutType,
             ConverterType("BitResourceTimelineUnixMillisecondsConverter"),
             ConverterType("BitResourceTimelineNullableUnixMillisecondsConverter"),
@@ -176,6 +177,8 @@ public class BitResourceTimelineTrimmingTests
         {
             typeof(BitResourceTimelineBarIconPosition),
             typeof(BitResourceTimelineBarSectionPosition),
+            typeof(BitResourceTimelineBarTextAlign),
+            typeof(BitResourceTimelineBarTextSide),
             typeof(BitResourceTimelineEmptyDragAction),
             typeof(BitResourceTimelineRendererType),
             typeof(BitResourceTimelineStripeAlign),

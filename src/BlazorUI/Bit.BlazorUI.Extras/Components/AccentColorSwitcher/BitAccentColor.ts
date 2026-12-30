@@ -15,6 +15,18 @@
     const PERSIST_COOKIE = 2;
 
     export class AccentColor {
+        // What apply or clear last left on the document: the bit-accent token (null for no attribute) and the pre-paint
+        // CSS (null for no style element). Null until either has run.
+        private static _document: { token: string | null, css: string | null } | null = null;
+
+        // The CSP nonce the host page stamped on the style element, kept for when an enhanced navigation takes it away. The
+        // first one read: the policy stays the one the document was loaded with, whatever the later responses carry.
+        private static _nonce = '';
+
+        private static _dotnetNotifier: DotNetObject | null = null;
+
+        private static _navigationListenerAttached = false;
+
         /**
          * The persisted accent token, read from the stores the persistence flags enable -
          * localStorage first and the cookie second: when both are written they only diverge when
@@ -30,6 +42,23 @@
             }
 
             return (persistence & PERSIST_COOKIE) ? AccentColor.readCookie() : null;
+        }
+
+        /**
+         * The value of an attribute of the root element: what the app names the design system of the
+         * page in (BitAccentColorConfig.DesignSystemAttribute).
+         */
+        public static getRootAttribute(name: string): string | null {
+            return document.documentElement.getAttribute(name);
+        }
+
+        /**
+         * Hands over the receiver that applies the accent again after an enhanced navigation (see settleDocument).
+         * It is never handed back: a call to one released with its service is let go of (Utils.notifyDotNet).
+         */
+        public static registerDotNetNotifier(dotnetRef: DotNetObject) {
+            AccentColor._dotnetNotifier = dotnetRef;
+            AccentColor.attachNavigationListener();
         }
 
         /**
@@ -58,12 +87,6 @@
                 AccentColor.deleteCookie();
             }
 
-            if (setAttribute) {
-                document.documentElement.setAttribute(ATTRIBUTE, token);
-            } else {
-                document.documentElement.removeAttribute(ATTRIBUTE);
-            }
-
             if (css) {
                 // The snapshot is a localStorage entry, so it honors the same flag as the token;
                 // the in-document style element is not persistence, it just keeps this page's
@@ -73,11 +96,11 @@
                 } else {
                     try { localStorage.removeItem(CSS_STORAGE_KEY); } catch { }
                 }
-                AccentColor.upsertStyleElement(css);
             } else {
                 try { localStorage.removeItem(CSS_STORAGE_KEY); } catch { }
-                AccentColor.removeStyleElements();
             }
+
+            AccentColor.setDocument(setAttribute ? token : null, css || null);
         }
 
         /**
@@ -85,14 +108,70 @@
          * accent style element. With nothing persisted, the next load simply paints the default.
          */
         public static clear() {
-            document.documentElement.removeAttribute(ATTRIBUTE);
-
             try { localStorage.removeItem(STORAGE_KEY); } catch { }
             try { localStorage.removeItem(CSS_STORAGE_KEY); } catch { }
 
             AccentColor.deleteCookie();
 
-            AccentColor.removeStyleElements();
+            AccentColor.setDocument(null, null);
+        }
+
+        private static setDocument(token: string | null, css: string | null) {
+            AccentColor._document = { token, css };
+            AccentColor.writeDocument();
+            AccentColor.attachNavigationListener();
+        }
+
+        private static writeDocument() {
+            if (!AccentColor._document) return;
+
+            const { token, css } = AccentColor._document;
+            const root = document.documentElement;
+
+            if (token === null) {
+                root.removeAttribute(ATTRIBUTE);
+            } else if (root.getAttribute(ATTRIBUTE) !== token) {
+                root.setAttribute(ATTRIBUTE, token);
+            }
+
+            if (css === null) {
+                AccentColor.removeStyleElements();
+                return;
+            }
+
+            const elements = AccentColor.getStyleElements();
+            if (elements.length > 0 && !AccentColor._nonce) {
+                // Browsers hide the nonce content attribute, hence the IDL property first.
+                AccentColor._nonce = (elements[0] as HTMLElement).nonce || elements[0].getAttribute('nonce') || '';
+            }
+
+            if (elements.length !== 1 || elements[0].textContent !== css) {
+                AccentColor.upsertStyleElement(css);
+            }
+        }
+
+        private static attachNavigationListener() {
+            if (AccentColor._navigationListenerAttached) return;
+
+            const blazor = (window as any).Blazor;
+            if (typeof blazor?.addEventListener !== 'function') return;
+
+            blazor.addEventListener('enhancedload', () => AccentColor.settleDocument());
+            AccentColor._navigationListenerAttached = true;
+        }
+
+        // Blazor's DOM sync of an enhanced navigation drops what the server did not render: the bit-accent attribute, the
+        // style element and the tokens written inline on the body. The first two are put back here, in the very task of
+        // the sync, so the CSS strategies paint the next page in the accent from its first frame. The tokens
+        // depend on the design system of that page, so .NET derives and writes them again - asked once every other
+        // listener has run, since one of them may be the app's own that names the design system.
+        private static settleDocument() {
+            AccentColor.writeDocument();
+
+            const notifier = AccentColor._dotnetNotifier;
+            if (notifier) {
+                queueMicrotask(() => Utils.notifyDotNet(notifier, 'NotifyEnhancedLoad'));
+            }
         }
 
         private static writeCookie(value: string) {
@@ -136,22 +215,22 @@
             // inert - it is never parsed as markup.
             // The element being replaced carries the CSP nonce the host page stamped on it (see
             // BitAccentColorHead.Nonce), so carry it over - dropping it would get the replacement
-            // blocked under a style-src 'nonce-...' policy on the first accent pick. Browsers hide
-            // the nonce content attribute, hence the IDL property first.
-            const existing = document.getElementById(STYLE_ELEMENT_ID);
-            const nonce = (existing && ((existing as HTMLElement).nonce || existing.getAttribute('nonce'))) || '';
-
+            // blocked under a style-src 'nonce-...' policy on the first accent pick.
             AccentColor.removeStyleElements();
 
             const element = document.createElement('style');
             element.id = STYLE_ELEMENT_ID;
-            if (nonce) element.setAttribute('nonce', nonce);
+            if (AccentColor._nonce) element.setAttribute('nonce', AccentColor._nonce);
             element.textContent = css;
             document.head.appendChild(element);
         }
 
+        private static getStyleElements() {
+            return document.querySelectorAll(`style[id="${STYLE_ELEMENT_ID}"]`);
+        }
+
         private static removeStyleElements() {
-            document.querySelectorAll(`style[id="${STYLE_ELEMENT_ID}"]`).forEach(element => element.remove());
+            AccentColor.getStyleElements().forEach(element => element.remove());
         }
     }
 }

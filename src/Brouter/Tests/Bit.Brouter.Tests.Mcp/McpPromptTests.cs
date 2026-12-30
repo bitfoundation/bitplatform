@@ -52,10 +52,10 @@ public class McpPromptTests
         Assert.IsFalse(string.IsNullOrWhiteSpace(feature.Description));
 
         // The render mode has a documented stand-in, so it is optional rather than required.
-        var renderMode = prompts.Single(prompt => prompt.Name == "add-brouter-to-app")
-                                .ProtocolPrompt.Arguments!.SingleOrDefault(argument => argument.Name == "renderMode");
-        Assert.IsNotNull(renderMode, "'add-brouter-to-app' declares no 'renderMode' argument.");
-        Assert.AreNotEqual(true, renderMode.Required);
+        var hostingModel = prompts.Single(prompt => prompt.Name == "add-brouter-to-app")
+                                .ProtocolPrompt.Arguments!.SingleOrDefault(argument => argument.Name == "hostingModel");
+        Assert.IsNotNull(hostingModel, "'add-brouter-to-app' declares no 'hostingModel' argument.");
+        Assert.AreNotEqual(true, hostingModel.Required);
 
         var migrate = prompts.Single(prompt => prompt.Name == "migrate-to-brouter").ProtocolPrompt.Arguments;
         Assert.IsTrue(migrate is null || migrate.Count == 0, "The migration workflow takes no arguments.");
@@ -66,7 +66,7 @@ public class McpPromptTests
     {
         (string Name, Dictionary<string, object?>? Arguments)[] calls =
         [
-            ("add-brouter-to-app", new() { ["renderMode"] = "wasm" }),
+            ("add-brouter-to-app", new() { ["hostingModel"] = "wasm" }),
             ("implement-brouter-feature", new() { ["feature"] = "warn before leaving a half-filled form" }),
             ("migrate-to-brouter", null),
             ("debug-brouter-routing", new() { ["symptom"] = "a deep link 404s on refresh" }),
@@ -124,7 +124,7 @@ public class McpPromptTests
     {
         // Registering the services in one of a Web App's two containers fails during prerendering
         // rather than at compile time, which is why the workflow has to say it out loud.
-        var text = await GetTextAsync("add-brouter-to-app", new() { ["renderMode"] = "auto" });
+        var text = await GetTextAsync("add-brouter-to-app", new() { ["hostingModel"] = "auto" });
 
         StringAssert.Contains(text, "GetBrouterSetupGuide");
         StringAssert.Contains(text, "DI containers");
@@ -187,7 +187,7 @@ public class McpPromptTests
     {
         "implement-brouter-feature" => new() { ["feature"] = "redirect to the sign-in page and come back afterwards" },
         "debug-brouter-routing" => new() { ["symptom"] = "two routes match the same URL and the wrong one wins" },
-        "add-brouter-to-app" => new() { ["renderMode"] = "server" },
+        "add-brouter-to-app" => new() { ["hostingModel"] = "server" },
         _ => null
     };
 

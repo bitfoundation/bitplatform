@@ -1,6 +1,7 @@
 ﻿using ModelContextProtocol.Server;
 using ModelContextProtocol.Protocol;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using Bit.Bsync.Demo.Server.Services;
 
 namespace Bit.Bsync.Demo.Server.Controllers;
@@ -41,10 +42,12 @@ public static class McpResources
     public static string ApiType(string typeName)
         => BsyncApiCatalog.RenderType(typeName) ?? $"Bit.Bsync has no public type called '{typeName}'.";
 
-    [McpServerResource(UriTemplate = "bsync://setup/{host}", Name = "bsync-setup", Title = "Setup guide", MimeType = "text/markdown")]
-    [Description("The complete wiring for one host, e.g. bsync://setup/web-app or bsync://setup/efcore.")]
-    public static string Setup(string host)
-        => BsyncSetupGuide.Get(host) ?? $"'{host}' is not a known host. Use one of: {string.Join(", ", BsyncSetupGuide.Hosts)}.";
+    [McpServerResource(UriTemplate = "bsync://setup/{hostingModel}", Name = "bsync-setup", Title = "Setup guide", MimeType = "text/markdown")]
+    [Description("The complete wiring for one hosting model, e.g. bsync://setup/web-app or bsync://setup/efcore.")]
+    public static string Setup(
+        // Where the SDK completes the placeholder from - see BsyncCompletions.
+        [AllowedValues("web-app", "standalone-wasm", "server", "hybrid", "postgresql", "sqlserver", "efcore")] string hostingModel)
+        => BsyncSetupGuide.Get(hostingModel) ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BsyncSetupGuide.Hosts)}.";
 
     [McpServerResource(UriTemplate = "bsync://source/{path}", Name = "bsync-source", Title = "Source file", MimeType = "text/plain")]
     [Description("One source file of the demo, e.g. bsync://source/Demo%2FServer%2FProgram.cs.")]

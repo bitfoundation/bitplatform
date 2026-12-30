@@ -1,0 +1,314 @@
+﻿@page "/components/transferlist"
+@page "/components/transfer-list"
+@inherits AppComponentBase
+
+<PageOutlet Url="components/transferlist"
+            Title="TransferList"
+            Description="BitTransferList is a form input for choosing some items out of many, as two lists that items are moved between." />
+
+<DemoPage Name="TransferList"
+          SecondaryNames="@(["PickList", "DualListBox", "Transfer"])"
+          Description="BitTransferList is a form input for choosing some items out of many, drawn as two lists side by side: what can still be chosen, and what has been. Items are selected in one list and moved to the other with buttons, the keyboard or a double click."
+          Parameters="componentParameters"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          PublicMembers="componentPublicMembers"
+          GitHubExtrasUrl="TransferList/BitTransferList.razor"
+          GitHubDemoUrl="Extras/TransferList/BitTransferListDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            Reach for it when the chosen items matter as a list of their own: they should all stay in view, or there are many of
+            them. For a few choices out of a short list a <BitLink Href="/components/listbox">ListBox</BitLink> with MultiSelect is
+            enough, and a <BitLink Href="/components/dropdown">Dropdown</BitLink> with MultiSelect where space is short.
+        </BitText>
+        <br />
+        <BitText>
+            Each list is a single tab stop and has the keys of a multi select ListBox: the arrows move, Space selects, Shift
+            selects a range and Ctrl+A everything. Enter moves the item the keyboard is on to the other list, with every other
+            selected one when it is selected itself, and Delete does the same in the list of the chosen ones. The focus then goes
+            to the nearest item left, and screen readers are told what moved. With <b>Reorderable</b>, Alt with the up and down arrows
+            moves the chosen items within their list.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                <b>Items</b> holds everything there is to choose from, as <b>BitListBoxItem</b> objects, and <b>@@bind-Value</b> the values of
+                the chosen ones in the order they were chosen. Select items with a click or Space - with Shift for a range - and move
+                them with the buttons, Enter, Delete in the second list or a double click. The value is <b>null</b> while nothing is chosen.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Items="people" @bind-Value="basicValue" />
+                <br />
+                <div>Value: @(basicValue is null ? "null" : string.Join(", ", basicValue))</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Label & titles" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                <b>Label</b> names the whole input, and <b>SourceTitle</b> and <b>TargetTitle</b> its two lists. The titles are also what
+                the buttons and the screen reader call them.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Team members"
+                                 SourceTitle="Everyone"
+                                 TargetTitle="On the team"
+                                 Items="people"
+                                 DefaultValue="@([2, 3])" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Icons, descriptions & ItemTemplate" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                An item takes a description and an icon, as in a ListBox, and <b>ItemTemplate</b> draws it in place of them. An item is a
+                single option to a screen reader, so keep the template to text, icons and images.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Columns" Items="columns" DefaultValue="@(["name"])" />
+                <br /><br />
+                <BitTransferList Label="ItemTemplate" Items="columns" DefaultValue="@(["name"])">
+                    <ItemTemplate Context="column">
+                        <div style="display: flex; gap: 1rem; justify-content: space-between;">
+                            <b>@column.Text</b>
+                            <span>@column.Description</span>
+                        </div>
+                    </ItemTemplate>
+                </BitTransferList>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Custom items" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                Items of a class of your own are read through <b>NameSelectors</b>: by the name of a member or by a function. Each item
+                needs a value of its own, which tells it from the others.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Languages"
+                                 Items="languages"
+                                 NameSelectors="languageSelectors"
+                                 @bind-Value="languageCodes" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Disabled & read-only" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                A disabled item stays in the list it is in, so it is also how a choice is pinned: the owner below cannot be taken out.
+                <b>ReadOnly</b> leaves two lists to read and nothing to select or move, and <b>Disabled</b> takes the whole input out of use.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Disabled items" Items="membersWithOwner" DefaultValue="@([1, 3])" />
+                <br /><br />
+                <BitTransferList Label="ReadOnly" ReadOnly Items="people" DefaultValue="@([1, 3])" />
+                <br /><br />
+                <BitTransferList Label="Disabled" Disabled Items="people" DefaultValue="@([1, 3])" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Buttons & check boxes" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>ShowMoveAll</b> set to false leaves out the buttons that move everything, and <b>NoSelectAll</b> the check boxes in the
+                headers. Ctrl+A (Command+A) in a list still selects all of it.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Without them" ShowMoveAll="false" NoSelectAll Items="people" DefaultValue="@([1, 3])" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Searching" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                <b>ShowSearchBox</b> puts a search box over each list, which finds the items by their text and description. What is selected
+                stays selected while a search hides it, and moves with the rest: select some, search again and select more. Selecting all
+                and moving all take only what is shown. <b>SearchFunction</b> replaces the built-in search, and <b>OnSearch</b> tells what is
+                searched for.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Team members" ShowSearchBox Items="people" DefaultValue="@([2, 3])" NoResultsText="Nobody by that name" />
+                <br /><br />
+                <BitTransferList Label="SearchFunction: the start of a name"
+                                 TItem="BitListBoxItem<int>"
+                                 TValue="int"
+                                 ShowSearchBox
+                                 Items="people"
+                                 SearchFunction="FindByStart"
+                                 OnSearch="HandleOnSearch" />
+                <br />
+                <div>@searchText</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Ordering" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                <b>Reorderable</b> lets the user order the chosen items, with the buttons beside them or Alt and the up and down arrows. The
+                selected items move together and stay selected, so a press can be repeated, and a disabled item stays at its place. The order
+                is that of the value.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Columns of the report" Reorderable Items="columns" @bind-Value="orderedColumns" />
+                <br />
+                <div>Value: @(orderedColumns is null ? "null" : string.Join(", ", orderedColumns))</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                <b>OnBeforeMove</b> is asked before items move, and setting its <b>Cancel</b> leaves them where they are: here no more than three
+                can be chosen. <b>OnMove</b> tells which items moved, and to which list.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Up to three"
+                                 TItem="BitListBoxItem<int>"
+                                 TValue="int"
+                                 Items="people"
+                                 @bind-Value="limitedValue"
+                                 OnBeforeMove="HandleOnBeforeMove"
+                                 OnMove="HandleOnMove" />
+                <br />
+                <div>@eventText</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Height & footers" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                <b>Height</b> is the height of both lists, past which they scroll. <b>SourceFooterTemplate</b> and <b>TargetFooterTemplate</b> stand
+                under them, and can hold controls.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Numbers" Height="10rem" Items="numbers" @bind-Value="numbersValue">
+                    <SourceFooterTemplate>Choose the ones you like.</SourceFooterTemplate>
+                    <TargetFooterTemplate>
+                        <BitButton Variant="BitVariant.Text" Size="BitSize.Small" OnClick="() => numbersValue = null">Clear</BitButton>
+                    </TargetFooterTemplate>
+                </BitTransferList>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty state" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                A list with no item says so: with the words of BitStrings, with <b>EmptyText</b>, or with <b>EmptyTemplate</b>.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="EmptyText" Height="6rem" Items="people" TItem="BitListBoxItem<int>" TValue="int" EmptyText="Nobody here" />
+                <br /><br />
+                <BitTransferList Label="EmptyTemplate" Height="6rem" Items="people" TItem="BitListBoxItem<int>" TValue="int">
+                    <EmptyTemplate>
+                        <BitIcon IconName="@BitIconName.People" /> Nobody here yet
+                    </EmptyTemplate>
+                </BitTransferList>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Validation" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                In an <b>EditForm</b> the transfer list is validated like any other input. An emptied value is <b>null</b>, so
+                <b>[Required]</b> works as it says. <b>ShowValidationMessage</b> shows the messages of the form under the lists, where an
+                <b>ErrorMessage</b> of your own goes otherwise, and <b>Name</b> posts one field per chosen value.
+            </div>
+            <br />
+            <div>
+                <EditForm Model="validationModel" OnValidSubmit="() => submitted = true" OnInvalidSubmit="() => submitted = false">
+                    <DataAnnotationsValidator />
+                    <BitTransferList Label="Team members"
+                                     Required
+                                     ShowValidationMessage
+                                     Name="members"
+                                     Items="people"
+                                     @bind-Value="validationModel.MemberIds" />
+                    <br />
+                    <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
+                </EditForm>
+                <br />
+                <div>@(submitted ? "Submitted." : null)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Narrow layout" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+            <div>
+                Where there is no room for the lists side by side, they are stacked with the buttons in a row between them. It follows the
+                width the transfer list has, not the screen's.
+            </div>
+            <br />
+            <div>
+                <div style="max-width: 20rem;">
+                    <BitTransferList Label="Team members" Height="10rem" Items="people" DefaultValue="@([1, 3])" />
+                </div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Strings" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <div>
+                <b>Strings</b> holds every word of the transfer list, to translate or reword them.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Équipe" ShowSearchBox Reorderable Items="people" DefaultValue="@([1, 3])" Strings="frenchStrings" EmptyText="Aucun élément" NoResultsText="Aucun résultat" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Virtualize" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                <b>Virtualize</b> draws only the items in view, so lists of thousands open and answer as fast as short ones. The keyboard,
+                the search, the check boxes and every way of moving items work on all of them, drawn or not. <b>ItemSize</b> is about how
+                tall an item is, for the ones that are not drawn, and <b>OverscanCount</b> how many are drawn beyond the ones in view.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Orders to ship" Virtualize ShowSearchBox Reorderable Items="orders" @bind-Value="ordersValue" />
+                <br />
+                <div>Chosen: @(ordersValue?.Count ?? 0)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> each part by name; the parts of the items are the
+                ListBox's own, under <b>ListBox</b>. The public <b>--bit-TransferList-*</b> variables restyle one or all of them.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitTransferList Label="Style" Items="people" DefaultValue="@([1, 3])" Style="--bit-TransferList-title-color: tomato; --bit-TransferList-list-height: 12rem;" />
+                <br /><br />
+                <BitTransferList Label="Class" Items="people" DefaultValue="@([1, 3])" Class="custom-class" />
+                <br /><br />
+                <BitTransferList Label="Styles & Classes"
+                                 Items="people"
+                                 DefaultValue="@([1, 3])"
+                                 Styles="@(new() { Title = "text-transform: uppercase;", ListBox = new() { List = "border-radius: 0.75rem;" } })"
+                                 Classes="@(new() { Count = "custom-count" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                Use BitTransferList in right-to-left (RTL): the lists swap sides, and the arrows between them turn around.
+            </div>
+            <br />
+            <div dir="rtl">
+                <BitTransferList Dir="BitDir.Rtl" Label="اعضای تیم" ShowSearchBox Reorderable Items="rtlPeople" DefaultValue="@([2])" Strings="rtlStrings" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

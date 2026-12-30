@@ -332,6 +332,11 @@ public class SearchTests : McpTestBase
         var setup = await CallAsync("SearchBitBlazorUI", new { query = "register services stylesheet script", limit = 8 });
         StringAssert.Contains(setup, "GetBitBlazorUISetupGuide");
 
+        // The setup tool reads 'wasm' as a Blazor Web App, so a search for it has to offer that guide too.
+        var wasm = await CallAsync("SearchBitBlazorUI", new { query = "wasm", limit = 8 });
+        StringAssert.Contains(wasm, "GetBitBlazorUISetupGuide(hostingModel: \"web-app\")");
+        StringAssert.Contains(wasm, "GetBitBlazorUISetupGuide(hostingModel: \"standalone-wasm\")");
+
         // A component's public custom property, which is the half of its look no parameter reaches.
         var variable = await CallAsync("SearchBitBlazorUI", new { query = "--bit-ActionButton-hover-background", limit = 8 });
         StringAssert.Contains(variable, "--bit-ActionButton-hover-background");

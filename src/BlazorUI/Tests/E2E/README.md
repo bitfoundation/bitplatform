@@ -1,9 +1,9 @@
 ﻿# Bit.BlazorUI E2E Tests
 
 End-to-end tests of every non-legacy component of `Bit.BlazorUI`, `Bit.BlazorUI.Extras`, the packages split out of it
-(`Bit.BlazorUI.Extras.Editors`, `.Pdf` and `.Scheduling`) and `Bit.BlazorUI.AI`, driven in a real browser with Playwright
-against a host that renders each component in every configuration its features need - on the server (InteractiveServer)
-or in the browser (InteractiveWebAssembly), whichever mode the run asks for.
+(`Bit.BlazorUI.Extras.Chart`, `.DataGrid`, `.Editors`, `.FileManager`, `.Pdf` and `.Scheduling`) and `Bit.BlazorUI.AI`,
+driven in a real browser with Playwright against a host that renders each component in every configuration its features
+need - on the server (InteractiveServer) or in the browser (InteractiveWebAssembly), whichever mode the run asks for.
 Where the unit tests (`Tests/Bit.BlazorUI.Tests`) pin the markup a component renders, these pin what a user gets: the
 scripts, the stylesheets, the keyboard, the pointer, the focus, the layout and the round trips, in every engine.
 
@@ -171,7 +171,10 @@ with an error event instead, which logs nothing.
 
 ## Render modes
 
-Every page runs in both modes: the tests put an `e2e-render-mode` cookie on each browser context (from
+The pages under `/e2e/static/` are the exception: `App.razor` renders them without an interactive router, as an app with
+interactivity per component does, and each names the render mode of its interactive parts itself (`SurfaceBackStaticE2E`).
+
+Every other page runs in both modes: the tests put an `e2e-render-mode` cookie on each browser context (from
 `E2E_RENDER_MODE`) and the host renders the page with that mode. A test that genuinely differs between the two branches
 on `IsWasm`; everything else is written once. In `wasm` mode there is no circuit: an unhandled exception shows
 `#blazor-error-ui` and logs a console error (which fails the test), and the host only prerenders. Each browser context

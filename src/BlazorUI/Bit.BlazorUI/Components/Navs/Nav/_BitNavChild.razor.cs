@@ -116,13 +116,14 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         return new(Nav.ItemsRenderVersion, Item, Depth, childCount, isExpanded, isSelected,
                    isSelected is false && isExpanded is false && childCount > 0 && Nav.HasSelectedDescendant(Item),
                    Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
-                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
+                   Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.ResolveHref(Nav.GetUrl(Item)), Nav.GetTarget(Item), Nav.GetRel(Item),
                    Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
-                   Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
+                   Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item),
+                   Nav.IsFilteredOut(Item), Nav.IsPassedThrough(Item));
     }
 
-    // The children drawn below the item, which are those of an open one.
-    private Span<TItem> CurrentChildItems() => Nav.IsItemOpen(Item) ? CollectionsMarshal.AsSpan(Nav.GetChildItems(Item)) : default;
+    // The children drawn below the item, which are those of an open one, or of one a search passes through.
+    private Span<TItem> CurrentChildItems() => Nav.IsItemOpen(Item) || Nav.IsPassedThrough(Item) ? CollectionsMarshal.AsSpan(Nav.GetChildItems(Item)) : default;
 
     // Everything of an item (and of its place in the nav) that it draws. Its icon is its classes, since an icon can be
     // changed in place.
@@ -130,7 +131,8 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
                                          bool IsSelectedAncestor, bool IsDisabled, bool IsSeparator, bool ForceAnchor, bool Dot, string? Text,
                                          string? Title, string? Description, string? Url, string? Target, BitLinkRels? Rel,
                                          string? IconCss, string? Badge, string? BadgeAriaLabel, string? AriaLabel, BitNavAriaCurrent AriaCurrent,
-                                         string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style);
+                                         string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style,
+                                         bool IsFilteredOut, bool IsPassedThrough);
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -178,11 +180,15 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
 
 
 
+    // The item takes a callback without arguments, which hands the event over all the same to a handler that reads it. The
+    // delegate of a method group equals the one before, so the handler id survives re-renders (see HandleOnClick).
+    private EventCallback ClickCallback => new(this, (Func<MouseEventArgs, Task>)HandleOnClick);
+
     // Method group (not a closure) so the EventCallback stays delegate-equal across renders and the DOM
     // click handler id survives re-renders; a per-render lambda gets disposed/recreated on each render,
     // making clicks that race a re-render (e.g. the swipe-trap pointerup re-render in BitNavPanel)
     // dispatch a stale handler id and silently fail on WebAssembly.
-    private async Task HandleOnClick()
+    private async Task HandleOnClick(MouseEventArgs e)
     {
         if (Nav is null) return;
         if (Nav.Disabled) return;
@@ -201,6 +207,10 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         {
             await Nav.SetSelectedItem(Item);
         }
+        else
+        {
+            Nav.FollowInPageItem(Item, e);
+        }
 
         if (wasSelected is false || Nav.Reselectable)
         {
@@ -209,6 +219,11 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
                 await Task.Yield(); // wait for the link to navigate first
             }
             await Nav.OnItemClick.InvokeAsync(Item);
+        }
+        else if (Nav.OnSelectedItemClick.HasDelegate)
+        {
+            await Task.Yield();
+            await Nav.OnSelectedItemClick.InvokeAsync(Item);
         }
     }
 

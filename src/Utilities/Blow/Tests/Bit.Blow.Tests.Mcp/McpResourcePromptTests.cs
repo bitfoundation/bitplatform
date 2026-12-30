@@ -76,7 +76,7 @@ public class McpResourcePromptTests
 
     private static readonly (string Name, Dictionary<string, object?>? Arguments)[] _prompts =
     [
-        ("add-blow-to-app", new() { ["renderMode"] = "wasm" }),
+        ("add-blow-to-app", new() { ["hostingModel"] = "wasm" }),
         ("implement-blow-feature", new() { ["feature"] = "a workflow editor with custom nodes and typed handles" }),
         ("debug-blow-flow", new() { ["symptom"] = "the canvas renders nothing at all" }),
     ];
@@ -167,11 +167,11 @@ public class McpResourcePromptTests
     {
         var symptoms = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "debug-blow-flow" }, "symptom", "")).Completion.Values;
         var features = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "implement-blow-feature" }, "feature", "undo")).Completion.Values;
-        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-blow-to-app" }, "renderMode", "")).Completion.Values;
+        var modes = (await McpTestHost.Client.CompleteAsync(new PromptReference { Name = "add-blow-to-app" }, "hostingModel", "")).Completion.Values;
 
         Assert.IsNotEmpty(symptoms);
         Assert.IsNotEmpty(features);
-        CollectionAssert.IsSubsetOf(BlowSetupGuide.RenderModes, modes.ToArray());
+        CollectionAssert.IsSubsetOf(BlowSetupGuide.HostingModels, modes.ToArray());
     }
 
     private static async Task<string> PromptTextAsync(string name, Dictionary<string, object?>? arguments)

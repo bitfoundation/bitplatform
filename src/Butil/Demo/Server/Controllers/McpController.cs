@@ -89,7 +89,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilSetupGuide), Title = "Setup guide for one hosting model",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Butil to a Blazor app in one hosting model, as the real files of a working project: 'wasm' (standalone Blazor WebAssembly), 'web-app' (Blazor Web App with prerendering), 'server' (Blazor Server) or 'hybrid' (MAUI/WPF/WinForms). Call this before writing any setup code - which host page carries the script tag and how many DI containers register the services differ per hosting model, and getting either wrong produces an app where every browser call silently does nothing.")]
+    [Description("Gets the complete wiring needed to add Bit.Butil to a Blazor app in one hosting model, as the real files of a working project: 'standalone-wasm' (standalone Blazor WebAssembly), 'web-app' (Blazor Web App with prerendering), 'server' (Blazor Server) or 'hybrid' (MAUI/WPF/WinForms). Call this before writing any setup code - which host page carries the script tag and how many DI containers register the services differ per hosting model, and getting either wrong produces an app where every browser call silently does nothing.")]
     public string GetButilSetupGuide(string hostingModel)
     {
         var guide = ButilSetupGuide.Get(hostingModel);
@@ -104,7 +104,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilApiDetails), Title = "Full reference of one type",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets the full reference of one Bit.Butil type: every method with its complete signature and default parameter values, every property, event or enum value, each with the XML documentation that ships with the library. Call it before using a member you are unsure about, e.g. 'Clipboard', 'LocalStorage', 'Geolocation', 'ElementReferenceExtensions', 'ButilEvents', 'ButilSubscription'. Omit the type name to list every public type instead: the injectable services and the static extension classes with a summary each, and the option, handle, event-argument and enum types by name and kind.")]
+    [Description("Gets the full reference of one Bit.Butil type: every method with its complete signature and default parameter values, every property, event or enum value, each with the XML documentation that ships with the library. Take this one for exact signatures; GetButilDocsPage shows the same API at work and GetButilGuideSection covers what no single type does. Call it before using a member you are unsure about, e.g. 'Clipboard', 'LocalStorage', 'Geolocation', 'ElementReferenceExtensions', 'ButilEvents', 'ButilSubscription'. Omit the type name to list every public type instead: the injectable services and the static extension classes with a summary each, and the option, handle, event-argument and enum types by name and kind.")]
     public ButilApiDetailsResultDto GetButilApiDetails(string? typeName = null)
     {
         var needle = (typeName ?? string.Empty).Trim();
@@ -162,7 +162,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilDocsPage), Title = "Read one documentation page",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one page of the Bit.Butil documentation site as Markdown, including its code samples and its API-reference table. Pass a slug, e.g. 'clipboard', 'indexed-db', 'render-modes' or 'troubleshooting'. Omit the slug to get the index of every page instead, which doubles as the browser-support matrix: each API with the services behind it, the engines that implement it and what it demands of the page.")]
+    [Description("Gets one page of the Bit.Butil documentation site as Markdown, including its code samples and its API-reference table. Take this one to learn how to use one browser API; GetButilApiDetails has the exact signature of every member. Pass a slug, e.g. 'clipboard', 'indexed-db', 'render-modes' or 'troubleshooting'. Omit the slug to get the index of every page instead, which doubles as the browser-support matrix: each API with the services behind it, the engines that implement it and what it demands of the page.")]
     // The token is defaulted only so the slug can be: the SDK injects it either way, and an
     // optional parameter cannot sit in front of a required one.
     public async Task<string> GetButilDocsPage(string? slug = null, CancellationToken cancellationToken = default)
@@ -194,7 +194,7 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilGuideSection), Title = "Read one section of the guide",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one section of the Bit.Butil reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The patterns worth knowing', 'Prerendering is safe by default', 'Subscriptions are disposable', 'Trimming and AOT'. Sub-sections are included and heading matching ignores case and punctuation. Omit the heading to get the list of every section instead.")]
+    [Description("Gets one section of the Bit.Butil reference guide (the library's README) as Markdown, with its code samples - e.g. 'Getting started', 'The patterns worth knowing', 'Prerendering is safe by default', 'Subscriptions are disposable', 'Trimming and AOT'. Take this one for what applies to every Butil API - prerendering, disposal, script delivery, trimming; the wiring of an app is GetButilSetupGuide, and a single browser API is on its GetButilDocsPage page. Sub-sections are included and heading matching ignores case and punctuation. Omit the heading to get the list of every section instead.")]
     public string GetButilGuideSection(string? heading = null)
     {
         if (string.IsNullOrWhiteSpace(heading)) return Truncate(ButilIndexes.GuideSections());
@@ -214,12 +214,14 @@ public class McpController(HtmlRenderer htmlRenderer, NavigationManager navigati
     [HttpGet]
     [McpServerTool(Name = nameof(GetButilSourceFile), Title = "Read one working source file",
                    ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Gets one working Bit.Butil source file verbatim - e.g. 'Demo/Client/Pages/ClipboardPage.razor' for a complete page that exercises one browser API end to end. Omit the path to get the list of every file this server can hand out instead: every page of this documentation site, and the minimal hosting samples.")]
-    public string GetButilSourceFile(string? path = null)
+    [Description("Gets one working Bit.Butil source file verbatim - e.g. 'Demo/Client/Pages/ClipboardPage.razor' for a complete page that exercises one browser API end to end. Omit the path to get the list of the files this server can hand out instead: every page of this documentation site, and the minimal hosting samples. The whole list is long, about 39,000 characters, so narrow it with filter.")]
+    public string GetButilSourceFile(
+        [Description("The file's path as the list gives it. Omit it for the list of files.")] string? path = null,
+        [Description("Optional, for the list only. A kind ('Demo' or 'Sample') or any part of a path or a description, e.g. 'Clipboard' or 'Program.cs'. Omitted, every file is listed.")] string? filter = null)
     {
         var needle = (path ?? string.Empty).Trim();
 
-        if (needle.Length == 0) return Truncate(ButilIndexes.SourceFiles());
+        if (needle.Length == 0) return Truncate(ButilIndexes.SourceFiles(filter));
 
         var content = ButilSourceCatalog.GetSourceFile(needle);
 

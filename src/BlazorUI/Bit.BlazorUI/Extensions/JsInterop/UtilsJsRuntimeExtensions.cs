@@ -94,6 +94,36 @@ internal static class UtilsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Utils.focusClickedTrigger", containerId);
     }
 
+    // Starts remembering whether the focus is inside a container whose items come and go; see Utils.trackFocus.
+    internal static ValueTask BitUtilsTrackFocus(this IJSRuntime jsRuntime, ElementReference container)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.trackFocus", container);
+    }
+
+    // Moves the focus to the element unless the user has moved it out of the container; see Utils.followFocus.
+    internal static ValueTask BitUtilsFollowFocus(this IJSRuntime jsRuntime, ElementReference container, ElementReference element)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.followFocus", container, element);
+    }
+
+    // Focuses an item of a list that scrolls and brings the whole of it into view; see Utils.focusOption.
+    internal static ValueTask BitUtilsFocusOption(this IJSRuntime jsRuntime, ElementReference element)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.focusOption", element);
+    }
+
+    // Scrolls an option of a listbox into view, one that is not rendered yet included; see Utils.showOption.
+    internal static ValueTask BitUtilsShowOption(this IJSRuntime jsRuntime, ElementReference list, string optionId, int index, float itemSize, bool onlyFocused = false)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.showOption", list, optionId, index, itemSize, onlyFocused);
+    }
+
+    // Shows the active option of a listbox as the keyboard comes to the list; see Utils.watchActiveOption.
+    internal static ValueTask BitUtilsWatchActiveOption(this IJSRuntime jsRuntime, ElementReference list, float itemSize)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchActiveOption", list, itemSize);
+    }
+
 
     // Mirrors the popup relationship of a popup component onto the element the user actually reaches: the
     // anchor of a callout is a plain container around the consumer's own trigger, and relationship
@@ -301,19 +331,23 @@ internal static class UtilsJsRuntimeExtensions
     // focus is only handed back while nothing else holds it, which after the popup was taken out of the page
     // is the case the restore exists for: a focus that has since moved elsewhere belongs to whoever moved it.
     // A focus still inside the element named by scopeId - a popup that stays in the page while it closes - counts
-    // as lost too.
-    internal static ValueTask BitUtilsRestoreFocus(this IJSRuntime jsRuntime, string key, bool onlyWhenLost = true, string? scopeId = null)
+    // as lost too. With preventScroll the page stays where it is, for a popup closed by a link that has just scrolled it.
+    internal static ValueTask BitUtilsRestoreFocus(this IJSRuntime jsRuntime, string key, bool onlyWhenLost = true, string? scopeId = null, bool preventScroll = false)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId);
+        return preventScroll
+            ? jsRuntime.InvokeVoid("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId, preventScroll)
+            : jsRuntime.InvokeVoid("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId);
     }
 
 
     // The same hand-back, reporting whether the focus was taken care of - handed back, or left where the user put
     // it: false when there was no origin to hand it back to (the focus was on the body when the popup opened) or
     // the origin has left the page, which leaves the caller the focus to place itself.
-    internal static ValueTask<bool> BitUtilsTryRestoreFocus(this IJSRuntime jsRuntime, string key, bool onlyWhenLost = true, string? scopeId = null)
+    internal static ValueTask<bool> BitUtilsTryRestoreFocus(this IJSRuntime jsRuntime, string key, bool onlyWhenLost = true, string? scopeId = null, bool preventScroll = false)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId);
+        return preventScroll
+            ? jsRuntime.Invoke<bool>("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId, preventScroll)
+            : jsRuntime.Invoke<bool>("BitBlazorUI.Utils.restoreFocus", key, onlyWhenLost, scopeId);
     }
 
 

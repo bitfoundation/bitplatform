@@ -580,10 +580,9 @@ public partial class BitCallout : BitComponentBase
     /// replayed. It does nothing to a callout that is closed.
     /// </summary>
     /// <remarks>
-    /// The callout already follows an anchor that changes size while it is open, and the page scrolling and
-    /// resizing under it where <see cref="NoDismissOnScroll"/> keeps it open through that, so this is for what
-    /// it cannot see: a content of its own that has grown or shrunk, or an anchor moved by something other than
-    /// a resize of it.
+    /// The callout already follows an anchor that changes size or is moved by the layout of the page while it is
+    /// open, and the page scrolling and resizing under it where <see cref="NoDismissOnScroll"/> keeps it open through
+    /// that, so this is for what it does not follow: a content of its own that has grown or shrunk.
     /// </remarks>
     public Task Reposition() => IsOpen ? RepositionCallout() : Task.CompletedTask;
 

@@ -7,7 +7,8 @@
 //                                       the filled box of a multi select one)          (default: $clr-pri)
 //   --bit-ListBox-label-color           color of the label                            (default: $clr-fg-pri)
 //   --bit-ListBox-label-font-size       text size of the label                        (default: $tg-fs-md)
-//   --bit-ListBox-error-color           color of the error message                    (default: $clr-err)
+//   --bit-ListBox-empty-color           text of what an empty list shows              (default: $clr-fg-sec)
+//   --bit-ListBox-error-color           color of the error message                    (default: $clr-err-fg)
 // The colors never override a disabled item, which keeps its disabled palette.
 
 .bit-lbx {
@@ -40,6 +41,32 @@
     background-color: $clr-bg-pri;
     border-radius: $shp-radius-control;
     border: $shp-border-width solid $clr-brd-pri;
+
+    // The list takes the focus itself only while it has no item to be on.
+    &:focus-visible {
+        outline: none;
+        @include focus-ring-inset($clr-pri-focus);
+    }
+}
+
+// The first items of a virtualized list, which the list box draws itself after the two spacers of Virtualize until that has
+// measured the list. The second spacer reserves the height of every item, so it is laid over them rather than pushing them
+// out of view, and takes no pointer from the ones under it.
+.bit-lbx-vwn {
+    position: relative;
+
+    > :nth-child(2) {
+        inset-inline: 0;
+        position: absolute;
+        pointer-events: none;
+        top: 0;
+    }
+}
+
+.bit-lbx-emp {
+    font-size: $tg-fs-sm;
+    padding: spacing(0.75) spacing(1.5);
+    color: var(--bit-ListBox-empty-color, #{$clr-fg-sec});
 }
 
 // The hover plate is painted from a private variable the hover rule sets, rather than by the hover rule itself, so an
@@ -67,6 +94,18 @@
     }
 }
 
+// The focus of a virtualized list is on the list, so the ring is drawn on the item the keyboard is on by a rule of the list.
+// A list that was clicked and then used by the keyboard is not :focus-visible in every engine, so the script marks it
+// (Utils.watchActiveOption).
+.bit-lbx-lst:focus:is(:focus-visible, [data-bit-lbx-keys]) > .bit-lbx-cur {
+    @include focus-ring-inset($clr-pri-focus);
+}
+
+// The list draws its own only while that item is scrolled out of the page. An engine without :has() draws both.
+.bit-lbx-vir > .bit-lbx-lst:focus-visible:has(> .bit-lbx-cur) {
+    outline: none;
+}
+
 // A selected item of a single select list box is marked by a bar along its start edge as well as by its background, so
 // the mark does not rest on the color alone.
 .bit-lbx-sel {
@@ -82,6 +121,13 @@
         border-radius: $shp-radius-full;
         background-color: var(--bit-ListBox-selected-color, #{$clr-pri});
     }
+}
+
+// A Shift+click marks a range of items, and a double click acts on one: neither is there to select their text.
+.bit-lbx-mul .bit-lbx-itm,
+.bit-lbx-act .bit-lbx-itm {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .bit-lbx-mul .bit-lbx-sel::before {
@@ -113,6 +159,11 @@
     font-size: $siz-icon-md;
 }
 
+.bit-lbx-tpl {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 .bit-lbx-txc {
     min-width: 0;
     display: flex;
@@ -125,11 +176,12 @@
 }
 
 .bit-lbx-err {
-    color: var(--bit-ListBox-error-color, #{$clr-err});
+    color: var(--bit-ListBox-error-color, #{$clr-err-fg});
     font-size: $tg-fs-sm;
 }
 
-.bit-inv .bit-lbx-lst {
+// Its own invalid state alone: a component built out of list boxes marks the one the error is about.
+.bit-inv > .bit-lbx-lst {
     border-color: $clr-err;
 }
 
@@ -156,6 +208,10 @@
 
 .bit-dis .bit-lbx-lst {
     border-color: $clr-brd-dis;
+}
+
+.bit-dis .bit-lbx-emp {
+    color: $clr-fg-dis;
 }
 
 .bit-dis .bit-lbx-sel {
@@ -190,6 +246,7 @@
     }
 
     .bit-lbx-ids,
+    .bit-dis .bit-lbx-emp,
     .bit-lbx-ids .bit-lbx-dsc {
         color: GrayText;
     }

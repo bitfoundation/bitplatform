@@ -73,7 +73,7 @@ public class McpToolFailureTests
         // Every prose tool an agent calls in the ordinary course of working, at its largest answer.
         (string Tool, Dictionary<string, object?>? Arguments)[] calls =
         [
-            ("GetBrouterSetupGuide", new() { ["renderMode"] = "auto" }),
+            ("GetBrouterSetupGuide", new() { ["hostingModel"] = "auto" }),
             ("GetBrouterGuideSection", new() { ["heading"] = "Data loader" }),
             ("GetBrouterGuideSection", null),
             ("GetBrouterDocsPage", new() { ["slug"] = "api" }),
@@ -116,7 +116,7 @@ public class McpToolFailureTests
     private static Dictionary<string, object?>? MinimalArgumentsFor(string tool) => tool switch
     {
         "SearchBrouter" => new() { ["query"] = "guard" },
-        "GetBrouterSetupGuide" => new() { ["renderMode"] = "server" },
+        "GetBrouterSetupGuide" => new() { ["hostingModel"] = "server" },
         "GetBrouterGuideSection" => new() { ["heading"] = "Quick start" },
         "GetBrouterApi" => new() { ["typeName"] = "IBrouter" },
         "GetBrouterSourceFile" => new() { ["path"] = "Demo/Client/AppRouter.razor" },

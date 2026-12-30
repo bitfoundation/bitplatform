@@ -203,11 +203,12 @@
     </li>
     <li>
         When the new version is fully staged the worker parks in the <em>waiting</em> state and
-        <code>UPDATE_READY</code> fires. Since v-10-6-0 nothing reloads on its own: the reload button
-        appears and the user decides.
+        <code>UPDATE_READY</code> fires. By default it is accepted automatically; with
+        <code>AutoReload="false"</code> the reload button appears and the user decides.
     </li>
     <li>
-        Accepting posts <code>SKIP_WAITING</code>. The new worker activates, prunes the stale buckets, and
+        Accepting posts <code>SKIP_WAITING</code>, unless an open tab's
+        <a href="script-options#canreload"><code>canReload</code></a> holds the update back. The new worker activates, prunes the stale buckets, and
         the tab reloads onto the new version.
     </li>
 </ol>
@@ -226,7 +227,8 @@
     requests are answered from the new version's cache - mismatched boot config and assembly hashes, which
     surfaces as bizarre runtime errors rather than an honest "please reload". Bswup has the new worker claim
     all clients, and every other tab reloads itself via <code>controllerchange</code>. One tab decides; all
-    tabs stay consistent.
+    tabs stay consistent. A tab that can't take the reload right now can hold the update back with
+    <a href="script-options#canreload"><code>canReload</code></a>.
 </Callout>
 
 <h2 id="request-pipeline">The request pipeline</h2>

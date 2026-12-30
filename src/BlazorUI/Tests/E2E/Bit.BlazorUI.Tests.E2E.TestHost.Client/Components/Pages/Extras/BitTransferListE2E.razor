@@ -1,0 +1,112 @@
+﻿@page "/e2e/transferlist"
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>BitTransferList E2E</PageTitle>
+
+<h1>BitTransferList</h1>
+
+<E2ESection Id="basic" Title="Basic">
+    <button id="before-basic" type="button">Before</button>
+    <BitTransferList Id="tsl-basic" TItem="BitListBoxItem<string>" TValue="string" Label="Reviewers" Items="_people" @bind-Value="_basic" OnMove="args => _moves++" />
+    <button id="after-basic" type="button">After</button>
+    <div id="basic-value">@string.Join(",", _basic ?? [])</div>
+    <div id="basic-moves">@_moves</div>
+</E2ESection>
+
+<E2ESection Id="ask" Title="Asking first">
+    <BitTransferList Id="tsl-ask" TItem="BitListBoxItem<string>" TValue="string" Label="Guarded" Items="_people" @bind-Value="_asked" OnBeforeMove="Ask" />
+    <div id="ask-value">@string.Join(",", _asked ?? [])</div>
+</E2ESection>
+
+<E2ESection Id="form" Title="Form">
+    <EditForm Model="_model" OnValidSubmit="() => _submitted++">
+        <DataAnnotationsValidator />
+        <BitTransferList Id="tsl-form" Label="Required reviewers" Items="_people" @bind-Value="_model.People" Name="people" Required ShowValidationMessage />
+        <button id="btn-submit" type="submit">Submit</button>
+    </EditForm>
+    <div id="form-submitted">@_submitted</div>
+</E2ESection>
+
+<E2ESection Id="search" Title="Searching in a form">
+    <EditForm Model="_searchModel" OnSubmit="() => _searchSubmitted++">
+        <BitTransferList Id="tsl-search" Label="Searched" Items="_people" @bind-Value="_searchModel.People" ShowSearchBox />
+    </EditForm>
+    <div id="search-value">@string.Join(",", _searchModel.People ?? [])</div>
+    <div id="search-submitted">@_searchSubmitted</div>
+</E2ESection>
+
+<E2ESection Id="order" Title="Ordering">
+    <BitTransferList Id="tsl-order" Label="Ordered" Items="_steps" @bind-Value="_ordered" Reorderable ShowSearchBox Height="6rem" />
+    <div id="order-value">@string.Join(",", _ordered ?? [])</div>
+    <div style="width: 20rem">
+        <BitTransferList Id="tsl-order-narrow" Label="Ordered, narrow" Items="_steps" DefaultValue="_firstSteps" Reorderable Height="6rem" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="readonly" Title="Read-only and disabled">
+    <BitTransferList Id="tsl-readonly" Label="Read-only" Items="_people" DefaultValue="_two" ReadOnly />
+    <BitTransferList Id="tsl-disabled" Label="Disabled" Items="_people" DefaultValue="_two" Disabled />
+</E2ESection>
+
+<E2ESection Id="narrow" Title="Narrow">
+    <div style="width: 20rem">
+        <BitTransferList Id="tsl-narrow" Label="Narrow" Items="_people" DefaultValue="_two" Height="8rem" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left">
+    <BitTransferList Id="tsl-rtl" Label="Mirrored" Items="_people" DefaultValue="_two" Dir="BitDir.Rtl" />
+</E2ESection>
+
+<E2ESection Id="fit" Title="A parent as wide as its content">
+    <div style="display: flex">
+        <BitTransferList Id="tsl-fit" Label="Fitted" Items="_people" DefaultValue="_two" Style="width: auto" />
+    </div>
+</E2ESection>
+
+@* Room under the sections, so the page can scroll and a key that scrolled it would show. *@
+<div style="height: 100vh;"></div>
+
+<E2EStatus />
+
+@code {
+    public class FormModel
+    {
+        [Required(ErrorMessage = "Choose a reviewer")]
+        public ICollection<string>? People { get; set; }
+    }
+
+    private readonly FormModel _model = new();
+    private readonly FormModel _searchModel = new();
+    private int _searchSubmitted;
+    private int _submitted;
+    private int _moves;
+
+    private ICollection<string>? _basic = ["alan"];
+    private ICollection<string>? _asked;
+    private readonly ICollection<string> _two = ["grace", "ada"];
+
+    private static readonly int[] _firstSteps = [1, 2, 3];
+    private ICollection<int>? _ordered = [1, 2, 3, 4, 5, 6, 7, 8];
+
+    private readonly List<BitListBoxItem<int>> _steps =
+        [.. Enumerable.Range(1, 9).Select(i => new BitListBoxItem<int> { Text = $"Step {i}", Value = i })];
+
+    private readonly List<BitListBoxItem<string>> _people =
+    [
+        new() { Text = "Ada", Value = "ada" },
+        new() { Text = "Alan", Value = "alan" },
+        new() { Text = "Barbara", Value = "barbara" },
+        new() { Text = "Dennis", Value = "dennis", IsDisabled = true },
+        new() { Text = "Grace", Value = "grace" },
+        new() { Text = "Linus", Value = "linus" }
+    ];
+
+    // Takes its time to answer, and lets no one move Barbara.
+    private async Task Ask(BitTransferListBeforeMoveArgs<BitListBoxItem<string>> args)
+    {
+        await Task.Delay(200);
+
+        args.Cancel = args.Items.Any(i => i.Value == "barbara");
+    }
+}

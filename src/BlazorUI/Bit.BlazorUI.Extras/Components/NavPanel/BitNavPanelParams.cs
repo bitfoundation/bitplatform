@@ -58,6 +58,12 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
     public bool? AutoFocus { get; set; }
 
     /// <summary>
+    /// Keeps the order of the options in sync with their markup order when options are added, removed or reordered after the
+    /// first render, reading the DOM order back after each change.
+    /// </summary>
+    public bool? AutoReorderOptions { get; set; }
+
+    /// <summary>
     /// The icon for the chevron-down element of each nav item, from an external icon library.
     /// Takes precedence over <see cref="ChevronDownIconName"/> when both are set, and is not applied to a panel
     /// that sets its own ChevronDownIcon or ChevronDownIconName.
@@ -90,6 +96,12 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
     /// The name of the icon of the close button of the nav panel.
     /// </summary>
     public string? CloseIconName { get; set; }
+
+    /// <summary>
+    /// Closes the open drawer of a small screen instead of leaving the page when the user goes back.
+    /// See <see cref="BitNavPanel{TItem}.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
 
     /// <summary>
     /// The default aria-label of the expand/collapse button of an expanded item of the nav.
@@ -426,6 +438,11 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
             bitNavPanel.TakeFromCascade(nameof(AutoFocus), AutoFocus.Value, static n => n.AutoFocus, static (n, v) => n.AutoFocus = v);
         }
 
+        if (AutoReorderOptions.HasValue)
+        {
+            bitNavPanel.TakeFromCascade(nameof(AutoReorderOptions), AutoReorderOptions.Value, static n => n.AutoReorderOptions, static (n, v) => n.AutoReorderOptions = v);
+        }
+
 
         if (ChevronDownIcon is not null)
         {
@@ -456,6 +473,11 @@ public partial class BitNavPanelParams : BitComponentBaseParams, IBitComponentPa
         if (CloseIconName.HasValue())
         {
             bitNavPanel.TakeFromCascade(nameof(CloseIconName), CloseIconName, static n => n.CloseIconName, static (n, v) => n.CloseIconName = v);
+        }
+
+        if (CloseOnBack.HasValue)
+        {
+            bitNavPanel.TakeFromCascade(nameof(CloseOnBack), CloseOnBack.Value, static n => n.CloseOnBack, static (n, v) => n.CloseOnBack = v);
         }
 
         if (CollapseAriaLabel.HasValue())

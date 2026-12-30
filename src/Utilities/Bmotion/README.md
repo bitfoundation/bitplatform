@@ -1545,13 +1545,13 @@ is measured in microseconds:
 - **`ReviewBmotionCode`** checks written markup for the mistakes that compile cleanly and then do
   nothing: an `Exit` with no presence component, a `@foreach` with no `@key`, a spring whose
   stiffness the engine discards because `bounce` or `duration` was set alongside it.
-- **`GetBmotionRecipes`** / **`GetBmotionRecipe`** hand over complete, copy-pasteable patterns - a
+- **`GetBmotionRecipe`** hands over complete, copy-pasteable patterns - a
   staggered list, a modal, a scroll reveal, a shared-element transition - each with the caveat that
   is not visible in the code.
 - **`SearchBmotion`** covers this guide, every public member, the animatable properties, the easing
   presets, the recipes, the setup guides and the demo's sources at once, with the exact follow-up
   call on each hit.
-- **The exact API** (`GetBmotionApiList` / `GetBmotionApiDetails`) is reflected out of the shipped
+- **The exact API** (`GetBmotionApiDetails`) is reflected out of the shipped
   assembly, with every parameter's type, XML documentation and **real default value** - which in an
   animation library is the behaviour.
 - **Resources** (`bmotion://guide/...`, `bmotion://api/...`, `bmotion://recipes`) and **prompts**

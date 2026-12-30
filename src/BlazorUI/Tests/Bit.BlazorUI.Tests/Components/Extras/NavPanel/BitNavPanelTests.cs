@@ -1728,6 +1728,7 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
@@ -1756,6 +1757,7 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Placement, placement);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Add(p => p.IsOpen, true);
         });
 
@@ -1792,6 +1794,7 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Placement, placement);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
@@ -1805,6 +1808,39 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitNavPanelSwipeShouldLeaveAColumnAlone()
+    {
+        var isOpen = true;
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.Dir, BitDir.Ltr);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        var trap = component.FindComponent<BitSwipeTrap>();
+
+        await component.InvokeAsync(() => trap.Instance._OnMove(0, 0, -40, 0, 0, 0));
+
+        StringAssert.Contains(component.Find(".bit-npn").GetAttribute("style") ?? string.Empty, "translateX(-40px)");
+
+        // The open drawer turns into a column in the middle of the swipe, and stays open as one.
+        component.Render(parameters => parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Never));
+
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+
+        trap = component.FindComponent<BitSwipeTrap>();
+
+        await component.InvokeAsync(() => trap.Instance._OnMove(0, 0, -60, 0, 0, 0));
+        await component.InvokeAsync(() => trap.Instance._OnTrigger(-100, 0, 1, 0));
+
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+        Assert.IsTrue(isOpen);
+    }
+
+    [TestMethod]
     public async Task BitNavPanelSwipeShouldLeaveAClosedPanelAlone()
     {
         var reported = 0;
@@ -1813,6 +1849,8 @@ public class BitNavPanelTests : BunitTestContext
         {
             parameters.Add(p => p.Items, Items);
             parameters.Add(p => p.Dir, BitDir.Ltr);
+            parameters.Add(p => p.NoLazyDrawer, true);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
             parameters.Add(p => p.IsOpen, false);
             parameters.Add(p => p.IsOpenChanged, (bool _) => reported++);
         });
@@ -1827,7 +1865,130 @@ public class BitNavPanelTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNavPanelNoSwipeShouldNotRenderTheSwipeTrap()
+    public async Task BitNavPanelSwipeShouldLeaveADisabledDrawerAlone()
+    {
+        var isOpen = true;
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.Dir, BitDir.Ltr);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        var trap = component.FindComponent<BitSwipeTrap>();
+
+        await component.InvokeAsync(() => trap.Instance._OnMove(0, 0, -40, 0, 0, 0));
+
+        // Disabled in the middle of a drag, which nothing reports the end of any more.
+        component.Render(parameters => parameters.Add(p => p.Disabled, true));
+
+        Assert.IsTrue(trap.Instance.Disabled);
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+
+        // What was on its way already.
+        await component.InvokeAsync(() => trap.Instance.OnMove.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, -60, 0)));
+        await component.InvokeAsync(() => trap.Instance.OnTrigger.InvokeAsync(new BitSwipeTrapTriggerArgs(BitPlacement.Left, -100, 0)));
+
+        Assert.IsFalse((component.Find(".bit-npn").GetAttribute("style") ?? string.Empty).Contains("translateX"));
+        Assert.IsTrue(isOpen);
+    }
+
+    // OnItemClick is not raised for the item that is selected already, which is also what the item just clicked is where no
+    // interactive router is told of the navigation first.
+    [TestMethod]
+    public void BitNavPanelShouldCloseOnTheSelectedItemToo()
+    {
+        var isOpen = true;
+        var clicks = 0;
+        var items = new List<BitNavItem> { new() { Text = "Home", Url = "/home" }, new() { Text = "Plain" } };
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.NavMode, BitNavMode.Manual);
+            parameters.Add(p => p.SelectedItem, items[0]);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Add(p => p.OnItemClick, (BitNavItem _) => clicks++);
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+        });
+
+        component.FindAll(".bit-nav-ict")[0].Click();
+
+        component.WaitForAssertion(() => Assert.IsFalse(isOpen));
+        Assert.AreEqual(0, clicks);
+    }
+
+    // The steps of opening are round trips, the first of which loads a script where scripts load lazily.
+    [TestMethod]
+    public void BitNavPanelClosedWhileItIsStillOpeningShouldTakeNothing()
+    {
+        var storing = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.storeFocus", _ => true);
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        component.WaitForAssertion(() => Assert.HasCount(1, storing.Invocations));
+
+        component.Render(parameters => parameters.Add(p => p.IsOpen, false));
+        storing.SetVoidResult();
+
+        component.Render(parameters => parameters.Add(p => p.NoPad, true));
+        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"]);
+        Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"]);
+    }
+
+    // The hold was on its way as the drawer closed: what undoes it is skipped while its script is still loading.
+    [TestMethod]
+    public void BitNavPanelClosedWhileThePageIsBeingHeldShouldHandItBack()
+    {
+        var locking = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.lockScroll", _ => true);
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        component.WaitForAssertion(() => Assert.HasCount(1, locking.Invocations));
+        component.Render(parameters => parameters.Add(p => p.IsOpen, false));
+        var unlocks = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count;
+
+        locking.SetVoidResult();
+
+        component.WaitForAssertion(() => Assert.HasCount(unlocks + 1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"]));
+    }
+
+    // The page can be left, and the drawer with it, while it is still opening.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BitNavPanelShouldSurviveAFocusThatFindsNothing(bool autoFocus)
+    {
+        Context.JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true)
+                         .SetException(new Microsoft.JSInterop.JSException("Unable to focus an invalid element."));
+
+        var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Items);
+            parameters.Add(p => p.AutoFocus, autoFocus);
+            parameters.Add(p => p.DrawerBreakpoint, BitNavPanelBreakpoint.Always);
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        component.WaitForAssertion(() => Assert.IsNotEmpty(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]));
+        component.Render(parameters => parameters.Add(p => p.NoPad, true));
+        Assert.HasCount(1, component.FindAll(".bit-npn"));
+    }
+
+    [TestMethod]
+    public void BitNavPanelNoSwipeShouldDisableTheSwipeTrapAndKeepTheContent()
     {
         var component = RenderComponent<BitNavPanel<BitNavItem>>(parameters =>
         {
@@ -1836,6 +1997,9 @@ public class BitNavPanelTests : BunitTestContext
 
         // The gesture is trapped by default, and the trap is what the content sits in.
         Assert.IsTrue(component.Find(".bit-npn-swp").ClassList.Contains("bit-stp"));
+        Assert.IsFalse(component.FindComponent<BitSwipeTrap>().Instance.Disabled);
+
+        var nav = component.FindComponent<BitNav<BitNavItem>>().Instance;
 
         component.Render(parameters =>
         {
@@ -1843,7 +2007,8 @@ public class BitNavPanelTests : BunitTestContext
             parameters.Add(p => p.NoSwipe, true);
         });
 
-        Assert.AreEqual(0, component.FindAll(".bit-stp").Count);
+        Assert.IsTrue(component.FindComponent<BitSwipeTrap>().Instance.Disabled);
+        Assert.AreSame(nav, component.FindComponent<BitNav<BitNavItem>>().Instance);
         Assert.AreEqual(1, component.FindAll(".bit-npn-swp").Count);
         Assert.AreEqual(1, component.FindAll(".bit-npn-cnt").Count);
     }

@@ -226,13 +226,14 @@
                 componentId, calloutId, overlayId, responsiveMode, dropDirection, isRtl,
                 scrollContainerId, scrollOffset, headerId, footerId,
                 setCalloutWidth, fixedCalloutWidth, maxWindowWidth, maxHeight, arrowId, gap, preferredSide, alignment, noFlip, collisionPadding,
-                alignmentOffset, arrowPadding, rootId
+                alignmentOffset, arrowPadding, rootId, component
             });
 
-            // The callout follows a component that changes size while it is open - a button whose label
-            // arrives with the data, a field that grows as it is typed in - which neither a scroll nor a
-            // resize of the page reports.
+            // The callout follows a component that changes size or is moved by the layout around it while it is
+            // open - a button whose label arrives with the data, a field that grows as it is typed in, a menu in a
+            // header that wraps - which neither a scroll nor a resize of the page reports.
             Callouts.observeComponent(component);
+            Callouts.followComponents();
 
             const result = Callouts.position(component, callout, responsiveMode, dropDirection, isRtl,
                 scrollContainerId, scrollOffset, headerId, footerId,
@@ -485,7 +486,7 @@
                     arrow.style.display = 'none';
                 }
 
-                setTimeout(() => {
+                const capList = () => {
                     if (!scrollContainerId) return;
 
                     // The panel is still sliding in when this runs, and the slide carries the scroll container along
@@ -507,7 +508,17 @@
 
                     // A list inside the panel only has its cap, and so something to scroll, from here on.
                     restoreScroll();
-                });
+                };
+
+                // A panel that is only opening is capped once the task opening it is over. One that is laid out again is
+                // capped at once: left uncapped until a later task, its list would be painted at its full height and
+                // scrolled to its top for a frame, and a callout opened from inside it would be placed against a component
+                // that is about to move back.
+                if (isEntering) {
+                    setTimeout(capList);
+                } else {
+                    capList();
+                }
 
                 return true;
             }
@@ -534,7 +545,8 @@
             // point at, and the clamping below would leave it stuck against an edge of the screen next to
             // whatever happens to be there. It is hidden rather than dismissed, so it comes back with its
             // component: a callout is normally dismissed by the page moving under it, and the ones that
-            // asked not to be are the ones that reach this.
+            // asked not to be are the ones that reach this. One whose component the layout of the page pushed
+            // off the screen, with no scroll, is not laid out for it and stays where it was (see followComponents).
             // Strictly outside on one of the axes: a zero-height component (which is what a callout with
             // no anchor of its own is positioned against) sitting exactly on an edge of the band is still
             // on screen, not past it.
@@ -1079,21 +1091,35 @@
                 const params = Callouts._params.get(entry.calloutId);
                 if (params == null) continue;
 
-                const component = document.getElementById(params.componentId);
-                const callout = document.getElementById(params.calloutId);
-                if (component == null || callout == null) continue;
-
-                Callouts.settleAnchor(component);
-
-                // Not an entry: replaying the open animation on every viewport change would be a flicker.
-                Callouts.position(component, callout, params.responsiveMode, params.dropDirection, params.isRtl,
-                    params.scrollContainerId, params.scrollOffset, params.headerId, params.footerId,
-                    params.setCalloutWidth, params.fixedCalloutWidth, params.maxWindowWidth, false, params.maxHeight,
-                    params.arrowId, params.gap, params.preferredSide, params.alignment, params.noFlip, params.collisionPadding,
-                    params.alignmentOffset, params.arrowPadding, params.rootId);
-
-                Callouts.recordAnchor(params.calloutId, component);
+                Callouts.repositionOne(params);
             }
+        }
+
+        // Lays one open callout out again against its component, wherever that is now.
+        export function repositionOne(params: BitCalloutParams) {
+            const component = Callouts.componentOf(params);
+            const callout = document.getElementById(params.calloutId);
+            if (component == null || callout == null) return;
+
+            params.resized = false;
+
+            Callouts.settleAnchor(component);
+
+            // Not an entry: replaying the open animation on every viewport change would be a flicker.
+            Callouts.position(component, callout, params.responsiveMode, params.dropDirection, params.isRtl,
+                params.scrollContainerId, params.scrollOffset, params.headerId, params.footerId,
+                params.setCalloutWidth, params.fixedCalloutWidth, params.maxWindowWidth, false, params.maxHeight,
+                params.arrowId, params.gap, params.preferredSide, params.alignment, params.noFlip, params.collisionPadding,
+                params.alignmentOffset, params.arrowPadding, params.rootId);
+
+            Callouts.recordAnchor(params.calloutId, component);
+        }
+
+        // The element an open callout is placed against: the one it was opened with, which a BitCallout's AnchorEl hands over
+        // itself and no id names (componentId is then the callout's own root), or the one with that id once a render
+        // has replaced it.
+        export function componentOf(params: BitCalloutParams): HTMLElement | null {
+            return params.component?.isConnected ? params.component : document.getElementById(params.componentId);
         }
 
         // Has whatever holds the component where the user moved it (Draggables) put it back there before it is measured. A
@@ -1156,18 +1182,38 @@
             // dismissal this stands in the way of reaches (see replaceCurrent).
             for (let i = Callouts._stack.length - 1; i >= 0 && Callouts._stack[i].noScrollDismiss !== true; i--) {
                 const params = Callouts._params.get(Callouts._stack[i].calloutId);
-                const component = params ? document.getElementById(params.componentId) : null;
+                const component = params ? Callouts.componentOf(params) : null;
                 if (params?.anchorX == null || params.anchorY == null || component == null) return false;
                 if (target.contains(component) === false) return false;
 
-                const rect = component.getBoundingClientRect();
-                if (Math.abs(rect.left + rect.width / 2 - params.anchorX) > 1
-                    || Math.abs(rect.top + rect.height / 2 - params.anchorY) > 1) return false;
+                // A scroll made in an animation frame is reported in the next one, after its callout has followed it.
+                if (params.followed || Callouts.anchorMoved(params, component)) return false;
 
                 stayed = true;
             }
 
             return stayed;
+        }
+
+        // Whether the component is somewhere else on the screen than where its callout was last placed against it. The
+        // answer is no for a callout that has not been placed yet.
+        export function anchorMoved(params: BitCalloutParams, component: HTMLElement): boolean {
+            if (params.anchorX == null || params.anchorY == null) return false;
+
+            const rect = component.getBoundingClientRect();
+            return Math.abs(rect.left + rect.width / 2 - params.anchorX) > 1
+                || Math.abs(rect.top + rect.height / 2 - params.anchorY) > 1;
+        }
+
+        // Takes the components for where they are now, for a scroll that moved them and is to leave their callouts in place.
+        export function recordAnchors() {
+            for (const entry of Callouts._stack) {
+                const params = Callouts._params.get(entry.calloutId);
+                const component = params ? Callouts.componentOf(params) : null;
+                if (component) {
+                    Callouts.recordAnchor(entry.calloutId, component);
+                }
+            }
         }
 
         // Re-applies the space the scrollable content of an open callout cannot use. The parts that sit
@@ -1195,10 +1241,11 @@
         // A callout is placed against a component that can change size while it stays open - a button whose
         // label arrives with the data, a field that grows as it is typed in, a toolbar that wraps onto a
         // second row - and neither a scroll nor a resize of the page reports that. The observer watches the
-        // components of the open callouts for it; it is shared by all of them and its work is coalesced
-        // into one layout pass per frame, since a resize arrives as a burst.
+        // components of the open callouts for it; it is shared by all of them and leaves the layout to the next
+        // frame (see followComponents), since a resize arrives as a burst.
+        // Only the components are observed, never what is around them: a resize that a page's own observer makes further up
+        // than the element it watches cannot be delivered in the same frame, and the browser raises an error for it.
         export let _resizeObserver: ResizeObserver | null = null;
-        export let _resizeFrame: number | null = null;
         export const _observedSizes: WeakMap<Element, { width: number, height: number }> = new WeakMap();
 
         export function observeComponent(component: HTMLElement) {
@@ -1210,7 +1257,6 @@
                 // callout out again a frame into its entry animation, where the arrow is measured against a
                 // box the animation has moved - and left where that put it. Only a size that has actually
                 // changed since the callout was placed is one worth following.
-                let changed = false;
                 for (const entry of entries) {
                     const target = entry.target as HTMLElement;
                     const size = { width: target.offsetWidth, height: target.offsetHeight };
@@ -1218,18 +1264,14 @@
 
                     Callouts._observedSizes.set(target, size);
 
-                    if (last == null || last.width !== size.width || last.height !== size.height) {
-                        changed = true;
+                    if (last != null && last.width === size.width && last.height === size.height) continue;
+
+                    for (const params of Callouts._params.values()) {
+                        if (Callouts.componentOf(params) === target) {
+                            params.resized = true;
+                        }
                     }
                 }
-                if (!changed) return;
-
-                if (Callouts._resizeFrame != null) return;
-
-                Callouts._resizeFrame = requestAnimationFrame(() => {
-                    Callouts._resizeFrame = null;
-                    Callouts.reposition();
-                });
             });
 
             // Recorded before the observation, so the report it opens with is the size already accounted
@@ -1240,18 +1282,103 @@
             Callouts._resizeObserver.observe(component);
         }
 
-        export function unobserveComponent(componentId: string | undefined) {
-            if (!componentId || Callouts._resizeObserver == null) return;
+        export function unobserveComponent(component: HTMLElement | null) {
+            if (Callouts._resizeObserver == null) return;
 
-            const component = document.getElementById(componentId);
+            // Nothing is open any more, so there is nothing left to watch, whether or not the component is still there.
+            if (Callouts._params.size === 0) {
+                Callouts._resizeObserver.disconnect();
+                return;
+            }
+
             if (component == null) return;
 
             // Only when no other open callout is still placed against it: two callouts can share an
             // anchor, and the one that closes first must not take the tracking away from the other.
-            const stillOpen = Callouts._stack.some(entry => Callouts._params.get(entry.calloutId)?.componentId === componentId);
-            if (stillOpen) return;
+            for (const params of Callouts._params.values()) {
+                if (Callouts.componentOf(params) === component) return;
+            }
 
             Callouts._resizeObserver.unobserve(component);
+        }
+
+        export let _followFrame: number | null = null;
+        // Whether every open callout is to be laid out again at the next frame, whatever its component did: a scroll that is
+        // followed rather than dismissing them asks for it.
+        export let _repositionDue = false;
+
+        // Keeps the open callouts with their components, from the first one that opens to the last one that closes. A
+        // component is moved without changing size by what is around it - a button that shows up beside it and wraps the
+        // header the two are in, a banner above it - and nothing reports a move, so each frame looks where it is.
+        // It costs a frame one measurement per open callout, and a layout only where the component has moved or was resized.
+        export function followComponents() {
+            if (Callouts._followFrame != null) return;
+
+            const follow = () => {
+                Callouts._followFrame = null;
+
+                const all = Callouts._repositionDue;
+                Callouts._repositionDue = false;
+
+                if (Callouts._stack.length === 0) return;
+
+                // Asked for ahead of the work, so a layout that fails does not end it.
+                Callouts._followFrame = requestAnimationFrame(follow);
+
+                if (all) {
+                    Callouts.reposition();
+                    return;
+                }
+
+                // Outermost first, as in reposition: a callout opened from inside another is moved along with it.
+                for (const entry of Callouts._stack.slice()) {
+                    const params = Callouts._params.get(entry.calloutId);
+                    if (params != null) {
+                        Callouts.follow(params);
+                    }
+                }
+            };
+
+            Callouts._followFrame = requestAnimationFrame(follow);
+        }
+
+        // Lays an open callout out again if its component was resized or is no longer where the callout was placed against it.
+        export function follow(params: BitCalloutParams) {
+            const component = Callouts.componentOf(params);
+            if (component == null) return;
+
+            // A panel is sized against the screen, so where its component is says nothing about it.
+            const isPanel = !!params.responsiveMode && window.innerWidth < Utils.MAX_MOBILE_WIDTH;
+
+            params.followed = !isPanel && Callouts.anchorMoved(params, component);
+
+            if (!params.followed && !params.resized) return;
+
+            // A component the page pushed off the screen, or hid, leaves its callout where it is: the user did not scroll away
+            // from it, and laying it out would hide it (see position) along with the focus inside it. It is laid out
+            // again once the component is back.
+            if (!Callouts.isOnScreen(component)) {
+                params.resized = false;
+                Callouts.recordAnchor(params.calloutId, component);
+                return;
+            }
+
+            Callouts.repositionOne(params);
+        }
+
+        // Whether any of the component is in the part of the page the screen shows, by the same measure position hides the
+        // callout of one that is not.
+        export function isOnScreen(component: HTMLElement): boolean {
+            if (component.getClientRects().length === 0) return false;
+
+            const rect = component.getBoundingClientRect();
+            const viewport = Utils.getViewport();
+            const fixedRect = Callouts.measureFixedViewport();
+            const top = fixedRect.top + viewport.offsetTop;
+            const left = fixedRect.left + viewport.offsetLeft;
+
+            return rect.bottom >= top && rect.top <= top + viewport.height
+                && rect.right >= left && rect.left <= left + viewport.width;
         }
 
         // Dismisses the open callouts that render no overlay of their own, when the user interacts with the
@@ -2105,7 +2232,8 @@
         }
 
         export function detach(entry: BitCallout, notify: boolean, hide: boolean) {
-            const componentId = Callouts._params.get(entry.calloutId)?.componentId;
+            const params = Callouts._params.get(entry.calloutId);
+            const component = params ? Callouts.componentOf(params) : null;
 
             Callouts._params.delete(entry.calloutId);
 
@@ -2126,9 +2254,8 @@
 
             Callouts.disposeFocusLeave(entry.calloutId);
 
-            // The entry has already been taken off the stack by the time it is detached, so what is left
-            // there is what is still open and still has to be tracked.
-            Callouts.unobserveComponent(componentId);
+            // Its params are gone by now, so the ones left are those of what is still open and still has to be tracked.
+            Callouts.unobserveComponent(component);
 
             const callout = document.getElementById(entry.calloutId);
             if (callout && hide) {
@@ -2197,17 +2324,14 @@
 // page in the bundle - and a script of its own declaring the same name would fail to load.
 namespace BitBlazorUI {
     // Scroll events arrive faster than the page is laid out, and every reposition measures each open
-    // callout, so the paths that follow a scroll instead of dismissing on it coalesce their work into
-    // one run per animation frame.
-    let repositionFrame: number | null = null;
+    // callout, so the paths that follow a scroll instead of dismissing on it leave their work to the frame
+    // that follows the components anyway.
     const repositionOnNextFrame = () => {
-        if (repositionFrame != null) return;
-
-        repositionFrame = requestAnimationFrame(() => {
-            repositionFrame = null;
-            BitBlazorUI.Callouts.reposition();
-        });
+        BitBlazorUI.Callouts._repositionDue = true;
+        BitBlazorUI.Callouts.followComponents();
     };
+
+    BitBlazorUI.Callouts._closeTop = () => BitBlazorUI.Callouts.closeTop();
 
     window.addEventListener('scroll', (e: Event) => {
         const now = performance.now();
@@ -2243,7 +2367,10 @@ namespace BitBlazorUI {
         if (BitBlazorUI.Utils.isTouchDevice() && BitBlazorUI.Utils.isEditableElementFocused() && active) {
             // The editable lives inside the callout (e.g. a dropdown's search box): the scroll is
             // internal, so keep the callout open and leave it where it is.
-            if (BitBlazorUI.Callouts.calloutContains(active)) return;
+            if (BitBlazorUI.Callouts.calloutContains(active)) {
+                BitBlazorUI.Callouts.recordAnchors();
+                return;
+            }
 
             // The editable is the callout's anchor (e.g. the SearchBox input): the page itself was
             // scrolled (commonly when the keyboard opens), moving the anchor. Keep the callout open

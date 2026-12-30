@@ -1,5 +1,5 @@
 var BitBswup: any = BitBswup || {};
-BitBswup.version = (window as any)['bit-bswup version'] = '12.0.0-pre-03';
+BitBswup.version = (window as any)['bit-bswup version'] = '12.0.0-pre-04';
 
 // Idempotency guard. bit-bswup.js wires up a DOMContentLoaded handler (and through it
 // the service-worker registration, event listeners, update timers and reload handlers)
@@ -42,6 +42,132 @@ if (!BitBswup.initialized) {
             return false;
         }
     }
+
+    // The options object to read canReload from; replaced by the configured name in runBswup.
+    let optionsName = 'bitBswup';
+
+    // How long an answer to "can this tab be reloaded?" may take before it counts as a yes.
+    const CAN_RELOAD_TIMEOUT_MS = 2000;
+
+    // The app's answer to "can this tab be reloaded right now?". Read from the options object on
+    // every call, not captured at startup, so app code that loads later can still set it. It may be
+    // a promise, because that is all a callback into .NET can return on Blazor Server. Only an
+    // explicit false holds an update back: a callback that throws, forgets to return or never
+    // settles must not keep every tab on the old version. Like everything up to the setup IIFE, it
+    // is defined before that IIFE for the same reason as persistStorage above.
+    const canReloadThisTab = async (): Promise<boolean> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const appOptions = (window as any)[optionsName];
+            if (!appOptions || typeof appOptions.canReload !== 'function') return true;
+
+            const answer = appOptions.canReload();
+            if (!answer || typeof answer.then !== 'function') return answer !== false;
+
+            const timeout = new Promise(resolve => { timer = setTimeout(resolve, CAN_RELOAD_TIMEOUT_MS); });
+            return (await Promise.race([answer, timeout])) !== false;
+        } catch (err) {
+            console.error('BitBswup: canReload failed - treating this tab as reloadable', err);
+            return true;
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    // The scope's tabs talk to each other directly here, for when the worker can't ask them (see
+    // canOtherTabsReload). One channel both asks and answers, since a channel never receives its own
+    // messages: a second one would let this tab answer itself. Closed while the page is in the
+    // back/forward cache, which a listening channel can keep it out of.
+    let tabsScope: string | undefined;
+    let tabsChannel: BroadcastChannel | undefined;
+    const openTabsChannel = (scope: string): BroadcastChannel | undefined => {
+        if (tabsChannel || typeof BroadcastChannel === 'undefined') return tabsChannel;
+
+        tabsScope = scope;
+        const channel = tabsChannel = new BroadcastChannel(`bit-bswup:${scope}`);
+        channel.addEventListener('message', async (e) => {
+            const question = e.data && e.data.canReload;
+            if (question && !(await canReloadThisTab()) && channel === tabsChannel) channel.postMessage({ refused: question });
+        });
+        return channel;
+    };
+    window.addEventListener('pagehide', () => {
+        tabsChannel?.close();
+        tabsChannel = undefined;
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted && tabsScope) openTabsChannel(tabsScope); });
+
+    // Puts the question to the other tabs without the worker. Nobody knows how many there are, so
+    // only a no is answered and a yes takes the full wait.
+    const canOtherTabsReloadDirect = (scope: string): Promise<boolean> => new Promise((resolve) => {
+        const channel = openTabsChannel(scope);
+        if (!channel) return resolve(true);
+
+        const question = `${Date.now()}-${Math.random()}`;
+        const settle = (can: boolean) => {
+            clearTimeout(timer);
+            channel.removeEventListener('message', onAnswer);
+            resolve(can);
+        };
+        const onAnswer = (e: MessageEvent) => { if (e.data && e.data.refused === question) settle(false); };
+        const timer = setTimeout(() => settle(true), CAN_RELOAD_TIMEOUT_MS);
+        channel.addEventListener('message', onAnswer);
+        channel.postMessage({ canReload: question });
+    });
+
+    // Asks the scope's other open tabs whether they can be reloaded right now: activating a
+    // staged version reloads every one of them, and only the tab itself knows whether that would
+    // throw away something its user is in the middle of (see the canReload option). The staged
+    // worker does the asking, because only a worker can enumerate the tabs - and so knows when
+    // all of them have answered. Resolves false only when a tab said no.
+    // A silent worker is not a yes yet: it can be one from before this question existed, but also
+    // one the browser holds up behind another tab's blocked main thread. The tabs are then asked
+    // directly. One replaced by a newer version never answers either, and activateStaged goes on to
+    // ask the newer one, so that is not waited for.
+    const OTHER_TABS_TIMEOUT_MS = 5000; // longer than the worker's own two rounds of waiting for silent tabs
+    const canOtherTabsReload = (worker: ServiceWorker, scope: string): Promise<boolean> => new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const settle = (can: boolean | Promise<boolean>) => {
+            clearTimeout(timer);
+            worker.removeEventListener('statechange', onStateChange);
+            channel.port1.close();
+            resolve(can);
+        };
+        const onStateChange = () => { if (worker.state === 'redundant') settle(true); };
+        const timer = setTimeout(() => settle(canOtherTabsReloadDirect(scope)), OTHER_TABS_TIMEOUT_MS);
+        channel.port1.onmessage = (e) => settle(e.data !== false);
+        worker.addEventListener('statechange', onStateChange);
+        worker.postMessage('CAN_RELOAD', [channel.port2]);
+    });
+
+    // Whether the open tabs let the staged worker activate. The calling tab is asked only when the
+    // request is automatic: otherwise its user (or the app) has just accepted the update here. An
+    // automatic one has to ask it, because the worker broadcasts to every tab - the very tab that
+    // told a sibling no would go on to activate the update itself. It is asked first, to spare the
+    // others the question, and again at the end, because its user can start a form while they answer.
+    const canActivate = async (worker: ServiceWorker, scope: string, request?: BswupReloadRequest): Promise<boolean> => {
+        if (request?.force) return true;
+        if (request?.auto && !(await canReloadThisTab())) return false;
+        return (await canOtherTabsReload(worker, scope)) && (!request?.auto || canReloadThisTab());
+    };
+
+    // Activates the staged worker once `ask` allows it; resolves with whether it did. Asking takes
+    // time, and a newer version can take the waiting slot meanwhile: activating the replaced worker
+    // would do nothing, so the newer one is asked about and activated instead. The replaced worker
+    // turns redundant slightly before the slot changes, hence the short wait. An empty slot means
+    // another tab activated the worker already, where the repeated message is harmless.
+    const activateStaged = async (reg: ServiceWorkerRegistration, waiting: ServiceWorker, ask: (worker: ServiceWorker) => boolean | Promise<boolean>): Promise<boolean> => {
+        if (!(await ask(waiting))) return false;
+
+        for (let i = 0; i < 20 && waiting.state === 'redundant' && (!reg.waiting || reg.waiting === waiting); i++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        if (reg.waiting && reg.waiting !== waiting) return activateStaged(reg, reg.waiting, ask);
+        if (waiting.state === 'redundant') return false;
+
+        waiting.postMessage('SKIP_WAITING');
+        return true;
+    };
 
     (function () {
         // Level ordering (lowest priority first). A message is logged when its
@@ -89,6 +215,7 @@ if (!BitBswup.initialized) {
 
         function runBswup() {
             const options = extract();
+            optionsName = options.optionsName!;
 
             // Declared FIRST, before any code path that can start Blazor. startBlazor() runs
             // just below - and on a controlled page (the normal steady state) it reaches
@@ -145,13 +272,12 @@ if (!BitBswup.initialized) {
             // nothing staged (exactly that secondary-tab case - the claim completed the first
             // install), it resolves so callers can finalize (hide the splash); otherwise it
             // defers to the real implementation, which `reload`/`cleanup` point at by then.
-            let reload: () => Promise<void> = () => registrationReady.then(() => {
+            let reload: (request?: BswupReloadRequest) => Promise<void | false> = (request) => registrationReady.then(() => {
                 if (registrationFailed) {
                     // No registration will exist in this page's lifetime, so the real reload
                     // can never be installed; a full reload restarts the whole registration
                     // flow and is the only meaningful "try again" left.
-                    window.location.reload();
-                    return;
+                    return reloadPage(request);
                 }
                 // The controller check separates the two "running app, nothing staged"
                 // states: a page CLAIMED by a completed first install (controller set -
@@ -160,7 +286,7 @@ if (!BitBswup.initialized) {
                 // fall through to the real implementation, whose no-worker fallback reloads
                 // to retry the install, not silently resolve into a dead button).
                 if (blazorStarted && navigator.serviceWorker.controller && registration && !registration.waiting && !registration.installing) return;
-                return reload();
+                return reload(request);
             });
             let cleanup: () => void = () => { registrationReady.then(() => { if (!registrationFailed) cleanup(); }); };
             // Every first-install reload() call queues its resolver here; CLIENTS_CLAIMED resolves
@@ -367,6 +493,8 @@ if (!BitBswup.initialized) {
                 // now that we have a live registration to work against.
                 BitBswup.checkForUpdate = checkForUpdate;
 
+                openTabsChannel(reg.scope);
+
                 // reload() is handed to downloadFinished/updateReady/error handlers and must be
                 // deterministic. The 100% progress message is sent just before the SW's install
                 // promise resolves, so at the moment a caller reacts the new worker can still be
@@ -381,25 +509,30 @@ if (!BitBswup.initialized) {
                 //                    reloads where the designed flow (claim + start Blazor, no
                 //                    reload) only happened when the activation race was won.
                 // Instead, wait for the worker to reach the state each flow actually needs.
-                reload = () => {
+                reload = (request) => {
                     // Update: wait until the new worker is staged (waiting), then tell it to
                     // skip waiting; the resulting 'WAITING_SKIPPED' message (and the
                     // 'controllerchange' after the claim) reloads the page. The returned promise
                     // is deliberately kept *pending*: the page is about to navigate away, so
                     // resolving early would let callers run teardown (e.g. hiding the splash)
-                    // against a page that's already reloading.
+                    // against a page that's already reloading. The one exception is an update a
+                    // tab held back (see canReload): nothing navigates then, so the promise
+                    // resolves with false and the version stays staged for a later attempt.
                     if (hasActiveWorker) {
-                        whenStaged().then((waiting) => {
+                        return whenStaged().then(async (waiting) => {
                             if (waiting) {
-                                waiting.postMessage('SKIP_WAITING');
+                                if (!(await activateStaged(reg, waiting, worker => canActivate(worker, reg.scope, request)))) {
+                                    info('update held back - an open tab cannot be reloaded right now.');
+                                    return false;
+                                }
                             } else {
                                 // Nothing staged and nothing installing (e.g. the Retry button
                                 // after a failed update install): a plain reload re-checks for
                                 // the update and retries it.
-                                window.location.reload();
+                                if (await reloadPage(request) === false) return false;
                             }
+                            return new Promise<void>(() => { });
                         });
-                        return new Promise<void>(() => { });
                     }
 
                     // First install: wait for activation (immediate once install completes - with
@@ -407,7 +540,7 @@ if (!BitBswup.initialized) {
                     // worker waiting), then ask it to claim this page; once 'CLIENTS_CLAIMED'
                     // arrives we start Blazor and resolve this promise so callers can finalize
                     // (e.g. hide the splash) - no reload anywhere on this path.
-                    return new Promise<void>((res) => {
+                    return new Promise<void | false>((res) => {
                         blazorStartResolvers.push(res as (value: unknown) => void);
                         whenActive().then((worker) => {
                             if (worker) {
@@ -415,7 +548,7 @@ if (!BitBswup.initialized) {
                             } else {
                                 // No worker in the pipeline at all (e.g. the Retry button after
                                 // a fatal first-install failure): reload to retry the install.
-                                window.location.reload();
+                                reloadPage(request).then(result => { if (result === false) res(false); });
                             }
                         });
                     });
@@ -536,10 +669,7 @@ if (!BitBswup.initialized) {
                         info('registration installing:', reg.installing);
                     } else {
                         info('registration is ready:', reg.waiting);
-                        // Same one-announcement-per-staged-worker marker as the statechange
-                        // path (see watchInstallingWorker).
-                        (reg.waiting as any)._bitBswupUpdateReadyAnnounced = true;
-                        handle(BswupMessage.updateReady, { reload });
+                        announceUpdateReady(reg.waiting);
                     }
                 }
 
@@ -619,10 +749,27 @@ if (!BitBswup.initialized) {
                         // event keeps working: a worker dying while an un-announced older
                         // update sits in the waiting slot (staged-at-load with an install in
                         // flight) announces that older update here for the first time.
-                        if ((reg.waiting as any)._bitBswupUpdateReadyAnnounced) return;
-                        (reg.waiting as any)._bitBswupUpdateReadyAnnounced = true;
-                        handle(BswupMessage.updateReady, { reload });
+                        announceUpdateReady(reg.waiting);
                     });
+                }
+
+                // Raises updateReady once per staged worker. The handler can register later than
+                // that: a BswupProgress rendered by the interactive app does so only once Blazor
+                // is up, long after an update already staged at load was found. Dropping the
+                // message would leave that update without a prompt for the life of the page, so it
+                // is raised again when the handler appears. The wait is bounded like the progress
+                // script's own (see OBSERVE_TIMEOUT there): an app may never register one.
+                function announceUpdateReady(worker: ServiceWorker) {
+                    if ((worker as any)._bitBswupUpdateReadyAnnounced) return;
+                    (worker as any)._bitBswupUpdateReadyAnnounced = true;
+                    if (handle(BswupMessage.updateReady, { reload })) return;
+
+                    let ticksLeft = 120;
+                    const timer = setInterval(() => {
+                        const hasHandler = typeof (window as any)[options.handlerName] === 'function';
+                        if (hasHandler || reg.waiting !== worker || --ticksLeft <= 0) clearInterval(timer);
+                        if (hasHandler && reg.waiting === worker) handle(BswupMessage.updateReady, { reload });
+                    }, 500);
                 }
             }
 
@@ -669,6 +816,29 @@ if (!BitBswup.initialized) {
                 reloadOnce();
             }
 
+            // The plain page reload that reload() ends in when there is no staged version to activate.
+            // It costs this tab as much as an update would, so an automatic one asks this tab as
+            // well. Resolves with false when that held it back.
+            async function reloadPage(request?: BswupReloadRequest): Promise<void | false> {
+                if (request?.auto && !request.force && !(await canReloadThisTab())) {
+                    info('reload held back - this tab cannot be reloaded right now.');
+                    return false;
+                }
+                window.location.reload();
+            }
+
+            // Whether a worker that asks about a reload belongs to another app, whose activation
+            // leaves this page alone: the worker of an app at '/' also reaches the pages of one
+            // mounted at '/sub/'. A page can be controlled by a worker outside its own registration
+            // (it loaded before that one existed), and then it is reloaded along with it. In doubt
+            // the worker counts as this app's, so that the app gets to answer.
+            function isForeignWorker(source: any, scope?: string): boolean {
+                if (!registration || !scope || scope === registration.scope) return false;
+                const path = (worker: any) => worker && String(worker.scriptURL).split('?')[0];
+                const controller = navigator.serviceWorker.controller;
+                return !controller || path(controller) !== path(source);
+            }
+
             // Reload the page exactly once. Multiple update signals (the initiating tab's
             // 'WAITING_SKIPPED' message and the 'controllerchange' event raised in every tab)
             // can race; this guard ensures only the first one wins so the page doesn't reload
@@ -690,6 +860,17 @@ if (!BitBswup.initialized) {
                     // the app to boot through the guarded start path), and the test suite
                     // drives startBlazor(true) through it. Not dead code - do not remove.
                     startBlazor(true);
+                    return;
+                }
+
+                if (e.data && e.data.type === 'CAN_RELOAD') {
+                    // Another tab wants to activate the staged version, which reloads this one.
+                    const port = e.ports?.[0];
+                    if (isForeignWorker(e.source, e.data.scope)) {
+                        port?.postMessage(true);
+                    } else {
+                        canReloadThisTab().then(can => port?.postMessage(can));
+                    }
                     return;
                 }
 
@@ -877,7 +1058,9 @@ if (!BitBswup.initialized) {
                     // background update, where the previous worker keeps serving a healthy
                     // running app that must not be covered by an install-failure panel. Same
                     // discriminator the downloadFinished payload already carries.
-                    handle(BswupMessage.error, { ...data, reload, firstInstall: !hasActiveWorker });
+                    // updateStaged tells them that an earlier update is still waiting behind the
+                    // failed one, so its prompt stays valid.
+                    handle(BswupMessage.error, { ...data, reload, firstInstall: !hasActiveWorker, updateStaged: !!registration?.waiting });
 
                     // Last-resort boot guarantee. A fatal failure means the install aborted, so
                     // this worker never reaches 'active'. On a *first* install that is fatal to
@@ -1155,6 +1338,7 @@ if (!BitBswup.initialized) {
                 const optionsAttribute = attrs['options'];
                 const optionsName = (optionsAttribute || {}).value || 'bitBswup';
                 const options = Object.assign({}, defaultoptions, window[optionsName]) as BswupOptions;
+                options.optionsName = optionsName;
 
                 const logAttribute = attrs['log'];
                 options.log = (logAttribute && logAttribute.value) || options.log;
@@ -1188,7 +1372,8 @@ if (!BitBswup.initialized) {
                 return options;
             }
 
-            function handle(...args: any[]) {
+            // Returns whether a handler received the message.
+            function handle(...args: any[]): boolean {
                 // Resolve the handler from window[handlerName] on every call until a real
                 // function is found, then cache it. Caching a no-op fallback (the old
                 // behavior) permanently disabled the handler whenever the very first Bswup
@@ -1214,11 +1399,11 @@ if (!BitBswup.initialized) {
                         const data = args[1];
                         if (message === BswupMessage.downloadFinished && data && data.firstInstall && typeof data.reload === 'function') {
                             warn('no progress handler found - completing the first install automatically.');
-                            data.reload();
-                            return;
+                            data.reload({ auto: true });
+                            return false;
                         }
                         warn('progress handler not found or is not a function!');
-                        return;
+                        return false;
                     }
                 }
 
@@ -1232,6 +1417,7 @@ if (!BitBswup.initialized) {
                     // splash until the stall watchdog for a bug in page code.
                     error('the progress handler threw', err);
                 }
+                return true;
             }
 
             function shouldLog(level: 'error' | 'warn' | 'info' | 'verbose' | 'debug'): boolean {
@@ -1352,7 +1538,11 @@ if (!BitBswup.initialized) {
         window.location.reload();
     }
 
-    BitBswup.skipWaiting = async (): Promise<boolean> => {
+    // Resolves true when a staged version is being activated, and false when there is none or
+    // when another open tab answered its canReload with false - the version then stays staged and
+    // the app can try again later. `force` skips the question, for an update that is required.
+    // This tab is asked only with `auto`, for a call nobody accepted here (a retry on a timer).
+    BitBswup.skipWaiting = async (request?: BswupReloadRequest): Promise<boolean> => {
         if (!('serviceWorker' in navigator)) {
             console.warn('no serviceWorker in navigator');
             return false;
@@ -1360,9 +1550,10 @@ if (!BitBswup.initialized) {
 
         const reg = await navigator.serviceWorker.getRegistration();
 
-        if (reg?.waiting) {
-            reg.waiting.postMessage('SKIP_WAITING');
-            return true;
+        const waiting = reg?.waiting;
+        if (waiting) {
+            // Without an active worker this is a first install: activating it reloads nothing.
+            return activateStaged(reg, waiting, worker => !reg.active || canActivate(worker, reg.scope, request));
         }
 
         return false;
@@ -1416,5 +1607,15 @@ interface BswupOptions {
     updateOnVisibility?: boolean
     persistStorage?: boolean
     stallTimeout?: number
+    // Read live from the options object (see canReloadThisTab), never from this copy.
+    canReload?: () => boolean | Promise<boolean>
+    optionsName?: string
     handler?(...args: any[]): void
+}
+
+interface BswupReloadRequest {
+    // Activate without asking any tab.
+    force?: boolean
+    // Nobody accepted the update in this tab, so ask it too.
+    auto?: boolean
 }

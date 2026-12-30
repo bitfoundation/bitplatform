@@ -19,22 +19,22 @@ namespace Bit.BbScanner.Demo.Server.Controllers;
 public static class McpPrompts
 {
     [McpServerPrompt(Name = "add-bbscanner-to-app", Title = "Add Bit.BbScanner to a Blazor app")]
-    [Description("Walks through adding Bit.BbScanner to an existing Blazor app, in the right order for its render mode.")]
+    [Description("Walks through adding Bit.BbScanner to an existing Blazor app, in the right order for its hosting model.")]
     public static string AddBbScannerToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the mode is a choice from a list rather than a spelling test.
         [AllowedValues("unknown", "wasm", "standalone-wasm", "auto", "server", "hybrid")]
-        [Description("The app's Blazor render mode: wasm, standalone-wasm, auto, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: wasm, standalone-wasm, auto, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
-            Add Bit.BbScanner to this Blazor app. Its render mode is: {renderMode}.
+            Add Bit.BbScanner to this Blazor app. Its hosting model is: {hostingModel}.
 
             Work in this order:
 
-            1. If the render mode is 'unknown', determine it from the project first: look for
+            1. If the hosting model is 'unknown', determine it from the project first: look for
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, for a separate
                .Client project, and for a MAUI/WPF/Windows Forms BlazorWebView host, then continue with what you find.
-            2. Call `GetBbScannerSetupGuide` with that render mode and follow it. Camera scanning works in every
+            2. Call `GetBbScannerSetupGuide` with that hosting model and follow it. Camera scanning works in every
                interactive render mode: in a Blazor Web App the package belongs in the project the scanning pages render
                in - the server project for InteractiveServer, the .Client project for InteractiveWebAssembly or
                InteractiveAuto. A .NET MAUI app scans with the device's own camera through the `Bit.BbScanner.Maui`
@@ -99,7 +99,7 @@ public static class McpPrompts
 
             Work in this order:
 
-            1. Check the setup against `GetBbScannerSetupGuide` for this render mode first: the scanner on an
+            1. Check the setup against `GetBbScannerSetupGuide` for this hosting model first: the scanner on an
                interactive page (a statically rendered one stays inert), served over HTTPS or from localhost, with no
                invented service registration, and - in a Blazor Hybrid app - the camera permission each platform needs.
                Read `OnError`: the `BbScannerException.Kind` says whether the cause is NotSupported, PermissionDenied,
@@ -109,7 +109,7 @@ public static class McpPrompts
                shows its preview usually means the BlazorWebView is not wrapped in a `BbScannerHost` (NotSupported says
                so), and PermissionDenied that the platform's camera permission is not declared or was refused.
             2. Call `SearchBbScanner` with the symptom, and read the guide section it points to - "Errors and
-               permissions" covers NotSupported and the camera failures, "Hosting models" the wiring per render mode,
+               permissions" covers NotSupported and the camera failures, "Hosting models" the wiring per hosting model,
                "What it reads, and what it does not" the symbols that are never read, "Performance" a slow page,
                "PDF417 status" PDF417.
             3. For a symbol that is not read or is read wrongly, reproduce it with `InspectBbScannerSymbol` - the same

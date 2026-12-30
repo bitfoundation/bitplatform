@@ -33,6 +33,20 @@ public partial class BitListBoxDemo
         },
         new()
         {
+            Name = "EmptyTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "The content shown when the list box has no item, instead of EmptyText. A screen reader reads it as the description of the list, so no control in it can be reached: keep it to text, icons and images.",
+        },
+        new()
+        {
+            Name = "EmptyText",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text shown when the list box has no item. With neither this nor an EmptyTemplate it is the NoItemsFound of BitStrings.Current.",
+        },
+        new()
+        {
             Name = "ErrorMessage",
             Type = "string?",
             DefaultValue = "null",
@@ -53,6 +67,20 @@ public partial class BitListBoxDemo
             Description = "The items of the list box.",
             LinkType = LinkType.Link,
             Href = "#listbox-item",
+        },
+        new()
+        {
+            Name = "ItemSize",
+            Type = "float",
+            DefaultValue = "33",
+            Description = "The height of an item in pixels, which Virtualize reserves for the ones it leaves out. The items it draws are measured, so it only has to be about right. The default is that of a line of text.",
+        },
+        new()
+        {
+            Name = "ItemTemplate",
+            Type = "RenderFragment<TItem>?",
+            DefaultValue = "null",
+            Description = "The content of an item, instead of its icon, text and description. The check box of a multi select list stays the list box's, and typing still finds an item by its text. An item is an option, which a screen reader reads as plain text, so no control in it can be reached: keep it to text, icons and images.",
         },
         new()
         {
@@ -86,6 +114,13 @@ public partial class BitListBoxDemo
         },
         new()
         {
+            Name = "OnActivateItem",
+            Type = "EventCallback<TItem>",
+            DefaultValue = "",
+            Description = "The callback for when the user acts on an item, with a double click or with Enter - which then no longer selects the item, as Space still does. It runs in a read-only list box too, whose items can be acted on but not chosen.",
+        },
+        new()
+        {
             Name = "OnDeselectItem",
             Type = "EventCallback<TItem>",
             DefaultValue = "",
@@ -106,6 +141,13 @@ public partial class BitListBoxDemo
             Description = "Alias of ChildContent: the items declared as BitListBoxOption components.",
             LinkType = LinkType.Link,
             Href = "#listbox-option",
+        },
+        new()
+        {
+            Name = "OverscanCount",
+            Type = "int",
+            DefaultValue = "3",
+            Description = "How many items Virtualize draws beyond each end of the ones in view.",
         },
         new()
         {
@@ -136,6 +178,13 @@ public partial class BitListBoxDemo
             Type = "Expression<Func<IEnumerable<TValue?>?>>?",
             DefaultValue = "null",
             Description = "The expression that identifies the bound Values, which ties the multi select mode to an EditContext. It is supplied by the compiler for a @bind-Values binding.",
+        },
+        new()
+        {
+            Name = "Virtualize",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Draws only the items in view, for a list of thousands. The list needs a height to scroll in: a MaxHeight, or one of the app's own. The focus is then on the list itself, which tells a screen reader the item the keyboard is on.",
         },
     ];
 
@@ -234,6 +283,7 @@ public partial class BitListBoxDemo
                 new() { Name = "Icon", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the icon of each item of the BitListBox." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text of each item of the BitListBox." },
                 new() { Name = "Description", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the description of each item of the BitListBox." },
+                new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what the BitListBox shows when it has no item." },
                 new() { Name = "ErrorMessage", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error message of the BitListBox." },
             ]
         },
@@ -245,6 +295,7 @@ public partial class BitListBoxDemo
         new() { Name = "--bit-ListBox-selected-color", DefaultValue = "var(--bit-clr-pri)", Description = "Color of the mark of a selected item: the bar of a single select one, the filled box of a multi select one." },
         new() { Name = "--bit-ListBox-label-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the label." },
         new() { Name = "--bit-ListBox-label-font-size", DefaultValue = "var(--bit-tpg-fs-md)", Description = "Text size of the label." },
-        new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
+        new() { Name = "--bit-ListBox-empty-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Color of the text an empty list shows." },
+        new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err-fg)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
     ];
 }

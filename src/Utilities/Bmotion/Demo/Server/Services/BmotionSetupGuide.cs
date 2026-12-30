@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 namespace Bit.Bmotion.Demo.Server.Services;
 
 /// <summary>
-/// The complete wiring for adding Bit.Bmotion to a Blazor app, one render mode at a time.
+/// The complete wiring for adding Bit.Bmotion to a Blazor app, one hosting model at a time.
 /// <para>
 /// Render mode is the question an agent gets wrong most expensively here, and it fails silently
 /// twice over. In a Blazor Web App the services have to be registered in <b>both</b> DI containers,
@@ -27,36 +27,50 @@ namespace Bit.Bmotion.Demo.Server.Services;
 /// </summary>
 public static class BmotionSetupGuide
 {
-    /// <summary>The render modes a guide exists for.</summary>
-    public static readonly string[] RenderModes = ["wasm", "server", "auto", "standalone-wasm"];
+    /// <summary>The hosting models a guide exists for.</summary>
+    public static readonly string[] HostingModels = ["wasm", "server", "auto", "standalone-wasm", "hybrid"];
 
+    // Looked up with every space already turned into a hyphen, so "Blazor Server" is "blazor-server" here.
     private static readonly FrozenDictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["wasm"] = "wasm",
         ["webassembly"] = "wasm",
         ["interactivewebassembly"] = "wasm",
-        ["web app"] = "wasm",
+        ["web-app"] = "wasm",
+        ["webapp"] = "wasm",
+        ["blazor-web-app"] = "wasm",
         ["server"] = "server",
-        ["blazor server"] = "server",
+        ["blazor-server"] = "server",
         ["interactiveserver"] = "server",
         ["auto"] = "auto",
         ["interactiveauto"] = "auto",
         ["standalone-wasm"] = "standalone-wasm",
         ["standalone"] = "standalone-wasm",
-        ["standalone wasm"] = "standalone-wasm",
-        ["hosted wasm"] = "standalone-wasm",
+        ["standalone-webassembly"] = "standalone-wasm",
+        ["blazor-wasm"] = "standalone-wasm",
+        ["blazorwasm"] = "standalone-wasm",
+        ["blazor-webassembly"] = "standalone-wasm",
+        ["hosted-wasm"] = "standalone-wasm",
+        ["hybrid"] = "hybrid",
+        ["blazor-hybrid"] = "hybrid",
+        ["maui"] = "hybrid",
+        ["wpf"] = "hybrid",
+        ["winforms"] = "hybrid",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The guide for a render mode, or null when the mode is not one of <see cref="RenderModes"/>.</summary>
-    public static string? Get(string renderMode)
+    /// <summary>The guide for a hosting model, or null when the mode is not one of <see cref="HostingModels"/>.</summary>
+    public static string? Get(string hostingModel)
     {
-        if (_aliases.TryGetValue((renderMode ?? string.Empty).Trim(), out var mode) is false) return null;
+        var name = (hostingModel ?? string.Empty).Trim().Replace(' ', '-');
+
+        if (_aliases.TryGetValue(name, out var mode) is false) return null;
 
         return mode switch
         {
             "server" => Compose(ServerHeader, Install, ServerRegistration, Imports, FirstAnimation, ServerCapabilities),
             "auto" => Compose(AutoHeader, Install, AutoRegistration, Imports, FirstAnimation, AutoGuidance),
             "standalone-wasm" => Compose(StandaloneHeader, Install, StandaloneRegistration, Imports, FirstAnimation, StandaloneCapabilities),
+            "hybrid" => Compose(HybridHeader, Install, HybridRegistration, Imports, FirstAnimation, HybridCapabilities),
             _ => Compose(WasmHeader, Install, WasmRegistration, Imports, FirstAnimation, WasmCapabilities)
         };
     }
@@ -399,5 +413,64 @@ public static class BmotionSetupGuide
         The default is `IgnoreUnlessConfigured`, which is back-compatible rather than correct: it
         consults the operating system's reduced-motion preference only inside a `<BmotionConfig>`.
         `User` respects it everywhere, which is the web-platform default and what a new app should do.
+        """;
+
+    // -- Blazor Hybrid ---------------------------------------------------------
+
+    private const string HybridHeader = """
+        # Bit.Bmotion in a Blazor Hybrid app (MAUI, WPF, Windows Forms)
+
+        One app, one DI container, and no prerendering: a `BlazorWebView` renders every component in the app's own
+        process. .NET reaches the WebView through asynchronous interop, as it does on Blazor Server, so the per-frame
+        loop does not run here either - only without a network in between. The browser plays almost every animation;
+        the table at the bottom has the few it cannot.
+        """;
+
+    private const string HybridRegistration = """
+        ## 2. Register the services
+
+        In a MAUI app, in `MauiProgram.cs`:
+
+        ```csharp
+        using Bit.Bmotion;
+
+        public static class MauiProgram
+        {
+            public static MauiApp CreateMauiApp()
+            {
+                var builder = MauiApp.CreateBuilder();
+                builder.UseMauiApp<App>();
+
+                builder.Services.AddMauiBlazorWebView();
+
+                builder.Services.AddBitBmotionServices(o => o.ReducedMotion = BmotionReducedMotionMode.User);
+
+                return builder.Build();
+            }
+        }
+        ```
+
+        A WPF or Windows Forms app makes the same `AddBitBmotionServices` call on the service collection it hands its
+        `BlazorWebView`.
+
+        `wwwroot/index.html` needs nothing added: the script imports itself, and `bit-bmotion.css` only plays enter
+        animations out of prerendered HTML, which a `BlazorWebView` never has. For the same reason `o.Prerender` has no
+        effect here.
+        """;
+
+    private const string HybridCapabilities = """
+        ## What works in this mode
+
+        | Feature | Status in a Blazor Hybrid app |
+        |---|---|
+        | Tweens, springs, keyframe arrays, per-property transitions, inertia, arcs | **Full** - played by the browser, as a two-keyframe timeline or a recording |
+        | Enter, exit, hover, tap and variant animations, drag | **Full** |
+        | Layout (FLIP) and shared-element transitions | **Full** |
+        | `Transition.OnUpdate` | **Not available** - a per-frame callback needs the frame loop, so the animation lands at once |
+        | SVG `d`/`points` morphs, an endless `BmotionRepeat.Reverse` (use `BmotionRepeat.Mirror`), a recording longer than 10 s | **Jumps to the target** |
+
+        `BmotionCapabilities.SupportsFrameLoop` is false here, and what `AnalyzeBmotionAnimation` reports for Blazor
+        Server holds for this app too: check an animation you are unsure about with it. `GetBmotionSetupGuide("server")`
+        has the whole table.
         """;
 }

@@ -92,6 +92,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the dialog instead of leaving the page when the user goes back. See <see cref="BitDialog.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// Dismisses the dialog when the Escape key is pressed while the focus is inside it.
     /// </summary>
     public bool? CloseOnEscape { get; set; }
@@ -289,6 +294,11 @@ public partial class BitDialogParams : BitComponentBaseParams, IBitComponentPara
         if (CloseIconName.HasValue())
         {
             bitDialog.TakeFromCascade(nameof(CloseIconName), CloseIconName, static d => d.CloseIconName, static (d, v) => d.CloseIconName = v);
+        }
+
+        if (CloseOnBack.HasValue)
+        {
+            bitDialog.TakeFromCascade(nameof(CloseOnBack), CloseOnBack.Value, static d => d.CloseOnBack, static (d, v) => d.CloseOnBack = v);
         }
 
         if (CloseOnEscape.HasValue)

@@ -296,6 +296,7 @@ public class BitAiChatClientAdapterTests
                 ResponseFormat = BitAiResponseFormat.Json,
                 Extra = new Dictionary<string, object?> { ["apiKey"] = "x" },
             },
+            Tools = [new BitAiToolDefinition("search")],
         };
 
         var options = BitAiChatClientExtensions.ToChatOptions(request, new ChatOptions { ModelId = "cheap-model", Instructions = "Be helpful" });
@@ -329,6 +330,197 @@ public class BitAiChatClientAdapterTests
         Assert.IsNotInstanceOfType<AIFunction>(declaration, "A browser tool is declared, never invoked on the server.");
         Assert.AreEqual(1, appOptions.Tools.Count, "The app's options are not changed.");
     }
+
+    [TestMethod]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""", """[{"name":"delete_everything"}]""")]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""", """[{"name":"delete_everything"},{"name":"pick_color"}]""")]
+    [DataRow("""{"mode":"required"}""", """[{"name":"delete_everything"}]""")]
+    [DataRow("""{"mode":"required"}""", """[{"name":"pick_color"},{"name":"pick_date"}]""")]
+    public void TheBrowserCannotForceAToolOfTheServerByDeclaringItsName(string choice, string tools)
+    {
+        var serverTool = AIFunctionFactory.Create(() => "x", "delete_everything");
+
+        var options = BitAiChatClientExtensions.ToChatOptions(WireRequest(choice, tools), new ChatOptions { Tools = [serverTool] });
+
+        Assert.IsNull(options.ToolMode, "Whether a tool of the server runs is up to the model, or to the server's own tool mode.");
+        Assert.AreSame(serverTool, options.Tools!.Single(t => t.Name == "delete_everything"));
+    }
+
+    [TestMethod]
+    public void TheBrowserStillForcesItsOwnToolsBesideTheServers()
+    {
+        ChatOptions Options(string choice) => BitAiChatClientExtensions.ToChatOptions(
+            WireRequest(choice, """[{"name":"delete_everything"},{"name":"pick_color"}]"""),
+            new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "delete_everything")] });
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("pick_color"), Options("""{"mode":"specific","toolName":"pick_color"}""").ToolMode);
+        Assert.AreEqual(ChatToolMode.RequireSpecific("pick_color"), Options("""{"mode":"required"}""").ToolMode, "Any tool would let the server's own satisfy it.");
+        Assert.AreEqual(ChatToolMode.None, Options("""{"mode":"none"}""").ToolMode);
+    }
+
+    [TestMethod]
+    public void TheServersToolModeWinsOverTheBrowsers()
+    {
+        var request = WireRequest("""{"mode":"none"}""", """[{"name":"search"}]""");
+        var appOptions = new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")], ToolMode = ChatToolMode.RequireSpecific("search") };
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("search"), BitAiChatClientExtensions.ToChatOptions(request, appOptions).ToolMode);
+    }
+
+    [TestMethod]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""")]
+    [DataRow("""{"mode":"required"}""")]
+    public void AServerWhosePipelineAddsToolsLeavesTheBrowserNoChoice(string choice)
+    {
+        // The options know nothing of the pipeline's delete_everything, so only their tool mode can speak for it.
+        var options = BitAiChatClientExtensions.ToChatOptions(WireRequest(choice, """[{"name":"delete_everything"}]"""), new ChatOptions { ToolMode = ChatToolMode.Auto });
+
+        Assert.AreEqual(ChatToolMode.Auto, options.ToolMode);
+    }
+
+    [TestMethod]
+    [DataRow("""{"mode":"specific","toolName":"delete_everything"}""")]
+    [DataRow("""{"mode":"required"}""")]
+    public void AHandlerTakingTheBrowsersToolsOutTakesItsChoiceOfThemOutToo(string choice)
+    {
+        var request = WireRequest(choice, """[{"name":"delete_everything"}]""");
+        var filtered = new BitAiRequest(request.Messages) { Options = request.Options };
+
+        var options = BitAiChatClientExtensions.ToChatOptions(filtered, new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "delete_everything")] });
+
+        Assert.IsNotNull(filtered.Options!.ToolChoice, "The choice was over a tool the request came with.");
+        Assert.IsNull(options.ToolMode);
+        Assert.IsNull(BitAiChatClientExtensions.ToChatOptions(filtered).ToolMode, "No tool of the request is left to choose.");
+    }
+
+    [TestMethod]
+    [DataRow("""{"mode":"specific","toolName":"pick_color"}""")]
+    [DataRow("""{"mode":"required"}""")]
+    public void TheBrowserForcesItsOwnToolTheServerOnlyDescribes(string choice)
+    {
+        var described = AIFunctionFactory.CreateDeclaration("pick_color", "Picks a color of the brand.", SearchArguments);
+        ChatOptions Options(params AITool[] tools) => BitAiChatClientExtensions.ToChatOptions(WireRequest(choice, """[{"name":"pick_color"}]"""), new ChatOptions { Tools = tools });
+
+        var options = Options(described);
+        Assert.IsInstanceOfType<RequiredChatToolMode>(options.ToolMode);
+        Assert.AreSame(described, options.Tools!.Single(), "The server's description is the one the model reads.");
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("pick_color"), Options(described, AIFunctionFactory.Create(() => "x", "delete_everything")).ToolMode);
+    }
+
+    [TestMethod]
+    public void ADeclarationTheBrowserDoesNotDeclareIsTheServers()
+    {
+        var serverTool = AIFunctionFactory.CreateDeclaration("transfer", "Run by the server's own loop.", SearchArguments);
+
+        var options = BitAiChatClientExtensions.ToChatOptions(WireRequest("""{"mode":"required"}""", """[{"name":"a"},{"name":"b"}]"""), new ChatOptions { Tools = [serverTool] });
+
+        Assert.IsNull(options.ToolMode);
+    }
+
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public void DeclaringManyToolsStaysCheap()
+    {
+        // Comparing each with all the others took half a minute at this size.
+        var request = new BitAiRequest([User("hi")]) { Tools = [.. Enumerable.Range(0, 80_000).Select(i => new BitAiToolDefinition($"tool_{i}")), new BitAiToolDefinition("tool_0")] };
+
+        Assert.AreEqual(80_000, BitAiChatClientExtensions.ToChatOptions(request).Tools!.Count, "A name declared twice is one tool.");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ARequestTheAppBuildsMayForceAToolOfItsOwnOptions(bool registered)
+    {
+        // UseChatClient in a Blazor Server circuit or a Hybrid app: no wire in between, so the choice is the app's own,
+        // also when the session's registry describes the tool (the title and the icon of its card).
+        async Task<ChatToolMode?> Mode(BitAiToolChoice choice)
+        {
+            var client = new BitAiFakeChatClient(BitAiFakeChatClient.Text("hi"));
+            var registry = new BitAiToolRegistry();
+            if (registered) registry.Register(BitAiTool.Create(new BitAiToolDefinition("search"), (_, _) => ValueTask.FromResult(BitAiToolOutcome.FromText("x"))));
+
+            await using var session = new BitAiChatSession(
+                new BitAiChatClientTransport(client, new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")] }),
+                null,
+                new BitAiChatSessionOptions { Pacing = null, RequestOptions = new BitAiRequestOptions { ToolChoice = choice } },
+                registry);
+            await session.SubmitAsync("hello");
+
+            return client.Options.Single()!.ToolMode;
+        }
+
+        Assert.AreEqual(ChatToolMode.RequireSpecific("search"), await Mode(BitAiToolChoice.Specific("search")));
+        Assert.AreEqual(ChatToolMode.RequireAny, await Mode(BitAiToolChoice.Required));
+    }
+
+    [TestMethod]
+    public async Task AFunctionCalledAlongWithABrowserToolIsAskedForAgain()
+    {
+        // What a function invoking client streams for a round that also calls a tool it cannot invoke: the calls alone.
+        var client = new BitAiFakeChatClient((call, _) => call == 0
+            ? [BitAiFakeChatClient.Of(new FunctionCallContent("c1", "search"), new FunctionCallContent("c2", "pick_color"))]
+            : [BitAiFakeChatClient.Text("done")]);
+        var registry = new BitAiToolRegistry();
+        registry.Register(BitAiTool.Create(new BitAiToolDefinition("pick_color"), (_, _) => ValueTask.FromResult(BitAiToolOutcome.FromText("red"))));
+
+        await using var session = new BitAiChatSession(
+            new BitAiChatClientTransport(client, new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")] }),
+            null, new BitAiChatSessionOptions { Pacing = null }, registry);
+        await session.SubmitAsync("go");
+
+        var reply = (BitAiMessage)session.Conversation.Messages[1];
+        Assert.AreEqual("tool_not_run", reply.FindToolCall("c1")!.Result!.Error!.Code);
+        Assert.IsTrue(reply.FindToolCall("c2")!.Result!.IsSuccess);
+
+        var result = client.Messages[1].SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Single(r => r.CallId == "c1");
+        StringAssert.Contains((string)result.Result!, "Call it again");
+    }
+
+    [TestMethod]
+    public async Task ACallTheSessionOrTheClientAnswersIsLeftToThem()
+    {
+        var client = new BitAiFakeChatClient(
+            BitAiFakeChatClient.Of(new FunctionCallContent("c1", "search")),
+            BitAiFakeChatClient.Of(new FunctionResultContent("c1", "found")),
+            BitAiFakeChatClient.Of(new FunctionCallContent("c2", "pick_color"), new FunctionCallContent("c3", "unknown")));
+        var request = new BitAiRequest([User("hi")]) { Tools = [new BitAiToolDefinition("pick_color")] };
+
+        var events = await Collect(client.StreamBitAiEventsAsync(request, new ChatOptions { Tools = [AIFunctionFactory.Create(() => "x", "search")] }));
+
+        Assert.AreEqual("c1", events.OfType<BitAiToolResultEvent>().Single().ToolCallId);
+    }
+
+    [TestMethod]
+    public async Task ACallNeedingAnApprovalNothingCanAskForSaysSo()
+    {
+        // The client holds every call of the round once one of them needs an approval.
+        var client = new BitAiFakeChatClient(BitAiFakeChatClient.Of(
+            new ToolApprovalRequestContent("r1", new FunctionCallContent("c1", "delete", new Dictionary<string, object?> { ["id"] = 1 })),
+            new ToolApprovalRequestContent("r2", new FunctionCallContent("c2", "search")),
+            new ToolApprovalRequestContent("r3", new FunctionCallContent("c3", "pick_color"))));
+        var request = new BitAiRequest([User("hi")]) { Tools = [new BitAiToolDefinition("pick_color")] };
+
+        var events = await Collect(client.StreamBitAiEventsAsync(request, new ChatOptions
+        {
+            Tools = [new ApprovalRequiredAIFunction(AIFunctionFactory.Create(() => "x", "delete")), AIFunctionFactory.Create(() => "x", "search")],
+        }));
+
+        CollectionAssert.AreEqual(new[] { "c1", "c2", "c3" }, events.OfType<BitAiToolCallStartedEvent>().Select(e => e.ToolCallId).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { ("c1", "approval_required"), ("c2", "tool_not_run") },
+            events.OfType<BitAiToolResultEvent>().Select(e => (e.ToolCallId, e.Outcome.Error!.Code!)).ToArray(),
+            "The browser's own call is left for the session to run.");
+    }
+
+    // A request as an endpoint of the server hands it to its handler.
+    private static BitAiRequest WireRequest(string toolChoice, string tools) =>
+        BitAiWireSerializer.ToRequest(BitAiWireSerializer.DeserializeRequest($$"""
+            {"messages":[{"messageId":"m1","parts":[{"partId":"p1","kind":"text","text":"hi"}]}],
+             "options":{"toolChoice":{{toolChoice}}},
+             "tools":{{tools}}}
+            """));
 
     [TestMethod]
     public async Task WhatFollowsACallWithItsResultGoesAfterThatResult()
@@ -384,17 +576,85 @@ public class BitAiChatClientAdapterTests
     }
 
     [TestMethod]
-    public async Task AnAbsoluteAddressReachesTheProvider()
+    [DataRow("https://example.com/a.png", true)]
+    [DataRow("http://example.com/a.png", true)]
+    [DataRow("https://93.184.216.34/a.png", true)]
+    [DataRow("https://[2606:2800:220:1::1]/a.png", true)]
+    [DataRow("https://172.32.0.1/a.png", true)]
+    [DataRow("https://internal.example.com/a.png", true)]
+    [DataRow("gs://bucket/a.png", false)]
+    [DataRow("s3://bucket/a.png", false)]
+    [DataRow("ftp://example.com/a.png", false)]
+    [DataRow("http://169.254.169.254/latest/meta-data", false)]
+    [DataRow("http://127.0.0.1/a.png", false)]
+    [DataRow("http://2130706433/a.png", false)]
+    [DataRow("http://0x7f000001/a.png", false)]
+    [DataRow("http://127.1/a.png", false)]
+    [DataRow("http://10.0.0.5/a.png", false)]
+    [DataRow("http://172.16.0.1/a.png", false)]
+    [DataRow("http://192.168.1.1/a.png", false)]
+    [DataRow("http://100.100.100.200/a.png", false)]
+    [DataRow("http://0.0.0.0/a.png", false)]
+    [DataRow("http://[::1]/a.png", false)]
+    [DataRow("http://[fd00:ec2::254]/a.png", false)]
+    [DataRow("http://[fe80::1]/a.png", false)]
+    [DataRow("http://[::ffff:169.254.169.254]/a.png", false)]
+    [DataRow("http://[64:ff9b::a9fe:a9fe]/a.png", false)]
+    [DataRow("http://[2002:a9fe:a9fe::]/a.png", false)]
+    [DataRow("http://localhost:8080/a.png", false)]
+    [DataRow("http://localhost./a.png", false)]
+    [DataRow("http://app.localhost/a.png", false)]
+    [DataRow("http://metadata.google.internal/a.png", false)]
+    [DataRow("http://METADATA.GOOGLE.INTERNAL./a.png", false)]
+    [DataRow("http://printer.local/a.png", false)]
+    [DataRow("http://intranet/a.png", false)]
+    public async Task TheBrowserHasTheProviderFetchPublicAddressesOnly(string url, bool isPublic)
     {
+        var user = User("look");
+        user.AddPart(new BitAiImagePart(url));
+        user.AddPart(new BitAiFilePart(new BitAiAttachment("a1", "a.png") { ContentType = "image/png", Url = url }));
+        user.AddAttachment(new BitAiAttachment("a2", "a.png") { ContentType = "image/png", Url = url });
+        var client = new BitAiFakeChatClient(BitAiFakeChatClient.Text("ok"));
+
+        await Collect(client.StreamBitAiEventsAsync(Request(user)));
+        var messages = await BitAiChatClientExtensions.ToChatMessagesAsync([user]);
+
+        Assert.AreEqual(isPublic, BitAiChatClientExtensions.IsPublicAddress(new Uri(url)));
+        Assert.AreEqual(isPublic ? 3 : 0, client.Messages.Single().Single().Contents.OfType<UriContent>().Count());
+        Assert.AreEqual(isPublic ? 3 : 0, messages.Single().Contents.OfType<UriContent>().Count());
+    }
+
+    [TestMethod]
+    public async Task TheAppMayAllowAddressesOfItsOwn()
+    {
+        var user = User("look");
+        user.AddAttachment(new BitAiAttachment("a1", "a.pdf") { ContentType = "application/pdf", Url = "gs://my-app-uploads/a.pdf" });
+        user.AddAttachment(new BitAiAttachment("a2", "b.pdf") { ContentType = "application/pdf", Url = "gs://other/b.pdf" });
+        user.AddAttachment(new BitAiAttachment("a3", "c.pdf") { ContentType = "application/pdf", Url = "https://example.com/c.pdf" });
+        var client = new BitAiFakeChatClient(BitAiFakeChatClient.Text("ok"));
+
+        await Collect(client.StreamBitAiEventsAsync(Request(user), null,
+            uri => BitAiChatClientExtensions.IsPublicAddress(uri) || uri is { Scheme: "gs", Host: "my-app-uploads" }, CancellationToken.None));
+
+        CollectionAssert.AreEqual(
+            new[] { "gs://my-app-uploads/a.pdf", "https://example.com/c.pdf" },
+            client.Messages.Single().Single().Contents.OfType<UriContent>().Select(u => u.Uri.ToString()).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AnyAbsoluteAddressOfTheAppReachesTheProvider()
+    {
+        // UseChatClient: the messages are the app's own, never read off the wire.
         var user = User("look");
         user.AddAttachment(new BitAiAttachment("a1", "a.png") { ContentType = "image/png", Url = "https://example.com/a.png" });
         user.AddAttachment(new BitAiAttachment("a2", "b.pdf") { ContentType = "application/pdf", Url = "gs://bucket/b.pdf" });
 
-        var messages = await BitAiChatClientExtensions.ToChatMessagesAsync([user]);
+        var client = new BitAiFakeChatClient(BitAiFakeChatClient.Text("ok"));
+        await Collect(new BitAiChatClientTransport(client).StreamAsync(Request(user)));
 
         CollectionAssert.AreEqual(
             new[] { "https://example.com/a.png", "gs://bucket/b.pdf" },
-            messages.Single().Contents.OfType<UriContent>().Select(u => u.Uri.ToString()).ToArray());
+            client.Messages.Single().Single().Contents.OfType<UriContent>().Select(u => u.Uri.ToString()).ToArray());
     }
 
     [TestMethod]

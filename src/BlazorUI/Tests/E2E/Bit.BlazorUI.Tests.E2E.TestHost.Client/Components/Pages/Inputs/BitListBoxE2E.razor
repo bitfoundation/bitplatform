@@ -22,6 +22,25 @@
     <div id="long-value">@_long</div>
 </E2ESection>
 
+<E2ESection Id="act" Title="Acting on items">
+    <BitListBox Id="lbx-act" Label="Basket" Items="_basket" TItem="BitListBoxItem<string>" TValue="string" MultiSelect OnActivateItem="Remove" EmptyText="The basket is empty" />
+    <button id="btn-remove-first" type="button" @onclick="RemoveFirst">Remove the first</button>
+</E2ESection>
+
+<E2ESection Id="template" Title="Item template">
+    <BitListBox Id="lbx-template" Label="People" Items="_people" TItem="BitListBoxItem<string>" TValue="string" MultiSelect>
+        <ItemTemplate Context="person">
+            <b>@person.Text</b> <small>@person.Value</small>
+        </ItemTemplate>
+    </BitListBox>
+</E2ESection>
+
+<E2ESection Id="empty" Title="Empty">
+    <button id="before-empty" type="button">Before</button>
+    <BitListBox Id="lbx-empty" Label="Nothing yet" TItem="BitListBoxItem<string>" TValue="string" />
+    <button id="after-empty" type="button">After</button>
+</E2ESection>
+
 <E2ESection Id="form" Title="Form">
     <EditForm Model="_model" OnValidSubmit="() => _submitted = true">
         <DataAnnotationsValidator />
@@ -50,6 +69,20 @@
     private IEnumerable<string?>? _multi;
     private string? _long;
 
+    private List<BitListBoxItem<string>> _basket =
+    [
+        new() { Text = "Bread", Value = "bread" },
+        new() { Text = "Butter", Value = "butter" },
+        new() { Text = "Jam", Value = "jam" }
+    ];
+
+    private readonly List<BitListBoxItem<string>> _people =
+    [
+        new() { Text = "Ada", Value = "Mathematics" },
+        new() { Text = "Grace", Value = "Compilers" },
+        new() { Text = "Alan", Value = "Machines" }
+    ];
+
     private readonly List<BitListBoxItem<string>> _fruits =
     [
         new() { Text = "Apple", Value = "apple" },
@@ -61,4 +94,11 @@
 
     private readonly List<BitListBoxItem<string>> _numbers =
         [.. Enumerable.Range(1, 30).Select(i => new BitListBoxItem<string> { Text = $"Number {i}", Value = i.ToString() })];
+
+    private void Remove(BitListBoxItem<string> item) => _basket = [.. _basket.Where(b => b != item)];
+
+    private void RemoveFirst()
+    {
+        if (_basket.Count > 0) Remove(_basket[0]);
+    }
 }

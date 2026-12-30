@@ -57,9 +57,9 @@ public static class BlazorUIThemingGuide
     }
 
     /// <summary>
-    /// One chapter of the guide, or the index of them when no chapter is named. A chapter is
-    /// matched against both the chapter headings and the sub-headings inside them, so the name a
-    /// reader saw in the index resolves either way.
+    /// One chapter of the guide, one part of a chapter when a sub-heading is named, or the index of
+    /// the chapters when nothing is. The chapter headings are matched before the sub-headings inside
+    /// them, so every name a reader saw in the index resolves.
     /// </summary>
     public static async ValueTask<string> Get(HtmlRenderer renderer, ILogger logger, string? section)
     {
@@ -74,18 +74,21 @@ public static class BlazorUIThemingGuide
 
         if (string.IsNullOrWhiteSpace(section)) return Index(markdown, sections);
 
-        var match = sections.FirstOrDefault(s => Matches(s.Title, section))
-                 ?? sections.FirstOrDefault(s => s.SubHeadings.Any(h => Matches(h, section)));
+        var match = sections.FirstOrDefault(s => Matches(s.Title, section))?.Body
+                 ?? sections.SelectMany(s => s.Parts).FirstOrDefault(p => Matches(p.Title, section))?.Body;
 
         if (match is null)
         {
             return $"The theming reference has no chapter called '{section}'. Its chapters are: {string.Join(", ", sections.Select(s => $"'{s.Title}'"))}.";
         }
 
-        return BlazorUIMarkdown.Truncate(match.Body);
+        return BlazorUIMarkdown.Truncate(match);
     }
 
-    private sealed record Chapter(string Title, string Body, string[] SubHeadings, int Lines);
+    private sealed record Chapter(string Title, string Body, Part[] Parts, int Lines);
+
+    /// <summary>One sub-heading of a chapter with the text under it, up to the next one.</summary>
+    private sealed record Part(string Title, string Body);
 
     /// <summary>The chapters, with what each one covers - the answer when no chapter was named.</summary>
     private static string Index(string markdown, Chapter[] sections)
@@ -105,39 +108,42 @@ public static class BlazorUIThemingGuide
 
         builder.AppendLine(lead[(title > 0 ? title : 0)..].TrimEnd()).AppendLine();
 
-        builder.AppendLine("Pass a chapter name to `GetBitBlazorUIThemingGuide`. Sub-headings resolve too.").AppendLine();
+        builder.AppendLine("Pass a chapter name to `GetBitBlazorUIThemingGuide`. A sub-heading returns its part of the chapter alone.").AppendLine();
 
         foreach (var chapter in sections)
         {
-            builder.AppendLine($"- **{chapter.Title}** ({chapter.Lines} lines){(chapter.SubHeadings.Length == 0 ? null : $": {string.Join(", ", chapter.SubHeadings)}")}");
+            builder.AppendLine($"- **{chapter.Title}** ({chapter.Lines} lines){(chapter.Parts.Length == 0 ? null : $": {string.Join(", ", chapter.Parts.Select(part => part.Title))}")}");
         }
 
         return builder.ToString();
     }
 
     private static Chapter[] Split(string markdown)
+        => [.. Cut(markdown.Split('\n'), "## ").Select(ToChapter).Where(c => c.Title != FeedbackSection)];
+
+    /// <summary>The runs of lines each heading with this prefix opens, up to the next one or the end.</summary>
+    private static List<string[]> Cut(string[] lines, string prefix)
     {
-        var lines = markdown.Split('\n');
-        var chapters = new List<Chapter>();
+        var runs = new List<string[]>();
 
         var start = -1;
         var fenced = false;
 
         for (var i = 0; i <= lines.Length; i++)
         {
-            // A '##' inside a fenced sample is a comment in the sample, not a chapter of the page.
+            // A '##' inside a fenced sample is a comment in the sample, not a heading of the page.
             if (i < lines.Length && lines[i].StartsWith("```", StringComparison.Ordinal)) fenced = fenced is false;
 
-            var isHeading = i == lines.Length || (fenced is false && lines[i].StartsWith("## ", StringComparison.Ordinal));
+            var isHeading = i == lines.Length || (fenced is false && lines[i].StartsWith(prefix, StringComparison.Ordinal));
 
             if (isHeading is false) continue;
 
-            if (start >= 0) chapters.Add(ToChapter(lines[start..i]));
+            if (start >= 0) runs.Add(lines[start..i]);
 
             start = i;
         }
 
-        return [.. chapters.Where(c => c.Title != FeedbackSection)];
+        return runs;
     }
 
     private static Chapter ToChapter(string[] lines)
@@ -145,7 +151,7 @@ public static class BlazorUIThemingGuide
         return new Chapter(
             Title: lines[0][3..].Trim(),
             Body: string.Join('\n', lines).TrimEnd(),
-            SubHeadings: [.. lines.Where(l => l.StartsWith("### ", StringComparison.Ordinal)).Select(l => l[4..].Trim())],
+            Parts: [.. Cut(lines, "### ").Select(part => new Part(part[0][4..].Trim(), string.Join('\n', part).TrimEnd()))],
             Lines: lines.Length);
     }
 

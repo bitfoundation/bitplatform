@@ -91,10 +91,13 @@ public record BmageApiTypeDetailsDto
     public required BmageApiMemberDto[] Members { get; init; }
 }
 
-/// <summary>The answer of GetBmageApiDetails: the type, or a message naming the near misses.</summary>
+/// <summary>The answer of GetBmageApiDetails: the type, the list of types, or a message naming the near misses.</summary>
 public record BmageApiDetailsResultDto
 {
     public BmageApiTypeDetailsDto? Details { get; init; }
+
+    /// <summary>The public types to pick one from, set instead of Details when the call named none.</summary>
+    public BmageApiTypeDto[]? Types { get; init; }
 
     /// <summary>Set instead of Details when no public type goes by the requested name.</summary>
     public string? Message { get; init; }
@@ -175,10 +178,13 @@ public record BmageRecipeDto
     public string? SeeAlso { get; init; }
 }
 
-/// <summary>The answer of GetBmageRecipe: the recipe, or a message naming the ones that exist.</summary>
+/// <summary>The answer of GetBmageRecipe: the recipe, the list of recipes, or a message naming the ones that exist.</summary>
 public record BmageRecipeResultDto
 {
     public BmageRecipeDto? Recipe { get; init; }
+
+    /// <summary>Every recipe without its code, set instead of Recipe when the call named none.</summary>
+    public BmageRecipeDto[]? Recipes { get; init; }
 
     /// <summary>Set instead of Recipe when no recipe goes by the requested id.</summary>
     public string? Message { get; init; }

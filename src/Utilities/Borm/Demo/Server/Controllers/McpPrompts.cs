@@ -23,8 +23,8 @@ public static class McpPrompts
     public static string AddBormToApp(
         // The values go into the prompt's own argument schema, which is what a client offers as
         // completions - so picking the model is a choice from a list rather than a spelling test.
-        [AllowedValues("unknown", "web-app", "webassembly", "server", "hybrid")]
-        [Description("The app's Blazor hosting model: web-app, webassembly, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
+        [AllowedValues("unknown", "web-app", "standalone-wasm", "server", "hybrid")]
+        [Description("The app's Blazor hosting model: web-app, standalone-wasm, server or hybrid. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Add Bit.Borm to this Blazor app. Its hosting model is: {hostingModel}.

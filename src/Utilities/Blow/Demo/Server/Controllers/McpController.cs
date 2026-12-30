@@ -58,16 +58,16 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBlowSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Blow to a Blazor app in one render mode: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register, but the stylesheet link is required, the canvas needs a container with a height, and which project the pages belong in differs per render mode.")]
+    [McpServerTool(Name = nameof(GetBlowSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring needed to add Bit.Blow to a Blazor app in one hosting model: 'server' (InteractiveServer), 'wasm' (InteractiveWebAssembly, which is how this demo is built and comes with its real files), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing setup code - there are no services to register, but the stylesheet link is required, the canvas needs a container with a height, and which project the pages belong in differs per hosting model.")]
     public string GetBlowSetupGuide(
         // Declared rather than merely described: the values then sit in the JSON schema itself,
         // where a model cannot pass another one past them, and a client offers them as completions.
         [AllowedValues("server", "wasm", "auto", "standalone-wasm", "hybrid")]
-        [Description("The app's Blazor render mode.")] string renderMode)
+        [Description("The app's hosting model.")] string hostingModel)
     {
-        return Truncate(BlowSetupGuide.Get(renderMode)
-            ?? $"'{renderMode}' is not a known render mode. Use one of: {string.Join(", ", BlowSetupGuide.RenderModes)}.");
+        return Truncate(BlowSetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BlowSetupGuide.HostingModels)}.");
     }
 
     [HttpGet]

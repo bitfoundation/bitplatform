@@ -1,7 +1,7 @@
 ﻿@using Microsoft.AspNetCore.Components.Web
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-design-system="@_designSystem">
 
 <head>
     <meta charset="utf-8" />
@@ -26,12 +26,23 @@
 </head>
 
 <body>
-    <Routes @rendermode="_renderMode" />
+    @* What a page rendered statically gives the components it makes interactive on their own. *@
+    <CascadingValue Name="IslandRenderMode" Value="_islandRenderMode" IsFixed="true">
+        <Routes @rendermode="_renderMode" />
+    </CascadingValue>
     @* Shown by Blazor when an unhandled exception tears the circuit (or the WebAssembly app) down; the tests read it
        to tell a dead page from a slow one. *@
     <div id="blazor-error-ui" style="display: none;">An unhandled error has occurred.</div>
+    @* Ahead of Blazor's where the router is static, as CloseOnBack asks for. *@
+    @if (_renderMode is null)
+    {
+        <script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js"></script>
+    }
     <script src="_framework/blazor.web.js"></script>
-    <script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js"></script>
+    @if (_renderMode is not null)
+    {
+        <script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js"></script>
+    }
     <script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js"></script>
     <script src="_content/Bit.BlazorUI.Extras.Chart/scripts/bit.blazorui.extras.chart.js"></script>
     <script src="_content/Bit.BlazorUI.Extras.DataGrid/scripts/bit.blazorui.extras.datagrid.js"></script>
@@ -49,13 +60,34 @@
     // same page and test run on the server or in the browser; a request without it runs on the server.
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
-    private IComponentRenderMode _renderMode = RenderMode.InteractiveServer;
+    private IComponentRenderMode? _renderMode;
+    private IComponentRenderMode _islandRenderMode = RenderMode.InteractiveServer;
+
+    // The design system a static page asks for in its address, which every enhanced navigation then renders anew.
+    private string? _designSystem;
 
     protected override void OnInitialized()
     {
+        // The pages of an app without an interactive router: each says itself which of its components are interactive.
+        if (HttpContext?.Request.Path.StartsWithSegments("/e2e/static") is true)
+        {
+            _renderMode = null;
+            return;
+        }
+
         if (string.Equals(HttpContext?.Request.Cookies["e2e-render-mode"], "wasm", StringComparison.OrdinalIgnoreCase))
         {
-            _renderMode = RenderMode.InteractiveWebAssembly;
+            _islandRenderMode = RenderMode.InteractiveWebAssembly;
+        }
+
+        // A page marked [ExcludeFromInteractiveRouting] is rendered statically, and is left by enhanced navigations.
+        if (HttpContext is null || HttpContext.AcceptsInteractiveRouting())
+        {
+            _renderMode = _islandRenderMode;
+        }
+        else
+        {
+            _designSystem = HttpContext.Request.Query["design"];
         }
     }
 }

@@ -50,13 +50,13 @@ public class McpControllerTests
 
         StringAssert.Contains(answer, "not a known hosting model");
 
-        foreach (var mode in BmageSetupGuide.RenderModes) StringAssert.Contains(answer, mode);
+        foreach (var mode in BmageSetupGuide.HostingModels) StringAssert.Contains(answer, mode);
     }
 
     [TestMethod]
     public void Recipes_TheListing_LeavesOutTheCode_AndTheRecipeCarriesIt()
     {
-        var listing = _controller.GetBmageRecipes();
+        var listing = _controller.GetBmageRecipe().Recipes!;
 
         Assert.AreEqual(BmageRecipeCatalog.All.Length, listing.Length);
         Assert.IsTrue(listing.All(recipe => recipe.Code is null && recipe.Notes is null), "The listing carries whole recipes.");
@@ -71,7 +71,7 @@ public class McpControllerTests
     [TestMethod]
     public void Documents_ListsTheReadmeAndEveryGuide_WithTheirSections()
     {
-        var documents = _controller.GetBmageDocuments();
+        var documents = BmageSourceCatalog.Documents;
 
         Assert.AreEqual("readme", documents[0].Name, "The README is not first.");
         CollectionAssert.IsSubsetOf(new[] { "getting-started", "pipelines", "formats", "metadata-and-privacy", "headless", "troubleshooting", "editor", "security" },
@@ -82,6 +82,12 @@ public class McpControllerTests
         Assert.AreEqual("Pipelines", pipelines.Title);
         CollectionAssert.Contains(pipelines.Sections, "The optimiser");
         Assert.IsFalse(string.IsNullOrWhiteSpace(pipelines.Summary));
+
+        // The list the tool answers with when it is called without a name.
+        var index = _controller.GetBmageDocument();
+
+        foreach (var document in documents) StringAssert.Contains(index, $"**{document.Name}**");
+        StringAssert.Contains(index, "The optimiser");
     }
 
     [TestMethod]
@@ -118,26 +124,26 @@ public class McpControllerTests
     [TestMethod]
     public void ApiList_FiltersByKindNamespaceAndName()
     {
-        var all = _controller.GetBmageApiList();
+        var all = _controller.GetBmageApiDetails().Types!;
 
         // Every type is in the one Bit.Bmage namespace, so "Editor" matches as a part of a name.
-        var editor = _controller.GetBmageApiList("Editor");
+        var editor = _controller.GetBmageApiDetails(filter: "Editor").Types!;
         Assert.IsTrue(editor.All(type => type.Name.Contains("Editor", StringComparison.OrdinalIgnoreCase)));
         Assert.IsTrue(editor.Any(type => type.Name == "BmageEditor") && editor.Any(type => type.Name == "BmageEditorToolKind"));
         Assert.IsTrue(all.All(type => type.Namespace == "Bit.Bmage"), "Every Bmage type is in the Bit.Bmage namespace.");
 
-        var enums = _controller.GetBmageApiList("enum");
+        var enums = _controller.GetBmageApiDetails(filter: "enum").Types!;
         Assert.IsTrue(enums.All(type => type.Kind == "Enum"));
         Assert.IsTrue(enums.Any(type => type.Name == "BmageMetadataPolicy"));
 
-        var annotations = _controller.GetBmageApiList("Annotation");
+        var annotations = _controller.GetBmageApiDetails(filter: "Annotation").Types!;
         Assert.IsTrue(annotations.Any(type => type.Name == "BmageRedactionAnnotation"));
 
-        var export = _controller.GetBmageApiList("Export");
+        var export = _controller.GetBmageApiDetails(filter: "Export").Types!;
         Assert.IsTrue(export.Any(type => type.Name == "BmageImageExportOptions") && export.Any(type => type.Name == "BmageImageExporter"));
 
         Assert.IsLessThan(all.Length, export.Length);
-        Assert.IsEmpty(_controller.GetBmageApiList("Teleporter"), "A filter that matches nothing must not fall back to everything.");
+        Assert.IsEmpty(_controller.GetBmageApiDetails(filter: "Teleporter").Types!, "A filter that matches nothing must not fall back to everything.");
     }
 
     [TestMethod]
@@ -145,11 +151,11 @@ public class McpControllerTests
     {
         // Both packages put types in the Bit.Bmage namespace: "Bit.Bmage" asks for the engine's package, and the browser
         // registration that lives in that namespace in Bit.Bmage.Blazor must not come with it.
-        var engine = _controller.GetBmageApiList("Bit.Bmage");
+        var engine = _controller.GetBmageApiDetails(filter: "Bit.Bmage").Types!;
         Assert.IsTrue(engine.All(type => type.Package == "Bit.Bmage"));
         Assert.IsTrue(engine.Any(type => type.Name == "BitBmage") && engine.All(type => type.Name != "BitBmageBlazor"));
 
-        var blazor = _controller.GetBmageApiList("Bit.Bmage.Blazor");
+        var blazor = _controller.GetBmageApiDetails(filter: "Bit.Bmage.Blazor").Types!;
         Assert.IsTrue(blazor.All(type => type.Package == "Bit.Bmage.Blazor"));
         Assert.IsTrue(blazor.Any(type => type.Name == "BitBmageBlazor") && blazor.Any(type => type.Name == "BmageEditor"));
     }
@@ -184,12 +190,22 @@ public class McpControllerTests
     [TestMethod]
     public void SourceFiles_FilterByKind_AndARangeIsLabelled()
     {
-        var pages = _controller.GetBmageSourceFiles("Demo page");
+        var pages = BmageSourceCatalog.FilterSourceFiles("Demo page");
 
         Assert.IsTrue(pages.All(file => file.Kind == "Demo page"));
         Assert.IsTrue(pages.Any(file => file.Path == "Demo/Client/Pages/Avatar.razor" && file.Slug == "avatar"));
 
-        Assert.IsTrue(_controller.GetBmageSourceFiles("Host").Any(file => file.Path == "Demo/Server/Program.cs"));
+        // Nearly every path starts with "Demo/", so the kind of that name must not be read as a part of a path.
+        var demo = BmageSourceCatalog.FilterSourceFiles("Demo");
+
+        Assert.IsNotEmpty(demo);
+        Assert.IsTrue(demo.All(file => file.Kind == "Demo"));
+
+        // The list says what each page covers, which is all "watermark" is found by.
+        StringAssert.Contains(_controller.GetBmageSourceFile(), "watermark");
+
+        StringAssert.Contains(_controller.GetBmageSourceFile(filter: "Host"), "`Demo/Server/Program.cs`");
+        StringAssert.Contains(_controller.GetBmageSourceFile(filter: "teleporter"), "No source file matches the filter 'teleporter'");
 
         var slice = _controller.GetBmageSourceFile("Demo/Client/Pages/Avatar.razor", 1, 3);
 
@@ -198,6 +214,21 @@ public class McpControllerTests
 
         // Out of range is clamped, and the header says what came back.
         StringAssert.Contains(_controller.GetBmageSourceFile("Demo/Client/Pages/Avatar.razor", 5000, 6000), "lines ");
+
+        // The header counts the lines the list counts.
+        foreach (var file in BmageSourceCatalog.SourceFiles)
+        {
+            StringAssert.Contains(_controller.GetBmageSourceFile(file.Path, 1, 1), $"lines 1-1 of {file.Lines}\n", file.Path);
+        }
+    }
+
+    [TestMethod]
+    public void AnArgumentThatNeedsAKey_SaysSoWithoutOne()
+    {
+        StringAssert.StartsWith(_controller.GetBmageSourceFile(fromLine: 10), "Lines are read from one file");
+        StringAssert.StartsWith(_controller.GetBmageDocument(section: "The optimiser"), "A section is read from one guide");
+        StringAssert.StartsWith(_controller.GetBmageSourceFile(), "# Bit.Bmage source files");
+        StringAssert.StartsWith(_controller.GetBmageDocument(), "# Bit.Bmage guides");
     }
 
     [TestMethod]
@@ -207,7 +238,7 @@ public class McpControllerTests
 
         StringAssert.Contains(answer, "Demo/Client/Pages/Avatar.razor");
 
-        StringAssert.Contains(_controller.GetBmageSourceFile("nowhere.razor"), "GetBmageSourceFiles");
+        StringAssert.Contains(_controller.GetBmageSourceFile("nowhere.razor"), "GetBmageSourceFile with no path");
     }
 
     [TestMethod]
@@ -240,7 +271,7 @@ public class McpControllerTests
     {
         var catalog = _controller.GetMcpCatalog();
 
-        Assert.AreEqual(14, catalog.Tools.Length, string.Join(", ", catalog.Tools.Select(tool => tool.Name)));
+        Assert.AreEqual(10, catalog.Tools.Length, string.Join(", ", catalog.Tools.Select(tool => tool.Name)));
         Assert.AreEqual(5, catalog.Prompts.Length);
         Assert.IsGreaterThanOrEqualTo(9, catalog.Resources.Length);
 

@@ -21,6 +21,7 @@ public partial class _BitListBoxOptionDemo
     private IEnumerable<string?>? multiValues;
     private string? countryValue;
     private string? eventsLog;
+    private IEnumerable<string?>? orderValues;
 
     private readonly ListBoxValidationModel validationModel = new();
     private string? validationResult;
@@ -28,6 +29,10 @@ public partial class _BitListBoxOptionDemo
     private void HandleOnSelectItem(BitListBoxOption<string> item) => eventsLog = $"Selected {item.Text}";
 
     private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = $"Deselected {item.Text}";
+
+    private static readonly string[] fruits = ["Apple", "Banana", "Cherry", "Grape", "Orange"];
+
+    private string[] basket = fruits;
 
     private static readonly string[] countries =
     [

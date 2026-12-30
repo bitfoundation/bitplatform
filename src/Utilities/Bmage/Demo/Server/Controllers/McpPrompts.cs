@@ -23,12 +23,12 @@ public static class McpPrompts
     [Description("Builds an image feature with Bit.Bmage - an upload, a thumbnail, an avatar, an annotation tool, a server endpoint - using its real API, and verifies the result before finishing.")]
     public static string BuildWithBmage(
         [Description("What the feature should do, in your own words - e.g. 'let users upload an avatar, crop it to a circle and keep it under 100 KB'.")] string request,
-        [Description("The app's hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown")
+        [Description("The app's hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown")
     {
         return $"""
             Build this with Bit.Bmage: {request}
 
-            The app's hosting model is: {renderMode}.
+            The app's hosting model is: {hostingModel}.
 
             Work in this order:
 
@@ -36,8 +36,8 @@ public static class McpPrompts
                AddInteractiveServerComponents / AddInteractiveWebAssemblyComponents in Program.cs, a separate .Client
                project, AddMauiBlazorWebView in MauiProgram.cs (hybrid), or no Blazor at all (an API, a console app). It
                decides which registration to use and whether AVIF can be written at all.
-            2. Call `GetBmageRecipes` and look for a recipe that already covers the request. If one does, fetch it with
-               `GetBmageRecipe` and follow its shape - including its Notes, which carry the caveat the code cannot show.
+            2. Call `GetBmageRecipe` with no id and look for a recipe that already covers the request. If one does, fetch it by
+               its id and follow its shape - including its Notes, which carry the caveat the code cannot show.
                If none fits, call `SearchBmage` with the request as written.
             3. Call `GetBmageSetupGuide` with the hosting model if the app does not reference Bit.Bmage.Blazor (or, with no
                browser, Bit.Bmage) yet.
@@ -62,11 +62,11 @@ public static class McpPrompts
     [McpServerPrompt(Name = "add-bmage-to-app")]
     [Description("Walks through adding Bit.Bmage to an existing app, in the right order for its hosting model - both DI containers of a Web App, the editor's stylesheet, AOT for WebAssembly, or the headless registration for a server.")]
     public static string AddBmageToApp(
-        [Description("The app's hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Pass 'unknown' to have it determined from the project first.")] string renderMode = "unknown",
+        [Description("The app's hosting model: wasm, server, auto, standalone-wasm, hybrid or headless. Pass 'unknown' to have it determined from the project first.")] string hostingModel = "unknown",
         [Description("Whether the app needs the BmageEditor component: 'yes', 'no' or 'unknown'.")] string needsEditor = "unknown")
     {
         return $"""
-            Add Bit.Bmage to this app. Its hosting model is: {renderMode}. It needs the editor component: {needsEditor}.
+            Add Bit.Bmage to this app. Its hosting model is: {hostingModel}. It needs the editor component: {needsEditor}.
 
             Work in this order:
 

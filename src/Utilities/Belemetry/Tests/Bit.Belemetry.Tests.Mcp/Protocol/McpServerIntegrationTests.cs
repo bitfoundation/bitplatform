@@ -83,10 +83,10 @@ public class McpServerIntegrationTests
 
         foreach (var (name, expected) in new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            [nameof(McpController.GetBelemetrySetupGuide)] = ["host"],
+            [nameof(McpController.GetBelemetrySetupGuide)] = ["hostingModel"],
             [nameof(McpController.SearchBelemetry)] = ["query", "limit"],
             [nameof(McpController.GetBelemetryApiDetails)] = ["typeName"],
-            [nameof(McpController.GenerateBelemetryConfiguration)] = ["host", "exporters", "consent", "features", "transport"],
+            [nameof(McpController.GenerateBelemetryConfiguration)] = ["hostingModel", "exporters", "consent", "features", "transport"],
             [nameof(McpController.ReviewBelemetryConfiguration)] = ["code"],
             [nameof(McpController.LookupBelemetryConventions)] = ["query"],
             [nameof(McpController.GetBelemetrySourceFile)] = ["path", "startLine", "endLine"],
@@ -106,10 +106,10 @@ public class McpServerIntegrationTests
     {
         var arguments = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal)
         {
-            [nameof(McpController.GetBelemetrySetupGuide)] = new Dictionary<string, object?> { ["host"] = "webassembly" },
+            [nameof(McpController.GetBelemetrySetupGuide)] = new Dictionary<string, object?> { ["hostingModel"] = "wasm" },
             [nameof(McpController.SearchBelemetry)] = new Dictionary<string, object?> { ["query"] = "consent banner", ["limit"] = 5 },
             [nameof(McpController.GetBelemetryApiDetails)] = new Dictionary<string, object?> { ["typeName"] = "BelemetryOptions" },
-            [nameof(McpController.GenerateBelemetryConfiguration)] = new Dictionary<string, object?> { ["host"] = "auto", ["exporters"] = "otlp,azure" },
+            [nameof(McpController.GenerateBelemetryConfiguration)] = new Dictionary<string, object?> { ["hostingModel"] = "auto", ["exporters"] = "otlp,azure" },
             [nameof(McpController.ReviewBelemetryConfiguration)] = new Dictionary<string, object?> { ["code"] = "options.AddOtlpExporter(\"http://localhost:4318/v1/traces\");" },
             [nameof(McpController.LookupBelemetryConventions)] = new Dictionary<string, object?> { ["query"] = "session.id" },
             [nameof(McpController.GetBelemetrySourceFile)] = new Dictionary<string, object?> { ["path"] = "Demo/Server/Program.cs" },
@@ -179,7 +179,7 @@ public class McpServerIntegrationTests
     [TestMethod]
     public async Task GetPrompt_RendersTheWorkflowWithTheArgumentsItWasGiven()
     {
-        var result = await _server.Client.GetPromptAsync("set_up_belemetry", new Dictionary<string, object?> { ["host"] = "hybrid", ["destination"] = "Honeycomb" });
+        var result = await _server.Client.GetPromptAsync("set_up_belemetry", new Dictionary<string, object?> { ["hostingModel"] = "hybrid", ["destination"] = "Honeycomb" });
 
         var text = string.Join('\n', result.Messages.Select(message => (message.Content as TextContentBlock)?.Text));
 
@@ -244,8 +244,8 @@ public class McpServerIntegrationTests
             (nameof(McpController.SearchBelemetry), new() { ["query"] = "web vitals" }),
             (nameof(McpController.GetBelemetryApiDetails), new() { ["typeName"] = "BelemetryBrowserOptions" }),
             (nameof(McpController.LookupBelemetryConventions), new() { ["query"] = "PageView" }),
-            (nameof(McpController.GetBelemetrySetupGuide), new() { ["host"] = "server" }),
-            (nameof(McpController.GenerateBelemetryConfiguration), new() { ["host"] = "hybrid" }),
+            (nameof(McpController.GetBelemetrySetupGuide), new() { ["hostingModel"] = "server" }),
+            (nameof(McpController.GenerateBelemetryConfiguration), new() { ["hostingModel"] = "hybrid" }),
         };
 
         var results = await Task.WhenAll(calls.Select(call => _server.Client.CallToolAsync(call.Tool, call.Arguments).AsTask()));
@@ -280,7 +280,7 @@ public class McpServerIntegrationTests
 
         Assert.AreEqual("BLM004", review!.Findings.Single().Rule);
 
-        var guide = await _server.Http.GetStringAsync("/api/mcp/GetBelemetrySetupGuide?host=hybrid");
+        var guide = await _server.Http.GetStringAsync("/api/mcp/GetBelemetrySetupGuide?hostingModel=hybrid");
 
         StringAssert.Contains(guide, "BelemetryInitializer");
     }

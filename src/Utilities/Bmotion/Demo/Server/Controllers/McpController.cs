@@ -135,27 +135,22 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSetupGuide), Title = "Setup guide for one render mode", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the complete wiring needed to add Bit.Bmotion to a Blazor app in one render mode, as the real files of a working project: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto) or 'standalone-wasm'. Call this before writing any setup code - which DI containers register the services, and which library features work at all, both differ per render mode. Only a WebAssembly app that lazy loads Bit.Bmotion leaves the registration out of the browser's Program.cs - see GetBmotionGuideSection(heading: \"Lazy loading on WebAssembly\").")]
-    public string GetBmotionSetupGuide(string renderMode)
+    [McpServerTool(Name = nameof(GetBmotionSetupGuide), Title = "Setup guide for one hosting model", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the complete wiring needed to add Bit.Bmotion to a Blazor app in one hosting model, as the real files of a working project: 'wasm' (Blazor Web App, InteractiveWebAssembly), 'server' (InteractiveServer), 'auto' (InteractiveAuto), 'standalone-wasm' or 'hybrid' (MAUI, WPF, Windows Forms). Call this before writing any setup code - which DI containers register the services, and which library features work at all, both differ per hosting model. Only a WebAssembly app that lazy loads Bit.Bmotion leaves the registration out of the browser's Program.cs - see GetBmotionGuideSection(heading: \"Lazy loading on WebAssembly\").")]
+    public string GetBmotionSetupGuide(string hostingModel)
     {
-        return BmotionSetupGuide.Get(renderMode)
-            ?? $"'{renderMode}' is not a known render mode. Use one of: {string.Join(", ", BmotionSetupGuide.RenderModes)}.";
+        return BmotionSetupGuide.Get(hostingModel)
+            ?? $"'{hostingModel}' is not a known hosting model. Use one of: {string.Join(", ", BmotionSetupGuide.HostingModels)}.";
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionRecipes), Title = "List the ready-made recipes", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists every ready-made Bit.Bmotion pattern this server can hand out complete, with its id, its intent and the terms it covers - entrances, exits, gestures, scroll, layout, drag, text and more. Use it to pick the id to pass to GetBmotionRecipe. A recipe is usually the fastest route from a request to correct code, so this is worth a call before writing an animation by hand.")]
-    public BmotionRecipeDto[] GetBmotionRecipes()
+    [McpServerTool(Name = nameof(GetBmotionRecipe), Title = "One ready-made recipe, or the list of them", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets one Bit.Bmotion recipe in full: the Razor markup, and the caveat that is not visible in the code - the missing @key, the presence component it needs, the render mode it will not survive. A recipe is usually the fastest route from a request to correct code. Omit the id for the list of every recipe with its intent and the terms it covers - entrances, exits, gestures, scroll, layout, drag, text and more; ids are, e.g., 'staggered-list', 'exit-animation', 'modal-dialog', 'reveal-on-scroll', 'shared-element'.")]
+    public BmotionRecipeResultDto GetBmotionRecipe(
+        [Description("The recipe's id, e.g. 'staggered-list'. Omit it for the list of recipes.")] string? id = null)
     {
-        return BmotionRecipeCatalog.Summaries;
-    }
+        if (string.IsNullOrWhiteSpace(id)) return new BmotionRecipeResultDto { Recipes = BmotionRecipeCatalog.Summaries };
 
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionRecipe), Title = "One recipe in full", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one Bit.Bmotion recipe in full: the Razor markup, and the caveat that is not visible in the code - the missing @key, the presence component it needs, the render mode it will not survive. Pass an id from GetBmotionRecipes, e.g. 'staggered-list', 'exit-animation', 'modal-dialog', 'reveal-on-scroll', 'shared-element'.")]
-    public BmotionRecipeResultDto GetBmotionRecipe(string id)
-    {
         var recipe = BmotionRecipeCatalog.Find(id);
 
         if (recipe is not null) return new BmotionRecipeResultDto { Recipe = recipe };
@@ -341,18 +336,13 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionGuideSections), Title = "List the guide's sections", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists every section of the Bit.Bmotion guide (the library README), with its heading and size. Use it to pick the heading to pass to GetBmotionGuideSection.")]
-    public BmotionGuideSectionDto[] GetBmotionGuideSections()
+    [McpServerTool(Name = nameof(GetBmotionGuideSection), Title = "Read one guide section, or the list of them", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets one section of the Bit.Bmotion guide as Markdown, with its code samples - e.g. 'Variants', 'Drag', 'Layout & shared elements', 'Scroll timelines', 'Motion values', 'Accessibility'. Sub-sections are included. Heading matching ignores case and punctuation. Omit the heading for the index of sections with their sizes.")]
+    public string GetBmotionGuideSection(
+        [Description("The section's heading, e.g. 'Drag'. Omit it for the index of sections.")] string? heading = null)
     {
-        return BmotionSourceCatalog.GuideSections;
-    }
+        if (string.IsNullOrWhiteSpace(heading)) return BmotionSourceCatalog.RenderGuideIndex();
 
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionGuideSection), Title = "Read one guide section", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one section of the Bit.Bmotion guide as Markdown, with its code samples - e.g. 'Variants', 'Drag', 'Layout & shared elements', 'Scroll timelines', 'Motion values', 'Accessibility'. Sub-sections are included. Heading matching ignores case and punctuation.")]
-    public string GetBmotionGuideSection(string heading)
-    {
         var section = BmotionSourceCatalog.GetGuideSection(heading);
 
         if (section is null)
@@ -366,24 +356,19 @@ public class McpController : ControllerBase
     }
 
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionApiList), Title = "List the public types", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists every public type of the Bit.Bmotion library - components, services, transitions, targets, options and enums - with its kind and a one-line summary. Use it to pick the type to pass to GetBmotionApiDetails, which returns that type's full documentation and every member.")]
-    public BmotionApiTypeDto[] GetBmotionApiList()
+    [McpServerTool(Name = nameof(GetBmotionApiDetails), Title = "Full reference of one type, or the list of them", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets the full reference of one Bit.Bmotion type: its Blazor parameters with types and default values, its properties, methods, events or enum values, each with its documentation - read straight out of the shipped assembly. Call it before using a member you are unsure about, e.g. 'Bmotion', 'Bm', 'BmotionSpring', 'BmotionTween', 'BmotionAnimatePresence', 'BmotionVariants', 'BmotionDrag', 'BmotionScrollTimeline', 'BmotionAnimateService'. In an animation library the default values are the behaviour, so guessing at them produces motion that is subtly wrong rather than code that fails. Omit the type name for the list of every public type with its kind and a one-line summary.")]
+    public BmotionApiDetailsResultDto GetBmotionApiDetails(
+        [Description("The type's name, e.g. 'BmotionSpring'. Omit it for the list of types.")] string? typeName = null)
     {
-        return BmotionApiCatalog.TypeSummaries;
-    }
+        if (string.IsNullOrWhiteSpace(typeName)) return new BmotionApiDetailsResultDto { Types = BmotionApiCatalog.TypeSummaries };
 
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionApiDetails), Title = "Full reference of one type", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets the full reference of one Bit.Bmotion type: its Blazor parameters with types and default values, its properties, methods, events or enum values, each with its documentation - read straight out of the shipped assembly. Call it before using a member you are unsure about, e.g. 'Bmotion', 'Bm', 'BmotionSpring', 'BmotionTween', 'BmotionAnimatePresence', 'BmotionVariants', 'BmotionDrag', 'BmotionScrollTimeline', 'BmotionAnimateService'. In an animation library the default values are the behaviour, so guessing at them produces motion that is subtly wrong rather than code that fails.")]
-    public BmotionApiDetailsResultDto GetBmotionApiDetails(string typeName)
-    {
         var details = BmotionApiCatalog.GetTypeDetails(typeName);
 
         if (details is not null) return new BmotionApiDetailsResultDto { Details = details };
 
         var candidates = BmotionApiCatalog.Types
-            .Where(type => type.Name.Contains(typeName ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            .Where(type => type.Name.Contains(typeName, StringComparison.OrdinalIgnoreCase))
             .Select(type => type.Name)
             .ToArray();
 
@@ -391,7 +376,7 @@ public class McpController : ControllerBase
         {
             Message = candidates.Length > 0
                 ? $"Bit.Bmotion has no public type called '{typeName}'. Did you mean: {string.Join(", ", candidates)}?"
-                : $"Bit.Bmotion has no public type called '{typeName}'. Call GetBmotionApiList for the full list."
+                : $"Bit.Bmotion has no public type called '{typeName}'. Call GetBmotionApiDetails with no type name for the full list."
         };
     }
 
@@ -399,49 +384,43 @@ public class McpController : ControllerBase
     // file listing under the same path, so the two answers overlapped by twenty entries and differed
     // only in that one of them knew what the page was about. That knowledge moved here instead.
     [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSourceFiles), Title = "List the demo source files", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists the working Bit.Bmotion source files this server can hand out: every page of the demo site - one per feature area, each a complete working example of the feature it covers - plus the client's wiring, its shared components and the host wiring. Demo pages carry the route they are served at and the terms they cover. Use it to pick the path to pass to GetBmotionSourceFile.")]
-    public BmotionSourceFileDto[] GetBmotionSourceFiles(
-        [Description("Optional. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the client's wiring and shared components, or any substring of a path, a title or a page's keywords. Omitted, every file is returned.")] string? filter = null)
-    {
-        var files = BmotionSourceCatalog.SourceFiles;
-
-        if (string.IsNullOrWhiteSpace(filter)) return files;
-
-        var term = filter.Trim();
-
-        return [.. files.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
-                                    || file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
-                                    || (file.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
-                                    || (file.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
-    }
-
-    [HttpGet]
-    [McpServerTool(Name = nameof(GetBmotionSourceFile), Title = "Read one demo source file", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Gets one source file listed by GetBmotionSourceFiles, verbatim - e.g. 'Demo/Client/Pages/Springs.razor' for a complete, working page that exercises every form of spring. The longest demo pages run past what one answer carries; pass fromLine and toLine to read such a file a part at a time, using the line count GetBmotionSourceFiles reports for it.")]
+    [McpServerTool(Name = nameof(GetBmotionSourceFile), Title = "Read one demo source file, or the list of them", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Gets one working Bit.Bmotion source file verbatim - e.g. 'Demo/Client/Pages/Springs.razor' for a complete, working page that exercises every form of spring. The longest demo pages run past what one answer carries; pass fromLine and toLine to read such a file a part at a time, using the line count the list reports for it. Omit the path for the list of files - every page of the demo site, one per feature area and each a complete working example, plus the client's wiring, its shared components and the host wiring - and narrow that list with filter.")]
     public string GetBmotionSourceFile(
-        [Description("The path from GetBmotionSourceFiles, e.g. 'Demo/Client/Pages/Springs.razor'.")] string path,
+        [Description("The file's path as the list gives it, e.g. 'Demo/Client/Pages/Springs.razor'. Omit it for the list of files.")] string? path = null,
         [Description("Optional 1-based first line to return. Omitted, the file is read from its start.")] int? fromLine = null,
-        [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null)
+        [Description("Optional 1-based last line to return, inclusive. Omitted, the file is read to its end.")] int? toLine = null,
+        [Description("Optional, for the list only. 'Demo page' for only the feature pages, 'Host' for the server wiring, 'Demo' for the client's wiring and shared components, or any substring of a path, a title or a page's keywords. Omitted, every file is listed.")] string? filter = null)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var index = BmotionSourceCatalog.RenderSourceIndex(filter);
+
+            // The list on its own would read as the answer to the lines asked for.
+            return fromLine is null && toLine is null ? index : $"Lines are read from one file: pass its path along with fromLine and toLine. The files:\n\n{index}";
+        }
+
         var content = BmotionSourceCatalog.GetSourceFile(path);
 
         if (content is null)
         {
             var candidates = BmotionSourceCatalog.SourceFiles
-                .Where(file => file.Path.Contains(path ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                .Where(file => file.Path.Contains(path, StringComparison.OrdinalIgnoreCase))
                 .Select(file => file.Path)
                 .Take(10)
                 .ToArray();
 
             return candidates.Length > 0
                 ? $"No source file at '{path}'. Did you mean: {string.Join(", ", candidates)}?"
-                : $"No source file at '{path}'. Call GetBmotionSourceFiles for the full list.";
+                : $"No source file at '{path}'. Call GetBmotionSourceFile with no path for the full list.";
         }
 
-        if (fromLine is null && toLine is null) return Truncate(content, path!);
+        if (fromLine is null && toLine is null) return Truncate(content, path);
 
         var lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        // A trailing newline ends the last line rather than starting another one, as the list counts it.
+        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
 
         // Both ends are clamped rather than rejected. An agent asking for lines 400-600 of a 380-line
         // file has made an off-by-something, not a request worth refusing; the header below says what
@@ -451,7 +430,7 @@ public class McpController : ControllerBase
 
         // The slice is bounded before the header goes on, so the line the truncation notice names is
         // a line of the file rather than a line of this answer.
-        var slice = Truncate(string.Join('\n', lines[(first - 1)..last]), path!, first);
+        var slice = Truncate(string.Join('\n', lines[(first - 1)..last]), path, first);
 
         return $"// {path}, lines {first}-{last} of {lines.Length}\n\n{slice}";
     }
@@ -530,7 +509,7 @@ public class McpController : ControllerBase
     {
         builder.AppendLine(BmotionSourceCatalog.GetGuideSection(heading)
                            ?? $"_The guide's \"{heading}\" section was not found in this build. " +
-                              $"Call GetBmotionGuideSections for the sections it does have._")
+                              $"Call GetBmotionGuideSection with no heading for the sections it does have._")
                .AppendLine();
     }
 
@@ -554,7 +533,7 @@ public class McpController : ControllerBase
 
         var howToContinue = continuation
             ?? (sourcePath is null
-                ? "Call GetBmotionGuideSections to list the guide's sections, then GetBmotionGuideSection for one at a time."
+                ? "Call GetBmotionGuideSection with no heading to list the guide's sections, then with one of them at a time."
                 : $"Call GetBmotionSourceFile(path: \"{sourcePath}\", fromLine: {line}) to read on from there.");
 
         return $"{kept}\n\n[truncated at line {line} - the full text is longer than " +

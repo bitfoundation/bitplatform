@@ -15,6 +15,11 @@ public partial class BitPersona : BitComponentBase
     private bool _isLoaded;
     private bool _hasError;
     private bool _hasFadedIn;
+    private BitInPageHref? _inPageHref;
+
+
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -1372,7 +1377,7 @@ public partial class BitPersona : BitComponentBase
     /// </summary>
     private string? GetRootAriaLabel()
     {
-        if (AriaLabel.HasValue()) return AriaLabel;
+        if (AriaLabelOverAttribute.HasValue()) return AriaLabelOverAttribute;
 
         var splattedAriaLabel = GetSplattedAttribute("aria-label");
 
@@ -1453,5 +1458,19 @@ public partial class BitPersona : BitComponentBase
         // protects against reverse-tabnabbing when opening the link in a new browsing context, on top of
         // whatever rel it was given - a NoFollow alone is about crawling and says nothing about the opener.
         _rel = BitNewTabUtils.ResolveRel(Href, Rel, Target);
+    }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 }

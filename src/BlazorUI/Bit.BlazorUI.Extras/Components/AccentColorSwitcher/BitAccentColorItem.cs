@@ -13,7 +13,9 @@ public class BitAccentColorItem
 
     /// <summary>
     /// The accessible label of the swatch button. When not set, it is composed from the name with the
-    /// <see cref="BitAccentColorSwitcher.ItemAriaLabelFormat"/> of the switcher ("Apply the {0} accent color").
+    /// <see cref="BitAccentColorSwitcher.ItemAriaLabelFormat"/> of the switcher ("Apply the {0} accent color"). An item
+    /// that neither its <see cref="Name"/> nor the <see cref="BitAccentColorSwitcher.ItemLabel"/> names is labelled
+    /// "Apply this accent color", which no format translates.
     /// </summary>
     public string? AriaLabel { get; set; }
 

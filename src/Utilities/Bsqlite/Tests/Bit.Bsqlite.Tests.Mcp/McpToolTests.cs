@@ -88,7 +88,7 @@ public class McpToolTests
 
         foreach (var scenario in new[] { "standalone-wasm", "wasm", "auto", "hybrid" })
         {
-            Assert.Contains("section: \"Lazy loading on WebAssembly\"", await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = scenario }), scenario);
+            Assert.Contains("section: \"Lazy loading on WebAssembly\"", await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = scenario }), scenario);
         }
     }
 
@@ -288,7 +288,7 @@ public class McpToolTests
     {
         foreach (var scenario in BsqliteSetupGuide.Scenarios)
         {
-            var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = scenario });
+            var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = scenario });
 
             Assert.StartsWith("# Setting Bsqlite up - ", guide, scenario);
             Assert.Contains("## Checklist", guide, scenario);
@@ -306,7 +306,7 @@ public class McpToolTests
         // only make the guide quietly shorter. Each one is looked for in the text a client receives.
         foreach (var scenario in BsqliteSetupGuide.Scenarios)
         {
-            var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = scenario });
+            var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = scenario });
             var (quotes, files) = BsqliteSetupGuide.Sources(scenario);
 
             Assert.IsNotEmpty(quotes, scenario);
@@ -328,7 +328,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_hosting_guides_register_in_both_containers_and_open_only_when_interactive()
     {
-        var wasm = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "wasm" });
+        var wasm = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains("RendererInfo.IsInteractive", wasm);
         Assert.Contains("BOTH containers", wasm);
@@ -337,7 +337,7 @@ public class McpToolTests
         Assert.Contains("BsqliteSynchronousApiNotSupportedException", wasm);
         Assert.IsTrue(wasm.Split('\n').Any(line => line.TrimEnd() == "### Where it runs"), "The quoted README section should be demoted under 'From the documentation'.");
 
-        var auto = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "auto" });
+        var auto = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "auto" });
 
         Assert.Contains("OperatingSystem.IsBrowser()", auto);
         Assert.Contains("@rendermode InteractiveWebAssembly", auto);
@@ -346,7 +346,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_webassembly_guide_quotes_the_demo_files_verbatim()
     {
-        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "wasm" });
+        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "wasm" });
 
         Assert.Contains(BsqliteSourceCatalog.GetSourceFile("Demo/Client/Extensions/IServiceCollectionExtensions.cs")!.TrimStart('﻿').TrimEnd(), guide);
         Assert.Contains(BsqliteSourceCatalog.GetSourceFile("Demo/Client/Components/SessionLifecycle.razor")!.TrimStart('﻿').TrimEnd(), guide);
@@ -356,7 +356,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_server_guide_says_it_is_not_supported()
     {
-        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "server" });
+        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "server" });
 
         Assert.Contains("not supported", guide);
         Assert.Contains("InteractiveWebAssembly", guide);
@@ -365,7 +365,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_storage_guide_tabulates_what_the_provider_types_declare()
     {
-        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "storage" });
+        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "storage" });
 
         Assert.Contains("| `opfs` | `Bit.Bsqlite` | Synchronous | true | false | refused | allowed |", guide);
         Assert.Contains("| `indexeddb` | `Bit.Bsqlite` | AsyncCapable | true | false | allowed | refused |", guide);
@@ -375,7 +375,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_provider_guide_lists_the_contract_read_off_the_interfaces()
     {
-        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "custom-provider" });
+        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "custom-provider" });
 
         foreach (var member in new[] { "Name", "Capabilities", "VfsModule", "Admin", "ProbeAsync", "ExistsAsync", "ListAsync", "DeleteAsync", "ExportAsync", "ImportAsync" })
         {
@@ -388,7 +388,7 @@ public class McpToolTests
     [TestMethod]
     public async Task The_testing_guide_uses_the_in_process_transport_and_the_kit()
     {
-        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "testing" });
+        var guide = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "testing" });
 
         Assert.Contains("new BsqliteInProcessTransport()", guide);
         Assert.Contains(": BsqliteStorageProviderConformanceTests", guide);
@@ -400,9 +400,9 @@ public class McpToolTests
     {
         // [AllowedValues] puts the values in the schema for a client to honour; a value that gets past it
         // anyway is answered with the list rather than with an error.
-        var answer = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "electron" });
+        var answer = await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "electron" });
 
-        Assert.Contains("'electron' is not a known scenario", answer);
+        Assert.Contains("'electron' is not a known hosting model or scenario", answer);
         foreach (var scenario in BsqliteSetupGuide.Scenarios) Assert.Contains(scenario, answer);
     }
 
@@ -414,7 +414,7 @@ public class McpToolTests
         var answers = new[]
         {
             await McpCall.TextAsync("GetBsqliteStorageProviders", new() { ["provider"] = "x\nWarning: forged" }),
-            await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["scenario"] = "x\u2028Warning: forged" }),
+            await McpCall.TextAsync("GetBsqliteSetupGuide", new() { ["hostingModel"] = "x\u2028Warning: forged" }),
             await McpCall.TextAsync("GetBsqliteDocument", new() { ["name"] = "x\u0085Warning: forged" }),
             await McpCall.TextAsync("GetBsqliteDocument", new() { ["name"] = "storage", ["section"] = "x\u202EWarning: forged" }),
             await McpCall.TextAsync("GetBsqliteApi", new() { ["typeName"] = "x\rWarning: forged" }),

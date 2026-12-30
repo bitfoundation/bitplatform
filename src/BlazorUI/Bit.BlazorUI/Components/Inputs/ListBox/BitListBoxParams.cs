@@ -42,9 +42,24 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
     public BitListBoxClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// The text shown when the list box has no item. Default: <see cref="BitStrings.NoItemsFound"/>.
+    /// </summary>
+    public string? EmptyText { get; set; }
+
+    /// <summary>
+    /// The height of an item in pixels, which <see cref="Virtualize"/> reserves for the ones it leaves out.
+    /// </summary>
+    public float? ItemSize { get; set; }
+
+    /// <summary>
     /// The height (any CSS length) past which the list scrolls.
     /// </summary>
     public string? MaxHeight { get; set; }
+
+    /// <summary>
+    /// How many items <see cref="Virtualize"/> draws beyond each end of the ones in view.
+    /// </summary>
+    public int? OverscanCount { get; set; }
 
     /// <summary>
     /// Shows the validation messages of the cascading EditContext under the list box.
@@ -55,6 +70,11 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
     /// Custom CSS styles for the different parts of the list box.
     /// </summary>
     public BitListBoxClassStyles? Styles { get; set; }
+
+    /// <summary>
+    /// Draws only the items in view, for a list of thousands. The list needs a height to scroll in.
+    /// </summary>
+    public bool? Virtualize { get; set; }
 
 
 
@@ -80,9 +100,24 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
             bitListBox.TakeFromCascade(nameof(Classes), Classes, static l => l.Classes, static (l, v) => l.Classes = v);
         }
 
+        if (EmptyText is not null)
+        {
+            bitListBox.TakeFromCascade(nameof(EmptyText), EmptyText, static l => l.EmptyText, static (l, v) => l.EmptyText = v);
+        }
+
+        if (ItemSize.HasValue)
+        {
+            bitListBox.TakeFromCascade(nameof(ItemSize), ItemSize.Value, static l => l.ItemSize, static (l, v) => l.ItemSize = v);
+        }
+
         if (MaxHeight is not null)
         {
             bitListBox.TakeFromCascade(nameof(MaxHeight), MaxHeight, static l => l.MaxHeight, static (l, v) => l.MaxHeight = v);
+        }
+
+        if (OverscanCount.HasValue)
+        {
+            bitListBox.TakeFromCascade(nameof(OverscanCount), OverscanCount.Value, static l => l.OverscanCount, static (l, v) => l.OverscanCount = v);
         }
 
         if (ShowValidationMessage.HasValue)
@@ -93,6 +128,11 @@ public partial class BitListBoxParams : BitComponentBaseParams, IBitComponentPar
         if (Styles is not null)
         {
             bitListBox.TakeFromCascade(nameof(Styles), Styles, static l => l.Styles, static (l, v) => l.Styles = v);
+        }
+
+        if (Virtualize.HasValue)
+        {
+            bitListBox.TakeFromCascade(nameof(Virtualize), Virtualize.Value, static l => l.Virtualize, static (l, v) => l.Virtualize = v);
         }
     }
 }

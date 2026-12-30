@@ -413,6 +413,13 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</BitCode
     &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;/body></BitCodeBlock>
 
+                <BitText Element="p">
+                    One case wants the two scripts the other way around: a Blazor Web App whose <code>Router</code> is not
+                    interactive (interactivity per page or component) and that uses the <code>CloseOnBack</code> of a modal,
+                    dialog, panel or nav panel. Blazor's enhanced navigation listens to the Back button from the moment its script runs,
+                    and would fetch the page again on every press that only closes a surface.
+                </BitText>
+
                 <BitMessage Color="BitColor.Info" Multiline>
                     <b>Order matters among the stylesheets.</b> A design-system preset is an
                     override-only bundle of <code>--bit-*</code> tokens, so anything that re-skins the

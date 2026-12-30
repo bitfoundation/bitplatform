@@ -15,7 +15,7 @@
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
      role="group"
-     aria-label="@AriaLabel">
+     aria-label="@ResolveAriaLabel()">
     @foreach (var item in shown)
     {
         <BitPersona @key="GetItemKey(item)"

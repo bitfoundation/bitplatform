@@ -80,6 +80,11 @@ public partial class BitModalParams : BitComponentBaseParams, IBitComponentParam
     public string? CloseIconName { get; set; }
 
     /// <summary>
+    /// Closes the modal instead of leaving the page when the user goes back. See <see cref="BitModal.CloseOnBack"/>.
+    /// </summary>
+    public bool? CloseOnBack { get; set; }
+
+    /// <summary>
     /// The CSS selector of the drag element, which is the content of the Modal by default.
     /// </summary>
     public string? DragElementSelector { get; set; }
@@ -253,6 +258,11 @@ public partial class BitModalParams : BitComponentBaseParams, IBitComponentParam
         if (CloseIconName.HasValue())
         {
             bitModal.TakeFromCascade(nameof(CloseIconName), CloseIconName, static m => m.CloseIconName, static (m, v) => m.CloseIconName = v);
+        }
+
+        if (CloseOnBack.HasValue)
+        {
+            bitModal.TakeFromCascade(nameof(CloseOnBack), CloseOnBack.Value, static m => m.CloseOnBack, static (m, v) => m.CloseOnBack = v);
         }
 
         if (DragElementSelector.HasValue())

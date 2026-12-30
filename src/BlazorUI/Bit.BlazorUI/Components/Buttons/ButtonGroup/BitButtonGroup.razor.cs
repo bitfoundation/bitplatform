@@ -23,6 +23,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     private string? _focusedKey;
     private List<TItem> _items = [];
     private string? _internalToggleKey;
+    private BitInPageHref? _inPageHref;
     private List<TItem> _toggledItems = [];
     private IEnumerable<TItem> _oldItems = default!;
     private IEnumerable<string>? _internalToggleKeys;
@@ -31,6 +32,8 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -709,6 +712,21 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     }
 
 
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    internal string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, RefreshHrefs)).Resolve(href!) : href;
+
+    private void RefreshHrefs()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (IsDisposed) return;
+
+            RefreshOptions();
+            StateHasChanged();
+        });
+    }
 
     private void RefreshOptions()
     {
@@ -2083,5 +2101,16 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
 
         return NameSelectors.ReversedIcon.GetValue(item, false);
+    }
+
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 }

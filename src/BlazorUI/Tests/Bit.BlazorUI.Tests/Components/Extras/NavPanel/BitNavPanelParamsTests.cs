@@ -22,6 +22,7 @@ public class BitNavPanelParamsTests : BunitTestContext
     private static readonly string[] _notCascaded =
     [
         nameof(BitNavPanel<BitNavItem>.CascadingParameters),
+        nameof(BitNavPanel<BitNavItem>.ChildContent),
         nameof(BitNavPanel<BitNavItem>.DefaultSelectedItem),
         nameof(BitNavPanel<BitNavItem>.HeaderTemplate),
         nameof(BitNavPanel<BitNavItem>.IsOpen),
@@ -36,6 +37,7 @@ public class BitNavPanelParamsTests : BunitTestContext
         nameof(BitNavPanel<BitNavItem>.OnItemToggle),
         nameof(BitNavPanel<BitNavItem>.OnSearch),
         nameof(BitNavPanel<BitNavItem>.OnSelectItem),
+        nameof(BitNavPanel<BitNavItem>.Options),
         nameof(BitNavPanel<BitNavItem>.SearchFilter),
         nameof(BitNavPanel<BitNavItem>.SearchText),
         nameof(BitNavPanel<BitNavItem>.SearchTextChanged),
@@ -124,6 +126,7 @@ public class BitNavPanelParamsTests : BunitTestContext
             ToggledWidth = 72,
             Top = 10,
             ShowCloseButton = true,
+            CloseOnBack = true,
             CloseAriaLabel = "Schließen",
             ToggleAriaLabel = "Umschalten",
             SearchBoxPlaceholder = "Suchen",
@@ -151,6 +154,7 @@ public class BitNavPanelParamsTests : BunitTestContext
 
         Assert.AreEqual(1, component.FindAll(".bit-npn-cnt.cascaded-container").Count);
         Assert.AreEqual("Schließen", component.Find(".bit-npn-cbn").GetAttribute("aria-label"));
+        Assert.IsTrue(component.FindComponent<BitNavPanel<BitNavItem>>().Instance.CloseOnBack);
         Assert.AreEqual("Umschalten", component.Find(".bit-npn-tbn").GetAttribute("aria-label"));
         Assert.AreEqual("Suchen", component.Find(".bit-srb input").GetAttribute("placeholder"));
         Assert.AreEqual("Startseite", component.Find(".bit-npn-img").GetAttribute("alt"));

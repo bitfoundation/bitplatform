@@ -165,7 +165,7 @@
                 <a @attributes="pointerAttributes"
                    @onclick="HandleOnClick" @onclick:stopPropagation
                    role="@role"
-                   href="@href"
+                   href="@MenuButton.ResolveHref(href)"
                    tabindex="-1"
                    target="@target"
                    rel="@rel"

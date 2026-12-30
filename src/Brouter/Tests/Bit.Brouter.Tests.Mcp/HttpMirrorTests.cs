@@ -24,7 +24,7 @@ public class HttpMirrorTests
         (string Tool, string Query)[] calls =
         [
             ("SearchBrouter", "?query=guard&limit=3"),
-            ("GetBrouterSetupGuide", "?renderMode=server"),
+            ("GetBrouterSetupGuide", "?hostingModel=server"),
             ("GetBrouterDocsPage", "?slug=guards"),
             ("GetBrouterGuideSection", "?heading=Async%20guards"),
             ("GetBrouterApi", "?typeName=Broute"),

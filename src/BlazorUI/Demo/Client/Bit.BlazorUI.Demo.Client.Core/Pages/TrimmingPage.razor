@@ -405,7 +405,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                 <DocSection Level="3" Id="icons-font" Title="The icon font">
                     <BitText Element="p">
                         The font each stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes;
-                        <code>fonts/FluentSystemIcons-Resizable.1.1.348.89917192.woff2</code>, 53,772 bytes;
+                        <code>fonts/FluentSystemIcons-Resizable.1.1.348.f4c6300b.woff2</code>, 56,976 bytes;
                         <code>fonts/MaterialSymbolsOutlined.2.978.a40f2826.woff2</code>, 36,020 bytes;
                         <code>fonts/Phosphor-Regular.2.1.2.2a7f17b2.woff2</code>, 43,076 bytes;
                         <code>fonts/FAFree.7.3.1.2edcf0c2.woff2</code>, 27,616 bytes;
@@ -1134,18 +1134,18 @@ await host.RunAsync();</BitCodeBlock>
                                 <tr>
                                     <th scope="row"><code>Bit.BlazorUI.Extras.Scheduling.wasm</code></th>
                                     <td>When the schedule opens</td>
-                                    <td>222.3 KB</td>
+                                    <td>223.6 KB</td>
                                 </tr>
                                 <tr>
                                     <th scope="row">Script modules (9 kept)</th>
                                     <td>On first use</td>
-                                    <td>50.1 KB at most</td>
+                                    <td>52.8 KB at most</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
                     <BitText Element="p">
-                        So about 10 KB as the app starts, some 222 KB the first time the schedule opens, and up to 50 KB of
+                        So about 10 KB as the app starts, some 224 KB the first time the schedule opens, and up to 53 KB of
                         script as its components first call into it. An app that loads the package eagerly downloads the
                         assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
                         <code>dotnet.native.wasm</code> whether it is marked or not.

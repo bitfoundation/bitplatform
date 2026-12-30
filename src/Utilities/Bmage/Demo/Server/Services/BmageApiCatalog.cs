@@ -66,6 +66,36 @@ public static class BmageApiCatalog
     /// </summary>
     public static BmageApiTypeDto[] TypeSummaries => _typeSummaries.Value;
 
+    /// <summary>
+    /// The summaries of the types in a package, of a kind, or with <paramref name="filter"/> in their name; every type
+    /// when there is no filter, and none when nothing matches.
+    /// </summary>
+    public static BmageApiTypeDto[] FilterTypes(string? filter)
+    {
+        var types = TypeSummaries;
+
+        if (string.IsNullOrWhiteSpace(filter)) return types;
+
+        var term = filter.Trim();
+
+        // A package or a kind is matched exactly: "Bit.Bmage" as a substring is every type there is,
+        // and "Class" would pull in every "...Class..." name as well. A package name is tried on its
+        // own first: both packages put types in the Bit.Bmage namespace, so "Bit.Bmage" matched as a
+        // namespace too would mix Bit.Bmage.Blazor's browser registration into the engine's list.
+        var exact = types.Where(type => type.Package.Equals(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        if (exact.Length == 0)
+        {
+            exact = [.. types.Where(type => type.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)
+                                         || type.Namespace.Equals(term, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        if (exact.Length > 0) return exact;
+
+        return [.. types.Where(type => type.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                    || type.Namespace.Contains(term, StringComparison.OrdinalIgnoreCase))];
+    }
+
     /// <summary>The endings that put a '.' before a space without ending a sentence.</summary>
     private static readonly string[] _abbreviations = ["e.g.", "i.e.", "etc.", "cf.", "vs."];
 

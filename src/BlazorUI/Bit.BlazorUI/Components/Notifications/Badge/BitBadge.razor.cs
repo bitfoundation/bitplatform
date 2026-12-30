@@ -15,6 +15,9 @@ public partial class BitBadge : BitComponentBase
     private bool _isContentCapped;
     private string? _shownText;
     private bool _wasBadgeVisible;
+    private BitInPageHref? _inPageHref;
+
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
     // A counter that ticks over while the page stays open answers the change with a short bump. A keyframe
     // animation only restarts when the class carrying it changes, so the two classes alternate; the class is
@@ -702,5 +705,19 @@ public partial class BitBadge : BitComponentBase
 
         result = 0;
         return false;
+    }
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 }

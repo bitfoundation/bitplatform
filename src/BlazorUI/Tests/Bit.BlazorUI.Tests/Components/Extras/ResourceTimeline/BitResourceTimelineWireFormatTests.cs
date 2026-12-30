@@ -161,6 +161,10 @@ public class BitResourceTimelineWireFormatTests
             BottomStart = "bs",
             BottomCenter = "bc",
             BottomEnd = "be",
+            TopBefore = "tb",
+            TopAfter = "ta",
+            BottomBefore = "bb",
+            BottomAfter = "ba",
         };
 
         var texts = Serialize(bar).GetProperty("texts");
@@ -173,6 +177,10 @@ public class BitResourceTimelineWireFormatTests
         Assert.AreEqual("bs", texts.GetProperty("bottomStart").GetProperty("text").GetString());
         Assert.AreEqual("bc", texts.GetProperty("bottomCenter").GetProperty("text").GetString());
         Assert.AreEqual("be", texts.GetProperty("bottomEnd").GetProperty("text").GetString());
+        Assert.AreEqual("tb", texts.GetProperty("topBefore").GetProperty("text").GetString());
+        Assert.AreEqual("ta", texts.GetProperty("topAfter").GetProperty("text").GetString());
+        Assert.AreEqual("bb", texts.GetProperty("bottomBefore").GetProperty("text").GetString());
+        Assert.AreEqual("ba", texts.GetProperty("bottomAfter").GetProperty("text").GetString());
     }
 
     [TestMethod]
@@ -202,9 +210,49 @@ public class BitResourceTimelineWireFormatTests
     }
 
     [TestMethod]
+    public void BitResourceTimelinePlacedTextsShouldSerializeWithTheExpectedNames()
+    {
+        var bar = Bar();
+        bar.PlacedTexts =
+        [
+            new() { Text = "Fuel", Color = "tomato", Side = BitResourceTimelineBarTextSide.Bottom, Align = BitResourceTimelineBarTextAlign.End, Time = DateTimeOffset.FromUnixTimeMilliseconds(600_000), Percent = 12.5 },
+            new() { Text = "Load" },
+        ];
+
+        var texts = Serialize(bar).GetProperty("placedTexts");
+
+        Assert.AreEqual("Fuel", texts[0].GetProperty("text").GetString());
+        Assert.AreEqual("tomato", texts[0].GetProperty("color").GetString());
+        Assert.AreEqual("bottom", texts[0].GetProperty("side").GetString(), ignoreCase: true);
+        Assert.AreEqual("end", texts[0].GetProperty("align").GetString(), ignoreCase: true);
+        Assert.AreEqual(600_000, texts[0].GetProperty("time").GetInt64());
+        Assert.AreEqual(12.5, texts[0].GetProperty("percent").GetDouble());
+
+        // Without a time or a percentage the engine centers the text, so an unset one must be absent rather than a 0.
+        CollectionAssert.AreEquivalent(new[] { "text", "side", "align" }, texts[1].EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.AreEqual("top", texts[1].GetProperty("side").GetString(), ignoreCase: true);
+        Assert.AreEqual("center", texts[1].GetProperty("align").GetString(), ignoreCase: true);
+    }
+
+    [TestMethod]
+    public void BitResourceTimelineBarSectionsShouldSerializeTheTextsAroundThem()
+    {
+        var bar = Bar();
+        bar.Sections = [new() { Texts = new() { TopCenter = "tc" }, PlacedTexts = [new() { Text = "p", Percent = 10 }] }, new()];
+
+        var sections = Serialize(bar).GetProperty("sections");
+
+        Assert.AreEqual("tc", sections[0].GetProperty("texts").GetProperty("topCenter").GetProperty("text").GetString());
+        Assert.AreEqual(10, sections[0].GetProperty("placedTexts")[0].GetProperty("percent").GetDouble());
+        Assert.IsFalse(sections[1].TryGetProperty("texts", out _));
+        Assert.IsFalse(sections[1].TryGetProperty("placedTexts", out _));
+    }
+
+    [TestMethod]
     public void BitResourceTimelineAllocationShouldOmitItsTextsWhenNull()
     {
         Assert.IsFalse(Serialize(Bar()).TryGetProperty("texts", out _));
+        Assert.IsFalse(Serialize(Bar()).TryGetProperty("placedTexts", out _));
     }
 
     [TestMethod]
@@ -680,7 +728,9 @@ public class BitResourceTimelineWireFormatTests
         DataRow(typeof(BitResourceTimelineStripeAlign)),
         DataRow(typeof(BitResourceTimelineSurfaceCombine)),
         DataRow(typeof(BitResourceTimelineBarIconPosition)),
-        DataRow(typeof(BitResourceTimelineBarSectionPosition))]
+        DataRow(typeof(BitResourceTimelineBarSectionPosition)),
+        DataRow(typeof(BitResourceTimelineBarTextSide)),
+        DataRow(typeof(BitResourceTimelineBarTextAlign))]
     public void BitResourceTimelineEnumsShouldCrossTheInteropByName(Type type)
     {
         // The engine compares the lowercased names, so every value has to be written as its name, never its ordinal.
@@ -800,6 +850,7 @@ public class BitResourceTimelineWireFormatTests
         DataRow(typeof(BitResourceTimelineBarSection), "ResourceTimelineBarSection"),
         DataRow(typeof(BitResourceTimelineBarTexts), "ResourceTimelineBarTexts"),
         DataRow(typeof(BitResourceTimelineBarText), "ResourceTimelineBarText"),
+        DataRow(typeof(BitResourceTimelineBarPlacedText), "ResourceTimelineBarPlacedText"),
         DataRow(typeof(BitResourceTimelineResource), "ResourceTimelineResource")]
     public void BitResourceTimelineDataShouldCrossTheInteropInTheShapeTheEngineDeclares(Type model, string engineInterface)
     {

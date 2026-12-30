@@ -1,0 +1,260 @@
+﻿@page "/e2e/surface-back"
+@page "/e2e/surface-back/{Section}"
+@implements IDisposable
+@inject BitModalService ModalService
+@inject BitPanelService PanelService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Surface back E2E</PageTitle>
+
+<h1>CloseOnBack</h1>
+
+@* The second route is the same page under another path, so what is mounted on it outlives the navigation between the two.
+   back-navigations counts what the router was told of, which going back over a surface is not part of. *@
+<span id="back-section">@(Section ?? "-")</span>
+<span id="back-navigations">@_navigations</span>
+<span id="back-query">@(new Uri(Navigation.Uri).Query)</span>
+<span id="back-log">@string.Join(",", _log)</span>
+<span id="back-state">@_state</span>
+<button id="btn-state" @onclick="() => _state++">Count</button>
+
+@* Asked about the navigations out of the page, never about going back over a surface. *@
+<span id="back-locks">@_locks</span>
+@if (Lock is not null)
+{
+    <NavigationLock OnBeforeInternalNavigation="() => _locks++" />
+}
+
+<E2ESection Id="modal" Title="BitModal">
+    <button id="btn-modal" @onclick="() => _modalOpen = true">Modal</button>
+    <button id="btn-plain" @onclick="() => _plainOpen = true">Without CloseOnBack</button>
+    <button id="btn-guard" @onclick="() => _guardOpen = true">Guarded</button>
+    <button id="btn-ask" @onclick="() => _askOpen = true">Asks first</button>
+
+    <BitModal @bind-IsOpen="_modalOpen" CloseOnBack FullSize AriaLabel="Modal" OnDismiss="@(() => _log.Add("modal"))">
+        <div id="modal-content">
+            <button id="modal-close" @onclick="() => _modalOpen = false">Close</button>
+            <button id="modal-inner" @onclick="() => _dialogOpen = true">Open the dialog</button>
+            <button id="modal-swap" @onclick="Swap">Close and open the panel</button>
+            <button id="modal-navigate" @onclick="CloseThenNavigate">Close, then navigate</button>
+            <button id="modal-save" @onclick="CloseThenGoBack">Close, then go back</button>
+            <button id="modal-plain" @onclick="() => _plainOpen = true">Open one without CloseOnBack</button>
+            <button id="modal-loose" @onclick="() => _looseOpen = true">Open a modeless one without CloseOnBack</button>
+            <input id="modal-delay" type="number" @bind="_delay" />
+            <a id="modal-link" href="/e2e/surface-back-start">Leave</a>
+            <a id="modal-link-locked" href="/e2e/surface-back-lock">Leave to a locked page</a>
+        </div>
+    </BitModal>
+
+    <BitModal @bind-IsOpen="_plainOpen" CloseOnBack="_plainBack" AriaLabel="Plain">
+        <div id="plain-content">
+            <button id="plain-close" @onclick="() => _plainOpen = false">Close</button>
+            <button id="plain-back" @onclick="() => _plainBack = true">Close on Back from now on</button>
+        </div>
+    </BitModal>
+
+    <BitModal @bind-IsOpen="_guardOpen" CloseOnBack CanClose="() => Task.FromResult(_canClose)" AriaLabel="Guarded">
+        <div id="guard-content"><button id="guard-allow" @onclick="() => _canClose = true">Allow</button></div>
+    </BitModal>
+
+    <BitModal @bind-IsOpen="_askOpen" CloseOnBack CanClose="Ask" AriaLabel="Asks">
+        <div id="ask-content">
+            Unsaved
+            @if (_answer is not null)
+            {
+                <button id="ask-discard" @onclick="() => _answer?.TrySetResult(true)">Discard</button>
+                <button id="ask-keep" @onclick="() => _answer?.TrySetResult(false)">Keep</button>
+            }
+        </div>
+    </BitModal>
+
+    <button id="btn-confirm" @onclick="() => _formOpen = true">Confirms first</button>
+
+    @* A guard whose confirmation closes on Back itself, which is an answer: the form stays. *@
+    <BitModal @bind-IsOpen="_formOpen" CloseOnBack CanClose="Confirm" AriaLabel="Form"><div id="form-content">Form</div></BitModal>
+    <BitDialog @bind-IsOpen="_confirmOpen" CloseOnBack Title="Discard?" Message="Unsaved changes" Id="back-confirm"
+               OnOk="() => _confirmation?.TrySetResult(true)" OnDismiss="() => _confirmation?.TrySetResult(false)" />
+</E2ESection>
+
+<E2ESection Id="dialog" Title="BitDialog">
+    <button id="btn-dialog" @onclick="() => _dialogOpen = true">Dialog</button>
+    <button id="btn-blocking" @onclick="() => _blockingOpen = true">Blocking</button>
+
+    <BitDialog @ref="_dialog" @bind-IsOpen="_dialogOpen" CloseOnBack Title="Dialog" Message="Hello" Id="back-dialog"
+               OnDismiss="@(() => _log.Add($"dialog:{_dialog.DismissReason}"))" />
+
+    <BitDialog @bind-IsOpen="_blockingOpen" CloseOnBack Blocking Title="Blocking" Message="Answer" Id="back-blocking"
+               OnDismissPrevented="@(r => _log.Add($"prevented:{r}"))" />
+</E2ESection>
+
+<E2ESection Id="panel" Title="BitPanel">
+    <button id="btn-panel" @onclick="() => _panelOpen = true">Panel</button>
+    <button id="btn-modeless" @onclick="() => _modelessOpen = true">Modeless</button>
+
+    <BitPanel @bind-IsOpen="_panelOpen" CloseOnBack Id="back-panel" AriaLabel="Panel"
+              OnDismissing="@(a => _log.Add($"panel:{a.Reason}"))">
+        <button id="panel-filter" @onclick="Filter">Filter</button>
+        <a id="panel-anchor" href="/e2e/surface-back#back-part">A part of the page</a>
+        <button id="panel-section" @onclick="@(() => Navigation.NavigateTo("/e2e/surface-back/next"))">Navigate</button>
+    </BitPanel>
+
+    <BitPanel @bind-IsOpen="_modelessOpen" CloseOnBack Modeless NoAutoFocus Id="back-modeless" AriaLabel="Modeless">Modeless</BitPanel>
+
+    <button id="btn-strict" @onclick="() => _strictOpen = true">Guarded modeless</button>
+    <BitPanel @bind-IsOpen="_strictOpen" CloseOnBack Modeless NoAutoFocus Id="back-strict" AriaLabel="Strict"
+              OnDismissing="a => a.Cancel = _canClose is false">
+        <button id="strict-allow" @onclick="() => _canClose = true">Allow</button>
+    </BitPanel>
+
+    <BitPanel @bind-IsOpen="_looseOpen" Modeless NoAutoFocus Id="back-loose" AriaLabel="Loose">Loose</BitPanel>
+</E2ESection>
+
+<E2ESection Id="nav-panel" Title="BitNavPanel">
+    <button id="btn-nav" @onclick="() => _navOpen = true">Nav drawer</button>
+    <span id="nav-open">@_navOpen</span>
+    <button id="btn-nav-plain" @onclick="() => _navPlainOpen = true">Nav drawer without CloseOnBack</button>
+    <span id="nav-plain-open">@_navPlainOpen</span>
+
+    <BitNavPanel @bind-IsOpen="_navOpen" CloseOnBack ShowCloseButton Items="_navItems" Id="back-nav" AriaLabel="Nav">
+        <Footer>
+            <button id="nav-panel-over" @onclick="() => _panelOpen = true">Open the panel</button>
+            <button id="nav-plain-over" @onclick="() => _plainOpen = true">Open one without CloseOnBack</button>
+            <BitMenuButton Id="nav-menu" Text="Menu" Items="_menuItems" />
+        </Footer>
+    </BitNavPanel>
+
+    <BitNavPanel @bind-IsOpen="_navPlainOpen" Items="_navItems" Id="back-nav-plain" AriaLabel="Plain nav"
+                 DrawerBreakpoint="BitNavPanelBreakpoint.Always" />
+</E2ESection>
+
+<E2ESection Id="services" Title="The services">
+    <button id="btn-service-modal" @onclick="ShowModal">Service modal</button>
+    <button id="btn-service-panel" @onclick="ShowPanel">Service panel</button>
+
+    <BitModalContainer />
+    <BitPanelContainer />
+</E2ESection>
+
+<div style="height: 1500px"></div>
+<div id="back-part">A part of the page</div>
+<div style="height: 1500px"></div>
+
+<E2EStatus />
+
+@code {
+    [SupplyParameterFromQuery] private string? Lock { get; set; }
+
+    [Parameter] public string? Section { get; set; }
+
+    private readonly List<string> _log = [];
+    private int _navigations;
+    private int _locks;
+    private int _state;
+    private int _filter;
+    private int _delay;
+
+    private bool _modalOpen;
+    private bool _plainOpen;
+    private bool _plainBack;
+    private bool _guardOpen;
+    private bool _canClose;
+    private bool _askOpen;
+    private TaskCompletionSource<bool>? _answer;
+    private bool _formOpen;
+    private bool _confirmOpen;
+    private TaskCompletionSource<bool>? _confirmation;
+
+    private BitDialog _dialog = default!;
+    private bool _dialogOpen;
+    private bool _blockingOpen;
+
+    private bool _panelOpen;
+    private bool _modelessOpen;
+    private bool _strictOpen;
+    private bool _looseOpen;
+
+    private bool _navOpen;
+    private bool _navPlainOpen;
+    private readonly List<BitMenuButtonItem> _menuItems = [new() { Text = "One", Key = "one" }, new() { Text = "Two", Key = "two" }];
+    private readonly List<BitNavItem> _navItems =
+    [
+        new() { Text = "Next", IconName = BitIconName.Forward, Url = "/e2e/surface-back/next" },
+        new() { Text = "Part", IconName = BitIconName.Down, Url = "/e2e/surface-back#back-part" },
+        // Two addresses the router does not serve, which the tests answer.
+        new() { Text = "Elsewhere", IconName = BitIconName.Link, Url = "https://elsewhere.test/page" },
+        new() { Text = "Unrouted", IconName = BitIconName.Link, Url = "/unrouted/page" },
+    ];
+
+    protected override void OnInitialized() => Navigation.LocationChanged += HandleLocationChanged;
+
+    public void Dispose() => Navigation.LocationChanged -= HandleLocationChanged;
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _navigations++;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<bool> Ask()
+    {
+        _log.Add("asked");
+        _answer = new();
+        StateHasChanged();
+        var answer = await _answer.Task;
+        _answer = null;
+        return answer;
+    }
+
+    private async Task<bool> Confirm()
+    {
+        _log.Add("asked");
+        _confirmation = new();
+        _confirmOpen = true;
+        StateHasChanged();
+        return await _confirmation.Task;
+    }
+
+    private async Task CloseThenGoBack()
+    {
+        _modalOpen = false;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("history.back");
+    }
+
+    private void Swap()
+    {
+        _modalOpen = false;
+        _panelOpen = true;
+    }
+
+    private async Task CloseThenNavigate()
+    {
+        _modalOpen = false;
+        StateHasChanged();
+        await Task.Delay(_delay);
+        Navigation.NavigateTo("/e2e/surface-back/next");
+    }
+
+    private void Filter() => Navigation.NavigateTo($"/e2e/surface-back?filter={++_filter}", replace: true);
+
+    private async Task ShowModal()
+    {
+        RenderFragment content = @<div id="service-modal-content">
+            <button id="service-modal-navigate" @onclick="@(() => Navigation.NavigateTo("/e2e/surface-back/next"))">Navigate</button>
+        </div>;
+
+        var modal = await ModalService.Show(content, new BitModalParameters { CloseOnBack = true, AriaLabel = "Service modal", CloseOnNavigation = false });
+        await modal.Result;
+        _log.Add($"service-modal:{modal.IsDismissed}");
+    }
+
+    private async Task ShowPanel()
+    {
+        RenderFragment content = @<div id="service-panel-content">Panel</div>;
+
+        var panel = await PanelService.Show(content, new BitPanelParameters { CloseOnBack = true, AriaLabel = "Service panel" });
+        await panel.Result;
+        _log.Add($"service-panel:{panel.IsDismissed}");
+    }
+}

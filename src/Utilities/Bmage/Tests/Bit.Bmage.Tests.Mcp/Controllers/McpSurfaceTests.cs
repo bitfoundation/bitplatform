@@ -28,7 +28,7 @@ public class McpSurfaceTests
     [TestMethod]
     public void Tools_TheProductToolsAllCarryTheBmageWord()
     {
-        foreach (var name in new[] { "GetBmageOverview", "SearchBmage", "GetBmageSetupGuide", "GetBmageApiDetails", "GetBmageRecipes", "GetBmageRecipe", "GetBmageDocument", "ReviewBmageCode", "RunBmagePipeline" })
+        foreach (var name in new[] { "GetBmageOverview", "SearchBmage", "GetBmageSetupGuide", "GetBmageApiDetails", "GetBmageRecipe", "GetBmageDocument", "ReviewBmageCode", "RunBmagePipeline" })
         {
             CollectionAssert.Contains(ToolNames, name, $"The server has no '{name}' tool.");
         }
@@ -80,7 +80,8 @@ public class McpSurfaceTests
 
         var mentioned = ToolNames.Count(name => overview.Contains(name, StringComparison.Ordinal));
 
-        Assert.IsLessThanOrEqualTo(ToolNames.Length / 2, mentioned,
+        // The six tools of its "How to work" order are named on purpose; a directory would name nearly all of them.
+        Assert.IsLessThanOrEqualTo(ToolNames.Length * 2 / 3, mentioned,
                                    $"The overview names {mentioned} of {ToolNames.Length} tools, which is a tool directory.");
     }
 
@@ -102,7 +103,7 @@ public class McpSurfaceTests
     [TestMethod]
     public void SetupGuidesAndRecipes_EveryToolTheyName_Exists()
     {
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             AssertEveryToolReferenceResolves(BmageSetupGuide.Get(mode)!, $"the {mode} setup guide");
         }
@@ -195,7 +196,7 @@ public class McpSurfaceTests
                             $"The guide '{document.Name}' reads differently through the resource.");
         }
 
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             Assert.AreEqual(controller.GetBmageSetupGuide(mode), McpResources.Setup(mode));
         }
@@ -245,7 +246,7 @@ public class McpSurfaceTests
 
         var setup = McpResources.Setup("electron");
 
-        foreach (var mode in BmageSetupGuide.RenderModes)
+        foreach (var mode in BmageSetupGuide.HostingModels)
         {
             StringAssert.Contains(setup, mode);
         }

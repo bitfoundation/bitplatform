@@ -39,7 +39,8 @@ public static class BswupProgressCatalog
                 new() { Id = "bit-bswup-error-message", Role = "The human-readable message of the failure." },
                 new() { Id = "bit-bswup-error-details", Role = "The structured detail of the failure (reason, url, hash)." },
                 new() { Id = "bit-bswup-error-retry", Role = "Retries the install." },
-                new() { Id = "bit-bswup-reload", Role = "The update-ready button, and with AutoReload off the only way a finished update surfaces. Rendered OUTSIDE the overlay, so it can appear while the overlay stays hidden - which is what an update already staged at page load needs (it never produced a progress event to reveal the splash), and what ShowOnUpdate=\"false\" needs on every update.", RenderedByComponent = true },
+                new() { Id = "bit-bswup-reload", Role = "The update-ready button, and with AutoReload off the only way a finished update surfaces. It also appears when a tab's canReload holds an automatic reload back. Rendered OUTSIDE the overlay, so it can appear while the overlay stays hidden - which is what an update already staged at page load needs (it never produced a progress event to reveal the splash), and what ShowOnUpdate=\"false\" needs on every update.", RenderedByComponent = true },
+                new() { Id = "bit-bswup-reload-held", Role = "The note next to the button, shown when accepting the update did nothing because another open tab's canReload holds it back. Its text is also what the status region then announces.", RenderedByComponent = true },
                 new() { Id = "bit-bswup-reload-status", Role = "A visually hidden role=\"status\" region: revealing a display:none button is silent for screen readers, so the announcement rides here.", RenderedByComponent = true },
             ],
             RuntimeConfig = "BitBswupProgress.config({ autoReload, showLogs, showAssets, hideApp, autoHide, showOnUpdate }) - each value overrides the matching parameter for the rest of the session.",
@@ -52,7 +53,7 @@ public static class BswupProgressCatalog
             [
                 "The splash is painted for a BACKGROUND UPDATE as well as a first install, so the user sees an update being fetched. ShowOnUpdate=\"false\" makes it first-install only, for a take-over splash that should not paint over a running app; the update then surfaces through AutoReload or the reload button alone.",
                 "The component emits no inline <script>: its parameters are published as data-bit-bswup-* attributes that the script reads at load. That is what makes it work under a strict Content-Security-Policy and when rendered by an interactive Blazor renderer.",
-                "ChildContent replaces the default splash markup; the component keeps configuring itself and drives whichever documented ids your markup includes - plus the --bit-bswup-percent / --bit-bswup-percent-text CSS variables it sets on #bit-bswup. Do not render your own #bit-bswup-reload or #bit-bswup-reload-status - the component always renders those two itself, and a duplicate id would shadow the working button.",
+                "ChildContent replaces the default splash markup; the component keeps configuring itself and drives whichever documented ids your markup includes - plus the --bit-bswup-percent / --bit-bswup-percent-text CSS variables it sets on #bit-bswup. Do not render your own #bit-bswup-reload, #bit-bswup-reload-held or #bit-bswup-reload-status - the component always renders those itself, and a duplicate id would shadow the working button.",
                 "Handler names an ADDITIONAL function called after the built-in handling, so custom behavior layers on instead of replacing the UI. Pointing it at bitBswupHandler itself is detected and ignored.",
                 "In a standalone WebAssembly app the component cannot render early enough to be the first-install splash (Blazor only starts once the install finishes) - write the splash markup into index.html instead, as Sample/BasicSample/wwwroot/index.html does.",
             ]
@@ -138,9 +139,9 @@ public static class BswupProgressCatalog
     // renders them in.
     private static readonly Dictionary<string, string> _descriptions = new(StringComparer.Ordinal)
     {
-        ["AutoReload"] = "Activate a finished update immediately (reloading every open tab). Set it to false to show the reload button and let the user accept the update instead. First installs are unaffected - they always complete the seamless claim-and-start flow with no reload.",
+        ["AutoReload"] = "Activate a finished update immediately (reloading every open tab). Set it to false to show the reload button and let the user accept the update instead. A tab whose canReload option returns false holds the automatic reload back, and the button is shown then too. First installs are unaffected - they always complete the seamless claim-and-start flow with no reload.",
         ["ShowOnUpdate"] = "Drive the splash during a background update - one downloading behind an already-installed, running app - as well as during a first install. Set it to false when the splash is a full-viewport take-over that should not paint over a live UI; progress still reaches a custom Handler, and the finished update still surfaces through AutoReload or the reload button.",
-        ["HideApp"] = "Hide the app container while the first install downloads.",
+        ["HideApp"] = "Hide the app container while the splash shows a download. After an update's download the app comes back, with the reload button when the update waits.",
         ["AppContainer"] = "Selector of the element to hide while installing (used with HideApp). An invalid selector is tolerated - the splash still works, only the hiding is skipped.",
         ["AutoHide"] = "Hide the splash automatically when the download finishes.",
         ["ShowAssets"] = "List each downloaded asset inside the splash.",

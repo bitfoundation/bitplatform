@@ -25,7 +25,7 @@ public class CompletionTests : McpTestBase
 
         using (Assert.Scope())
         {
-            CollectionAssert.AreEquivalent(new[] { "wasm", "web-app", "server", "hybrid", "unknown" }, completion.Values.ToArray());
+            CollectionAssert.AreEquivalent(new[] { "standalone-wasm", "web-app", "server", "hybrid", "unknown" }, completion.Values.ToArray());
             Assert.AreEqual(5, completion.Total);
             Assert.AreNotEqual(true, completion.HasMore);
         }
@@ -38,8 +38,8 @@ public class CompletionTests : McpTestBase
 
         using (Assert.Scope())
         {
-            // "unknown" contains a w, so it is offered too - but after the two that start with one.
-            Assert.AreSequenceEqual(new[] { "wasm", "web-app", "unknown" }, completion.Values);
+            // "standalone-wasm" and "unknown" contain a w, so they are offered too - but after the one that starts with one.
+            Assert.AreSequenceEqual(new[] { "web-app", "standalone-wasm", "unknown" }, completion.Values);
             Assert.DoesNotContain("server", completion.Values);
             Assert.DoesNotContain("hybrid", completion.Values);
         }

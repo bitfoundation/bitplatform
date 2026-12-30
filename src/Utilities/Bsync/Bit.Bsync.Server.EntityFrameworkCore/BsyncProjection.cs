@@ -1,6 +1,8 @@
 ﻿using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Bit.Bsync;
 
@@ -25,10 +27,10 @@ public abstract class BsyncProjection
     }
 
     /// <summary>
-    /// Notes the pending changes before saving; the returned steps publish them after saving, and note in
+    /// Notes the pending changes before saving, one step per changed row; the steps publish them after saving, and note in
     /// <paramref name="published"/> what they changed.
     /// </summary>
-    internal abstract List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published);
+    internal abstract List<BsyncProjectionStep> Capture(DbContext context, BsyncPublishedScopes published);
 
     private sealed class Typed<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TDocument,
@@ -37,64 +39,95 @@ public abstract class BsyncProjection
         where TDocument : class, IBsyncEntity, new()
         where TEntity : class, new()
     {
-        internal override List<Func<DbContext, DbTransaction, CancellationToken, Task>> Capture(DbContext context, BsyncPublishedScopes published)
-        {
-            var mapping = set.Map(context.Model);
-            var steps = new List<Func<DbContext, DbTransaction, CancellationToken, Task>>();
-            foreach (var entry in context.ChangeTracker.Entries<TEntity>())
-            {
-                var entity = entry.Entity;
-                switch (entry.State)
-                {
-                    case EntityState.Deleted:
-                        // The row leaves the scope it was stored in, also when the application changed its scope column first.
-                        var (scope, id) = (StoredScope(entry), mapping.IdOf(entity));
-                        steps.Add(async (_, transaction, cancellationToken) =>
-                            published.Add(publisher, scope, await publisher.DeleteAsync(scope, id, transaction, cancellationToken).ConfigureAwait(false)));
-                        break;
-                    case EntityState.Modified:
-                        // A row moved to another scope leaves the old one: its replicas get a tombstone instead of keeping a
-                        // document that no longer belongs to them. (The key of a tracked row cannot change.)
-                        var (stored, moved) = (StoredScope(entry), mapping.IdOf(entity));
-                        if (!string.Equals(stored, set.ScopeOf(entity), StringComparison.Ordinal))
-                        {
-                            steps.Add(async (_, transaction, cancellationToken) =>
-                                published.Add(publisher, stored, await publisher.DeleteAsync(stored, moved, transaction, cancellationToken).ConfigureAwait(false)));
-                        }
+        internal override List<BsyncProjectionStep> Capture(DbContext context, BsyncPublishedScopes published) =>
+            [.. context.ChangeTracker.Entries<TEntity>()
+                .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(entry => new Step(context, set, publisher, published, entry))];
 
-                        steps.Add((db, transaction, cancellationToken) => UpsertAsync(db, entity, transaction, cancellationToken));
-                        break;
-                    case EntityState.Added:
-                        // Read after saving, so store-generated values are included.
-                        steps.Add((db, transaction, cancellationToken) => UpsertAsync(db, entity, transaction, cancellationToken));
-                        break;
+        private sealed class Step(
+            DbContext context, BsyncEntitySet<TDocument, TEntity> set, IBsyncPublisher<TDocument> publisher, BsyncPublishedScopes published, EntityEntry<TEntity> entry) : BsyncProjectionStep
+        {
+            private readonly EntityState _state = entry.State;
+            private readonly BsyncEntitySet<TDocument, TEntity>.Mapping _mapping = set.Map(context.Model);
+            private string? _storedScope;
+
+            public override async Task PrepareAsync(CancellationToken cancellationToken)
+            {
+                if (_state == EntityState.Added)
+                {
+                    return;
+                }
+
+                // The row leaves the scope it was stored in, also when the application changed its scope column first. Its
+                // original values tell that scope only when it does not come from another row: the database is asked when
+                // they do not give one, or when the row seems to move or now refers to another row.
+                var (stored, current) = (set.ScopeOfColumns(entry.OriginalValues), TryScopeOf(entry.Entity));
+                if (stored is null || !string.Equals(stored, current, StringComparison.Ordinal) || RefersToAnotherRow())
+                {
+                    stored = await ReadScopeAsync(cancellationToken).ConfigureAwait(false) ?? stored ?? current;
+                }
+
+                _storedScope = stored;
+            }
+
+            public override async Task PublishAsync(DbTransaction transaction, CancellationToken cancellationToken)
+            {
+                // Read after saving, so store-generated values are included. (The key of a tracked row cannot change.)
+                var id = _mapping.IdOf(entry.Entity);
+                if (_state == EntityState.Deleted)
+                {
+                    await DeleteAsync(_storedScope ?? set.ScopeOf(entry.Entity), id, transaction, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
+                var scope = await SavedScopeAsync(cancellationToken).ConfigureAwait(false);
+                if (_storedScope is { } stored && !string.Equals(stored, scope, StringComparison.Ordinal))
+                {
+                    // A row moved to another scope leaves the old one: its replicas get a tombstone instead of keeping a
+                    // document that no longer belongs to them.
+                    await DeleteAsync(stored, id, transaction, cancellationToken).ConfigureAwait(false);
+                }
+
+                published.Add(publisher, scope, await publisher.UpsertAsync(scope, set.Document(context, entry.Entity), transaction, cancellationToken).ConfigureAwait(false));
+            }
+
+            private async Task DeleteAsync(string scope, string id, DbTransaction transaction, CancellationToken cancellationToken) =>
+                published.Add(publisher, scope, await publisher.DeleteAsync(scope, id, transaction, cancellationToken).ConfigureAwait(false));
+
+            /// <summary>
+            /// The scope of the saved row. An entity given only the foreign key of a row that is not loaded has no navigation
+            /// to it, which <see cref="BsyncEntitySet{TDocument, TEntity}.ScopeOf"/> may read: the database is asked then.
+            /// </summary>
+            private async Task<string> SavedScopeAsync(CancellationToken cancellationToken)
+            {
+                var scope = LacksIncludedRow() ? null : TryScopeOf(entry.Entity);
+                return scope ?? await ReadScopeAsync(cancellationToken).ConfigureAwait(false) ?? set.ScopeOf(entry.Entity);
+            }
+
+            /// <summary>The scope of the row in the database, or <see langword="null"/> when it is not there or has none (its parent is gone).</summary>
+            private async Task<string?> ReadScopeAsync(CancellationToken cancellationToken) =>
+                await set.Stored(context, _mapping.KeyOf(entry.Entity)).AsNoTrackingWithIdentityResolution().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false) is { } row
+                    ? TryScopeOf(row)
+                    : null;
+
+            private string? TryScopeOf(TEntity entity)
+            {
+                try
+                {
+                    return set.ScopeOf(entity);
+                }
+                catch (Exception)
+                {
+                    return null;
                 }
             }
 
-            return steps;
+            private bool RefersToAnotherRow() =>
+                entry.Properties.Any(p => p.Metadata.IsForeignKey() && !Equals(p.OriginalValue, p.CurrentValue));
 
-            async Task UpsertAsync(DbContext db, TEntity entity, DbTransaction transaction, CancellationToken cancellationToken)
-            {
-                var scope = set.ScopeOf(entity);
-                published.Add(publisher, scope, await publisher.UpsertAsync(scope, set.Document(db, entity), transaction, cancellationToken).ConfigureAwait(false));
-            }
-        }
-
-        /// <summary>
-        /// The scope of the row as stored: <see cref="BsyncEntitySet{TDocument, TEntity}.ScopeOf"/> of a copy holding the
-        /// entry's original values. A <c>ScopeOf</c> that reads a navigation finds none on that copy; the row's current
-        /// scope is used then.
-        /// </summary>
-        private string StoredScope(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity> entry)
-        {
-            try
-            {
-                return set.ScopeOf((TEntity)entry.OriginalValues.ToObject());
-            }
-            catch (NullReferenceException)
-            {
-                return set.ScopeOf(entry.Entity);
-            }
+            private bool LacksIncludedRow() =>
+                entry.References.Any(r => r.CurrentValue is null && r.Metadata is INavigation { IsOnDependent: true, IsEagerLoaded: true } navigation
+                    && navigation.ForeignKey.Properties.All(p => entry.Property(p.Name).CurrentValue is not null));
         }
     }
 }

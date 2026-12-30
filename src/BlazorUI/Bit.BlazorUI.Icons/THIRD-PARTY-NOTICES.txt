@@ -2,7 +2,7 @@
 stylesheet of its own (wwwroot/fonts, styles/bit.blazorui.icons.<set>.css) and each under its own license.
 
 ==== BEGIN fluent ====
-This package ships glyphs of Fluent UI System Icons 1.1.348 (wwwroot/fonts/FluentSystemIcons-Resizable.1.1.348.89917192.woff2), from
+This package ships glyphs of Fluent UI System Icons 1.1.348 (wwwroot/fonts/FluentSystemIcons-Resizable.1.1.348.f4c6300b.woff2), from
 https://github.com/microsoft/fluentui-system-icons, under the license below.
 
 MIT License

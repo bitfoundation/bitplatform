@@ -9,6 +9,12 @@ internal static class BitNavBarJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.NavBar.scrollItemIntoView", containerId, null);
     }
 
+    // Whether the last click was on a link to a place in the page, followed in this tab.
+    internal static ValueTask<bool> BitNavBarIsInPageClick(this IJSRuntime jsRuntime)
+    {
+        return jsRuntime.Invoke<bool>("BitBlazorUI.NavBar.isInPageClick");
+    }
+
     internal static ValueTask BitNavBarSetupWheel(this IJSRuntime jsRuntime, string containerId)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.NavBar.setupWheel", containerId);

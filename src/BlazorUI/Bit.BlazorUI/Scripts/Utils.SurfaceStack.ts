@@ -2,7 +2,9 @@
     export namespace Utils {
 
         // What takes part in the stack: the panels, modals and dialogs, and what marks itself with data-bit-surface - a
-        // component that covers the page for a while without being one of them (a full-screen editor).
+        // component that covers the page for a while without being one of them (a full-screen editor, a navigation drawer).
+        // One marked data-bit-surface="idle" is open without covering the page right now - a drawer that is a column on the
+        // screen of the moment - and only keeps its place among the ones opened before and after it (takesLayer).
         export const SURFACES = '.bit-pnl, .bit-mdl, .bit-dlg, [data-bit-surface]';
 
         // The layers a surface and its popups read, from the bottom up.
@@ -76,6 +78,10 @@
                 // Closed at some point since the last look, even if it is open again by now.
                 if (record.attributeName === 'inert' && record.oldValue !== null && stack.includes(target)) {
                     Utils._closedSurfaces.add(target);
+                }
+                // Covers the page from now on, or no longer.
+                if (record.attributeName === 'data-bit-surface' && stack.includes(target)) {
+                    changed = true;
                 }
             }
 
@@ -206,7 +212,8 @@
         // is stacked by that box, and one that is not on the screen - gone with the closed surface it is inside of, or
         // hidden by its Visibility - covers nothing until it is back.
         export function takesLayer(root: HTMLElement) {
-            if (root.parentElement?.closest('.bit-pnl[inert], .bit-mdl[inert], .bit-dlg[inert]')) return false;
+            if (root.getAttribute('data-bit-surface') === 'idle') return false;
+            if (root.parentElement?.closest('.bit-pnl[inert], .bit-mdl[inert], .bit-dlg[inert], [data-bit-surface][inert]')) return false;
 
             const style = getComputedStyle(root);
             if (style.position === 'absolute' || style.visibility === 'hidden') return false;

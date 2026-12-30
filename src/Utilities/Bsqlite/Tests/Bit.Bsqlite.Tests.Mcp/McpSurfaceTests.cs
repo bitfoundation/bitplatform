@@ -192,7 +192,7 @@ public class McpSurfaceTests
     {
         var tool = _tools.Single(tool => tool.Name == "GetBsqliteSetupGuide");
 
-        CollectionAssert.AreEquivalent(BsqliteSetupGuide.Scenarios, EnumOf(tool, "scenario"));
+        CollectionAssert.AreEquivalent(BsqliteSetupGuide.Scenarios, EnumOf(tool, "hostingModel"));
     }
 
     [TestMethod]

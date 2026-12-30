@@ -66,7 +66,7 @@ public static class BsqliteCompletions
         };
     }
 
-    // "hosting" is deliberately missing here: its values are declared with [AllowedValues] on the prompt,
+    // "hostingModel" is deliberately missing here: its values are declared with [AllowedValues] on the prompt,
     // which the SDK completes from on its own, and anything this returned would be merged with that rather
     // than replace it - the same value offered to someone twice. "scenario" is here because the setup
     // resource template has no attribute to declare its values with.

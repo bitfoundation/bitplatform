@@ -38,6 +38,74 @@ public static partial class BmotionSourceCatalog
     /// <summary>Every embedded source file, described.</summary>
     public static BmotionSourceFileDto[] SourceFiles => _sourceFileList.Value;
 
+    /// <summary>The guide's sections, as the list GetBmotionGuideSection answers with when it is called without a heading.</summary>
+    public static string RenderGuideIndex()
+    {
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# Bit.Bmotion guide").AppendLine();
+        builder.AppendLine("The library's README, section by section. Call `GetBmotionGuideSection(heading: \"...\")` for one of them.").AppendLine();
+
+        foreach (var section in GuideSections)
+        {
+            builder.AppendLine($"{new string(' ', (section.Level - 2) * 2)}- {section.Heading} ({section.Lines} lines)");
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// The source files whose kind is <paramref name="filter"/>, else those whose path, title or keywords contain it;
+    /// every file when there is no filter.
+    /// </summary>
+    public static BmotionSourceFileDto[] FilterSourceFiles(string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter)) return SourceFiles;
+
+        var term = filter.Trim();
+
+        // A kind is matched exactly and on its own first: most paths start with "Demo/", so as a substring
+        // the kind "Demo" would be nearly every file there is.
+        var kind = SourceFiles.Where(file => file.Kind.Equals(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        if (kind.Length > 0) return kind;
+
+        return [.. SourceFiles.Where(file => file.Path.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                          || (file.Title?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                                          || (file.Keywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))];
+    }
+
+    /// <summary>The files GetBmotionSourceFile can hand out, as the list it answers with when it is called without a path.</summary>
+    public static string RenderSourceIndex(string? filter = null)
+    {
+        var files = FilterSourceFiles(filter);
+
+        if (files.Length == 0) return $"No source file matches the filter '{filter}'. Call GetBmotionSourceFile with no arguments for every file.";
+
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# Bit.Bmotion source files").AppendLine();
+        builder.AppendLine("Working code this server can hand out verbatim. Call `GetBmotionSourceFile(path: \"...\")` for one. Narrow the list with `filter`.").AppendLine();
+
+        foreach (var group in files.GroupBy(file => file.Kind))
+        {
+            builder.AppendLine($"## {group.Key}").AppendLine();
+
+            foreach (var file in group)
+            {
+                builder.Append($"- `{file.Path}` ({file.Lines} lines)");
+                if (string.IsNullOrEmpty(file.Slug) is false) builder.Append($" - {file.Title}, the page at /{file.Slug}");
+                if (file.Description is not null) builder.Append($" - {file.Description}");
+                if (string.IsNullOrEmpty(file.Keywords) is false) builder.Append($" Covers: {file.Keywords}.");
+                builder.AppendLine();
+            }
+
+            builder.AppendLine();
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>
     /// The guide text under <paramref name="heading"/>, including its sub-sections. Matching is
     /// case- and punctuation-insensitive, so "layout shared elements" finds

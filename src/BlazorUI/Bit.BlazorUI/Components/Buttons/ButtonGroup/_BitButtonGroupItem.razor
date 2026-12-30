@@ -48,7 +48,7 @@ else
     <a @ref="_element"
        @onclick="HandleOnClick"
        @onfocus="HandleOnFocus"
-       href="@(isInteractive ? href : null)"
+       href="@(isInteractive ? ButtonGroup.ResolveHref(href) : null)"
        target="@ButtonGroup.GetTarget(Item)"
        rel="@(isInteractive ? ButtonGroup.GetItemRel(Item) : null)"
        role="@anchorRole"

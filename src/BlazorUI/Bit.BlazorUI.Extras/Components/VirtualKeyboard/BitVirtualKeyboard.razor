@@ -10,7 +10,7 @@
      id="@_RootId"
      role="group"
      aria-roledescription="@ActiveStrings.RoleDescription"
-     aria-label="@(AriaLabel ?? _compiled.Name)"
+     aria-label="@(ResolveAriaLabel() ?? _compiled.Name)"
      data-bit-esc="@EscapeClaim"
      data-bit-vkb-v="@_keysVersion.ToString(CultureInfo.InvariantCulture)"
      style="@StyleBuilder.Value"

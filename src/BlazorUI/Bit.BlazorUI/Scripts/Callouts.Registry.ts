@@ -34,6 +34,10 @@
             Callouts._relocationHooks.push(hook);
         }
 
+        // Dismisses the innermost open callout (Callouts.closeTop), for a script that has to without bringing the whole of
+        // Callouts.ts along. Set by that script as it loads: with none there is no callout open either.
+        export let _closeTop: (() => void) | null = null;
+
         // True when the node lives inside the anchor component of one of the open callouts (e.g. the
         // SearchBox input that owns the suggestion callout). Used so that a scroll/resize while that input
         // is focused - typically caused by the on-screen keyboard moving the page - re-anchors the callout
@@ -156,6 +160,12 @@
         alignmentOffset: number;
         arrowPadding: number;
         rootId: string;
+        // The element the callout was opened against (see componentOf).
+        component?: HTMLElement;
+        // Whether the component changed size since the callout was last placed against it (see observeComponent).
+        resized?: boolean;
+        // Whether the component was found moved at the last frame (see follow).
+        followed?: boolean;
         // The center of the component on the screen when the callout was last placed against it (see recordAnchor).
         anchorX?: number;
         anchorY?: number;

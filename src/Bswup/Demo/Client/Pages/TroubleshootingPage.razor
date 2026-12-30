@@ -100,6 +100,17 @@
     are not bound by it.
 </p>
 
+<h3 id="held-back-update">A finished update isn't applied</h3>
+<p>
+    <strong>Cause.</strong> An open tab of the app returns <code>false</code> from its
+    <a href="script-options#canreload"><code>canReload</code></a>, or <code>AutoReload</code> is
+    <code>false</code> and nobody accepted the update.
+</p>
+<p>
+    <strong>Fix.</strong> Finish the work in that tab or close it, then accept the update again. For an update
+    that can't wait, call <a href="javascript-api#skipwaiting"><code>BitBswup.skipWaiting({ force: true })</code></a>.
+</p>
+
 <h3 id="no-update-button">An update downloads but the reload button never appears</h3>
 <p>
     <strong>Cause.</strong> Usually custom splash markup written before v-10-6-0. The built-in handling no

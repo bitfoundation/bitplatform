@@ -158,10 +158,10 @@ public class McpSurfaceTests
     {
         var tool = _tools.Single(tool => tool.Name == "GetBonboardingSetupGuide");
 
-        var values = tool.JsonSchema.GetProperty("properties").GetProperty("renderMode").GetProperty("enum")
+        var values = tool.JsonSchema.GetProperty("properties").GetProperty("hostingModel").GetProperty("enum")
                          .EnumerateArray().Select(value => value.GetString()).ToArray();
 
-        CollectionAssert.AreEquivalent(BonboardingSetupGuide.RenderModes, values);
+        CollectionAssert.AreEquivalent(BonboardingSetupGuide.HostingModels, values);
     }
 
     [TestMethod]

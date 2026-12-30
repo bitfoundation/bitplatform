@@ -139,7 +139,7 @@ else
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"
        dir="@dir"
-       href="@(Disabled is false && Loading is false ? Href : null)"
+       href="@(Disabled is false && Loading is false ? ResolveHref(Href) : null)"
        role="@anchorRole"
        autofocus="@autoFocus"
        title="@title"

@@ -31,4 +31,9 @@ public enum BitPanelDismissReason
     /// The user clicked the close button the panel renders in its own header.
     /// </summary>
     CloseButton,
+
+    /// <summary>
+    /// The user went back, on a panel with <see cref="BitPanel.CloseOnBack"/>.
+    /// </summary>
+    Back,
 }

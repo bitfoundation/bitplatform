@@ -629,7 +629,9 @@ public static class BlazorUISearchIndex
             // The generic words - package, services, script, tag - stay prose, or "tag" would put four
             // setup guides between BitTag and its own parameters.
             entries.Add(new Entry("Setup guide", model, "Hosting model", $"GetBitBlazorUISetupGuide(hostingModel: \"{model}\")",
-                "install package nuget register services AddBitBlazorUIServices stylesheet script tag imports namespace setup wiring", string.Empty)
+                "install package nuget register services AddBitBlazorUIServices stylesheet script tag imports namespace setup wiring",
+                // The render modes the tool reads as a Web App, whose name says neither of them.
+                model == "web-app" ? "wasm InteractiveWebAssembly InteractiveAuto" : string.Empty)
             {
                 AliasPhrases = ["install", "nuget", "register", "addbitblazoruiservices", "stylesheet", "setup", "wiring"]
             });

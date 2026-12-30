@@ -7,6 +7,7 @@ namespace Bit.BlazorUI;
 public partial class BitCard : BitComponentBase
 {
     private string? _rel;
+    private BitInPageHref? _inPageHref;
     private ElementReference _stretchedRef;
 
     // The tag the root is rendered as, resolved from Element whenever the parameters change rather than on every render.
@@ -131,6 +132,8 @@ public partial class BitCard : BitComponentBase
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
 
 
     /// <summary>
@@ -153,6 +156,12 @@ public partial class BitCard : BitComponentBase
     /// This is the slot for whatever acts on the card as a whole - an overflow menu, a dismiss button, a
     /// status tag. It sits beside the title rather than inside it, so it can hold real controls, and it is
     /// raised above the stretched link of a card that has an <see cref="Href"/> so those controls stay clickable.
+    /// <br />
+    /// Where the title and the actions do not fit side by side, the actions move to a line of their own under it, except
+    /// under a <see cref="HeaderTemplate"/>, which lays itself out. A control whose width changes as it is used (a button
+    /// with a longer label while it loads) can cross that limit and move under the pointer: give it the width of its
+    /// longest label, or keep the header on one line with a <c>flex-wrap: nowrap</c> in the <c>Header</c> of
+    /// <see cref="Styles"/>.
     /// </remarks>
     [Parameter] public RenderFragment? Actions { get; set; }
 
@@ -1082,4 +1091,18 @@ public partial class BitCard : BitComponentBase
 
     // A stretched link or button with nothing else to be named by is labelled by the root (aria-labelledby).
     internal override bool _NeedsRootId => _HasStretchedControl;
+
+    // An in-page href names the page it is on (see BitInPageHref), any other one is rendered as it is.
+    private string? ResolveHref(string? href)
+        => BitInPageHref.IsInPage(href) ? (_inPageHref ??= new(_serviceProvider, () => InvokeAsync(StateHasChanged))).Resolve(href!) : href;
+
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        _inPageHref?.Dispose();
+
+        await base.DisposeAsync(disposing);
+    }
 }

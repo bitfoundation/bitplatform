@@ -58,6 +58,7 @@ public class BitRootClassContractTests
         ["BitAiMessageActions"] = ["BitAiChatMessage"],
         ["BitAiPromptInput"] = ["BitButton"],
         ["BitAvatarGroup"] = ["BitPersona"],
+        ["BitCard"] = ["BitCallout", "BitDialog", "BitDropMenu", "BitMenuButton", "BitModal", "BitPanel", "BitTooltip"],
         ["BitCarousel"] = ["BitCarouselItem"],
         ["BitDialog"] = ["BitModal"],
         ["BitMarkdownEditor"] = ["BitMarkdownViewer"],
@@ -67,6 +68,7 @@ public class BitRootClassContractTests
         ["BitPivot"] = ["BitPivotItem"],
         ["BitPopConfirm"] = ["BitCallout"],
         ["BitSwiper"] = ["BitSwiperItem"],
+        ["BitTransferList"] = ["BitListBox"],
     };
 
     private static readonly Type[] _typeArguments = [typeof(object), typeof(int), typeof(string), typeof(double), typeof(DateTimeOffset)];

@@ -42,6 +42,8 @@ public partial class BitLink : BitComponentBase
 
     private bool _locationSubscribed;
 
+    private BitInPageHref? _inPageHref;
+
     private static readonly Dictionary<BitNavAriaCurrent, string> _ariaCurrentMap = new()
     {
         [BitNavAriaCurrent.Page] = "page",
@@ -422,11 +424,12 @@ public partial class BitLink : BitComponentBase
                 : Href.HasValue() ? null : "-1"
             : TabIndex;
 
-        // Only a link that follows the URL listens to it, so the links of a page that never asks for it cost
-        // nothing; one that is given a Match later on starts listening then.
+        // Only a link that follows the URL listens to it here, so the links of a page that never asks for it cost
+        // nothing; one that is given a Match later on starts listening then. An in-page Href listens on its own
+        // (BitInPageHref).
         if (Match.HasValue && _locationSubscribed is false)
         {
-            _navigationManager.LocationChanged += OnLocationChanged;
+            _navigationManager.TryAddLocationChanged(OnLocationChanged);
             _locationSubscribed = true;
         }
 
@@ -495,9 +498,14 @@ public partial class BitLink : BitComponentBase
 
     private bool IsFocusable() => Disabled is false || AllowDisabledFocus;
 
+    // Called for an in-page Href alone.
+    private string GetInPageHref()
+        => (_inPageHref ??= new(_navigationManager, () => InvokeAsync(StateHasChanged))).Resolve(Href!);
+
     private bool IsUrlMatch()
     {
         if (Match.HasValue is false || Href.HasNoValue() || Href!.StartsWith('#')) return false;
+        if (_navigationManager.TryGetUri() is null) return false;
 
         var (currentUrl, currentPath) = BitNavUrlMatcher.GetCurrentUrl(_navigationManager);
 
@@ -546,8 +554,10 @@ public partial class BitLink : BitComponentBase
 
         if (_locationSubscribed)
         {
-            _navigationManager.LocationChanged -= OnLocationChanged;
+            _navigationManager.TryRemoveLocationChanged(OnLocationChanged);
         }
+
+        _inPageHref?.Dispose();
 
         await base.DisposeAsync(disposing);
     }

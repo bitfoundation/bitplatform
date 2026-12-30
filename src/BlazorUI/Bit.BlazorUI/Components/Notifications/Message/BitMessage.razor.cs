@@ -1062,6 +1062,9 @@ public partial class BitMessage : BitComponentBase
     // Two class names too many for the markup to piece together in an attribute of its own.
     private string _ContentClass => $"bit-msg-cnt{(_IsMultiline ? " bit-msg-mcn" : "")}{(_IsClamped ? " bit-msg-clp" : "")}";
 
+    // The actions of a single-line message are level with the round buttons where it has any, folded or not.
+    private string _ActionsClass => $"bit-msg-act{(_IsMultiline ? " bit-msg-mac" : _HasExpander || _IsDismissable ? " bit-msg-abt" : "")}";
+
     // A title sits on the same line as the content unless the message has room for a second line. The row
     // layout is only opted into when there is actually a title, so a message without one renders as before.
     private bool _IsTitleInline => _HasTitle && _IsMultiline is false && _IsExpanded is false;

@@ -105,6 +105,60 @@ private void HandleOnSelectItem(BitListBoxOption<string> item) => eventsLog = $"
 private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = $""Deselected {item.Text}"";";
 
     private readonly string example9RazorCode = @"
+<BitListBox Label=""Shipping"" TItem=""BitListBoxOption<string>"" TValue=""string"" DefaultValue=""@(""standard"")"">
+    <Options>
+        <BitListBoxOption Text=""Standard"" Description=""3 to 5 days, free"" Value=""@(""standard"")"" />
+        <BitListBoxOption Text=""Express"" Description=""Next day, $9.99"" Value=""@(""express"")"" />
+        <BitListBoxOption Text=""Pick up"" Description=""From a store near you"" Value=""@(""pickup"")"" />
+    </Options>
+    <ItemTemplate Context=""item"">
+        <div style=""display: flex; gap: 1rem; justify-content: space-between;"">
+            <b>@item.Text</b>
+            <span>@item.Description</span>
+        </div>
+    </ItemTemplate>
+</BitListBox>";
+
+    private readonly string example10RazorCode = @"
+<BitListBox Label=""Default"" TItem=""BitListBoxOption<string>"" TValue=""string"" />
+
+<BitListBox Label=""EmptyText"" TItem=""BitListBoxOption<string>"" TValue=""string"" EmptyText=""No fruit in season"" />
+
+<BitListBox Label=""EmptyTemplate"" TItem=""BitListBoxOption<string>"" TValue=""string"">
+    <EmptyTemplate>
+        <BitIcon IconName=""@BitIconName.ShoppingCart"" /> Nothing is in season yet.
+    </EmptyTemplate>
+</BitListBox>";
+
+    private readonly string example11RazorCode = @"
+<BitListBox Label=""Basket"" TItem=""BitListBoxOption<string>"" TValue=""string""
+            MultiSelect
+            EmptyText=""The basket is empty""
+            OnActivateItem=""item => basket = [.. basket.Where(fruit => fruit != item.Text)]"">
+    @foreach (var fruit in basket)
+    {
+        <BitListBoxOption @key=""fruit"" Text=""@fruit"" Value=""@fruit"" />
+    }
+</BitListBox>
+
+<BitButton OnClick=""() => basket = fruits"">Fill it again</BitButton>";
+    private readonly string example11CsharpCode = @"
+private static readonly string[] fruits = [""Apple"", ""Banana"", ""Cherry"", ""Grape"", ""Orange""];
+
+private string[] basket = fruits;";
+
+    private readonly string example12RazorCode = @"
+<BitListBox Label=""Order numbers"" TItem=""BitListBoxOption<string>"" TValue=""string"" Virtualize MaxHeight=""16rem"" MultiSelect @bind-Values=""orderValues"">
+    @for (var i = 1; i <= 1_000; i++)
+    {
+        <BitListBoxOption @key=""i"" Text=""@($""Order {i}"")"" Value=""@($""{i}"")"" />
+    }
+</BitListBox>
+<div>Selected: <b>@(orderValues?.Count() ?? 0)</b></div>";
+    private readonly string example12CsharpCode = @"
+private IEnumerable<string?>? orderValues;";
+
+    private readonly string example13RazorCode = @"
 <!-- FontAwesome -->
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
@@ -123,7 +177,7 @@ private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = 
     <BitListBoxOption Text=""Taxi"" Icon=""@BitIconInfo.Bi(""taxi-front"")"" Value=""@(""taxi"")"" />
 </BitListBox>";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example14RazorCode = @"
 <style>
     .custom-class .bit-lbx-lst {
         border-width: 0.125rem;
@@ -158,7 +212,7 @@ private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = 
             Styles=""@(new() { List = ""border-radius: 0.75rem;"", Text = ""font-style: italic;"" })""
             Classes=""@(new() { SelectedItem = ""custom-selected"" })"">" + fruitOptions;
 
-    private readonly string example11RazorCode = @"
+    private readonly string example15RazorCode = @"
 <div dir=""rtl"">
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه"" TItem=""BitListBoxOption<string>"" TValue=""string"" DefaultValue=""@(""banana"")"">
         <BitListBoxOption Text=""سیب"" Value=""@(""apple"")"" />

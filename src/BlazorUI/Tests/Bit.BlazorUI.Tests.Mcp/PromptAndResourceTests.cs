@@ -154,7 +154,7 @@ public class PromptAndResourceTests : McpTestBase
 
         // Without this, a person picking the prompt out of a menu is asked to type a hosting model
         // with nothing to type it from.
-        foreach (var model in new[] { "web-app", "wasm", "server", "hybrid", "unknown" })
+        foreach (var model in new[] { "web-app", "standalone-wasm", "server", "hybrid", "unknown" })
         {
             CollectionAssert.Contains(values, model);
         }

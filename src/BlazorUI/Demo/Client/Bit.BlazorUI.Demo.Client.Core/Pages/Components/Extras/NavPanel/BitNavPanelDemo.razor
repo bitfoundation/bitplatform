@@ -238,6 +238,8 @@
                 <b>Placement</b> picks the edge (Start or End), and <b>ShowCloseButton</b> adds a close button (<b>CloseIcon</b>, <b>CloseIconName</b>,
                 <b>CloseAriaLabel</b>). <b>NoScrollLock</b>, <b>NoFocusTrap</b>, <b>NoRestoreFocus</b>,
                 <b>NoAutoClose</b> and <b>NoSwipe</b> opt out one by one; <b>NoOverlay</b> makes it non-modal.
+                With <b>CloseOnBack</b>, the browser's Back button - or the back gesture of a phone - closes the open drawer
+                instead of leaving the page.
             </div>
             <br />
             <div class="example-content">
@@ -260,10 +262,11 @@
                     <BitNavPanel @bind-IsOpen="behaviorIsOpen" Items="behaviorNavItems" NoOverlay NoAutoClose NoSwipe />
                 </div>
                 <div style="width:222px">
-                    <div>A drawer on every screen</div>
+                    <div>A drawer on every screen, closed by going back</div>
                     <BitToggleButton @bind-Checked="alwaysDrawerIsOpen" OnText="Close" OffText="Open" />
                     <BitNavPanel @bind-IsOpen="alwaysDrawerIsOpen"
                                  Items="alwaysDrawerNavItems"
+                                 CloseOnBack
                                  ShowCloseButton
                                  DrawerBreakpoint="BitNavPanelBreakpoint.Always" />
                 </div>
@@ -462,7 +465,44 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Color" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="Options" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                With <b>TItem</b> <b>BitNavOption</b> the items are written in Razor, as <b>BitNavOption</b> children of the
+                panel, so an <code>@@if</code> or an <b>AuthorizeView</b> decides which of them are there, and the
+                <b>Template</b> of one is written in place. The search box filters them the same way.
+                <b>TemplateRenderMode</b> decides whether that template fills the link or, as here, replaces it.
+                <b>AutoReorderOptions</b> keeps the arrow keys in the markup order when options are added later.
+            </div>
+            <br />
+            <BitToggle @bind-Value="isAdmin" Label="Is admin" Inline />
+            <br />
+            <div class="open-btn">
+                <BitToggleButton @bind-Checked="optionsIsOpen" OnText="Close" OffText="Open" />
+            </div>
+            <div style="width:222px">
+                <BitNavPanel @bind-IsOpen="optionsIsOpen" TItem="BitNavOption" AutoReorderOptions NoToggle>
+                    <BitNavOption Text="Home" IconName="@BitIconName.Home" Url="HomePage" />
+                    @if (isAdmin)
+                    {
+                        <BitNavOption Text="Management" IconName="@BitIconName.SettingsSecure">
+                            <BitNavOption Text="Users" IconName="@BitIconName.SecurityGroup" Url="UsersPage" />
+                            <BitNavOption Text="Roles" IconName="@BitIconName.Permissions" Url="RolesPage" />
+                        </BitNavOption>
+                    }
+                    <BitNavOption Text="Settings" IconName="@BitIconName.Equalizer" Url="SettingsPage" />
+                    <BitNavOption Text="Upgrade" Url="PricingPage" TemplateRenderMode="BitNavItemTemplateRenderMode.Replace">
+                        <Template>
+                            <BitCard FullWidth>
+                                <BitText Typography="BitTypography.Body2">Get more out of the app.</BitText>
+                                <BitLink Href="@context.Url">@context.Text</BitLink>
+                            </BitCard>
+                        </Template>
+                    </BitNavOption>
+                </BitNavPanel>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Color" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 <b>Color</b> colors the icons, the search box and the selection; <b>Accent</b> paints the panel
                 background and the hovered/selected item.
@@ -476,7 +516,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="External Icons" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="External Icons" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 The item <b>Icon</b>, <b>ToggleIcon</b>, <b>ChevronDownIcon</b>, <b>SearchIcon</b> and
                 <b>CloseIcon</b> take icons of any external library (FontAwesome, Bootstrap Icons, ...) and win
@@ -495,7 +535,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Size" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+        <DemoExample Title="Size" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
             <div>
                 <b>Size</b> scales the row height, the icons and the text of every item.
             </div>
@@ -519,7 +559,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
+        <DemoExample Title="Style & Class" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
             <div>
                 <b>Styles</b> / <b>Classes</b> reach every part of the panel; <b>NavStyles</b> / <b>NavClasses</b>
                 and <b>SearchBoxStyles</b> / <b>SearchBoxClasses</b> pass on to the nav and the search box. The
@@ -564,7 +604,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
+        <DemoExample Title="RTL" RazorCode="@example22RazorCode" CsharpCode="@example22CsharpCode" Id="example22">
             <div>
                 <b>Dir</b> <b>Rtl</b> mirrors the panel: it docks to the right, the indentation and chevrons flip,
                 and the closing swipe goes the other way.

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bit.Bonboarding.Demo.Server.Services;
 
 /// <summary>
-/// Assembles the wiring for one Blazor render mode: the checklist, plus the real files of this demo
+/// Assembles the wiring for one hosting model: the checklist, plus the real files of this demo
 /// where the demo is that render mode.
 /// <para>
 /// Four things have to be in place before the first tour shows, and none of them is caught at compile
@@ -18,7 +18,7 @@ namespace Bit.Bonboarding.Demo.Server.Services;
 /// </summary>
 public static partial class BonboardingSetupGuide
 {
-    public static readonly string[] RenderModes = ["server", "wasm", "auto", "standalone-wasm"];
+    public static readonly string[] HostingModels = ["server", "wasm", "auto", "standalone-wasm", "hybrid"];
 
     /// <summary>The demo files that make up its wiring - the demo is a Blazor Web App using InteractiveAuto.</summary>
     private static readonly string[] _hostingFiles =
@@ -31,16 +31,17 @@ public static partial class BonboardingSetupGuide
         "Demo/Client/_Imports.razor",
     ];
 
-    public static string? Get(string? renderMode)
+    public static string? Get(string? hostingModel)
     {
-        var mode = (renderMode ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
+        var mode = (hostingModel ?? string.Empty).Trim().ToLowerInvariant().Replace(" ", "-", StringComparison.Ordinal);
 
         mode = mode switch
         {
             "interactiveserver" or "blazor-server" => "server",
-            "webassembly" or "interactivewebassembly" or "blazor-wasm" => "wasm",
+            "webassembly" or "interactivewebassembly" => "wasm",
             "interactiveauto" => "auto",
-            "standalone" or "standalone-webassembly" or "standalone-wasm-app" => "standalone-wasm",
+            "standalone" or "standalone-webassembly" or "standalone-wasm-app" or "blazor-wasm" or "blazorwasm" or "blazor-webassembly" => "standalone-wasm",
+            "maui" or "blazor-hybrid" or "wpf" or "winforms" => "hybrid",
             _ => mode
         };
 
@@ -69,6 +70,8 @@ public static partial class BonboardingSetupGuide
                 """),
 
             "standalone-wasm" => StandaloneWasm(),
+
+            "hybrid" => Hybrid(),
 
             _ => null
         };
@@ -209,6 +212,74 @@ public static partial class BonboardingSetupGuide
             ```
 
             ### `Layout/MainLayout.razor`
+
+            ```razor
+            @inherits LayoutComponentBase
+
+            <main>@Body</main>
+
+            <BonboardingRoot />
+            ```
+
+            ### `_Imports.razor`
+
+            ```razor
+            @using Bit.Bonboarding
+            ```
+
+            There is no script tag to add: the library's JavaScript module is a static web asset it imports itself.
+            """).AppendLine();
+        builder.AppendLine(Next);
+
+        return builder.ToString();
+    }
+
+    private static string Hybrid()
+    {
+        var builder = new StringBuilder();
+
+        builder.AppendLine("# Setting Bonboarding up - Blazor Hybrid (MAUI, WPF, Windows Forms)").AppendLine();
+        builder.AppendLine("""
+            One app, one DI container: a `BlazorWebView` renders every component in the app's own process, and nothing is
+            prerendered. The tours run as they do in a browser, and progress is kept in the WebView's `localStorage`,
+            which lives in the app's own data and survives a restart.
+            """).AppendLine();
+        builder.AppendLine(Checklist).AppendLine();
+        builder.AppendLine("""
+            ## The files
+
+            ### `MauiProgram.cs`
+
+            ```csharp
+            using Bit.Bonboarding;
+
+            public static class MauiProgram
+            {
+                public static MauiApp CreateMauiApp()
+                {
+                    var builder = MauiApp.CreateBuilder();
+                    builder.UseMauiApp<App>();
+
+                    builder.Services.AddMauiBlazorWebView();
+
+                    builder.Services.AddBitBonboardingServices();
+
+                    return builder.Build();
+                }
+            }
+            ```
+
+            A WPF or Windows Forms app makes the same `AddBitBonboardingServices` call on the service collection it hands
+            its `BlazorWebView`.
+
+            ### `wwwroot/index.html` (the `<head>`)
+
+            ```html
+            <link rel="stylesheet" href="_content/Bit.Bonboarding/bit-bonboarding.css" />
+            <link rel="stylesheet" href="css/app.css" />
+            ```
+
+            ### The main layout
 
             ```razor
             @inherits LayoutComponentBase

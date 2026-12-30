@@ -58,7 +58,7 @@
     @* The name and the description follow the control the same way the tab index does: what the tag has of its
        own first, what came in with the attributes behind it, and both of them on the anchor or the button when
        the tag is one - a name left on a wrapper that has no role of its own is a name that may never be read. *@
-    var label = AriaLabel ?? splattedLabel;
+    var label = AriaLabelOverAttribute ?? splattedLabel;
 
     @* An aria-labelledby names the control the same way, so it moves onto the anchor or the button along with
        the aria-label, and stays with the root only where there is no control to carry it. *@
@@ -195,7 +195,7 @@
            data-bit-tag-dsm="@dismissKeyClaim"
            style="@Styles?.Content"
            class="bit-tag-cnt bit-tag-int @Classes?.Content"
-           href="@(Disabled ? null : Href)"
+           href="@(Disabled ? null : ResolveHref(Href))"
            role="@(Disabled ? "link" : null)"
            rel="@_rel"
            target="@Target"

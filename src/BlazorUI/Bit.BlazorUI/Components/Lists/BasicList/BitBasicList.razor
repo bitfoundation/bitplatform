@@ -2,6 +2,11 @@
 @inherits BitComponentBase
 @typeparam TItem
 
+@{
+    // On every render, not only one with rows, so a list left empty or loading holds on to no key of its old items.
+    _itemKeys.Clear();
+}
+
 @* The role comes ahead of the splatted attributes, since the last of two attributes of the same name wins: a role
    the page passes itself is kept, rather than replaced by this one or dropped along with its null. The label is
    written after them and only replaces the page's own while the list itself is named by the AriaLabel; otherwise
@@ -11,7 +16,7 @@
      role="@(_RootNamed ? "group" : null)"
      @attributes="SplattedHtmlAttributes"
      id="@_RootId"
-     aria-label="@(_LabelOnRoot ? AriaLabel : GetSplattedAttribute("aria-label"))"
+     aria-label="@(_LabelOnRoot ? ResolveAriaLabel() : GetSplattedAttribute("aria-label"))"
      tabindex="@(TabIndex ?? (_focusHandedToRoot ? "-1" : null))"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -142,7 +147,7 @@
                     }
                     else
                     {
-                        <_BitBasicListRow @key="ItemKey(item)" ChildContent="_EffectiveRowTemplate(item)" />
+                        <_BitBasicListRow @key="_itemKeys.Next(ItemKey(item))" ChildContent="_EffectiveRowTemplate(item)" />
                     }
                 }
             }

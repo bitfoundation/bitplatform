@@ -12,7 +12,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.AccentColorSwitcher;
 
 /// <summary>
 /// Covers the BitParams cascade of the accent color switcher: what a BitAccentColorSwitcherParams carries (the look of
-/// the parts and the app-wide Config, which every switcher is to be handed alike), that the switcher takes it, and that
+/// the parts, the texts of the swatches and the app-wide Config, which every switcher is to be handed alike), that the switcher takes it, and that
 /// what is set on the switcher itself wins over it.
 /// </summary>
 [TestClass]
