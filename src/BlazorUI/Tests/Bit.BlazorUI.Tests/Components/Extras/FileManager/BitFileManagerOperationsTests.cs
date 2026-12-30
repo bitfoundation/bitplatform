@@ -766,6 +766,32 @@ public class BitFileManagerOperationsTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task TheFolderShownGoneWhileAJobRuns_IsLeftAtOnce_AndNotTheOneOpenedNext()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+        await manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id));
+
+        Row(manager, "notes.txt").Click();
+        provider.Latency = TimeSpan.FromMinutes(1);
+        Row(manager, "notes.txt").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.Instance.Working), Wait);
+        provider.Latency = TimeSpan.Zero;
+
+        await provider.DeleteAsync(provider.Find("Documents")!.Id);
+        await manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Pictures")!.Id));
+        CollectionAssert.AreEqual(new[] { "cat.png" }, Names(manager));
+
+        // Longer than the changes of a job are gathered for.
+        await Task.Delay(400);
+        CollectionAssert.AreEqual(new[] { "cat.png" }, Names(manager), "The folder opened since stays open.");
+        Assert.IsTrue(manager.Instance.Working, "The job still waits.");
+
+        manager.Find(".bit-flm-jbc").Click();
+        manager.WaitForAssertion(() => Assert.IsFalse(manager.Instance.Working), Wait);
+    }
+
+    [TestMethod]
     public void TheMoreButtonOpensTheItemsMenu()
     {
         var manager = RenderManager(Seed());

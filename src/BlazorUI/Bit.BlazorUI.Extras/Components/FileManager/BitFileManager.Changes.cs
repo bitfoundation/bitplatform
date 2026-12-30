@@ -92,8 +92,9 @@ public partial class BitFileManager
         }
 
         // A job's own changes come one for each of its items: they are drawn as the job is, a tenth of a second apart, rather
-        // than every row built and drawn again for each of them (BL-56 §10).
-        if (Working)
+        // than every row built and drawn again for each of them (BL-56 §10). The folder shown gone or moved does not wait: by
+        // then the user can have opened another one, which would be left for it.
+        if (Working && _gone is false && _pathMoved is false)
         {
             _changesWaiting = true;
             if (_drawingLater is false) _ = ObserveAsync(DrawChangesLaterAsync());

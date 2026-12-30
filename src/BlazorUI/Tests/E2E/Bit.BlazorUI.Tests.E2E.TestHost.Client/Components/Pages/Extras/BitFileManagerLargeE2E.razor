@@ -69,7 +69,7 @@
         }
     }
 
-    // Answers its deletes at once, but for a wait after every 250 of them: all at once they are over before a job draws its
+    // Answers its deletes at once, but for a wait before every 250th of them: all at once they are over before a job draws its
     // progress.
     private sealed class PausingProvider() : BitFileManagerMemoryProvider("Work")
     {
@@ -77,8 +77,8 @@
 
         public override async ValueTask DeleteAsync(string id, CancellationToken cancellationToken = default)
         {
-            await base.DeleteAsync(id, cancellationToken);
             if (++_deleted % 250 == 0) await Task.Delay(150, cancellationToken);
+            await base.DeleteAsync(id, cancellationToken);
         }
     }
 
