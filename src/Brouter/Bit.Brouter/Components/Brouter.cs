@@ -1177,14 +1177,14 @@ public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
     // ProcessNavigationAsync). Same single-dispatcher discipline as the surrounding fields.
     private bool _pendingViewTransitionCompletion;
 
-    // Location whose post-navigation DOM effects (fragment/top scroll, focus) are pending. Staged
+    // Navigation whose post-navigation DOM effects (fragment/top scroll, focus) are pending. Staged
     // by ProcessNavigationAsync on a successful commit and consumed by OnAfterRenderAsync after the
     // matching render lands, so fragment/focus selectors resolve against the new route's DOM. Only
     // the most recent commit is held; a later navigation overwrites an unconsumed value so we never
     // apply effects for a page the user has already navigated away from. Staged and consumed on the
     // renderer dispatcher; accessed via Interlocked.Exchange for a clean read-and-clear (mirrors the
     // plain-field + Interlocked style used for _navCts rather than the `volatile` keyword).
-    private BrouterLocation? _pendingEffectsLocation;
+    private BrouterNavigationContext? _pendingEffectsNavigation;
 
     // Hand-off from the preventive "changing" phase to the "changed" (commit) phase. When the
     // LocationChanging handler has already run OnNavigating + guards for a target and approved it,
@@ -1516,10 +1516,10 @@ public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
             // route instead of the previous page. Exchange to null so each staged navigation's effects
             // run exactly once; a navigation with nothing pending is a no-op. During static prerender
             // this method never runs, so effects are correctly skipped server-side (no DOM/JS there).
-            var pending = Interlocked.Exchange(ref _pendingEffectsLocation, null);
+            var pending = Interlocked.Exchange(ref _pendingEffectsNavigation, null);
             if (pending is not null)
             {
-                await _brouterService.ApplyNavigationEffectsAsync(pending);
+                await _brouterService.ApplyNavigationEffectsAsync(pending.From, pending.To);
             }
 
             // Complete the navigation's View Transition after the effects above, so the incoming
@@ -2864,7 +2864,7 @@ public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
             // fragment scroll / autofocus would yank it around while they are still reading.
             if (isReload is false)
             {
-                _pendingEffectsLocation = to;
+                _pendingEffectsNavigation = ctx;
             }
 
             // Stage the route-lifecycle arrivals (activation / renavigation per route; see

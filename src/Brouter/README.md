@@ -658,7 +658,8 @@ builder.Services.AddBitBrouterServices(o =>
     // Move focus to this selector after navigation so assistive technologies announce the new
     // page instead of leaving focus on the activated link - a WCAG-relevant concern for an SPA
     // router, mirroring Blazor's <FocusOnNavigate>. A non-focusable target gets tabindex="-1"
-    // so it can receive programmatic focus without joining the Tab order. Default: null (off).
+    // so it can receive programmatic focus without joining the Tab order. A navigation that changes
+    // only the query or the fragment leaves the focus where it is. Default: null (off).
     o.FocusOnNavigateSelector = "h1";
 });
 ```

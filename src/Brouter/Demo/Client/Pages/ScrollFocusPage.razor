@@ -21,7 +21,7 @@
             <tr><td>ScrollBehavior</td><td><code>ToTop</code> scrolls the window to the top on navigation (default <code>None</code> - SPAs otherwise keep the old scroll position on the new page).</td></tr>
             <tr><td>ScrollToFragment</td><td>Navigating to <code>/docs#install</code> scrolls <code>#install</code> into view and focuses it. Default on; a found fragment target wins over everything else that navigation.</td></tr>
             <tr><td>RestoreScrollPosition</td><td>Remembers each page's scroll position and restores it on Back/Forward, like native browsers. New navigations still use <code>ScrollBehavior</code>. Default off; enabling takes over <code>history.scrollRestoration</code>.</td></tr>
-            <tr><td>FocusOnNavigateSelector</td><td>Moves focus to a selector (e.g. <code>"h1"</code>) after navigation so assistive technologies announce the new page - the SPA-router counterpart of Blazor's <code>&lt;FocusOnNavigate&gt;</code>, and a WCAG-relevant concern. Non-focusable targets get <code>tabindex="-1"</code>.</td></tr>
+            <tr><td>FocusOnNavigateSelector</td><td>Moves focus to a selector (e.g. <code>"h1"</code>) after navigation so assistive technologies announce the new page - the SPA-router counterpart of Blazor's <code>&lt;FocusOnNavigate&gt;</code>, and a WCAG-relevant concern. Non-focusable targets get <code>tabindex="-1"</code>. A navigation that changes only the query or the fragment leaves the focus where it is.</td></tr>
         </tbody>
     </table>
     <pre class="bb-code">builder.Services.AddBitBrouterServices(o =&gt;

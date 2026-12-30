@@ -672,19 +672,22 @@ internal sealed class BrouterService : IBrouter, IAsyncDisposable
 
 
     /// <summary>
-    /// Applies the post-navigation DOM effects for <paramref name="location"/>: scrolling a URL
+    /// Applies the post-navigation DOM effects for <paramref name="to"/>: scrolling a URL
     /// fragment into view, moving focus for assistive technologies (see
     /// <see cref="BrouterOptions.FocusOnNavigateSelector"/>), and scroll-to-top. Invoked from
     /// <c>Brouter.OnAfterRenderAsync</c> once the matched route is committed to the DOM, so fragment
     /// and focus selectors resolve against the new page content rather than the previous one.
     /// </summary>
-    internal async ValueTask ApplyNavigationEffectsAsync(BrouterLocation location)
+    internal async ValueTask ApplyNavigationEffectsAsync(BrouterLocation from, BrouterLocation to)
     {
-        var hash = location.Hash;
+        var hash = to.Hash;
         var scrollToFragment = _options.ScrollToFragment && string.IsNullOrEmpty(hash) is false;
         var scrollToTop = _options.ScrollBehavior == BrouterScrollMode.ToTop;
         var focusSelector = _options.FocusOnNavigateSelector;
-        var hasFocus = string.IsNullOrEmpty(focusSelector) is false;
+        // The same path is the same page, where moving the focus would take the user away from the tab or filter
+        // they have just changed. The initial load has no page to come from.
+        var hasFocus = string.IsNullOrEmpty(focusSelector) is false
+                       && (string.IsNullOrEmpty(from.FullUri) || string.Equals(from.Path, to.Path, StringComparison.Ordinal) is false);
         var restore = _options.RestoreScrollPosition;
 
         // Nothing configured for this navigation -> don't even import the JS module.
@@ -704,7 +707,7 @@ internal sealed class BrouterService : IBrouter, IAsyncDisposable
                 // On a Back/Forward the JS side restores the position remembered for this URL; the key
                 // is only sent when restoration is enabled so it stays inert (and browser-native
                 // restoration untouched) otherwise.
-                restore ? location.FullUri : null,
+                restore ? to.FullUri : null,
                 restore ? ScrollStorageKind : null);
         });
     }
