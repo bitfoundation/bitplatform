@@ -41,6 +41,10 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private int _caretColumn = 1;
     private int _selectedLength;
     private bool _internalValueChange;
+    // The text the script last reported and the number of that report, which the edit of the next one is applied to.
+    // Not the value: an app that transforms or refuses an edit binds another one.
+    private string? _reportedText;
+    private int _reportedVersion;
     private bool _valueChanged;
     private bool _scrollLocked;
     private string? _lastConfig;
@@ -562,11 +566,14 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     /// Invoked from JavaScript whenever the textarea value changes (typing, commands, undo/redo).
     /// </summary>
     [JSInvokable("OnChange")]
-    public async Task _OnChange(string? value)
+    public async Task _OnChange(string? value, int version = 0)
     {
         // The script keeps running for a moment after the component is gone (a debounced
         // change already in flight), and writing to a disposed component throws.
         if (IsDisposing) return;
+
+        _reportedText = value ?? string.Empty;
+        _reportedVersion = version;
 
         _value = value ?? string.Empty;
 
@@ -583,6 +590,36 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         }
 
         await UpdatePreviewAsync();
+    }
+
+    /// <summary>
+    /// Invoked from JavaScript when the value changes, in place of <see cref="_OnChange"/> for a long text: the edit
+    /// that makes the new text out of the one last reported, rather than all of it.
+    /// </summary>
+    [JSInvokable("OnChangeEdit")]
+    public async Task _OnChangeEdit(int version, int start, int removed, string inserted, int length)
+    {
+        if (IsDisposing) return;
+
+        var text = _reportedText;
+        if (text is null || version != _reportedVersion + 1 || start < 0 || removed < 0 || start > text.Length - removed ||
+            text.Length - removed + inserted.Length != length)
+        {
+            // The report before this one never arrived (it was sent while the connection was down), so the script is
+            // asked for the whole text, which it reports as any other change.
+            _reportedText = null;
+            try
+            {
+                await _js.BitMarkdownEditorReportValue(UniqueId);
+            }
+            catch (JSDisconnectedException) { } // the circuit dropped; there is no one to ask
+            return;
+        }
+
+        // An empty edit (a blur with nothing typed since) keeps the string, and what is cached by it.
+        await _OnChange(removed == 0 && inserted.Length == 0
+                            ? text
+                            : string.Concat(text.AsSpan(0, start), inserted, text.AsSpan(start + removed)), version);
     }
 
     /// <summary>

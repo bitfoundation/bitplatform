@@ -52,12 +52,10 @@
             <div class="showcase-preview-body">
                 @if (SelectedComponent?.Name == "DataGrid")
                 {
-                    <BitDataGrid Items="GridProducts" Pageable PageSize="5" AriaLabel="Products">
-                        <BitDataGridColumn Property="p => p.Name" Width="180px" />
-                        <BitDataGridColumn Property="p => p.Category" />
-                        <BitDataGridColumn Property="p => p.Price" Format="C2" Align="BitTextAlign.End" />
-                        <BitDataGridColumn Property="p => p.Stock" Align="BitTextAlign.End" />
-                    </BitDataGrid>
+                    <BitLazyLoad Assembly="@LazyPackages.DataGrid">
+                        <LoadingTemplate><BitShimmer Height="260px" Width="100%" /></LoadingTemplate>
+                        <ChildContent><_PopularDataGrid /></ChildContent>
+                    </BitLazyLoad>
                     <BitText Typography="BitTypography.Caption1" Color="BitColor.SecondaryForeground">
                         Click a header to sort; Ctrl/⌘ or Shift+click adds a column to the sort.
                     </BitText>
@@ -71,7 +69,10 @@
                 }
                 else if (SelectedComponent?.Name == "FullCalendar")
                 {
-                    <BitFullCalendar Events="CalendarEvents" Style="--bit-FullCalendar-height:420px" />
+                    <BitLazyLoad Assembly="@LazyPackages.Scheduling">
+                        <LoadingTemplate><BitShimmer Height="260px" Width="100%" /></LoadingTemplate>
+                        <ChildContent><_PopularFullCalendar /></ChildContent>
+                    </BitLazyLoad>
                     <BitText Typography="BitTypography.Caption1" Color="BitColor.SecondaryForeground">
                         Click a day to add an event, or an event to see its details.
                     </BitText>

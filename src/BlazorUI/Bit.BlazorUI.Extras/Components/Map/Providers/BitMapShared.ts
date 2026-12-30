@@ -155,15 +155,34 @@
          */
         static withDefaultIcon(mapId: string, opts: any): any {
             if (!opts || opts.iconUrl) return opts;
-            const fill = BitMapHelpers.resolveColor(mapId, opts.color) ?? BitMapHelpers.themeColors(mapId).marker;
             const width = opts.iconWidth ?? 25;
             const height = opts.iconHeight ?? 41;
+
+            // Resolving a color has the browser compute the probe's style again, and a set of markers is drawn one after
+            // the other in one go, most of them the same pin: it is drawn once for them all. It is let go of as soon as
+            // the script is done, so a theme changed since is always read.
+            let pins = BitMapHelpers._pins;
+            if (!pins) {
+                pins = BitMapHelpers._pins = new Map<string, string>();
+                queueMicrotask(() => { BitMapHelpers._pins = null; });
+            }
+            const key = JSON.stringify([mapId, opts.color ?? null, width, height]);
+            let iconUrl = pins.get(key);
+            if (iconUrl === undefined) pins.set(key, iconUrl = BitMapHelpers._pin(mapId, opts.color, width, height));
+            return { ...opts, iconUrl, iconWidth: width, iconHeight: height };
+        }
+
+        /** The pins drawn since the script now running started (see withDefaultIcon). */
+        private static _pins: Map<string, string> | null = null;
+
+        private static _pin(mapId: string, color: string | null | undefined, width: number, height: number): string {
+            const fill = BitMapHelpers.resolveColor(mapId, color) ?? BitMapHelpers.themeColors(mapId).marker;
             const svg =
                 `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="-1 -1 27 43">` +
                 `<path d="M12.5 0C5.6 0 0 5.6 0 12.5 0 21.9 12.5 41 12.5 41S25 21.9 25 12.5C25 5.6 19.4 0 12.5 0z" fill="${fill}" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>` +
                 `<circle cx="12.5" cy="12.5" r="4.5" fill="#fff"/>` +
                 `</svg>`;
-            return { ...opts, iconUrl: BitMapHelpers.svgDataUri(svg), iconWidth: width, iconHeight: height };
+            return BitMapHelpers.svgDataUri(svg);
         }
 
         /**

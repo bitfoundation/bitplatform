@@ -49,7 +49,7 @@ public partial class BitZIndexLayerContractTests
     }
 
     [TestMethod]
-    [DataRow("Bit.BlazorUI.Extras/Components/DataGrid/BitDataGrid.scss", ".bit-dtg-resize-overlay")]
+    [DataRow("Bit.BlazorUI.Extras.DataGrid/Components/DataGrid/BitDataGrid.scss", ".bit-dtg-resize-overlay")]
     [DataRow("Bit.BlazorUI.Extras/Components/AppShell/BitAppShell.scss", "$bit-ash-inset-zindex")]
     public void TheLayersAboveEverythingShouldSitRightAboveTheTopOfTheScale(string stylesheet, string start)
     {

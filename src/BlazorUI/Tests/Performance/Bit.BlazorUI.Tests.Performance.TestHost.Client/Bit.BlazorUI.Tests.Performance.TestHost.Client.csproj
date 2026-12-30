@@ -25,7 +25,10 @@
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
+        <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.Chart\Bit.BlazorUI.Extras.Chart.csproj" />
+        <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.DataGrid\Bit.BlazorUI.Extras.DataGrid.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.Editors\Bit.BlazorUI.Extras.Editors.csproj" />
+        <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.FileManager\Bit.BlazorUI.Extras.FileManager.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.Pdf\Bit.BlazorUI.Extras.Pdf.csproj" />
         <ProjectReference Include="..\..\..\Bit.BlazorUI.Extras.Scheduling\Bit.BlazorUI.Extras.Scheduling.csproj" />
         <!-- The AI performance page (/perf/ai), which runs in either mode like the others. -->

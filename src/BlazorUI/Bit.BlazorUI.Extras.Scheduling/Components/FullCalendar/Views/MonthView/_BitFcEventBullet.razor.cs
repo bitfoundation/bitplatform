@@ -8,6 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcEventBullet
 {
+    // Read for its notification alone: of what the calendar cascades, only the state renders a part again.
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
     [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
 
     [Parameter] public string? Color { get; set; }

@@ -53,6 +53,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     // How many times the page gave the field its parameters, any of which the rows of the list may show.
     private int _parametersVersion;
+    // The version of the parameters and of the list that the rows were last drawn with while it was open.
+    private int _listVersion;
 
     private string _LabelId => field ??= $"BitTimeZonePicker-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitTimeZonePicker-{UniqueId}-error";
@@ -794,9 +796,14 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     //
     // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
     // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
-    // the field renders with every key pressed in it.
+    // the field renders with every key pressed in it. A closed list, which nobody sees, does not follow what the page
+    // sets: the render that opens it again brings its rows up to date, before the callout shows.
     private RenderFragment ListContent()
-        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, GetSelectedZone(), _parametersVersion + _list.Version), ListFragment);
+    {
+        if (IsCalloutShown) _listVersion = _parametersVersion + _list.Version;
+
+        return BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, GetSelectedZone(), _listVersion), ListFragment);
+    }
 
     private RenderFragment RowsFragment(ListState list) => builder =>
     {

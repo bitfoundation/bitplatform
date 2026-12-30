@@ -784,7 +784,7 @@ public class BitFileManagerTests : BunitTestContext
         // The icon of an icon set, and the Extras' own glyph, which draws it without Bit.BlazorUI.Icons.
         var classes = row.QuerySelector(".bit-flm-ico")!.ClassList;
         Assert.IsTrue(classes.Contains($"bit-icon--{icon}") && classes.Contains("bit-icon-ex") && classes.Contains($"bit-icon-ex--{icon}"), classes.ToString());
-        StringAssert.Contains(SourceFiles.Read("Bit.BlazorUI.Extras", "Styles", "fabric.mdl2.bit.blazoui.extras.scss"), $".bit-icon-ex--{icon}::before");
+        StringAssert.Contains(SourceFiles.Read("Bit.BlazorUI.Extras.FileManager", "Styles", "fabric.mdl2.bit.blazoui.extras.filemanager.scss"), $".bit-icon-ex--{icon}::before");
     }
 
     [TestMethod]

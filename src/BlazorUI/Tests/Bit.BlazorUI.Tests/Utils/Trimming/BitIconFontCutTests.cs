@@ -193,6 +193,8 @@ public sealed class BitIconFontCutTests
 
     [TestMethod]
     [DataRow("Bit.BlazorUI.Extras", "fabric.mdl2.bit.blazoui.extras.scss", "bit-icon-ex")]
+    [DataRow("Bit.BlazorUI.Extras.DataGrid", "fabric.mdl2.bit.blazoui.extras.datagrid.scss", "bit-icon-ex")]
+    [DataRow("Bit.BlazorUI.Extras.FileManager", "fabric.mdl2.bit.blazoui.extras.filemanager.scss", "bit-icon-ex")]
     [DataRow("Bit.BlazorUI.AI", "fabric.mdl2.bit.blazoui.ai.scss", "bit-icon-ai")]
     public void APackagesGlyphSubsetShouldOutrankTheIconStylesheetLinkedAfterIt(string package, string file, string glyphClass)
     {
@@ -213,6 +215,8 @@ public sealed class BitIconFontCutTests
 
     [TestMethod]
     [DataRow("Bit.BlazorUI.Extras", "fabric.mdl2.bit.blazoui.extras.scss", "bit-icon-ex")]
+    [DataRow("Bit.BlazorUI.Extras.DataGrid", "fabric.mdl2.bit.blazoui.extras.datagrid.scss", "bit-icon-ex")]
+    [DataRow("Bit.BlazorUI.Extras.FileManager", "fabric.mdl2.bit.blazoui.extras.filemanager.scss", "bit-icon-ex")]
     [DataRow("Bit.BlazorUI.AI", "fabric.mdl2.bit.blazoui.ai.scss", "bit-icon-ai")]
     public void APackagesGlyphSubsetShouldHoldEveryGlyphItsStylesheetDraws(string package, string file, string glyphClass)
     {

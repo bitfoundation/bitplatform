@@ -69,11 +69,13 @@
                             {
                                 @* A fenced block is drawn by a BitCodeBlock, which highlights it as it renders - streamed
                                    in or not - in the language its info string opens with. *@
-                                <BitMarkdownViewer Markdown="@message.Content">
-                                    <CodeBlockTemplate>
-                                        <BitCodeBlock Code="@context.Content" Language="@CodeBlockLanguage(context)" />
-                                    </CodeBlockTemplate>
-                                </BitMarkdownViewer>
+                                <BitLazyLoad Assembly="@LazyPackages.Editors">
+                                    <BitMarkdownViewer Markdown="@message.Content">
+                                        <CodeBlockTemplate>
+                                            <BitCodeBlock Code="@context.Content" Language="@CodeBlockLanguage(context)" />
+                                        </CodeBlockTemplate>
+                                    </BitMarkdownViewer>
+                                </BitLazyLoad>
                                 @if (message.Successful is false)
                                 {
                                     <BitTag Color="BitColor.Error" Size="BitSize.Small" Style="min-height:18px">Canceled</BitTag>

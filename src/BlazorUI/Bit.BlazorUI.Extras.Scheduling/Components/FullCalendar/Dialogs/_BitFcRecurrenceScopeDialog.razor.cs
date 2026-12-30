@@ -19,6 +19,8 @@ public partial class _BitFcRecurrenceScopeDialog : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    // Read for its notification alone: of what the calendar cascades, only the state renders a part again.
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
     [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
     [CascadingParameter] internal BitFcParts? Parts { get; set; }
 

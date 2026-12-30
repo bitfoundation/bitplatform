@@ -391,7 +391,8 @@ public sealed partial class BitIconSetsTests
 
     // The glyphs of the core's, the Extras' and the AI package's own font subsets, which the update scripts read beside the list.
     private static IEnumerable<string> SubsetIcons()
-        => new[] { ("Bit.BlazorUI", "fabric.mdl2.bit.blazoui.scss"), ("Bit.BlazorUI.Extras", "fabric.mdl2.bit.blazoui.extras.scss"), ("Bit.BlazorUI.AI", "fabric.mdl2.bit.blazoui.ai.scss") }
+        => new[] { ("Bit.BlazorUI", "fabric.mdl2.bit.blazoui.scss"), ("Bit.BlazorUI.Extras", "fabric.mdl2.bit.blazoui.extras.scss"),
+                   ("Bit.BlazorUI.Extras.DataGrid", "fabric.mdl2.bit.blazoui.extras.datagrid.scss"), ("Bit.BlazorUI.Extras.FileManager", "fabric.mdl2.bit.blazoui.extras.filemanager.scss"), ("Bit.BlazorUI.AI", "fabric.mdl2.bit.blazoui.ai.scss") }
             .SelectMany(s => Regex.Matches(SourceFiles.Read(s.Item1, "Styles", s.Item2), @"\.bit-icon(?:-ex|-ai)?--(?<name>[A-Za-z0-9]+)::before").Select(m => m.Groups["name"].Value));
 
     private static IEnumerable<string> ComponentSources()

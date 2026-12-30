@@ -1,0 +1,87 @@
+﻿@page "/components/lazyload"
+@page "/components/lazy-load"
+
+<PageOutlet Url="components/lazyload"
+            Title="LazyLoad"
+            Description="BitLazyLoad downloads the assemblies its content needs before it renders it, so a Blazor WebAssembly app fetches a heavy package only on the pages that show it." />
+
+<DemoPage Name="LazyLoad"
+          SecondaryNames="@(["LazyAssembly", "CodeSplitting"])"
+          Description="BitLazyLoad downloads the assemblies its content needs before it renders it, so a Blazor WebAssembly app fetches a heavy package - the charts, the data grid, a library of its own - only on the pages that show it. Where there is nothing to download, as on Blazor Server, in a hybrid app or while prerendering, the content is rendered right away."
+          Parameters="componentParameters"
+          SubClasses="componentSubClasses"
+          PublicMembers="componentPublicMembers"
+          GitHubUrl="Utilities/LazyLoad/BitLazyLoad.cs"
+          GitHubDemoUrl="Utilities/LazyLoad/BitLazyLoadDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            The assemblies are the ones the app's project marks with <code>BlazorWebAssemblyLazyLoad</code>; one that is not
+            marked comes with the app, and its content renders right away. The packages split out of Extras are made for it:
+            each references the core package alone and registers nothing. The
+            <BitLink Href="/trimming#lazy-packages">Trimming page</BitLink> has the whole setup and what each package costs.
+        </BitText>
+        <br />
+        <BitText>
+            Put the components of a lazy package, and the code using its types, in a component of their own and render that one
+            as the content. A type is loaded with the first code naming it, so a page with a field of a lazy type would need the
+            assembly before BitLazyLoad could fetch it.
+        </BitText>
+        <br />
+        <BitText>
+            It renders no element of its own. <BitLink Href="/components/lazy">BitLazy</BitLink> is the other half: it waits for
+            the content to be scrolled to, and a BitLazyLoad inside it downloads the package only then.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" Id="example1">
+            <div>
+                Name the <b>Assembly</b>, or several <b>Assemblies</b>, and put the component using it inside. In the browser this
+                chart's package is downloaded as this page opens, once: every page after it has the package already.
+            </div>
+            <br />
+            <BitLazyLoad Assembly="Bit.BlazorUI.Extras.Chart">
+                <_BitLazyLoadChartDemo />
+            </BitLazyLoad>
+        </DemoExample>
+
+        <DemoExample Title="Templates" RazorCode="@example2RazorCode" Id="example2">
+            <div>
+                <b>LoadingTemplate</b> stands in for the content while the assemblies are downloaded; give it the size the content
+                will have. <b>ErrorTemplate</b> is shown when a download fails, with the <b>Exception</b> and a <b>RetryAsync</b> - here
+                of an assembly that does not exist.
+            </div>
+            <br />
+            <BitLazyLoad Assembly="MyApp.Missing">
+                <LoadingTemplate>
+                    <BitShimmer Height="4rem" Width="100%" />
+                </LoadingTemplate>
+                <ErrorTemplate Context="error">
+                    <BitText>The reports could not be downloaded.</BitText>
+                    <br />
+                    <BitButton OnClick="error.RetryAsync">Try again</BitButton>
+                </ErrorTemplate>
+                <ChildContent>
+                    <BitText>Never rendered.</BitText>
+                </ChildContent>
+            </BitLazyLoad>
+        </DemoExample>
+
+        <DemoExample Title="On demand" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                Nothing is asked for until the component renders, so a dialog, a tab or a toggle downloads its package when it is
+                opened. <b>OnLoaded</b> is raised as the content is about to be rendered.
+            </div>
+            <br />
+            <BitToggle @bind-Value="showGrid" Label="Show the data grid" Inline />
+            <br />
+            @if (showGrid)
+            {
+                <BitLazyLoad Assembly="Bit.BlazorUI.Extras.DataGrid" OnLoaded="() => loaded = true">
+                    <_PopularDataGrid />
+                </BitLazyLoad>
+                <br />
+                <BitText>Loaded: @loaded</BitText>
+            }
+        </DemoExample>
+    </Examples>
+</DemoPage>

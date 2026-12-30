@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+    <!-- A Blazor WebAssembly app that downloads the Chart, DataGrid and FileManager packages each with the page that shows its
+         component, the way the Trimming page's "Lazy-loading a package" section tells an app to: the assemblies are marked
+         below, and a BitLazyLoad on each page loads the one the page needs. The pages are the app's own, in its one assembly,
+         and what they show names the lazy types in its fields.
+
+         Bit.BlazorUI.Tests.Trimming publishes it (LazyPackagesTrimmingTests) and runs it in a browser: nothing of a package
+         is requested before its page opens, and once it does its component renders, styled, with its script imported. It also
+         measures what each package costs such an app (TrimmedSizeReportTests). Published with RunAOTCompilation it marks
+         nothing, and the same pages render without a download. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+        <BitBlazorUILazyScripts>true</BitBlazorUILazyScripts>
+    </PropertyGroup>
+
+    <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Chart.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.DataGrid.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.FileManager.wasm" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Chart\Bit.BlazorUI.Extras.Chart.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.DataGrid\Bit.BlazorUI.Extras.DataGrid.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.FileManager\Bit.BlazorUI.Extras.FileManager.csproj" />
+    </ItemGroup>
+
+    <!-- The consumer-side targets NuGet imports from the packages, imported by hand since the projects are referenced. -->
+    <Import Project="..\..\Bit.BlazorUI\buildTransitive\Bit.BlazorUI.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Extras.Chart\buildTransitive\Bit.BlazorUI.Extras.Chart.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Extras.DataGrid\buildTransitive\Bit.BlazorUI.Extras.DataGrid.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Extras.FileManager\buildTransitive\Bit.BlazorUI.Extras.FileManager.targets" />
+
+</Project>

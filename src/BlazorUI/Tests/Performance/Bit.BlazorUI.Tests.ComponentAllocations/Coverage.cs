@@ -13,9 +13,10 @@ internal static class Coverage
         var measured = Scenario.All.Select(s => Definition(s.ComponentType)).ToHashSet();
         var total = 0;
 
-        // BitFullCalendar's is Bit.BlazorUI.Extras.Scheduling's, BitPdfViewer's Bit.BlazorUI.Extras.Pdf's and BitRichTextEditor's
+        // BitCommandPalette's is Bit.BlazorUI.Extras', and each of the others' a package split out of it: BitChart's Bit.BlazorUI.Extras.Chart's,
+        // BitDataGrid's Bit.BlazorUI.Extras.DataGrid's, BitFileManager's Bit.BlazorUI.Extras.FileManager's, BitFullCalendar's is Bit.BlazorUI.Extras.Scheduling's, BitPdfViewer's Bit.BlazorUI.Extras.Pdf's and BitRichTextEditor's
         // Bit.BlazorUI.Extras.Editors' - or Extras' in a worktree from before the split.
-        foreach (var assembly in new[] { typeof(BitButton).Assembly, typeof(BitChart).Assembly, typeof(BitFullCalendar).Assembly, typeof(BitPdfViewer).Assembly, typeof(BitRichTextEditor).Assembly, typeof(BitAiChat).Assembly }.Distinct())
+        foreach (var assembly in new[] { typeof(BitButton).Assembly, typeof(BitCommandPalette).Assembly, typeof(BitChart).Assembly, typeof(BitDataGrid<>).Assembly, typeof(BitFileManager).Assembly, typeof(BitFullCalendar).Assembly, typeof(BitPdfViewer).Assembly, typeof(BitRichTextEditor).Assembly, typeof(BitAiChat).Assembly }.Distinct())
         {
             var components = assembly.GetExportedTypes()
                 .Where(t => t.IsClass && t.IsAbstract is false && t.Name.StartsWith('_') is false && typeof(IComponent).IsAssignableFrom(t))

@@ -3,7 +3,8 @@
 /// <summary>
 /// What a package split out of Extras costs a trimmed WebAssembly app that lazy-loads it, part by part: its stylesheet,
 /// linked as the app starts, its assembly, downloaded when the page that uses it opens, and its script modules, imported on
-/// first use (<see cref="LazySchedulingTrimmingTests"/>, <see cref="LazyPdfTrimmingTests"/>, <see cref="LazyEditorsTrimmingTests"/>).
+/// first use (<see cref="LazySchedulingTrimmingTests"/>, <see cref="LazyPdfTrimmingTests"/>, <see cref="LazyEditorsTrimmingTests"/>,
+/// <see cref="LazyPackagesTrimmingTests"/>).
 /// </summary>
 public static class LazyPackageParts
 {

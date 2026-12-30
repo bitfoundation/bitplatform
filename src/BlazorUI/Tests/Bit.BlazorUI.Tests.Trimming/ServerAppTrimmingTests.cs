@@ -18,7 +18,10 @@ public sealed class ServerAppTrimmingTests
     private const string Extras = "Bit.BlazorUI.Extras";
     private const string AI = "Bit.BlazorUI.AI";
     private const string Legacy = "Bit.BlazorUI.Legacy";
+    private const string Chart = "Bit.BlazorUI.Extras.Chart";
+    private const string DataGrid = "Bit.BlazorUI.Extras.DataGrid";
     private const string Editors = "Bit.BlazorUI.Extras.Editors";
+    private const string FileManager = "Bit.BlazorUI.Extras.FileManager";
     private const string Pdf = "Bit.BlazorUI.Extras.Pdf";
     private const string Scheduling = "Bit.BlazorUI.Extras.Scheduling";
     private const string Icons = "Bit.BlazorUI.Icons";
@@ -32,7 +35,7 @@ public sealed class ServerAppTrimmingTests
         publish.AssertSucceeded();
 
         // The trimming only ever runs where its switch is on, which a server app turns on itself.
-        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (Editors, "styles/bit.blazorui.extras.editors.css"), (Pdf, "styles/bit.blazorui.extras.pdf.css"), (Scheduling, "styles/bit.blazorui.extras.scheduling.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (Icons, FluentStylesheet), (Icons, MaterialStylesheet), (Icons, PhosphorStylesheet), (Icons, FontAwesomeStylesheet), (Icons, BootstrapStylesheet) })
+        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (Chart, "styles/bit.blazorui.extras.chart.css"), (DataGrid, "styles/bit.blazorui.extras.datagrid.css"), (Editors, "styles/bit.blazorui.extras.editors.css"), (FileManager, "styles/bit.blazorui.extras.filemanager.css"), (Pdf, "styles/bit.blazorui.extras.pdf.css"), (Scheduling, "styles/bit.blazorui.extras.scheduling.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (Icons, FluentStylesheet), (Icons, MaterialStylesheet), (Icons, PhosphorStylesheet), (Icons, FontAwesomeStylesheet), (Icons, BootstrapStylesheet) })
         {
             CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Publisher.PackageFolder(package), "wwwroot", bundle.Replace('/', Path.DirectorySeparatorChar))),
                                       File.ReadAllBytes(publish.GetAssetPath(package, bundle)),
@@ -52,7 +55,7 @@ public sealed class ServerAppTrimmingTests
         CollectionAssert.AreEqual(new[] { "BitAiCopyButton" }, Trimmed.KeptStyles(AI));
         CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptStyles(Legacy));
         // The packages split out of Extras, which the app references and links, and renders nothing of.
-        foreach (var split in new[] { Editors, Pdf, Scheduling }) CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptStyles(split), split);
+        foreach (var split in new[] { Chart, DataGrid, Editors, FileManager, Pdf, Scheduling }) CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptStyles(split), split);
 
         // Every variant of the core bundle keeps the same components: they differ in their theme, never in their parts.
         foreach (var bundle in new[] { "styles/bit.blazorui.fluent.css", "styles/bit.blazorui.fluent-dark.css", "styles/bit.blazorui.fluent-light.css" })
@@ -82,7 +85,7 @@ public sealed class ServerAppTrimmingTests
         }
 
         CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptScripts(Legacy));
-        foreach (var split in new[] { Editors, Pdf, Scheduling }) CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptScripts(split), split);
+        foreach (var split in new[] { Chart, DataGrid, Editors, FileManager, Pdf, Scheduling }) CollectionAssert.AreEqual(Array.Empty<string>(), Trimmed.KeptScripts(split), split);
 
         // The copy button's script, named by its interop identifier, and none of the AI scripts of the components the app
         // does not render.
@@ -94,7 +97,7 @@ public sealed class ServerAppTrimmingTests
     {
         Trimmed.AssertSucceeded();
 
-        foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling, AI, Legacy })
+        foreach (var package in new[] { Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI, Legacy })
         {
             Trimmed.AssertScriptsAreThePiecesInOrder(package);
             Trimmed.AssertStylesAreThePiecesInOrder(package);
@@ -481,7 +484,7 @@ public sealed class ServerAppTrimmingTests
         await page.GotoAsync(server.Url);
         await session.WaitForAsync("() => document.getElementById('fixture-ready')?.hidden === false", "The circuit never rendered the components");
 
-        await session.AssertEveryComponentIsStyledAsync(Trimmed, Core, Extras, Editors, Pdf, Scheduling, AI);
+        await session.AssertEveryComponentIsStyledAsync(Trimmed, Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI);
 
         // Kept for what the app renders, and the rest left out of the very bundle the page loaded.
         Assert.IsTrue(await page.EvaluateAsync<bool>("() => typeof BitBlazorUI.Callouts.toggle === 'function' && typeof BitBlazorUI.Utils.setupTooltip === 'function'"));

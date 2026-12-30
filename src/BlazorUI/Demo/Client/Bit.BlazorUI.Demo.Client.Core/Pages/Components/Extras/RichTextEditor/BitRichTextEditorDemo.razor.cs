@@ -896,7 +896,7 @@ public partial class BitRichTextEditorDemo
     private string? localizedHtml = "<p>Pase el cursor sobre los botones para ver las descripciones traducidas.</p>";
     private readonly SpanishEditorLocalizer localizer = new();
     // Only the keys present here are translated; every other key keeps the built-in English text.
-    public class SpanishEditorLocalizer : IBitRichTextEditorLocalizer
+    private sealed class SpanishEditorLocalizer : IBitRichTextEditorLocalizer
     {
         private static readonly Dictionary<string, string> Labels = new()
         {

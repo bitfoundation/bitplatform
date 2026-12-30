@@ -162,9 +162,33 @@
                         <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
                     </div>
                     <p class="package-text">
-                        The heavier components - the data grid, the native charts, the map, the file manager
-                        and the code editor - together with the Fluent&nbsp;2, Material and Cupertino design
+                        The heavier components - the map, the code editor, the kanban board, the dashboard and
+                        the command palette - together with the Fluent&nbsp;2, Material and Cupertino design
                         system presets. Every component page says which package it comes from.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.Chart</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The native SVG charts, split out of Extras so an app pays for them only where it uses them:
+                        it references the core package alone, registers nothing, and a WebAssembly app can download
+                        it with the pages that draw a chart.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.DataGrid</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The data grid and the filter builder, split out of Extras the same way: the core package
+                        alone beneath it, nothing registered, and a WebAssembly app can download it with the pages
+                        that show a grid.
                     </p>
                 </div>
 
@@ -178,6 +202,18 @@
                         Extras so an app pays for them only where it uses them: it references the core package
                         alone, registers nothing, and a WebAssembly app can download it with the pages that
                         edit.
+                    </p>
+                </div>
+
+                <div class="package">
+                    <div class="package-head">
+                        <code class="package-name">Bit.BlazorUI.Extras.FileManager</code>
+                        <BitTag Text="Optional" Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" />
+                    </div>
+                    <p class="package-text">
+                        The file manager and its providers, split out of Extras the same way: the core package alone
+                        beneath it, nothing registered, and a WebAssembly app can download it with the pages that
+                        show files.
                     </p>
                 </div>
 

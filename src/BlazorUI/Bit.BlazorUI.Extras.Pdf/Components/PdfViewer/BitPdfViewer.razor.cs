@@ -45,11 +45,10 @@ public partial class BitPdfViewer : BitComponentBase
     // shared document and font store.
     private readonly SemaphoreSlim _renderGate = new(1, 1);
 
-    // A UI-thread snapshot of the document-wide @font-face CSS. Rendering mutates the
-    // font store's builder (possibly on a worker thread); the UI reads only this
-    // snapshot, refreshed after each render, so it never reads the builder while a
-    // background render is mutating it.
-    private string _fontFaceStyle = string.Empty;
+    // The document-wide embedded-font stylesheets, one per @font-face rule, rendered in persistent elements so they
+    // survive page eviction. A UI-thread snapshot, never the font store's live list (which a background render may be
+    // adding to).
+    private readonly List<MarkupString> _fontFaceStyles = [];
 
     // One slot per page. A null slot is a not-yet-rendered page shown as a
     // light placeholder; it is rendered on demand when it nears the viewport.
@@ -3073,7 +3072,7 @@ public partial class BitPdfViewer : BitComponentBase
             previousCancellation?.Dispose();
             _bytes = null;    // the old document's bytes; Download must not offer them for the new one
             _fontStore = null; // fresh embedded-font store per document
-            _fontFaceStyle = string.Empty; // its @font-face snapshot belongs to the old document
+            _fontFaceStyles.Clear(); // its @font-face snapshot belongs to the old document
             _hasPageLabels = null; // the labels belonged to the old document
             _pageText = null;  // invalidate the search text index
             _pageSearch = null; // and its canonical search companion
@@ -3374,12 +3373,6 @@ public partial class BitPdfViewer : BitComponentBase
         }
     }
 
-    /// <summary>The document-wide embedded-font <c>@font-face</c> stylesheet,
-    /// rendered in a persistent element so it survives page eviction. Reads a
-    /// UI-thread snapshot, never the font store's live builder (which a background
-    /// render may be mutating).</summary>
-    private MarkupString FontFaceStyleMarkup => new(_fontFaceStyle);
-
     /// <summary>The result of the heavy, offloadable part of rendering a page.</summary>
     private readonly record struct BitPdfPageBuild(string Html, string? Ops);
 
@@ -3450,7 +3443,7 @@ public partial class BitPdfViewer : BitComponentBase
             }
             _canvasDirtyGen++; // new paint work; a parked print waits for this generation
         }
-        _fontFaceStyle = _fontStore?.FontFaceStyle ?? string.Empty;
+        _fontStore?.AppendFaceStyles(_fontFaceStyles);
         return new MarkupString(build.Html);
     }
 

@@ -131,7 +131,7 @@ public class BitChartStylesheetTests
     private static string Normalize(string name)
         => name.StartsWith("--bit-Chart-series-color-", StringComparison.Ordinal) ? "--bit-Chart-series-color-N" : name;
 
-    private static string ChartFolder() => SourceFiles.GetDirectory("Bit.BlazorUI.Extras", "Components", "Chart");
+    private static string ChartFolder() => SourceFiles.GetDirectory("Bit.BlazorUI.Extras.Chart", "Components", "Chart");
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "Chart", "BitChart.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Chart", "Components", "Chart", "BitChart.scss");
 }

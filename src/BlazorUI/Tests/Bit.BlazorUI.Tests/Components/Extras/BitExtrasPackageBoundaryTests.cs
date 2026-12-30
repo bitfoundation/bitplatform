@@ -88,6 +88,31 @@ public class BitExtrasPackageBoundaryTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheChartShouldRenderWithTheCoreServicesAlone()
+    {
+        Context.Services.AddBitBlazorUIServices();
+
+        Assert.IsNotNull(RenderComponent<BitChart>().Find(".bit-cht"));
+    }
+
+    [TestMethod]
+    public void TheDataGridShouldRenderWithTheCoreServicesAlone()
+    {
+        Context.Services.AddBitBlazorUIServices();
+
+        Assert.IsNotNull(RenderComponent<BitDataGrid<string>>(p => p.Add(c => c.Items, ["one"])).Find(".bit-dtg"));
+        Assert.IsNotNull(RenderComponent<BitFilterBuilder>().Find(".bit-flb"));
+    }
+
+    [TestMethod]
+    public void TheFileManagerShouldRenderWithTheCoreServicesAlone()
+    {
+        Context.Services.AddBitBlazorUIServices();
+
+        Assert.IsNotNull(RenderComponent<BitFileManager>(p => p.Add(c => c.Provider, new BitFileManagerMemoryProvider())).Find(".bit-flm"));
+    }
+
+    [TestMethod]
     public void TheEditorsShouldRenderWithTheCoreServicesAlone()
     {
         Context.Services.AddBitBlazorUIServices();

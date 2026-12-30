@@ -430,18 +430,22 @@ public partial class BitFullCalendar : BitComponentBase
                              || GetSplattedAttribute("aria-label").HasValue()
                              || GetSplattedAttribute("aria-labelledby").HasValue() ? "region" : null;
 
+    // A value that is not fixed renders every part reading it again each time it is cascaded, once per value, so a part
+    // reading four of them rendered four times for one change. The state alone notifies: it is what every part reads,
+    // and it comes last, innermost, so the values around it already hold what this render cascades when the parts it
+    // notifies read them all. A fixed value subscribes no one to it; it is still read anew with every parameter pass.
     private BitCascadingValueList BuildCascadingValues() => new()
     {
+        { Strings, null, true },
+        { _changeNotifier, null, true },
+        { _colorScheme, null, true },
+        { Settings, null, true },
+        { new BitFcParts(Classes, Styles, _Id, HideHeader, ResourceTemplate, MonthCellTemplate, AgendaEventTemplate, EventDetailsTemplate, EventEditorTemplate), null, true },
+        { HideFilters, "HideFilters", true },
+        { HideSettings, "HideSettings", true },
+        { OnAddClick, "OnAddClick", true },
+        { OnEventClick, "OnEventClick", true },
         { State },
-        { Strings },
-        { _changeNotifier },
-        { _colorScheme },
-        { Settings },
-        { new BitFcParts(Classes, Styles, _Id, HideHeader, ResourceTemplate, MonthCellTemplate, AgendaEventTemplate, EventDetailsTemplate, EventEditorTemplate) },
-        { HideFilters, "HideFilters" },
-        { HideSettings, "HideSettings" },
-        { OnAddClick, "OnAddClick" },
-        { OnEventClick, "OnEventClick" },
     };
 
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
@@ -952,14 +956,28 @@ public partial class BitFullCalendar : BitComponentBase
             if (_applyingParameters)
                 return;
 
-            var settingsChanged = SyncSettingsFromState();
+            var reported = ReportStateChangeAsync();
 
-            await ReconcileBoundState(raiseEvents: true);
+            // The parts render with the calendar alone, so it shows the change right away rather than once a binding
+            // or a handler still at work (a fetch for the new view) is done.
+            if (reported.IsCompletedSuccessfully is false)
+            {
+                StateHasChanged();
+                await reported;
+            }
 
-            if (settingsChanged)
-                await OnSettingsChange.InvokeAsync(Settings);
             StateHasChanged();
         });
+    }
+
+    private async Task ReportStateChangeAsync()
+    {
+        var settingsChanged = SyncSettingsFromState();
+
+        await ReconcileBoundState(raiseEvents: true);
+
+        if (settingsChanged)
+            await OnSettingsChange.InvokeAsync(Settings);
     }
 
     // Pushes the current state view/mode/date back into the two-way bound parameters when they change.

@@ -1720,11 +1720,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             }
             else
             {
-                foreach (var (id, marker) in _markerState)
-                {
-                    if (marker.IconUrl is not null || FollowsTheme(marker.Color) is false) continue;
-                    await SafeInvokeAsync(_js.BitMapAddMarker(JsObject, _MapId, id, ToMarkerPayload(marker)), nameof(_OnThemeChanged));
-                }
+                await ApplyMarkerDeltaAsync([], [.. _markerState.Values.Where(m => m.IconUrl is null && FollowsTheme(m.Color))], _ => nameof(_OnThemeChanged));
             }
 
             foreach (var snap in _vectorState.Values)
@@ -2123,12 +2119,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         }
 
         var stale = _markerState.Keys.Where(id => desiredById.ContainsKey(id) is false).ToList();
-        var changed = desired.Where(m => _markerState.TryGetValue(m.Id, out var live) is false || live != m).ToList();
+        var changed = desiredById.Values.Where(m => _markerState.TryGetValue(m.Id, out var live) is false || live != m).ToList();
 
         if (stale.Count == 0 && changed.Count == 0) return;
 
-        // Past roughly half the set, one batched replace beats a stream of individual calls -
-        // each of those is its own interop round-trip, and a SignalR message under Blazor Server.
+        // Past roughly half the set the whole of it is replaced, which also puts the markers back in the order of the
+        // list; a smaller change sends only what changed. Either is one interop call.
         // The clustering layer is handed the whole set whatever changed, so it is handed it once.
         if (IsClustering || desired.Count > 0 && stale.Count + changed.Count >= Math.Max(2, (desired.Count + 1) / 2))
         {
@@ -2136,22 +2132,63 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         }
         else
         {
-            foreach (var id in stale)
+            // An addMarker of a marker already on the map updates it in place, so an update needs no separate remove.
+            var applied = await ApplyMarkerDeltaAsync(stale, changed, id => stale.Contains(id) ? nameof(RemoveMarker) : nameof(AddMarker));
+            foreach (var id in applied)
             {
-                await RemoveMarker(id);
+                if (desiredById.TryGetValue(id, out var marker)) _markerState[id] = marker;
+                else _markerState.Remove(id);
             }
 
-            foreach (var marker in changed)
-            {
-                // AddMarker updates a marker that already carries this id in place, so an update
-                // needs no separate remove.
-                await AddMarker(marker);
-            }
+            if (applied.Count > 0) await NotifyMarkerListChanged();
         }
 
         // Reached on both paths: a wholesale replace is exactly the case where an open popup is
         // most likely to be pointing at a marker that is gone or has moved.
         await ReconcileOpenPopupAsync(openId);
+    }
+
+    /// <summary>
+    /// Takes the stale markers off the live map and adds or updates the changed ones in one interop call, whatever
+    /// their number: a call each is a round-trip each, a SignalR message and its answer under Blazor Server. Returns
+    /// the ids the provider took; one it refused is reported through <see cref="OnInteropError"/> under the call site
+    /// <paramref name="callSite"/> gives its id, and leaves the rest applied. The snapshot is the caller's to update.
+    /// </summary>
+    private async ValueTask<IReadOnlyCollection<string>> ApplyMarkerDeltaAsync(IReadOnlyList<string> stale, IReadOnlyList<BitMapMarker> changed, Func<string, string> callSite)
+    {
+        if (stale.Count + changed.Count == 0) return [];
+
+        // One marker is the provider's own call, with no batch around it.
+        if (stale.Count + changed.Count == 1)
+        {
+            var only = stale.Count == 1 ? stale[0] : changed[0].Id;
+            return await SafeInvokeAsync(stale.Count == 1
+                ? _js.BitMapRemoveMarker(JsObject, _MapId, only)
+                : _js.BitMapAddMarker(JsObject, _MapId, only, ToMarkerPayload(changed[0])), callSite(only)) ? [only] : [];
+        }
+
+        var ids = new string[changed.Count];
+        var payloads = new object[changed.Count];
+        for (var i = 0; i < changed.Count; i++)
+        {
+            ids[i] = changed[i].Id;
+            payloads[i] = ToMarkerPayload(changed[i]);
+        }
+
+        // The ids refused, each followed by why.
+        string[]? refused = null;
+        if (await SafeInvokeAsync(Apply(), callSite(stale.Count > 0 ? stale[0] : ids[0])) is false) return [];
+
+        HashSet<string> applied = [.. stale, .. ids];
+        for (var i = 0; i + 1 < (refused?.Length ?? 0); i += 2)
+        {
+            applied.Remove(refused![i]);
+            await RaiseInteropError(BitMapInteropErrorSource.Imperative, new JSException(refused[i + 1]), callSite(refused[i]));
+        }
+
+        return applied;
+
+        async ValueTask Apply() => refused = await _js.BitMapChromeApplyMarkers(JsObject, _MapId, [.. stale], ids, payloads);
     }
 
     /// <summary>
@@ -2433,11 +2470,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // marker a second time, on top of the bubbles that stand for them.
         if (IsClustering is false)
         {
-            foreach (var (id, marker) in _markerState)
-            {
-                try { await _js.BitMapAddMarker(JsObject, _MapId, id, ToMarkerPayload(marker)); }
-                catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, $"replay marker '{id}'"); }
-            }
+            await ApplyMarkerDeltaAsync([], [.. _markerState.Values], id => $"replay marker '{id}'");
         }
 
         foreach (var snap in _vectorState.Values)

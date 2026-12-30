@@ -13,3 +13,19 @@
 [assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitSortableParams))]
 [assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitSortablePull))]
 [assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitSortableStrings))]
+
+// BitVirtualize and BitImageViewer moved into the core the same way: BitFileManager, in Bit.BlazorUI.Extras.FileManager,
+// renders both, and BitDiffViewer, which stays here, renders the first.
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitImageViewer))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitImageViewerClassStyles))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitImageViewerParams))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitImageViewerStrings))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualize<>))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeClassStyles))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeItemContext<>))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeItemsProvider<>))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeItemsProviderRequest))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeItemsProviderResult<>))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeMetrics))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizeParams))]
+[assembly: TypeForwardedTo(typeof(Bit.BlazorUI.BitVirtualizePlaceholderContext))]

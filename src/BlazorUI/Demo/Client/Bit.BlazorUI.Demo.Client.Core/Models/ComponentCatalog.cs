@@ -242,18 +242,24 @@ public static class ComponentCatalog
     /// The components of the Extras group that ship in a package of their own, split out of Extras
     /// (Bit.BlazorUI.Extras.*), by their nav text. They stay in the group - the nav groups by what a
     /// component is, and they are still the Extras family - while the card, the badge and the
-    /// component page name the package an app has to reference. Each is read off the assembly the
-    /// component is loaded from, as the MCP server reads it, so the name cannot drift from the package.
+    /// component page name the package an app has to reference. Written out rather than read off the
+    /// components' types, which would load the assemblies as the site starts: the WebAssembly client
+    /// downloads each with the pages that show it (Routes.razor). BitPackagesTests checks every one
+    /// against the assembly the component ships in.
     /// </summary>
     private static readonly Dictionary<string, string> _packageOverrides = new(StringComparer.Ordinal)
     {
-        ["BlockEditor"] = typeof(BitBlockEditor).Assembly.GetName().Name!,
-        ["FullCalendar"] = typeof(BitFullCalendar).Assembly.GetName().Name!,
-        ["MarkdownEditor"] = typeof(BitMarkdownEditor).Assembly.GetName().Name!,
-        ["MarkdownViewer"] = typeof(BitMarkdownViewer).Assembly.GetName().Name!,
-        ["PdfViewer"] = typeof(BitPdfViewer).Assembly.GetName().Name!,
-        ["ResourceTimeline"] = typeof(BitResourceTimeline).Assembly.GetName().Name!,
-        ["RichTextEditor"] = typeof(BitRichTextEditor).Assembly.GetName().Name!,
+        ["BlockEditor"] = "Bit.BlazorUI.Extras.Editors",
+        ["Chart"] = "Bit.BlazorUI.Extras.Chart",
+        ["DataGrid"] = "Bit.BlazorUI.Extras.DataGrid",
+        ["FileManager"] = "Bit.BlazorUI.Extras.FileManager",
+        ["FilterBuilder"] = "Bit.BlazorUI.Extras.DataGrid",
+        ["FullCalendar"] = "Bit.BlazorUI.Extras.Scheduling",
+        ["MarkdownEditor"] = "Bit.BlazorUI.Extras.Editors",
+        ["MarkdownViewer"] = "Bit.BlazorUI.Extras.Editors",
+        ["PdfViewer"] = "Bit.BlazorUI.Extras.Pdf",
+        ["ResourceTimeline"] = "Bit.BlazorUI.Extras.Scheduling",
+        ["RichTextEditor"] = "Bit.BlazorUI.Extras.Editors",
     };
 
 
@@ -378,6 +384,7 @@ public static class ComponentCatalog
         ["Image"] = BitIconName.FileImage,
         ["Label"] = BitIconName.Label,
         ["Lazy"] = BitIconName.RedEye,
+        ["LazyLoad"] = BitIconName.Download,
         ["Link"] = BitIconName.Link,
         ["LongPress"] = BitIconName.TouchPointer,
         ["MediaQuery"] = BitIconName.Devices3,
@@ -586,6 +593,7 @@ public static class ComponentCatalog
         ["Image"] = "An image with fit, shape and responsive sources, loading states and a fallback.",
         ["Label"] = "Gives a name to a control or a group of controls.",
         ["Lazy"] = "Renders its content only once it comes into, or near, the viewport, and keeps it from then on - for heavy content further down a page.",
+        ["LazyLoad"] = "Downloads the assemblies its content needs before it renders it, for a WebAssembly app that fetches a heavy package only where it shows it.",
         ["Link"] = "Navigates elsewhere, inside the app or out of it.",
         ["LongPress"] = "Raises an event when its content is pressed and held - touch, pen, mouse or the context-menu keys - for the secondary action a touch screen has instead of a right-click.",
         ["MediaQuery"] = "Renders content, or reports a state, by what a media query matches.",

@@ -44,7 +44,7 @@ const named = {
     DoubleChevronUp: 'caret-double-up', ErrorBadge: 'x-circle', FavoriteStar: 'star', FavoriteStarFill: 'star:filled',
     GotoToday: 'calendar-dot', Hide3: 'eye-slash', More: 'dots-three', Search: 'magnifying-glass', Sort: 'arrows-down-up',
     Up: 'arrow-up', View: 'eye',
-    // The Extras' (fabric.mdl2.bit.blazoui.extras.scss).
+    // The Extras', and those of the packages split out of it (fabric.mdl2.bit.blazoui.extras*.scss).
     ChevronLeftEnd6: 'caret-line-left', ChevronLeftSmall: 'caret-left', ClearFilter: 'funnel-x', ColumnOptions: 'columns',
     ColumnRightTwoThirds: 'sidebar-simple', ExcelDocument: 'file-xls', TextDocument: 'file-text',
     // The AI package's (fabric.mdl2.bit.blazoui.ai.scss).
@@ -135,6 +135,8 @@ const own = new Map();
 const ownSubsets = [
     ['Bit.BlazorUI/Styles/fabric.mdl2.bit.blazoui.scss', 'bit-icon--'],
     ['Bit.BlazorUI.Extras/Styles/fabric.mdl2.bit.blazoui.extras.scss', 'bit-icon-ex--'],
+    ['Bit.BlazorUI.Extras.DataGrid/Styles/fabric.mdl2.bit.blazoui.extras.datagrid.scss', 'bit-icon-ex--'],
+    ['Bit.BlazorUI.Extras.FileManager/Styles/fabric.mdl2.bit.blazoui.extras.filemanager.scss', 'bit-icon-ex--'],
     ['Bit.BlazorUI.AI/Bit.BlazorUI.AI/Styles/fabric.mdl2.bit.blazoui.ai.scss', 'bit-icon-ai--'],
 ];
 for (const [file, prefix] of ownSubsets) {

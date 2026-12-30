@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| Component | `Bit<Component>` (`Bit.BlazorUI` / `Bit.BlazorUI.Extras` / `Bit.BlazorUI.Extras.Editors` / `Bit.BlazorUI.Extras.Pdf` / `Bit.BlazorUI.Extras.Scheduling` / `Bit.BlazorUI.AI`) |
+| Component | `Bit<Component>` (`Bit.BlazorUI` / `Bit.BlazorUI.Extras` / `Bit.BlazorUI.Extras.Chart` / `Bit.BlazorUI.Extras.DataGrid` / `Bit.BlazorUI.Extras.Editors` / `Bit.BlazorUI.Extras.FileManager` / `Bit.BlazorUI.Extras.Pdf` / `Bit.BlazorUI.Extras.Scheduling` / `Bit.BlazorUI.AI`) |
 | Pattern | The WAI-ARIA Authoring Practices pattern it implements (link), or "native" for a native control |
 
 ## Run: <yyyy-mm-dd>, <tester>, `<package version or commit>`

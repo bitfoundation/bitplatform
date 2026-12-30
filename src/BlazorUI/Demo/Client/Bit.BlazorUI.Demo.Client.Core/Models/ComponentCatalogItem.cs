@@ -64,7 +64,7 @@ public sealed class ComponentCatalogItem
 
     /// <summary>
     /// The NuGet package the component ships in - "Bit.BlazorUI", "Bit.BlazorUI.Extras", a package split out of
-    /// Extras ("Bit.BlazorUI.Extras.Editors", ".Pdf", ".Scheduling"), "Bit.BlazorUI.AI" or "Bit.BlazorUI.Legacy". Which package a
+    /// Extras ("Bit.BlazorUI.Extras.Chart", ".DataGrid", ".Editors", ".FileManager", ".Pdf", ".Scheduling"), "Bit.BlazorUI.AI" or "Bit.BlazorUI.Legacy". Which package a
     /// component needs is one of the first things a reader wants from an index, and until now it could only be
     /// learned by opening the page.
     /// </summary>
@@ -77,7 +77,10 @@ public sealed class ComponentCatalogItem
     public string? PackageBadge => Package switch
     {
         "Bit.BlazorUI.Extras" => "Extras",
+        "Bit.BlazorUI.Extras.Chart" => "Chart",
+        "Bit.BlazorUI.Extras.DataGrid" => "DataGrid",
         "Bit.BlazorUI.Extras.Editors" => "Editors",
+        "Bit.BlazorUI.Extras.FileManager" => "FileManager",
         "Bit.BlazorUI.Extras.Pdf" => "Pdf",
         "Bit.BlazorUI.Extras.Scheduling" => "Scheduling",
         "Bit.BlazorUI.AI" => "AI",

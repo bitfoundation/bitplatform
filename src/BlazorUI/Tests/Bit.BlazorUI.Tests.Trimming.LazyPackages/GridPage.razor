@@ -1,0 +1,17 @@
+﻿@page "/grid"
+
+<div id="grid-page">
+    <BitLazyLoad Assembly="Bit.BlazorUI.Extras.DataGrid">
+        <LoadingTemplate>
+            <p id="loading">Loading...</p>
+        </LoadingTemplate>
+        <ErrorTemplate Context="error">
+            <button id="retry" type="button" @onclick="error.RetryAsync">Try again</button>
+        </ErrorTemplate>
+        <ChildContent>
+            <div id="grid-ready" style="height: 360px">
+                <PeopleGrid />
+            </div>
+        </ChildContent>
+    </BitLazyLoad>
+</div>

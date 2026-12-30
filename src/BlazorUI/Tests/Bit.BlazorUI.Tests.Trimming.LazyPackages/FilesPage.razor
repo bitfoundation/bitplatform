@@ -1,0 +1,17 @@
+﻿@page "/files"
+
+<div id="files-page">
+    <BitLazyLoad Assembly="Bit.BlazorUI.Extras.FileManager">
+        <LoadingTemplate>
+            <p id="loading">Loading...</p>
+        </LoadingTemplate>
+        <ErrorTemplate Context="error">
+            <button id="retry" type="button" @onclick="error.RetryAsync">Try again</button>
+        </ErrorTemplate>
+        <ChildContent>
+            <div id="files-ready" style="height: 360px">
+                <Files />
+            </div>
+        </ChildContent>
+    </BitLazyLoad>
+</div>

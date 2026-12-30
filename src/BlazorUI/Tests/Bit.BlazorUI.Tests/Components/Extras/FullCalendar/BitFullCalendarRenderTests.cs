@@ -2,7 +2,9 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Bit.BlazorUI.Tests.Performance;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.FullCalendar;
@@ -190,5 +192,117 @@ public class BitFullCalendarRenderTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll(".bit-bfc-month-more").Count);
         Assert.AreEqual(5, component.FindAll(".bit-bfc-month-event-slot").Count(s => s.ChildElementCount > 0));
+    }
+
+    [TestMethod]
+    [DataRow(BitFullCalendarMode.Event, BitFullCalendarView.Month)]
+    [DataRow(BitFullCalendarMode.Event, BitFullCalendarView.Week)]
+    [DataRow(BitFullCalendarMode.Event, BitFullCalendarView.Day)]
+    [DataRow(BitFullCalendarMode.Event, BitFullCalendarView.Year)]
+    [DataRow(BitFullCalendarMode.Event, BitFullCalendarView.Agenda)]
+    [DataRow(BitFullCalendarMode.Timeline, BitFullCalendarView.Month)]
+    [DataRow(BitFullCalendarMode.Timeline, BitFullCalendarView.Week)]
+    [DataRow(BitFullCalendarMode.Timeline, BitFullCalendarView.Day)]
+    public void EveryPartShouldRenderOnceForOneChange(BitFullCalendarMode mode, BitFullCalendarView view)
+    {
+        var day = new DateTime(2026, 3, 16);
+        var events = Enumerable.Range(0, 60).Select(i => new BitFullCalendarEvent
+        {
+            Id = $"e{i}", Title = $"Event {i}", Resource = $"r{i % 3}",
+            StartDate = day.AddDays((i % 20) - 7).AddHours(8 + (i % 8)), EndDate = day.AddDays((i % 20) - 7 + (i % 9 == 0 ? 2 : 0)).AddHours(9 + (i % 8))
+        }).ToList();
+        var resources = Enumerable.Range(0, 3).Select(i => new BitFullCalendarResource { Id = $"r{i}", Title = $"Room {i}" }).ToList();
+        void Parameters(ComponentParameterCollectionBuilder<BitFullCalendar> parameters)
+        {
+            parameters.Add(p => p.Events, events);
+            parameters.Add(p => p.Resources, resources);
+            parameters.Add(p => p.CultureName, "en-US");
+            parameters.Add(p => p.DefaultDate, day);
+            parameters.Add(p => p.DefaultMode, mode);
+            parameters.Add(p => p.DefaultView, view);
+        }
+        var component = RenderComponent<BitFullCalendar>(Parameters);
+
+        AssertOnce("a parameter pass", () => component.Render(Parameters));
+        AssertOnce("a navigation", () => component.InvokeAsync(component.Instance.NavigateNext));
+        AssertOnce("a filter", () => component.InvokeAsync(() => component.Instance.State.SetColorFilter("blue")));
+        AssertOnce("a parameter pass after them", () => component.Render(Parameters));
+
+        void AssertOnce(string change, Action act)
+        {
+            using var log = RenderLog.Start(Renderer, component);
+            act();
+            var parts = log.PerInstance(typeof(IComponent)).Where(p => p.Instance.GetType().Assembly == typeof(BitFullCalendar).Assembly).ToList();
+            var often = parts.Where(p => p.Renders > 1).Select(p => $"{p.Instance.GetType().Name} {p.Renders}").Distinct().ToList();
+
+            Assert.AreEqual(1, log.Root, $"The calendar renders for {change}.");
+            Assert.AreEqual(1, parts.Single(p => p.Instance is _BitFcHeader).Renders, $"The toolbar renders for {change}.");
+            Assert.AreEqual(1, parts.Single(p => p.Instance is _BitFcBody).Renders, $"The body renders for {change}.");
+            Assert.AreEqual(0, often.Count, $"Rendered more than once for {change}: {string.Join(", ", often)}");
+        }
+    }
+
+    [TestMethod]
+    public void EveryParameterChangedLaterShouldReachTheParts()
+    {
+        // Only the state notifies the parts, so whatever else the calendar cascades has to be the new one when it does.
+        var day = new DateTime(2026, 3, 16);
+        var ev = new BitFullCalendarEvent { Id = "e", Title = "Event", Color = "team", StartDate = day.AddHours(9), EndDate = day.AddHours(10) };
+        var events = new List<BitFullCalendarEvent> { ev };
+        var clicked = new List<string>();
+        var added = new List<string>();
+        Action<ComponentParameterCollectionBuilder<BitFullCalendar>> Parameters(string text, string color, bool hide, string handler)
+            => parameters =>
+            {
+                parameters.Add(p => p.Events, events);
+                parameters.Add(p => p.CultureName, "en-US");
+                parameters.Add(p => p.DefaultDate, day);
+                parameters.Add(p => p.Settings, new BitFullCalendarSettings { BadgeVariant = BitFullCalendarBadgeVariant.Dot });
+                parameters.Add(p => p.Strings, new BitFullCalendarStrings { AddEventButton = text });
+                parameters.Add(p => p.EventColorOptions, [new BitFullCalendarColorOption { Id = "team", Title = "Team", Value = color }]);
+                parameters.Add(p => p.Classes, new BitFullCalendarClassStyles { Body = $"body-{text}" });
+                parameters.Add(p => p.HideFilters, hide);
+                parameters.Add(p => p.HideSettings, hide);
+                parameters.Add(p => p.OnEventClick, (BitFullCalendarEvent _) => clicked.Add(handler));
+                parameters.Add(p => p.OnAddClick, (BitFullCalendarEvent? _) => added.Add(handler));
+            };
+
+        var component = RenderComponent(Parameters("First", "#111111", false, "one"));
+        Assert.AreEqual(1, component.FindComponents<_BitFcFilterEvents>().Count);
+        Assert.AreEqual(1, component.FindComponents<_BitFcSettings>().Count);
+
+        component.Render(Parameters("Second", "#222222", true, "two"));
+
+        StringAssert.Contains(component.Find(".bit-bfc-btn-primary").TextContent, "Second");
+        Assert.IsNotNull(component.Find(".body-Second"));
+        Assert.IsTrue(component.FindAll(".bit-bfc-bullet").Count > 0);
+        Assert.IsTrue(component.FindAll(".bit-bfc-bullet").All(b => b.GetAttribute("style")!.Contains("#222222")), "The bullets are drawn in the new color.");
+        Assert.AreEqual(0, component.FindComponents<_BitFcFilterEvents>().Count);
+        Assert.AreEqual(0, component.FindComponents<_BitFcSettings>().Count);
+
+        component.Find("[data-bit-bfc-event='e']").Click();
+        component.Find(".bit-bfc-btn-primary").Click();
+        CollectionAssert.AreEqual(new[] { "two" }, clicked);
+        CollectionAssert.AreEqual(new[] { "two" }, added);
+    }
+
+    [TestMethod]
+    public void AViewChangeShouldShowBeforeItsHandlerIsDone()
+    {
+        // A handler that fetches the events of the new view must not hold the view back.
+        var fetch = new System.Threading.Tasks.TaskCompletionSource();
+        var component = RenderComponent<BitFullCalendar>(parameters =>
+        {
+            parameters.Add(p => p.DefaultView, BitFullCalendarView.Month);
+            parameters.Add(p => p.OnViewChange, (BitFullCalendarView _) => fetch.Task);
+        });
+
+        component.InvokeAsync(() => component.Instance.ChangeView(BitFullCalendarView.Week));
+
+        Assert.AreEqual(1, component.FindComponents<_BitFcWeekView>().Count);
+        Assert.AreEqual(0, component.FindComponents<_BitFcMonthView>().Count);
+
+        component.InvokeAsync(fetch.SetResult);
+        Assert.AreEqual(1, component.FindComponents<_BitFcWeekView>().Count);
     }
 }

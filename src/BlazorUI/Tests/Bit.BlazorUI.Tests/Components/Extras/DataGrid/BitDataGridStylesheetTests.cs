@@ -45,7 +45,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldReadEveryPublicVariableWithoutDeclaringIt()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         var read = Regex.Matches(stylesheet, @"var\((--bit-DataGrid-[a-z-]+)").Select(m => m.Groups[1].Value).Distinct().ToArray();
 
@@ -71,7 +71,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldResetItsRowStateOnEveryRoot()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         var root = SourceFiles.GetScssBlock(stylesheet, "\n.bit-dtg {");
 
@@ -87,7 +87,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldDrawItsFieldsWithABorderOfTheirOwn()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         StringAssert.Contains(stylesheet, "$dtg-field-border: $shp-border-width $shp-border-style var(--bit-DataGrid-input-border-color, #{$clr-brd-pri});");
 
@@ -101,7 +101,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldGiveEveryControlAFocusIndicator()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         // The library resets `button { outline: none }`, so each button family draws its own indicator.
         foreach (var selector in new[] { "button.bit-dtg-htext", ".bit-dtg-btn", ".bit-dtg-icon-btn", ".bit-dtg-drag-handle" })
@@ -120,7 +120,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldLetTheSortHintHoldTheRoomOfTheArrow()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         var hint = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-sortable:not([aria-sort]) > .bit-dtg-htext::after {");
         StringAssert.Contains(hint, "font-size: $tg-fs-2xs;");
@@ -138,7 +138,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldKeepTheWordsOfAWrappedHeaderWholeUnlessWiderThanTheColumn()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         var label = SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-hcell-wrap .bit-dtg-htext {");
         StringAssert.Contains(label, "overflow-wrap: break-word;");
@@ -157,7 +157,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldBreakTheLongWordsOfATemplateInsideItsWrappedCell()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-cell-wrap {"), "overflow-wrap: anywhere;");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > *) {"), "overflow-wrap: break-word;");
@@ -171,7 +171,7 @@ public class BitDataGridStylesheetTests
     [TestMethod]
     public void BitDataGridShouldPaintThePrimaryButtonAsANativeOneUnderForcedColors()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.DataGrid", "Components", "DataGrid", "BitDataGrid.scss");
 
         var forced = SourceFiles.GetScssBlock(stylesheet, "\n@media (forced-colors: active) {");
 

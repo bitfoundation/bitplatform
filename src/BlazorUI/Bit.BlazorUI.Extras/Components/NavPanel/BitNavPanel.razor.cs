@@ -64,6 +64,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private string? _focusTrapId;
     private bool _focusTaken;
     private decimal _diffXPanel;
+    // Where the panel was last drawn by a swipe (see _SwipeOffset).
+    private decimal _renderedSwipeOffset;
     private Task<bool>? _swipeRtl;
     private string? _searchText;
     private bool _focusOriginStored;
@@ -1275,6 +1277,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     // round trip returns, so the read is kept as a task every later handler of the same swipe awaits.
     private void HandleOnSwipeStart(BitSwipeTrapEventArgs args)
     {
+        // The direction is read for the moves to come: nothing drawn now follows it.
+        SkipEventRender();
+
         if (NoSwipe) return;
         if (IsOpen is false) return;
         if (ExplicitRtl is not null) return;
@@ -1284,21 +1289,41 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private async Task HandleOnSwipeMove(BitSwipeTrapEventArgs args)
     {
-        if (NoSwipe) return;
-        if (IsOpen is false) return;
+        if (NoSwipe || IsOpen is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _diffXPanel = args.DiffX;
-        await ResolveSwipeDirection();
-        StateHasChanged();
+
+        if (ResolveSwipeDirection() is { IsCompleted: false } resolving)
+        {
+            // Which way the panel follows the finger is not known yet, so there is nothing to draw until it is.
+            SkipEventRender();
+            await resolving;
+        }
+
+        SkipUnmovedRender();
     }
 
     private void HandleOnSwipeEnd(BitSwipeTrapEventArgs args)
     {
-        if (NoSwipe) return;
-        if (IsOpen is false) return;
+        if (NoSwipe || IsOpen is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _diffXPanel = 0;
-        StateHasChanged();
+
+        SkipUnmovedRender();
+    }
+
+    // The event of a swipe renders the whole panel to move it, so one that leaves it where it was drawn renders nothing.
+    private void SkipUnmovedRender()
+    {
+        if (_SwipeOffset == _renderedSwipeOffset) SkipEventRender();
     }
 
     private async Task HandleOnSwipeTrigger(BitSwipeTrapTriggerArgs args)
@@ -1332,13 +1357,18 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private string? GetPanelStyle(bool isToggled)
     {
+        _renderedSwipeOffset = _SwipeOffset;
+
         if (IsOpen is false) return $"{StyleBuilder.Value};{(isToggled ? Styles?.Toggled : string.Empty)}".Trim(';');
 
-        var translate = (_IsDockedAtEnd ? _diffXPanel > 0 : _diffXPanel < 0)
-                            ? FormattableString.Invariant($"transform: translateX({_diffXPanel}px)")
+        var translate = _renderedSwipeOffset != 0
+                            ? FormattableString.Invariant($"transform: translateX({_renderedSwipeOffset}px)")
                             : string.Empty;
         return $"{translate};{StyleBuilder.Value};{(isToggled ? Styles?.Toggled : string.Empty)}".Trim(';');
     }
+
+    // How far the swipe has moved the panel: towards the edge it is docked to alone, the way it closes.
+    private decimal _SwipeOffset => (_IsDockedAtEnd ? _diffXPanel > 0 : _diffXPanel < 0) ? _diffXPanel : 0;
 
     private void OnItemsSet()
     {

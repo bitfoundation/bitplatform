@@ -35,25 +35,16 @@ public partial class _BitFcBody
     private List<BitFullCalendarEvent> _multiDayEvents = [];
     private List<BitFullCalendarEvent> _timelineEvents = [];
 
-    protected override void OnInitialized()
+    // The change of the state the lists above were worked out for.
+    private int? _eventsVersion;
+
+    // The calendar cascades its state with every render, and renders on every change of it.
+    protected override void OnParametersSet()
     {
-        if (State is null)
+        if (State is null || _eventsVersion == State.ChangeVersion)
             return;
 
-        State.OnStateChanged += Refresh;
-        ComputeEvents();
-    }
-
-    private void Refresh()
-    {
-        ComputeEvents();
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void ComputeEvents()
-    {
-        if (State is null)
-            return;
+        _eventsVersion = State.ChangeVersion;
 
         // The split decides which surface renders an event: the hour grid, or the all-day row above
         // it. An event explicitly marked all-day joins the multi-day bucket even when it covers a
@@ -63,11 +54,5 @@ public partial class _BitFcBody
         _multiDayEvents = [];
         foreach (var ev in State.Events) (ev.IsAllDayOrMultiDay ? _multiDayEvents : _singleDayEvents).Add(ev);
         _timelineEvents = [.. State.Events];
-    }
-
-    public void Dispose()
-    {
-        if (State is not null)
-            State.OnStateChanged -= Refresh;
     }
 }

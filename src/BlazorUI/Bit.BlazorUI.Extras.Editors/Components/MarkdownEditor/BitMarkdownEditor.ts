@@ -78,6 +78,10 @@
             MarkdownEditor._editors[id]?.setValue(value ?? '');
         }
 
+        public static reportValue(id: string) {
+            MarkdownEditor._editors[id]?.reportValue();
+        }
+
         public static run(id: string, command: string) {
             return MarkdownEditor._editors[id]?.runCommand(command);
         }
@@ -209,6 +213,8 @@
         private static readonly SELECTION_DEBOUNCE_MS = 120;
         // The most text a selection report carries, however much is selected.
         private static readonly SELECTION_REPORT_LIMIT = 8192;
+        // A text shorter than this is reported whole: the edit of one is hardly smaller.
+        private static readonly EDIT_REPORT_MIN_LENGTH = 1024;
 
         private _undo: MdeSnapshot[] = [];
         private _redo: MdeSnapshot[] = [];
@@ -223,6 +229,9 @@
         private _lastSelection: { start: number, end: number };
         private _syncingScroll = false;
         private _uploadSeq = 0;
+        // The text .NET was last told of, which the next report is an edit of, and how many reports it was sent.
+        private _reportedText: string | null = null;
+        private _reportVersion = 0;
         // Set by Escape so the next Tab moves the focus out instead of indenting, which
         // is the escape hatch that keeps the editor from becoming a keyboard trap.
         private _tabEscape = false;
@@ -650,6 +659,13 @@
 
         public notifyChangeNow() {
             this.flushChange();
+        }
+
+        // .NET missed a report (one sent while its connection was down), so an edit of the text it was for means
+        // nothing to it: the whole text goes across again.
+        public reportValue() {
+            this._reportedText = null;
+            this.notifyChange();
         }
 
         public notifyDraftRestored(text: string) {
@@ -1820,8 +1836,40 @@
             Utils.notifyDotNet(this.dotnetObj, method, ...args);
         }
 
+        // Reports the text to .NET, as the edit that made it out of the one last reported: a key pressed in a long
+        // document would otherwise send all of it, over the circuit on Blazor Server.
         private notifyChange() {
-            this.invoke('OnChange', this.textArea.value);
+            const text = this.textArea.value;
+            const before = this._reportedText;
+            const version = ++this._reportVersion;
+            this._reportedText = text;
+
+            if (before !== null && text.length >= MarkdownEditorCore.EDIT_REPORT_MIN_LENGTH) {
+                const edit = MarkdownEditorCore.editOf(before, text);
+                if (edit.inserted.length < text.length / 2) {
+                    this.invoke('OnChangeEdit', version, edit.start, edit.removed, edit.inserted, text.length);
+                    return;
+                }
+            }
+
+            this.invoke('OnChange', text, version);
+        }
+
+        // The one range that differs between two texts: what is left once the start and the end they share are set
+        // aside. It never cuts a surrogate pair in two, since half of one cannot cross as JSON.
+        private static editOf(before: string, after: string) {
+            const isLow = (text: string, at: number) => at < text.length && (text.charCodeAt(at) & 0xFC00) === 0xDC00;
+
+            const shorter = Math.min(before.length, after.length);
+            let start = 0;
+            while (start < shorter && before.charCodeAt(start) === after.charCodeAt(start)) start++;
+            while (start > 0 && (isLow(before, start) || isLow(after, start))) start--;
+
+            let end = 0;
+            while (end < shorter - start && before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)) end++;
+            while (end > 0 && isLow(after, after.length - end)) end--;
+
+            return { start, removed: before.length - start - end, inserted: after.slice(start, after.length - end) };
         }
 
         private scheduleSelectionReport() {

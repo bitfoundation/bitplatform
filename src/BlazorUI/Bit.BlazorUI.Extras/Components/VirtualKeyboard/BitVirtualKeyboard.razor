@@ -24,73 +24,7 @@
 
     <div style="@Styles?.Panel" class="bit-vkb-pnl @Classes?.Panel">
         <div style="@Styles?.Layers" class="@JoinClasses("bit-vkb-lys", _compiled.Direction is BitDir.Rtl ? "bit-vkb-mir" : null, Classes?.Layers)">
-            @foreach (var layer in _compiled.Layers)
-            {
-                <div @key="layer.Id"
-                     role="group"
-                     aria-label="@GetLayerName(layer)"
-                     data-bit-vkb-layer="@layer.Id"
-                     style="@GetLayerStyle(layer)"
-                     class="@JoinClasses("bit-vkb-lyr", layer == _compiled.Layers[0] ? "bit-vkb-lyb" : null, Classes?.Layer)">
-                    @foreach (var key in layer.Keys)
-                    {
-                        if (key.Gap)
-                        {
-                            <span aria-hidden="true"
-                                  style="@JoinStyleList(GetGridArea(key), Styles?.Gap, key.Style)"
-                                  class="@JoinClasses("bit-vkb-gap", Classes?.Gap, key.Class)"></span>
-                        }
-                        else if (key.Blank)
-                        {
-                            <span aria-hidden="true"
-                                  style="@JoinStyleList(GetGridArea(key), Styles?.Key, Styles?.Blank, key.Style)"
-                                  class="@JoinClasses("bit-vkb-key bit-vkb-blk", Classes?.Key, Classes?.Blank, key.Class)"></span>
-                        }
-                        else
-                        {
-                            var label = GetLabel(key);
-                            <button type="button"
-                                    tabindex="@GetKeyTabIndex(layer, key)"
-                                    data-bit-vkb-k="@key.Index.ToString(CultureInfo.InvariantCulture)"
-                                    aria-label="@GetAriaLabel(key)"
-                                    aria-pressed="@(IsModifier(key) ? "false" : null)"
-                                    disabled="@Disabled"
-                                    aria-disabled="@(Disabled ? "true" : null)"
-                                    style="@GetKeyStyle(key)"
-                                    class="@GetKeyClass(key, label)">
-                                @if (KeyTemplate is not null)
-                                {
-                                    @KeyTemplate(GetKeyContext(key))
-                                }
-                                else
-                                {
-                                    @if (string.IsNullOrEmpty(label) && key.Icon is not null)
-                                    {
-                                        <i aria-hidden="true" style="@Styles?.KeyIcon" class="@JoinClasses("bit-vkb-ico", key.Icon.GetCssClasses(), Classes?.KeyIcon)" />
-                                    }
-                                    else if (string.IsNullOrEmpty(label) && key.BuiltIn is not null && Icons.TryGetValue(key.BuiltIn, out var icon))
-                                    {
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" style="@Styles?.KeyIcon" class="@JoinClasses("bit-vkb-ico", Classes?.KeyIcon)">@icon</svg>
-                                    }
-                                    else
-                                    {
-                                        <span style="@Styles?.KeyLabel" class="@JoinClasses("bit-vkb-lbl", label is { Length: > 3 } ? "bit-vkb-lbs" : null, Classes?.KeyLabel)"><bdi>@label</bdi></span>
-                                    }
-                                    @if (key.Hint is not null)
-                                    {
-                                        @* A space keeps the hint apart from the label: Razor drops the whitespace between
-                                           the two, and a reader that runs them together ("2ABC") finds a text the name of
-                                           the key ("2 ABC") does not contain. The key lays out as a flex box, where a
-                                           whitespace-only run draws nothing. *@
-                                        @(" ")
-                                        <span aria-hidden="true" style="@Styles?.KeyHint" class="@JoinClasses("bit-vkb-hnt", Classes?.KeyHint)"><bdi>@key.Hint</bdi></span>
-                                    }
-                                }
-                            </button>
-                        }
-                    }
-                </div>
-            }
+            @BitItemGate.Render(CurrentKeysState, KeysFragment)
         </div>
 
         <div style="@Styles?.Popup" class="bit-vkb-pop @Classes?.Popup"></div>
@@ -99,3 +33,78 @@
 
     <div aria-live="polite" style="@Styles?.LiveRegion" class="bit-vkb-liv @Classes?.LiveRegion"></div>
 </div>
+
+@code {
+    // Every key of every layer, in a component of its own: a page types into its keyboard, or renders around it, far more
+    // often than its keys change, so they are drawn again only when something they show did.
+    private RenderFragment KeysFragment(KeysState state) => __builder =>
+    {
+        @foreach (var layer in _compiled.Layers)
+        {
+            <div @key="layer.Id"
+                 role="group"
+                 aria-label="@GetLayerName(layer)"
+                 data-bit-vkb-layer="@layer.Id"
+                 style="@GetLayerStyle(layer)"
+                 class="@JoinClasses("bit-vkb-lyr", layer == _compiled.Layers[0] ? "bit-vkb-lyb" : null, Classes?.Layer)">
+                @foreach (var key in layer.Keys)
+                {
+                    if (key.Gap)
+                    {
+                        <span aria-hidden="true"
+                              style="@JoinStyleList(GetGridArea(key), Styles?.Gap, key.Style)"
+                              class="@JoinClasses("bit-vkb-gap", Classes?.Gap, key.Class)"></span>
+                    }
+                    else if (key.Blank)
+                    {
+                        <span aria-hidden="true"
+                              style="@JoinStyleList(GetGridArea(key), Styles?.Key, Styles?.Blank, key.Style)"
+                              class="@JoinClasses("bit-vkb-key bit-vkb-blk", Classes?.Key, Classes?.Blank, key.Class)"></span>
+                    }
+                    else
+                    {
+                        var label = GetLabel(key);
+                        <button type="button"
+                                tabindex="@GetKeyTabIndex(layer, key)"
+                                data-bit-vkb-k="@key.Index.ToString(CultureInfo.InvariantCulture)"
+                                aria-label="@GetAriaLabel(key)"
+                                aria-pressed="@(IsModifier(key) ? "false" : null)"
+                                disabled="@Disabled"
+                                aria-disabled="@(Disabled ? "true" : null)"
+                                style="@GetKeyStyle(key)"
+                                class="@GetKeyClass(key, label)">
+                            @if (KeyTemplate is not null)
+                            {
+                                @KeyTemplate(GetKeyContext(key))
+                            }
+                            else
+                            {
+                                @if (string.IsNullOrEmpty(label) && key.Icon is not null)
+                                {
+                                    <i aria-hidden="true" style="@Styles?.KeyIcon" class="@JoinClasses("bit-vkb-ico", key.Icon.GetCssClasses(), Classes?.KeyIcon)" />
+                                }
+                                else if (string.IsNullOrEmpty(label) && key.BuiltIn is not null && Icons.TryGetValue(key.BuiltIn, out var icon))
+                                {
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" style="@Styles?.KeyIcon" class="@JoinClasses("bit-vkb-ico", Classes?.KeyIcon)">@icon</svg>
+                                }
+                                else
+                                {
+                                    <span style="@Styles?.KeyLabel" class="@JoinClasses("bit-vkb-lbl", label is { Length: > 3 } ? "bit-vkb-lbs" : null, Classes?.KeyLabel)"><bdi>@label</bdi></span>
+                                }
+                                @if (key.Hint is not null)
+                                {
+                                    @* A space keeps the hint apart from the label: Razor drops the whitespace between
+                                       the two, and a reader that runs them together ("2ABC") finds a text the name of
+                                       the key ("2 ABC") does not contain. The key lays out as a flex box, where a
+                                       whitespace-only run draws nothing. *@
+                                    @(" ")
+                                    <span aria-hidden="true" style="@Styles?.KeyHint" class="@JoinClasses("bit-vkb-hnt", Classes?.KeyHint)"><bdi>@key.Hint</bdi></span>
+                                }
+                            }
+                        </button>
+                    }
+                }
+            </div>
+        }
+    };
+}

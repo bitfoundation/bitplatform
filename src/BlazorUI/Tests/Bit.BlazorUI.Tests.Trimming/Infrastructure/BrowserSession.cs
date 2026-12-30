@@ -132,7 +132,12 @@ public sealed partial class BrowserSession : IAsyncDisposable
 
         // A class is styled when any stylesheet naming its classes with its prefix was kept: a family split over several
         // stylesheets shares one prefix, and the one kept need not be the first of them.
-        var unstyled = classes.Select(c => ClassPrefix().Match(c))
+        // The classes of the core's general stylesheet, which every bundle keeps, whatever component's prefix they share: a
+        // chevron turned by bit-ico-r90 needs nothing of BitIcon's.
+        var general = File.ReadAllText(Path.Combine(Publisher.PackageFolder("Bit.BlazorUI"), "Styles", "general.scss"));
+
+        var unstyled = classes.Where(c => general.Contains($".{c} {{", StringComparison.Ordinal) is false)
+                              .Select(c => ClassPrefix().Match(c))
                               .Where(m => m.Success && prefixes.ContainsKey(m.Groups["prefix"].Value))
                               .Select(m => (Class: m.Value, Chunks: prefixes[m.Groups["prefix"].Value]))
                               .Where(x => x.Chunks.Any(kept.Contains) is false)

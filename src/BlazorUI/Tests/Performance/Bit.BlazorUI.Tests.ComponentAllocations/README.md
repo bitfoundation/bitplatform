@@ -69,8 +69,9 @@ Four groups of scenarios run only when they, or their group, are named:
   200 items, and the ones a page shows a handful of items in, with 10 (`BitMenuButton[10]`). The rebuild pass hands every
   instance that list again with a new `Class` and `Style`, which is a parent re-render over the same items.
 - **`extras`** (`ExtrasScenarios.cs`): `BitDataGrid[200x6]` (200 rows, 6 `Field` columns, the same `Items` in the
-  rebuild pass, so a parent re-render with the same items) and `BitChart[line 3000]` (a line chart of 3,000 points, which
-  recomputes its whole scene in every parameter pass), the same grid with a filter tree of 10 conditions that keeps every
+  rebuild pass, so a parent re-render with the same items) and `BitChart[line 3000]` (a line chart of 3,000 points,
+  whose scene is kept through the rebuild pass: the same `Data`, `Type` and `Options` draw the same scene, so only a
+  parent that builds one of them inline has it recomputed), the same grid with a filter tree of 10 conditions that keeps every
   row (`BitDataGrid[200x6, advanced filter]`), then the other components of the package. These need
   `Bit.BlazorUI.Extras`, which the harness references through `BlazorUIExtrasProject` (below), and run with its services
   registered.

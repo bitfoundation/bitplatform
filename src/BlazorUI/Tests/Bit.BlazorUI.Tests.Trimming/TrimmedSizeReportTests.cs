@@ -93,6 +93,11 @@ public sealed class TrimmedSizeReportTests
         lazyEditors.AssertSucceeded();
         var editorsParts = LazyEditorsTrimmingTests.MeasureEditorsPackage(lazyEditors);
 
+        // And of the Chart, DataGrid and FileManager packages, all three of one app (LazyPackagesTrimmingTests' publish).
+        var lazyPackages = LazyPackagesTrimmingTests.Published;
+        lazyPackages.AssertSucceeded();
+        var packagesParts = LazyPackagesTrimmingTests.Pages.Select(p => (p.Package, Parts: LazyPackagesTrimmingTests.MeasurePackage(lazyPackages, p))).ToList();
+
         var report = new
         {
             GeneratedAt = DateTimeOffset.UtcNow,
@@ -137,6 +142,16 @@ public sealed class TrimmedSizeReportTests
                 EditorBrotliBytes = editorsParts.Where(p => p.When == "editor").Sum(p => p.BrotliBytes),
                 TotalBrotliBytes = editorsParts.Sum(p => p.BrotliBytes),
             },
+            LazyPackages = packagesParts.Select(p => new
+            {
+                App = "lazy-packages",
+                Project = Publisher.LazyPackages,
+                p.Package,
+                p.Parts,
+                StartupBrotliBytes = p.Parts.Where(x => x.When == "startup").Sum(x => x.BrotliBytes),
+                PageBrotliBytes = p.Parts.Where(x => x.When != "startup").Sum(x => x.BrotliBytes),
+                TotalBrotliBytes = p.Parts.Sum(x => x.BrotliBytes),
+            }).ToList(),
         };
 
         var directory = ResultsDirectory();

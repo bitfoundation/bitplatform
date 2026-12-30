@@ -21,15 +21,17 @@
           GitHubDemoUrl="Extras/DataGrid/BitDataGridDemo.razor">
     <NotesTemplate>
         <BitText>
-            To use this component, you need to install the
-            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+            Ships in the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.DataGrid" Target="_blank">
                 <BitTag Reversed
-                        Text="Bit.BlazorUI.Extras"
+                        Text="Bit.BlazorUI.Extras.DataGrid"
                         Color="BitColor.SecondaryBackground"
                         IconName="@BitIconName.NavigateExternalInline" />
             </BitLink>
-            NuGet package, as described in the Optional steps of the
-            <BitLink Href="/getting-started">Getting started</BitLink> page.
+            nuget package (see the Optional steps of <BitLink Href="/getting-started">Getting started</BitLink>), which
+            needs nothing registered. Before 12.0 it shipped in Bit.BlazorUI.Extras; a WebAssembly app can now download it
+            with the pages that show a grid, see
+            <BitLink Href="/trimming#lazy-datagrid">Lazy-loading the DataGrid package</BitLink>.
         </BitText>
         <br />
         <BitText>

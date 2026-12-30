@@ -51,7 +51,7 @@
         <BlazorWebAssemblyLazyLoad Include="System.Data.Common.wasm" />
     </ItemGroup>
 
-    <!-- The marks above are the only list of the lazy assemblies: BitChartLegacyDemo loads what this
+    <!-- The marks above are the only list of the legacy Chart's lazy assemblies: BitChartLegacyDemo loads what this
          option hands it, the marked assemblies joined by ';', and nothing in an AOT build, where the
          value is empty. It is set in every build of this project, so the demo can tell a missing
          value - the name below and the one in BitChartLegacyDemo no longer agree - from an AOT build,
@@ -63,6 +63,17 @@
 
     <ItemGroup>
         <RuntimeHostConfigurationOption Include="$(LazyAssembliesOptionName)" Value="@(BlazorWebAssemblyLazyLoad)" />
+    </ItemGroup>
+
+    <!-- The packages split out of Extras, each downloaded with the pages that show its components: BitLazyLoad (Routes.razor)
+         loads the one a page needs. Marked after the option above, which is the legacy Chart demo's list alone. -->
+    <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Chart.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.DataGrid.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Editors.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.FileManager.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Pdf.wasm" />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Scheduling.wasm" />
     </ItemGroup>
 
     <Target Name="VerifyLazyAssembliesOptionName" BeforeTargets="BeforeBuild">

@@ -1,0 +1,13 @@
+﻿@page "/"
+
+@* The page the app starts on: core components only, so no split package is downloaded until a link is followed. *@
+<div id="home-ready">
+    <BitTextField Label="Name" @bind-Value="_name" />
+    <BitLink Href="chart">Open the chart</BitLink>
+    <BitLink Href="grid">Open the grid</BitLink>
+    <BitLink Href="files">Open the files</BitLink>
+</div>
+
+@code {
+    private string? _name;
+}

@@ -113,26 +113,24 @@ internal static class BitPdfImage
 
         try
         {
+            if (EncodeSamples(data, width, height, bpc, imageMask, dict, fillColor, xref, resources) is { } direct)
+            {
+                return "data:image/png;base64," + Convert.ToBase64String(direct);
+            }
+
             var rgba = new byte[pixels * 4];
 
-            if (imageMask)
+            BitPdfColorSpace cs = BitPdfColorSpace.Create(dict.Get("ColorSpace", "CS"), xref, resources);
+            double[]? decode = ReadDecodeArray(dict.Get("Decode", "D"), xref);
+            // /Mask as an array is colour-key masking (per-component sample
+            // ranges become transparent); as a stream it is a stencil mask.
+            object? maskObj = xref.FetchIfRef(dict.Get("Mask"));
+            int[]? colorKey = maskObj is List<object?> ck ? ReadColorKey(ck, cs.Components) : null;
+            DecodeColorImage(data, width, height, bpc, cs, rgba, decode, colorKey);
+            ApplySoftMask(dict, xref, resources, width, height, rgba);
+            if (maskObj is BitPdfBaseStream stencil)
             {
-                DecodeImageMask(data, width, height, dict, fillColor, rgba);
-            }
-            else
-            {
-                BitPdfColorSpace cs = BitPdfColorSpace.Create(dict.Get("ColorSpace", "CS"), xref, resources);
-                double[]? decode = ReadDecodeArray(dict.Get("Decode", "D"), xref);
-                // /Mask as an array is colour-key masking (per-component sample
-                // ranges become transparent); as a stream it is a stencil mask.
-                object? maskObj = xref.FetchIfRef(dict.Get("Mask"));
-                int[]? colorKey = maskObj is List<object?> ck ? ReadColorKey(ck, cs.Components) : null;
-                DecodeColorImage(data, width, height, bpc, cs, rgba, decode, colorKey);
-                ApplySoftMask(dict, xref, resources, width, height, rgba);
-                if (maskObj is BitPdfBaseStream stencil)
-                {
-                    ApplyStencilMask(stencil, xref, width, height, rgba);
-                }
+                ApplyStencilMask(stencil, xref, width, height, rgba);
             }
 
             byte[] png = BitPdfPngEncoder.EncodeRgba(width, height, rgba);
@@ -144,33 +142,40 @@ internal static class BitPdfImage
         }
     }
 
-    private static void DecodeImageMask(byte[] data, int width, int height, BitPdfDict dict,
-        (byte R, byte G, byte B) fill, byte[] rgba)
+    // An image of one sample a pixel (a stencil, a fax or grey scan, an indexed image) with no mask of another image
+    // over it is written out as the samples it already holds and the color each one stands for, and a plain 8-bit RGB
+    // one as its samples alone: the same pixels as the RGBA expansion below, without four bytes for each of them to
+    // build, compress and send. Null for any other image.
+    private static byte[]? EncodeSamples(byte[] data, int width, int height, int bpc, bool imageMask, BitPdfDict dict,
+        (byte R, byte G, byte B) fill, IBitPdfXRef xref, BitPdfDict? resources)
     {
-        // Default Decode [0 1]: sample 0 paints, 1 is transparent.
-        bool invert = false;
-        if (dict.Get("Decode", "D") is List<object?> dec && dec.Count >= 2 && dec[0] is double d0 && d0 == 1)
+        if (imageMask)
         {
-            invert = true;
+            // Sample 0 paints and 1 is transparent, unless Decode swaps them; a missing sample reads as 1.
+            uint clear = (uint)(fill.R | (fill.G << 8) | (fill.B << 16));
+            uint paint = clear | 0xFF000000;
+            bool invert = InvertsMask(dict);
+            return BitPdfPngEncoder.EncodeSamples(width, height, 1, data, invert ? [clear, paint] : [paint, clear], missing: 0xFF);
         }
 
-        int rowBytes = (width + 7) / 8;
-        for (int y = 0; y < height; y++)
+        object? mask = xref.FetchIfRef(dict.Get("Mask"));
+        if (bpc > 8 || mask is BitPdfBaseStream || dict.Get("SMask") is BitPdfBaseStream) return null;
+
+        BitPdfColorSpace cs = BitPdfColorSpace.Create(dict.Get("ColorSpace", "CS"), xref, resources);
+        double[]? decode = ReadDecodeArray(dict.Get("Decode", "D"), xref);
+        int[]? colorKey = mask is List<object?> ranges ? ReadColorKey(ranges, cs.Components) : null;
+        if (cs.Components == 1)
         {
-            int rowStart = y * rowBytes;
-            for (int x = 0; x < width; x++)
-            {
-                int bytePos = rowStart + (x >> 3);
-                int bit = bytePos < data.Length ? (data[bytePos] >> (7 - (x & 7))) & 1 : 1;
-                bool paint = invert ? bit == 1 : bit == 0;
-                int p = (y * width + x) * 4;
-                rgba[p] = fill.R;
-                rgba[p + 1] = fill.G;
-                rgba[p + 2] = fill.B;
-                rgba[p + 3] = (byte)(paint ? 255 : 0);
-            }
+            return BitPdfPngEncoder.EncodeSamples(width, height, bpc, data, BuildSampleLut(cs, bpc, decode, colorKey));
         }
+
+        return bpc == 8 && decode is null && colorKey is null && ReferenceEquals(cs, BitPdfColorSpace.Rgb)
+            ? BitPdfPngEncoder.EncodeSamples(width, height, 8, data, colors: [])
+            : null;
     }
+
+    private static bool InvertsMask(BitPdfDict dict)
+        => dict.Get("Decode", "D") is List<object?> { Count: >= 2 } decode && decode[0] is double d0 && d0 == 1;
 
     private static void DecodeColorImage(byte[] data, int width, int height, int bpc,
         BitPdfColorSpace cs, byte[] rgba, double[]? decode, int[]? colorKey = null)

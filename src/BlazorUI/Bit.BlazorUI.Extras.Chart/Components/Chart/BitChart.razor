@@ -1,0 +1,557 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@* A null written over a splatted attribute removes it, so an idle chart writes back the aria-busy the page splatted on
+   (see BitComponentBase.GetSplattedAttribute) rather than wiping it. *@
+<div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
+     id="@_RootId"
+     class="@ClassBuilder.Value"
+     style="@StyleBuilder.Value"
+     dir="@Dir.ToHtmlDir()"
+     aria-busy="@(Loading ? "true" : GetSplattedAttribute("aria-busy"))">
+    @if (_scene.Title is { } title && TitleSide(title) == BitPlacement.Top)
+    {
+        @RenderTitle(title, "bit-cht-ttl", false)
+    }
+    @if (_scene.Subtitle is { } sub && TitleSide(sub) == BitPlacement.Top)
+    {
+        @RenderTitle(sub, "bit-cht-sub", true)
+    }
+
+    @if (_scene.Legend is { Placement: BitPlacement.Top })
+    {
+        @RenderLegend(_scene.Legend)
+    }
+
+    @* The parts beside the plot are written in the order a left-to-right chart shows them, the start side first; the
+       side class each one carries is what places it in the row, and keeps Left and Right where they are named for in
+       a right-to-left chart (see BitChart.scss). *@
+    <div class="bit-cht-mid">
+        @if (_scene.Title is { } leftTitle && TitleSide(leftTitle) is var leftTitleSide and (BitPlacement.Left or BitPlacement.Start))
+        {
+            @RenderTitle(leftTitle, $"bit-cht-ttl bit-cht-ttl-v {SideClass(leftTitleSide)}", false)
+        }
+        @if (_scene.Subtitle is { } leftSub && TitleSide(leftSub) is var leftSubSide and (BitPlacement.Left or BitPlacement.Start))
+        {
+            @RenderTitle(leftSub, $"bit-cht-sub bit-cht-ttl-v {SideClass(leftSubSide)}", true)
+        }
+        @if (_scene.Legend is { Placement: BitPlacement.Left or BitPlacement.Start })
+        {
+            @RenderLegend(_scene.Legend)
+        }
+
+        <div class="bit-cht-plot @GestureClass @Classes?.Plot" style="@Styles?.Plot" @ref="_plotEl">
+            @* data-bit-esc claims the Escape OnKeyDown lets go of the keyboard position or a tooltip with (see
+               Utils.claimEscape), only while there is one to let go of. *@
+            <svg class="bit-cht-svg" viewBox="@ViewBox" preserveAspectRatio="xMidYMid meet" role="@SvgRole"
+                 aria-roledescription="@ActiveStrings.RoleDescription"
+                 aria-label="@ChartAriaLabel" aria-describedby="@DescribedBy"
+                 style="@AnimStyle" tabindex="@SvgTabIndex"
+                 data-bit-esc="@EscapeClaim"
+                 @onkeydown="OnKeyDown" @onblur="OnBlur">
+                <defs>
+                    @if (_scene.PlotArea is { } pa)
+                    {
+                        <clipPath id="@ClipId">
+                            <rect x="@BitChartSvg.N(pa.Left)" y="@BitChartSvg.N(pa.Top)" width="@BitChartSvg.N(pa.Width)" height="@BitChartSvg.N(pa.Height)" />
+                        </clipPath>
+                    }
+                    @foreach (var def in _scene.Defs)
+                    {
+                        @if (def.Gradient is BitChartRadialGradient rg)
+                        {
+                            <radialGradient id="@def.Id" cx="@BitChartSvg.N(rg.CenterX)" cy="@BitChartSvg.N(rg.CenterY)" r="@BitChartSvg.N(rg.Radius)">
+                                @foreach (var s in rg.Stops)
+                                {
+                                    <stop offset="@(BitChartSvg.N(s.Offset * 100))%" stop-color="@s.Color" />
+                                }
+                            </radialGradient>
+                        }
+                        else if (def.Gradient is BitChartLinearGradient lg)
+                        {
+                            <linearGradient id="@def.Id" x1="0" y1="0"
+                                            x2="@(lg.Vertical ? "0" : "1")"
+                                            y2="@(lg.Vertical ? "1" : "0")">
+                                @foreach (var s in lg.Stops)
+                                {
+                                    <stop offset="@(BitChartSvg.N(s.Offset * 100))%" stop-color="@s.Color" />
+                                }
+                            </linearGradient>
+                        }
+                    }
+                    @foreach (var pat in _scene.Patterns)
+                    {
+                        @RenderPattern(pat)
+                    }
+                </defs>
+                @* With nothing drawn there is nothing to measure: the axes would only show the 0 to 1 they fall back to,
+                   behind the empty state or the spinner of a chart still waiting for its data. *@
+                <g class="bit-cht-bg" aria-hidden="true" @key="_animKey">
+                    @if (_scene.IsEmpty is false)
+                    {
+                        @BackgroundLayer
+                    }
+                </g>
+                @* Invisible per-index hit areas. They sit below the data so an element under the
+                   pointer always wins, and make the chart hoverable across the whole plot. The
+                   pointerdown handler is what gives a touch screen - which never hovers - the same
+                   tooltip on a tap. *@
+                @{
+                    EnsureHandlers();
+                    UpdateActiveVersions();
+                }
+                <g class="bit-cht-bands" aria-hidden="true">
+                    @BandsLayer
+                </g>
+                <g class="@SeriesGroupClass" aria-hidden="true" @key="(_animKey, 2)" clip-path="@ClipRef">
+                    @SeriesLayer
+                </g>
+                <g class="@DataGroupClass" aria-hidden="true" style="@DataGroupStyle" @key="(_animKey, 1)" clip-path="@ClipRef">
+                    @for (int start = 0; start < _scene.Elements.Count; start += ELEMENTS_PER_GATE)
+                    {
+                        @ElementsLayer(start)
+                    }
+                </g>
+                <g class="bit-cht-hover" aria-hidden="true">
+                    @foreach (var n in _hoverNodes)
+                    {
+                        <BitChartSvgPrimitive Node="n" />
+                    }
+                    @if (_config.Options.Zoom is { Enabled: true, DragZoom: true })
+                    {
+                        @* The box a drag zooms into: the script draws it while the pointer moves, rather than a render
+                           per move, and hides it again; this render only gives it its colors. *@
+                        <rect class="bit-cht-drg" visibility="hidden" pointer-events="none"
+                              fill="@_config.Options.Zoom.DragBoxColor" stroke="@_config.Options.Zoom.DragBoxBorderColor" stroke-width="1" />
+                    }
+                    @if (_dragBox is { } db)
+                    {
+                        <rect x="@BitChartSvg.N(db.X)" y="@BitChartSvg.N(db.Y)" width="@BitChartSvg.N(db.W)" height="@BitChartSvg.N(db.H)"
+                              fill="@_config.Options.Zoom.DragBoxColor" stroke="@_config.Options.Zoom.DragBoxBorderColor" stroke-width="1" />
+                    }
+                </g>
+                <g class="bit-cht-fg" aria-hidden="true">
+                    @ForegroundLayer
+                </g>
+            </svg>
+
+            @if (Loading)
+            {
+                @* The label is announced by the chart's live region, which is there before the veil is; aria-busy on the
+                   root says the chart behind it is not finished. *@
+                <div class="bit-cht-ldg @Classes?.Loading" style="@Styles?.Loading">
+                    @if (LoadingTemplate is not null)
+                    {
+                        @LoadingTemplate
+                    }
+                    else
+                    {
+                        <span class="bit-cht-spn" aria-hidden="true"></span>
+                        @if (LoadingLabel.HasValue())
+                        {
+                            <span class="bit-cht-ldg-lbl">@LoadingLabel</span>
+                        }
+                    }
+                </div>
+            }
+            else if (ShowEmpty)
+            {
+                <div class="bit-cht-emp @Classes?.Empty" style="@Styles?.Empty">
+                    @if (EmptyTemplate is not null)
+                    {
+                        @EmptyTemplate
+                    }
+                    else
+                    {
+                        @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                    }
+                </div>
+            }
+
+            @if (_activeTooltip is { } tt && _config.Options.Plugins.Tooltip.Enabled)
+            {
+                var t = _config.Options.Plugins.Tooltip;
+                var pos = TooltipPlacement(tt);
+                @if (TooltipTemplate is not null && _tooltipContext is { } ctx)
+                {
+                    <div class="bit-cht-tt bit-cht-tt-custom @Classes?.Tooltip" style="@pos.Style;@Styles?.Tooltip">
+                        @TooltipTemplate(ctx)
+                    </div>
+                }
+                else
+                {
+                    <div class="bit-cht-tt @Classes?.Tooltip" style="@TooltipBoxStyle(t, pos.Style)">
+                        @if (!string.IsNullOrEmpty(tt.Title))
+                        {
+                            <div class="bit-cht-tt-ttl" style="color:@t.TitleColor;font-weight:@t.TitleFont.Weight;font-size:@(BitChartSvg.N(t.TitleFont.Size))px;text-align:@TextAlign(t.TitleAlign)">@tt.Title</div>
+                        }
+                        @foreach (var line in tt.BeforeBody)
+                        {
+                            <div class="bit-cht-tt-itm" style="color:@t.BodyColor;font-size:@(BitChartSvg.N(t.BodyFont.Size))px">@line</div>
+                        }
+                        @foreach (var item in tt.Items)
+                        {
+                            <div class="bit-cht-tt-itm" style="color:@t.BodyColor;font-size:@(BitChartSvg.N(t.BodyFont.Size))px;justify-content:@AlignToFlex(t.BodyAlign);text-align:@TextAlign(t.BodyAlign)">
+                                @if (t.DisplayColors)
+                                {
+                                    @if (t.UsePointStyle && item.PointStyle is { } ps && BitChartPointShapes.Build(ps, 7, 7, 5, item.Color, item.Color, 1) is { } marker)
+                                    {
+                                        <svg class="bit-cht-tt-swt-svg" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                                            <BitChartSvgPrimitive Node="marker" />
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <span class="bit-cht-tt-swt" style="background:@item.Color"></span>
+                                    }
+                                }
+                                <span>@item.Text</span>
+                            </div>
+                        }
+                        @foreach (var line in tt.AfterBody)
+                        {
+                            <div class="bit-cht-tt-itm" style="color:@t.BodyColor;font-size:@(BitChartSvg.N(t.BodyFont.Size))px">@line</div>
+                        }
+                        @if (tt.Footer.Count > 0)
+                        {
+                            <div class="bit-cht-tt-ftr" style="color:@t.FooterColor;font-weight:@t.FooterFont.Weight;font-size:@(BitChartSvg.N(t.FooterFont.Size))px">
+                                @foreach (var line in tt.Footer)
+                                {
+                                    <div>@line</div>
+                                }
+                            </div>
+                        }
+                        @if (t.Caret)
+                        {
+                            <span class="bit-cht-tt-caret" style="@pos.CaretStyle"></span>
+                        }
+                    </div>
+                }
+            }
+        </div>
+
+        @if (_scene.Legend is { Placement: BitPlacement.Right or BitPlacement.End })
+        {
+            @RenderLegend(_scene.Legend)
+        }
+        @if (_scene.Subtitle is { } rightSub && TitleSide(rightSub) is var rightSubSide and (BitPlacement.Right or BitPlacement.End))
+        {
+            @RenderTitle(rightSub, $"bit-cht-sub bit-cht-ttl-v {SideClass(rightSubSide)}", true)
+        }
+        @if (_scene.Title is { } rightTitle && TitleSide(rightTitle) is var rightTitleSide and (BitPlacement.Right or BitPlacement.End))
+        {
+            @RenderTitle(rightTitle, $"bit-cht-ttl bit-cht-ttl-v {SideClass(rightTitleSide)}", false)
+        }
+    </div>
+
+    @if (_scene.Legend is { Placement: BitPlacement.Bottom })
+    {
+        @RenderLegend(_scene.Legend)
+    }
+
+    @if (_scene.Subtitle is { } subBottom && TitleSide(subBottom) == BitPlacement.Bottom)
+    {
+        @RenderTitle(subBottom, "bit-cht-sub", true)
+    }
+    @if (_scene.Title is { } titleBottom && TitleSide(titleBottom) == BitPlacement.Bottom)
+    {
+        @RenderTitle(titleBottom, "bit-cht-ttl", false)
+    }
+
+    @if (Description.HasValue())
+    {
+        <div class="bit-cht-sr" id="@DescriptionId">@Description</div>
+    }
+
+    @if (NotesText is { } notes)
+    {
+        <div class="bit-cht-sr" id="@NotesId">@notes</div>
+    }
+
+    @if (ShowNavigationHint)
+    {
+        <div class="bit-cht-sr" id="@HintId">@NavigationHintText</div>
+    }
+
+    @if (GenerateTable)
+    {
+        @DataTableLayer
+    }
+
+    @* Rendered from the start rather than with the message: a live region that appears together with its text is
+       one many screen readers never announce. It says the loading label while loading and the keyboard position
+       otherwise. *@
+    <div class="bit-cht-sr" aria-live="polite" role="status">@(Loading ? LoadingLabel : _liveMessage)</div>
+</div>
+
+@code {
+    private RenderFragment RenderTitle(BitChartTitleModel title, string cls, bool subtitle) => __builder =>
+    {
+        var lines = title.Text.Split('\n');
+        <div class="@cls @(subtitle ? Classes?.Subtitle : Classes?.Title)" style="color:@title.Color;font-family:@title.Font.Family;font-size:@(BitChartSvg.N(title.Font.Size))px;font-weight:@title.Font.Weight;justify-content:@AlignToFlex(title.Align);padding:@(BitChartSvg.N(title.Padding.Top))px @(BitChartSvg.N(title.Padding.Right))px @(BitChartSvg.N(title.Padding.Bottom))px @(BitChartSvg.N(title.Padding.Left))px;@(subtitle ? Styles?.Subtitle : Styles?.Title)">
+            <div style="text-align:@TextAlign(title.Align)">
+                @for (int i = 0; i < lines.Length; i++)
+                {
+                    @lines[i]
+                    @if (i < lines.Length - 1)
+                    {
+                        <br />
+                    }
+                }
+            </div>
+        </div>
+    };
+
+    private RenderFragment RenderPattern(BitChartPatternDef def) => __builder =>
+    {
+        var p = def.Pattern;
+        double s = p.Size;
+        <pattern id="@def.Id" patternUnits="userSpaceOnUse" width="@BitChartSvg.N(s)" height="@BitChartSvg.N(s)">
+            @if (!string.IsNullOrEmpty(p.Background))
+            {
+                <rect x="0" y="0" width="@BitChartSvg.N(s)" height="@BitChartSvg.N(s)" fill="@p.Background" />
+            }
+            @switch (p.Style)
+            {
+                case BitChartPatternStyle.DiagonalUp:
+                    <path d="M 0 @BitChartSvg.N(s) L @BitChartSvg.N(s) 0" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.DiagonalDown:
+                    <path d="M 0 0 L @BitChartSvg.N(s) @BitChartSvg.N(s)" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.Horizontal:
+                    <line x1="0" y1="@BitChartSvg.N(s / 2)" x2="@BitChartSvg.N(s)" y2="@BitChartSvg.N(s / 2)" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.Vertical:
+                    <line x1="@BitChartSvg.N(s / 2)" y1="0" x2="@BitChartSvg.N(s / 2)" y2="@BitChartSvg.N(s)" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.Grid:
+                    <path d="M 0 @BitChartSvg.N(s / 2) L @BitChartSvg.N(s) @BitChartSvg.N(s / 2) M @BitChartSvg.N(s / 2) 0 L @BitChartSvg.N(s / 2) @BitChartSvg.N(s)" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.Cross:
+                    <path d="M 0 0 L @BitChartSvg.N(s) @BitChartSvg.N(s) M 0 @BitChartSvg.N(s) L @BitChartSvg.N(s) 0" stroke="@p.Color" stroke-width="@BitChartSvg.N(p.LineWidth)" />
+                    break;
+                case BitChartPatternStyle.Dots:
+                    <circle cx="@BitChartSvg.N(s / 2)" cy="@BitChartSvg.N(s / 2)" r="@BitChartSvg.N(p.LineWidth)" fill="@p.Color" />
+                    break;
+            }
+        </pattern>
+    };
+
+    private RenderFragment RenderLegend(BitChartLegendModel legend) => __builder =>
+    {
+        // The renderer leaves the legend on one of the six sides, so every one but the top and the bottom is beside the plot.
+        bool vertical = legend.Placement is not (BitPlacement.Top or BitPlacement.Bottom);
+        bool interactive = IsLegendInteractive(legend);
+        <div class="bit-cht-lgd @(vertical ? $"bit-cht-lgd-v {SideClass(legend.Placement)}" : "bit-cht-lgd-h") @Classes?.Legend"
+             role="group" aria-label="@(legend.Title ?? ActiveStrings.LegendAriaLabel)"
+             style="justify-content:@AlignToFlex(legend.Align);gap:4px @(BitChartSvg.N(legend.Labels.Padding))px@(legend.MaxHeight is { } mh ? $";max-height:{BitChartSvg.N(mh)}px;overflow-y:auto" : "");@Styles?.Legend">
+            @if (!string.IsNullOrEmpty(legend.Title))
+            {
+                <div class="bit-cht-lgd-ttl">@legend.Title</div>
+            }
+            @foreach (var item in legend.Items)
+            {
+                var itemStyle = $"color:{legend.Labels.Color};font-size:{BitChartSvg.N(legend.Labels.Font.Size)}px;font-family:{legend.Labels.Font.Family};{Styles?.LegendItem}";
+                @if (interactive)
+                {
+                    @* A toggle button while clicking it shows or hides the series: the label is the accessible
+                       name and aria-pressed carries the state, so a screen reader announces "Alpha, toggle
+                       button, pressed". With a click handler alone it is a plain button, which has no state. *@
+                    <button type="button"
+                            class="bit-cht-lgd-itm @(item.Hidden ? "bit-cht-hdn" : "") @Classes?.LegendItem"
+                            disabled="@(Disabled)"
+                            aria-disabled="@(Disabled ? "true" : null)"
+                            aria-pressed="@(legend.OnClickToggle ? (item.Hidden ? "false" : "true") : null)"
+                            style="@itemStyle"
+                            @onclick="() => ToggleLegend(item)"
+                            @onmouseenter="() => HighlightLegendItem(item)" @onmouseleave="ClearLegendHighlight"
+                            @onfocus="() => HighlightLegendItem(item)" @onblur="ClearLegendHighlight">
+                        @RenderLegendMarker(legend, item)
+                    </button>
+                }
+                else
+                {
+                    @* Nothing happens on a click, so the entry is a label rather than a control that does nothing. *@
+                    <span class="bit-cht-lgd-itm bit-cht-lgd-sta @(item.Hidden ? "bit-cht-hdn" : "") @Classes?.LegendItem" style="@itemStyle"
+                          @onmouseenter="() => HighlightLegendItem(item)" @onmouseleave="ClearLegendHighlight">
+                        @RenderLegendMarker(legend, item)
+                    </span>
+                }
+            }
+        </div>
+    };
+
+    private RenderFragment RenderLegendMarker(BitChartLegendModel legend, BitChartLegendItemModel item) => __builder =>
+    {
+        @if (item.UsePointStyle)
+        {
+            var marker = BitChartPointShapes.Build(item.PointStyle, 8, 8, 6, item.Color, item.StrokeColor ?? item.Color, 1);
+            <svg class="bit-cht-lgd-mrk" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                @if (marker is not null)
+                {
+                    <BitChartSvgPrimitive Node="marker" />
+                }
+            </svg>
+        }
+        else
+        {
+            <span class="bit-cht-lgd-box" aria-hidden="true" style="background:@item.Color;border-color:@(item.StrokeColor ?? item.Color);width:@(BitChartSvg.N(legend.Labels.BoxWidth))px;height:@(BitChartSvg.N(legend.Labels.BoxHeight))px"></span>
+        }
+        <span class="bit-cht-lgd-txt">@item.Text</span>
+    };
+
+    private RenderFragment RenderBackground(LayerState state) => __builder =>
+    {
+        @foreach (var n in state.Scene.Background)
+        {
+            <BitChartSvgPrimitive Node="n" />
+        }
+    };
+
+    private RenderFragment RenderBands(BandsState state) => __builder =>
+    {
+        @for (int bi = 0; bi < state.Scene.HitBands.Count; bi++)
+        {
+            var band = state.Scene.HitBands[bi];
+            var bandHandlers = _bandHandlers[bi];
+            <rect class="bit-cht-band" x="@BitChartSvg.N(band.X)" y="@BitChartSvg.N(band.Y)"
+                  width="@BitChartSvg.N(band.Width)" height="@BitChartSvg.N(band.Height)"
+                  fill="transparent" @onmouseenter="bandHandlers.Enter" @onmouseleave="OnLeave"
+                  @onpointerdown="bandHandlers.PointerDown"
+                  @onclick="bandHandlers.Click"
+                  style="@(state.Clickable ? "cursor:pointer" : "cursor:default")" />
+        }
+    };
+
+    private RenderFragment RenderSeries(LayerState state) => __builder =>
+    {
+        @foreach (var n in state.Scene.Series)
+        {
+            <g class="@SeriesNodeClass(n)"><BitChartSvgPrimitive Node="n" /></g>
+        }
+    };
+
+    private RenderFragment RenderElements(ElementsState state) => __builder =>
+    {
+        var elements = state.Scene.Elements;
+        @for (int ei = state.Start; ei < Math.Min(state.Start + ELEMENTS_PER_GATE, elements.Count); ei++)
+        {
+            var el = elements[ei];
+            var handlers = _elementHandlers[ei];
+            <g class="@ElementClass(el)"
+               @onmouseenter="handlers.Enter" @onmouseleave="OnLeave"
+               @onpointerdown="handlers.PointerDown"
+               @onclick="handlers.Click" style="@ElementStyle(ei)">
+                <BitChartSvgPrimitive Node="el.Shape" />
+                @if (el.BorderShape is { } bs)
+                {
+                    <BitChartSvgPrimitive Node="bs" />
+                }
+            </g>
+        }
+    };
+
+    private RenderFragment RenderForeground(LayerState state) => __builder =>
+    {
+        @foreach (var n in state.Scene.Foreground)
+        {
+            @* A data label fades with its series; annotations and trendlines belong to no one series. *@
+            @if (n.DatasetIndex is null)
+            {
+                <BitChartSvgPrimitive Node="n" />
+            }
+            else
+            {
+                <g class="@SeriesNodeClass(n)"><BitChartSvgPrimitive Node="n" /></g>
+            }
+        }
+    };
+
+    private RenderFragment RenderDataTable(TableState state) => __builder =>
+    {
+        var data = _config.Data;
+        <div class="bit-cht-sr">
+        <table id="@TableId">
+            <caption>@state.Caption</caption>
+            @if (HasPointData)
+            {
+                var budget = MaxTableRows > 0 ? MaxTableRows : int.MaxValue;
+                bool radius = HasRadiusData;
+                <thead>
+                    <tr>
+                        <th scope="col">@ActiveStrings.Series</th>
+                        <th scope="col">@PointHeader(x: true, ActiveStrings.X)</th>
+                        <th scope="col">@PointHeader(x: false, ActiveStrings.Y)</th>
+                        @if (radius)
+                        {
+                            <th scope="col">@ActiveStrings.Radius</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int di = 0; di < data.Datasets.Count; di++)
+                    {
+                        var ds = data.Datasets[di];
+                        @if (ds.Points is { } pts)
+                        {
+                            @foreach (var p in pts.Take(budget))
+                            {
+                                <tr>
+                                    <th scope="row">@DatasetName(ds, di)</th>
+                                    <td>@Fmt(p.X)</td>
+                                    <td>@Fmt(p.Y)</td>
+                                    @if (radius)
+                                    {
+                                        <td>@(p.R is { } r ? Fmt(r) : "")</td>
+                                    }
+                                </tr>
+                            }
+                            budget -= Math.Min(budget, pts.Count);
+                        }
+                    }
+                </tbody>
+            }
+            else
+            {
+                // Every row renders this many cells, so the header has to as well - a dataset can carry
+                // more values than there are category names, and a header short of them shifts the whole
+                // row against its labels for a screen reader.
+                var columns = Math.Min(TableColumnCount, TableColumnLimit);
+                <thead>
+                    <tr>
+                        <th scope="col">@ActiveStrings.Series</th>
+                        @for (int ci = 0; ci < columns; ci++)
+                        {
+                            <th scope="col">@(ci < data.Labels.Count ? data.Labels[ci] : "")</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int di = 0; di < (MaxTableRows > 0 ? Math.Min(MaxTableRows, data.Datasets.Count) : data.Datasets.Count); di++)
+                    {
+                        var ds = data.Datasets[di];
+                        <tr>
+                            <th scope="row">@DatasetName(ds, di)</th>
+                            @if (ds.RangeData is { } ranges)
+                            {
+                                @for (int ci = 0; ci < columns; ci++)
+                                {
+                                    <td>@(ci < ranges.Count && ranges[ci] is { } rr ? $"{Fmt(rr.Low)}–{Fmt(rr.High)}" : "")</td>
+                                }
+                            }
+                            else
+                            {
+                                @for (int ci = 0; ci < columns; ci++)
+                                {
+                                    <td>@CellText(ds, ci)</td>
+                                }
+                            }
+                        </tr>
+                    }
+                </tbody>
+            }
+        </table>
+        </div>
+    };
+}

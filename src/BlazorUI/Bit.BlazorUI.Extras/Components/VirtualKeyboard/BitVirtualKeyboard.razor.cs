@@ -56,6 +56,9 @@ public partial class BitVirtualKeyboard : BitComponentBase
     // The form an Auto form shows, as the script measures the keyboard's width (Compact until it has).
     private bool _compact = true;
 
+    // How many times the page gave the keyboard its parameters.
+    private int _parametersVersion;
+
     // The index of the layout of Languages the language key has moved to.
     private int _languageIndex;
 
@@ -360,6 +363,8 @@ public partial class BitVirtualKeyboard : BitComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        _parametersVersion++;
+
         // A scrambled keyboard is shuffled as it first shows (a PIN pad typing into its own Value never opens or attaches),
         // and again every time it opens or attaches to an input.
         if (Scramble is false) _scrambleSeed = null;
@@ -532,6 +537,19 @@ public partial class BitVirtualKeyboard : BitComponentBase
         key.Purpose is { } purpose ? BitVirtualKeyboardLayouts.ForPurpose(purpose) : BitVirtualKeyboardLayouts.Get(key.Id!)!;
 
     private readonly record struct BuiltInLayoutKey(BitVirtualKeyboardPurpose? Purpose, string? Id);
+
+    // What the keys are drawn from. A page may have edited the instances of these four in place, or have its template read
+    // something else that changed, so a keyboard given any of them draws its keys with every parameters pass.
+    private KeysState CurrentKeysState => new(
+        _compiled,
+        Classes is null && Styles is null && Strings is null && KeyTemplate is null ? 0 : _parametersVersion,
+        _purpose,
+        _target?.EnterKeyHint,
+        IsValueMode,
+        Disabled);
+
+    private readonly record struct KeysState(
+        BitVirtualKeyboardCompiledLayout Compiled, int Version, BitVirtualKeyboardPurpose Purpose, string? EnterKeyHint, bool ValueMode, bool Disabled);
 
     private string GetLayerName(BitVirtualKeyboardCompiledLayer layer) => layer.Name ?? GetLayerName(layer.Id);
 

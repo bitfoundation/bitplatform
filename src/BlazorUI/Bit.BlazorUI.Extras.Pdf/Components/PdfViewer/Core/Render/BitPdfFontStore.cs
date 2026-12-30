@@ -1,6 +1,4 @@
-﻿using System.Text;
-
-namespace Bit.BlazorUI;
+﻿namespace Bit.BlazorUI;
 
 /// <summary>
 /// A per-document store shared across page renders so an embedded font's parsed
@@ -35,8 +33,9 @@ public sealed class BitPdfFontStore
     /// <summary>The <c>@font-face</c> family names already emitted (an overlay: by itself).</summary>
     internal HashSet<string> EmittedFamilies { get; } = new();
 
-    /// <summary>The accumulated <c>@font-face</c> CSS of a shared store.</summary>
-    internal StringBuilder FontFaces { get; } = new();
+    /// <summary>The <c>@font-face</c> rules of a shared store, in the order they were added; none is ever
+    /// changed or taken out.</summary>
+    internal List<string> FontFaces { get; } = [];
 
     internal bool TryGetFont(object key, out BitPdfFont font)
     {
@@ -108,7 +107,7 @@ public sealed class BitPdfFontStore
 
         lock (_sync)
         {
-            FontFaces.Append(face);
+            FontFaces.Add(face);
         }
     }
 
@@ -143,7 +142,7 @@ public sealed class BitPdfFontStore
             {
                 if (target.EmittedFamilies.Add(family))
                 {
-                    target.FontFaces.Append(face);
+                    target.FontFaces.Add(face);
                 }
             }
         }
@@ -160,7 +159,23 @@ public sealed class BitPdfFontStore
         {
             lock (_sync)
             {
-                return FontFaces.Length > 0 ? $"<style>{FontFaces}</style>" : string.Empty;
+                return FontFaces.Count > 0 ? $"<style>{string.Concat(FontFaces)}</style>" : string.Empty;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds a stylesheet for each <c>@font-face</c> rule <paramref name="styles"/> does not have yet. A rule carries a
+    /// whole font in base64, so each is an element of its own: one stylesheet for all of them would be sent to the
+    /// browser, and its fonts parsed, all over again for every font a later page adds.
+    /// </summary>
+    internal void AppendFaceStyles(List<MarkupString> styles)
+    {
+        lock (_sync)
+        {
+            for (int i = styles.Count; i < FontFaces.Count; i++)
+            {
+                styles.Add(new MarkupString($"<style>{FontFaces[i]}</style>"));
             }
         }
     }

@@ -2,6 +2,12 @@
 @inherits BitComponentBase
 @using System.Diagnostics.CodeAnalysis
 
+@{
+    @* What changed since the last render is taken in once for all of it: the options below declare their commands one by
+       one, each asking for this render. *@
+    EnsureCurrent();
+}
+
 <CascadingValue Value="this" IsFixed="true">
     @ChildContent
 </CascadingValue>
@@ -367,9 +373,14 @@ else
         }
     };
 
-    private RenderFragment RenderRow(BitCommandPaletteRow row) => __builder =>
+    // A row in a component of its own, drawn again only when something it shows changed: an arrow key or the pointer moves
+    // the highlight between two rows, while the list holds up to MaxResults of them.
+    private RenderFragment RenderRow(BitCommandPaletteRow row) => BitItemGate.Render(StateOf(row), RowFragment);
+
+    private RenderFragment RowFragment(RowState state) => __builder =>
     {
-        var virtualized = EffectiveVirtualize;
+        var row = state.Row;
+        var virtualized = state.Virtualized;
         if (row.Kind == BitCommandPaletteRowKind.GroupHeader)
         {
             @* Virtualized rows cannot be wrapped in groups: the heading is then hidden from screen readers, which hear it
@@ -390,10 +401,10 @@ else
         var match = row.Match!;
         var cmd = match.Command;
         var page = CurrentPage;
-        var isActive = row.ItemIndex == _activeIndex;
-        var isChecked = page.MultiSelect && page.Selected.Contains(cmd.Id);
-        var isPinned = EffectiveEnableHistory && History.IsPinned(cmd.Id);
-        var isConfirming = _confirmingId == cmd.Id;
+        var isActive = state.Active;
+        var isChecked = state.Checked;
+        var isPinned = state.Pinned;
+        var isConfirming = state.Confirming;
 
         @* One state per list, never both (WAI-ARIA listbox): aria-selected marks the active row of a single-select list,
            where selection follows the active descendant; aria-checked marks the checked rows of a multi-select one, where
@@ -414,7 +425,7 @@ else
              data-disabled="@(cmd.Disabled ? "true" : null)"
              data-destructive="@(cmd.Destructive ? "true" : null)"
              data-confirming="@(isConfirming ? "true" : null)"
-             data-running="@(_busy && cmd.Id == _runningId ? "true" : null)"
+             data-running="@(state.Running ? "true" : null)"
              data-error="@(cmd.Tags.Contains(SourceErrorTag) ? "true" : null)"
              data-kind="@KindValue(cmd.Kind)"
              data-value="@cmd.Id"

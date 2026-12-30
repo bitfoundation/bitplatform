@@ -17,7 +17,10 @@ public sealed class LazyScriptsTrimmingTests
     private const string Extras = "Bit.BlazorUI.Extras";
     private const string AI = "Bit.BlazorUI.AI";
     private const string Legacy = "Bit.BlazorUI.Legacy";
+    private const string Chart = "Bit.BlazorUI.Extras.Chart";
+    private const string DataGrid = "Bit.BlazorUI.Extras.DataGrid";
     private const string Editors = "Bit.BlazorUI.Extras.Editors";
+    private const string FileManager = "Bit.BlazorUI.Extras.FileManager";
     private const string Pdf = "Bit.BlazorUI.Extras.Pdf";
     private const string Scheduling = "Bit.BlazorUI.Extras.Scheduling";
 
@@ -25,13 +28,16 @@ public sealed class LazyScriptsTrimmingTests
 
     private static PublishResult LazyWebAssembly => Publisher.Publish(Publisher.Consumer, "BitBlazorUILazyScripts=true");
 
+    /// <summary>The packages the WebAssembly app uses something of, whose assemblies its trimmed publish keeps.</summary>
+    private static readonly string[] ConsumerPackages = [Core, Extras, DataGrid, Editors, Pdf, Scheduling];
+
     [TestMethod]
     public void ABundleModeAppShouldPublishNoneOfTheLazyScripts()
     {
         var publish = Publisher.Publish(Publisher.Fixture);
         publish.AssertSucceeded();
 
-        foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling, AI, Legacy })
+        foreach (var package in new[] { Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI, Legacy })
         {
             Assert.AreEqual(0, publish.PublishedModules(package).Count, $"{package} published the modules of the lazy scripts in bundle mode.");
         }
@@ -52,9 +58,15 @@ public sealed class LazyScriptsTrimmingTests
         var publish = Publisher.Publish(Publisher.Consumer);
         publish.AssertSucceeded();
 
-        foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling })
+        foreach (var package in ConsumerPackages)
         {
             CollectionAssert.DoesNotContain(publish.ReadTrimmedAssembly(package).Resources.ToList(), "bit-lazy-scripts.json", $"{package} keeps the map of the modules in a bundle-mode app.");
+        }
+
+        // A split the app references and names nothing of leaves with its whole assembly.
+        foreach (var package in new[] { Chart, FileManager })
+        {
+            Assert.IsNull(publish.FindFrameworkAssembly(package), $"The app downloads {package}, which it uses nothing of.");
         }
     }
 
@@ -66,7 +78,7 @@ public sealed class LazyScriptsTrimmingTests
         {
             publish.AssertSucceeded();
 
-            foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling })
+            foreach (var package in ConsumerPackages)
             {
                 CollectionAssert.Contains(publish.ReadTrimmedAssembly(package).Resources.ToList(), "bit-lazy-scripts.json", $"{package} lost the map of the modules the app publishes.");
             }
@@ -80,7 +92,7 @@ public sealed class LazyScriptsTrimmingTests
         var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUILazyScripts=true");
         publish.AssertSucceeded();
 
-        foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling, AI, Legacy })
+        foreach (var package in new[] { Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI, Legacy })
         {
             var pieces = PublishResult.GetPieces(package);
             CollectionAssert.AreEquivalent(pieces.ScriptModules.Select(m => m.Name).ToList(), publish.PublishedModules(package), $"{package} did not publish every module.");
@@ -101,7 +113,7 @@ public sealed class LazyScriptsTrimmingTests
         Assert.IsTrue(initializers.Any(i => i.StartsWith("_content/Bit.BlazorUI/scripts/Bit.BlazorUI.", StringComparison.Ordinal)), string.Join(", ", initializers));
         Assert.IsTrue(initializers.Any(i => i.StartsWith("_content/Bit.BlazorUI.Extras/scripts/Bit.BlazorUI.Extras.", StringComparison.Ordinal)), string.Join(", ", initializers));
         Assert.IsFalse(initializers.Any(i => i.Contains("Legacy", StringComparison.Ordinal)), string.Join(", ", initializers));
-        foreach (var split in new[] { "Extras.Editors", "Extras.Pdf", "Extras.Scheduling" }) Assert.IsFalse(initializers.Any(i => i.Contains(split, StringComparison.Ordinal)), string.Join(", ", initializers));
+        foreach (var split in new[] { "Extras.Chart", "Extras.DataGrid", "Extras.Editors", "Extras.FileManager", "Extras.Pdf", "Extras.Scheduling" }) Assert.IsFalse(initializers.Any(i => i.Contains(split, StringComparison.Ordinal)), string.Join(", ", initializers));
 
         // The AI package has an initializer exactly when one of its scripts boots.
         Assert.AreEqual(PublishResult.GetPieces(AI).ScriptBoot is not null,
@@ -124,7 +136,7 @@ public sealed class LazyScriptsTrimmingTests
             CollectionAssert.DoesNotContain(modules, unexpected, $"The trimmed lazy app publishes {unexpected}, which nothing it runs imports.");
         }
         Assert.AreEqual(0, LazyServer.PublishedModules(Legacy).Count);
-        foreach (var split in new[] { Editors, Pdf, Scheduling }) Assert.AreEqual(0, LazyServer.PublishedModules(split).Count, $"The trimmed lazy app publishes a module of {split}, which it renders nothing of.");
+        foreach (var split in new[] { Chart, DataGrid, Editors, FileManager, Pdf, Scheduling }) Assert.AreEqual(0, LazyServer.PublishedModules(split).Count, $"The trimmed lazy app publishes a module of {split}, which it renders nothing of.");
 
         // Of the AI package, the copy button's module alone: the one script the one component the app renders of it calls.
         CollectionAssert.AreEqual(new[] { "BitAiCopyButton" }, LazyServer.PublishedModules(AI));
@@ -168,7 +180,7 @@ public sealed class LazyScriptsTrimmingTests
         var modules = LazyWebAssembly.PublishedModules(Core);
         foreach (var expected in new[] { "general", "Utils.Keys", "Callouts", "BitTextField", "BitNav", "BitTheme" }) CollectionAssert.Contains(modules, expected);
         foreach (var unexpected in new[] { "BitScrollablePane", "BitSplitter", "BitPullToRefresh" }) CollectionAssert.DoesNotContain(modules, unexpected);
-        CollectionAssert.Contains(LazyWebAssembly.PublishedModules(Extras), "BitDataGrid");
+        CollectionAssert.Contains(LazyWebAssembly.PublishedModules(DataGrid), "BitDataGrid");
         CollectionAssert.Contains(LazyWebAssembly.PublishedModules(Editors), "BitRichTextEditor");
         CollectionAssert.DoesNotContain(LazyWebAssembly.PublishedModules(Editors), "BitBlockEditor");
         Assert.AreEqual(0, LazyWebAssembly.PublishedModules(Pdf).Count, "The lazy app publishes a module of the Pdf package, of which it only cascades the viewer's params.");
@@ -210,7 +222,7 @@ public sealed class LazyScriptsTrimmingTests
         string[] bundles = ["/bit.blazorui.js", "/bit.blazorui.extras.js", "/bit.blazorui.extras.editors.js", "/bit.blazorui.extras.pdf.js", "/bit.blazorui.extras.scheduling.js", "/bit.blazorui.ai.js"];
         Assert.IsFalse(requested.Any(r => bundles.Any(b => r.Contains(b, StringComparison.Ordinal))), $"A bundle was requested: {string.Join(", ", requested.Where(r => bundles.Any(b => r.Contains(b, StringComparison.Ordinal))))}");
 
-        await session.AssertEveryComponentIsStyledAsync(LazyServer, Core, Extras, Editors, Pdf, Scheduling, AI);
+        await session.AssertEveryComponentIsStyledAsync(LazyServer, Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI);
 
         // The dropdown's callout opens and closes on Escape - the callouts' module imported for it.
         await session.OpenAndEscapeCalloutAsync(page.Locator(".bit-drp").First, "BitDropdown");
@@ -247,7 +259,7 @@ public sealed class LazyScriptsTrimmingTests
         await page.WaitForSelectorAsync(".bit-btn", new() { Timeout = 90_000 });
 
         Assert.IsTrue(await page.EvaluateAsync<bool>("() => typeof BitBlazorUI.$bundles === 'undefined'"), "A bundle ran in a lazy app.");
-        await session.AssertEveryComponentIsStyledAsync(LazyWebAssembly, Core, Extras, Editors, Pdf, Scheduling, AI);
+        await session.AssertEveryComponentIsStyledAsync(LazyWebAssembly, Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI);
 
         // The scripts with the most moving parts, each imported the first time it is called - the synchronous calls of
         // WebAssembly included (FastInvoke), which import their module before they run.

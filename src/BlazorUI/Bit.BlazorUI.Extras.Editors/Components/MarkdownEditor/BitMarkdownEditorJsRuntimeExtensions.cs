@@ -35,6 +35,11 @@ internal static class BitMarkdownEditorJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.MarkdownEditor.setValue", id, value);
     }
 
+    public static ValueTask BitMarkdownEditorReportValue(this IJSRuntime jsRuntime, string id)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.MarkdownEditor.reportValue", id);
+    }
+
     public static ValueTask BitMarkdownEditorRun(this IJSRuntime jsRuntime, string id, string command)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.MarkdownEditor.run", id, command);

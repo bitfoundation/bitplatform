@@ -13,7 +13,10 @@ public sealed class WebAssemblyTrimmingTests
 {
     private const string Core = "Bit.BlazorUI";
     private const string Extras = "Bit.BlazorUI.Extras";
+    private const string Chart = "Bit.BlazorUI.Extras.Chart";
+    private const string DataGrid = "Bit.BlazorUI.Extras.DataGrid";
     private const string Editors = "Bit.BlazorUI.Extras.Editors";
+    private const string FileManager = "Bit.BlazorUI.Extras.FileManager";
     private const string Pdf = "Bit.BlazorUI.Extras.Pdf";
     private const string Scheduling = "Bit.BlazorUI.Extras.Scheduling";
     private const string AI = "Bit.BlazorUI.AI";
@@ -36,7 +39,7 @@ public sealed class WebAssemblyTrimmingTests
         foreach (var expected in new[] { "general", "Utils.Keys", "Callouts", "BitTextField", "BitNav" }) CollectionAssert.Contains(scripts, expected);
         foreach (var unexpected in new[] { "BitScrollablePane", "BitSplitter", "BitPullToRefresh" }) CollectionAssert.DoesNotContain(scripts, unexpected);
 
-        CollectionAssert.Contains(Published.KeptStyles(Extras), "BitDataGrid");
+        CollectionAssert.Contains(Published.KeptStyles(DataGrid), "BitDataGrid");
 
         // The rich text editor and the Markdown viewer, of the Editors package, and nothing of the Pdf one: the app only
         // cascades the viewer's params (AParamsObjectShouldNotKeepAComponentTheAppNeverRenders).
@@ -56,7 +59,7 @@ public sealed class WebAssemblyTrimmingTests
         foreach (var expected in new[] { "BitAiChat", "BitAiMessageList", "BitAiChatMessage", "BitAiPromptInput" }) CollectionAssert.Contains(Published.KeptStyles(AI), expected);
         foreach (var expected in new[] { "BitAiPromptInput", "BitAiMessageList" }) CollectionAssert.Contains(Published.KeptScripts(AI), expected);
 
-        foreach (var package in new[] { Core, Extras, Editors, Pdf, Scheduling, AI })
+        foreach (var package in new[] { Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI })
         {
             Published.AssertScriptsAreThePiecesInOrder(package);
             Published.AssertStylesAreThePiecesInOrder(package);
@@ -84,7 +87,7 @@ public sealed class WebAssemblyTrimmingTests
 
         // It renders a text field and a data grid but creates neither's params: nothing of those is left but the
         // UpdateParameters their components call, emptied - no property, no field, no closure of the lambdas it held.
-        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Core, "Bit.BlazorUI.BitDropdownParams"), (Extras, "Bit.BlazorUI.BitDataGridParams") })
+        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Core, "Bit.BlazorUI.BitDropdownParams"), (DataGrid, "Bit.BlazorUI.BitDataGridParams") })
         {
             var members = Published.ReadTrimmedAssembly(package).FindType(type);
             Assert.IsNotNull(members, $"{type} is gone altogether: does the app still render its component?");
@@ -106,7 +109,7 @@ public sealed class WebAssemblyTrimmingTests
 
         // The app cascades the params of four components it renders none of, as a design system setting the defaults of
         // many does. Each params object keeps what BitParams reads of it, and neither its component nor its assets.
-        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Extras, "BitImageViewer"), (Pdf, "BitPdfViewer") })
+        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Core, "BitImageViewer"), (Pdf, "BitPdfViewer") })
         {
             var trimmed = Published.ReadTrimmedAssembly(package);
 
@@ -168,7 +171,7 @@ public sealed class WebAssemblyTrimmingTests
         await session.WaitForAsync("() => !!document.querySelector('.bit-tgl.deferred-toggle')",
                                    "The class the app's BitDeferredParams makes for its toggle did not reach it");
 
-        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, Editors, Pdf, Scheduling, AI);
+        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI);
 
         // The components whose scripts the trimming had to keep for them, each doing what it relies on its scripts for.
         // A callout - the script with the most moving parts of all - opens and closes on Escape, from each kind of field.

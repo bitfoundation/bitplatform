@@ -69,7 +69,10 @@
   <Project Path="Bit.BlazorUI.Assets/Bit.BlazorUI.Assets.csproj" />
   <Project Path="Bit.BlazorUI.Build/Bit.BlazorUI.Build.csproj" />
   <Project Path="Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj" />
+  <Project Path="Bit.BlazorUI.Extras.Chart/Bit.BlazorUI.Extras.Chart.csproj" />
+  <Project Path="Bit.BlazorUI.Extras.DataGrid/Bit.BlazorUI.Extras.DataGrid.csproj" />
   <Project Path="Bit.BlazorUI.Extras.Editors/Bit.BlazorUI.Extras.Editors.csproj" />
+  <Project Path="Bit.BlazorUI.Extras.FileManager/Bit.BlazorUI.Extras.FileManager.csproj" />
   <Project Path="Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj" />
   <Project Path="Bit.BlazorUI.Extras.Scheduling/Bit.BlazorUI.Extras.Scheduling.csproj" />
   <Project Path="Bit.BlazorUI.Icons/Bit.BlazorUI.Icons.csproj" />

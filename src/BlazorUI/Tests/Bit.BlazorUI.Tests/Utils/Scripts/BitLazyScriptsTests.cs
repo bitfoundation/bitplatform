@@ -95,18 +95,18 @@ public sealed class BitLazyScriptsTests
     [TestMethod]
     public async Task AScriptOfTheExtrasShouldHaveWhatItUsesOfTheCoreImportedFirst()
     {
-        _ = typeof(BitDataGrid<>).Assembly;
+        _ = typeof(BitCommandPalette).Assembly;
         BitBlazorUIScripts.UseLazyScripts();
         var js = new RecordingJsRuntime();
 
-        await js.InvokeVoid("BitBlazorUI.DataGrid.focusFirst");
+        await js.InvokeVoid("BitBlazorUI.BitCommandPalette.setup");
 
         var imports = js.Calls.Where(c => c.StartsWith("import ", StringComparison.Ordinal)).ToList();
-        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras/scripts/modules/BitDataGrid.js", imports.Last());
+        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras/scripts/modules/BitCommandPalette.js", imports.Last());
         CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.boot.js");
         CollectionAssert.Contains(imports, $"import {CoreBoot}");
         CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI/scripts/modules/Utils.Focus.js");
-        Assert.AreEqual("BitBlazorUI.DataGrid.focusFirst", js.Calls.Last());
+        Assert.AreEqual("BitBlazorUI.BitCommandPalette.setup", js.Calls.Last());
     }
 
     [TestMethod]

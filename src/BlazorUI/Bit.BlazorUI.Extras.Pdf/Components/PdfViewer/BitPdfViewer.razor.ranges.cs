@@ -292,7 +292,7 @@ public partial class BitPdfViewer
             _failedPages.Clear(); _failedThumbs.Clear();
             _renderEpoch++;
             _renderQueue.Clear(); _renderQueued.Clear(); _thumbQueue.Clear(); _thumbQueued.Clear();
-            _canvasOps.Clear(); _canvasDirty.Clear(); _fontStore = null; _fontFaceStyle = string.Empty;
+            _canvasOps.Clear(); _canvasDirty.Clear(); _fontStore = null; _fontFaceStyles.Clear();
             _canvasPaintSignal?.TrySetResult(); _canvasPaintSignal = null;
             _searchGeneration++; _pageText = null; _pageSearch = null;
             _searchTotal = 0; _searchIndex = -1; _matchCounts = null; _matchPage = 0; _matchOrdinal = 0;

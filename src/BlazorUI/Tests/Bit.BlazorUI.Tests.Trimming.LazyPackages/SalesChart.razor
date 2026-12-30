@@ -1,0 +1,21 @@
+﻿@* The shapes an app writes with a lazy package's types: an enum as a parameter, a struct in a field, a list of its classes.
+   The router reads every public type of the assembly as the app starts, this one included, without the package. *@
+<BitChart @ref="_chart" Type="Type" Data="_data" />
+<span hidden>@Interaction @_stop?.Color</span>
+
+@code {
+    private BitChart? _chart;
+    private BitChartGradientStop? _stop;
+
+    private readonly BitChartData _data = new()
+    {
+        Labels = ["Q1", "Q2", "Q3"],
+        Datasets = [new() { Label = "Lazy sales", Data = [12, 19, 9] }]
+    };
+
+    [Parameter] public BitChartType Type { get; set; } = BitChartType.Bar;
+
+    [Parameter] public BitChartInteractionMode? Interaction { get; set; }
+
+    protected override void OnParametersSet() => _stop = Interaction is null ? null : new(0.5, "#123456");
+}

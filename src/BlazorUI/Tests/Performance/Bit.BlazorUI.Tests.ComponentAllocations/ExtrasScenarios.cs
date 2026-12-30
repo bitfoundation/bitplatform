@@ -5,7 +5,7 @@ namespace Bit.BlazorUI.Tests.ComponentAllocations;
 /// <summary>
 /// A reference for Bit.BlazorUI.Extras: a BitDataGrid of <see cref="GridRows"/> rows by 6 columns and a line BitChart
 /// of <see cref="ChartPoints"/> points. The rebuild pass hands every instance the same Items / Data again with a new
-/// Class and Style: for the grid a parent re-render with the same items, for the chart a recompute of the whole scene.
+/// Class and Style: a parent re-render with the same items, which neither the grid's view nor the chart's scene is computed again for.
 /// The other components of the package follow, each with the little it is usually given: the ones showing a collection
 /// with <see cref="Instances"/> instances like the first two, the rest with <see cref="SingleInstances"/>.
 /// They run only when named (<c>extras</c>, or one of them), and <c>--instances</c> sets another count.

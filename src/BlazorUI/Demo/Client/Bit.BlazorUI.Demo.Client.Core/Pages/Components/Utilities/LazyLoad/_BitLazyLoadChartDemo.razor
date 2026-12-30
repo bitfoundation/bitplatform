@@ -1,0 +1,12 @@
+﻿@namespace Bit.BlazorUI.Demo.Client.Core.Pages.Components.Utilities.LazyLoad
+
+@* A component of its own: its fields are of the lazy package's types, which only it names. *@
+<BitChart Type="BitChartType.Bar" Data="data" Style="height:260px" />
+
+@code {
+    private readonly BitChartData data = new()
+    {
+        Labels = ["Q1", "Q2", "Q3", "Q4"],
+        Datasets = [new() { Label = "Sales", Data = [12, 19, 9, 24] }]
+    };
+}

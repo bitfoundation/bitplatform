@@ -34,20 +34,6 @@ public partial class _BitFcAgendaEvents
             .ThenBy(e => e.Title, StringComparer.Create(State?.Culture ?? System.Globalization.CultureInfo.CurrentCulture, ignoreCase: true))
             .ToList();
 
-    protected override void OnInitialized()
-    {
-        if (State is not null)
-            State.OnStateChanged += Refresh;
-    }
-
-    private void Refresh() => InvokeAsync(StateHasChanged);
-
-    public void Dispose()
-    {
-        if (State is not null)
-            State.OnStateChanged -= Refresh;
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Without the calendar's state nothing was rendered to scroll.

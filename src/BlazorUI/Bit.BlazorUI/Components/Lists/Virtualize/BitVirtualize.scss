@@ -1,0 +1,156 @@
+﻿@import '../../../Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root (or on an
+// ancestor) re-tunes every list under it and one set on the Style of an instance that one and the lists nested
+// in it:
+//   --bit-Virtualize-focus-color          focus indicator of the list and of its items  (default: $clr-pri-focus)
+//   --bit-Virtualize-sticky-background    background of the pinned sticky item         (default: $clr-bg-pri)
+//   --bit-Virtualize-sticky-shadow        shadow under the pinned sticky item           (default: none)
+//   --bit-Virtualize-state-color          text of the loading and empty content         (default: $clr-fg-sec)
+//   --bit-Virtualize-state-font-size      size of the text of the loading and empty content (default: $tg-fs-sm)
+//   --bit-Virtualize-state-padding        padding of the loading and empty content      (default: spacing(2))
+
+// The ring of the list and of its items is drawn inside their box: the list clips what overflows it, and an item
+// is flush with its neighbours. An outline, unlike an inset box-shadow, is painted above the content, so an item
+// whose root fills it with a background cannot hide it.
+@mixin vir-ring {
+    @include focus-ring-inset(var(--bit-Virtualize-focus-color, #{$clr-pri-focus}));
+}
+
+@mixin vir-focus-ring {
+    &:focus-visible {
+        @include vir-ring;
+    }
+}
+
+// The root is the scroll container: a flex line of the header, the items spacer (or the loading / empty
+// content) and the footer, none of which may shrink, so the spacer always keeps its full virtual size.
+.bit-vir {
+    display: flex;
+    position: relative;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex-direction: column;
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
+
+    // Disable the browser's own scroll anchoring; the component manages anchoring itself.
+    overflow-anchor: none;
+
+    @include vir-focus-ring;
+
+    > * {
+        flex-shrink: 0;
+    }
+
+    // AlignToEnd: the auto margin takes up whatever space the content leaves unused, pushing it to the
+    // end, and collapses to nothing as soon as the content overflows (unlike justify-content, which would
+    // make the overflowing start unreachable).
+    &.bit-vir-ate > :first-child {
+        margin-block-start: auto;
+    }
+
+    &.bit-vir-hor {
+        overflow-x: auto;
+        overflow-y: hidden;
+        flex-direction: row;
+
+        &.bit-vir-ate > :first-child {
+            margin-block-start: 0;
+            margin-inline-start: auto;
+        }
+
+        .bit-vir-spc {
+            height: 100%;
+        }
+
+        .bit-vir-blk {
+            width: auto;
+            height: 100%;
+        }
+
+        .bit-vir-itm {
+            width: auto;
+            height: 100%;
+        }
+
+        .bit-vir-stk {
+            height: 100%;
+            width: max-content;
+        }
+    }
+
+    // ScrollerSelector: an ancestor scrolls the list, which then grows to the full size of its items rather than
+    // clipping and scrolling them itself. Declared last so it wins over the overflow of the horizontal mode.
+    &.bit-vir-ext {
+        overflow: visible;
+    }
+}
+
+.bit-vir-spc {
+    width: 100%;
+    position: relative;
+}
+
+// The rendered window is placed at the (real) offset of its first item; items are positioned relative to
+// this block. Isolating the transform here keeps the GPU layer on the moving element. The logical insets
+// make horizontal lists (positioned with inset-inline-start) lay out from the right in RTL.
+.bit-vir-blk {
+    width: 100%;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    will-change: transform;
+}
+
+.bit-vir-itm {
+    width: 100%;
+    position: absolute;
+    box-sizing: border-box;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    overflow-anchor: none;
+
+    @include vir-focus-ring;
+}
+
+// In fixed-size mode each slot is a fixed height/width; clip rather than overlap the next item
+// when the content happens to exceed the configured ItemSize.
+.bit-vir-fix {
+    overflow: hidden;
+}
+
+// The pinned header is a normal-flow sticky element so the browser keeps it glued to the
+// leading edge of the viewport with no interop latency while scrolling. Its static position
+// is the start of the spacer (the block is out of flow), so the zero insets pin it
+// for the whole scroll range. The push-out effect is applied via a transform from js.
+.bit-vir-stk {
+    width: 100%;
+    z-index: 2;
+    position: sticky;
+    box-sizing: border-box;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    overflow-anchor: none;
+    pointer-events: auto;
+    background: var(--bit-Virtualize-sticky-background, #{$clr-bg-pri});
+    box-shadow: var(--bit-Virtualize-sticky-shadow, none);
+}
+
+// The pinned copy covers the item it mirrors, so while that item is the focused one the copy shows its ring instead.
+.bit-vir-spc:has(> .bit-vir-blk > .bit-vir-itm[tabindex="0"]:focus-visible) > .bit-vir-sac {
+    @include vir-ring;
+}
+
+.bit-vir-ldg,
+.bit-vir-emp {
+    width: 100%;
+    display: flex;
+    flex-grow: 1;
+    align-items: center;
+    box-sizing: border-box;
+    justify-content: center;
+    color: var(--bit-Virtualize-state-color, #{$clr-fg-sec});
+    padding: var(--bit-Virtualize-state-padding, #{spacing(2)});
+    font-size: var(--bit-Virtualize-state-font-size, #{$tg-fs-sm});
+}

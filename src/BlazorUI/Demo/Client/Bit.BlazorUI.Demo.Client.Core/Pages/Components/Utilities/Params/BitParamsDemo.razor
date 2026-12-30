@@ -92,7 +92,9 @@
                         <BitButton>Publish</BitButton>
                         <BitButton>Schedule</BitButton>
                     </BitStack>
-                    <BitMarkdownViewer Markdown="@("**Release notes** take their look from a params object made only now.")" />
+                    <BitLazyLoad Assembly="@LazyPackages.Editors">
+                        <BitMarkdownViewer Markdown="@("**Release notes** take their look from a params object made only now.")" />
+                    </BitLazyLoad>
                 </BitStack>
             }
         </BitParams>

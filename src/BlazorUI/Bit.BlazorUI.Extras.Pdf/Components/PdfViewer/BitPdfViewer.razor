@@ -425,7 +425,10 @@
              tabindex="0" role="region" aria-label="@SurfaceAriaLabel" aria-busy="@AriaBool(_loading)">
             @* Document-wide @@font-face rules, kept here (not per page) so they
                survive page eviction while scrolling. *@
-            @FontFaceStyleMarkup
+            @foreach (var fontFaceStyle in _fontFaceStyles)
+            {
+                @fontFaceStyle
+            }
             @if (_errorMessage is not null && _pages.Count == 0 && _loading is false)
             {
                 @* An alert, so a failure is heard the moment it replaces the pages - a status

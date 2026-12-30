@@ -27,6 +27,7 @@ public class BitMapTests : BunitTestContext
     private const string ADD_POLYLINE = "BitBlazorUI.BitMapLeaflet.addPolyline";
     private const string REMOVE_MARKER = "BitBlazorUI.BitMapLeaflet.removeMarker";
     private const string SYNC_MARKERS = "BitBlazorUI.BitMapLeaflet.syncMarkers";
+    private const string APPLY_MARKERS = "BitBlazorUI.BitMapChrome.applyMarkers";
     private const string CLUSTER_CONFIGURE = "BitBlazorUI.BitMapCluster.configure";
     private const string CLUSTER_DISABLE = "BitBlazorUI.BitMapCluster.disable";
     private const string CLUSTER_DISCARD = "BitBlazorUI.BitMapCluster.discard";
@@ -347,6 +348,25 @@ public class BitMapTests : BunitTestContext
 
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == B_ADD_MARKER),
             "Imperatively-added marker must be replayed on the new provider");
+    }
+
+    [TestMethod]
+    public async Task BitMapShouldReplayItsMarkersOnAnotherProviderInOneCall()
+    {
+        SetupSuccessfulMount();
+        var component = RenderComponent<BitMap<TestMapProviderA>>(p =>
+        {
+            p.Add(c => c.Provider, new TestMapProviderA());
+            p.Add(c => c.ReplayStateOnProviderSwap, true);
+        });
+        foreach (var pin in Pins(20)) await component.Instance.AddMarker(pin);
+
+        component.Render(p => p.Add(c => c.Provider, new TestMapProviderB()));
+
+        var replay = Context.JSInterop.Invocations.Single(i => i.Identifier == APPLY_MARKERS);
+        Assert.AreEqual("TestProviderB", replay.Arguments[0]);
+        CollectionAssert.AreEqual(Pins(20).Select(m => m.Id).ToArray(), (string[])replay.Arguments[3]!);
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.TestProviderB.addMarker"));
     }
 
     [TestMethod]
@@ -1362,13 +1382,12 @@ public class BitMapTests : BunitTestContext
         await component.Instance.AddPolyline("red", [new(0, 0), new(1, 1)], new BitMapVectorPathStyle { Color = "red" });
         await component.Instance.AddPolyline("fill", [new(0, 0), new(1, 1)], new BitMapVectorPathStyle { Color = "red", FillColor = "var(--bit-clr-pri)" });
 
-        var markersBefore = Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_MARKER);
         var polylinesBefore = Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_POLYLINE);
 
         await component.Instance._OnThemeChanged();
 
-        var markers = Context.JSInterop.Invocations.Where(i => i.Identifier == ADD_MARKER).Skip(markersBefore)
-            .Select(i => (string)i.Arguments[1]!).ToList();
+        // Both in the one call.
+        var markers = (string[])Context.JSInterop.Invocations.Single(i => i.Identifier == APPLY_MARKERS).Arguments[3]!;
         var polylines = Context.JSInterop.Invocations.Where(i => i.Identifier == ADD_POLYLINE).Skip(polylinesBefore)
             .Select(i => (string)i.Arguments[1]!).ToList();
 
@@ -1715,6 +1734,84 @@ public class BitMapTests : BunitTestContext
 
         Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == REMOVE_MARKER));
         CollectionAssert.AreEqual(new[] { "a", "b", "c" }, component.Instance.MarkerIds.ToArray());
+    }
+
+    private static BitMapMarker[] Pins(int count) => [.. Enumerable.Range(0, count).Select(i => new BitMapMarker { Id = $"m{i}", Position = new(i % 90, 0) })];
+
+    [TestMethod]
+    public void BitMapShouldSendAChangeOfSeveralMarkersInOneCall()
+    {
+        SetupSuccessfulMount();
+        var pins = Pins(1000);
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(p =>
+        {
+            p.Add(c => c.Markers, pins);
+            p.Add(c => c.MarkerListMode, BitMapMarkerListMode.Visible);
+        });
+        var before = Context.JSInterop.Invocations.Count;
+        var renders = component.RenderCount;
+
+        // 400 of a thousand move, the last one goes and one is new.
+        BitMapMarker[] next =
+        [
+            .. pins.Take(400).Select(m => new BitMapMarker { Id = m.Id, Position = new(m.Position.Latitude, 10) }),
+            .. pins.Skip(400).Take(599),
+            new BitMapMarker { Id = "new", Position = new(1, 1) },
+        ];
+        component.Render(p => p.Add(c => c.Markers, next));
+
+        var calls = Context.JSInterop.Invocations.Skip(before).ToList();
+        Assert.AreEqual(1, calls.Count, string.Join(", ", calls.Select(c => c.Identifier).Distinct()));
+        Assert.AreEqual(APPLY_MARKERS, calls[0].Identifier);
+        Assert.AreEqual("BitMapLeaflet", calls[0].Arguments[0]);
+        CollectionAssert.AreEqual(new[] { "m999" }, (string[])calls[0].Arguments[2]!);
+        CollectionAssert.AreEqual((string[])[.. pins.Take(400).Select(m => m.Id), "new"], (string[])calls[0].Arguments[3]!);
+        Assert.AreEqual(10d, ((Dictionary<string, object?>)((object[])calls[0].Arguments[4]!)[0])["lng"]);
+        CollectionAssert.AreEquivalent(next.Select(m => m.Id).ToArray(), component.Instance.MarkerIds.ToArray());
+        Assert.IsTrue(component.RenderCount - renders <= 3, $"{component.RenderCount - renders} renders for one change");
+    }
+
+    [TestMethod]
+    public void BitMapShouldKeepTheRestOfABatchWhenAMarkerIsRefused()
+    {
+        SetupSuccessfulMount();
+        Context.JSInterop.Setup<string[]?>(APPLY_MARKERS, _ => true).SetResult(["m1", "no such icon"]);
+        var errors = new List<BitMapInteropErrorArgs>();
+        var pins = Pins(10);
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(p =>
+        {
+            p.Add(c => c.Markers, pins);
+            p.Add(c => c.OnInteropError, errors.Add);
+        });
+
+        BitMapMarker[] next = [.. pins.Select((m, i) => i < 3 ? new BitMapMarker { Id = m.Id, Position = new(50, 50) } : m)];
+        component.Render(p => p.Add(c => c.Markers, next));
+
+        Assert.AreEqual(1, errors.Count);
+        Assert.AreEqual("AddMarker", errors[0].Context);
+        Assert.AreEqual("no such icon", errors[0].Exception.Message);
+        var live = component.Instance.OrderedMarkers.ToDictionary(m => m.Id);
+        Assert.AreEqual(50, live["m0"].Position.Latitude);
+        Assert.AreEqual(1, live["m1"].Position.Latitude, "The refused marker is still where the map shows it.");
+        Assert.AreEqual(50, live["m2"].Position.Latitude);
+
+        // What was refused is still a difference, so the next pass offers it again - alone, through the provider's own call.
+        component.Render(p => p.Add(c => c.Markers, [.. next]));
+        Assert.AreEqual("m1", Context.JSInterop.Invocations.Single(i => i.Identifier == ADD_MARKER).Arguments[1]);
+    }
+
+    [TestMethod]
+    public void BitMapShouldSettleOnTheLastMarkerOfADuplicateId()
+    {
+        SetupSuccessfulMount();
+        BitMapMarker[] markers = [.. Pins(5), new BitMapMarker { Id = "m0", Position = new(70, 70) }];
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(p => p.Add(c => c.Markers, markers));
+        var before = Context.JSInterop.Invocations.Count;
+
+        component.Render(p => p.Add(c => c.Markers, [.. markers]));
+
+        Assert.AreEqual(before, Context.JSInterop.Invocations.Count);
+        Assert.AreEqual(70, component.Instance.OrderedMarkers.Single(m => m.Id == "m0").Position.Latitude);
     }
 
     [TestMethod]

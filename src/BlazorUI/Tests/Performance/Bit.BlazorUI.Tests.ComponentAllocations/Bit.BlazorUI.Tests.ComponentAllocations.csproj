@@ -13,7 +13,10 @@
         <!-- The packages split out of Extras in 12.0 (the editors, the PDF viewer, the scheduling components): beside the
              Extras project of the same worktree, and only where they exist - in a worktree from before the split their
              components are still in its Extras project. -->
+        <BlazorUIExtrasChartProject Condition=" '$(BlazorUIExtrasChartProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Chart/Bit.BlazorUI.Extras.Chart.csproj</BlazorUIExtrasChartProject>
+        <BlazorUIExtrasDataGridProject Condition=" '$(BlazorUIExtrasDataGridProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.DataGrid/Bit.BlazorUI.Extras.DataGrid.csproj</BlazorUIExtrasDataGridProject>
         <BlazorUIExtrasEditorsProject Condition=" '$(BlazorUIExtrasEditorsProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Editors/Bit.BlazorUI.Extras.Editors.csproj</BlazorUIExtrasEditorsProject>
+        <BlazorUIExtrasFileManagerProject Condition=" '$(BlazorUIExtrasFileManagerProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.FileManager/Bit.BlazorUI.Extras.FileManager.csproj</BlazorUIExtrasFileManagerProject>
         <BlazorUIExtrasPdfProject Condition=" '$(BlazorUIExtrasPdfProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj</BlazorUIExtrasPdfProject>
         <BlazorUIExtrasSchedulingProject Condition=" '$(BlazorUIExtrasSchedulingProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(BlazorUIExtrasProject)'))/../Bit.BlazorUI.Extras.Scheduling/Bit.BlazorUI.Extras.Scheduling.csproj</BlazorUIExtrasSchedulingProject>
         <!-- And for the AI project the ai scenarios measure. -->
@@ -23,7 +26,10 @@
     <ItemGroup>
         <ProjectReference Include="$(BlazorUIProject)" />
         <ProjectReference Include="$(BlazorUIExtrasProject)" />
+        <ProjectReference Include="$(BlazorUIExtrasChartProject)" Condition="Exists('$(BlazorUIExtrasChartProject)')" />
+        <ProjectReference Include="$(BlazorUIExtrasDataGridProject)" Condition="Exists('$(BlazorUIExtrasDataGridProject)')" />
         <ProjectReference Include="$(BlazorUIExtrasEditorsProject)" Condition="Exists('$(BlazorUIExtrasEditorsProject)')" />
+        <ProjectReference Include="$(BlazorUIExtrasFileManagerProject)" Condition="Exists('$(BlazorUIExtrasFileManagerProject)')" />
         <ProjectReference Include="$(BlazorUIExtrasPdfProject)" Condition="Exists('$(BlazorUIExtrasPdfProject)')" />
         <ProjectReference Include="$(BlazorUIExtrasSchedulingProject)" Condition="Exists('$(BlazorUIExtrasSchedulingProject)')" />
         <ProjectReference Include="$(BlazorUIAIProject)" />

@@ -96,7 +96,7 @@ public sealed class BitReducedMotionDurationContractTests
         var collapse = InlineTimeTokens(SourceFiles.GetPath("Bit.BlazorUI", "Components", "Surfaces", "Collapse", "BitCollapse.scss")).ToArray();
         CollectionAssert.IsSubsetOf(new[] { "--bit-col-dur-full", "--bit-col-del-full" }, collapse);
 
-        var chart = InlineTimeTokens(SourceFiles.GetPath("Bit.BlazorUI.Extras", "Components", "Chart", "BitChart.scss")).ToArray();
+        var chart = InlineTimeTokens(SourceFiles.GetPath("Bit.BlazorUI.Extras.Chart", "Components", "Chart", "BitChart.scss")).ToArray();
         CollectionAssert.IsSubsetOf(new[] { "--bit-cht-dur-full", "--bit-cht-el-dur-full", "--bit-cht-el-del-full" }, chart);
         CollectionAssert.DoesNotContain(chart, "--bit-cht-ease");
 

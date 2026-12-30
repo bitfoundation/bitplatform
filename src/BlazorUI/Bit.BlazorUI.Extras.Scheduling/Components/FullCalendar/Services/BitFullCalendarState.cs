@@ -1695,6 +1695,12 @@ public class BitFullCalendarState
     private bool _stateChangedDuringUpdate;
 
     /// <summary>
+    /// Counts the changes announced through <see cref="OnStateChanged"/>, so a part can tell while it renders whether
+    /// what it worked out of the state still holds.
+    /// </summary>
+    internal int ChangeVersion { get; private set; }
+
+    /// <summary>
     /// Opens an update: every <see cref="OnStateChanged"/> it would raise is held back until the
     /// matching <see cref="EndUpdate"/>, which raises one for all of them. Updates nest; only the
     /// outermost one announces.
@@ -1714,6 +1720,7 @@ public class BitFullCalendarState
             return;
 
         _stateChangedDuringUpdate = false;
+        ChangeVersion++;
         OnStateChanged?.Invoke();
     }
 
@@ -1725,6 +1732,7 @@ public class BitFullCalendarState
             return;
         }
 
+        ChangeVersion++;
         OnStateChanged?.Invoke();
     }
 

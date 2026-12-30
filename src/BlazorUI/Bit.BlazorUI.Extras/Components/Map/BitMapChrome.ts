@@ -332,6 +332,29 @@
             step();
         }
 
+        /**
+         * Applies a change of several markers to a provider in the one call it arrives in: the stale ones removed, the
+         * others added or updated in place, each by the provider's own removeMarker / addMarker - so a provider an app
+         * wrote takes part without a method of its own for it. One the provider throws on leaves the rest applied, and
+         * is handed back as its id followed by the error's message.
+         */
+        public static async applyMarkers(jsObjectName: string, id: string, staleIds: string[], markerIds: string[], markers: any[]): Promise<string[]> {
+            const provider = (globalThis as any).BitBlazorUI?.[jsObjectName];
+            if (!provider) throw new Error(`BitBlazorUI.${jsObjectName} is not defined.`);
+
+            const refused: string[] = [];
+            const apply = async (markerId: string, change: () => any) => {
+                try { await change(); }
+                catch (e) { refused.push(markerId, String((e as any)?.message ?? e)); }
+            };
+            // Started together rather than one after the other's promise, so the whole set lands before the next paint.
+            await Promise.all([
+                ...staleIds.map(markerId => apply(markerId, () => provider.removeMarker(id, markerId))),
+                ...markerIds.map((markerId, i) => apply(markerId, () => provider.addMarker(id, markerId, markers[i]))),
+            ]);
+            return refused;
+        }
+
         public static untrackAnchor(id: string) {
             const s = BitMapChrome._instances[id];
             if (!s?.anchor) return;

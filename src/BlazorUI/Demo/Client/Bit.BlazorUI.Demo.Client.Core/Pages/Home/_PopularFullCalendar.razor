@@ -1,0 +1,20 @@
+﻿@namespace Bit.BlazorUI.Demo.Client.Core.Pages
+
+@* A component of its own, as _PopularDataGrid is. *@
+<BitFullCalendar Events="CalendarEvents" Style="--bit-FullCalendar-height:420px" />
+
+@code {
+    private List<BitFullCalendarEvent> CalendarEvents = CreateCalendarEvents();
+    private static List<BitFullCalendarEvent> CreateCalendarEvents()
+    {
+        var today = DateTime.Today;
+        return
+        [
+            new() { Id = "1", Title = "Team Standup", StartDate = today.AddHours(9), EndDate = today.AddHours(9).AddMinutes(45), Color = "blue" },
+            new() { Id = "2", Title = "Design Review", StartDate = today.AddHours(10), EndDate = today.AddHours(11), Color = "purple" },
+            new() { Id = "3", Title = "Sprint Planning", StartDate = today.AddHours(14), EndDate = today.AddHours(15).AddMinutes(30), Color = "orange" },
+            new() { Id = "4", Title = "Tech Conference", StartDate = today.AddDays(1).AddHours(9), EndDate = today.AddDays(3).AddHours(17), Color = "green" },
+            new() { Id = "5", Title = "Product Demo", StartDate = today.AddDays(-2).AddHours(14), EndDate = today.AddDays(-2).AddHours(15), Color = "red" },
+        ];
+    }
+}

@@ -1,0 +1,9 @@
+﻿@* A plain router: the pages are in this assembly, and each loads what it shows through a BitLazyLoad of its own. *@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" />
+    </Found>
+    <NotFound>
+        <p>Nothing here.</p>
+    </NotFound>
+</Router>

@@ -36,18 +36,4 @@ public partial class _BitFcHeader
         else
             _showAddDialog = true;
     }
-
-    protected override void OnInitialized()
-    {
-        if (State is not null)
-            State.OnStateChanged += Refresh;
-    }
-
-    private void Refresh() => InvokeAsync(StateHasChanged);
-
-    public void Dispose()
-    {
-        if (State is not null)
-            State.OnStateChanged -= Refresh;
-    }
 }

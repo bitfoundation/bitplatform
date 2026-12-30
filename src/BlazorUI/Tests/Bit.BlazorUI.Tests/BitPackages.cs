@@ -31,7 +31,8 @@ internal static class BitPackages
     /// The packages split out of Bit.BlazorUI.Extras (<c>Bit.BlazorUI.Extras.*</c>): each references the core alone, as the
     /// AI package does, so a WebAssembly app can lazy-load it with the pages that use it.
     /// </summary>
-    public static readonly string[] ExtrasSplits = ["Bit.BlazorUI.Extras.Editors", "Bit.BlazorUI.Extras.Pdf", "Bit.BlazorUI.Extras.Scheduling"];
+    public static readonly string[] ExtrasSplits = ["Bit.BlazorUI.Extras.Chart", "Bit.BlazorUI.Extras.DataGrid", "Bit.BlazorUI.Extras.Editors",
+                                                  "Bit.BlazorUI.Extras.FileManager", "Bit.BlazorUI.Extras.Pdf", "Bit.BlazorUI.Extras.Scheduling"];
 
     /// <summary>Bit.BlazorUI.Extras and the packages split out of it.</summary>
     public static readonly string[] ExtrasFamily = [Extras, .. ExtrasSplits];
