@@ -7,8 +7,8 @@ const SPLASH = { 'data-bit-bswup-config': 'true' };
  * Loads bit-bswup.js (which defines the shared BswupMessage constants) and then
  * bit-bswup.progress.js, the way a host page references both.
  */
-function progressPage({ elements = {}, readyState = 'complete', clampLongTimers = false } = {}) {
-    const ctx = createPageContext({ elements, readyState, clampLongTimers });
+function progressPage({ elements = {}, readyState = 'complete', clampLongTimers = false, appContainer } = {}) {
+    const ctx = createPageContext({ elements, readyState, clampLongTimers, appContainer });
     ctx.addBswupScriptTag();
     ctx.addBlazorScriptTag();
     ctx.window.Blazor = { start: async () => { } };
@@ -24,6 +24,7 @@ const fullSplash = {
     'bit-bswup-percent': {},
     'bit-bswup-reload': {},
     'bit-bswup-reload-status': {},
+    'bit-bswup-reload-held': {},
     'bit-bswup-error': {},
     'bit-bswup-error-message': {},
     'bit-bswup-error-details': {},
@@ -493,6 +494,56 @@ describe('update-ready announcement', () => {
 
         expect(ctx.elements['bit-bswup-reload'].style.display).toBe('none');
         expect(ctx.elements['bit-bswup-reload-status'].textContent).toBe('');
+    });
+});
+
+// Another open tab can hold back the update this tab's user accepts (its canReload).
+describe('an update that is held back', () => {
+    const app = () => ({ selector: '#app', el: { style: { display: 'grid' } } });
+    const hideAppSplash = { ...manualReloadSplash, 'bit-bswup': { ...manualReloadSplash['bit-bswup'], 'data-bit-bswup-hide-app': 'true' } };
+    const progress = { percent: 100, index: 1, asset: { url: 'a.js' }, firstInstall: false };
+
+    it('gives the app back as soon as the download of an update has finished', () => {
+        const appContainer = app();
+        const ctx = progressPage({ elements: hideAppSplash, appContainer });
+        ctx.window.bitBswupHandler('DOWNLOAD_PROGRESS', progress);
+        expect(appContainer.el.style.display).toBe('none');
+
+        ctx.window.bitBswupHandler('DOWNLOAD_FINISHED', { firstInstall: false, reload: () => Promise.resolve(false) });
+        expect(appContainer.el.style.display).toBe('grid');
+        expect(ctx.elements['bit-bswup'].style.display).toBe('none');
+        expect(ctx.elements['bit-bswup-reload'].style.display).toBe('block');
+    });
+
+    it('says so when the click on the button is refused, and lets the user try again', async () => {
+        const ctx = progressPage({ elements: manualReloadSplash });
+        ctx.elements['bit-bswup-reload-held'].textContent = 'Another tab is busy.';
+        let answer = false;
+        ctx.window.bitBswupHandler('DOWNLOAD_PROGRESS', progress);
+        ctx.window.bitBswupHandler('DOWNLOAD_FINISHED', { firstInstall: false, reload: () => Promise.resolve(answer) });
+        const [button, held, status] = ['', '-held', '-status'].map(suffix => ctx.elements['bit-bswup-reload' + suffix]);
+        expect(held.style.display).toBe('none');
+
+        await button.onclick();
+        expect([held.style.display, status.textContent, button.style.display]).toEqual(['block', 'Another tab is busy.', 'block']);
+        expect(ctx.elements['bit-bswup'].style.display).toBe('none');
+
+        answer = undefined;
+        await button.onclick();
+        expect(held.style.display).toBe('none');
+    });
+
+    it('keeps its button when a later update fails to install', async () => {
+        const ctx = progressPage({ elements: fullSplash });
+        ctx.window.bitBswupHandler('UPDATE_READY', { reload: () => Promise.resolve(false) });
+        await ctx.settle();
+        const failure = { reason: 'manifest', message: 'broken', fatal: true, firstInstall: false };
+
+        ctx.window.bitBswupHandler('ERROR', { ...failure, updateStaged: true });
+        expect(ctx.elements['bit-bswup-reload'].style.display).toBe('block');
+
+        ctx.window.bitBswupHandler('ERROR', { ...failure, updateStaged: false });
+        expect(ctx.elements['bit-bswup-reload'].style.display).toBe('none');
     });
 });
 

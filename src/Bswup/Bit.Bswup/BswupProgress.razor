@@ -86,7 +86,7 @@
 </div>
 @* Rendered for BOTH the default splash and custom ChildContent, and inert until an update is
    actually waiting: it carries display:none, and under the default AutoReload="true" a finished
-   update activates itself without ever revealing it. It is what an app that sets
+   update activates itself without ever revealing it, unless a tab's canReload holds it back. It is what an app that sets
    AutoReload="false" relies on - including one whose splash is custom ChildContent, which is
    exactly the shape the bit Boilerplate template (bitfoundation/bitfabric) scaffolds - so making it default-splash-only
    would silently drop the update prompt from every such app. A custom splash that wants it
@@ -107,7 +107,14 @@
    keeps it hidden even when the bundled stylesheet is not referenced or an older cached copy
    is still being served - bit-bswup.progress.js toggles the same inline property to show it.
    The status region's hiding is inline for the same stale-stylesheet reason (it must never
-   render as visible page text), while staying in the accessibility tree. *@
-<button id="bit-bswup-reload" type="button" style="display: none;">Update ready to install!</button>
-<span id="bit-bswup-reload-status" role="status" class="bit-bswup-visually-hidden"
+   render as visible page text), while staying in the accessibility tree.
+
+   #bit-bswup-reload-held is shown when accepting the update did nothing because another tab
+   can't be reloaded yet (its canReload), which is otherwise invisible in this tab.
+
+   data-permanent keeps Blazor's enhanced navigation from resetting these three to their rendered,
+   hidden state: a staged update is announced once per page, so the button would never return. *@
+<button id="bit-bswup-reload" type="button" data-permanent style="display: none;">Update ready to install!</button>
+<p id="bit-bswup-reload-held" data-permanent style="display: none;">Another open tab of this app has unfinished work. Finish or close it, then try again.</p>
+<span id="bit-bswup-reload-status" role="status" class="bit-bswup-visually-hidden" data-permanent
       style="position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap;"></span>

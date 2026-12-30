@@ -2402,30 +2402,40 @@ const CAN_RELOAD_TIMEOUT_MS = 2000;
 
 // Asks every client in scope except the asking one whether it can be reloaded right now (the
 // page's canReload option). Uncontrolled clients are asked too: the claim that follows
-// SKIP_WAITING takes them over and reloads them like the rest. A no is passed on at once instead of
-// after the silent tabs have timed out: the page waits only so long before it takes silence for a yes.
+// SKIP_WAITING takes them over and reloads them like the rest. When silent tabs used up the full
+// wait, the others are asked once more, since their users may have started a form meanwhile.
 async function canOtherClientsReload(askingClientId?: string): Promise<boolean> {
     // Same best-effort rule as sendMessage: failing to enumerate the tabs must not block the update.
-    const clients = await matchScopeClients().catch((err: any) => {
+    const clients = (await matchScopeClients().catch((err: any) => {
         diag('*** CAN_RELOAD - client enumeration failed:', err);
         return [];
-    });
-    const answers = clients
-        .filter((client: any) => client.id !== askingClientId)
-        .map((client: any) => new Promise<boolean>((resolve) => {
+    })).filter((client: any) => client.id !== askingClientId);
+
+    const agreed = await askToReload(clients);
+    if (!agreed) return false;
+    return agreed.length === clients.length || !!(await askToReload(agreed));
+}
+
+// Puts the question to the given clients. Resolves with the ones that said yes once all of them have
+// answered or timed out, or with undefined as soon as one says no: the asking page waits only so long
+// before it stops counting on this worker, so a no must not wait for the silent tabs. The scope lets
+// a page of a sibling app, which this update leaves alone, tell that the question isn't about it.
+function askToReload(clients: any[]): Promise<any[] | undefined> {
+    return new Promise((resolve, reject) => {
+        Promise.all(clients.map((client: any) => new Promise<any>((answered) => {
             const channel = new MessageChannel();
-            const settle = (can: boolean) => {
+            const settle = (client?: any) => {
                 clearTimeout(timer);
                 channel.port1.close();
-                resolve(can);
+                answered(client);
             };
-            const timer = setTimeout(() => settle(true), CAN_RELOAD_TIMEOUT_MS);
-            channel.port1.onmessage = (e) => settle(e.data !== false);
-            client.postMessage('CAN_RELOAD', [channel.port2]);
-        }));
-    return new Promise<boolean>((resolve, reject) => {
-        answers.forEach((answer: Promise<boolean>) => answer.then(can => can || resolve(false), reject));
-        Promise.all(answers).then(() => resolve(true), reject);
+            const timer = setTimeout(settle, CAN_RELOAD_TIMEOUT_MS);
+            channel.port1.onmessage = (e) => {
+                settle(client);
+                if (e.data === false) resolve(undefined);
+            };
+            client.postMessage({ type: 'CAN_RELOAD', scope: self.registration && self.registration.scope }, [channel.port2]);
+        }))).then(answers => resolve(answers.filter(Boolean)), reject);
     });
 }
 

@@ -79,12 +79,12 @@
     installing and is waiting to activate.
 </Callout>
 
-<Callout Type="warning" Title="Breaking change: updates no longer auto-reload by default">
-    Since v-10-6-0, the built-in <code>BswupProgress</code> component's <code>AutoReload</code> parameter
-    defaults to <code>false</code>: when an update finishes downloading, the reload button is shown and the
-    new version activates when the user accepts it - an unprompted reload discards whatever in-page state
-    the user has mid-session. Set <code>AutoReload="true"</code> to restore the old behavior. First
-    installs are unaffected: they always complete the seamless claim-and-start flow (no reload).
+<Callout Type="warning" Title="Prompting instead of reloading">
+    By default a finished update activates immediately and every open tab reloads onto the new version. Set
+    <code>AutoReload="false"</code> on the built-in <a href="progress-ui"><code>BswupProgress</code></a> to get
+    the prompt-then-reload pattern instead: the reload button is shown and the new version activates when the
+    user accepts it, so an unprompted reload cannot discard whatever in-page state the user has mid-session.
+    First installs are unaffected: they always complete the seamless claim-and-start flow (no reload).
 </Callout>
 
 <h2>Multi-tab updates</h2>
@@ -140,6 +140,10 @@
                     previous worker keeps serving).
                 </td>
             </tr>
+            <tr>
+                <td><code>updateStaged</code></td>
+                <td>Whether an earlier update is still waiting to be activated, so a prompt for it stays valid.</td>
+            </tr>
         </tbody>
     </table>
 </div>
@@ -161,6 +165,14 @@
 const bswupEl = document.getElementById('bit-bswup');
 const progressBar = document.getElementById('bit-bswup-progress-bar');
 const reloadButton = document.getElementById('bit-bswup-reload');
+
+function showReloadButton(reload) {
+    reloadButton.style.display = 'block';
+    reloadButton.onclick = async () => {
+        // false: another open tab holds the update back (see the canReload option).
+        if (await reload() === false) alert('Another open tab has unfinished work. Finish or close it, then try again.');
+    };
+}
 
 function bitBswupHandler(type, data) {
     switch (type) {
@@ -197,14 +209,12 @@ function bitBswupHandler(type, data) {
                     .then(() => { clearTimeout(failSafe); reveal(); });
             } else {
                 // Update: let the user accept it.
-                reloadButton.style.display = 'block';
-                reloadButton.onclick = data.reload;
+                showReloadButton(data.reload);
             }
             return console.log('downloading assets finished.');
 
         case BswupMessage.updateReady:
-            reloadButton.style.display = 'block';
-            reloadButton.onclick = data.reload;
+            showReloadButton(data.reload);
             return console.log('new update ready.');
 
         case BswupMessage.updateNotFound:

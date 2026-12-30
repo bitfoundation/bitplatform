@@ -206,6 +206,24 @@ class FakeMessageChannel {
     }
 }
 
+/** The BroadcastChannel class of one browser: pages created with the same one hear each other. */
+export function createBroadcastChannel() {
+    const open = new Set();
+    return class {
+        constructor(name) { this.name = name; this.listeners = []; open.add(this); }
+        addEventListener(type, fn) { this.listeners.push(fn); }
+        removeEventListener(type, fn) { this.listeners = this.listeners.filter(l => l !== fn); }
+        close() { open.delete(this); }
+        // Like the real one, it never delivers to itself.
+        postMessage(data) {
+            if (!open.has(this)) throw new Error('InvalidStateError: the channel is closed');
+            for (const other of open) {
+                if (other !== this && other.name === this.name) queueMicrotask(() => other.listeners.forEach(fn => fn({ data })));
+            }
+        }
+    };
+}
+
 // ---------------------------------------------------------------------------
 // Service worker context
 // ---------------------------------------------------------------------------
@@ -427,7 +445,7 @@ function createElement(tag) {
  * Builds a browser-like global for the page bundles. `elements` maps element id -> attributes,
  * so a test can stand up just the parts of the splash markup it cares about.
  */
-export function createPageContext({ elements = {}, appContainer = null, readyState = 'complete', clampLongTimers = false } = {}) {
+export function createPageContext({ elements = {}, appContainer = null, readyState = 'complete', clampLongTimers = false, BroadcastChannel = createBroadcastChannel() } = {}) {
     const byId = {};
     for (const [id, attrs] of Object.entries(elements)) {
         byId[id] = createElement('div');
@@ -466,6 +484,7 @@ export function createPageContext({ elements = {}, appContainer = null, readySta
         clearInterval: id => { if (intervals[id - 1]) intervals[id - 1].cleared = true; },
         URL, URLSearchParams,
         MessageChannel: FakeMessageChannel,
+        BroadcastChannel,
         MutationObserver: class {
             constructor(cb) { this.cb = cb; this.observing = false; observers.push(this); }
             observe() { this.observing = true; }
@@ -593,7 +612,8 @@ export function createPageContext({ elements = {}, appContainer = null, readySta
 
 /**
  * A fake ServiceWorker whose lifecycle the test drives by hand (via fireStateChange). It answers
- * the page's CAN_RELOAD question with `otherTabsCanReload`, counting it in `asked` and not in `posted`.
+ * the page's CAN_RELOAD question with `otherTabsCanReload` (undefined: it stays silent), counting it in
+ * `asked` and not in `posted`.
  */
 export function fakeWorker(state) {
     const listeners = [];
@@ -605,7 +625,7 @@ export function fakeWorker(state) {
         postMessage(message, transfer) {
             if (message !== 'CAN_RELOAD') return void this.posted.push(message);
             this.asked++;
-            transfer[0].postMessage(this.otherTabsCanReload);
+            if (this.otherTabsCanReload !== undefined) transfer[0].postMessage(this.otherTabsCanReload);
         },
         addEventListener(type, fn) { if (type === 'statechange') listeners.push(fn); },
         removeEventListener(type, fn) {

@@ -90,8 +90,36 @@
             // Always 'block': the button is position:fixed (which blockifies inline anyway),
             // so a per-call-site display mode was pure inconsistency between event paths.
             reloadButton && (reloadButton.style.display = 'block');
-            reloadButton && (reloadButton.onclick = reload);
+            reloadButton && (reloadButton.onclick = () => acceptUpdate(reload));
             reloadStatusEl && (reloadStatusEl.textContent = 'A new version is ready to install.');
+            toggleReloadHeld(false);
+        }
+
+        // The reload button's click. Another open tab can hold the update back (see canReload in
+        // bit-bswup.ts): reload() then resolves with false and nothing navigates, so say why, and
+        // give the app back in case the download hid it.
+        function acceptUpdate(reload: any) {
+            toggleReloadHeld(false);
+            return Promise.resolve(typeof reload === 'function' ? reload() : undefined).then((result) => {
+                if (result !== false) return;
+                console.warn('BitBswupProgress: the update was not applied - another open tab of this app cannot be reloaded right now.');
+                revealApp();
+                toggleReloadHeld(true);
+            });
+        }
+
+        function toggleReloadHeld(held: boolean) {
+            const heldEl = el('bit-bswup-reload-held');
+            const reloadStatusEl = el('bit-bswup-reload-status');
+            heldEl && (heldEl.style.display = held ? 'block' : 'none');
+            if (held && reloadStatusEl) reloadStatusEl.textContent = (heldEl && heldEl.textContent) || 'Another open tab cannot be reloaded yet.';
+        }
+
+        // Hides the splash and brings back the app the download hid.
+        function revealApp() {
+            const bswupEl = el('bit-bswup');
+            (_config.hideApp ?? hideApp) && appEl && (appEl.style.display = appElOriginalDisplay as string);
+            bswupEl && (bswupEl.style.display = 'none');
         }
         function hideReloadButton() {
             const reloadButton = el('bit-bswup-reload');
@@ -101,6 +129,7 @@
                 reloadButton.onclick = null;
             }
             reloadStatusEl && (reloadStatusEl.textContent = '');
+            toggleReloadHeld(false);
         }
 
         // Grace period before an auto-reload that has not navigated is assumed stalled and the
@@ -133,7 +162,8 @@
         // `auto` tells reload() that nobody accepted the update in this tab, so its own canReload is
         // asked along with the other tabs'. When one of them holds the update back, reload() resolves
         // with false: nothing navigates and the app is in use, so finalize as usual and leave the
-        // button for when the user is ready.
+        // button for when the user is ready. That is also how a reload with no staged version to
+        // activate (a tab running without the worker) spares a tab that can't take it.
         function autoReloadWithFallback(reload: any, onFallback: () => void, onSettle?: () => void) {
             const timer = setTimeout(() => {
                 pendingFallbackTimers.delete(timer);
@@ -306,6 +336,10 @@
                             // precisely so this works without revealing the whole overlay
                             // over a running app.
                             showReloadButton(data.reload);
+                            // The update waits for the user from here on, maybe for long: a tab
+                            // can hold it back, and its user has to reach the app to finish what
+                            // they are doing. A splash that didn't hide the app can stay.
+                            hideApp_ && revealApp();
                         }
                         return showLogs_ ? console.log('downloading assets finished.') : undefined;
 
@@ -360,15 +394,16 @@
                         // revealed (otherwise the splash would sit frozen at its last percent)
                         // and unwire the reload button so nothing invites activating the failed
                         // update; the failure stays on the console (above) and in the user
-                        // handler. The strict `=== false` check keeps the old take-over
-                        // behavior when the flag is absent (an older bit-bswup.js still cached
-                        // alongside this script), and the failure panel below remains the
-                        // first-install behavior, where nothing is running yet and the splash
-                        // is the whole UI.
+                        // handler. The button stays when an earlier update is still waiting: it
+                        // belongs to that one, which isn't announced again. The strict `=== false`
+                        // check keeps the old take-over behavior when the flag is absent (an older
+                        // bit-bswup.js still cached alongside this script), and the failure panel
+                        // below remains the first-install behavior, where nothing is running yet
+                        // and the splash is the whole UI.
                         if (data && data.firstInstall === false) {
                             hideApp_ && appEl && (appEl.style.display = appElOriginalDisplay);
                             bswupEl && (bswupEl.style.display = 'none');
-                            hideReloadButton();
+                            if (!data.updateStaged) hideReloadButton();
                             return;
                         }
 

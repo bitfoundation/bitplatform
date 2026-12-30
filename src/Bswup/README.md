@@ -59,10 +59,12 @@ app.UseStaticFiles(new StaticFileOptions
 - `canReload`: A callback that says whether this tab can be reloaded right now. It is a function, so it is set on the `options` object only, and it can be set at any time, also after the script has loaded:
 
   ```js
-  window.bitBswup = { canReload: () => !document.querySelector('form.dirty') };
+  window.bitBswup = { ...window.bitBswup, canReload: () => !document.querySelector('form.dirty') };
   ```
 
-  Activating an update reloads every open tab, so before Bswup does that it asks the other tabs of the app. While one of them returns `false`, the new version stays waiting. Only an explicit `false` holds it back: a tab without a `canReload`, one whose callback throws, and one that doesn't answer within two seconds all count as reloadable, so return the answer right away instead of asking the user in the callback. See `BitBswup.skipWaiting()` below for trying again and for forcing a required update.
+  Activating an update reloads every open tab, so before Bswup does that it asks the other tabs of the app, and for an automatic reload this one too. While one of them returns `false`, the new version stays waiting. The callback can also return a promise, e.g. of `DotNet.invokeMethodAsync(...)`. Only an explicit `false` holds an update back: a tab without a `canReload`, one whose callback throws, and one that doesn't answer within two seconds all count as reloadable. The callback can run several times for one update, so just return the answer instead of asking the user in it. Set the property on the existing object as above: a new object would drop the other options, which Bswup reads once the document has loaded.
+
+  A tab the browser has put to sleep can't answer, so it can't hold an update back, and an update takes up to two seconds longer while such a tab, or a page without `bit-bswup.js`, is open. See `BitBswup.skipWaiting()` below for trying again and for forcing a required update.
 
 > You can remove any of these attributes, and use the default values mentioned above.
 
@@ -73,6 +75,14 @@ const appEl = document.getElementById('app');
 const bswupEl = document.getElementById('bit-bswup');
 const progressBar = document.getElementById('bit-bswup-progress-bar');
 const reloadButton = document.getElementById('bit-bswup-reload');
+
+function showReloadButton(reload) {
+    reloadButton.style.display = 'block';
+    reloadButton.onclick = async () => {
+        // false: another open tab holds the update back (see the canReload option above).
+        if (await reload() === false) alert('Another open tab has unfinished work. Finish or close it, then try again.');
+    };
+}
 
 function bitBswupHandler(type, data) {
     switch (type)
@@ -111,14 +121,15 @@ function bitBswupHandler(type, data) {
                     bswupEl.style.display = 'none';
                 });
             } else {
-                reloadButton.style.display = 'block';
-                reloadButton.onclick = data.reload;
+                // Give the app back: the update can stay waiting for a long time.
+                appEl.style.display = 'block';
+                bswupEl.style.display = 'none';
+                showReloadButton(data.reload);
             }
             return console.log('downloading assets finished.');
 
         case BswupMessage.updateReady:
-            reloadButton.style.display = 'block';
-            reloadButton.onclick = data.reload;
+            showReloadButton(data.reload);
             return console.log('new update ready.');
 
         case BswupMessage.updateNotFound:
@@ -145,7 +156,8 @@ function bitBswupHandler(type, data) {
             // still boots, and the built-in progress UI shows its failure panel. `false`: a
             // background *update* failed - the app keeps running on the current version (the
             // previous service worker keeps serving), so the built-in UI just clears any
-            // in-progress download splash and stays out of the way.
+            // in-progress download splash and stays out of the way. data.updateStaged says
+            // whether an earlier update is still waiting, so a prompt for it stays valid.
             if (data.fatal === false) {
                 console.warn('Bswup asset skipped:', data.reason, data.message, data);
                 return;
@@ -317,11 +329,11 @@ Component parameters (each maps to a `data-bit-bswup-*` attribute the script rea
 - `ShowLogs` (default `false`): log lifecycle messages to the console.
 - `ShowAssets` (default `false`): list each downloaded asset inside the splash.
 - `AppContainer` (default `#app`): selector of the element to hide while installing (used with `HideApp`). An invalid selector is tolerated - the splash still works, only the hiding is skipped.
-- `HideApp` (default `false`): hide the app container while the first install downloads.
+- `HideApp` (default `false`): hide the app container while the splash shows a download. After an update's download the app comes back, with the reload button when the update waits.
 - `AutoHide` (default `false`): hide the splash automatically when the download finishes.
 - `ShowOnUpdate` (default `true`): drive the splash during a background update - one downloading behind an already-installed, running app - as well as during a first install. Set it to `false` when the splash is a full-viewport take-over that should not paint over a live UI; progress still reaches your `Handler`, and the finished update still surfaces through `AutoReload` or the reload button.
 - `Handler`: name of an additional custom handler function invoked after the built-in handling, so you can layer your own behavior without replacing the UI. (Do not point it at `bitBswupHandler` itself - self-references are detected and ignored.)
-- `ChildContent`: replaces the default splash markup with your own. The component keeps initializing automatically (it still emits the `data-bit-bswup-*` config), and the built-in behavior drives your markup through the documented element ids (`bit-bswup-progress-bar`, `bit-bswup-percent`, `bit-bswup-assets`, `bit-bswup-error`, ...) plus the `--bit-bswup-percent` / `--bit-bswup-percent-text` CSS variables set on `#bit-bswup` - use whichever you want driven. The update-ready button (`#bit-bswup-reload`) and its screen-reader status region are always rendered by the component itself, *outside* the overlay, even with custom content - they are what an app running under `AutoReload="false"` relies on to surface a finished update - so a custom splash should not render its own copy of those two; restyle them by id instead.
+- `ChildContent`: replaces the default splash markup with your own. The component keeps initializing automatically (it still emits the `data-bit-bswup-*` config), and the built-in behavior drives your markup through the documented element ids (`bit-bswup-progress-bar`, `bit-bswup-percent`, `bit-bswup-assets`, `bit-bswup-error`, ...) plus the `--bit-bswup-percent` / `--bit-bswup-percent-text` CSS variables set on `#bit-bswup` - use whichever you want driven. The update-ready button (`#bit-bswup-reload`), the note shown when another tab holds the accepted update back (`#bit-bswup-reload-held`) and the screen-reader status region are always rendered by the component itself, *outside* the overlay, even with custom content - they are what an app running under `AutoReload="false"` relies on to surface a finished update - so a custom splash should not render its own copy of those; restyle them by id instead.
 
 Behavior worth knowing:
 - The splash is painted for a background update as well as a first install, so the user sees an update being fetched. Set `ShowOnUpdate="false"` to keep a take-over splash out of a running app's way. Either way, clicks outside the splash content pass through the overlay (`#bit-bswup` is `pointer-events: none`, its children are not), so an app running underneath - or force-started under a failure panel - stays usable.
@@ -344,7 +356,7 @@ Bswup exposes a small global `BitBswup` object on the page so you can drive the 
 
 - `BitBswup.checkForUpdate()`: Asks the browser to re-fetch the service-worker script and check for a new version. If a new version is found, the normal update flow runs (`updateFound` -> `stateChanged` -> `updateReady`/`downloadFinished`). If the app is already on the latest version, Bswup raises the `updateNotFound` event so you can stop a spinner or show an "up to date" message. If the check itself fails for a transient reason (offline, server hiccup, a throttled background tab), Bswup raises the non-blocking `updateCheckFailed` event instead of the install-path `error` event, so the default progress handler does **not** hide the app or show the install-failed UI; the payload still carries `reason`/`message` so you can surface it yourself. This is the registration-aware version that powers the built-in polling; it is safe to call as often as you like.
 - `BitBswup.persistStorage()`: Requests durable, eviction-resistant storage for the origin via `navigator.storage.persist()` and resolves with a boolean saying whether storage is now persistent. Without it the caches are best-effort and can be reclaimed by the browser (see the `persistStorage` script-tag attribute above, which automates this request at startup). Calling it from a user gesture - after login, from an "install app" button - has the best chance of being granted. Safe to call repeatedly: an already-persistent origin resolves `true` without prompting again, and unsupported browsers resolve `false` with a console warning.
-- `BitBswup.skipWaiting()`: If an update has finished downloading and is waiting, this activates it immediately (equivalent to calling the `reload` callback you receive in `updateReady`/`downloadFinished`). Returns `true` when there was a waiting worker to activate, otherwise `false`. The app's other open tabs are asked first (see the `canReload` option above): while one of them can't be reloaded, the version stays waiting and this returns `false`, so try again later. The calling tab isn't asked, as your code has already decided for it. `BitBswup.skipWaiting({ force: true })` doesn't ask, for a required update.
+- `BitBswup.skipWaiting()`: If an update has finished downloading and is waiting, this activates it immediately (equivalent to calling the `reload` callback you receive in `updateReady`/`downloadFinished`). Returns `true` when there was a waiting worker to activate, otherwise `false`. The app's other open tabs are asked first (see the `canReload` option above): while one of them can't be reloaded, the version stays waiting and this returns `false`, so try again later. The calling tab isn't asked, as your code has already decided for it; code that tries again on its own, e.g. on a timer, should pass `{ auto: true }`, which asks the calling tab too. `BitBswup.skipWaiting({ force: true })` doesn't ask, for a required update.
   The `reload` callback works the same way for an update: it takes `{ force: true }` too, and its promise resolves with `false` when a tab holds the update back (otherwise it stays pending until the page reloads). A handler that calls it without the user having accepted the update should pass `{ auto: true }`, which asks the calling tab as well; the built-in `AutoReload` does that, and shows the reload button when the update is held back.
 - `BitBswup.forceRefresh(cacheFilter?)`: Clears caches, unregisters the service worker controlling the current page, and reloads. Use this as a last-resort "reset" when a client gets into a bad state. It only removes this app's own registration (the one whose scope controls the current page, via `navigator.serviceWorker.getRegistration()`), not every same-origin service worker - so other apps or sub-apps mounted under different scopes on the same origin are left untouched. By default it clears only the caches this app and Blazor own: the app's scope-qualified Bswup buckets (`bit-bswup:<scope-path> - ...`), legacy scope-less `bit-bswup - ...` buckets, and `blazor-resources` caches - a sibling Bswup app's scoped buckets are spared, and app-owned CacheStorage buckets (Workbox add-ons, offline app-data, cached API responses) are left intact, since those can hold data with no other copy. To change what gets cleared, pass an optional `cacheFilter`: a string (prefix match against the cache name, e.g. `'bit-bswup'`), a `RegExp` (tested against the cache name), or a predicate function `(key) => boolean` that returns `true` for caches to delete. Pass `() => true` to wipe **every** cache on the origin:
 

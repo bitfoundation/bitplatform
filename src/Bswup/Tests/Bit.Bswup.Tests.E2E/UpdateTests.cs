@@ -121,6 +121,57 @@ public class UpdateTests : BswupTest
     }
 
     [TestMethod]
+    public async Task A_refused_click_says_why_and_never_leaves_an_app_hidden()
+    {
+        await Session.SetOptionsAsync(new { progress = new { autoReload = false, hideApp = true } });
+        await InstallReadyAsync();
+
+        var other = await NewPageAsync();
+        await GotoAsync("counter", other);
+        await WaitForControlledAsync(other);
+        await WaitForInteractiveAsync(other);
+        // A callback into .NET answers with a promise on Blazor Server.
+        await other.EvaluateAsync("() => { window.bitBswup = { canReload: async () => false }; }");
+
+        await Session.PublishVersionAsync(2);
+        await StartUpdateCheckAsync();
+        foreach (var page in new[] { Page, other })
+        {
+            await Expect(page.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+            await Expect(page.Locator("#app")).ToBeVisibleAsync();
+            await Expect(page.Locator("#bit-bswup")).ToBeHiddenAsync();
+        }
+
+        await Page.Locator("#bit-bswup-reload").ClickAsync();
+        await Expect(Page.Locator("#bit-bswup-reload-held")).ToBeVisibleAsync();
+        await AssertNoFurtherReloadAsync(1);
+
+        await other.EvaluateAsync("() => { window.bitBswup.canReload = async () => true; }");
+        await Page.Locator("#bit-bswup-reload").ClickAsync();
+        await ExpectLoadsAsync(2);
+        await ExpectLoadsAsync(2, other);
+        await WaitForInteractiveAsync();
+        await WaitForInteractiveAsync(other);
+    }
+
+    [TestMethod]
+    public async Task An_update_already_staged_is_announced_to_an_interactively_rendered_BswupProgress()
+    {
+        await Session.SetOptionsAsync(new { progress = new { placement = "interactive", autoReload = false } });
+        await InstallReadyAsync();
+
+        await Session.PublishVersionAsync(2);
+        await StartUpdateCheckAsync();
+        await Expect(Page.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+
+        await Page.ReloadAsync();
+
+        await ExpectLoadsAsync(2);
+        await WaitForInteractiveAsync();
+        await Expect(Page.Locator("#bit-bswup-reload")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+    }
+
+    [TestMethod]
     public async Task An_update_already_staged_when_a_page_loads_is_announced_there()
     {
         await Session.SetOptionsAsync(new { progress = new { autoReload = false } });
@@ -198,6 +249,9 @@ public class UpdateTests : BswupTest
         var standaloneBucket = $"bit-bswup:/standalone/ - {(await Session.ManifestAsync("/standalone/")).Version}";
         await EventuallyAsync(() => BswupCacheNamesAsync(), names => names.Contains(standaloneBucket) && names.Contains(BucketName(RootVersion)),
             "both apps' buckets");
+
+        // The root worker's scope covers this tab too, but its update leaves the tab alone, so the tab has no say in it.
+        await standalone.EvaluateAsync("() => { window.bitBswup = { canReload: () => false }; }");
 
         await Session.PublishVersionAsync(2);
         await StartUpdateCheckAsync();

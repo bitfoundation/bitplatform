@@ -1669,17 +1669,24 @@ describe('cache identity is scoped per registration', () => {
 
 // A page asks before it sends SKIP_WAITING; the worker puts the question to the other tabs.
 describe('CAN_RELOAD', () => {
-    /** Asks from the first client; each of `others` is a tab answering with that value (undefined: silent). */
+    /**
+     * Asks from the first client; each of `others` is a tab answering with that value (undefined: silent),
+     * or with the next one of an array each time it is asked.
+     */
     async function ask(others, { silentTabsTimeOut = true } = {}) {
         const sw = boot();
+        sw.self.registration = { scope: `${ORIGIN}/` };
         if (!silentTabsTimeOut) sw.self.setTimeout = () => 0;
         const [asking] = sw.clients;
         const asked = [];
+        const scopes = new Set();
         asking.postMessage = () => asked.push('asking');
         others.forEach((answer, i) => {
             sw.addClient().postMessage = (message, transfer) => {
-                asked.push(`${message} ${i}`);
-                if (answer !== undefined) transfer[0].postMessage(answer);
+                asked.push(`${message.type} ${i}`);
+                scopes.add(message.scope);
+                const value = Array.isArray(answer) ? answer.shift() : answer;
+                if (value !== undefined) transfer[0].postMessage(value);
             };
         });
 
@@ -1690,6 +1697,7 @@ describe('CAN_RELOAD', () => {
         sw.handlers.message({ data: 'CAN_RELOAD', source: asking, ports: [channel.port2], waitUntil: p => { waited = p; } });
         await waited;
         await sw.settle();
+        for (const scope of scopes) expect(scope).toBe(sw.self.registration.scope);
         return { asked, answers };
     }
 
@@ -1708,6 +1716,12 @@ describe('CAN_RELOAD', () => {
     it('does not let a tab that never answers block the update, or hide another one\'s no', async () => {
         expect((await ask([undefined])).answers).toEqual([true]);
         expect((await ask([undefined, false])).answers).toEqual([false]);
+    });
+
+    // The wait for a silent tab is long enough for the user of another one to start a form.
+    it('asks the tabs that said yes once more after a silent one used up the wait', async () => {
+        expect(await ask([[true, false], undefined])).toEqual({ asked: ['CAN_RELOAD 0', 'CAN_RELOAD 1', 'CAN_RELOAD 0'], answers: [false] });
+        expect(await ask([[true, true], undefined])).toEqual({ asked: ['CAN_RELOAD 0', 'CAN_RELOAD 1', 'CAN_RELOAD 0'], answers: [true] });
     });
 
     // The page takes silence for a yes after a while, so a no must not wait for the silent tabs.
