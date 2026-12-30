@@ -11,7 +11,7 @@
 //   --bit-RichTextEditor-border-radius             outer corner radius                             (default: $shp-radius-surface)
 //   --bit-RichTextEditor-divider-color             lines between the toolbar, panels and footer    (default: $clr-brd-sec)
 //   --bit-RichTextEditor-focus-color               every focus indicator of the editor             (default: $clr-pri-focus)
-//   --bit-RichTextEditor-error-color               invalid border, errors and the limit reached    (default: $clr-err)
+//   --bit-RichTextEditor-error-color               invalid border, errors and the limit reached    (default: $clr-err / $clr-err-fg)
 //   --bit-RichTextEditor-height                    height the editing surface starts at            (default: spacing(37.5))
 //   --bit-RichTextEditor-max-height                height past which the surface scrolls           (default: none)
 //   --bit-RichTextEditor-padding                   padding of the editing surface                  (default: spacing(1.75) spacing(2))
@@ -48,6 +48,8 @@ $rte-focus: var(--bit-RichTextEditor-focus-color, #{$clr-pri-focus});
 // --bit-shd-focus-ring (see focus-ring-own and focus-ring-color).
 $rte-focus-ring: focus-ring-color($rte-focus);
 $rte-error: var(--bit-RichTextEditor-error-color, #{$clr-err});
+// The same color for text, which takes the readable shade of the role while it is unset.
+$rte-error-text: var(--bit-RichTextEditor-error-color, #{$clr-err-fg});
 $rte-padding: var(--bit-RichTextEditor-padding, #{spacing(1.75) spacing(2)});
 $rte-bar-background: var(--bit-RichTextEditor-toolbar-background, #{$clr-bg-sec});
 // The room at both ends of a toolbar row, which is also how far the divider of a group stands ahead of it.
@@ -148,7 +150,7 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
     // the aria-required the editing surface already reports. Declared second, and left out by an
     // engine that does not know the syntax, which keeps the plain asterisk above.
     content: " *" / "";
-    color: $rte-error;
+    color: $rte-error-text;
 }
 
 .bit-rte-tlb {
@@ -531,7 +533,7 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
 }
 
 .bit-rte-err {
-    color: $rte-error;
+    color: $rte-error-text;
     font-size: $tg-fs-xs;
     background: $rte-bar-background;
     padding: spacing(0.75) spacing(1.25);
@@ -548,7 +550,7 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
 }
 
 .bit-rte-erm {
-    color: $rte-error;
+    color: $rte-error-text;
 }
 
 .bit-rte-ftr {
@@ -573,7 +575,7 @@ $rte-rule-color: var(--bit-RichTextEditor-table-border-color, #{$clr-brd-pri});
 }
 
 .bit-rte-cnt-over {
-    color: $rte-error;
+    color: $rte-error-text;
     font-weight: $tg-fw-semibold;
 
     &:not(:empty) {

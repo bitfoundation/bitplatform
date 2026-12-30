@@ -28,10 +28,27 @@ dark one. Borders, fills, focus rings and icons on their own keep the main color
 
 - To have the previous color back on one component, set its variable, such as
   `--bit-TextField-error-color: var(--bit-clr-err)`. Every variable is listed on the demo page of its component. The ones named
-  `--bit-<Component>-invalid-color` (and the `error` ones of `BitNumberField`, `BitToggle`, `BitFileInput`, `BitStepper` and
-  `BitAiForm`) paint the borders as well, and the focus ring of some.
-- To have it back everywhere, set `--bit-clr-err-fg: var(--bit-clr-err)` on `:root`. The outlined and text variants of the
-  components with a `Color` read the same token, and change with it.
+  `--bit-<Component>-invalid-color` (and the `error` ones of `BitNumberField`, `BitToggle`, `BitFileInput`, `BitStepper`,
+  `BitRichTextEditor`, `BitMarkdownEditor` and `BitAiForm`) paint the borders as well, and the focus ring of some.
+- `BitCommandPalette` has no variable for it (nor do `BitBlockEditor` and `BitPdfViewer`): its destructive commands and its
+  errors read `--bit-clr-err-fg` itself. Set that token on the component, which changes everything inside it that reads it:
+  `<BitCommandPalette Style="--bit-clr-err-fg: var(--bit-clr-err)" />`.
+- To have it back everywhere, set the foreground of each role, in a stylesheet linked after the ones of the packages. Every
+  element with a `bit-theme` attribute declares these tokens again, so a value set on `:root` alone does not reach the text
+  inside a scoped theme:
+
+  ```css
+  :root,
+  :root [bit-theme] {
+      --bit-clr-err-fg: var(--bit-clr-err);
+      --bit-clr-suc-fg: var(--bit-clr-suc);
+      --bit-clr-wrn-fg: var(--bit-clr-wrn);
+  }
+  ```
+
+  A `BitThemeProvider` whose theme sets one of these colors, or the primary text color, declares them again too: set the
+  `Foreground` of the role in that theme. The outlined and text variants of the components with a `Color` read the same
+  tokens, and change with them.
 
 ### The drawer of a `BitNavPanel` is a surface of the page ([#16205](https://github.com/bitfoundation/bitplatform/issues/16205))
 

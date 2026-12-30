@@ -20,11 +20,14 @@ namespace Bit.BlazorUI.Tests.Utils.Theme;
 [TestClass]
 public sealed class BitStateTextColorContractTests
 {
-    // A color set to the main color of a role, straight or as the default of a variable. A main color used otherwise
-    // (mixed into another, as the terminal of BitCodeBlock does) is not read as one.
-    private static readonly Regex PlainStateColor = new(
-        @"^\s*color:\s*(?:\$clr-(?:err|suc|wrn|swr)|var\(\s*--bit-[A-Za-z0-9-]+\s*,\s*#\{\$clr-(?:err|suc|wrn|swr)\}\s*\));",
-        RegexOptions.Compiled | RegexOptions.Multiline);
+    // The main color of a role, straight or as the default of a variable. A main color used otherwise (mixed into another,
+    // as the terminal of BitCodeBlock does) is not read as one.
+    private const string StateColor = @"(?:\$clr-(?:err|suc|wrn|swr)|var\(\s*--bit-[A-Za-z0-9-]+\s*,\s*#\{\$clr-(?:err|suc|wrn|swr)\}\s*\))";
+
+    private static readonly Regex PlainStateColor = new($@"^\s*color:\s*{StateColor}\s*;", RegexOptions.Compiled | RegexOptions.Multiline);
+
+    // A Sass variable of the stylesheet that stands for one ($rte-error), which a text may be written in by its name.
+    private static readonly Regex StateColorAlias = new($@"^\s*(?<name>\$[A-Za-z0-9_-]+):\s*(?<color>{StateColor})\s*;", RegexOptions.Compiled | RegexOptions.Multiline);
 
     // What is drawn with a text color but is a graphic, which needs 3:1: the component, and how many there are of it.
     private static readonly Dictionary<string, int> Graphics = new()
@@ -41,7 +44,7 @@ public sealed class BitStateTextColorContractTests
     {
         var found = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories))
-            .Select(path => (Component: Path.GetFileNameWithoutExtension(path), Count: PlainStateColor.Count(SourceFiles.StripScssComments(SourceFiles.ReadFullPath(path)))))
+            .Select(path => (Component: Path.GetFileNameWithoutExtension(path), Count: PlainStateColor.Count(ResolveAliases(SourceFiles.StripScssComments(SourceFiles.ReadFullPath(path))))))
             .Where(file => file.Count > 0)
             .ToDictionary(file => file.Component, file => file.Count);
 
@@ -53,5 +56,15 @@ public sealed class BitStateTextColorContractTests
         Assert.AreEqual(0, failures.Count,
             "Text takes the readable shade of a role ($clr-err-fg), never its main color ($clr-err). A graphic is listed in Graphics:" +
             Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
+
+    private static string ResolveAliases(string stylesheet)
+    {
+        foreach (Match alias in StateColorAlias.Matches(stylesheet))
+        {
+            stylesheet = Regex.Replace(stylesheet, $@"{Regex.Escape(alias.Groups["name"].Value)}(?![A-Za-z0-9_-])", _ => alias.Groups["color"].Value);
+        }
+
+        return stylesheet;
     }
 }
