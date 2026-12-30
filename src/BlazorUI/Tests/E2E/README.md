@@ -114,6 +114,8 @@ E2E_HOST_URL=http://localhost:5290 dotnet exec bin/Debug/net11.0/Bit.BlazorUI.Te
 - A test that opens more than one file picker calls the base's `KeepTakingOverFilePickers()` before `OpenAsync`, so a
   picker Firefox opens after `RunAndWaitForFileChooserAsync` has stopped listening is still Playwright's, not a native
   one that blocks the next (#15625). It is in the base because the Inputs and Extras categories both need it.
+- A class that holds what it times to a limit is `[DoNotParallelize]`: the tests beside it take the same cores, and a
+  runner has few. Its page builds the large data only one test needs when that test asks for it, not as it opens.
 - An engine-specific gap is skipped with `Assert.Inconclusive` behind `IsFirefox` / `IsWebKit`, with the reason.
 - A box that takes text gets a test of typing fast over a slow connection: it calls `SlowDownTheConnectionAsync()`
   before `OpenAsync` and types with `TypeFastAsync`, a key every 15 ms while every message the page sends waits

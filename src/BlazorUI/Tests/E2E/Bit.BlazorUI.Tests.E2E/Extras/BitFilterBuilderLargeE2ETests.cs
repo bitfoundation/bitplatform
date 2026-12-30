@@ -14,10 +14,12 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// taken, since whatever else the machine does only adds to it. The filter is timed where it runs, by the page's own code: the
 /// median of a few runs. The targets are of a quiet machine, on Blazor Server: 50 ms to draw the builder and to filter the rows,
 /// and 1 ms to write the expression. What draws is let go to twice its target here, and WebAssembly, whose code is interpreted,
-/// to bounds of its own.
+/// to bounds of its own. The class is not run beside others (<c>[DoNotParallelize]</c>): a page booting in the next
+/// context over takes the same cores, and its time would be counted with the filter builder's.
 /// </remarks>
 [TestClass]
 [E2ERetry]
+[DoNotParallelize]
 public class BitFilterBuilderLargeE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/filterbuilder-large";

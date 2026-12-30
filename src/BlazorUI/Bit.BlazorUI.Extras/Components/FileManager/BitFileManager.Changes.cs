@@ -11,6 +11,9 @@ public partial class BitFileManager
     // How many times an item an operation returned is read again, for the changes that keep coming to it meanwhile.
     private const int MaxLatestReads = 3;
 
+    // How long the changes applied while a job runs are gathered before they are drawn.
+    private static readonly TimeSpan ChangesDrawInterval = TimeSpan.FromMilliseconds(100);
+
     // The provider whose Changed is listened to, and the handler, made for that provider alone.
     private BitFileManagerProvider? _subscribed;
     private Action<BitFileManagerChange>? _onChanged;
@@ -26,6 +29,10 @@ public partial class BitFileManager
     private bool _gone;
     private bool _pathMoved;
     private bool _searchAgain;
+
+    // Whether a change applied while a job runs waits to be drawn, and whether a draw of such changes is on its way.
+    private bool _changesWaiting;
+    private bool _drawingLater;
 
 
 
@@ -83,6 +90,35 @@ public partial class BitFileManager
             default:
                 return;
         }
+
+        // A job's own changes come one for each of its items: they are drawn as the job is, a tenth of a second apart, rather
+        // than every row built and drawn again for each of them (BL-56 §10).
+        if (Working)
+        {
+            _changesWaiting = true;
+            if (_drawingLater is false) _ = ObserveAsync(DrawChangesLaterAsync());
+            return;
+        }
+
+        await FlushChangesAsync();
+        StateHasChanged();
+    }
+
+    // Draws the changes applied while a job runs, unless the job has by then: one that waits on its provider, or on the user's
+    // answer to a conflict, draws nothing meanwhile.
+    private async Task DrawChangesLaterAsync()
+    {
+        _drawingLater = true;
+        try
+        {
+            await Task.Delay(ChangesDrawInterval);
+        }
+        finally
+        {
+            _drawingLater = false;
+        }
+
+        if (IsDisposed || _changesWaiting is false) return;
 
         await FlushChangesAsync();
         StateHasChanged();
@@ -365,6 +401,8 @@ public partial class BitFileManager
     // under way does so itself, at its end).
     private async Task FlushChangesAsync()
     {
+        _changesWaiting = false;
+
         var searchAgain = _searchAgain && _searchShown && _loading is false;
         _searchAgain = false;
 
