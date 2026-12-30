@@ -43,6 +43,9 @@ public partial class BitOtpInput : BitInputBase<string?>
     // change at any time, and the characters that are already in the inputs have to follow them.
     private (bool Uppercase, bool Lowercase, bool NormalizeDigits, string? Pattern, BitInputType? Type) _restrictions;
 
+    // The last value passed that the inputs could not show as it was.
+    private string? _cutDownValue;
+
     // The index whose clearing was already applied by the keydown handler (Delete). The input event
     // that the browser raises afterwards must not clear it a second time, otherwise it would undo the
     // auto shift that the keydown handler has already performed.
@@ -676,6 +679,9 @@ public partial class BitOtpInput : BitInputBase<string?>
         var restrictionsChanged = _restrictions != restrictions;
         _restrictions = restrictions;
 
+        var lastCutDownValue = _cutDownValue;
+        _cutDownValue = null;
+
         // A null CurrentValue is a request to clear the inputs, which is why it is compared as an empty
         // string here instead of being skipped like it used to be.
         if (restrictionsChanged || (CurrentValue ?? string.Empty) != string.Join(string.Empty, _inputValues))
@@ -691,7 +697,20 @@ public partial class BitOtpInput : BitInputBase<string?>
             // what ended up in the inputs rather than the other way around.
             if ((CurrentValue ?? string.Empty) != appliedValue)
             {
-                CurrentValueAsString = appliedValue;
+                // Reported once for a value: a parent that keeps passing the same one would be re-rendered by each
+                // report, and pass it again, without end.
+                var isReported = restrictionsChanged is false && CurrentValue == lastCutDownValue;
+
+                _cutDownValue = CurrentValue;
+
+                if (isReported)
+                {
+                    Value = appliedValue;
+                }
+                else
+                {
+                    CurrentValueAsString = appliedValue;
+                }
             }
 
             UpdateFillGuardForAppliedValue(appliedValue);
