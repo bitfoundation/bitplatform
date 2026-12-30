@@ -268,7 +268,21 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+        <DemoExample Title="Virtualize" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                <b>Virtualize</b> draws only the items in view, so lists of thousands open and answer as fast as short ones. The keyboard,
+                the search, the check boxes and every way of moving items work on all of them, drawn or not. <b>ItemSize</b> is about how
+                tall an item is, for the ones that are not drawn, and <b>OverscanCount</b> how many are drawn beyond the ones in view.
+            </div>
+            <br />
+            <div>
+                <BitTransferList Label="Orders to ship" Virtualize ShowSearchBox Reorderable Items="orders" @bind-Value="ordersValue" />
+                <br />
+                <div>Chosen: @(ordersValue?.Count ?? 0)</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> each part by name; the parts of the items are the
                 ListBox's own, under <b>ListBox</b>. The public <b>--bit-TransferList-*</b> variables restyle one or all of them.
@@ -287,7 +301,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Use BitTransferList in right-to-left (RTL): the lists swap sides, and the arrows between them turn around.
             </div>

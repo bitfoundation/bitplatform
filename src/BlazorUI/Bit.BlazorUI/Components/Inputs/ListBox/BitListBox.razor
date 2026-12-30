@@ -1,4 +1,6 @@
 ﻿@namespace Bit.BlazorUI
+@using System.Diagnostics.CodeAnalysis
+@using System.Globalization
 @inherits BitInputBase<TValue>
 @typeparam TItem
 @typeparam TValue
@@ -8,6 +10,7 @@
     var selectedValues = GetSelectedValues();
     var tabStop = GetTabStopIndex(selectedValues);
     var empty = _items.Count == 0;
+    var window = GetFirstWindowCount();
 
     // The page's own description of the list, which a null written over it would take away.
     var describedBy = BitStringJoin.Join(' ', empty ? _EmptyId : null, errorMessage.HasValue() ? _ErrorId : null, GetSplattedInputAttribute("aria-describedby"));
@@ -38,9 +41,12 @@
     @* The listbox itself is no tab stop: the item the keyboard is on is (roving tabindex), so the browser moves the focus
        from item to item - and scrolls the one it lands on into view - while the keys are handled here, where they
        bubble up to. With no item to be on, the list is the tab stop itself, so the keyboard still reaches it and a list
-       that has just been emptied keeps the focus. *@
+       that has just been emptied keeps the focus.
+       A virtualized list is always the tab stop itself, since an item leaves the page once it is scrolled out of view, and a
+       focus on it would be lost with it. The list says which item the keyboard is on, and the script names it to a screen
+       reader (aria-activedescendant) while it is there to be named (Utils.watchActiveOption). *@
     <ul @ref="_listRef"
-        tabindex="@(Disabled is false && tabStop < 0 ? "0" : null)"
+        tabindex="@(Disabled is false && (tabStop < 0 || Virtualize) ? "0" : null)"
         @attributes="InputHtmlAttributes"
         @onkeydown="HandleOnKeyDown"
         role="listbox"
@@ -52,8 +58,9 @@
         aria-disabled="@(Disabled ? "true" : null)"
         aria-invalid="@(IsInvalid ? "true" : null)"
         aria-describedby="@describedBy"
+        data-bit-lbx-active="@(Virtualize && Disabled is false && tabStop >= 0 ? GetOptionId(tabStop) : null)"
         style="@GetListStyle()"
-        class="bit-lbx-lst @Classes?.List">
+        class="bit-lbx-lst@(window > 0 ? " bit-lbx-vwn" : null) @Classes?.List">
         @* Not an option, which is all a listbox may hold: it is hidden from the accessibility tree, and read as what
            describes the list instead (aria-describedby reads what is hidden too). *@
         @if (empty)
@@ -69,57 +76,29 @@
                 }
             </li>
         }
-        @for (var i = 0; i < _items.Count; i++)
+        else if (Virtualize)
         {
-            var index = i;
-            var item = _items[index];
-            var selected = IsSelected(item, selectedValues);
-            var disabled = Disabled || GetIsDisabled(item);
-            var icon = GetIcon(item);
-            var description = GetDescription(item);
-            var key = GetItemKey(item, index);
+            @VirtualizedItems(selectedValues, tabStop)
 
-            <li @key="key"
-                @ref="_optionRefs[key]"
-                @onclick="e => HandleOnItemClick(index, e)"
-                @ondblclick="GetDoubleClickCallback(index)"
-                id="@GetOptionId(index)"
-                role="option"
-                tabindex="@(Disabled is false && index == tabStop ? "0" : "-1")"
-                title="@GetTitle(item)"
-                aria-label="@GetAriaLabel(item)"
-                aria-selected="@(selected ? "true" : "false")"
-                aria-disabled="@(disabled ? "true" : null)"
-                style="@GetItemStyle(item, selected)"
-                class="@GetItemClass(item, selected, disabled)">
-                @if (MultiSelect)
-                {
-                    <span aria-hidden="true" style="@Styles?.Check" class="bit-lbx-chk @Classes?.Check">
-                        @if (selected)
-                        {
-                            <i class="bit-icon bit-icon--CheckMark" />
-                        }
-                    </span>
-                }
-                @if (ItemTemplate is not null)
-                {
-                    <div class="bit-lbx-tpl">@ItemTemplate(item)</div>
-                }
-                else
-                {
-                    @if (icon is not null)
-                    {
-                        <i aria-hidden="true" style="@Styles?.Icon" class="bit-lbx-ico @icon.GetCssClasses() @Classes?.Icon" />
-                    }
-                    <span class="bit-lbx-txc">
-                        <span style="@Styles?.Text" class="bit-lbx-txt @Classes?.Text">@GetText(item)</span>
-                        @if (description.HasValue())
-                        {
-                            <span style="@Styles?.Description" class="bit-lbx-dsc @Classes?.Description">@description</span>
-                        }
-                    </span>
-                }
-            </li>
+            @* Virtualize renders no item before its script has measured the list, which a prerender never gets to and an
+               interactive render only a round trip later. Until then the list box draws the first ones itself, after the two
+               spacers Virtualize starts out with, followed by the height of the rest. *@
+            for (var i = 0; i < window; i++)
+            {
+                DrawItem(__builder, i, selectedValues, tabStop);
+            }
+
+            if (window > 0 && window < _items.Count)
+            {
+                <li aria-hidden="true" style="@GetSpacerStyle(_items.Count - window)"></li>
+            }
+        }
+        else
+        {
+            for (var i = 0; i < _items.Count; i++)
+            {
+                DrawItem(__builder, i, selectedValues, tabStop);
+            }
         }
     </ul>
 
@@ -128,3 +107,85 @@
         <div id="@_ErrorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>
     }
 </div>
+
+@code {
+    // Virtualize goes through the places of the items rather than the items, since an item has to say its own. The spacers it
+    // renders are items of the list for the sake of the markup, with neither a role nor anything in them.
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
+    private RenderFragment VirtualizedItems(HashSet<TValue?>? selectedValues, int tabStop) => __builder =>
+    {
+        <Virtualize TItem="int" Items="GetIndexes()" ItemSize="_ItemSize" OverscanCount="OverscanCount" SpacerElement="li">
+            <ItemContent Context="index">
+                @VirtualizedItem(index, selectedValues, tabStop)
+            </ItemContent>
+        </Virtualize>
+    };
+
+    private RenderFragment VirtualizedItem(int index, HashSet<TValue?>? selectedValues, int tabStop)
+    {
+        TakeOverFirstWindow();
+
+        return __builder => DrawItem(__builder, index, selectedValues, tabStop);
+    }
+
+    // A method rather than a fragment, which would allocate one more object for every item.
+    private void DrawItem(RenderTreeBuilder __builder, int index, HashSet<TValue?>? selectedValues, int tabStop)
+    {
+        // Virtualize may still ask for an item that has just left the list.
+        if (index >= _items.Count) return;
+
+        var item = _items[index];
+        var selected = IsSelected(item, selectedValues);
+        var disabled = Disabled || GetIsDisabled(item);
+        var icon = GetIcon(item);
+        var description = GetDescription(item);
+        var key = GetItemKey(item, index);
+
+        @* The items of a virtualized list never take the focus, so their references are not kept: they all go to one entry. *@
+        var refKey = Virtualize ? "" : key;
+
+        <li @key="key"
+            @ref="_optionRefs[refKey]"
+            @onclick="e => HandleOnItemClick(index, e)"
+            @ondblclick="GetDoubleClickCallback(index)"
+            id="@GetOptionId(index)"
+            role="option"
+            tabindex="@(Virtualize ? null : Disabled is false && index == tabStop ? "0" : "-1")"
+            title="@GetTitle(item)"
+            aria-label="@GetAriaLabel(item)"
+            aria-selected="@(selected ? "true" : "false")"
+            aria-disabled="@(disabled ? "true" : null)"
+            aria-setsize="@(Virtualize ? _items.Count.ToString(CultureInfo.InvariantCulture) : null)"
+            aria-posinset="@(Virtualize ? (index + 1).ToString(CultureInfo.InvariantCulture) : null)"
+            style="@GetItemStyle(item, selected)"
+            class="@GetItemClass(item, selected, disabled, Virtualize && index == tabStop)">
+            @if (MultiSelect)
+            {
+                <span aria-hidden="true" style="@Styles?.Check" class="bit-lbx-chk @Classes?.Check">
+                    @if (selected)
+                    {
+                        <i class="bit-icon bit-icon--CheckMark" />
+                    }
+                </span>
+            }
+            @if (ItemTemplate is not null)
+            {
+                <div class="bit-lbx-tpl">@ItemTemplate(item)</div>
+            }
+            else
+            {
+                @if (icon is not null)
+                {
+                    <i aria-hidden="true" style="@Styles?.Icon" class="bit-lbx-ico @icon.GetCssClasses() @Classes?.Icon" />
+                }
+                <span class="bit-lbx-txc">
+                    <span style="@Styles?.Text" class="bit-lbx-txt @Classes?.Text">@GetText(item)</span>
+                    @if (description.HasValue())
+                    {
+                        <span style="@Styles?.Description" class="bit-lbx-dsc @Classes?.Description">@description</span>
+                    }
+                </span>
+            }
+        </li>
+    }
+}

@@ -1,0 +1,53 @@
+﻿@page "/e2e/transferlist-themes"
+
+@* BitTransferList in every packaged design system and both schemes (BL-58's accessibility pass): one with every part of it
+   drawn - icons, descriptions, a disabled item, marks in both lists, the search boxes, the footers, the order buttons and what
+   is wrong with it; one whose lists are virtualized; an empty one; a read-only one; and a disabled one. A test sets the theme on
+   the page and has axe measure every text over its background. *@
+
+@* The three packaged design systems are override-only bundles, linked after the core stylesheet. A transfer list has no
+   background of its own, so the page takes the theme's. *@
+<HeadContent>
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" />
+    <style>
+        body { color: var(--bit-clr-fg-pri); background: var(--bit-clr-bg-pri); }
+    </style>
+</HeadContent>
+
+<PageTitle>BitTransferList themes E2E</PageTitle>
+
+<h1>BitTransferList: themes</h1>
+
+<E2EStatus />
+
+<E2ESection Id="themes" Title="Every part of a transfer list">
+    <BitTransferList Id="tsl-th" Label="Report columns" Items="_columns" DefaultValue="_some" Required Reorderable ShowSearchBox ErrorMessage="Choose at least five columns">
+        <SourceFooterTemplate>Drawn from the last report</SourceFooterTemplate>
+        <TargetFooterTemplate>In the order of the report</TargetFooterTemplate>
+    </BitTransferList>
+    <br />
+    <BitTransferList Id="tsl-th-virtual" Label="Virtualized" Items="_columns" DefaultValue="_some" Reorderable Virtualize ItemSize="52" />
+    <br />
+    <BitTransferList Id="tsl-th-empty" Label="Empty" TItem="BitListBoxItem<string>" TValue="string" Height="4rem" />
+    <br />
+    <BitTransferList Id="tsl-th-readonly" Label="Read-only" Items="_columns" DefaultValue="_some" ReadOnly />
+    <br />
+    <BitTransferList Id="tsl-th-disabled" Label="Disabled" Items="_columns" DefaultValue="_some" Disabled />
+</E2ESection>
+
+@code {
+    private readonly ICollection<string> _some = ["total", "name", "city"];
+
+    private readonly List<BitListBoxItem<string>> _columns =
+    [
+        new() { Text = "Name", Value = "name", IconName = "Contact" },
+        new() { Text = "City", Value = "city", Description = "Where it is sent to" },
+        new() { Text = "Total", Value = "total", Description = "With the tax", IsDisabled = true },
+        new() { Text = "Country", Value = "country" },
+        new() { Text = "Phone", Value = "phone", IconName = "Phone", Description = "The first number given" },
+        new() { Text = "Notes", Value = "notes", IsDisabled = true, Description = "Not in this report" },
+        new() { Text = "Created", Value = "created" }
+    ];
+}

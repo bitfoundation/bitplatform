@@ -12,7 +12,7 @@ public class BitListBoxStylesheetTests
         DataRow("\n.bit-lbx-lbl {", "color: var(--bit-ListBox-label-color, inherit);"),
         DataRow("\n.bit-lbx-lbl {", "font-size: var(--bit-ListBox-label-font-size, inherit);"),
         DataRow("\n.bit-lbx-emp {", "color: var(--bit-ListBox-empty-color, #{$clr-fg-sec});"),
-        DataRow("\n.bit-lbx-err {", "color: var(--bit-ListBox-error-color, #{$clr-err});")]
+        DataRow("\n.bit-lbx-err {", "color: var(--bit-ListBox-error-color, #{$clr-err-fg});")]
     public void BitListBoxShouldReadTheLookOfItsPartsFromPublicVariables(string selector, string declaration)
     {
         var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Inputs", "ListBox", "BitListBox.scss");

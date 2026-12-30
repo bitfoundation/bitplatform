@@ -1,0 +1,45 @@
+﻿@page "/e2e/transferlist-large"
+
+@* BitTransferList with long lists (BL-58 §8): 1,000 items all drawn, and 10,000 of which only the ones in view are. Each is
+   drawn by a button, so a test times it from the click on. *@
+
+<PageTitle>BitTransferList long lists E2E</PageTitle>
+
+<h1>BitTransferList: long lists</h1>
+
+<E2EStatus />
+
+<E2ESection Id="thousand" Title="Two lists of 1,000 items, all drawn">
+    <button type="button" id="tsl-1k-show" @onclick="() => _thousandShown = !_thousandShown">Show or hide the lists</button>
+    <div id="tsl-1k-host">
+        @if (_thousandShown)
+        {
+            <BitTransferList Id="tsl-1k" Items="_twoThousand" @bind-Value="_thousand" />
+        }
+    </div>
+</E2ESection>
+
+<E2ESection Id="ten-thousand" Title="10,000 items, the ones in view drawn">
+    <button type="button" id="tsl-10k-show" @onclick="() => _tenThousandShown = !_tenThousandShown">Show or hide the lists</button>
+    <div id="tsl-10k-host">
+        @if (_tenThousandShown)
+        {
+            <BitTransferList Id="tsl-10k" Items="_tenThousand" @bind-Value="_chosen" Virtualize ShowSearchBox Reorderable />
+        }
+    </div>
+    <div id="tsl-10k-value">@(_chosen?.Count ?? 0): @string.Join(",", (_chosen ?? []).Take(3))</div>
+</E2ESection>
+
+@code {
+    private bool _thousandShown;
+    private bool _tenThousandShown;
+
+    private static readonly List<BitListBoxItem<int>> _twoThousand = Make(2_000);
+    private static readonly List<BitListBoxItem<int>> _tenThousand = Make(10_000);
+
+    private ICollection<int>? _thousand = [.. Enumerable.Range(1_001, 1_000)];
+    private ICollection<int>? _chosen;
+
+    private static List<BitListBoxItem<int>> Make(int count) =>
+        [.. Enumerable.Range(1, count).Select(i => new BitListBoxItem<int> { Text = $"Item {i}", Value = i })];
+}

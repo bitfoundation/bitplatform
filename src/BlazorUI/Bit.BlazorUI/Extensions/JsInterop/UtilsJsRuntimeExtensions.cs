@@ -106,6 +106,24 @@ internal static class UtilsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Utils.followFocus", container, element);
     }
 
+    // Focuses an item of a list that scrolls and brings the whole of it into view; see Utils.focusOption.
+    internal static ValueTask BitUtilsFocusOption(this IJSRuntime jsRuntime, ElementReference element)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.focusOption", element);
+    }
+
+    // Scrolls an option of a listbox into view, one that is not rendered yet included; see Utils.showOption.
+    internal static ValueTask BitUtilsShowOption(this IJSRuntime jsRuntime, ElementReference list, string optionId, int index, float itemSize, bool onlyFocused = false)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.showOption", list, optionId, index, itemSize, onlyFocused);
+    }
+
+    // Shows the active option of a listbox as the keyboard comes to the list; see Utils.watchActiveOption.
+    internal static ValueTask BitUtilsWatchActiveOption(this IJSRuntime jsRuntime, ElementReference list, float itemSize)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Utils.watchActiveOption", list, itemSize);
+    }
+
 
     // Mirrors the popup relationship of a popup component onto the element the user actually reaches: the
     // anchor of a callout is a plain container around the consumer's own trigger, and relationship

@@ -12,6 +12,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.ListBox;
 public class BitListBoxTests : BunitTestContext
 {
     private const string FocusElement = "Blazor._internal.domWrapper.focus";
+    private const string FocusOption = "BitBlazorUI.Utils.focusOption";
     private const string TrackFocus = "BitBlazorUI.Utils.trackFocus";
     private const string FollowFocus = "BitBlazorUI.Utils.followFocus";
 
@@ -33,7 +34,7 @@ public class BitListBoxTests : BunitTestContext
     private static void Press(IRenderedComponent<BitListBox<BitListBoxItem<string>, string>> com, Key key) =>
         com.Find("ul[role=listbox]").KeyDown(key);
 
-    private string LastFocused() => ((ElementReference)Context.JSInterop.Invocations[FocusElement].Last().Arguments[0]!).Id;
+    private string LastFocused(string identifier = FocusOption) => ((ElementReference)Context.JSInterop.Invocations[identifier].Last().Arguments[0]!).Id;
 
     [TestMethod]
     public void BitListBoxShouldKeepAnIdPassedForTheListbox()
@@ -134,7 +135,7 @@ public class BitListBoxTests : BunitTestContext
 
         Assert.AreEqual("blueberry", bound);
         CollectionAssert.AreEqual(new[] { "-1", "-1", "-1", "0", "-1" }, TabIndexes(com));
-        Assert.IsTrue(Context.JSInterop.Invocations[FocusElement].Count > 0, "the focus is moved to the item.");
+        Assert.IsTrue(Context.JSInterop.Invocations[FocusOption].Count > 0, "the focus is moved to the item.");
 
         Press(com, Key.End);
         Assert.AreEqual("cherry", bound);
@@ -645,7 +646,7 @@ public class BitListBoxTests : BunitTestContext
         Press(com, Key.Enter);
 
         com.InvokeAsync(() => com.Instance.FocusAsync());
-        Assert.IsFalse(string.IsNullOrEmpty(LastFocused()));
+        Assert.IsFalse(string.IsNullOrEmpty(LastFocused(FocusElement)));
 
         com.Render(parameters => parameters.Add(p => p.EmptyText, "Nothing here"));
         Assert.AreEqual("Nothing here", com.Find(".bit-lbx-emp").TextContent.Trim());
@@ -843,7 +844,7 @@ public class BitListBoxTests : BunitTestContext
 
         com.Render(parameters => parameters.Add(p => p.Items, Fruits().Skip(1).ToList()));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations[TrackFocus].Count);
+        Assert.AreEqual(1, Context.JSInterop.Invocations[TrackFocus].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations[FollowFocus].Count);
         CollectionAssert.AreEqual(new[] { "0", "-1", "-1", "-1" }, TabIndexes(com));
     }

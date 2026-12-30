@@ -185,6 +185,17 @@ protected override void OnInitialized() => basketItems = basicItems;
 " + basicItemsCode;
 
     private readonly string example12RazorCode = @"
+<BitListBox Label=""Order numbers"" Items=""orderItems"" NameSelectors=""nameSelectors"" Virtualize MaxHeight=""16rem"" MultiSelect @bind-Values=""orderValues"" />
+<div>Selected: <b>@(orderValues?.Count() ?? 0)</b></div>";
+    private readonly string example12CsharpCode = nameSelectorsCode + @"
+private IEnumerable<string?>? orderValues;
+
+private readonly List<Produce> orderItems =
+[
+    .. Enumerable.Range(1, 10_000).Select(i => new Produce { Name = $""Order {i}"", Code = $""{i}"" })
+];";
+
+    private readonly string example13RazorCode = @"
 <!-- FontAwesome -->
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />
 
@@ -194,7 +205,7 @@ protected override void OnInitialized() => basketItems = basicItems;
 <link rel=""stylesheet"" href=""https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"" />
 
 <BitListBox Label=""Bootstrap Icons"" Items=""externalIconItems2"" NameSelectors=""nameSelectors"" DefaultValue=""@(""bike"")"" />";
-    private readonly string example12CsharpCode = nameSelectorsCode + @"
+    private readonly string example13CsharpCode = nameSelectorsCode + @"
 private readonly List<Produce> externalIconItems1 =
 [
     new() { Name = ""Car"", Glyph = ""fa-solid fa-car"", Code = ""car"" },
@@ -209,7 +220,7 @@ private readonly List<Produce> externalIconItems2 =
     new() { Name = ""Taxi"", Glyph = BitIconInfo.Bi(""taxi-front""), Code = ""taxi"" }
 ];";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <style>
     .custom-class .bit-lbx-lst {
         border-width: 0.125rem;
@@ -239,7 +250,7 @@ private readonly List<Produce> externalIconItems2 =
             DefaultValues=""@([""apple"", ""cherry""])""
             Styles=""@(new() { List = ""border-radius: 0.75rem;"", Text = ""font-style: italic;"" })""
             Classes=""@(new() { SelectedItem = ""custom-selected"" })"" />";
-    private readonly string example13CsharpCode = nameSelectorsCode + @"
+    private readonly string example14CsharpCode = nameSelectorsCode + @"
 private readonly List<Produce> styleClassItems =
 [
     new() { Name = ""Apple"", Code = ""apple"", Inline = ""color: #27764a;"" },
@@ -248,13 +259,13 @@ private readonly List<Produce> styleClassItems =
 ];
 " + basicItemsCode;
 
-    private readonly string example14RazorCode = @"
+    private readonly string example15RazorCode = @"
 <div dir=""rtl"">
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه"" Items=""rtlItems"" NameSelectors=""nameSelectors"" DefaultValue=""@(""banana"")"" />
 
     <BitListBox Dir=""BitDir.Rtl"" Label=""میوه‌ها"" Items=""rtlItems"" NameSelectors=""nameSelectors"" MultiSelect DefaultValues=""@([""apple"", ""cherry""])"" />
 </div>";
-    private readonly string example14CsharpCode = nameSelectorsCode + @"
+    private readonly string example15CsharpCode = nameSelectorsCode + @"
 private readonly List<Produce> rtlItems =
 [
     new() { Name = ""سیب"", Code = ""apple"" },

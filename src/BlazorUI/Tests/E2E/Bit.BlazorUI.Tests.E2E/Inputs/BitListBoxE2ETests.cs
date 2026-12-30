@@ -242,6 +242,29 @@ public class BitListBoxE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task TheArrows_KeepTheWholeItemInView()
+    {
+        await OpenAsync(Url);
+
+        await Options("lbx-long").Nth(0).FocusAsync();
+
+        // Each step on its own: a browser that scrolls to a focused item may leave part of it under the edge.
+        async Task PressAndSeeAsync(string key, int item)
+        {
+            await Page.Keyboard.PressAsync(key);
+            await Expect(Options("lbx-long").Nth(item)).ToBeFocusedAsync();
+            await Page.WaitForFunctionAsync(@"() => {
+                const l = document.querySelector('#lbx-long [role=listbox]').getBoundingClientRect();
+                const o = document.activeElement.getBoundingClientRect();
+                return o.top >= l.top - 1 && o.bottom <= l.bottom + 1;
+            }", null, new() { Timeout = 5_000 });
+        }
+
+        for (var i = 1; i <= 10; i++) await PressAndSeeAsync("ArrowDown", i);
+        for (var i = 9; i >= 0; i--) await PressAndSeeAsync("ArrowUp", i);
+    }
+
+    [TestMethod]
     public async Task AnEditForm_ValidatesTheList()
     {
         await OpenAsync(Url);

@@ -21,6 +21,7 @@ public partial class _BitListBoxCustomDemo
     private IEnumerable<string?>? multiValues;
     private string? countryValue;
     private string? eventsLog;
+    private IEnumerable<string?>? orderValues;
 
     private readonly ListBoxValidationModel validationModel = new();
     private string? validationResult;
@@ -81,6 +82,11 @@ public partial class _BitListBoxCustomDemo
     private List<Produce> basketItems = [];
 
     protected override void OnInitialized() => basketItems = basicItems;
+
+    private readonly List<Produce> orderItems =
+    [
+        .. Enumerable.Range(1, 10_000).Select(i => new Produce { Name = $"Order {i}", Code = $"{i}" })
+    ];
 
     private readonly List<Produce> externalIconItems1 =
     [

@@ -61,6 +61,13 @@ public partial class BitTransferListDemo
         },
         new()
         {
+            Name = "ItemSize",
+            Type = "float",
+            DefaultValue = "33",
+            Description = "The height of an item in pixels, which Virtualize reserves for the ones it leaves out. The items it draws are measured, so it only has to be about right. The default is that of a line of text.",
+        },
+        new()
+        {
             Name = "ItemTemplate",
             Type = "RenderFragment<TItem>?",
             DefaultValue = "null",
@@ -129,6 +136,13 @@ public partial class BitTransferListDemo
             Description = "The callback for when the user searches a list, once typing pauses. A page that searches on a server gives the matches as the Items, the chosen ones always among them, and a SearchFunction that leaves them all.",
             LinkType = LinkType.Link,
             Href = "#search-args",
+        },
+        new()
+        {
+            Name = "OverscanCount",
+            Type = "int",
+            DefaultValue = "3",
+            Description = "How many items Virtualize draws beyond each end of the ones in view.",
         },
         new()
         {
@@ -210,6 +224,13 @@ public partial class BitTransferListDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The title of the list of the chosen items, which also names it to a screen reader. Without it, the TargetTitle of Strings: Chosen.",
+        },
+        new()
+        {
+            Name = "Virtualize",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Draws only the items in view, for lists of thousands. The focus is then on a list itself, which tells a screen reader the item the keyboard is on.",
         },
     ];
 
@@ -340,7 +361,7 @@ public partial class BitTransferListDemo
         new() { Name = "--bit-TransferList-label-font-size", DefaultValue = "var(--bit-tpg-fs-md)", Description = "Text size of the label." },
         new() { Name = "--bit-TransferList-title-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the title of a list." },
         new() { Name = "--bit-TransferList-count-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Color of the count of a list." },
-        new() { Name = "--bit-TransferList-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the error message under the lists. The border of the list of the chosen items keeps the error color of the theme." },
+        new() { Name = "--bit-TransferList-error-color", DefaultValue = "var(--bit-clr-err-fg)", Description = "Color of the error message under the lists. The border of the list of the chosen items keeps the error color of the theme." },
     ];
 
 
@@ -447,6 +468,11 @@ public partial class BitTransferListDemo
 
     private bool submitted;
     private readonly TeamModel validationModel = new();
+
+    private ICollection<int>? ordersValue = [3, 5_000];
+
+    private readonly List<BitListBoxItem<int>> orders =
+        [.. Enumerable.Range(1, 10_000).Select(i => new BitListBoxItem<int> { Text = $"Order {i}", Value = i })];
 
     private readonly BitTransferListStrings frenchStrings = new()
     {

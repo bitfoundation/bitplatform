@@ -221,7 +221,27 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="External Icons" RazorCode="@example12RazorCode" Id="example12">
+<DemoExample Title="Virtualize" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+    <div>
+        Virtualize draws only the items in view, so a list of thousands opens and answers as fast as a short one, and the
+        keyboard, typing, ranges and Ctrl+A still reach every item. The list needs a height to scroll in, like a MaxHeight.
+        ItemSize is about how tall an item is, for the ones that are not drawn, and OverscanCount how many are drawn beyond
+        the ones in view. Each
+        option is a component of its own that is there whether it is drawn or not, so past a few thousand give Items instead.
+    </div>
+    <br />
+    <div class="example-box">
+        <BitListBox Label="Order numbers" TItem="BitListBoxOption<string>" TValue="string" Virtualize MaxHeight="16rem" MultiSelect @bind-Values="orderValues">
+            @for (var i = 1; i <= 1_000; i++)
+            {
+                <BitListBoxOption @key="i" Text="@($"Order {i}")" Value="@($"{i}")" />
+            }
+        </BitListBox>
+        <div>Selected: <b>@(orderValues?.Count() ?? 0)</b></div>
+    </div>
+</DemoExample>
+
+<DemoExample Title="External Icons" RazorCode="@example13RazorCode" Id="example13">
     <div>The Icon of an item takes the CSS classes of any icon library, such as FontAwesome or Bootstrap Icons.</div>
     <br />
     <div>
@@ -242,7 +262,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="Style & Class" RazorCode="@example13RazorCode" Id="example13">
+<DemoExample Title="Style & Class" RazorCode="@example14RazorCode" Id="example14">
     <div>
         Style and Class reach the root, the Style and Class of an item reach that item, and Styles and Classes reach each
         part by name. The selected colors are also the public --bit-ListBox-* variables.
@@ -283,7 +303,7 @@
     </div>
 </DemoExample>
 
-<DemoExample Title="RTL" RazorCode="@example14RazorCode" Id="example14">
+<DemoExample Title="RTL" RazorCode="@example15RazorCode" Id="example15">
     <div>Use BitListBox in right-to-left (RTL).</div>
     <br />
     <div dir="rtl" class="example-box">

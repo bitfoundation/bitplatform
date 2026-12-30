@@ -14,7 +14,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.TransferList;
 /// </summary>
 public partial class BitTransferListTests
 {
-    private const string ScrollIntoView = "BitBlazorUI.Extras.scrollOptionIntoView";
+    private const string ShowOption = "BitBlazorUI.Utils.showOption";
 
     private static readonly string[] AllFruits = ["apple", "banana", "cherry", "date", "elderberry"];
 
@@ -202,7 +202,7 @@ public partial class BitTransferListTests
         Assert.AreEqual("2 items moved, the first to position 3 of 5.", Said(com));
         Assert.AreEqual(Option(com, 1, "Date").Id, Scrolled());
 
-        string? Scrolled() => (string?)Context.JSInterop.Invocations[ScrollIntoView][^1].Arguments[0];
+        string? Scrolled() => (string?)Context.JSInterop.Invocations[ShowOption][^1].Arguments[1];
     }
 
     [TestMethod, DataRow(false), DataRow(true)]
@@ -227,7 +227,7 @@ public partial class BitTransferListTests
 
         CollectionAssert.AreEqual(new[] { "Item 1", "Item 2", "Item 4", "Item 3" }, Texts(com, 1));
         Assert.AreEqual("Item 4 moved to position 3 of 4.", Said(com));
-        Assert.AreEqual(Option(com, 1, "Item 4").Id, (string?)Context.JSInterop.Invocations[ScrollIntoView][^1].Arguments[0]);
+        Assert.AreEqual(Option(com, 1, "Item 4").Id, (string?)Context.JSInterop.Invocations[ShowOption][^1].Arguments[1]);
     }
 
     public class Alike

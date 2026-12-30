@@ -8,7 +8,7 @@
 //   --bit-TransferList-label-font-size  text size of the label                        (default: $tg-fs-md)
 //   --bit-TransferList-title-color      color of the title of a list                  (default: $clr-fg-pri)
 //   --bit-TransferList-count-color      color of the count of a list                  (default: $clr-fg-sec)
-//   --bit-TransferList-error-color      color of the error message                    (default: $clr-err)
+//   --bit-TransferList-error-color      color of the error message                    (default: $clr-err-fg)
 //
 // The two lists share the width, with the buttons in a column between them. Where that leaves them too narrow the lists are
 // stacked, the buttons lie in a row between them and their arrows point down and up. The buttons that order the chosen items
@@ -162,7 +162,7 @@ $tsl-narrow: 36rem;
 
 .bit-tsl-err {
     font-size: $tg-fs-sm;
-    color: var(--bit-TransferList-error-color, #{$clr-err});
+    color: var(--bit-TransferList-error-color, #{$clr-err-fg});
 }
 
 // What screen readers hear of a move and of a search.

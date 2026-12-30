@@ -70,6 +70,13 @@ public partial class BitListBoxDemo
         },
         new()
         {
+            Name = "ItemSize",
+            Type = "float",
+            DefaultValue = "33",
+            Description = "The height of an item in pixels, which Virtualize reserves for the ones it leaves out. The items it draws are measured, so it only has to be about right. The default is that of a line of text.",
+        },
+        new()
+        {
             Name = "ItemTemplate",
             Type = "RenderFragment<TItem>?",
             DefaultValue = "null",
@@ -137,6 +144,13 @@ public partial class BitListBoxDemo
         },
         new()
         {
+            Name = "OverscanCount",
+            Type = "int",
+            DefaultValue = "3",
+            Description = "How many items Virtualize draws beyond each end of the ones in view.",
+        },
+        new()
+        {
             Name = "ShowValidationMessage",
             Type = "bool",
             DefaultValue = "false",
@@ -164,6 +178,13 @@ public partial class BitListBoxDemo
             Type = "Expression<Func<IEnumerable<TValue?>?>>?",
             DefaultValue = "null",
             Description = "The expression that identifies the bound Values, which ties the multi select mode to an EditContext. It is supplied by the compiler for a @bind-Values binding.",
+        },
+        new()
+        {
+            Name = "Virtualize",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Draws only the items in view, for a list of thousands. The list needs a height to scroll in: a MaxHeight, or one of the app's own. The focus is then on the list itself, which tells a screen reader the item the keyboard is on.",
         },
     ];
 
@@ -275,6 +296,6 @@ public partial class BitListBoxDemo
         new() { Name = "--bit-ListBox-label-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Color of the label." },
         new() { Name = "--bit-ListBox-label-font-size", DefaultValue = "var(--bit-tpg-fs-md)", Description = "Text size of the label." },
         new() { Name = "--bit-ListBox-empty-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Color of the text an empty list shows." },
-        new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
+        new() { Name = "--bit-ListBox-error-color", DefaultValue = "var(--bit-clr-err-fg)", Description = "Color of the error message under the list. The border of an invalid list keeps the error color of the theme." },
     ];
 }
