@@ -1,6 +1,7 @@
 ﻿@page "/e2e/prerendered-inputs"
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Components.Forms
+@inject NavigationManager Navigation
 
 <PageTitle>Prerendered inputs E2E</PageTitle>
 
@@ -142,7 +143,9 @@
 
         _late = "from storage";
         _loading = true;
-        _rows.RemoveAt(1);
+
+        // The same address with every row still there, for coming back to the page (a fragment is no other page).
+        if (Navigation.Uri.EndsWith("#rows", StringComparison.Ordinal) is false) _rows.RemoveAt(1);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

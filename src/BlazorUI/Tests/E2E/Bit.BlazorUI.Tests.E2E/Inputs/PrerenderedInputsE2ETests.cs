@@ -228,6 +228,25 @@ public class PrerenderedInputsE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ATextWithNoInputLeft_IsForgottenOnceThePageIsLeft()
+    {
+        await StartAfterAsync(async () => await Page.Locator("#rows input").Nth(1).FillAsync("abc"));
+
+        // Nothing is pressed on the way, and the page in between has no text input of its own.
+        await Page.EvaluateAsync("() => Blazor.navigateTo('/e2e/separator')");
+        await Expect(Page.Locator("#rows")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#status")).ToHaveTextAsync("Ready");
+        await Expect(Page.Locator("input, textarea")).ToHaveCountAsync(0);
+
+        await Page.EvaluateAsync("() => Blazor.navigateTo('/e2e/prerendered-inputs#rows')");
+        await Expect(Page.Locator("#rows input")).ToHaveCountAsync(2);
+        await Expect(Page.Locator("#status")).ToHaveTextAsync("Ready");
+        await Page.WaitForTimeoutAsync(500);
+        await Expect(Page.Locator("#rows-value")).ToHaveTextAsync("[|]");
+        await Expect(Page.Locator("#rows input").Nth(1)).ToHaveValueAsync("");
+    }
+
+    [TestMethod]
     public async Task InputsWithAnId_GetTheirOwnTextHoweverManyThereAre()
     {
         await StartAfterAsync(async () => await Page.Locator("#named-second input").FillAsync("second"));

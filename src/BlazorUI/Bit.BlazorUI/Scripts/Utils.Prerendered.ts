@@ -36,7 +36,7 @@
         typed: WeakSet<Element>;
         // What the user has pressed on, or pressed a key in: an input the page focused itself is not among them.
         touched: WeakSet<EventTarget>;
-        // Sees the inputs coming and going while there are marked ones on the page.
+        // Sees the inputs coming and going, and the page being left, for as long as any input is kept.
         changes: MutationObserver;
     }
 
@@ -122,8 +122,9 @@
                          ?? replaced.find(i => i.element && i.element === state.focused)?.element
                          ?? null;
 
-            // Other inputs arriving (a streamed render) change the places of the ones that are here.
-            if (marked.length) {
+            // Other inputs arriving (a streamed render) change the places of the ones that are here, and a replaced one
+            // nothing has asked for is let go of as the page is left.
+            if (state.inputs.length) {
                 state.changes.observe(document, { childList: true, subtree: true });
             } else {
                 state.changes.disconnect();
@@ -143,10 +144,16 @@
         }
 
         export function noteChanges(records: MutationRecord[]) {
+            const state = Utils._prerendered!;
             const holdsInput = (nodes: NodeList) => Array.from(nodes).some(n =>
                 n instanceof Element && (n.matches('input, textarea') || n.querySelector('input, textarea') !== null));
 
-            if (records.some(r => holdsInput(r.addedNodes) || holdsInput(r.removedNodes))) Utils.keepPrerendered();
+            // The page shown next may have no input at all, and coming back to this one is no time to hand anything over.
+            const isLeft = state.address !== currentAddress();
+
+            if (isLeft || !state.inputs.length || records.some(r => holdsInput(r.addedNodes) || holdsInput(r.removedNodes))) {
+                Utils.keepPrerendered();
+            }
         }
 
         // An input that arrived after the script ran (a streamed render, an enhanced navigation) is met as it is used.
