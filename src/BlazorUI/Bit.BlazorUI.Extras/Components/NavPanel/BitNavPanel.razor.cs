@@ -1236,10 +1236,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         _ = _backButtonWatch.SetAsync(wanted);
     }
 
-    // Answers whether the drawer closed, null when there was none open any more: while it has not, the page is not left either.
+    // Answers whether the drawer closed, null when there was none that closes on Back any more: while it has not, the page is
+    // not left either.
     private async Task<bool?> HandleOnBack()
     {
-        if (IsDisposed || IsOpen is false || _isDrawer is false) return null;
+        if (IsDisposed || _ClosesOnBack is false) return null;
 
         if (Disabled) return false;
 

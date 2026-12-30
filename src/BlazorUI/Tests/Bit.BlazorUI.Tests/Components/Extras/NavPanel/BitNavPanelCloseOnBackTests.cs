@@ -185,6 +185,40 @@ public class BitNavPanelCloseOnBackTests : BunitTestContext
         });
     }
 
+    // The parameters are set ahead of the render that gives the entry up, and a press can come in between.
+    [TestMethod]
+    [DataRow(false, BitVisibility.Visible, true)]
+    [DataRow(false, BitVisibility.Visible, false)]
+    [DataRow(true, BitVisibility.Hidden, true)]
+    [DataRow(true, BitVisibility.Hidden, false)]
+    public async Task ADrawerThatNoLongerClosesOnBackShouldStayOpen(bool closeOnBack, BitVisibility visibility, bool watching)
+    {
+        // The watch still on its way, or watched already.
+        if (watching) Context.JSInterop.SetupVoid(Watch, _ => true);
+
+        var component = Render(BitNavPanelBreakpoint.Always, isOpen: true);
+
+        await component.InvokeAsync(async () =>
+        {
+            if (watching)
+            {
+                component.Render(parameters => parameters.Add(p => p.CloseOnBack, closeOnBack).Add(p => p.Visibility, visibility));
+            }
+            else
+            {
+#pragma warning disable BL0005
+                component.Instance.CloseOnBack = closeOnBack;
+                component.Instance.Visibility = visibility;
+#pragma warning restore BL0005
+            }
+
+            Assert.IsEmpty(Calls(Unwatch));
+            Assert.AreEqual(2, await GoBack(component));
+        });
+
+        Assert.IsTrue(component.Instance.IsOpen);
+    }
+
     // The navigation of an item is told of after the click, and the entry of the drawer is no longer its page's by then.
     [TestMethod]
     public async Task AnItemThatNavigatesShouldNotTakeTheEntryAlong()

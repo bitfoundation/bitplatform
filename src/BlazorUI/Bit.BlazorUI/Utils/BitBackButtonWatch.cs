@@ -26,20 +26,24 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
 
     private DotNetObjectReference<BitBackButtonWatch>? _dotnetObj;
     private NavigationManager? _navigationManager;
+    private bool _asked;
     private bool _disposed;
+    private bool _failed;
     private bool _running;
     private bool _watched;
     private bool _wanted;
 
     /// <summary>
     /// Watches the Back button or stops watching it. Never faults, so a caller with something more urgent to send need not
-    /// wait for it.
+    /// wait for it. A surface says so with every render, and one whose watch did not reach the script is watched again with
+    /// the next.
     /// </summary>
     public async Task SetAsync(bool wanted)
     {
         if (_disposed) return;
 
         _wanted = wanted;
+        _asked = true;
 
         await ApplyAsync();
     }
@@ -48,6 +52,14 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
     public async Task<int> _OnBack()
     {
         if (_disposed || _watched is false) return WasClosed;
+
+        // Given up on while the call that watches it was still on its way: the press is no longer the surface's to take. The
+        // script lets go of it with this answer, so there is nothing left to give up.
+        if (_wanted is false)
+        {
+            Forget();
+            return WasClosed;
+        }
 
         // Said before the surface is asked, which can take as long as the user does: a press the script hears nothing about is
         // one that was lost with the connection of the circuit, and it asks again. Not waited for.
@@ -110,13 +122,19 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
 
         try
         {
-            while (_watched != _wanted)
+            // One that failed is only tried again where it was asked for since it was sent, never on its own: a script that is
+            // not there would fail over and over.
+            while (_watched != _wanted || (_wanted && _failed && _asked))
             {
+                _asked = false;
+
                 if (_wanted)
                 {
                     Remember();
                     _dotnetObj ??= DotNetObjectReference.Create(this);
-                    await InvokeAsync(js.BitUtilsWatchBackButton(_id, _dotnetObj, surfaceId));
+                    // Watched all the same where it fails: a call that timed out can still arrive, and the press with it.
+                    // Watching the same id twice is one watch to the script.
+                    _failed = await InvokeAsync(js.BitUtilsWatchBackButton(_id, _dotnetObj, surfaceId)) is false;
                 }
                 else
                 {
@@ -133,6 +151,8 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
 
     private void Remember()
     {
+        if (_watched) return;
+
         _watched = true;
 
         // Optional, as it is for the container of the modal service: a host without navigation has no page to leave.
@@ -145,6 +165,7 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
         if (_watched is false) return;
 
         _watched = false;
+        _failed = false;
 
         if (_navigationManager is not null) _navigationManager.LocationChanged -= OnLocationChanged;
     }
@@ -160,15 +181,18 @@ internal sealed class BitBackButtonWatch(IJSRuntime js, IServiceProvider service
         await InvokeAsync(js.BitUtilsSyncBackButton());
     }
 
-    private static async Task InvokeAsync(ValueTask call)
+    // Answers whether the call went through. Whatever keeps it from that - a circuit that is gone, a call that timed out, a
+    // script that is not there - going back leaves the page as it always did, and nobody waits for the call to hear of it.
+    private static async Task<bool> InvokeAsync(ValueTask call)
     {
         try
         {
             await call;
+            return true;
         }
-        catch (JSDisconnectedException) { } // the circuit is gone, and the history with it
-        catch (OperationCanceledException) { }
-        catch (ObjectDisposedException) { }
-        catch (JSException) { } // without the script, going back leaves the page as it always did
+        catch
+        {
+            return false;
+        }
     }
 }
