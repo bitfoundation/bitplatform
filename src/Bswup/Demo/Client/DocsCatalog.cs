@@ -47,7 +47,7 @@ public static class DocsCatalog
         [
             new("script-options", "Script Options",
                 "Every attribute of the bit-bswup.js script tag, with its default.",
-                "scope log sw handler blazorScript updateInterval updateOnVisibility stallTimeout persistStorage options attribute",
+                "scope log sw handler blazorScript updateInterval updateOnVisibility stallTimeout persistStorage options canReload attribute",
                 typeof(ScriptOptionsPage)),
             new("service-worker", "Service Worker Settings",
                 "Everything configurable in service-worker.js before importing the Bswup engine.",

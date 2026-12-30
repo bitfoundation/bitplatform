@@ -60,6 +60,22 @@
     z-index: 999999999;
 }
 
+#bit-bswup-reload-held {
+    display: none;
+    position: fixed;
+    top: 45px;
+    right: 10px;
+    z-index: 999999999;
+    max-width: 260px;
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    border: 1px solid rgb(200, 198, 196);
+    border-radius: 4px;
+    background-color: rgb(255, 244, 206);
+    color: rgb(50, 49, 48);
+}
+
 #bit-bswup-assets {
     font-size: 10px;
     overflow: auto;

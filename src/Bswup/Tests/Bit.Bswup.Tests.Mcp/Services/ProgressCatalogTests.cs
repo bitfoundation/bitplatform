@@ -86,7 +86,7 @@ public class ProgressCatalogTests
         {
             "bit-bswup", "bit-bswup-progress-bar", "bit-bswup-percent", "bit-bswup-assets",
             "bit-bswup-error", "bit-bswup-error-message", "bit-bswup-error-details", "bit-bswup-error-retry",
-            "bit-bswup-reload", "bit-bswup-reload-status",
+            "bit-bswup-reload", "bit-bswup-reload-held", "bit-bswup-reload-status",
         })
         {
             CollectionAssert.Contains(ids, expected);
@@ -104,7 +104,7 @@ public class ProgressCatalogTests
             .Select(element => element.Id)
             .ToArray();
 
-        CollectionAssert.AreEquivalent(new[] { "bit-bswup-reload", "bit-bswup-reload-status" }, componentOwned);
+        CollectionAssert.AreEquivalent(new[] { "bit-bswup-reload", "bit-bswup-reload-held", "bit-bswup-reload-status" }, componentOwned);
     }
 
     [TestMethod]

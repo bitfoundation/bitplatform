@@ -57,6 +57,11 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     }
 
 
+
+    [Inject] private IJSRuntime _textInputBaseJs { get; set; } = default!;
+
+
+
     /// <summary>
     /// Specifies the value of the autocomplete attribute of the input component.
     /// </summary>
@@ -146,13 +151,24 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     private protected override bool IsSetByMarkup(string name)
         => (_assignedTextInputParameters & AssignedTextInputParameterOf(name)) != BitTextInputBaseParameter.None || base.IsSetByMarkup(name);
 
+    protected override void OnInitialized()
+    {
+        InitializePrerenderedText(_textInputBaseJs);
+
+        base.OnInitialized();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (firstRender is false || Disabled) return;
+        if (firstRender is false) return;
 
-        if (AutoFocus)
+        var isFocusElsewhere = await TakeOverPrerenderedText(_textInputBaseJs);
+
+        if (Disabled) return;
+
+        if (AutoFocus && isFocusElsewhere is false)
         {
             await InputElement.FocusSafelyAsync();
         }

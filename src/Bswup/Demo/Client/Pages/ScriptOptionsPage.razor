@@ -27,6 +27,7 @@
             <tr><td><code>stallTimeout</code></td><td><code>60</code></td><td>Seconds of total service worker silence before a first install falls back to a network boot.</td></tr>
             <tr><td><code>persistStorage</code></td><td><code>false</code></td><td>Request eviction-resistant storage at startup.</td></tr>
             <tr><td><code>options</code></td><td><code>bitBswup</code></td><td>Name of a global object to read all of these settings from.</td></tr>
+            <tr><td><code>canReload</code></td><td><em>none</em></td><td>Callback on the options object (not an attribute) that lets this tab hold back an update's reload.</td></tr>
         </tbody>
     </table>
 </div>
@@ -143,6 +144,32 @@
 </p>
 <CodeBlock Language="javascript" Code="@OptionsObjectCode" />
 
+<h2 id="canreload">canReload</h2>
+<p>
+    A callback that says whether this tab can be reloaded right now. It is a function, so it is set on the
+    <a href="script-options#options"><code>options</code></a> object only, and it can be set at any time, also
+    after the script has loaded:
+</p>
+<CodeBlock Language="javascript" Code="@CanReloadCode" />
+<p>
+    Activating an update reloads every open tab, so before Bswup does that it asks the other tabs of the app,
+    and for an automatic reload this one too. While one of them returns <code>false</code>, the new version
+    stays waiting; <a href="javascript-api#skipwaiting"><code>BitBswup.skipWaiting()</code></a> tries again,
+    or forces a required update.
+</p>
+<p>
+    The callback can also return a promise, e.g. of <code>DotNet.invokeMethodAsync(...)</code>. Set the
+    property on the existing object as above: a new object would drop the other options, which Bswup reads
+    once the document has loaded.
+</p>
+<Callout Type="note" Title="Only an explicit false holds an update back">
+    A tab without a <code>canReload</code>, one whose callback throws, and one that doesn't answer within two
+    seconds all count as reloadable. The callback can run several times for one update, so just return the
+    answer instead of asking the user in it. A tab the browser has put to sleep can't answer, so it can't hold
+    an update back, and an update takes up to two seconds longer while such a tab, or a page without
+    <code>bit-bswup.js</code>, is open.
+</Callout>
+
 <div class="pager">
     <a href="how-it-works">
         <span class="pager-label">Previous</span>
@@ -166,6 +193,8 @@
         stallTimeout=""60""
         persistStorage=""false""
         options=""bitBswup""></script>";
+
+    private const string CanReloadCode = @"window.bitBswup = { ...window.bitBswup, canReload: () => !document.querySelector('form.dirty') };";
 
     private const string OptionsObjectCode = @"<script>
     window.bitBswup = { sw: 'my-sw.js', updateInterval: 3600 };

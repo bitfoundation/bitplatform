@@ -33,6 +33,21 @@ dark one. Borders, fills, focus rings and icons on their own keep the main color
 - To have it back everywhere, set `--bit-clr-err-fg: var(--bit-clr-err)` on `:root`. The outlined and text variants of the
   components with a `Color` read the same token, and change with it.
 
+### The drawer of a `BitNavPanel` is a surface of the page ([#16205](https://github.com/bitfoundation/bitplatform/issues/16205))
+
+No name changes. The open drawer now takes its place among the open modals, dialogs and panels: what is opened over it is
+over its overlay too, and what is under it is not closed by going back.
+
+- The panel and its overlay are rendered inside one more element, `.bit-npn-srf`, which has no box (`display: contents`)
+  and leaves the layout as it was. A selector that names the parent of the panel (`.my-layout > .bit-npn`), or its place
+  among its siblings (`:first-child`), no longer matches: use a descendant selector, or a `Class` of your own.
+- A closed drawer is `inert`.
+- Clicking the item that is selected already closes the drawer as well, and clears the search, as any other item with a
+  url does. `OnItemClick` is still raised for it only with `Reselectable`. Set `NoAutoClose` to keep the drawer open.
+- A swipe no longer closes, or drags, the drawer of a `Disabled` panel.
+- Going back while a menu, a dropdown or another popup opened from inside a surface with `CloseOnBack` is open closes the
+  popup first and keeps the surface, on `BitModal`, `BitDialog` and `BitPanel` too.
+
 ### A `BitNavPanel` measures its padding in and fits its container ([#16188](https://github.com/bitfoundation/bitplatform/issues/16188))
 
 No name changes. The column used to be as tall as the window with its padding on top, on a page without a

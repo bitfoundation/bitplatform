@@ -2900,6 +2900,14 @@ button:disabled {
     transition: background-color var(--fl-dur-faster) var(--fl-curve-easy-ease);
 }
 
+/* The note that another tab holds the update back: above the button. */
+#bit-bswup-reload-held {
+    top: auto;
+    right: auto;
+    bottom: calc(var(--fl-space-xl) + 3.5rem);
+    left: var(--fl-space-xl);
+}
+
 #bit-bswup-reload:hover {
     background: var(--clr-accent-hover);
 }

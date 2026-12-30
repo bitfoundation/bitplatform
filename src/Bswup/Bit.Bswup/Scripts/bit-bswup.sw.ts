@@ -244,7 +244,7 @@ const NETWORK_FIRST_TIMEOUT = normalizeNonNegativeInt(self.networkFirstDefaultDo
 // Wire up the four service-worker lifecycle/runtime events. install/activate extend the
 // event with waitUntil() so the browser keeps the worker alive until our async work
 // settles; fetch uses respondWith() to take over the response; message handles the
-// page<->worker commands (SKIP_WAITING, CLAIM_CLIENTS, BLAZOR_STARTED, CLEAN_UP).
+// page<->worker commands (SKIP_WAITING, CAN_RELOAD, CLAIM_CLIENTS, BLAZOR_STARTED, CLEAN_UP).
 self.addEventListener('install', (e: BswupExtendableEvent) => e.waitUntil(handleInstall(e)));
 self.addEventListener('activate', (e: BswupExtendableEvent) => e.waitUntil(handleActivate(e)));
 // handleFetch decides *synchronously* whether to call respondWith, so requests Bswup does not
@@ -1518,6 +1518,15 @@ function handleMessage(e: MessageEvent<string> & BswupExtendableEvent) {
                     : sendMessage('WAITING_SKIPPED')));
     }
 
+    if (e.data === 'CAN_RELOAD') {
+        // A page is about to send SKIP_WAITING, which reloads every open tab, and asks first
+        // whether the others can take that. SKIP_WAITING itself stays unconditional: it is what a
+        // forced update sends, and what pages from before this question existed send.
+        const port = e.ports && e.ports[0];
+        if (!port) return;
+        return e.waitUntil(canOtherClientsReload((e.source as any)?.id).then(can => port.postMessage(can)));
+    }
+
     if (e.data === 'CLAIM_CLIENTS') {
         // First-install claim. Take control so this page can start Blazor; sibling tabs
         // that observe the resulting 'controllerchange' will NOT reload because there was
@@ -2384,6 +2393,50 @@ async function matchScopeClients() {
     // worker's real authority - e.g. a scope registered as '/app' (no trailing slash) does
     // control '/application' in every browser, so those clients must receive our messages.
     return (clients || []).filter((client: any) => !scope || (typeof client.url === 'string' && client.url.indexOf(scope) === 0));
+}
+
+// How long a tab may take to answer CAN_RELOAD before it counts as reloadable. Tabs that never
+// answer are normal - a page in scope that doesn't load bit-bswup.js, one still running a version
+// from before the question existed, a frozen background tab - and must not block updates for good.
+const CAN_RELOAD_TIMEOUT_MS = 2000;
+
+// Asks every client in scope except the asking one whether it can be reloaded right now (the
+// page's canReload option). Uncontrolled clients are asked too: the claim that follows
+// SKIP_WAITING takes them over and reloads them like the rest. When silent tabs used up the full
+// wait, the others are asked once more, since their users may have started a form meanwhile.
+async function canOtherClientsReload(askingClientId?: string): Promise<boolean> {
+    // Same best-effort rule as sendMessage: failing to enumerate the tabs must not block the update.
+    const clients = (await matchScopeClients().catch((err: any) => {
+        diag('*** CAN_RELOAD - client enumeration failed:', err);
+        return [];
+    })).filter((client: any) => client.id !== askingClientId);
+
+    const agreed = await askToReload(clients);
+    if (!agreed) return false;
+    return agreed.length === clients.length || !!(await askToReload(agreed));
+}
+
+// Puts the question to the given clients. Resolves with the ones that said yes once all of them have
+// answered or timed out, or with undefined as soon as one says no: the asking page waits only so long
+// before it stops counting on this worker, so a no must not wait for the silent tabs. The scope lets
+// a page of a sibling app, which this update leaves alone, tell that the question isn't about it.
+function askToReload(clients: any[]): Promise<any[] | undefined> {
+    return new Promise((resolve, reject) => {
+        Promise.all(clients.map((client: any) => new Promise<any>((answered) => {
+            const channel = new MessageChannel();
+            const settle = (client?: any) => {
+                clearTimeout(timer);
+                channel.port1.close();
+                answered(client);
+            };
+            const timer = setTimeout(settle, CAN_RELOAD_TIMEOUT_MS);
+            channel.port1.onmessage = (e) => {
+                settle(client);
+                if (e.data === false) resolve(undefined);
+            };
+            client.postMessage({ type: 'CAN_RELOAD', scope: self.registration && self.registration.scope }, [channel.port2]);
+        }))).then(answers => resolve(answers.filter(Boolean)), reject);
+    });
 }
 
 // Broadcasts a message to every client under this registration's scope (controlled or not),
