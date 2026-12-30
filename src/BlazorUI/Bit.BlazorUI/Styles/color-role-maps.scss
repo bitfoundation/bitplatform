@@ -418,7 +418,11 @@ $bit-background-color-roles: ();
         @return color-mix(in srgb, #{map.get($tokens, main)} #{$amount}, transparent);
     }
 
-    @return color-mix(in srgb, #{map.get($tokens, fg)} #{if($amount == null, 10%, $amount)}, transparent);
+    @if $amount == null {
+        $amount: 10%;
+    }
+
+    @return color-mix(in srgb, #{map.get($tokens, fg)} #{$amount}, transparent);
 }
 
 /*
