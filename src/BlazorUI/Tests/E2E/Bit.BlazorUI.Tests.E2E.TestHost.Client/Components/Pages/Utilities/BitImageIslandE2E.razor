@@ -1,0 +1,28 @@
+﻿@page "/e2e/image/island"
+@using Microsoft.AspNetCore.Components
+@attribute [ExcludeFromInteractiveRouting]
+
+<PageTitle>BitImage island E2E</PageTitle>
+
+@* A page rendered statically, whose link is followed by an enhanced navigation: the image of the next page is prerendered
+   again, and then replaced by an interactive one in an app that is already running. *@
+<h1>BitImage - island, @(Next ? "next" : "first") page</h1>
+
+<a id="to-next" href="/e2e/image/island?next=true">Next</a>
+
+@if (Next)
+{
+    <ImageIsland Id="island-next" @rendermode="IslandRenderMode" />
+}
+else
+{
+    <ImageIsland Id="island-first" @rendermode="IslandRenderMode" />
+}
+
+<E2EStatus @rendermode="IslandRenderMode" />
+
+@code {
+    [CascadingParameter(Name = "IslandRenderMode")] private IComponentRenderMode? IslandRenderMode { get; set; }
+
+    [SupplyParameterFromQuery] private bool Next { get; set; }
+}

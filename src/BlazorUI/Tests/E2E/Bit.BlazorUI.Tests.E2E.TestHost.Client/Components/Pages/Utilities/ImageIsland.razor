@@ -1,0 +1,19 @@
+﻿@* The interactive part of /e2e/image/island. *@
+<div id="@Id">
+    <BitImage Width="60" Height="30" FadeIn Alt="Island" Src="samples/image-landscape.svg" />
+    <span class="ready">@_ready</span>
+</div>
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private bool _ready;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender is false) return;
+
+        _ready = true;
+        StateHasChanged();
+    }
+}

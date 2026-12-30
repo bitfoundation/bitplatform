@@ -21,6 +21,7 @@ public class BitImageE2ETests : E2ETestBase
 {
     private const string Path = "/e2e/image";
     private const string ErrorsPath = "/e2e/image/errors";
+    private const string IslandPath = "/e2e/image/island";
 
     [TestMethod]
     public async Task Prerender_TheImageIsLeftToTheBrowser_AndTakenOverWithoutAFlash()
@@ -39,6 +40,46 @@ public class BitImageE2ETests : E2ETestBase
         await Expect(img).ToHaveClassAsync(HasClass("bit-img-vis"));
         await Expect(img).Not.ToHaveClassAsync(HasClass("bit-img-nat"));
         await Expect(Page.Locator("#basic-states")).ToHaveTextAsync(">Loaded");
+    }
+
+    [TestMethod]
+    public async Task Prerender_AnImageThatAppearsLater_IsNotTakenForAPrerenderedOne()
+    {
+        await OpenAsync(Path);
+
+        // A data: image, which the browser may well have finished before the component could ask it about the image.
+        await Page.Locator("#btn-show-late").ClickAsync();
+
+        var img = Page.Locator("#img-late img");
+        await Expect(img).ToHaveClassAsync(HasClass("bit-img-fde"));
+        await Expect(img).ToHaveCSSAsync("animation-name", "bit-img-fade-in");
+    }
+
+    [TestMethod]
+    public async Task Prerender_AnEnhancedNavigation_HandsOverTheImageOfTheNextPageToo()
+    {
+        await OpenAsync(IslandPath);
+        await Expect(Page.Locator("#island-first .ready")).ToHaveTextAsync("True");
+
+        // What each img of the next page is inserted as: the prerendered one, and the interactive one that replaces it.
+        await Page.EvaluateAsync("""
+            () => {
+                window.__imgs = [];
+                new MutationObserver(() => {
+                    const img = document.querySelector('#island-next img.bit-img-img');
+                    if (!img || window.__imgs.some(i => i.img === img)) return;
+                    window.__imgs.push({ img, className: img.className });
+                }).observe(document, { subtree: true, childList: true });
+            }
+            """);
+
+        await Page.Locator("#to-next").ClickAsync();
+        await Expect(Page.Locator("#island-next .ready")).ToHaveTextAsync("True");
+
+        // Null had the navigation been a full page load.
+        var classes = await Page.EvaluateAsync<string[]>("() => window.__imgs.map(i => i.className)");
+        Assert.HasCount(2, classes, string.Join(" / ", classes));
+        foreach (var className in classes) StringAssert.Contains(className, "bit-img-nat", string.Join(" / ", classes));
     }
 
     [TestMethod]

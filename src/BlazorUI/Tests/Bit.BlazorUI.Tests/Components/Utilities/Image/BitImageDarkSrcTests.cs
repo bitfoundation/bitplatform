@@ -518,6 +518,7 @@ public class BitImageDarkSrcTests : BunitTestContext
     {
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedImages", 1);
 
         // The img of Src is asked first: nothing of the light picture is on screen yet, while the browser has already
         // finished the dark one.

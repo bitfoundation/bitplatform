@@ -15,7 +15,8 @@ internal static class BitPrerender
 {
     private const string StateKey = "BitPrerendered";
 
-    private const string ContentsStateKey = "BitPrerenderedContents";
+    // The entry each BitPrerenderedPart is counted in, in the order of its values.
+    private static readonly string[] PartStateKeys = ["BitPrerenderedContents", "BitPrerenderedImages"];
 
     // Keyed on the state rather than held statically, so nothing outlives the request or the circuit it belongs to.
     // Components initialize and the persisting callbacks run on the renderer's dispatcher, so an entry is never
@@ -45,55 +46,58 @@ internal static class BitPrerender
     }
 
     /// <summary>
-    /// Has the page carry over that its prerender rendered the content of one more component that keeps it without
-    /// asking the browser (BitLazy's content), for <see cref="IsContentHandOver"/> to hand over to the interactive render.
+    /// Has the page carry over that its prerender rendered one more part of a kind, for
+    /// <see cref="IsHandOver(IServiceProvider, BitPrerenderedPart)"/> to hand over to the interactive render.
     /// </summary>
     /// <param name="services">The services of the component, which hold the state of the page.</param>
-    internal static void CarryOverContent(IServiceProvider services)
+    /// <param name="part">What the prerender rendered, each kind being counted on its own.</param>
+    internal static void CarryOver(IServiceProvider services, BitPrerenderedPart part)
     {
         CarryOver(services);
 
         if (services.GetService(typeof(PersistentComponentState)) is not PersistentComponentState state) return;
 
-        Pages.GetValue(state, static _ => new PageState()).PrerenderedContents++;
+        Pages.GetValue(state, static _ => new PageState()).PrerenderedParts[(int)part]++;
     }
 
     /// <summary>
-    /// Whether the interactive component rendering now replaces one whose content a prerender rendered (see
-    /// <see cref="CarryOverContent"/>) - for a component that keeps what the prerender rendered without asking the
-    /// browser (BitLazy's content), which <see cref="IsHandOver"/> cannot tell it: that one keeps answering yes on every
-    /// page the app goes to later. The prerender counts the contents it rendered, and the page hands over that many, one
-    /// to each component that asks, in the order they initialize - the order the prerender rendered them in. So a
-    /// component that first appears later on the same page (once its data loads interactively), or on a page the app
-    /// navigates to, is not handed over and waits for the viewport; a page prerendered again (an enhanced navigation,
-    /// whose state the framework delivers to the components it adds) hands over its own count.
+    /// Whether the interactive component rendering now replaces one a prerender rendered (see
+    /// <see cref="CarryOver(IServiceProvider, BitPrerenderedPart)"/>) - for a component that must not take itself for one
+    /// that was on screen when it was not (BitLazy's content, an image that fades in), which
+    /// <see cref="IsHandOver(IServiceProvider, bool)"/> cannot tell it: that one keeps answering yes on every page the
+    /// app goes to later. The prerender counts the parts it rendered, and the page hands over that many, one to each
+    /// component that asks, in the order they initialize - the order the prerender rendered them in. So a component that
+    /// first appears later on the same page, or on a page the app navigates to, is not handed over; a page prerendered
+    /// again (an enhanced navigation, whose state the framework delivers to the components it adds) hands over its own
+    /// count.
     /// </summary>
     /// <param name="services">The services of the component, which hold the state of the page.</param>
-    internal static bool IsContentHandOver(IServiceProvider services)
+    /// <param name="part">What the component is, each kind being counted on its own.</param>
+    internal static bool IsHandOver(IServiceProvider services, BitPrerenderedPart part)
     {
         if (services.GetService(typeof(PersistentComponentState)) is not PersistentComponentState state) return false;
 
         var page = TakeOver(services, state);
 
-        if (page.ContentsToHandOver <= 0) return false;
+        if (page.PartsToHandOver[(int)part] <= 0) return false;
 
         // Only on the page that was prerendered: a router renders the next page from its own LocationChanged handler,
-        // which can run ahead of the one that clears the count, so the address is checked as well.
+        // which can run ahead of the one that clears the counts, so the address is checked as well.
         if (AddressOf(services) != page.HandOverAddress)
         {
-            page.ContentsToHandOver = 0;
+            page.ClearHandOver();
 
             return false;
         }
 
-        page.ContentsToHandOver--;
+        page.PartsToHandOver[(int)part]--;
 
         return true;
     }
 
     // Takes the flag a prerender persisted whenever there is one to take - once per prerendered page that reaches this
-    // runtime - and remembers both that the app started from a prerender and how many contents the page shown now hands
-    // over.
+    // runtime - and remembers both that the app started from a prerender and how many parts of each kind the page shown
+    // now hands over.
     private static PageState TakeOver(IServiceProvider services, PersistentComponentState state)
     {
         var page = Pages.GetValue(state, static _ => new PageState());
@@ -101,7 +105,12 @@ internal static class BitPrerender
         if (TakePersisted(state) is false) return page;
 
         page.Prerendered = true;
-        page.ContentsToHandOver = TakePersistedContents(state);
+
+        for (var i = 0; i < PartStateKeys.Length; i++)
+        {
+            page.PartsToHandOver[i] = TakePersistedCount(state, PartStateKeys[i]);
+        }
+
         page.HandOverAddress = AddressOf(services);
 
         if (page.WatchesNavigation is false && services.GetService(typeof(NavigationManager)) is NavigationManager navigation)
@@ -109,8 +118,8 @@ internal static class BitPrerender
             page.WatchesNavigation = true;
 
             // Scoped like the state, so the handler lives exactly as long as both and is never removed on its own. What
-            // a page left unclaimed (a content its interactive render no longer has) is not handed to the next page.
-            navigation.LocationChanged += (_, _) => page.ContentsToHandOver = 0;
+            // a page left unclaimed (a part its interactive render no longer has) is not handed to the next page.
+            navigation.LocationChanged += (_, _) => page.ClearHandOver();
         }
 
         return page;
@@ -157,20 +166,25 @@ internal static class BitPrerender
     {
         state.PersistAsJson(StateKey, true);
 
-        if (Pages.TryGetValue(state, out var page) && page.PrerenderedContents > 0)
+        if (Pages.TryGetValue(state, out var page) is false) return;
+
+        for (var i = 0; i < PartStateKeys.Length; i++)
         {
-            PersistContents(state, page.PrerenderedContents);
+            if (page.PrerenderedParts[i] > 0)
+            {
+                PersistCount(state, PartStateKeys[i], page.PrerenderedParts[i]);
+            }
         }
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "The persisted value is an int.")]
-    private static void PersistContents(PersistentComponentState state, int count) => state.PersistAsJson(ContentsStateKey, count);
+    private static void PersistCount(PersistentComponentState state, string key, int count) => state.PersistAsJson(key, count);
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "The persisted value is a bool.")]
     private static bool TakePersisted(PersistentComponentState state) => state.TryTakeFromJson<bool>(StateKey, out var value) && value;
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "The persisted value is an int.")]
-    private static int TakePersistedContents(PersistentComponentState state) => state.TryTakeFromJson<int>(ContentsStateKey, out var count) ? count : 0;
+    private static int TakePersistedCount(PersistentComponentState state, string key) => state.TryTakeFromJson<int>(key, out var count) ? count : 0;
 
     private sealed class PageState
     {
@@ -178,12 +192,15 @@ internal static class BitPrerender
 
         public bool Prerendered { get; set; }
 
-        public int PrerenderedContents { get; set; }
+        // One count per BitPrerenderedPart.
+        public int[] PrerenderedParts { get; } = new int[PartStateKeys.Length];
 
-        public int ContentsToHandOver { get; set; }
+        public int[] PartsToHandOver { get; } = new int[PartStateKeys.Length];
 
         public string? HandOverAddress { get; set; }
 
         public bool WatchesNavigation { get; set; }
+
+        public void ClearHandOver() => Array.Clear(PartsToHandOver);
     }
 }

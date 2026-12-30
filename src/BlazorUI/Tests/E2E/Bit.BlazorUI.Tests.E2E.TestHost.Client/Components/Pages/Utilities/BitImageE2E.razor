@@ -77,6 +77,11 @@
     <BitImage Id="img-placeholder" Width="120" Height="60" FadeIn PlaceholderSrc="@_placeholder" Alt="With a placeholder" Src="samples/image-slow.svg?case=placeholder" />
     <BitImage Id="img-placeholder-nofade" Width="120" Height="60" PlaceholderSrc="@_placeholder" Alt="Placeholder without fade" Src="samples/image-slow.svg?case=nofade" />
     <BitImage Id="img-fade-force" Width="120" Height="60" FadeIn ForceAnimation Alt="Forced fade" Src="samples/image-slow.svg?case=force" />
+    <button id="btn-show-late" @onclick="() => _showLate = true">Show the late image</button>
+    @if (_showLate)
+    {
+        <BitImage Id="img-late" Width="120" Height="60" FadeIn Alt="Appears later" Src="@_placeholder" Style="--bit-Image-fade-duration: 60s" />
+    }
 </E2ESection>
 
 <E2ESection Id="native" Title="Native loading attributes">
@@ -217,6 +222,7 @@
     private int _captionClicks;
     private BitImage _focusableImage = default!;
     private string? _lazyState;
+    private bool _showLate;
     private bool _showLateLazy;
     private string? _lateLazyState;
     private string _runtimeSrc = "samples/image-landscape.svg";
