@@ -266,7 +266,9 @@
         </BitMessage>
         <BitMessage Id="ic-hidden" HideIcon>No icon.</BitMessage>
         <BitMessage Id="ic-20" Style="--bit-Message-icon-size:20px">A 20px icon.</BitMessage>
-        <BitMessage Id="ic-28" Style="--bit-Message-icon-size:28px">A 28px icon.</BitMessage>
+        @* The line is set, as an icon taller than the row of the line is not centered on it: the normal line is as tall as the
+           font of the machine makes it (19px on Windows, 16px on Linux), and 28px is over the row of the shorter one. *@
+        <BitMessage Id="ic-28" Style="--bit-Message-icon-size:28px;--bit-Message-line-height:20px">A 28px icon.</BitMessage>
         <BitMessage Id="ic-line-height" Style="--bit-Message-line-height:32px">A taller line.</BitMessage>
         <BitMessage Id="ic-multiline" Multiline Style="--bit-Message-icon-size:20px">@LongText @LongText @LongText</BitMessage>
         <BitMessage Id="ic-multiline-title" Multiline Title="A title" Style="--bit-Message-icon-size:20px">@LongText</BitMessage>

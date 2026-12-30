@@ -12,10 +12,12 @@
 /// <remarks>
 /// The times are the script's own work, measured in the page around the events or the call that do it, so neither the
 /// test's round trips, Blazor's, nor the browser's own insertion of a character into the text area are counted. The 10,000-line file is 1,000 methods of 10 lines: line 10k + 4 (from 1)
-/// is "    var total = k;". The 100,000 lines read "n{i % 100} = {i % 10};".
+/// is "    var total = k;". The 100,000 lines read "n{i % 100} = {i % 10};". The class is not run beside others
+/// (<c>[DoNotParallelize]</c>): a page booting in the next context over takes the same cores, and its time would be counted with the editor's.
 /// </remarks>
 [TestClass]
 [E2ERetry]
+[DoNotParallelize]
 public class BitCodeEditorLargeFileE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/code-editor-large";
