@@ -57,6 +57,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private int _parametersVersion;
     // Whether a registered type draws its blocks with a view of the app's (the built-in types draw their own).
     private bool _hasViews;
+    // What a form posts for the editor, and the document it was written from (FieldValue).
+    private BitBlockDocument? _fieldDoc;
+    private string? _fieldValue;
 
 
 
@@ -240,6 +243,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         if (commit) _history.Commit();
 
         if (changed) await PublishAsync();
+    }
+
+    /// <summary>
+    /// Called by the script as the form around the editor is submitted, once it has reported the last of the typing.
+    /// Returns what the form posts for the editor.
+    /// </summary>
+    [JSInvokable("OnSubmit")]
+    public string? _OnSubmit()
+    {
+        if (IsDisposing) return null;
+
+        // The script writes the answer into the field itself, so the field is rendered with it as well.
+        StateHasChanged();
+
+        return FieldValue;
     }
 
     /// <summary>
@@ -448,6 +466,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         catch (System.Text.Json.JsonException)
         {
             return null;
+        }
+    }
+
+    // The value as a form posts it, written once for each document, which is never changed in place.
+    private string? FieldValue
+    {
+        get
+        {
+            if (ReferenceEquals(_fieldDoc, CurrentValue) is false)
+            {
+                _fieldDoc = CurrentValue;
+                _fieldValue = FormatValueAsString(CurrentValue);
+            }
+
+            return _fieldValue;
         }
     }
 
@@ -669,6 +702,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         {
             _internalValueChange = false;
         }
+
+        // Typing renders nothing of its own, and the field a form posts has to follow it.
+        if (Name.HasValue()) StateHasChanged();
     }
 
     // Reads the caret off the script, with the text of its block, which is taken in as typed before a command runs.

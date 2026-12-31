@@ -829,4 +829,11 @@
             </div>
         </div>
     }
+
+    @* What a plain form posts under the Name, which no text of the calendar carries: nothing while it is disabled, like any
+       field. *@
+    @if (Name.HasValue() && Disabled is false)
+    {
+        <input type="hidden" name="@Name" value="@FieldValue" />
+    }
 </div>

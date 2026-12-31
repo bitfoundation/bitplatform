@@ -1,0 +1,34 @@
+﻿@page "/e2e/form-fields"
+@using System.Globalization
+
+@* What a plain HTML form posts for the inputs that have no native control to do it for them: a field of their own under their
+   Name. A test reads it off the form the way the browser would post it. *@
+
+<PageTitle>Form fields E2E</PageTitle>
+
+<h1>Form fields</h1>
+
+<E2EStatus />
+
+<form id="form" @onsubmit:preventDefault @onsubmit="() => { }">
+    <BitListBox Id="ff-one" Name="one" Label="One" Items="_numbers" @bind-Value="_one" />
+    <BitListBox Id="ff-many" Name="many" Label="Many" Items="_numbers" MultiSelect @bind-Values="_many" />
+    <BitListBox Id="ff-off" Name="off" Label="Off" Items="_numbers" DefaultValue="2.5" Disabled />
+    <BitCalendar Id="ff-day" Name="day" TimeZone="TimeZoneInfo.Utc" Culture="CultureInfo.InvariantCulture" StartingValue="_start" @bind-Value="_day" />
+    <BitBlockEditor Id="ff-doc" Name="doc" Label="Document" DefaultValue="_doc" />
+</form>
+
+@code {
+    private double? _one;
+    private IEnumerable<double?>? _many = [];
+    private DateTimeOffset? _day;
+    private readonly DateTimeOffset _start = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly BitBlockDocument _doc = new([new BitBlock { Id = "a", Type = "paragraph", Text = "" }]);
+
+    private readonly List<BitListBoxItem<double?>> _numbers =
+    [
+        new() { Text = "One and a half", Value = 1.5 },
+        new() { Text = "Two and a half", Value = 2.5 },
+        new() { Text = "Three and a half", Value = 3.5 }
+    ];
+}

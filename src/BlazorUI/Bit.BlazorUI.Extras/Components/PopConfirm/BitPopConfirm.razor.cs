@@ -16,11 +16,6 @@
 /// </remarks>
 public partial class BitPopConfirm : BitComponentBase
 {
-    private const string DefaultConfirmText = "Ok";
-    private const string DefaultCancelText = "Cancel";
-
-
-
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
     private BitCallout _callout = default!;
@@ -46,7 +41,7 @@ public partial class BitPopConfirm : BitComponentBase
 
 
     /// <summary>
-    /// The text of the Cancel button. Default: Cancel.
+    /// The text of the Cancel button. Default: <see cref="BitStrings.Cancel"/>.
     /// </summary>
     [Parameter] public string? CancelText { get; set; }
 
@@ -67,7 +62,7 @@ public partial class BitPopConfirm : BitComponentBase
     [Parameter] public BitColor? ConfirmColor { get; set; }
 
     /// <summary>
-    /// The text of the Confirm button. Default: Ok.
+    /// The text of the Confirm button. Default: <see cref="BitStrings.Ok"/>.
     /// </summary>
     [Parameter] public string? ConfirmText { get; set; }
 

@@ -353,6 +353,14 @@ public partial class BitImageViewer : BitComponentBase
 
     private bool CannotReset => Disabled || ClampZoom(Zoom) == ClampZoom(1);
 
+    // An unavailable button stays focusable, so it is still pressed: a press on one leaves the zoom alone, even one the page
+    // holds out of range, which a step would report clamped.
+    private Task HandleOnZoomOutClick() => CannotZoomOut ? Task.CompletedTask : ZoomOut();
+
+    private Task HandleOnZoomInClick() => CannotZoomIn ? Task.CompletedTask : ZoomIn();
+
+    private Task HandleOnResetClick() => CannotReset ? Task.CompletedTask : Reset();
+
     // A disabled viewer goes full screen no more, but one that already is can always be left.
     private bool CannotToggleFullScreen => Disabled && FullScreen is false;
 

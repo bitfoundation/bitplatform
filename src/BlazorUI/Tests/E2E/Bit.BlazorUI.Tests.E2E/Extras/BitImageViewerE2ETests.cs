@@ -96,6 +96,39 @@ public class BitImageViewerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AButtonWithNothingLeftToDo_KeepsTheFocus()
+    {
+        await OpenViewerAsync();
+
+        await Button("Zoom in").FocusAsync();
+        for (var i = 0; i < 20 && await Button("Zoom in").GetAttributeAsync("aria-disabled") is null; i++)
+        {
+            var before = await ZoomText().TextContentAsync();
+            await Page.Keyboard.PressAsync("Enter");
+            await Expect(ZoomText()).Not.ToHaveTextAsync(before!);
+        }
+
+        await Expect(ZoomText()).ToHaveTextAsync("800%");
+        await Expect(Button("Zoom in")).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(Button("Zoom in")).ToBeFocusedAsync();
+
+        // Another press zooms no further, and Tab goes on from the button.
+        await Page.Keyboard.PressAsync("Enter");
+        await NextFramesAsync();
+        await Expect(ZoomText()).ToHaveTextAsync("800%");
+
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Button("Fit to view")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(ZoomText()).ToHaveTextAsync("100%");
+        await Expect(Button("Fit to view")).ToHaveAttributeAsync("aria-disabled", "true");
+        await Expect(Button("Fit to view")).ToBeFocusedAsync();
+        await AssertNoAxeViolationsAsync("#imv");
+    }
+
+    [TestMethod]
     public async Task TheKeyboard_Zooms_PansWithinTheEdges_AndFits()
     {
         await OpenViewerAsync();

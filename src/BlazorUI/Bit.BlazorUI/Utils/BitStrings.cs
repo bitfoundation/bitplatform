@@ -88,6 +88,18 @@ public class BitStrings
     public virtual string Close => "Close";
 
     /// <summary>
+    /// The text of a button that goes on with what a question asks about: the fallback of the ConfirmText of the
+    /// BitPopConfirm of the Extras package.
+    /// </summary>
+    public virtual string Ok => "Ok";
+
+    /// <summary>
+    /// The text or the name of a button that calls something off: the fallback of the CancelText of the BitPopConfirm of the
+    /// Extras package, and of <see cref="BitFileUpload.CancelButtonTitle"/>.
+    /// </summary>
+    public virtual string Cancel => "Cancel";
+
+    /// <summary>
     /// The name of a button that removes an item: the fallback of <see cref="BitFileInput.RemoveButtonTitle"/>,
     /// <see cref="BitFileUpload.RemoveButtonTitle"/>, <see cref="BitTagsInput.DismissTitle"/> and
     /// <see cref="BitPivot.DismissTitle"/>.
@@ -311,11 +323,6 @@ public class BitStrings
     /// The name of the pause button of a file: the fallback of <see cref="BitFileUpload.PauseButtonTitle"/>.
     /// </summary>
     public virtual string Pause => "Pause";
-
-    /// <summary>
-    /// The name of the cancel button of a file: the fallback of <see cref="BitFileUpload.CancelButtonTitle"/>.
-    /// </summary>
-    public virtual string Cancel => "Cancel";
 
 
 

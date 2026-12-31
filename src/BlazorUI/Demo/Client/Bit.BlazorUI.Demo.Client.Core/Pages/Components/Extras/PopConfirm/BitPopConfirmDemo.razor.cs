@@ -9,7 +9,7 @@ public partial class BitPopConfirmDemo
             Name = "CancelText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text of the Cancel button. Default: Cancel.",
+            Description = "The text of the Cancel button. Default: Cancel (BitStrings.Cancel).",
         },
         new()
         {
@@ -41,7 +41,7 @@ public partial class BitPopConfirmDemo
             Name = "ConfirmText",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text of the Confirm button. Default: Ok.",
+            Description = "The text of the Confirm button. Default: Ok (BitStrings.Ok).",
         },
         new()
         {

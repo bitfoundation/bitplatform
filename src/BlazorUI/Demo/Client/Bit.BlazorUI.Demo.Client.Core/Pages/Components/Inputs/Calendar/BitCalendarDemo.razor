@@ -491,8 +491,8 @@
                     <li>Only the display changes: the value is still a <code>DateTimeOffset</code>, and the months,
                         years and day numbers the calendar shows are those of the culture's calendar.</li>
                     <li><b>DateFormat</b> (default: the culture's short date pattern) is how the selected date is
-                        written as text - what a screen reader is told on a selection, the heading of the event dialog,
-                        and the value's text form in a form.</li>
+                        written as text - what a screen reader is told on a selection and the heading of the event
+                        dialog.</li>
                     <li>A culture written right to left lays the calendar out right to left when <b>Dir</b> is not
                         set (see <BitLink Underlined Href="/components/calendar/styling#example21">RTL</BitLink>).</li>
                     <li>The button names and tooltips are not translated by the culture: set the <b>*Title</b>
@@ -578,6 +578,9 @@
                     <li><b>InvalidErrorMessage</b> replaces the default "The {field} field is not valid." message,
                         which is only produced when a value given as text cannot be read with the <b>DateFormat</b>;
                         <b>DisplayName</b> names the field in that default message.</li>
+                    <li><b>Name</b> posts the selected day with a plain HTML form, in the ISO 8601 form
+                        (<code>2026-12-30T00:00:00.0000000+00:00</code>) whatever the <b>Culture</b> and the
+                        <b>DateFormat</b>: an empty field while no day is selected, and none while disabled.</li>
                 </ul>
             </div>
             <br /><br />

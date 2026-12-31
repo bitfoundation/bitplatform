@@ -58,7 +58,7 @@ public partial class BitCalendarDemo
             Name = "DateFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The format the selected date is written in as text: the value's text form in a form (and the format such a text is parsed with), the screen-reader announcement of a selection and the heading of the event details dialog. Defaults to the short date pattern of the Culture."
+            Description = "The format the selected date is written in as text (and such a text is parsed with): the screen-reader announcement of a selection and the heading of the event details dialog. Defaults to the short date pattern of the Culture."
         },
         new()
         {

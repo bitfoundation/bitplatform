@@ -83,11 +83,10 @@ public class BitImageViewerTests : BunitTestContext
         Assert.AreEqual("100%", com.Find(".bit-imv-zmt").TextContent);
         Assert.AreEqual("polite", com.Find(".bit-imv-zmt").GetAttribute("aria-live"));
 
-        // At the fitted zoom, the smallest one by default, there is no zooming out nor anything to fit.
-        Assert.IsTrue(buttons[0].HasAttribute("disabled"));
-        Assert.AreEqual("true", buttons[0].GetAttribute("aria-disabled"));
-        Assert.IsFalse(buttons[1].HasAttribute("disabled"));
-        Assert.IsTrue(buttons[2].HasAttribute("disabled"));
+        // At the fitted zoom, the smallest one by default, there is no zooming out nor anything to fit. The buttons say so and
+        // stay focusable, since a press on one is what takes the zoom there.
+        CollectionAssert.AreEqual(new[] { "true", null, "true" }, buttons.Select(b => b.GetAttribute("aria-disabled")).ToArray());
+        Assert.IsFalse(buttons.Any(b => b.HasAttribute("disabled")));
     }
 
     [TestMethod]
@@ -132,8 +131,8 @@ public class BitImageViewerTests : BunitTestContext
 
         Assert.AreEqual(1.5625, com.Instance.Zoom);
         Assert.AreEqual("156%", com.Find(".bit-imv-zmt").TextContent);
-        Assert.IsFalse(com.Find("[aria-label='Zoom out']").HasAttribute("disabled"));
-        Assert.IsFalse(com.Find("[aria-label='Fit to view']").HasAttribute("disabled"));
+        Assert.IsNull(com.Find("[aria-label='Zoom out']").GetAttribute("aria-disabled"));
+        Assert.IsNull(com.Find("[aria-label='Fit to view']").GetAttribute("aria-disabled"));
 
         com.Find("[aria-label='Zoom out']").Click();
         Assert.AreEqual(1.25, com.Instance.Zoom);
@@ -158,7 +157,28 @@ public class BitImageViewerTests : BunitTestContext
 
         com.Find("[aria-label='Zoom in']").Click();
         Assert.AreEqual(3, com.Instance.Zoom, "a step past the largest zoom stops at it");
-        Assert.IsTrue(com.Find("[aria-label='Zoom in']").HasAttribute("disabled"));
+        Assert.AreEqual("true", com.Find("[aria-label='Zoom in']").GetAttribute("aria-disabled"));
+        Assert.IsFalse(com.Find("[aria-label='Zoom in']").HasAttribute("disabled"));
+
+        com.Find("[aria-label='Zoom in']").Click();
+        Assert.AreEqual(3, com.Instance.Zoom);
+    }
+
+    [TestMethod]
+    [DataRow(20, "Zoom in")]
+    [DataRow(0.1, "Zoom out")]
+    [DataRow(0.1, "Fit to view")]
+    public void BitImageViewerShouldLeaveABoundZoomAloneWhenAnUnavailableButtonIsPressed(double zoom, string button)
+    {
+        var changes = new List<double>();
+        var com = Render(p => p.Bind(x => x.Zoom, zoom, changes.Add));
+
+        Assert.AreEqual("true", com.Find($"[aria-label='{button}']").GetAttribute("aria-disabled"));
+
+        com.Find($"[aria-label='{button}']").Click();
+
+        Assert.IsEmpty(changes);
+        Assert.AreEqual(zoom, com.Instance.Zoom);
     }
 
     [TestMethod]
@@ -176,13 +196,13 @@ public class BitImageViewerTests : BunitTestContext
     {
         var com = Render(p => p.Add(x => x.MinZoom, 0.5));
 
-        Assert.IsFalse(com.Find("[aria-label='Zoom out']").HasAttribute("disabled"));
+        Assert.IsNull(com.Find("[aria-label='Zoom out']").GetAttribute("aria-disabled"));
 
         com.Find("[aria-label='Zoom out']").Click();
         Assert.AreEqual(0.8, com.Instance.Zoom);
 
         // Fitting it again is still a step to take.
-        Assert.IsFalse(com.Find("[aria-label='Fit to view']").HasAttribute("disabled"));
+        Assert.IsNull(com.Find("[aria-label='Fit to view']").GetAttribute("aria-disabled"));
     }
 
     [TestMethod]

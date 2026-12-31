@@ -68,14 +68,15 @@
 
                 const answered = OtpInput.answers.get(input) ?? 0;
 
-                // On window, the event's last stop after Blazor's listener on document, rather than in a timer, which a
-                // busy page runs after the next key: that key would land behind this one in the same box.
-                // A page that stops the event on document keeps it from getting there, and gets the timer.
-                const onWindowInput = (ev: Event) => {
+                // On document, where a listener added while the event is on its way there runs after Blazor's and every other
+                // one of the page, rather than in a timer, which a busy page runs after the next key: that key would land
+                // behind this one in the same box. A page that stops the event there still lets it get to this listener,
+                // where one on window would never hear of it. Only a page that stops it for good gets the timer.
+                const onDocumentInput = (ev: Event) => {
                     if (ev === e) advance();
                 };
                 const advance = () => {
-                    window.removeEventListener('input', onWindowInput);
+                    document.removeEventListener('input', onDocumentInput);
                     window.clearTimeout(timer);
 
                     if (signal.aborted) return;
@@ -90,7 +91,7 @@
                     OtpInput.advancedTo = next;
                 };
 
-                window.addEventListener('input', onWindowInput, { signal });
+                document.addEventListener('input', onDocumentInput, { signal });
                 const timer = window.setTimeout(advance);
             }, { signal });
 
