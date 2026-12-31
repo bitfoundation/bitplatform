@@ -246,7 +246,8 @@ public class BitChoiceGroupParamsTests : BunitTestContext
         Assert.AreEqual("Not available on the free plan.", component.Find(".bit-chg-erm").TextContent.Trim());
         Assert.IsTrue(component.Find(".bit-chg").ClassList.Contains("bit-inv"));
         Assert.IsTrue(component.FindAll(".bit-chg-icn input").All(i => i.GetAttribute("aria-invalid") == "true"));
-        Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        component.WaitForAssertion(() => Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim()));
     }
 
     [TestMethod]
@@ -262,7 +263,7 @@ public class BitChoiceGroupParamsTests : BunitTestContext
 
         Assert.AreEqual("Refused", component.Find(".bit-chg-erm .cascaded-error").TextContent);
         Assert.IsTrue(component.Find(".bit-chg").ClassList.Contains("bit-inv"));
-        Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent.Trim());
+        component.WaitForAssertion(() => Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent.Trim()));
     }
 
     /// <summary>

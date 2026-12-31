@@ -35,6 +35,17 @@ public class BitFileUploadClassStyles
     public string? Description { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the container of the error message of the BitFileUpload.
+    /// The message in the row of a file is styled by <see cref="StatusMessage"/>.
+    /// </summary>
+    public string? ErrorMessageContainer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the text of the error message of the BitFileUpload.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the file list container of the BitFileUpload.
     /// </summary>
     public string? FileList { get; set; }

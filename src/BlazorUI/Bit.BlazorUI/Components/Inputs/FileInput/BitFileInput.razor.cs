@@ -880,11 +880,13 @@ public partial class BitFileInput : BitInputBase<string?>
         // not written by the markup, yet it is said out of the region the moment Invalid turns on, so holding one wires
         // the file input too. Once there it stays, since it has to be on the page before the text meant to be
         // announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
-                          || ErrorMessageAriaLabel.HasValue()
-                          || _ErrorLiveText is not null;
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(_ErrorLiveText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         // A value the consumer emptied - a form reset, a model cleared after a save - clears the selection it stood
         // for. Any other value pushed in names files a browser cannot be handed from code, so it is left to the

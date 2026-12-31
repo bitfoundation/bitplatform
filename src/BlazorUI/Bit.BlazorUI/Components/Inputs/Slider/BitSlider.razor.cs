@@ -720,11 +720,13 @@ public partial class BitSlider : BitInputBase<double>
         // down is not written by the markup, yet it is said out of the region the moment Invalid turns on, so
         // holding one wires the slider too. Once there it stays, since it has to be on the page before the text
         // that is meant to be announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
-                          || ErrorMessageAriaLabel.HasValue()
-                          || LiveText is not null;
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(LiveText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         var scaleKey = new ScaleKey(Min, Max, Step, MarkStep, ShowMarks, ShowMarkLabels, MarkLabelTemplate is not null, Vertical,
                                     GetValueText, ValueFormat, CultureInfo.CurrentCulture);

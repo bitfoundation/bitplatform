@@ -545,11 +545,15 @@ public partial class BitToggle : BitInputBase<bool>
         // The live region is only rendered for a toggle that is wired to say something through it - one whose
         // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now -
         // so a page of plain switches does not carry an empty live region per switch. Once there it stays, since
-        // it has to be on the page before the text that is meant to be announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
-                          || LiveText is not null;
+        // it has to be on the page before the text that is meant to be announced out of it. A label a BitParams hands
+        // down is not written by the markup, yet it is said the moment Invalid turns on, so holding one counts too.
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(LiveText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         SyncLiveRegion();
 

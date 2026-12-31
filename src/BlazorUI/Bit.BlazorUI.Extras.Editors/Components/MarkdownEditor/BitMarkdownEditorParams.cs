@@ -164,6 +164,13 @@ public partial class BitMarkdownEditorParams : BitInputBaseParams<string?>, IBit
     public bool? ShowToolbar { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the editor, where the
+    /// <c>ErrorMessage</c> of the editor goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component
+    /// beside it. An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// Enables the native browser spell checking in the textarea.
     /// </summary>
     public bool? SpellCheck { get; set; }
@@ -355,6 +362,11 @@ public partial class BitMarkdownEditorParams : BitInputBaseParams<string?>, IBit
         if (ShowToolbar.HasValue)
         {
             bitMarkdownEditor.TakeFromCascade(nameof(ShowToolbar), ShowToolbar.Value, static m => m.ShowToolbar, static (m, v) => m.ShowToolbar = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitMarkdownEditor.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static m => m.ShowValidationMessage, static (m, v) => m.ShowValidationMessage = v);
         }
 
         if (SpellCheck.HasValue)

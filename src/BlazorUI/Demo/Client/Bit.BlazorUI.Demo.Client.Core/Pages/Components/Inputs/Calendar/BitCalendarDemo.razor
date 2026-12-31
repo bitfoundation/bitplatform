@@ -491,8 +491,8 @@
                     <li>Only the display changes: the value is still a <code>DateTimeOffset</code>, and the months,
                         years and day numbers the calendar shows are those of the culture's calendar.</li>
                     <li><b>DateFormat</b> (default: the culture's short date pattern) is how the selected date is
-                        written as text - what a screen reader is told on a selection, the heading of the event dialog,
-                        and the value's text form in a form.</li>
+                        written as text - what a screen reader is told on a selection and the heading of the event
+                        dialog.</li>
                     <li>A culture written right to left lays the calendar out right to left when <b>Dir</b> is not
                         set (see <BitLink Underlined Href="/components/calendar/styling#example21">RTL</BitLink>).</li>
                     <li>The button names and tooltips are not translated by the culture: set the <b>*Title</b>
@@ -568,8 +568,14 @@
                 around the control and turns its focus ring red, and the day grid reports <code>aria-invalid</code>.
                 <ul>
                     <li>The rules come from the model: here the <code>[Required]</code> attribute on the bound property,
-                        checked by the <code>DataAnnotationsValidator</code>. Show the message with a
-                        <code>ValidationMessage</code> of your own; the calendar draws none.</li>
+                        checked by the <code>DataAnnotationsValidator</code>.</li>
+                    <li><b>ShowValidationMessage</b> shows the messages of the form under the pickers, where
+                        <b>ErrorMessage</b> goes, so the form below needs no <code>ValidationMessage</code> component. The
+                        day grid is described by them through <code>aria-describedby</code>, so they are read out as the
+                        focus enters it, and not as they appear: a submit validates every field at once.</li>
+                    <li><b>ErrorMessage</b> (or <b>ErrorMessageTemplate</b>) says why the app itself rejected the day - a
+                        server, a rule of its own. It marks the calendar invalid, wins the place while it is set, and is
+                        announced as it appears. <b>Invalid</b> alone draws the same state without a message.</li>
                     <li>The <b>Required</b> parameter does not validate. It describes the day grid as required to a
                         screen reader, once as the focus enters it (no single day carries <code>aria-required</code>),
                         and a <b>Disabled</b> or <b>ReadOnly</b> calendar is never described as required.</li>
@@ -578,6 +584,9 @@
                     <li><b>InvalidErrorMessage</b> replaces the default "The {field} field is not valid." message,
                         which is only produced when a value given as text cannot be read with the <b>DateFormat</b>;
                         <b>DisplayName</b> names the field in that default message.</li>
+                    <li><b>Name</b> posts the selected day with a plain HTML form, in the ISO 8601 form
+                        (<code>2026-12-30T00:00:00.0000000+00:00</code>) whatever the <b>Culture</b> and the
+                        <b>DateFormat</b>: an empty field while no day is selected, and none while disabled.</li>
                 </ul>
             </div>
             <br /><br />
@@ -585,8 +594,7 @@
                 <EditForm Model="validationModel" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
 
-                    <BitCalendar Required @bind-Value="validationModel.Date" />
-                    <ValidationMessage For="@(() => validationModel.Date)" />
+                    <BitCalendar Required ShowValidationMessage @bind-Value="validationModel.Date" />
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                     <BitButton ButtonType="BitButtonType.Reset" Variant="BitVariant.Outline"
@@ -601,6 +609,11 @@
                 {
                     <BitMessage Color="BitColor.Success">@SuccessMessage</BitMessage>
                 }
+
+                <br /><br />
+                <div>The office is closed on Mondays:</div>
+                <br />
+                <BitCalendar @bind-Value="appointmentDate" ErrorMessage="@AppointmentError" />
             </div>
         </DemoExample>
 

@@ -229,6 +229,27 @@ public partial class BitFileUploadDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the browse button, ahead of the description, saying why the value was rejected - by a server, a rule spanning two fields - which marks the file upload invalid in the same way Invalid does. The browse button is described by it, and a live region announces it the moment it shows up. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The browse button references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the file upload invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "FailedRemoveMessage",
             Type = "string",
             DefaultValue = "File remove failed",
@@ -286,6 +307,13 @@ public partial class BitFileUploadDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Whether to hide the default browse button label from the UI."
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the file upload as invalid, giving a value rejected by something other than the cascading EditContext the same look and the same aria-invalid that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state.",
         },
         new()
         {
@@ -655,6 +683,13 @@ public partial class BitFileUploadDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Whether each settled file item offers a remove button, which drops a file that never uploaded from the list and deletes an uploaded one from the server through the RemoveUrl."
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the browse button, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the file upload. The browse button references them through aria-describedby, so they are read out whenever it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -1039,6 +1074,20 @@ public partial class BitFileUploadDemo
                    Type = "string?",
                    DefaultValue = "null",
                    Description = "Custom CSS classes/styles for the description (hint) of the BitFileUpload."
+               },
+               new()
+               {
+                   Name = "ErrorMessageContainer",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the error message container of the file upload.",
+               },
+               new()
+               {
+                   Name = "ErrorMessage",
+                   Type = "string?",
+                   DefaultValue = "null",
+                   Description = "Custom CSS classes/styles for the error message text of the file upload.",
                },
                new()
                {
@@ -1925,8 +1974,8 @@ public partial class BitFileUploadDemo
         new()
         {
             Name = "--bit-FileUpload-invalid-color",
-            DefaultValue = "--bit-clr-err / --bit-clr-err-focus",
-            Description = "Role color, and focus ring, of the browse button while the value fails the validation of the EditForm it is in - the drop indicator, the progress bars and the hovered actions follow it as they follow the Color. The failed validation wins over an explicit Color for that time.",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
+            Description = "Role color, and focus ring, of the browse button while the value is invalid, and the error message under it - the drop indicator, the progress bars and the hovered actions follow it as they follow the Color. The invalid state wins over an explicit Color for that time.",
         },
         new()
         {
@@ -3032,14 +3081,18 @@ private static string? AnnounceUploads(IReadOnlyList<BitFileInfo> files)
                    UploadUrl=""@UploadUrl""
                    MaxSize=""1024 * 1024 * 1""
                    Description=""Up to 1 MB per file.""
+                   ShowValidationMessage
                    @bind-Value=""validationModel.Attachments"" />
-    <ValidationMessage For=""@(() => validationModel.Attachments)"" />
 
     <br />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 </EditForm>
-<div>@validationResult</div>";
+<div>@validationResult</div>
+
+<BitFileUpload Label=""Attach the contract""
+               UploadUrl=""@UploadUrl""
+               ErrorMessage=""The contract could not be read. Select it again."" />";
     private readonly string example20CsharpCode = @"
 public class BitFileUploadDemoFormModel
 {
@@ -3060,16 +3113,8 @@ private void HandleInvalidSubmit()
 {
     validationResult = null;
 }";
-    private const string example20ScssCode = @"
-.validation-message {
-    color: var(--bit-clr-err);
-}";
 
-    private readonly DemoCodeFile[] example20CodeFiles =
-    [
-        new("BitFileUploadDemo.razor.scss", example20ScssCode),
-        uploadServerFile,
-    ];
+    private readonly DemoCodeFile[] example20CodeFiles = [uploadServerFile];
     private readonly string example21RazorCode = @"
 <BitChoiceGroup @bind-Value=""variant"" Horizontal TItem=""BitChoiceGroupOption<BitVariant>"" TValue=""BitVariant"">
     <BitChoiceGroupOption Text=""Fill"" Value=""BitVariant.Fill"" />

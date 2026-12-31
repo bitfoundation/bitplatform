@@ -442,6 +442,11 @@ private static string GetPersonName(string tag) => tag switch
 <BitTagsInput Label=""Two-way bound"" Placeholder=""Add tag..."" @bind-Value=""boundTags"" />
 <div>Tags: @(boundTags is not null ? string.Join("", "", boundTags) : ""null"")</div>
 
+<BitTagsInput Label=""Left out"" Placeholder=""Add one of the tags above...""
+              Description=""Tags to leave out.""
+              ErrorMessage=""@ExcludedTagsError""
+              @bind-Value=""excludedTags"" />
+
 <BitTagsInput Label=""Uncontrolled (DefaultValue + OnChange)""
               Placeholder=""Add tag...""
               DefaultValue=""@(new List<string> { ""blazor"" })""
@@ -455,9 +460,9 @@ private static string GetPersonName(string tag) => tag switch
                   Required
                   CancelConfirmKeysOnEmpty
                   Placeholder=""Add at least one tag, then press Enter on the empty input""
-                  Description=""At least one tag is required.""
+                  Description=""Used to find the article later.""
+                  ShowValidationMessage
                   @bind-Value=""validationModel.Tags"" />
-    <ValidationMessage For=""() => validationModel.Tags"" />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
 
@@ -472,6 +477,12 @@ public class ValidationTagsInputModel
 
 private ICollection<string>? boundTags;
 private ICollection<string>? changedTags;
+private ICollection<string>? excludedTags;
+
+private string? ExcludedTagsError
+    => boundTags?.FirstOrDefault(tag => excludedTags?.Contains(tag) is true) is { } tag
+        ? $""\""{tag}\"" is both added and left out.""
+        : null;
 
 private bool formSubmitted;
 private readonly ValidationTagsInputModel validationModel = new();

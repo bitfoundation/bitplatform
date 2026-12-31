@@ -339,9 +339,16 @@ internal static class BitDataGridDataProcessor
             case BitDataGridAggregateType.Average:
             {
                 decimal sum = 0; int n = 0;
-                foreach (var item in source)
+                try
                 {
-                    if (TryToDecimal(accessor.GetValue(item), out var d)) { sum += d; n++; }
+                    foreach (var item in source)
+                    {
+                        if (TryToDecimal(accessor.GetValue(item), out var d)) { sum += d; n++; }
+                    }
+                }
+                catch (OverflowException)
+                {
+                    return ComputeLargeAggregate(source, column);
                 }
                 if (column.Aggregate == BitDataGridAggregateType.Sum) return sum;
                 return n == 0 ? 0m : sum / n;
@@ -363,6 +370,19 @@ internal static class BitDataGridDataProcessor
             default:
                 return null;
         }
+    }
+
+    // A total past the range of a decimal, as a double: it holds one, short of its last digits, where the decimal would
+    // take the grid down with an exception.
+    private static object ComputeLargeAggregate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(IReadOnlyList<TItem> source, BitDataGridColumn<TItem> column)
+    {
+        double sum = 0; int n = 0;
+        foreach (var item in source)
+        {
+            if (TryToDecimal(column.Accessor!.GetValue(item), out var d)) { sum += (double)d; n++; }
+        }
+
+        return column.Aggregate == BitDataGridAggregateType.Average ? sum / n : sum;
     }
 
     private static bool TryToDecimal(object? value, out decimal result)

@@ -140,6 +140,17 @@ public class BitTagsInputClassStyles
     public string? Description { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the container of the error message of the BitTagsInput.
+    /// The sentence saying why a tag was refused is styled by <see cref="InvalidMessage"/>.
+    /// </summary>
+    public string? ErrorMessageContainer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the text of the error message of the BitTagsInput.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the sentence ShowInvalidMessage draws under the field when a tag is
     /// refused, which stands where the description otherwise would.
     /// </summary>

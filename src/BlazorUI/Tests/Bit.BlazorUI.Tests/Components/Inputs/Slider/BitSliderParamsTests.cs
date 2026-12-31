@@ -321,7 +321,8 @@ public class BitSliderParamsTests : BunitTestContext
         Assert.AreEqual("Not available on the free plan.", com.Find(".bit-sld-erm").TextContent.Trim());
         Assert.IsTrue(com.Find(".bit-sld").ClassList.Contains("bit-inv"));
         Assert.AreEqual("true", com.Find(".bit-sld-inp").GetAttribute("aria-invalid"));
-        Assert.AreEqual("Not available on the free plan.", com.Find("[role=status]").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        com.WaitForAssertion(() => Assert.AreEqual("Not available on the free plan.", com.Find("[role=status]").TextContent.Trim()));
     }
 
     /// <summary>

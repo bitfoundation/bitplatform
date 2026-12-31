@@ -60,6 +60,8 @@
                        aria-expanded="@(IsOpen ? "true" : "false")"
                        aria-controls="@(IsOpen ? _calloutId : null)"
                        aria-labelledby="@(Label.HasValue() || LabelTemplate is not null ? _labelId : null)"
+                       aria-invalid="@(IsInvalid ? "true" : GetSplattedInputAttribute("aria-invalid"))"
+                       aria-describedby="@JoinTokenLists(ErrorDescriptionId, GetSplattedInputAttribute("aria-describedby"))"
                        style="@Styles?.Input"
                        class="bit-ctp-inp@(AllowTextInput ? " bit-ctp-ein" : "") @Classes?.Input" />
 
@@ -95,6 +97,21 @@
                disabled="@(Disabled)"
                aria-disabled="@GetInputAriaDisabled(Disabled)"
                readonly="@(AllowTextInput is false || ReadOnly)" />
+    }
+
+    @if (Standalone is false)
+    {
+        @RenderErrorMessage()
+    }
+
+    @* The rejection the app asserted is announced out of a region of its own: text only, never ErrorMessageTemplate
+       itself, which is arbitrary markup meant to be seen - a template is announced through ErrorMessageAriaLabel, or
+       as a bare "Invalid input". Once wired for an error message the region is rendered whether or not it has
+       anything to say, because a live region that arrives with its text already in it is the one thing screen readers
+       are known to miss. *@
+    @if (_hasLiveRegion)
+    {
+        <div role="status" aria-live="polite" aria-atomic="true" class="bit-ctp-lvr">@ShownLiveText(LiveErrorText)</div>
     }
 
 </div>
@@ -293,7 +310,8 @@
                      aria-disabled="@(Disabled ? "true" : null)"
                      aria-readonly="@(ReadOnly ? "true" : null)"
                      aria-required="@(Standalone && Required ? "true" : null)"
-                     aria-invalid="@(Standalone && ValueInvalid is true ? "true" : null)"
+                     aria-invalid="@(Standalone && IsInvalid ? "true" : null)"
+                     aria-describedby="@(Standalone ? ErrorDescriptionId : null)"
                      aria-activedescendant="@(drawContent ? _activeDescendantId : null)"
                      style="@Styles?.ClockFace"
                      class="bit-ctp-clf @Classes?.ClockFace">
@@ -441,3 +459,38 @@
         }
     </div>
 </div>
+
+@* A standalone dial sits below the root, so its message follows the dial rather than splitting the label from it. *@
+@if (Standalone)
+{
+    @RenderErrorMessage()
+}
+
+@code {
+    // Why the time was rejected: the app's own message, or the ones of the EditContext (ShowValidationMessage) while the
+    // app has none.
+    private RenderFragment RenderErrorMessage() => __builder =>
+    {
+        @* No live role of its own: the region in the root is what announces the app's message, so it is never read out twice. *@
+        @if (HasErrorLine)
+        {
+            <div id="@_ErrorId" dir="@(Standalone ? Dir.ToHtmlDir() : null)" style="@GetStandaloneStyle(Styles?.ErrorMessageContainer)" class="bit-ctp-erm @Classes?.ErrorMessageContainer">
+                @if (ErrorMessageTemplate is not null)
+                {
+                    @ErrorMessageTemplate
+                }
+                else
+                {
+                    <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+                }
+            </div>
+        }
+
+        @if (HasErrorAriaLabel)
+        {
+            @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+               It is visually hidden: the template is what is seen, this is what is read. *@
+            <span id="@_ErrorLabelId" class="bit-ctp-lvr">@ErrorMessageAriaLabel</span>
+        }
+    };
+}

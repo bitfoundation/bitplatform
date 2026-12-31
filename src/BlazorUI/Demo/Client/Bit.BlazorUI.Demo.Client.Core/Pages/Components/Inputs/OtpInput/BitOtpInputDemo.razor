@@ -347,6 +347,11 @@
             Works with <code>EditForm</code> and data annotations like any Blazor input, marking the boxes
             <code>aria-invalid</code> on a failing validation. <b>AutoSubmit</b> submits the enclosing form the
             moment the code is complete, validation included. <b>Name</b> posts the whole code as one field.
+            <br /><br />
+            <b>ShowValidationMessage</b> shows the messages of the form under the boxes, where <b>ErrorMessage</b> goes,
+            so the forms below need no <b>ValidationMessage</b> component. The group of the boxes is described by them
+            through <code>aria-describedby</code>, so they are read out as the code is entered, and not as they appear: a
+            submit validates every field at once.
         </div>
         <br /><br />
         <div>
@@ -355,8 +360,8 @@
                 <EditForm Model="validationOtpInputModel" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
 
-                    <BitOtpInput Label="Submitted by hand" Length="6" @bind-Value="validationOtpInputModel.OtpValue" />
-                    <ValidationMessage For="() => validationOtpInputModel.OtpValue" />
+                    <BitOtpInput Label="Submitted by hand" Length="6" ShowValidationMessage
+                                 @bind-Value="validationOtpInputModel.OtpValue" />
 
                     <br />
 
@@ -378,8 +383,7 @@
                     <DataAnnotationsValidator />
 
                     <BitOtpInput Label="Submitted on fill" Length="6" Type="BitInputType.Number" AutoSubmit
-                                 @bind-Value="autoSubmitOtpInputModel.OtpValue" />
-                    <ValidationMessage For="() => autoSubmitOtpInputModel.OtpValue" />
+                                 ShowValidationMessage @bind-Value="autoSubmitOtpInputModel.OtpValue" />
                 </EditForm>
             }
             else
@@ -397,6 +401,10 @@
             group <code>aria-busy</code> while the server checks it. <b>Invalid</b> paints the error state a
             validator cannot see - an expired or wrong code. While either is on, the <b>Description</b> is
             announced through a live region.
+            <br /><br />
+            <b>ErrorMessage</b> (or <b>ErrorMessageTemplate</b>) says why the code was rejected on a line of its own,
+            which marks the code invalid too and is announced instead of the <b>Description</b>, so the hint keeps
+            reading as the hint.
         </div>
         <br />
         <BitOtpInput @ref="loadingOtpInput" Label="Verification code" Length="6"
@@ -409,6 +417,12 @@
         <BitStack Horizontal FitWidth Gap="0.5rem">
             <BitButton Variant="BitVariant.Outline" OnClick="HandleLoadingDemoRetry">Clear &amp; retry</BitButton>
         </BitStack>
+        <br /><br />
+        <BitOtpInput Label="Backup code" Length="6"
+                     Type="BitInputType.Number"
+                     Description="One of the codes you saved. Try 654321."
+                     ErrorMessage="@backupCodeError"
+                     OnFill="HandleBackupCodeFill" />
     </DemoExample>
 
     <DemoExample Title="Accessibility" RazorCode="@example16RazorCode" Id="example16">

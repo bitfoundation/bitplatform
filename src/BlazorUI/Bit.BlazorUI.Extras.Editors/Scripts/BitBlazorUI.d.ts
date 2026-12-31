@@ -8,6 +8,7 @@ declare namespace BitBlazorUI.Utils {
     function isComposingKey(e: KeyboardEvent | InputEvent): boolean;
     function getFocusables(container: ParentNode): HTMLElement[];
     function isRtl(element: HTMLElement): boolean;
+    function invokeDotNet<T = any>(dotnetObj: DotNetObject, method: string, ...args: any[]): Promise<T>;
     function notifyDotNet(dotnetObj: DotNetObject, method: string, ...args: any[]): Promise<void>;
 }
 

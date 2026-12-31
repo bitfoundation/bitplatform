@@ -25,6 +25,7 @@ public class BitFileUploadParamsTests : BunitTestContext
     [
         nameof(BitFileUpload.CascadingParameters),
         nameof(BitFileUpload.DescriptionTemplate),
+        nameof(BitFileUpload.ErrorMessageTemplate),
         nameof(BitFileUpload.FileViewTemplate),
         nameof(BitFileUpload.LabelTemplate),
         nameof(BitFileUpload.PreloadedFiles),

@@ -102,9 +102,33 @@
         }
     </ul>
 
+    @* What a plain form posts under the Name: the value, or a field per value of a multi select list, the way a native list
+       of several options does. Neither a disabled list box nor one with nothing selected posts anything. A null
+       is a value where an item has it, posted as an empty field, and nothing selected where none does. *@
+    @if (Name.HasValue() && Disabled is false)
+    {
+        if (MultiSelect)
+        {
+            foreach (var value in Values ?? [])
+            {
+                <input type="hidden" name="@Name" value="@FormatFieldValue(value)" />
+            }
+        }
+        else if (_hasValue && (Value is not null || _items.Exists(i => IsSelected(i, selectedValues))))
+        {
+            <input type="hidden" name="@Name" value="@FormatFieldValue(Value)" />
+        }
+    }
+
     @if (errorMessage.HasValue())
     {
         <div id="@_ErrorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>
+    }
+
+    @* The app's own message alone is announced as it appears: a submit validates every field of a form at once. *@
+    @if (_hasLiveRegion)
+    {
+        <span class="bit-lbx-vhd" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</span>
     }
 </div>
 

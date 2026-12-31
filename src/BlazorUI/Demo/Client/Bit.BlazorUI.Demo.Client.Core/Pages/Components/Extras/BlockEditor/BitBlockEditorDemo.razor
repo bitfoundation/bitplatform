@@ -69,7 +69,9 @@
             <div>
                 A <b>BitBlockDocument</b> is built in code or read with <b>FromMarkdown</b>, <b>FromHtml</b> or
                 <b>FromJson</b>, and written with <b>ToMarkdown</b>, <b>ToHtml</b> or <b>ToJson</b> - JSON being the form to
-                store, since it keeps everything. The bound value follows every edit.
+                store, since it keeps everything. The bound value follows every edit. With a <b>Name</b>, a plain HTML form
+                posts the document as that JSON; a submission waits for
+                what was typed last.
             </div>
             <br />
             <div class="example-content">
@@ -197,7 +199,40 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Validation" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                Inside an <b>EditForm</b>, <b>@@bind-Value</b> ties the document to its field: a failing one gets the error
+                border, its texts <code>aria-invalid</code>, and <b>ShowValidationMessage</b> shows the messages of the form
+                under the editor, so the form needs no <b>ValidationMessage</b> component. The editor is described by them
+                through <code>aria-describedby</code>, so they are read out as the focus enters it, and not as they appear:
+                a submit validates every field at once.
+            </div>
+            <br />
+            <div>
+                Outside a form, <b>ErrorMessage</b> (or <b>Invalid</b> alone) reports a rejection of your own - a server, a
+                rule of the app - in the same place, announced as it appears.
+            </div>
+            <br />
+            <div class="example-content">
+                <EditForm Model="planModel" OnValidSubmit="() => planSaved = true" OnInvalidSubmit="() => planSaved = false">
+                    <DataAnnotationsValidator />
+                    <BitBlockEditor @bind-Value="planModel.Plan" Label="Plan" Placeholder="What comes first?" ShowValidationMessage />
+                    <br />
+                    <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
+                    @if (planSaved)
+                    {
+                        <div>The plan was submitted.</div>
+                    }
+                </EditForm>
+                <BitBlockEditor @bind-Value="commentDocument" @bind-Value:after="() => commentError = null"
+                                Label="Comment" ErrorMessage="@commentError" />
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="SaveComment">Save comment</BitButton>
+                </div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> its parts. The public
                 <b>--bit-BlockEditor-*</b> variables restyle it from :root, an ancestor or Style.
@@ -211,7 +246,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>Use BitBlockEditor in right-to-left (RTL).</div>
             <br />
             <div dir="rtl" class="example-content">

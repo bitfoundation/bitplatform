@@ -27,6 +27,7 @@ public partial class BitNotificationCenter : BitComponentBase
 
 
 
+    [Inject] private IJSRuntime _js { get; set; } = default!;
     [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
     private BitSnackBarService? _service;
@@ -40,6 +41,9 @@ public partial class BitNotificationCenter : BitComponentBase
 
     private BitDropMenuClassStyles? _dropMenuClasses;
     private BitDropMenuClassStyles? _dropMenuStyles;
+
+    private bool _focusEmptyAfterRender;
+    private string _EmptyId => field ??= $"{_Id}-emp";
 
 
 
@@ -193,7 +197,23 @@ public partial class BitNotificationCenter : BitComponentBase
         base.OnParametersSet();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
 
+        if (_focusEmptyAfterRender is false) return;
+
+        _focusEmptyAfterRender = false;
+
+        // A notification that arrived meanwhile keeps the button, and the focus on it.
+        if (History.Count > 0) return;
+
+        try
+        {
+            await _js.BitUtilsFocusFirstElement(_EmptyId);
+        }
+        catch (JSDisconnectedException) { } // the circuit is gone, and the page with it
+    }
 
     private IReadOnlyList<BitSnackBarItem> History => _service?.History ?? [];
 
@@ -249,8 +269,11 @@ public partial class BitNotificationCenter : BitComponentBase
         _new.IntersectWith(kept);
     }
 
+    // The button that was pressed goes away with the notifications, and the focus would be lost with it.
     private void ClearAll()
     {
+        _focusEmptyAfterRender = true;
+
         _service?.ClearHistory();
     }
 

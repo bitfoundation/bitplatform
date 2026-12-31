@@ -1848,9 +1848,9 @@ public class BitOtpInputTests : BunitTestContext
         await com.InvokeAsync(() => com.Instance._SetValue("12", 0));
         CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
 
-        // A second keystroke over the code that was just retried is guarded again.
+        // The retry was answered with the rejection still on, so it was refused as well and can be retried in turn.
         await com.FindAll(".bit-otp-inp")[1].InputAsync(new ChangeEventArgs { Value = "2" });
-        CollectionAssert.AreEqual(new[] { "12", "12" }, filledValues);
+        CollectionAssert.AreEqual(new[] { "12", "12", "12" }, filledValues);
     }
 
     [TestMethod]

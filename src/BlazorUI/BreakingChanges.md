@@ -155,6 +155,36 @@ not told about - a field of the page, a static - is drawn again a little later t
 - **The table `BitChart` writes for screen readers** follows data edited in place once `Refresh()` is called, as the drawing
   already did.
 
+### `BitCodeEditor` and `BitBlockEditor` look invalid while their value is
+
+No name changes. In an `EditForm` whose validation refuses their value, the two editors used to get the `bit-inv` class and
+look the same. They now take a border and a focus ring in the error color, as the other inputs do, and the texts of a
+`BitBlockEditor` say `aria-invalid="true"`. If your stylesheet already draws a refused editor through `.bit-inv`, remove
+those rules, or set `--bit-CodeEditor-invalid-color` and `--bit-BlockEditor-invalid-color` instead.
+
+### `BitListBox`, `BitCalendar` and `BitBlockEditor` post their value under their `Name`
+
+No name changes. The `Name` of these three was taken and never used, so a plain HTML form left them out. They now render
+a `type="hidden"` input under it, as the other inputs do:
+
+- `BitListBox` posts the selected value, or a field per selected value in `MultiSelect` mode, written in the invariant
+  culture. A selected item whose value is `null` posts an empty field, and nothing selected posts no field.
+- `BitCalendar` posts the selected day in the round-trip form of ISO 8601 (`2026-12-30T00:00:00.0000000+00:00`),
+  whatever its `Culture` and `DateFormat`, and an empty field while no day is selected.
+- `BitBlockEditor` posts its document as the JSON `BitBlockDocument.FromJson` reads. The form's submission is held until the
+  editor has taken in what was typed last, then made again, so a `submit` listener on the window in the capture phase can
+  hear it twice.
+
+Without a `Name`, or while disabled, they render no field. If your form already carries the value in a hidden input of its
+own under the same name, remove one of the two: the form would post both.
+
+### The zoom buttons of `BitImageViewer` stay focusable at a limit
+
+No name changes. *Zoom out*, *Zoom in* and *Fit to view* used to take the native `disabled` attribute once there was
+nothing left for them to do, which dropped the keyboard focus out of the viewer on the very press that got there. They now
+say so with `aria-disabled="true"` alone, and `disabled` is left for the `Disabled` parameter. In a stylesheet or a test
+that reads `:disabled` or `[disabled]` on them, read `[aria-disabled="true"]`.
+
 ### Error messages and status texts take the readable shade of their color
 
 No name changes. The error message of an input, a counter past its limit, the text of a step in error, a destructive command

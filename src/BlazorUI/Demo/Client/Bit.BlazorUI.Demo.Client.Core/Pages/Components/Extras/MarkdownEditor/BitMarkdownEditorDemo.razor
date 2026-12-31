@@ -321,6 +321,15 @@
                         <b>Blur</b> and <b>AutoFocus</b> handle the focus.
                     </div>
                     <br />
+                    <div>
+                        <b>ShowValidationMessage</b> shows the messages of the form under the editor, where
+                        <b>ErrorMessage</b> goes, so the form below needs no <b>ValidationMessage</b> component. The
+                        textarea is described by them through <code>aria-describedby</code>, so they are read out when it
+                        takes the focus, and not as they appear: a submit validates every field at once. Outside a form,
+                        <b>ErrorMessage</b> (or <b>Invalid</b> alone) reports a rejection of your own, announced as it
+                        appears.
+                    </div>
+                    <br />
                     <EditForm EditContext="formEditContext" OnValidSubmit="HandleValidSubmit" novalidate>
                         <DataAnnotationsValidator />
                         <BitMarkdownEditor @bind-Value="formModel.ReleaseNotes"
@@ -332,13 +341,20 @@
                                            Placeholder="At least 20 characters..."
                                            OnFocus="EditorFocused"
                                            OnBlur="EditorBlurred"
-                                           OnSubmit="SubmitFromEditor" />
-                        <ValidationMessage For="() => formModel.ReleaseNotes" />
+                                           OnSubmit="SubmitFromEditor"
+                                           ShowValidationMessage />
                         <br />
                         <BitButton ButtonType="BitButtonType.Submit">Publish</BitButton>
                     </EditForm>
                     <br />
                     <div role="status">@focusStatus @submittedStatus</div>
+                    <br />
+                    <BitMarkdownEditor @bind-Value="commentMarkdown" @bind-Value:after="() => commentError = null"
+                                       Label="Comment"
+                                       ErrorMessage="@commentError"
+                                       Height="6rem" />
+                    <br />
+                    <BitButton Variant="BitVariant.Outline" OnClick="SaveComment">Save comment</BitButton>
                 </DemoExample>
 
                 <DemoExample Title="Accessibility" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">

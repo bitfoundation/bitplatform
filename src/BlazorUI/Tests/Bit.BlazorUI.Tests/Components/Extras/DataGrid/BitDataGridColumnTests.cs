@@ -477,6 +477,50 @@ public class BitDataGridColumnTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDataGridColumnShouldTotalValuesPastTheRangeOfADecimal()
+    {
+        // Decimals this large add up to more than one can hold: the grid shows the total as a double rather than going down.
+        RenderFragment columns = builder =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                builder.OpenComponent<BitDataGridColumn<Amount>>(0);
+                builder.AddComponentParameter(1, "Field", "Value");
+                builder.AddComponentParameter(2, "ColumnId", $"c{i}");
+                builder.AddComponentParameter(3, "Aggregate", i == 0 ? BitDataGridAggregateType.Sum : BitDataGridAggregateType.Average);
+                builder.AddComponentParameter(4, "FooterTemplate", (RenderFragment<BitDataGridAggregateResult>)(result => footer => footer.AddContent(0, Describe(result))));
+                builder.CloseComponent();
+            }
+        };
+
+        static string Describe(BitDataGridAggregateResult result)
+            => FormattableString.Invariant($"{result.Value!.GetType().Name} {Convert.ToDouble(result.Value):E3}");
+
+        var component = RenderComponent<BitDataGrid<Amount>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [new() { Value = decimal.MaxValue }, new() { Value = decimal.MaxValue }]);
+            parameters.Add(p => p.ChildContent, columns);
+            parameters.Add(p => p.ShowFooter, true);
+        });
+
+        var cells = component.FindAll(".bit-dtg-footer-row .bit-dtg-cell");
+        Assert.AreEqual("Double 1.585E+029", cells[0].TextContent.Trim());
+        Assert.AreEqual("Double 7.923E+028", cells[1].TextContent.Trim());
+
+        // Back in range, the totals are the exact decimals they always were.
+        component.Render(parameters => parameters.Add(p => p.Items, [new() { Value = 1.5m }, new() { Value = 2.5m }]));
+
+        cells = component.FindAll(".bit-dtg-footer-row .bit-dtg-cell");
+        Assert.AreEqual("Decimal 4.000E+000", cells[0].TextContent.Trim());
+        Assert.AreEqual("Decimal 2.000E+000", cells[1].TextContent.Trim());
+    }
+
+    private sealed class Amount
+    {
+        public decimal Value { get; set; }
+    }
+
+    [TestMethod]
     public void BitDataGridColumnShouldShowANewTitleAsSoonAsItIsHandedOne()
     {
         var title = "Before";

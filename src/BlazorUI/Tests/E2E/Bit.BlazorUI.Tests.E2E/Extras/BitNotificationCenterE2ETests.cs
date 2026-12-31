@@ -98,6 +98,28 @@ public class BitNotificationCenterE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ClearAll_FromTheKeyboard_KeepsTheFocusInThePanel()
+    {
+        await OpenAsync(Route);
+        await Page.Locator("#btn-info").ClickAsync();
+        await Expect(Bell.Locator(".bit-ntc-bdg")).ToHaveTextAsync("1");
+
+        await Bell.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Panel.Locator(".bit-ntc-clr")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        // The button goes away with the notifications, so the focus goes on to what the panel says in their place.
+        await Expect(Panel.Locator(".bit-ntc-emp")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(Panel).Not.ToBeVisibleAsync();
+        await Expect(Bell).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
     public async Task ClearAll_EmptiesTheList()
     {
         await OpenAsync(Route);

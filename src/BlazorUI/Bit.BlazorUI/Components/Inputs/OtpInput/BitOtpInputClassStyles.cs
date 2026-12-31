@@ -18,6 +18,16 @@ public class BitOtpInputClassStyles
     public string? Description { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the container of the error message of the BitOtpInput.
+    /// </summary>
+    public string? ErrorMessageContainer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the text of the error message of the BitOtpInput.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the wrapper element of the inputs.
     /// </summary>
     public string? InputsWrapper { get; set; }

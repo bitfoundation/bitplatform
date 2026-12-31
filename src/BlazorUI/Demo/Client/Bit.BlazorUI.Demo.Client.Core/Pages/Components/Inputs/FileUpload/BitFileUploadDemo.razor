@@ -529,6 +529,16 @@
                 readable by a plain form post, and emptying the bound value resets the selection.
             </div>
             <br />
+            <div>
+                <b>ShowValidationMessage</b> shows the messages of the form under the browse button, where
+                <b>ErrorMessage</b> goes, so the form below needs no <b>ValidationMessage</b> component. The button is
+                described by them through <b>aria-describedby</b>, so they are read out when it takes the focus, and not
+                as they appear: a submit validates every field at once. An <b>ErrorMessage</b> (or
+                <b>ErrorMessageTemplate</b>) of the app's own marks the file upload invalid, wins the place while it is
+                set, and is announced the moment it shows up; <b>Invalid</b> alone draws the same state without a message.
+                Both are about the files as a whole: one that is rejected or fails on its own still says why in the list.
+            </div>
+            <br />
             <div class="example-content">
                 <EditForm Model="validationModel" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
@@ -538,14 +548,18 @@
                                    UploadUrl="@UploadUrl"
                                    MaxSize="1024 * 1024 * 1"
                                    Description="Up to 1 MB per file."
+                                   ShowValidationMessage
                                    @bind-Value="validationModel.Attachments" />
-                    <ValidationMessage For="@(() => validationModel.Attachments)" />
 
                     <br />
 
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                 </EditForm>
                 <div>@validationResult</div>
+                <br /><br />
+                <BitFileUpload Label="Attach the contract"
+                               UploadUrl="@UploadUrl"
+                               ErrorMessage="The contract could not be read. Select it again." />
             </div>
         </DemoExample>
     </DemoTopic>

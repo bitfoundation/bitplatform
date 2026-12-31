@@ -54,8 +54,8 @@
         var separatorInterval = NormalizedSeparatorInterval;
         var hasSeparator = HasSeparator;
     }
-    @* The description is referenced by the group rather than by each input on purpose: an aria-describedby
-       on every one of them would make a screen reader read the whole hint again at every single character
+    @* The error message and the description are referenced by the group rather than by each input on purpose: an
+       aria-describedby on every one of them would make a screen reader read the whole hint again at every single character
        of the code. *@
     @* The code is being checked, so the group is marked as busy: what an assistive technology takes from
        it is that the changes inside are not worth announcing one by one until the answer is back. The wait
@@ -65,7 +65,7 @@
          class="bit-otp-iwr @Classes?.InputsWrapper"
          aria-label="@(hasLabel ? null : AriaLabel)"
          aria-labelledby="@(hasLabel ? _LabelId : null)"
-         aria-describedby="@(hasDescription ? _DescriptionId : null)"
+         aria-describedby="@JoinTokenLists(ErrorDescriptionId, hasDescription ? _DescriptionId : null)"
          aria-busy="@(Loading ? "true" : null)">
         @{
             // An input tells .NET about the focus only where something follows it: the Focused class or style, a
@@ -145,6 +145,30 @@
              class="bit-otp-ldr @Classes?.Loader"></div>
     }
 
+    @* What is wrong with the code comes ahead of the helper text, in the order the group reads the two out. It carries
+       no live role of its own: the status region below is what announces the app's message, so it is never read out
+       twice. The messages of the EditContext (ShowValidationMessage) take the same line while the app has none. *@
+    @if (HasErrorLine)
+    {
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-otp-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_ErrorLabelId" class="bit-otp-sts">@ErrorMessageAriaLabel</span>
+    }
+
     @if (hasDescription)
     {
         <div id="@_DescriptionId"
@@ -167,9 +191,9 @@
        the focus lands on a box, and a description is only read out with the group it names. This is the
        status message of WCAG 2.2 SC 4.1.3 for exactly those two moments. It is rendered at all times and
        left empty, since a live region added to the page with its text already in it is not announced by
-       most screen readers, and it only ever holds the plain Description of a component whose Invalid or
-       Loading state is on, so a countdown or a "resend the code" link, which belongs in a
-       DescriptionTemplate, is never announced on every tick. *@
+       most screen readers, and it only ever holds the error message of the app, or the plain Description of a
+       component whose Invalid or Loading state is on, so a countdown or a "resend the code" link, which belongs
+       in a DescriptionTemplate, is never announced on every tick. *@
     <div role="status"
          aria-live="polite"
          class="bit-otp-sts">@_statusMessage</div>

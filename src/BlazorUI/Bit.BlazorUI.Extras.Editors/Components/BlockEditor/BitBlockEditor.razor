@@ -15,7 +15,8 @@
      dir="@Dir.ToHtmlDir()"
      role="group"
      aria-label="@(Label is null ? ActiveStrings.Document : null)"
-     aria-labelledby="@LabelId">
+     aria-labelledby="@LabelId"
+     aria-describedby="@JoinTokenLists(HasErrorLine ? ErrorMessageId : null, GetSplattedAttribute("aria-describedby"))">
 
     @if (Label is not null)
     {
@@ -40,6 +41,7 @@
          tabindex="@DocTabIndex"
          aria-label="@(Selecting ? (Label ?? ActiveStrings.Document) : null)"
          aria-multiselectable="@(Selecting ? "true" : null)"
+         aria-invalid="@(Selecting && IsInvalid ? "true" : null)"
          aria-activedescendant="@ActiveDescendant"
          data-bit-esc="@DocEscapeClaim"
          data-bke-selecting="@(Selecting ? "" : null)"
@@ -243,7 +245,27 @@
         <div class="bit-bke-err" role="alert">@_error</div>
     }
 
+    @if (HasErrorLine)
+    {
+        @* What is wrong with the content. No live role of its own: the region below says the app's message once as it
+           appears, and the editor is described by it on every later focus, so it is never read out twice. The messages of the
+           EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
+        <div id="@ErrorMessageId" class="bit-bke-erm @Classes?.ErrorMessage" style="@Styles?.ErrorMessage">@(ErrorMessage.HasValue() ? ErrorMessage : ShownValidationMessage)</div>
+    }
+
     <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
+
+    @if (_hasLiveRegion)
+    {
+        @* A region of its own, so the error and what else the editor announces never say each other's text. *@
+        <span class="bit-bke-vhd" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</span>
+    }
+
+    @* What a plain form posts under the Name: the document as JSON, and nothing while it is disabled, like any field. *@
+    @if (Name.HasValue() && Disabled is false)
+    {
+        <input type="hidden" name="@Name" value="@FieldValue" />
+    }
 </div>
 
 @code {
@@ -403,13 +425,16 @@
                         @* The script owns the host's content from the first render on: Blazor renders only what the block
                            held then, never anything after it, and the script writes the text again whenever data-bke-rev
                            moves. While blocks are selected it is no textbox: nothing is typed into it then, and the item of the
-                           tree around it names the block. *@
+                           tree around it names the block. An invalid document says so on every text of it, as the group
+                           around them takes no aria-invalid, and on the tree while blocks are selected; what is wrong with it
+                           describes the group, so it is read once on the way in rather than at every block. *@
                         <div class="bit-bke-txt @HostClass(block) @Classes?.Text"
                              style="@Styles?.Text"
                              role="@(selecting ? null : "textbox")"
                              aria-multiline="@(selecting ? null : "true")"
                              aria-label="@(selecting ? null : HostLabel(block))"
                              aria-readonly="@(ReadOnly ? "true" : null)"
+                             aria-invalid="@(selecting is false && IsInvalid ? "true" : null)"
                              aria-disabled="@(Disabled ? "true" : null)"
                              contenteditable="@(locked || selecting ? "false" : "true")"
                              data-bit-esc="@HostEscapeClaim"

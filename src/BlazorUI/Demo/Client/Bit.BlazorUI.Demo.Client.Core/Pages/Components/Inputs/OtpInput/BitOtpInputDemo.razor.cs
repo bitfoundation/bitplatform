@@ -68,6 +68,27 @@ public partial class BitOtpInputDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the inputs, ahead of the description, saying why the value was rejected - by a server, a rule spanning two fields - which marks the code invalid in the same way Invalid does. The group of the inputs is described by it, and a live region announces it the moment it shows up. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The group of the inputs references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the code invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "FullWidth",
             Type = "bool",
             DefaultValue = "false",
@@ -94,7 +115,7 @@ public partial class BitOtpInputDemo
             Name = "Invalid",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Paints the error state and sets aria-invalid without an EditContext, e.g. for a code the server rejected. A failing validation shows the same state on its own.",
+            Description = "Paints the error state and sets aria-invalid without an EditContext, e.g. for a code the server rejected. A failing validation shows the same state on its own, and an ErrorMessage, which says why, implies it.",
         },
         new()
         {
@@ -259,6 +280,13 @@ public partial class BitOtpInputDemo
         },
         new()
         {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the inputs, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the code. The group of the inputs references them through aria-describedby, so they are read out whenever the code is entered; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
+        },
+        new()
+        {
             Name = "SingleTabStop",
             Type = "bool",
             DefaultValue = "false",
@@ -345,6 +373,20 @@ public partial class BitOtpInputDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the description (helper text) of the otp input.",
+                },
+                new()
+                {
+                    Name = "ErrorMessageContainer",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message container of the otp input.",
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message text of the otp input.",
                 },
                 new()
                 {
@@ -684,7 +726,7 @@ public partial class BitOtpInputDemo
         {
             Name = "--bit-OtpInput-invalid-color",
             DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
-            Description = "Input rule, helper text and loading bar while Invalid is on or a validation is failing.",
+            Description = "Input rule and loading bar while the code is invalid, the error message, and the helper text where there is no message to say why.",
         },
         new()
         {
@@ -886,5 +928,11 @@ public partial class BitOtpInputDemo
 
         await loadingOtpInput.Clear();
         await loadingOtpInput.FocusAsync();
+    }
+
+    private string? backupCodeError;
+    private void HandleBackupCodeFill(string? value)
+    {
+        backupCodeError = value == "654321" ? null : "That code was used already, or is not one of yours.";
     }
 }

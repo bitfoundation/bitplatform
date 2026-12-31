@@ -160,6 +160,7 @@
                       placeholder="@Placeholder"
                       aria-label="@InputAriaLabel"
                       aria-describedby="@InputDescribedBy"
+                      aria-invalid="@(IsInvalid ? "true" : GetSplattedInputAttribute("aria-invalid"))"
                       aria-autocomplete="@(CompletionsShown ? "list" : null)"
                       readonly="@(ReadOnly || Disabled)"
                       disabled="@Disabled"
@@ -173,6 +174,14 @@
                       autocorrect="off"></textarea>
         </div>
     </div>
+
+    @if (HasErrorLine)
+    {
+        @* What is wrong with the content. No live role of its own: the region below says the app's message once as it
+           appears, and the editor is described by it on every later focus, so it is never read out twice. The messages of the
+           EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
+        <div id="@ErrorMessageId" class="bit-cde-erm @Classes?.ErrorMessage" style="@Styles?.ErrorMessage">@(ErrorMessage.HasValue() ? ErrorMessage : ShownValidationMessage)</div>
+    }
 
     @if (Description is not null)
     {
@@ -208,4 +217,10 @@
           data-unfolded="@ActiveStrings.Unfolded"
           data-caret="@ActiveStrings.OneCaret"
           data-carets="@ActiveStrings.CaretCount"></span>
+
+    @if (_hasLiveRegion)
+    {
+        @* A region of its own, so the error and what else the editor announces never say each other's text. *@
+        <span class="bit-cde-vhd" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</span>
+    }
 </div>

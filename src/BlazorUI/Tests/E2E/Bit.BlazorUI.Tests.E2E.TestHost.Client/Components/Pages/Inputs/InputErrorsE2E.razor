@@ -1,0 +1,58 @@
+﻿@page "/e2e/input-errors"
+@using System.Globalization
+
+@* The inputs that say what is wrong with their value under a part of their own - the pickers of a calendar, a standalone dial, a
+   browse button, the boxes of a code, the frame of an editor - saying nothing, then a reason of the page's, then the one of a form. *@
+
+<PageTitle>Input errors E2E</PageTitle>
+
+<h1>Input errors</h1>
+
+<E2EStatus />
+
+<button id="ie-refuse" @onclick="() => _message = Refused">Refuse</button>
+<button id="ie-accept" @onclick="() => _message = null">Accept</button>
+
+<div style="--bit-Calendar-invalid-color: rgb(1, 2, 3); --bit-CodeEditor-invalid-color: rgb(1, 2, 3); --bit-BlockEditor-invalid-color: rgb(1, 2, 3)">
+    <EditForm id="ie-form" Model="_model" novalidate>
+        <DataAnnotationsValidator />
+
+        <BitCalendar Id="ie-calendar" TimeZone="TimeZoneInfo.Utc" Culture="CultureInfo.InvariantCulture" StartingValue="_start"
+                     ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Day" />
+        <BitCircularTimePicker Id="ie-time" Label="Time" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Time" />
+        <div id="ie-dial">
+            <BitCircularTimePicker Standalone Label="Dial" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Dial" />
+        </div>
+        <BitFileUpload Id="ie-upload" Label="Upload" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Files" />
+        <BitOtpInput Id="ie-code" Label="Code" Length="4" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Code" />
+        <BitTagsInput Id="ie-tags" Label="Tags" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Tags" />
+        <BitBlockEditor Id="ie-document" Label="Document" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Document" />
+        <BitCodeEditor Id="ie-script" Label="Script" Style="--bit-CodeEditor-height: 6rem" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Script" />
+        <BitMarkdownEditor Id="ie-markdown" Label="Markdown" Height="6rem" MinHeight="6rem" ShowValidationMessage ErrorMessage="@_message" @bind-Value="_model.Markdown" />
+
+        <button id="ie-submit" type="submit">Submit</button>
+    </EditForm>
+</div>
+
+@code {
+    private const string Refused = "The server refused this, for a reason it goes on about for long enough to be wider than any of the pickers it is written under.";
+
+    private string? _message;
+    private readonly Model _model = new();
+    private readonly DateTimeOffset _start = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private sealed class Model
+    {
+        private const string Missing = "This is missing.";
+
+        [Required(ErrorMessage = Missing)] public DateTimeOffset? Day { get; set; }
+        [Required(ErrorMessage = Missing)] public TimeSpan? Time { get; set; }
+        [Required(ErrorMessage = Missing)] public TimeSpan? Dial { get; set; }
+        [Required(ErrorMessage = Missing)] public string? Files { get; set; }
+        [Required(ErrorMessage = Missing)] public string? Code { get; set; }
+        [Required(ErrorMessage = Missing)] public ICollection<string>? Tags { get; set; }
+        [Required(ErrorMessage = Missing)] public BitBlockDocument? Document { get; set; }
+        [Required(ErrorMessage = Missing)] public string? Script { get; set; }
+        [Required(ErrorMessage = Missing)] public string? Markdown { get; set; }
+    }
+}

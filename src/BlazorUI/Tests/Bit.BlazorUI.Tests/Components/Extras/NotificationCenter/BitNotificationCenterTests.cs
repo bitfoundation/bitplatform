@@ -218,6 +218,26 @@ public class BitNotificationCenterTests : BunitTestContext
         center.WaitForAssertion(() => Assert.HasCount(1, center.FindAll(".bit-ntc-emp")));
         Assert.IsEmpty(center.FindAll(".bit-ntc-clr"));
         Assert.AreEqual(0, center.Instance.UnreadCount);
+
+        // The button went away with the focus on it, which goes on to what the panel says in its place.
+        var focused = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Last();
+        Assert.AreEqual(center.Find(".bit-ntc-emp").Id, focused.Arguments[0]);
+        Assert.AreEqual("-1", center.Find(".bit-ntc-emp").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
+    public async Task BitNotificationCenterShouldLeaveTheFocusAloneWhenThePageClearsTheHistory()
+    {
+        var service = RegisterService();
+        var center = RenderComponent<BitNotificationCenter>();
+        await service.Info("first");
+        Bell(center).Click();
+        var before = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count;
+
+        await center.InvokeAsync(service.ClearHistory);
+
+        center.WaitForAssertion(() => Assert.HasCount(1, center.FindAll(".bit-ntc-emp")));
+        Assert.AreEqual(before, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
     }
 
     [TestMethod]

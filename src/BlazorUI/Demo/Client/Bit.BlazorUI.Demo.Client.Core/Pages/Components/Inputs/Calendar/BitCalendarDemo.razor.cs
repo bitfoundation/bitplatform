@@ -58,7 +58,7 @@ public partial class BitCalendarDemo
             Name = "DateFormat",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The format the selected date is written in as text: the value's text form in a form (and the format such a text is parsed with), the screen-reader announcement of a selection and the heading of the event details dialog. Defaults to the short date pattern of the Culture."
+            Description = "The format the selected date is written in as text (and such a text is parsed with): the screen-reader announcement of a selection and the heading of the event details dialog. Defaults to the short date pattern of the Culture."
         },
         new()
         {
@@ -94,6 +94,27 @@ public partial class BitCalendarDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Disables every day before today, exactly as a MinDate of now would. When both are set, the later of the two bounds wins. Today stays selectable, and a time picker on screen is held to the hours of it from this very minute on.",
+        },
+        new()
+        {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the pickers, ahead of the footer, saying why the value was rejected - by a server, a rule spanning two fields - which marks the calendar invalid in the same way Invalid does. The days grid is described by it, and a live region announces it the moment it shows up. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The days grid references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the calendar invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
         },
         new()
         {
@@ -295,6 +316,13 @@ public partial class BitCalendarDemo
             Type = "int",
             DefaultValue = "1",
             Description = "The step, in hours, the spin buttons move the hour by. A step greater than 1 lays a grid over the day, starting at midnight, that every hour the picker produces sits on. The buttons, the keys and what is typed into the hour are all held to it.",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the calendar as invalid, giving a value rejected by something other than the cascading EditContext the same look and the same aria-invalid that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state.",
         },
         new()
         {
@@ -594,6 +622,13 @@ public partial class BitCalendarDemo
         },
         new()
         {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the pickers, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the calendar. The days grid references them through aria-describedby, so they are read out whenever the grid is entered; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
+        },
+        new()
+        {
             Name = "ShowWeekNumbers",
             Type = "bool",
             DefaultValue = "false",
@@ -847,6 +882,20 @@ public partial class BitCalendarDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the wrapper of the FooterTemplate of the BitCalendar."
+                },
+                new()
+                {
+                    Name = "ErrorMessageContainer",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message container of the calendar.",
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message text of the calendar.",
                 },
                 new()
                 {
@@ -1531,6 +1580,12 @@ public partial class BitCalendarDemo
         },
         new()
         {
+            Name = "--bit-Calendar-invalid-color",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
+            Description = "Outline around the pickers and focus ring of an invalid calendar, and its error message.",
+        },
+        new()
+        {
             Name = "--bit-Calendar-hover-background",
             DefaultValue = "--bit-clr-bg-pri-hover",
             Description = "Background of a cell or button on hover (pointer devices only).",
@@ -1804,4 +1859,10 @@ public partial class BitCalendarDemo
     {
         SuccessMessage = string.Empty;
     }
+
+    private DateTimeOffset? appointmentDate = new DateTimeOffset(new DateTime(2026, 6, 1));
+
+    private string? AppointmentError => appointmentDate?.DayOfWeek is DayOfWeek.Monday
+                                            ? "The office is closed on Mondays. Pick another day."
+                                            : null;
 }

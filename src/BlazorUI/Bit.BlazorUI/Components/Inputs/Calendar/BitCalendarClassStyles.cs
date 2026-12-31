@@ -23,6 +23,16 @@ public class BitCalendarClassStyles
     public string? Footer { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the container of the error message of the BitCalendar.
+    /// </summary>
+    public string? ErrorMessageContainer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the text of the error message of the BitCalendar.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the day-picker's wrapper of the BitCalendar.
     /// </summary>
     public string? DayPickerWrapper { get; set; }

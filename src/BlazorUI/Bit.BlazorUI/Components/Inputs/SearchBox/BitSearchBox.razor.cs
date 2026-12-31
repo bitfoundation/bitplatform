@@ -230,10 +230,12 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     public string? ErrorMessage { get; set; }
 
     /// <summary>
-    /// The text a screen reader is given for an <see cref="ErrorMessageTemplate"/>, which is free to render
-    /// anything at all and so has no text of its own. It is announced through the live region of the component
-    /// the moment the template shows up, in place of the default "Invalid input", and the input references it
-    /// through its aria-describedby attribute, so the same reason is read out on every later focus too.
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the component the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for
+    /// the forced state, whose reason is usually explained (and announced) elsewhere - and the input references
+    /// it through its aria-describedby attribute, so the same reason is read out on every later focus too.
     /// A plain <see cref="ErrorMessage"/> is its own text and never uses it.
     /// </summary>
     /// <remarks>
@@ -332,6 +334,14 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     /// Sets the inputmode html attribute of the input element.
     /// </summary>
     [Parameter] public BitInputMode? InputMode { get; set; }
+
+    /// <summary>
+    /// Marks the search box as invalid without an <c>EditContext</c> having said so, giving it the same look and the
+    /// same <c>aria-invalid</c> attribute a failing validation gives it. Setting <see cref="ErrorMessage"/> implies it.
+    /// It says nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The text of the label of the search box.
@@ -962,17 +972,20 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     // Whether the error line under the field is rendered, for the app's own message or for the EditContext's.
     private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
 
-    // An ErrorMessage the app sets itself is the same rejection a failing validation is, told a different way.
-    protected override bool HasError => HasErrorMessage;
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
 
     // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain
-    // message (see the markup) and is free to render anything at all. A whitespace label is no label -
-    // announcing it would leave the field sounding accepted.
-    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue() && ErrorMessageTemplate is not null;
+    // message (see the markup) and is free to render anything at all, or the forced state without a message.
+    // A whitespace label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
 
     // What the live region says of the rejection, always matching what is on screen: a plain message is its own
     // text, while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than
-    // left in silence.
+    // left in silence. The forced state is the one rejection only announced with a label of its own, its reason
+    // being explained - and announced - elsewhere.
     private string? ErrorLiveText => HasErrorAriaLabel ? ErrorMessageAriaLabel
                                      : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
                                      : ErrorMessage.HasValue() ? ErrorMessage
@@ -1004,9 +1017,11 @@ public partial class BitSearchBox : BitTextInputBase<string?>
             return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
-                // text to describe the field with at all. It only ever speaks for a template, which leaves no
-                // room for the messages of the EditContext on screen.
-                HasErrorAriaLabel ? _ErrorLabelId : HasErrorLine ? _ErrorId : null,
+                // text to describe the field with at all. The forced state's label gives way to a message of the
+                // EditContext on screen, which is the text the reader can see.
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
+                    : null,
                 HasDescription ? _DescriptionId : null,
                 AriaDescription.HasValue() ? _AriaDescriptionId : null);
         }

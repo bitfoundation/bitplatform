@@ -36,6 +36,11 @@ public class BitMarkdownEditorClassStyles
     public string? Preview { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitMarkdownEditor.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the description of the BitMarkdownEditor.
     /// </summary>
     public string? Description { get; set; }

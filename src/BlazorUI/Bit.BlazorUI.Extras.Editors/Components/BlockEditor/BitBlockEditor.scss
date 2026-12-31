@@ -10,6 +10,8 @@
 //   --bit-BlockEditor-padding             space around the blocks                      (default: spacing(1.5) spacing(2))
 //   --bit-BlockEditor-block-gap           space between two blocks                     (default: spacing(0.5))
 //   --bit-BlockEditor-focus-color         ring around the document while it has focus  (default: $clr-pri-focus)
+//   --bit-BlockEditor-invalid-color       border and focus ring of an invalid document, and its
+//                                         error message      (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-BlockEditor-placeholder-color   placeholder of an empty block                (default: $clr-fg-sec)
 //   --bit-BlockEditor-muted-color         list markers, a ticked task, a caption       (default: $clr-fg-sec)
 //   --bit-BlockEditor-quote-border-color  bar beside a quote                           (default: $clr-brd-pri)
@@ -76,6 +78,23 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
         user-select: none;
         -webkit-user-select: none;
     }
+}
+
+// A document the form's validation or the app rejected, and not the one of an editor nested in it.
+.bit-bke.bit-inv > .bit-bke-doc {
+    border-color: var(--bit-BlockEditor-invalid-color, #{$clr-err});
+
+    &:focus-within {
+        @include focus-ring(var(--bit-BlockEditor-invalid-color, #{$clr-err-focus}));
+    }
+}
+
+// Why it was rejected, under the document. It keeps its color while the editor is disabled: a message gone grey stops
+// reading as the reason.
+.bit-bke-erm {
+    font-size: $tg-fs-xs;
+    overflow-wrap: break-word;
+    color: var(--bit-BlockEditor-invalid-color, #{$clr-err-fg});
 }
 
 .bit-bke-blk {
@@ -342,7 +361,8 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     border: $shp-border-width dashed $clr-brd-sec;
 }
 
-.bit-bke-ann {
+.bit-bke-ann,
+.bit-bke-vhd {
     @include visually-hidden;
 }
 

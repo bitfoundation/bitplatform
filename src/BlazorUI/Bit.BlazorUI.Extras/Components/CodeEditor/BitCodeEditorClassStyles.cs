@@ -32,6 +32,11 @@ public class BitCodeEditorClassStyles
     public string? Input { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitCodeEditor.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open.
     /// </summary>
     public string? SearchPanel { get; set; }

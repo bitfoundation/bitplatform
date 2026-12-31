@@ -163,7 +163,7 @@ public partial class BitSearchBoxDemo
             Name = "ErrorMessageAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The text a screen reader is given for an ErrorMessageTemplate, which is free to render anything at all and so has no text of its own. It is announced through the live region the moment the template shows up, in place of the default \"Invalid input\", and the input references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every search box under it, so set it there only as a generic replacement for \"Invalid input\".",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. It is announced through the live region the moment the rejection shows up, and the input references it through aria-describedby, so the same reason is read out on every later focus too. A plain ErrorMessage is its own text and never uses it. Give it the reason the template shows, in the language of the page: a template switching to another reason is only announced again when this text switches along with it. Cascaded through BitParams it reaches every search box under it, so set it there only as a generic replacement for \"Invalid input\".",
         },
         new()
         {
@@ -247,6 +247,13 @@ public partial class BitSearchBoxDemo
             Description = "Sets the inputmode html attribute of the input element.",
             LinkType = LinkType.Link,
             Href = "#input-mode-enum",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the search box as invalid without an EditContext having said so, giving it the same look and the same aria-invalid a failing validation does. Setting ErrorMessage implies it. It is only announced when ErrorMessageAriaLabel gives it a reason to announce.",
         },
         new()
         {
