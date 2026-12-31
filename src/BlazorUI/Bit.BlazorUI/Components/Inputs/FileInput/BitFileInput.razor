@@ -221,7 +221,7 @@
        live region that arrives with its text already in it is the one thing screen readers are known to miss. *@
     @if (_hasLiveRegion)
     {
-        <div role="status" aria-live="polite" aria-atomic="true" class="bit-fin-vhd">@_ErrorLiveText</div>
+        <div role="status" aria-live="polite" aria-atomic="true" class="bit-fin-vhd">@ShownLiveText(_ErrorLiveText)</div>
     }
 
     @* The value's carrier in a form - the names of the valid files: what a post reads under Name and where the

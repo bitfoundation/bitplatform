@@ -57,6 +57,11 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     // out reports nothing more: its value is no longer the input's.
     private int _publishVersion;
 
+    // Whether the text of the live region is held back until the region is on the page (HoldLiveText), and whether the
+    // wait for it has started.
+    private bool _liveTextHeld;
+    private bool _liveTextReleasing;
+
     // How many commits are still waiting on the ValueChanged and OnChange of the app, and the value the last one of them
     // to finish reported: a value is only ever left unreported once every commit has settled on it, since the handlers
     // of an app can finish in another order than the commits started (see SetCurrentValueAsStringAsync).
@@ -481,6 +486,29 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     /// cascading EditContext (<see cref="ValueInvalid"/>).
     /// </summary>
     protected bool IsInvalid => ValueInvalid is true || HasError;
+
+    /// <summary>
+    /// Holds a text back from the live region that is about to be added for it, and tells whether there is one.
+    /// </summary>
+    /// <remarks>
+    /// A live region is only read out for what changes in it once it is on the page, so one added along with its text is
+    /// missed. An input whose markup writes an error parameter renders its region from the start, but nothing tells ahead
+    /// of time that a <see cref="BitParams"/> is going to hand a message down, and an empty region in every plain input
+    /// under one is not worth it. So the region is added empty, and the text follows it (<see cref="ShownLiveText"/>).
+    /// </remarks>
+    private protected bool HoldLiveText(string? text)
+    {
+        if (text is null) return false;
+
+        _liveTextHeld = true;
+
+        return true;
+    }
+
+    /// <summary>
+    /// What the live region renders of its text: nothing while <see cref="HoldLiveText"/> holds it back.
+    /// </summary>
+    private protected string? ShownLiveText(string? text) => _liveTextHeld ? null : text;
 
     /// <summary>
     /// The messages the cascading EditContext holds for the field of the input, one after another, or null while it
@@ -1160,6 +1188,30 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     }
 
 
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        base.OnAfterRender(firstRender);
+
+        if (_liveTextHeld is false || _liveTextReleasing) return;
+
+        _liveTextReleasing = true;
+
+        _ = ReleaseLiveText();
+    }
+
+    private async Task ReleaseLiveText()
+    {
+        // In WebAssembly a render right after this one lands in the same task of the browser, which then sees the region
+        // and its text arrive together.
+        await Task.Delay(100);
+
+        if (IsDisposing) return;
+
+        _liveTextHeld = false;
+
+        await InvokeAsync(StateHasChanged);
+    }
 
     protected override async ValueTask DisposeAsync(bool disposing) 
     {

@@ -94,7 +94,8 @@
 //   --bit-FileUpload-disabled-border-color      rule of a disabled browse button                (default: $clr-brd-dis)
 //
 //   --bit-FileUpload-invalid-color              role color, and focus ring, of the browse button
-//                                               while the value fails the form's validation     (default: $clr-err / $clr-err-focus)
+//                                               while the value is invalid, and the error message
+//                                               under it                       (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //
 //   The browse button colors and the disabled ones have a twin per variant, read ahead of the shared one, so a
 //   theme can set one look apart from the other two (Color still wins over both where it paints):
@@ -436,9 +437,19 @@ $upl-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
         }
     }
 
+    .bit-upl-erm,
     .bit-upl-dsc {
         text-align: center;
     }
+}
+
+// The rejection of the files as a whole is colored like the browse button it turns to the error role, so the two follow
+// one variable - read as text on the page, hence the role's foreground. It is sized like the hint it sits above, and it
+// keeps its color while the file upload is disabled: a message gone grey stops reading as the reason.
+.bit-upl-erm {
+    overflow-wrap: break-word;
+    color: var(--bit-FileUpload-invalid-color, #{$clr-err-fg});
+    font-size: var(--bit-upl-fs-fontsize, var(--bit-FileUpload-description-font-size, #{$tg-fs-xs}));
 }
 
 .bit-upl-dsc {
@@ -754,9 +765,9 @@ $upl-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     }
 }
 
-// A value the form's validation rejects turns the role to the error one, the way an explicit Color would, and ahead
-// of one: the state the input is in outranks the look it was given, as the disabled state does. The text it reads on the
-// page keeps the error role's fg: the public variable is a fill and a ring color, which as text could fall under 4.5:1.
+// A value the form's validation or the app rejects turns the role to the error one, the way an explicit Color would, and
+// ahead of one: the state the input is in outranks the look it was given, as the disabled state does. The text it reads
+// on the page keeps the error role's fg: the public variable is a fill and a ring color, which as text could fall under 4.5:1.
 .bit-upl.bit-inv:not(.bit-dis) {
     --bit-upl-clr: var(--bit-FileUpload-invalid-color, #{$clr-err});
     --bit-upl-clr-fg: #{$clr-err-fg};

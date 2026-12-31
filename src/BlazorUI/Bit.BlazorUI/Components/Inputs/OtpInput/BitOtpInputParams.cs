@@ -82,6 +82,23 @@ public partial class BitOtpInputParams : BitInputBaseParams<string?>, IBitCompon
     public string? Description { get; set; }
 
     /// <summary>
+    /// The message shown under the inputs when the app itself rejected the code, which marks the code invalid in the
+    /// same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every code the params do, whatever its template says, so set here it is only a generic replacement
+    /// for "Invalid input" in the language of the page, and it makes the forced invalid state of those announce it
+    /// too. A reason that fits one code alone belongs on that one.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Stretches the row of inputs across the available width and lets the inputs share it evenly.
     /// <br />
     /// <see cref="BitOtpInput.FullWidth"/>.
@@ -225,6 +242,13 @@ public partial class BitOtpInputParams : BitInputBaseParams<string?>, IBitCompon
     public bool? Sequential { get; set; }
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the inputs, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// Turns the whole component into a single stop of the tab order.
     /// <br />
     /// <see cref="BitOtpInput.SingleTabStop"/>.
@@ -327,6 +351,16 @@ public partial class BitOtpInputParams : BitInputBaseParams<string?>, IBitCompon
             bitOtpInput.TakeFromCascade(nameof(Description), Description, static o => o.Description, static (o, v) => o.Description = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitOtpInput.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static o => o.ErrorMessage, static (o, v) => o.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitOtpInput.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static o => o.ErrorMessageAriaLabel, static (o, v) => o.ErrorMessageAriaLabel = v);
+        }
+
         if (FullWidth.HasValue)
         {
             bitOtpInput.TakeFromCascade(nameof(FullWidth), FullWidth.Value, static o => o.FullWidth, static (o, v) => o.FullWidth = v);
@@ -420,6 +454,11 @@ public partial class BitOtpInputParams : BitInputBaseParams<string?>, IBitCompon
         if (Sequential.HasValue)
         {
             bitOtpInput.TakeFromCascade(nameof(Sequential), Sequential.Value, static o => o.Sequential, static (o, v) => o.Sequential = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitOtpInput.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static o => o.ShowValidationMessage, static (o, v) => o.ShowValidationMessage = v);
         }
 
         if (SingleTabStop.HasValue)

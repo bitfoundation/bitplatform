@@ -232,6 +232,23 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
     public string? DuplicateErrorMessage { get; set; }
 
     /// <summary>
+    /// The message shown under the browse button when the app itself rejected the files as a whole, which marks the
+    /// file upload invalid in the same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every file upload the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// announce it too. A reason that fits one file upload alone belongs on that one.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The message shown for failed file removes.
     /// </summary>
     public string? FailedRemoveMessage { get; set; }
@@ -273,6 +290,12 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
     /// Whether to hide the default browse button label from the UI.
     /// </summary>
     public bool? HideLabel { get; set; }
+
+    /// <summary>
+    /// Marks the file upload as invalid, giving it the same look and the same <c>aria-invalid</c> attribute that a
+    /// failing data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// The text of the browse button. Setting it to an empty string hides the button altogether.
@@ -533,6 +556,13 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
     /// the list and deletes an uploaded one from the server through the <see cref="RemoveUrl"/>.
     /// </summary>
     public bool? ShowRemoveButton { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the browse button, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the file upload, applied to the browse button and the file list items.
@@ -823,6 +853,16 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
             bitFileUpload.TakeFromCascade(nameof(DuplicateErrorMessage), DuplicateErrorMessage!, static f => f.DuplicateErrorMessage, static (f, v) => f.DuplicateErrorMessage = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitFileUpload.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static f => f.ErrorMessage, static (f, v) => f.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitFileUpload.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static f => f.ErrorMessageAriaLabel, static (f, v) => f.ErrorMessageAriaLabel = v);
+        }
+
         if (FailedRemoveMessage.HasValue())
         {
             bitFileUpload.TakeFromCascade(nameof(FailedRemoveMessage), FailedRemoveMessage!, static f => f.FailedRemoveMessage, static (f, v) => f.FailedRemoveMessage = v);
@@ -856,6 +896,11 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
         if (HideLabel.HasValue)
         {
             bitFileUpload.TakeFromCascade(nameof(HideLabel), HideLabel.Value, static f => f.HideLabel, static (f, v) => f.HideLabel = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitFileUpload.TakeFromCascade(nameof(Invalid), Invalid.Value, static f => f.Invalid, static (f, v) => f.Invalid = v);
         }
 
         if (Label.HasValue())
@@ -1045,6 +1090,11 @@ public partial class BitFileUploadParams : BitInputBaseParams<string?>, IBitComp
         if (ShowRemoveButton.HasValue)
         {
             bitFileUpload.TakeFromCascade(nameof(ShowRemoveButton), ShowRemoveButton.Value, static f => f.ShowRemoveButton, static (f, v) => f.ShowRemoveButton = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitFileUpload.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static f => f.ShowValidationMessage, static (f, v) => f.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

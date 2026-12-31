@@ -52,6 +52,8 @@ public class BitInputNameContractTests : BunitTestContext
 
     public static IEnumerable<object[]> InputTypes => Inputs.Keys.Select(type => new object[] { type });
 
+    internal static IReadOnlyDictionary<string, object?> ParametersOf(Type type) => Inputs[type];
+
     [TestMethod]
     [DynamicData(nameof(InputTypes))]
     public void AnInputShouldRenderAFormControlUnderItsName(Type type)

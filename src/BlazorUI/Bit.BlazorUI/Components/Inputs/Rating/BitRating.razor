@@ -228,7 +228,7 @@
        value at every step, and a reason that holds for each of them would be read out at each of them. *@
     @if (_hasLiveRegion)
     {
-        <span role="status" aria-live="polite" aria-atomic="true" class="bit-rtg-alb">@_LiveErrorText</span>
+        <span role="status" aria-live="polite" aria-atomic="true" class="bit-rtg-alb">@ShownLiveText(_LiveErrorText)</span>
     }
 
     @* A read-only rating named by reference - its own visible label or an element elsewhere on the page -

@@ -108,8 +108,9 @@
  *                                                                                  (default: $clr-bg-dis)
  *   --bit-CircularTimePicker-disabled-border-color        border of the disabled field
  *                                                                                  (default: $clr-brd-dis)
- *   --bit-CircularTimePicker-invalid-color                border and icon of a field that failed validation
- *                                                                                  (default: $clr-err)
+ *   --bit-CircularTimePicker-invalid-color                border and icon of an invalid field, the rule around an
+ *                                                         invalid standalone dial, and the error message
+ *                                                                                  (default: $clr-err / $clr-err-fg)
  *
  * A parameter written on the picker wins over the variable that restyles what it sets: an explicit Color over
  * the accent, text and focus colors and over every color above that defaults to them (the toolbar, the
@@ -283,7 +284,7 @@ $ctp-private-properties: rl-clr, rl-fg, rl-text, rl-focus, inp-h, inp-fs, lbl-fs
         }
     }
 
-    // A value the EditContext rejected on a standalone picker, which has no field with a border to redden -
+    // A value the EditContext or the app rejected on a standalone picker, which has no field with a border to redden -
     // so the rule is drawn around the dial itself, and its focus ring follows into the error color so a
     // keyboard user is not shown two different states at once.
     &.bit-inv {
@@ -472,6 +473,16 @@ $ctp-private-properties: rl-clr, rl-fg, rl-text, rl-focus, inp-h, inp-fs, lbl-fs
     overflow: hidden auto;
     border-radius: var(--bit-CircularTimePicker-callout-radius, #{$shp-radius-popup});
     background-color: var(--bit-CircularTimePicker-callout-background, #{$clr-bg-pri});
+}
+
+// Why the time was rejected, under the field or the standalone dial. The color is read off the public variable here
+// rather than off --bit-ctp-clr-err: under a dial the message sits beside the root and the callout, which declare it.
+.bit-ctp-erm {
+    font-size: $tg-fs-xs;
+    padding-top: spacing(0.5);
+    overflow-wrap: break-word;
+    font-family: $tg-font-family;
+    color: var(--bit-CircularTimePicker-invalid-color, #{$clr-err-fg});
 }
 
 // Announced but never drawn: clipped rather than sized to nothing or hidden outright, both of which take the

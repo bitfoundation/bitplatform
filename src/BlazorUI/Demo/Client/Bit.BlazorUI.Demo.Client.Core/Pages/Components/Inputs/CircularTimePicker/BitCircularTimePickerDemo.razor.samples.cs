@@ -269,8 +269,8 @@ private async Task OpenCallout()
         <BitCircularTimePicker @bind-Value=""formValidationCircularTimePickerModel.Time""
                                AllowTextInput
                                Placeholder=""Select a time""
-                               Label=""Time required"" />
-        <ValidationMessage For=""@(() => formValidationCircularTimePickerModel.Time)"" />
+                               Label=""Time required""
+                               ShowValidationMessage />
     </div>
     <br />
     <BitButton ButtonType=""BitButtonType.Submit"">
@@ -296,8 +296,8 @@ private async Task OpenCallout()
                                Label=""Custom error messages""
                                InvalidErrorMessage=""That is not a time - write it as HH:mm.""
                                OutOfRangeErrorMessage=""Please enter a time between 08:00 and 18:00.""
-                               DisallowedTimeErrorMessage=""Appointments start on the quarter hour."" />
-        <ValidationMessage For=""@(() => formValidationCircularTimePickerModel.Time)"" />
+                               DisallowedTimeErrorMessage=""Appointments start on the quarter hour.""
+                               ShowValidationMessage />
     </div>
     <br />
     <div class=""validation-summary"">
@@ -308,10 +308,13 @@ private async Task OpenCallout()
 <EditForm Model=""standaloneValidationModel"" OnValidSubmit=""HandleValidSubmit"">
     <DataAnnotationsValidator />
     <BitCircularTimePicker @bind-Value=""standaloneValidationModel.Time"" Standalone Required
-                           Label=""Standalone & required"" ShowClearButton />
-    <ValidationMessage For=""@(() => standaloneValidationModel.Time)"" />
+                           Label=""Standalone & required"" ShowClearButton ShowValidationMessage />
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
-</EditForm>";
+</EditForm>
+
+<BitCircularTimePicker Label=""Handover time""
+                       DefaultValue=""@(new TimeSpan(9, 0, 0))""
+                       ErrorMessage=""That slot was taken while you were choosing."" />";
     private readonly string example18CsharpCode = @"
 public class FormValidationCircularTimePickerModel
 {

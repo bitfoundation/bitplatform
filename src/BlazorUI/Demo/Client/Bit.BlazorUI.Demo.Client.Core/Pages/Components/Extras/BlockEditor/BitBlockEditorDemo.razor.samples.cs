@@ -123,6 +123,44 @@ private BitBlockDocument? customDocument = new(
 private readonly BitBlockDocument readOnlyDocument = BitBlockDocument.FromMarkdown(""# Read me\n\nThis document cannot be changed here.\n\n- [x] Checked\n- [ ] Not checked"");";
 
     private readonly string example10RazorCode = @"
+<EditForm Model=""planModel"" OnValidSubmit=""() => planSaved = true"" OnInvalidSubmit=""() => planSaved = false"">
+    <DataAnnotationsValidator />
+    <BitBlockEditor @bind-Value=""planModel.Plan"" Label=""Plan"" Placeholder=""What comes first?"" ShowValidationMessage />
+    <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
+    @if (planSaved)
+    {
+        <div>The plan was submitted.</div>
+    }
+</EditForm>
+
+<BitBlockEditor @bind-Value=""commentDocument"" @bind-Value:after=""() => commentError = null""
+                Label=""Comment"" ErrorMessage=""@commentError"" />
+<BitButton Variant=""BitVariant.Outline"" OnClick=""SaveComment"">Save comment</BitButton>";
+    private readonly string example10CsharpCode = @"
+public class PlanModel : IValidatableObject
+{
+    public BitBlockDocument? Plan { get; set; }
+
+    // A document whose text was deleted still holds an empty paragraph, so it is asked for its text rather than for null.
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (string.IsNullOrWhiteSpace(Plan?.ToMarkdown()))
+        {
+            yield return new ValidationResult(""Write the plan before submitting it."", [nameof(Plan)]);
+        }
+    }
+}
+
+private readonly PlanModel planModel = new();
+private bool planSaved;
+
+private BitBlockDocument? commentDocument = BitBlockDocument.FromMarkdown(""Buy **now**!"");
+private string? commentError;
+
+// Stands in for a server round trip that refuses the content.
+private void SaveComment() => commentError = ""The server refused the comment: it reads like spam."";";
+
+    private readonly string example11RazorCode = @"
 <style>
     .custom-document {
         border-style: dashed;
@@ -137,13 +175,13 @@ private readonly BitBlockDocument readOnlyDocument = BitBlockDocument.FromMarkdo
                 Style=""--bit-BlockEditor-background:var(--bit-clr-bg-sec);--bit-BlockEditor-border-radius:1rem;--bit-BlockEditor-quote-border-color:var(--bit-clr-pri)"" />
 <BitBlockEditor Value=""styleDocument""
                 Classes=""@(new() { Document = ""custom-document"", Text = ""custom-text"" })"" />";
-    private readonly string example10CsharpCode = @"
+    private readonly string example11CsharpCode = @"
 private readonly BitBlockDocument styleDocument = BitBlockDocument.FromMarkdown(""### Styled\n\n> A quote with its own bar."");";
 
-    private readonly string example11RazorCode = @"
+    private readonly string example12RazorCode = @"
 <div dir=""rtl"">
     <BitBlockEditor Dir=""BitDir.Rtl"" Value=""rtlDocument"" Placeholder=""چیزی بنویسید..."" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly BitBlockDocument rtlDocument = BitBlockDocument.FromMarkdown(""## سلام\n\n- یک\n- دو"");";
 }

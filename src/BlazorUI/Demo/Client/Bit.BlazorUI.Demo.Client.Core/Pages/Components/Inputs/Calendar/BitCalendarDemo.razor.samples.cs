@@ -334,17 +334,10 @@ private DateTimeOffset? timeZoneDate1;
 private DateTimeOffset? timeZoneDate2;";
 
     private readonly string example13RazorCode = @"
-<style>
-    .validation-message {
-        color: #c00000;
-    }
-</style>
-
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
-    <BitCalendar Required @bind-Value=""validationModel.Date"" />
-    <ValidationMessage For=""@(() => validationModel.Date)"" />
+    <BitCalendar Required ShowValidationMessage @bind-Value=""validationModel.Date"" />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     <BitButton ButtonType=""BitButtonType.Reset"" Variant=""BitVariant.Outline""
@@ -356,7 +349,9 @@ private DateTimeOffset? timeZoneDate2;";
 @if (string.IsNullOrEmpty(SuccessMessage) is false)
 {
     <BitMessage Color=""BitColor.Success"">@SuccessMessage</BitMessage>
-}";
+}
+
+<BitCalendar @bind-Value=""appointmentDate"" ErrorMessage=""@AppointmentError"" />";
     private readonly string example13CsharpCode = @"
 public class BitCalendarValidationModel
 {
@@ -378,7 +373,13 @@ private async Task HandleValidSubmit()
 private void HandleInvalidSubmit()
 {
     SuccessMessage = string.Empty;
-}";
+}
+
+private DateTimeOffset? appointmentDate = new DateTimeOffset(new DateTime(2026, 6, 1));
+
+private string? AppointmentError => appointmentDate?.DayOfWeek is DayOfWeek.Monday
+                                        ? ""The office is closed on Mondays. Pick another day.""
+                                        : null;";
 
     private readonly string example14RazorCode = @"
 <BitCalendar AriaLabel=""Departure date"" ShowTimePicker ShowWeekNumbers

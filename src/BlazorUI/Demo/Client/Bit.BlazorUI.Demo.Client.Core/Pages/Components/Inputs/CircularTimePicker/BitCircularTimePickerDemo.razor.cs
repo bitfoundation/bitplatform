@@ -187,6 +187,27 @@ public partial class BitCircularTimePickerDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the field (under the dial, with Standalone), saying why the value was rejected - by a server, a rule spanning two fields - which marks the picker invalid in the same way Invalid does. The input (the dial, with Standalone) is described by it, and a live region announces it the moment it shows up. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The input (the dial, with Standalone) references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the picker invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "HasBorder",
             Type = "bool",
             DefaultValue = "true",
@@ -235,6 +256,13 @@ public partial class BitCircularTimePickerDemo
             Type = "RenderFragment?",
             DefaultValue = "null",
             Description = "Custom markup for the glyph of the field, which wins over Icon and IconName."
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the picker as invalid, giving a value rejected by something other than the cascading EditContext the same look and the same aria-invalid that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state.",
         },
         new()
         {
@@ -438,6 +466,13 @@ public partial class BitCircularTimePickerDemo
             Type = "bool",
             DefaultValue = "false",
             Description = "Adds the seconds to the picker: a third ring the dial moves on to after the minute, a third part in the toolbar, and the seconds of the value kept instead of zeroed."
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the field (under the dial, with Standalone), where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the picker. The input (the dial, with Standalone) references them through aria-describedby, so they are read out whenever it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -666,6 +701,20 @@ public partial class BitCircularTimePickerDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the icon of the BitCircularTimePicker."
+                },
+                new()
+                {
+                    Name = "ErrorMessageContainer",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message container of the circular time picker.",
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message text of the circular time picker.",
                 },
                 new()
                 {
@@ -1189,8 +1238,8 @@ public partial class BitCircularTimePickerDemo
         new()
         {
             Name = "--bit-CircularTimePicker-invalid-color",
-            DefaultValue = "--bit-clr-err",
-            Description = "The border and the icon of a field whose value failed validation."
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
+            Description = "The border and the icon of an invalid field, the rule around an invalid standalone dial, and the error message."
         }
     ];
 

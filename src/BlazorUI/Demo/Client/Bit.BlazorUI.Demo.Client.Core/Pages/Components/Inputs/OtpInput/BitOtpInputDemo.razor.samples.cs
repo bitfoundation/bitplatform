@@ -217,20 +217,13 @@ private async Task HandleClearClick()
 }";
 
     private readonly string example14RazorCode = @"
-<style>
-    .validation-message {
-        color: red;
-        font-size: 0.75rem;
-    }
-</style>
-
 @if (formIsValidSubmit is false)
 {
     <EditForm Model=""validationOtpInputModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
         <DataAnnotationsValidator />
 
-        <BitOtpInput Label=""Submitted by hand"" Length=""6"" @bind-Value=""validationOtpInputModel.OtpValue"" />
-        <ValidationMessage For=""() => validationOtpInputModel.OtpValue"" />
+        <BitOtpInput Label=""Submitted by hand"" Length=""6"" ShowValidationMessage
+                     @bind-Value=""validationOtpInputModel.OtpValue"" />
 
         <BitButton Style=""margin-top: 10px;"" ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     </EditForm>
@@ -249,8 +242,7 @@ else
         <DataAnnotationsValidator />
 
         <BitOtpInput Label=""Submitted on fill"" Length=""6"" Type=""BitInputType.Number"" AutoSubmit
-                     @bind-Value=""autoSubmitOtpInputModel.OtpValue"" />
-        <ValidationMessage For=""() => autoSubmitOtpInputModel.OtpValue"" />
+                     ShowValidationMessage @bind-Value=""autoSubmitOtpInputModel.OtpValue"" />
     </EditForm>
 }
 else
@@ -299,7 +291,13 @@ private void HandleAutoSubmit()
 
 <BitStack Horizontal FitWidth Gap=""0.5rem"">
     <BitButton Variant=""BitVariant.Outline"" OnClick=""HandleLoadingDemoRetry"">Clear & retry</BitButton>
-</BitStack>";
+</BitStack>
+
+<BitOtpInput Label=""Backup code"" Length=""6""
+             Type=""BitInputType.Number""
+             Description=""One of the codes you saved. Try 654321.""
+             ErrorMessage=""@backupCodeError""
+             OnFill=""HandleBackupCodeFill"" />";
     private readonly string example15CsharpCode = @"
 private bool isLoading;
 private bool loadingInvalid;
@@ -332,6 +330,13 @@ private async Task HandleLoadingDemoRetry()
 
     await loadingOtpInput.Clear();
     await loadingOtpInput.FocusAsync();
+}
+
+private string? backupCodeError;
+
+private void HandleBackupCodeFill(string? value)
+{
+    backupCodeError = value == ""654321"" ? null : ""That code was used already, or is not one of yours."";
 }";
 
     private readonly string example16RazorCode = @"

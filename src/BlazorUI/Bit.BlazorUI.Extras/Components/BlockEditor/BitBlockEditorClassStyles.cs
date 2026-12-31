@@ -21,6 +21,11 @@ public class BitBlockEditorClassStyles
     public string? Document { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitBlockEditor.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for each block of the BitBlockEditor: the shell holding its marker, its text or view,
     /// and its children.
     /// </summary>

@@ -224,6 +224,27 @@ public partial class BitTagsInputDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "A line under the field, ahead of the description, saying why the value was rejected - by a server, a rule spanning two fields - which marks the field invalid in the same way Invalid does. The input is described by it, and a live region announces it the moment it shows up. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set. It is about the tags as a whole: why the last tag typed was refused is what ShowInvalidMessage shows.",
+        },
+        new()
+        {
+            Name = "ErrorMessageAriaLabel",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The text a screen reader is given for a rejection with no text of its own: an ErrorMessageTemplate, in place of the default \"Invalid input\", or the forced Invalid state, which is only announced when this is set. The input references it through its aria-describedby as well. A plain ErrorMessage is its own text and never uses it.",
+        },
+        new()
+        {
+            Name = "ErrorMessageTemplate",
+            Type = "RenderFragment?",
+            DefaultValue = "null",
+            Description = "Custom content of the error message, replacing the plain ErrorMessage text and marking the field invalid in the same way. It is announced through ErrorMessageAriaLabel, or as \"Invalid input\" when that is not set.",
+        },
+        new()
+        {
             Name = "FixedTagAriaDescription",
             Type = "string?",
             DefaultValue = "null",
@@ -267,6 +288,13 @@ public partial class BitTagsInputDemo
             Description = "Sets the inputmode html attribute of the input element, which decides the virtual keyboard a phone opens over the field. It changes nothing about what the field accepts - that is what Pattern and Validator are for - only about which keys the user is given to type it with.",
             LinkType = LinkType.Link,
             Href = "#input-mode-enum",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the field as invalid, giving a value rejected by something other than the cascading EditContext the same look and the same aria-invalid that a failing data annotation gives it. Pair it with ErrorMessage to say what is wrong; a message on its own already implies this state.",
         },
         new()
         {
@@ -639,6 +667,13 @@ public partial class BitTagsInputDemo
         },
         new()
         {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the field, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the field. The input references them through aria-describedby, so they are read out whenever it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage or ErrorMessageTemplate of the app's own wins the place while it is set.",
+        },
+        new()
+        {
             Name = "Size",
             Type = "BitSize?",
             DefaultValue = "null",
@@ -939,7 +974,7 @@ public partial class BitTagsInputDemo
         {
             Name = "--bit-TagsInput-invalid-color",
             DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
-            Description = "Rule and helper text of a field failing validation and its focus ring, and the mark a refused tag leaves on the field and on the chip it collided with.",
+            Description = "Rule, focus ring and error message of an invalid field, its helper text where there is no message to say why, and the mark a refused tag leaves on the field and on the chip it collided with.",
         },
         new()
         {
@@ -1567,6 +1602,20 @@ public partial class BitTagsInputDemo
                 },
                 new()
                 {
+                    Name = "ErrorMessageContainer",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message container of the tags input.",
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message text of the tags input.",
+                },
+                new()
+                {
                     Name = "InvalidMessage",
                     Type = "string?",
                     DefaultValue = "null",
@@ -1761,6 +1810,12 @@ public partial class BitTagsInputDemo
     private string? eventsLog;
 
     private BitTagsInput apiTagsInput = default!;
+
+    private ICollection<string>? excludedTags;
+    private string? ExcludedTagsError
+        => boundTags?.FirstOrDefault(tag => excludedTags?.Contains(tag) is true) is { } tag
+            ? $"\"{tag}\" is both added and left out."
+            : null;
 
     private bool formSubmitted;
     private readonly ValidationTagsInputModel validationModel = new();

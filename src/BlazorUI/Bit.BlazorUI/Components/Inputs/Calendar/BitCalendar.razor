@@ -6,10 +6,12 @@
     var todayYear = _culture.DateTimeFormat.Calendar.GetYear(today);
     var todayMonth = _culture.DateTimeFormat.Calendar.GetMonth(today);
     var focusableDay = GetFocusableDay();
-    var isInvalid = ValueInvalid is true;
+    var isInvalid = IsInvalid;
     // A calendar that picks nothing (disabled, read-only) asks for nothing, the way a disabled field is never a
     // required one.
     var isRequired = Required && Disabled is false && ReadOnly is false;
+    // What is wrong with the date is the first thing to hear about it on entering the days.
+    var daysDescribedBy = JoinTokenLists(ErrorDescriptionId, isRequired ? _RequiredId : null);
 
     var prevMonthNavIconCss = BitIconInfo.GetCss(PrevMonthNavIcon, PrevMonthNavIconName ?? "Up");
     var nextMonthNavIconCss = BitIconInfo.GetCss(NextMonthNavIcon, NextMonthNavIconName ?? "Up bit-ico-r180");
@@ -177,7 +179,7 @@
                          aria-readonly="@(ReadOnly ? "true" : null)"
                          aria-disabled="@(Disabled ? "true" : null)"
                          aria-invalid="@(isInvalid ? "true" : null)"
-                         aria-describedby="@(isRequired ? _RequiredId : null)"
+                         aria-describedby="@daysDescribedBy"
                          style="@Styles?.DaysGrid"
                          class="bit-cal-grd @Classes?.DaysGrid">
                         <div role="row" style="@Styles?.DaysHeaderRow" class="bit-cal-dgh @Classes?.DaysHeaderRow">
@@ -745,6 +747,30 @@
         }
     </div>
 
+    @* What is wrong with the date sits right under the pickers the error outline is drawn around, ahead of the footer.
+       It carries no live role of its own - the region below is what announces the app's message, so it is never read
+       out twice. The messages of the EditContext (ShowValidationMessage) take the same line while the app has none. *@
+    @if (HasErrorLine)
+    {
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-cal-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_ErrorLabelId" class="bit-cal-sdt">@ErrorMessageAriaLabel</span>
+    }
+
     @if (FooterTemplate is not null)
     {
         <div style="@Styles?.Footer" class="bit-cal-ftr @Classes?.Footer">@FooterTemplate</div>
@@ -828,6 +854,16 @@
                 </ul>
             </div>
         </div>
+    }
+
+    @* The rejection the app asserted is announced out of a region of its own: text only, never ErrorMessageTemplate
+       itself, which is arbitrary markup meant to be seen - a template is announced through ErrorMessageAriaLabel, or
+       as a bare "Invalid input". Once wired for an error message the region is rendered whether or not it has
+       anything to say, because a live region that arrives with its text already in it is the one thing screen readers
+       are known to miss. *@
+    @if (_hasLiveRegion)
+    {
+        <div role="status" aria-live="polite" aria-atomic="true" class="bit-cal-sdt">@ShownLiveText(LiveErrorText)</div>
     }
 
     @* What a plain form posts under the Name, which no text of the calendar carries: nothing while it is disabled, like any

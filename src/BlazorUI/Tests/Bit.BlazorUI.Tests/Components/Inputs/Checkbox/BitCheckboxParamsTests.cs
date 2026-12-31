@@ -245,7 +245,8 @@ public class BitCheckboxParamsTests : BunitTestContext
         Assert.AreEqual("Not available on the free plan.", component.Find(".bit-chb-erm").TextContent.Trim());
         Assert.IsTrue(component.Find(".bit-chb").ClassList.Contains("bit-inv"));
         Assert.IsTrue(component.Find(".bit-chb").ClassList.Contains("bit-chb-her"));
-        Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        component.WaitForAssertion(() => Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim()));
     }
 
     /// <summary>

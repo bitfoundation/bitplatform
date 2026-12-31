@@ -564,11 +564,18 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // of the page a screen reader has already read past by the time it appears.
         if (ErrorMessage != _lastErrorMessage)
         {
+            // A message taken back is not left in the region for a reader to come across, whatever else it says is.
+            var announced = _lastErrorMessage.HasValue() && _announcement?.TrimEnd('\u200B') == _lastErrorMessage;
+
             _lastErrorMessage = ErrorMessage;
 
             if (ErrorMessage.HasValue())
             {
                 Announce(ErrorMessage);
+            }
+            else if (announced)
+            {
+                _announcement = null;
             }
         }
 

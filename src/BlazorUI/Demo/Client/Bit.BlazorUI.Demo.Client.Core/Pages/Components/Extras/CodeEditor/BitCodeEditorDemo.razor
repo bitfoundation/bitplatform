@@ -297,7 +297,40 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="Validation" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                Inside an <b>EditForm</b>, <b>@@bind-Value</b> ties the editor to its field: a failing one gets the error
+                border and <code>aria-invalid</code>, and <b>ShowValidationMessage</b> shows the messages of the form under
+                the editor, so the form needs no <b>ValidationMessage</b> component. The editor is described by them through
+                <code>aria-describedby</code>, so they are read out when it takes the focus, and not as they appear: a
+                submit validates every field at once.
+            </div>
+            <br />
+            <div>
+                Outside a form, <b>ErrorMessage</b> (or <b>Invalid</b> alone) reports a rejection of your own - a server, a
+                rule of the app - in the same place, announced as it appears.
+            </div>
+            <br />
+            <div class="example-content">
+                <EditForm Model="queryModel" OnValidSubmit="() => queryRan = true" OnInvalidSubmit="() => queryRan = false" novalidate>
+                    <DataAnnotationsValidator />
+                    <BitCodeEditor @bind-Value="queryModel.Sql" Label="Query" Language="sql" Required ShowValidationMessage />
+                    <br />
+                    <BitButton ButtonType="BitButtonType.Submit">Run</BitButton>
+                    @if (queryRan)
+                    {
+                        <div>The query ran.</div>
+                    }
+                </EditForm>
+                <BitCodeEditor @bind-Value="scriptCode" @bind-Value:after="() => scriptError = null"
+                               Label="Script" Language="javascript" ErrorMessage="@scriptError" />
+                <div class="buttons">
+                    <BitButton Variant="BitVariant.Outline" OnClick="SaveScript">Save script</BitButton>
+                </div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -312,7 +345,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

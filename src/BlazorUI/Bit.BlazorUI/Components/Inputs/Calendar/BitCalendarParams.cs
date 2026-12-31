@@ -101,6 +101,23 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
     public IEnumerable<BitCalendarEvent>? Events { get; set; }
 
     /// <summary>
+    /// The message shown under the pickers when the app itself rejected the date, which marks the calendar invalid in
+    /// the same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every calendar the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// announce it too. A reason that fits one calendar alone belongs on that one.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The title (tooltip) and the accessible name of the close button of the event details dialog.
     /// </summary>
     public string? EventDetailsCloseButtonTitle { get; set; }
@@ -247,6 +264,12 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
     /// The step, in hours, the spin buttons of the time picker move the hour by.
     /// </summary>
     public int? HourStep { get; set; }
+
+    /// <summary>
+    /// Marks the calendar as invalid, giving it the same look and the same <c>aria-invalid</c> attribute that a
+    /// failing data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// The custom validation error message for the invalid value.
@@ -420,6 +443,13 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
     /// The title of the ShowTimePicker button (tooltip).
     /// </summary>
     public string? ShowTimePickerTitle { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the pickers, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
@@ -644,6 +674,16 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
             bitCalendar.TakeFromCascade(nameof(Events), Events, static c => c.Events, static (c, v) => c.Events = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitCalendar.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static c => c.ErrorMessage, static (c, v) => c.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitCalendar.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static c => c.ErrorMessageAriaLabel, static (c, v) => c.ErrorMessageAriaLabel = v);
+        }
+
         if (EventDetailsCloseButtonTitle.HasValue())
         {
             bitCalendar.TakeFromCascade(nameof(EventDetailsCloseButtonTitle), EventDetailsCloseButtonTitle!, static c => c.EventDetailsCloseButtonTitle, static (c, v) => c.EventDetailsCloseButtonTitle = v);
@@ -790,6 +830,11 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
         if (HourStep.HasValue)
         {
             bitCalendar.TakeFromCascade(nameof(HourStep), HourStep.Value, static c => c.HourStep, static (c, v) => c.HourStep = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitCalendar.TakeFromCascade(nameof(Invalid), Invalid.Value, static c => c.Invalid, static (c, v) => c.Invalid = v);
         }
 
         if (InvalidErrorMessage.HasValue())
@@ -962,6 +1007,11 @@ public partial class BitCalendarParams : BitInputBaseParams<DateTimeOffset?>, IB
         if (ShowTimePickerTitle.HasValue())
         {
             bitCalendar.TakeFromCascade(nameof(ShowTimePickerTitle), ShowTimePickerTitle!, static c => c.ShowTimePickerTitle, static (c, v) => c.ShowTimePickerTitle = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitCalendar.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static c => c.ShowValidationMessage, static (c, v) => c.ShowValidationMessage = v);
         }
 
         if (ShowWeekNumbers.HasValue)

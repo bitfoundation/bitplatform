@@ -24,6 +24,20 @@ public partial class BitBlockEditorDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The message shown under the editor when its content was rejected. It marks the editor invalid, describes the editor for screen readers and is announced as it appears. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the content as invalid (error border and aria-invalid) for a rejection that does not come from the cascading EditContext.",
+        },
+        new()
+        {
             Name = "Label",
             Type = "string?",
             DefaultValue = "null",
@@ -49,6 +63,13 @@ public partial class BitBlockEditorDemo
             Type = "string?",
             DefaultValue = "null",
             Description = "The text shown in an empty document's first block, until something is typed into it.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the editor, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the editor. The editor references them through aria-describedby, so they are read out whenever the focus enters it; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -129,6 +150,7 @@ public partial class BitBlockEditorDemo
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitBlockEditor." },
                 new() { Name = "Label", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the label of the BitBlockEditor." },
                 new() { Name = "Document", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the element holding the blocks of the BitBlockEditor." },
+                new() { Name = "ErrorMessage", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitBlockEditor." },
                 new() { Name = "Block", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each block: the shell holding its marker, its text or view, and its children." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the editable text of each text and code block." },
                 new() { Name = "Marker", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the marker before a list item: its bullet, its number or its task checkbox." },
@@ -342,6 +364,7 @@ public partial class BitBlockEditorDemo
         new() { Name = "--bit-BlockEditor-padding", DefaultValue = "spacing(1.5) spacing(2)", Description = "Space around the blocks." },
         new() { Name = "--bit-BlockEditor-block-gap", DefaultValue = "spacing(0.5)", Description = "Space between two blocks." },
         new() { Name = "--bit-BlockEditor-focus-color", DefaultValue = "--bit-clr-pri-focus", Description = "The ring around the document while a block has focus. While it is unset, the ring is the library's own --bit-shd-focus-ring." },
+        new() { Name = "--bit-BlockEditor-invalid-color", DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg", Description = "The border and the focus ring of an invalid document, and its error message." },
         new() { Name = "--bit-BlockEditor-placeholder-color", DefaultValue = "--bit-clr-fg-sec", Description = "Placeholder of an empty block." },
         new() { Name = "--bit-BlockEditor-muted-color", DefaultValue = "--bit-clr-fg-sec", Description = "List markers, a ticked task, a caption and a block the editor cannot show." },
         new() { Name = "--bit-BlockEditor-quote-border-color", DefaultValue = "--bit-clr-brd-pri", Description = "The bar beside a quote." },
@@ -395,6 +418,28 @@ public partial class BitBlockEditorDemo
     ]);
 
     private readonly BitBlockDocument readOnlyDocument = BitBlockDocument.FromMarkdown("# Read me\n\nThis document cannot be changed here.\n\n- [x] Checked\n- [ ] Not checked");
+
+    public class PlanModel : IValidatableObject
+    {
+        public BitBlockDocument? Plan { get; set; }
+
+        // A document whose text was deleted still holds an empty paragraph, so it is asked for its text rather than for null.
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (string.IsNullOrWhiteSpace(Plan?.ToMarkdown()))
+            {
+                yield return new ValidationResult("Write the plan before submitting it.", [nameof(Plan)]);
+            }
+        }
+    }
+
+    private readonly PlanModel planModel = new();
+    private bool planSaved;
+
+    private BitBlockDocument? commentDocument = BitBlockDocument.FromMarkdown("Buy **now**!");
+    private string? commentError;
+    // Stands in for a server round trip that refuses the content.
+    private void SaveComment() => commentError = "The server refused the comment: it reads like spam.";
 
     private readonly BitBlockDocument styleDocument = BitBlockDocument.FromMarkdown("### Styled\n\n> A quote with its own bar.");
 

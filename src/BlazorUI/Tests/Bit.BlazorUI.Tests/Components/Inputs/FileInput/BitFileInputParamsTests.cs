@@ -427,7 +427,8 @@ public class BitFileInputParamsTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-fin").ClassList.Contains("bit-inv"));
         Assert.AreEqual("true", button.GetAttribute("aria-invalid"));
         Assert.AreEqual(error.Id, button.GetAttribute("aria-describedby"));
-        Assert.AreEqual("Uploads are paused.", component.Find(".bit-fin > [role=status].bit-fin-vhd").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        component.WaitForAssertion(() => Assert.AreEqual("Uploads are paused.", component.Find(".bit-fin > [role=status].bit-fin-vhd").TextContent.Trim()));
     }
 
     [TestMethod]

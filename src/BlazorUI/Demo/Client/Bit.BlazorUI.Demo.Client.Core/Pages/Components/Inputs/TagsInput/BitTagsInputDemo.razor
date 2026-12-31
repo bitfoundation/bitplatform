@@ -612,11 +612,23 @@
                 held back from submitting the form; <b>CancelConfirmKeysOnEmpty</b> hands it back once there is nothing
                 left to confirm. <b>Name</b> posts the whole list as a single field of a plain HTML form, the tags
                 joined by the first separator.
+                <br /><br />
+                <b>ShowValidationMessage</b> shows the messages of the form under the field, where <b>ErrorMessage</b>
+                goes, so the form below needs no <b>ValidationMessage</b> component. The input is described by them
+                through <code>aria-describedby</code>, so they are read out when it takes the focus, and not as they
+                appear: a submit validates every field at once. An <b>ErrorMessage</b> (or <b>ErrorMessageTemplate</b>)
+                of the app's own - here a rule spanning two fields - marks the field invalid, wins the place while it is
+                set, and is announced the moment it shows up; <b>Invalid</b> alone draws the same state without a
+                message. Beside a message the description keeps the color of a hint.
             </div>
             <br />
             <div class="example-box">
                 <BitTagsInput Label="Two-way bound" Placeholder="Add tag..." @bind-Value="boundTags" />
                 <div>Tags: @(boundTags is not null ? string.Join(", ", boundTags) : "null")</div>
+                <BitTagsInput Label="Left out" Placeholder="Add one of the tags above..."
+                              Description="Tags to leave out."
+                              ErrorMessage="@ExcludedTagsError"
+                              @bind-Value="excludedTags" />
                 <BitTagsInput Label="Uncontrolled (DefaultValue + OnChange)"
                               Placeholder="Add tag..."
                               DefaultValue="@(new List<string> { "blazor" })"
@@ -630,9 +642,9 @@
                                   Required
                                   CancelConfirmKeysOnEmpty
                                   Placeholder="Add at least one tag, then press Enter on the empty input"
-                                  Description="At least one tag is required."
+                                  Description="Used to find the article later."
+                                  ShowValidationMessage
                                   @bind-Value="validationModel.Tags" />
-                    <ValidationMessage For="() => validationModel.Tags" />
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                     <br />

@@ -23,6 +23,7 @@ public class BitCalendarParamsTests : BunitTestContext
     private static readonly string[] _notCascaded =
     [
         nameof(BitCalendar.CascadingParameters),
+        nameof(BitCalendar.ErrorMessageTemplate),
         nameof(BitCalendar.OnMonthChange),
         nameof(BitCalendar.OnSelectDate),
     ];

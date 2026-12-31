@@ -39,6 +39,9 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _CircularTimePickerId => field ??= $"BitCircularTimePicker-{UniqueId}";
+    private string _ErrorId => field ??= $"{_CircularTimePickerId}-error";
+    private string _ErrorLabelId => field ??= $"{_CircularTimePickerId}-error-label";
+    private bool _hasLiveRegion;
     private readonly BitPublicCssVariables _standaloneCssVariables = new("--bit-CircularTimePicker-");
     private BitCircularTimePickerView _view = BitCircularTimePickerView.Hour;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
@@ -259,6 +262,45 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     public BitCircularTimePickerEditMode EditMode { get; set; } = BitCircularTimePickerEditMode.Normal;
 
     /// <summary>
+    /// The message shown under the field (under the dial, with <see cref="Standalone"/>) when the app itself rejected
+    /// the time (a server that refused it, a rule spanning two fields). Setting it marks the picker invalid on its
+    /// own - the same look and the same aria-invalid attribute <see cref="Invalid"/> gives it - and the message is
+    /// referenced by the input (the dial, with <see cref="Standalone"/>) through aria-describedby and announced by a
+    /// live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A picker inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the picker the moment the rejection
+    /// shows up - in place of the default "Invalid input" for a template, and only when it is set for the forced
+    /// state, whose reason is usually explained (and announced) elsewhere - and the input (the dial, with
+    /// <see cref="Standalone"/>) references it through aria-describedby, so the same reason is read out on every
+    /// later focus too. A plain <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the picker invalid in the same way. It replaces the message for a screen reader as well: a template is free to
+    /// render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare
+    /// "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// Determines if the TimePicker has a border.
     /// </summary>
     [Parameter, ResetClassBuilder]
@@ -320,6 +362,14 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     /// Custom TimePicker icon template
     /// </summary>
     [Parameter] public RenderFragment? IconTemplate { get; set; }
+
+    /// <summary>
+    /// Marks the picker as invalid without an <c>EditContext</c> having said so, giving it the same look and the same
+    /// aria-invalid attribute a failed validation does. Setting <see cref="ErrorMessage"/> implies it. It says
+    /// nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The custom validation error message for the invalid value.
@@ -529,6 +579,24 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     [Parameter]
     [CallOnSet(nameof(OnSetShowSeconds))]
     public bool ShowSeconds { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, the
+    /// one the picker gives a typed text it refuses (<see cref="InvalidErrorMessage"/>,
+    /// <see cref="OutOfRangeErrorMessage"/> or <see cref="DisallowedTimeErrorMessage"/>) or those of any other
+    /// validator of the form - under the field (under the dial, with <see cref="Standalone"/>), where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the
+    /// picker. The input (the dial, with <see cref="Standalone"/>) references them through aria-describedby, so they
+    /// are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it
+    /// is set. Unlike an ErrorMessage, the messages are not announced through the live region: a submit validates
+    /// every field of the form at once, and a message from each of them read out in a row would bury the form under
+    /// its own errors - the field that takes the focus says what is wrong with it. A picker that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the TimePicker.
@@ -840,6 +908,19 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         CascadedCalloutHtmlAttributes = null;
 
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region of the error is only rendered for a picker that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now - so a form
+        // full of plain ones does not carry an empty region per field. A label a BitParams hands down is not written by the
+        // markup, yet it is said out of the region the moment Invalid turns on, so holding one wires it too. Once there the
+        // region stays, since it has to be on the page before the text meant to be announced out of it.
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(LiveErrorText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         _calloutHtmlAttributes = MergeAttributes(CalloutHtmlAttributes, CascadedCalloutHtmlAttributes);
 
@@ -2200,9 +2281,13 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     // the root. What an ancestor declares still reaches it, as it shares the root's ancestors, but what the Style of
     // the instance and Styles.Root declare does not, so their public --bit-CircularTimePicker-* declarations are
     // copied onto the dial by hand - ahead of its own style, which therefore still wins.
-    private string? GetCalloutStyle()
+    private string? GetCalloutStyle() => GetStandaloneStyle(Styles?.Callout);
+
+    // The dial of a standalone picker and the messages under it sit beside the root rather than inside it, so what the
+    // root hands down to its content - the public variables set on it and the Visibility - is written onto each of them.
+    private string? GetStandaloneStyle(string? partStyle)
     {
-        if (Standalone is false) return Styles?.Callout;
+        if (Standalone is false) return partStyle;
 
         var visibility = Visibility switch
         {
@@ -2211,7 +2296,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
             _ => null
         };
 
-        var style = visibility is null ? Styles?.Callout : JoinStyles(Styles?.Callout, visibility);
+        var style = visibility is null ? partStyle : JoinStyles(partStyle, visibility);
 
         return _standaloneCssVariables.Prepend(Style, Styles?.Root, style);
     }
@@ -2278,7 +2363,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         // A picker with a field shows a rejected value on that field, which is the part of it the error
         // message sits under. A standalone one has no field, so the state has to reach the only thing it
         // puts on the page - the dial.
-        if (Standalone && ValueInvalid is true)
+        if (Standalone && IsInvalid)
         {
             classes.Add("bit-inv");
         }
@@ -2561,6 +2646,42 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     }
 
 
+
+    // Whether the app shows a message of its own, which is one half of what the error line is rendered for.
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? LiveErrorText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The id of what says why the value is wrong, for the aria-describedby. A label stands in for a template, which
+    // may well be a bare icon with no text to describe the field with at all; the label of the forced state gives way
+    // to a message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                                          : HasErrorLine ? _ErrorId
+                                          : null;
 
     /// <inheritdoc />
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TimeSpan? result, [NotNullWhen(false)] out string? validationErrorMessage)

@@ -67,6 +67,8 @@ public partial class BitCodeEditor : BitInputBase<string?>
     // is sent, even for a list that can be enumerated only once.
     private (string Command, string? Keys)[]? _keyBindings;
     private DotNetObjectReference<BitCodeEditor>? _dotnetObj;
+    // Whether the live region of the error is on the page (see OnParametersSetAsync).
+    private bool _hasLiveRegion;
 
 
 
@@ -129,6 +131,19 @@ public partial class BitCodeEditor : BitInputBase<string?>
     [Parameter] public IEnumerable<BitCodeEditorDiagnostic>? Diagnostics { get; set; }
 
     /// <summary>
+    /// The message shown under the editor when its content was rejected, which turns a red frame into something the
+    /// reader can act on. Setting it marks the editor invalid on its own - the same look and aria-invalid that
+    /// <see cref="Invalid"/> gives it - describes the text area by it and announces it once as it appears.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two fields). An
+    /// editor inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder] public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Whether ranges of lines can be folded to their first line: from a marker in the gutter, with Ctrl+Shift+[ and
     /// Ctrl+Shift+] (Cmd on a Mac), and with <see cref="FoldAllAsync"/> and <see cref="UnfoldAllAsync"/>. The editor finds
     /// the ranges in the code - between a bracket and its partner on a later line, the lines indented under one in YAML
@@ -145,6 +160,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.
     /// </summary>
     [Parameter] public bool InsertSpaces { get; set; } = true;
+
+    /// <summary>
+    /// Marks the code as invalid, which gives a rejection by something other than the cascading EditContext - a
+    /// server, a rule of the app - the same error border and aria-invalid a failing data annotation gives it. An
+    /// editor failing its own field validation stays invalid regardless of this parameter.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public bool Invalid { get; set; }
 
     /// <summary>
     /// Other keys for the editor's commands: each command named here is run by the keys given in place of its own, and by
@@ -202,6 +224,21 @@ public partial class BitCodeEditor : BitInputBase<string?>
     /// <see cref="FindAsync"/>, <see cref="ReplaceAsync"/> and <see cref="ReplaceAllAsync"/>.
     /// </summary>
     [Parameter] public bool ShowSearchPanel { get; set; } = true;
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the editor, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The text area references them through
+    /// its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> of the app's own wins the place while it is set. Unlike an ErrorMessage, the
+    /// messages are not announced through a live region: a submit validates every field of the form at once, and a
+    /// message from each of them read out in a row would bury the form under its own errors - the field that takes
+    /// the focus says what is wrong with it. An editor that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The words of the editor that screen readers read out, in English by default.
@@ -464,6 +501,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     protected override async Task OnParametersSetAsync()
     {
+        // The live region of the error is only rendered for an editor whose ErrorMessage is written at all, even as a null for
+        // now. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
+
         _keyBindings = KeyBindings is null ? null : [.. KeyBindings.Where(b => b is not null).Select(b => (b.Command.ToString(), b.Keys))];
 
         var key = OptionsKey();
@@ -559,6 +600,19 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     private string InputId => $"{_Id}-inp";
 
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field that
+    // says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app has
+    // no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && ErrorMessage.HasNoValue() ? FieldValidationMessage : null;
+
+    // Whether the error line under the editor is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => ErrorMessage.HasValue() || ShownValidationMessage is not null;
+
+    private string ErrorMessageId => $"{_Id}-erm";
+
     private string DescriptionId => $"{_Id}-des";
 
     private string? InputAriaLabel => AriaLabel ?? (Label is null ? ActiveStrings.Editor : null);
@@ -597,6 +651,7 @@ public partial class BitCodeEditor : BitInputBase<string?>
         get
         {
             return BitStringJoin.Join(' ',
+                HasErrorLine ? ErrorMessageId : null,
                 Description is null ? null : DescriptionId,
                 DiagnosticsShown ? DiagnosticsId : null,
                 TabTaken ? TabHintId : null);

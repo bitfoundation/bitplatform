@@ -58,6 +58,9 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     private string _eventDialogTitleId => $"{_Id}-event-dialog-title";
     // The hidden text that describes the days grid of a Required calendar as required.
     private string _RequiredId => $"{_Id}-required";
+    private string _ErrorId => $"{_Id}-error";
+    private string _ErrorLabelId => $"{_Id}-error-label";
+    private bool _hasLiveRegion;
 
 
 
@@ -231,6 +234,44 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     public bool DisablePast { get; set; }
 
     /// <summary>
+    /// The message shown under the pickers when the app itself rejected the date (a server that refused it, a rule
+    /// spanning two fields). Setting it marks the calendar invalid on its own - the same look and the same
+    /// aria-invalid attribute <see cref="Invalid"/> gives it - and the message is referenced by the days grid through
+    /// aria-describedby and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A calendar inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the calendar the moment the rejection
+    /// shows up - in place of the default "Invalid input" for a template, and only when it is set for the forced
+    /// state, whose reason is usually explained (and announced) elsewhere - and the days grid references it through
+    /// aria-describedby, so the same reason is read out on every later focus too. A plain <see cref="ErrorMessage"/>
+    /// is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the calendar invalid in the same way. It replaces the message for a screen reader as well: a template is free
+    /// to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare
+    /// "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// The title (tooltip) and the accessible name of the close button of the event details dialog.
     /// </summary>
     [Parameter] public string EventDetailsCloseButtonTitle { get; set; } = "Close";
@@ -382,6 +423,14 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     /// what is typed into the hour are all held to it. Values below 1 are treated as 1.
     /// </remarks>
     [Parameter] public int HourStep { get; set; } = 1;
+
+    /// <summary>
+    /// Marks the calendar as invalid without an <c>EditContext</c> having said so, giving it the same look and the
+    /// same aria-invalid attribute a failed validation does. Setting <see cref="ErrorMessage"/> implies it. It says
+    /// nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The custom validation error message for the invalid value.
@@ -622,6 +671,22 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     [Parameter] public string ShowTimePickerTitle { get; set; } = "Show time picker";
 
     /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations, the
+    /// one the calendar gives a text it cannot read (<see cref="InvalidErrorMessage"/>) or those of any other
+    /// validator of the form - under the pickers, where <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs
+    /// no <c>ValidationMessage</c> component beside the calendar. The days grid references them through
+    /// aria-describedby, so they are read out whenever the grid is entered.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it
+    /// is set. Unlike an ErrorMessage, the messages are not announced through the live region: a submit validates
+    /// every field of the form at once, and a message from each of them read out in a row would bury the form under
+    /// its own errors - the field that takes the focus says what is wrong with it. A calendar that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
+
+    /// <summary>
     /// Whether the week number (weeks 1 to 53) should be shown before each week row.
     /// </summary>
     [Parameter] public bool ShowWeekNumbers { get; set; }
@@ -827,6 +892,19 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     {
         CascadingParameters?.UpdateParameters(this);
 
+        // The live region of the error is only rendered for a calendar that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now - so a form
+        // full of plain ones does not carry an empty region per field. A label a BitParams hands down is not written by the
+        // markup, yet it is said out of the region the moment Invalid turns on, so holding one wires it too. Once there the
+        // region stays, since it has to be on the page before the text meant to be announced out of it.
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(LiveErrorText)
+                         || ErrorMessageAriaLabel.HasValue();
+
         base.OnParametersSet();
 
         BuildEventsLookup();
@@ -920,6 +998,42 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
+
+    // Whether the app shows a message of its own, which is one half of what the error line is rendered for.
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? LiveErrorText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The id of what says why the value is wrong, for the aria-describedby. A label stands in for a template, which
+    // may well be a bare icon with no text to describe the field with at all; the label of the forced state gives way
+    // to a message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                                          : HasErrorLine ? _ErrorId
+                                          : null;
 
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out DateTimeOffset? result, [NotNullWhen(false)] out string? validationErrorMessage)
     {

@@ -48,6 +48,9 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     private bool _optionsOrderDirty;
     private string _OptionsContainerId => field ??= $"BitListBox-{UniqueId}-options";
 
+    // Whether the live region of the error is on the page (see OnParametersSet).
+    private bool _hasLiveRegion;
+
     // The item the keyboard is on: the one tab stop of the list, and the one moved by the keys.
     private int _activeIndex = -1;
     private bool _focusActiveAfterRender;
@@ -320,6 +323,10 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region of the error is only rendered for a component whose ErrorMessage is written at all, even as a null for
+        // now. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
 
         // With options, the items are the options that registered themselves; Items is not read at all.
         if (ChildContent is null && Options is null && ReferenceEquals(_oldItems, Items) is false)

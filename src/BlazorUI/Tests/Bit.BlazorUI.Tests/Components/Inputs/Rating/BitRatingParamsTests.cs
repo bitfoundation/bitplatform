@@ -277,7 +277,8 @@ public class BitRatingParamsTests : BunitTestContext
         Assert.AreEqual("Not available on the free plan.", component.Find(".bit-rtg-erm").TextContent.Trim());
         Assert.IsTrue(component.Find(".bit-rtg").ClassList.Contains("bit-inv"));
         Assert.AreEqual("true", component.Find(".bit-rtg").GetAttribute("aria-invalid"));
-        Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        component.WaitForAssertion(() => Assert.AreEqual("Not available on the free plan.", component.Find("[role=status]").TextContent.Trim()));
     }
 
     /// <summary>

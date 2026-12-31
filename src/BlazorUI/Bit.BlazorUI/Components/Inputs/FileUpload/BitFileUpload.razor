@@ -24,7 +24,7 @@
                 aria-disabled="@(Disabled || ReadOnly ? "true" : null)"
                 aria-invalid="@(IsInvalid && Disabled is false ? "true" : null)"
                 aria-label="@AriaLabel"
-                aria-describedby="@(_HasDescription ? _DescriptionId : null)"
+                aria-describedby="@_DescribedBy"
                 style="@Styles?.Label"
                 class="bit-upl-lbl @Classes?.Label">
             @* the drop area is the one place a label reads better with a glyph than without, so it brings one
@@ -36,6 +36,30 @@
             }
             @Label
         </button>
+    }
+
+    @* What the app rejected the files as a whole for, right under the browse button and ahead of the hint - the order the
+       button reads the two out in. The files the file upload rejected on its own say why in the list instead. The
+       messages of the EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
+    @if (HasErrorLine)
+    {
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-upl-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_ErrorLabelId" class="bit-upl-lvr">@ErrorMessageAriaLabel</span>
     }
 
     @if (_HasDescription)
@@ -64,7 +88,7 @@
            aria-disabled="@(_NativeInputDisabled ? "true" : null)"
            aria-label="@AriaLabel"
            aria-labelledby="@(AriaLabel is null && _ShowLabelButton ? _ButtonId : null)"
-           aria-describedby="@(_HasDescription ? _DescriptionId : null)"
+           aria-describedby="@_DescribedBy"
            accept="@GetAcceptValue()" />
 
     @* a list whose every file has been removed renders nothing at all, so the list element itself goes
@@ -137,6 +161,16 @@
     }
 
     <div role="status" aria-live="polite" aria-atomic="true" class="bit-upl-lvr">@_announcement</div>
+
+    @* The rejection the app asserted is announced out of a region of its own: text only, never ErrorMessageTemplate
+       itself, which is arbitrary markup meant to be seen - a template is announced through ErrorMessageAriaLabel, or
+       as a bare "Invalid input". Once wired for an error message the region is rendered whether or not it has
+       anything to say, because a live region that arrives with its text already in it is the one thing screen readers
+       are known to miss. *@
+    @if (_hasLiveRegion)
+    {
+        <div role="status" aria-live="polite" aria-atomic="true" class="bit-upl-lvr">@ShownLiveText(LiveErrorText)</div>
+    }
 
     @* The value's carrier in a form - the names of the files of the value: what a post reads under Name and where
        the InputHtmlAttributes land. The native file input above cannot be it, since the list the component keeps

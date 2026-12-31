@@ -660,6 +660,16 @@
                 complete. <b>NoValidate</b> keeps the picker out of the <b>EditContext</b> validation altogether.
             </div>
             <br />
+            <div>
+                <b>ShowValidationMessage</b> shows the messages of the form under the field - under the dial of a
+                <b>Standalone</b> picker - where <b>ErrorMessage</b> goes, so the forms below need no
+                <b>ValidationMessage</b> component. The input (or the dial) is described by them through
+                <b>aria-describedby</b>, so they are read out when it takes the focus, and not as they appear: a submit
+                validates every field at once. An <b>ErrorMessage</b> (or <b>ErrorMessageTemplate</b>) of the app's own
+                marks the picker invalid, wins the place while it is set, and is announced the moment it shows up;
+                <b>Invalid</b> alone draws the same state without a message.
+            </div>
+            <br />
             <div class="example-content">
                 <EditForm Model="formValidationCircularTimePickerModel" OnValidSubmit="HandleValidSubmit"
                           OnInvalidSubmit="HandleInvalidSubmit">
@@ -670,8 +680,8 @@
                     </div>
                     <div>
                         <BitCircularTimePicker @bind-Value="formValidationCircularTimePickerModel.Time" AllowTextInput
-                                               Placeholder="Select a time" Label="Time required" />
-                        <ValidationMessage For="@(() => formValidationCircularTimePickerModel.Time)" />
+                                               Placeholder="Select a time" Label="Time required"
+                                               ShowValidationMessage />
                     </div>
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">
@@ -698,8 +708,8 @@
                                                Label="Custom error messages"
                                                InvalidErrorMessage="That is not a time - write it as HH:mm."
                                                OutOfRangeErrorMessage="Please enter a time between 08:00 and 18:00."
-                                               DisallowedTimeErrorMessage="Appointments start on the quarter hour." />
-                        <ValidationMessage For="@(() => formValidationCircularTimePickerModel.Time)" />
+                                               DisallowedTimeErrorMessage="Appointments start on the quarter hour."
+                                               ShowValidationMessage />
                     </div>
                     <br />
                     <div class="validation-summary">
@@ -715,11 +725,17 @@
                 <EditForm Model="standaloneValidationModel" OnValidSubmit="HandleValidSubmit">
                     <DataAnnotationsValidator />
                     <BitCircularTimePicker @bind-Value="standaloneValidationModel.Time" Standalone Required
-                                           Label="Standalone & required" ShowClearButton />
-                    <ValidationMessage For="@(() => standaloneValidationModel.Time)" />
+                                           Label="Standalone & required" ShowClearButton ShowValidationMessage />
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                 </EditForm>
+            </div>
+            <br /><br />
+            <div class="example-desc">A rejection of the app's own, outside a form:</div>
+            <div class="example-content">
+                <BitCircularTimePicker Label="Handover time"
+                                       DefaultValue="@(new TimeSpan(9, 0, 0))"
+                                       ErrorMessage="That slot was taken while you were choosing." />
             </div>
         </DemoExample>
 

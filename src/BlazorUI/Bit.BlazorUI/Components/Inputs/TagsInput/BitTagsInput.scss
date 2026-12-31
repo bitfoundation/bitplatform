@@ -22,9 +22,10 @@
 //   --bit-TagsInput-gap                     room between the chips, the input and the affixes (default: spacing(0.375))
 //   --bit-TagsInput-focus-color             color of the focus ring                           (default: $clr-pri-focus)
 //   --bit-TagsInput-focus-border-color      rule around the focused field                     (default: $clr-pri)
-//   --bit-TagsInput-invalid-color           rule and helper text of a field failing validation, the mark a
-//                                           refused tag leaves on the field and on the chip it collided
-//                                           with, and the sentence saying why it was refused  (default: $clr-err / $clr-err-focus / $clr-err-fg)
+//   --bit-TagsInput-invalid-color           rule and error message of an invalid field, its helper text where
+//                                           there is no message to say why, the mark a refused tag leaves
+//                                           on the field and on the chip it collided with, and the
+//                                           sentence saying why it was refused                (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-TagsInput-disabled-color          text of a disabled field and of its chips         (default: $clr-fg-dis)
 //   --bit-TagsInput-disabled-background     fill of a disabled field and of its chips         (default: $clr-bg-dis)
 //   --bit-TagsInput-disabled-border-color   rule of a disabled field and of its chips         (default: $clr-brd-dis)
@@ -142,6 +143,19 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     align-items: baseline;
     box-sizing: border-box;
     justify-content: space-between;
+}
+
+//why the tags were rejected as a whole, sized like the helper text it sits above and colored like the rule of the field.
+//It keeps its color while the field is disabled: a message gone grey stops reading as the reason.
+.bit-tgi-erm {
+    margin: 0;
+    display: block;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: break-word;
+    padding: spacing(0.625) 0 0;
+    color: var(--bit-TagsInput-invalid-color, #{$clr-err-fg});
+    font-size: var(--bit-tgi-helperfontsize, var(--bit-TagsInput-description-font-size, #{$tg-fs-xs}));
 }
 
 //the helper text under the field, a touch smaller than the field itself so that the sentence explaining
@@ -819,6 +833,16 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     //state rather than as a hint standing next to it, and the failure is not carried by a color alone.
     .bit-tgi-dsc {
         color: var(--bit-TagsInput-invalid-color, #{$clr-err-fg});
+    }
+
+    //an error message says that itself, so beside one the helper text goes back to being the hint - all but the
+    //sentence saying why a tag was refused, which takes its place and is a message of its own.
+    .bit-tgi-erm ~ .bit-tgi-dsr .bit-tgi-dsc:not(.bit-tgi-ivm) {
+        color: var(--bit-TagsInput-description-color, #{$clr-fg-sec});
+    }
+
+    &.bit-dis .bit-tgi-erm ~ .bit-tgi-dsr .bit-tgi-dsc:not(.bit-tgi-ivm) {
+        color: var(--bit-TagsInput-disabled-color, #{$clr-fg-dis});
     }
 
     .bit-tgi-cnt {
