@@ -56,14 +56,14 @@
                                Style="@Styles?.CancelButton"
                                Class="@($"bit-pcf-cbt {Classes?.CancelButton}")"
                                OnClick="HandleOnCancelClick">
-                        @(CancelText ?? DefaultCancelText)
+                        @(CancelText ?? BitStrings.Current.Cancel)
                     </BitButton>
                     <BitButton Size="BitSize.Small"
                                Color="ConfirmColor"
                                Style="@Styles?.ConfirmButton"
                                Class="@($"bit-pcf-obt {Classes?.ConfirmButton}")"
                                OnClick="HandleOnConfirmClick">
-                        @(ConfirmText ?? DefaultConfirmText)
+                        @(ConfirmText ?? BitStrings.Current.Ok)
                     </BitButton>
                 </div>
             </div>

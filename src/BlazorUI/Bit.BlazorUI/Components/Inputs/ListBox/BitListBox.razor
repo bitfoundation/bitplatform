@@ -102,6 +102,23 @@
         }
     </ul>
 
+    @* What a plain form posts under the Name: the value, or a field per value of a multi select list, the way a native list
+       of several options does. Neither a disabled list box nor one with nothing selected posts anything. *@
+    @if (Name.HasValue() && Disabled is false)
+    {
+        if (MultiSelect)
+        {
+            foreach (var value in Values ?? [])
+            {
+                <input type="hidden" name="@Name" value="@FormatFieldValue(value)" />
+            }
+        }
+        else if (_hasValue && Value is not null)
+        {
+            <input type="hidden" name="@Name" value="@FormatFieldValue(Value)" />
+        }
+    }
+
     @if (errorMessage.HasValue())
     {
         <div id="@_ErrorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>

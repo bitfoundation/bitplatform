@@ -63,10 +63,12 @@
              aria-label="@ActiveStrings.ToolbarAriaLabel"
              style="@Styles?.Toolbar"
              class="bit-imv-tbr @Classes?.Toolbar">
+            @* A button with nothing left to do is unavailable and stays focusable: the press that takes the zoom to its limit
+               would otherwise lose the focus with it. *@
             <button type="button"
                     title="@ActiveStrings.ZoomOut"
                     aria-label="@ActiveStrings.ZoomOut"
-                    disabled="@CannotZoomOut"
+                    disabled="@Disabled"
                     aria-disabled="@(CannotZoomOut ? "true" : null)"
                     style="@Styles?.Button"
                     class="bit-imv-btn @Classes?.Button"
@@ -77,7 +79,7 @@
             <button type="button"
                     title="@ActiveStrings.ZoomIn"
                     aria-label="@ActiveStrings.ZoomIn"
-                    disabled="@CannotZoomIn"
+                    disabled="@Disabled"
                     aria-disabled="@(CannotZoomIn ? "true" : null)"
                     style="@Styles?.Button"
                     class="bit-imv-btn @Classes?.Button"
@@ -87,7 +89,7 @@
             <button type="button"
                     title="@ActiveStrings.Reset"
                     aria-label="@ActiveStrings.Reset"
-                    disabled="@CannotReset"
+                    disabled="@Disabled"
                     aria-disabled="@(CannotReset ? "true" : null)"
                     style="@Styles?.Button"
                     class="bit-imv-btn @Classes?.Button"

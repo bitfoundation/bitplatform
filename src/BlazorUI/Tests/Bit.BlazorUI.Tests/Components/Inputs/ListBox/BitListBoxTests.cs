@@ -890,4 +890,83 @@ public class BitListBoxTests : BunitTestContext
         Assert.AreEqual(1, Context.JSInterop.Invocations[TrackFocus].Count);
         Assert.AreEqual(1, Context.JSInterop.Invocations[FollowFocus].Count);
     }
+
+    private static string?[] PostedValues<TItem, TValue>(IRenderedComponent<BitListBox<TItem, TValue>> com) where TItem : class =>
+        com.FindAll("input[type=hidden][name=fruit]").Select(f => f.GetAttribute("value")).ToArray();
+
+    [TestMethod]
+    public void NameShouldPostTheSelectedValue()
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Name, "fruit");
+            parameters.Add(p => p.Items, Fruits());
+        });
+
+        // Nothing is selected yet, so there is nothing to post.
+        Assert.AreEqual(0, PostedValues(com).Length);
+
+        com.FindAll("li[role=option]")[1].Click();
+
+        CollectionAssert.AreEqual(new[] { "avocado" }, PostedValues(com));
+
+        com.Render(parameters => parameters.Add(p => p.Disabled, true));
+
+        Assert.AreEqual(0, PostedValues(com).Length, "A disabled field posts nothing.");
+    }
+
+    [TestMethod]
+    public void NameShouldPostAFieldPerSelectedValueOfAMultiSelectList()
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Name, "fruit");
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.MultiSelect, true);
+            // A value none of the items has is still one of the values.
+            parameters.Add(p => p.DefaultValues, new[] { "cherry", "gone" });
+        });
+
+        com.FindAll("li[role=option]")[0].Click();
+
+        CollectionAssert.AreEqual(new[] { "cherry", "gone", "apple" }, PostedValues(com));
+    }
+
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("de-DE")]
+    [DataRow("fa-IR")]
+    public void NameShouldPostTheSameValueInEveryCulture(string culture)
+    {
+        var current = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+        try
+        {
+            var com = RenderComponent<BitListBox<BitListBoxItem<double>, double>>(parameters =>
+            {
+                parameters.Add(p => p.Name, "fruit");
+                parameters.Add(p => p.Items, [new() { Text = "Minus one and a half", Value = -1.5 }]);
+                parameters.Add(p => p.DefaultValue, -1.5);
+            });
+
+            CollectionAssert.AreEqual(new[] { "-1.5" }, PostedValues(com));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = current;
+        }
+    }
+
+    [TestMethod]
+    public void AListBoxWithNoNameShouldPostNothing()
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.DefaultValue, "apple");
+        });
+
+        Assert.AreEqual(0, com.FindAll("input").Count);
+    }
 }

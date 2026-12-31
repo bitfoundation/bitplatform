@@ -630,6 +630,9 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
                                          : ShowValidationMessage ? FieldValidationMessage
                                          : null;
 
+    // Written the same in every culture, since it is the server that reads it rather than the user.
+    private static string? FormatFieldValue(TValue? value) => Convert.ToString(value, CultureInfo.InvariantCulture);
+
     // The size Virtualize is given, which throws on one that is not positive.
     private float _ItemSize => ItemSize > 0 ? ItemSize : DefaultItemSize;
 

@@ -90,7 +90,7 @@
 
     // The hover moves the variable the button is painted from rather than its color, so a button the app paints
     // through a class keeps that paint under the pointer.
-    &:hover:not(:disabled) {
+    &:hover:not([aria-disabled="true"]) {
         --bit-imv-btn-sbg: var(--bit-ImageViewer-button-hover-background, #{$clr-bg-sec-hover});
     }
 
@@ -98,7 +98,8 @@
         @include focus-ring-own(var(--bit-ImageViewer-focus-color));
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
         cursor: default;
         color: $clr-fg-dis;
     }
@@ -116,7 +117,8 @@
     @media (forced-colors: active) {
         color: ButtonText;
 
-        &:disabled {
+        &:disabled,
+        &[aria-disabled="true"] {
             color: GrayText;
         }
     }

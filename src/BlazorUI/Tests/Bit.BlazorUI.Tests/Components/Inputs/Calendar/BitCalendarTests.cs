@@ -3718,4 +3718,37 @@ public class BitCalendarTests : BunitTestContext
 
         Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Utils.selectText"));
     }
+
+    [TestMethod]
+    [DataRow("en-US")]
+    [DataRow("fa-IR")]
+    [DataRow("ar-SA")]
+    public void NameShouldPostTheWholeValueInEveryCulture(string culture)
+    {
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.Name, "day");
+            parameters.Add(p => p.Culture, new CultureInfo(culture));
+            parameters.Add(p => p.DateFormat, "yyyy");
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(2), "test", "test"));
+            parameters.Add(p => p.DefaultValue, new DateTimeOffset(2026, 12, 30, 21, 15, 0, TimeSpan.Zero));
+        });
+
+        // The same moment, on the clock of the calendar, with the time and the offset its text leaves out.
+        Assert.AreEqual("2026-12-30T23:15:00.0000000+02:00", component.Find("input[type=hidden]").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void NameShouldPostAnEmptyFieldForNoValueAndNoneWhileDisabled()
+    {
+        var component = RenderComponent<BitCalendar>(parameters => parameters.Add(p => p.Name, "day"));
+
+        var field = component.Find("input[type=hidden]");
+        Assert.AreEqual("day", field.GetAttribute("name"));
+        Assert.IsNull(field.GetAttribute("value"));
+
+        component.Render(parameters => parameters.Add(p => p.Disabled, true));
+
+        Assert.AreEqual(0, component.FindAll("input[type=hidden]").Count);
+    }
 }

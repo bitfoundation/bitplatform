@@ -465,4 +465,27 @@ public class BitBlockEditorTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-bke-chd").ClassList.Contains("c"));
         Assert.AreEqual("color: red", component.Find(".bit-bke-txt").GetAttribute("style"));
     }
+
+    [TestMethod]
+    public async Task NameShouldPostTheDocumentAsJson_WithWhatIsTyped()
+    {
+        // Bound to nothing, so no render of the page's own brings the field up to date after a keystroke.
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Name, "doc");
+            parameters.Add(p => p.DefaultValue, Doc(P("a", "hello")));
+        });
+
+        string Posted() => component.Find("input[type=hidden][name=doc]").GetAttribute("value")!;
+
+        Assert.AreEqual(Doc(P("a", "hello")), BitBlockDocument.FromJson(Posted()));
+
+        await component.InvokeAsync(() => component.Instance._OnText("a", "hello world", 11, false));
+
+        Assert.AreEqual(Doc(P("a", "hello world")), BitBlockDocument.FromJson(Posted()));
+
+        component.Render(parameters => parameters.Add(p => p.Disabled, true));
+
+        Assert.AreEqual(0, component.FindAll("input[type=hidden]").Count, "A disabled field posts nothing.");
+    }
 }

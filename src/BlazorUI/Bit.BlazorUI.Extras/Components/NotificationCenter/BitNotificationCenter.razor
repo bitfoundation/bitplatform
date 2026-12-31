@@ -71,7 +71,8 @@
 
                     @if (history.Count == 0)
                     {
-                        <div style="@Styles?.Empty" class="bit-ntc-emp @Classes?.Empty">
+                        @* Where the focus goes once the notifications are cleared, with the button that had it (ClearAll). *@
+                        <div id="@_EmptyId" tabindex="-1" style="@Styles?.Empty" class="bit-ntc-emp @Classes?.Empty">
                             @if (EmptyTemplate is not null)
                             {
                                 @EmptyTemplate

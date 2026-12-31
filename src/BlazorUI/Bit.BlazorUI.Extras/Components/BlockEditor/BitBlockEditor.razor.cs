@@ -57,6 +57,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private int _parametersVersion;
     // Whether a registered type draws its blocks with a view of the app's (the built-in types draw their own).
     private bool _hasViews;
+    // What a form posts for the editor, and the document it was written from (FieldValue).
+    private BitBlockDocument? _fieldDoc;
+    private string? _fieldValue;
 
 
 
@@ -451,6 +454,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         }
     }
 
+    // The value as a form posts it, written once for each document, which is never changed in place.
+    private string? FieldValue
+    {
+        get
+        {
+            if (ReferenceEquals(_fieldDoc, CurrentValue) is false)
+            {
+                _fieldDoc = CurrentValue;
+                _fieldValue = FormatValueAsString(CurrentValue);
+            }
+
+            return _fieldValue;
+        }
+    }
+
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out BitBlockDocument? result, [NotNullWhen(false)] out string? parsingErrorMessage)
     {
         try
@@ -669,6 +687,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         {
             _internalValueChange = false;
         }
+
+        // Typing renders nothing of its own, and the field a form posts has to follow it.
+        if (Name.HasValue()) StateHasChanged();
     }
 
     // Reads the caret off the script, with the text of its block, which is taken in as typed before a command runs.

@@ -949,6 +949,12 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
             : null;
     }
 
+    // The value as a form posts it: the whole date and time with its offset (ISO 8601), whatever the culture. The text of
+    // the value is for a reader, and leaves the time out.
+    private string? FieldValue => CurrentValue is { } value
+        ? TimeZoneInfo.ConvertTime(value, _timeZone).ToString("O", CultureInfo.InvariantCulture)
+        : null;
+
 
 
     // A value the user just picked is not a parameter change: the pickers that are on screen stay on screen.

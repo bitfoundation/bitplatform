@@ -34,6 +34,8 @@ public sealed class BitStringsTests : BunitTestContext
         public override string MinSearchLengthFormat => "Noch {0} Zeichen eingeben";
         public override string MaxSelectedItemsFormat => "Höchstens {0} Einträge";
         public override string SelectedItemsFormat => "{0} Einträge ausgewählt";
+        public override string Ok => "In Ordnung";
+        public override string Cancel => "Abbrechen";
     }
 
     [TestCleanup]
@@ -193,5 +195,27 @@ public sealed class BitStringsTests : BunitTestContext
         Assert.AreEqual("No items found", gridStrings.EmptyText);
         gridStrings.EmptyText = "Leer";
         Assert.AreEqual("Leer", gridStrings.EmptyText);
+    }
+
+    [TestMethod]
+    public void TranslatedStringsShouldReachThePopConfirm()
+    {
+        BitStrings.Current = new GermanStrings();
+
+        var popConfirm = RenderComponent<BitPopConfirm>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Message, "Löschen?");
+        });
+        Assert.AreEqual("Abbrechen", popConfirm.Find(".bit-pcf-cbt").TextContent.Trim());
+        Assert.AreEqual("In Ordnung", popConfirm.Find(".bit-pcf-obt").TextContent.Trim());
+
+        popConfirm.Render(parameters =>
+        {
+            parameters.Add(p => p.CancelText, "Nein");
+            parameters.Add(p => p.ConfirmText, "Ja");
+        });
+        Assert.AreEqual("Nein", popConfirm.Find(".bit-pcf-cbt").TextContent.Trim());
+        Assert.AreEqual("Ja", popConfirm.Find(".bit-pcf-obt").TextContent.Trim());
     }
 }

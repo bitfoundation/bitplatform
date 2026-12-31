@@ -244,6 +244,12 @@
     }
 
     <div class="bit-bke-ann" role="status" aria-live="polite">@_announcement</div>
+
+    @* What a plain form posts under the Name: the document as JSON, and nothing while it is disabled, like any field. *@
+    @if (Name.HasValue() && Disabled is false)
+    {
+        <input type="hidden" name="@Name" value="@FieldValue" />
+    }
 </div>
 
 @code {

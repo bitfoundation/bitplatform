@@ -239,6 +239,14 @@ public class BitOtpInputE2ETests : E2ETestBase
         await SlowDownTheConnectionAsync();
         await OpenAsync(Url);
         await Page.EvaluateAsync("() => document.addEventListener('input', e => e.stopPropagation())");
+        // A busy page runs a timer that is due at once after the next key instead. Whether this one does is otherwise down
+        // to the machine, so such a timer waits for two keys here; the ones with a delay of their own keep it.
+        await Page.EvaluateAsync("""
+            late => {
+                const setTimeout = window.setTimeout;
+                window.setTimeout = (handler, delay, ...args) => setTimeout.call(window, handler, delay ?? late, ...args);
+            }
+            """, FastTypingDelay * 2);
 
         await StartTypingAsync("otp-basic");
         await TypeFastAsync(Box("otp-basic", 0), "12345");

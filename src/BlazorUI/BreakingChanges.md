@@ -18,6 +18,27 @@ only in this file.
 
 ## 12.0.0
 
+### `BitListBox`, `BitCalendar` and `BitBlockEditor` post their value under their `Name`
+
+No name changes. The `Name` of these three was taken and never used, so a plain HTML form left them out. They now render
+a `type="hidden"` input under it, as the other inputs do:
+
+- `BitListBox` posts the selected value, or a field per selected value in `MultiSelect` mode, written in the invariant
+  culture. Nothing selected posts no field.
+- `BitCalendar` posts the selected day in the round-trip form of ISO 8601 (`2026-12-30T00:00:00.0000000+00:00`),
+  whatever its `Culture` and `DateFormat`, and an empty field while no day is selected.
+- `BitBlockEditor` posts its document as the JSON `BitBlockDocument.FromJson` reads.
+
+Without a `Name`, or while disabled, they render no field. If your form already carries the value in a hidden input of its
+own under the same name, remove one of the two: the form would post both.
+
+### The zoom buttons of `BitImageViewer` stay focusable at a limit
+
+No name changes. *Zoom out*, *Zoom in* and *Fit to view* used to take the native `disabled` attribute once there was
+nothing left for them to do, which dropped the keyboard focus out of the viewer on the very press that got there. They now
+say so with `aria-disabled="true"` alone, and `disabled` is left for the `Disabled` parameter. In a stylesheet or a test
+that reads `:disabled` or `[disabled]` on them, read `[aria-disabled="true"]`.
+
 ### Error messages and status texts take the readable shade of their color
 
 No name changes. The error message of an input, a counter past its limit, the text of a step in error, a destructive command
