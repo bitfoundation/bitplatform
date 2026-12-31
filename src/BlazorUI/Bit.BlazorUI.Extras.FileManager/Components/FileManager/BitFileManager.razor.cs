@@ -63,7 +63,7 @@ public partial class BitFileManager : BitComponentBase
 
     // The longest a job runs before it lets go of the thread, for a provider that answers at once: what it drew is sent, a
     // Cancel is heard, and a page on WebAssembly paints and takes input (BL-56 §10).
-    private static readonly long SliceTicks = Stopwatch.Frequency / 32;
+    private static readonly long SliceTicks = Stopwatch.Frequency / 64;
 
     // How long a typed name stays one search: a letter typed later starts a new one.
     private const long TypeaheadMilliseconds = 1000;

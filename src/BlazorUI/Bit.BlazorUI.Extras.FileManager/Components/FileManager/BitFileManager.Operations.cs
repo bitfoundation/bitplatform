@@ -432,7 +432,12 @@ public partial class BitFileManager
             {
                 // How far it has gone is drawn with every slice; the rows wait for the list's next drawing.
                 StateHasChanged();
-                await Task.Yield();
+
+                // On WebAssembly only a timer gives the thread back to the browser after so short a slice: .NET runs what a
+                // yield queues within the same call of the browser's until 30 ms of it have passed.
+                if (OperatingSystem.IsBrowser()) await Task.Delay(1);
+                else await Task.Yield();
+
                 yielded = Stopwatch.GetTimestamp();
             }
         }
