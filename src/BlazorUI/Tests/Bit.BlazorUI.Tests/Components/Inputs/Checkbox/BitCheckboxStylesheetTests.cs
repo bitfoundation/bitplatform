@@ -211,7 +211,7 @@ public class BitCheckboxStylesheetTests
         // its own, which leaves the box alone.
         var stylesheet = SourceFiles.StripScssComments(ReadStylesheet());
 
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-erm {"), "color: var(--bit-Checkbox-error-color, #{$clr-err});");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-erm {"), "color: var(--bit-Checkbox-error-color, #{$clr-err-fg});");
         Assert.AreEqual(1, Regex.Count(stylesheet, "--bit-Checkbox-error-color"));
     }
 

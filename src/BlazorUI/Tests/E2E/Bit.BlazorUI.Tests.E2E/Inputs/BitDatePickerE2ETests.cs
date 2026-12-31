@@ -1115,7 +1115,7 @@ public class BitDatePickerE2ETests : BitDatePickersE2ETestBase
         await Expect(Input("dp-errmsg")).ToHaveAttributeAsync("aria-describedby", $"{pid}-error");
         await Expect(root.Locator("[role=status]")).ToHaveTextAsync("This day is taken.");
         await Expect(root.Locator("[role=status]")).ToHaveAttributeAsync("aria-live", "polite");
-        await Expect(root.Locator(".bit-dtp-erm")).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err)"));
+        await Expect(root.Locator(".bit-dtp-erm")).ToHaveCSSAsync("color", await ResolveColorAsync("var(--bit-clr-err-fg)"));
 
         await Page.Locator("#btn-clear-error").ClickAsync();
         await Expect(root.Locator(".bit-dtp-erm")).ToHaveCountAsync(0);

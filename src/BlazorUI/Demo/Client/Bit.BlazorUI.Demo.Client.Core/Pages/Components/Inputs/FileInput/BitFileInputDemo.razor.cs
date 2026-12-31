@@ -1044,7 +1044,7 @@ public partial class BitFileInputDemo
         new()
         {
             Name = "--bit-FileInput-error-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
             Description = "Message and border of an invalid file item.",
         },
         new()

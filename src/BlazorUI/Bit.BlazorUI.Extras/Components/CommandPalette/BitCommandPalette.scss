@@ -337,10 +337,10 @@ $cpl-private-properties: row-height;
     }
 
     &[data-destructive="true"] {
-        color: $clr-err;
+        color: $clr-err-fg;
 
         .bit-cpl-item-icon {
-            color: $clr-err;
+            color: $clr-err-fg;
         }
 
         &[data-active="true"] {
@@ -356,7 +356,7 @@ $cpl-private-properties: row-height;
     &[data-error="true"] {
         .bit-cpl-item-icon,
         .bit-cpl-item-title {
-            color: $clr-err;
+            color: $clr-err-fg;
         }
     }
 
@@ -503,7 +503,7 @@ $cpl-private-properties: row-height;
 }
 
 .bit-cpl-confirm-label {
-    color: $clr-err;
+    color: $clr-err-fg;
     font-weight: $tg-fw-semibold;
 }
 
@@ -748,7 +748,7 @@ $cpl-private-properties: row-height;
 }
 
 .bit-cpl-prompt-error {
-    color: $clr-err;
+    color: $clr-err-fg;
     font-size: $tg-fs-xs;
     margin: 0 0 spacing(1);
 }
@@ -822,7 +822,7 @@ $cpl-private-properties: row-height;
 
 .bit-cpl-toast-confirm,
 .bit-cpl-toast-error {
-    color: $clr-err;
+    color: $clr-err-fg;
 }
 
 // ---------- Detail pane ----------

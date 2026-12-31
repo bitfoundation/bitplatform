@@ -23,7 +23,7 @@
 //   --bit-AiForm-legend-font-size       size of the legend of a group of fields              (default: $tg-fs-sm)
 //   --bit-AiForm-required-color         color of the marker of a required list               (default: $clr-req)
 //   --bit-AiForm-error-color            color of an invalid list's border and of the error
-//                                       messages the form renders itself                    (default: $clr-err)
+//                                       messages the form renders itself                    (default: $clr-err / $clr-err-fg)
 //   --bit-AiForm-error-font-size        size of those error messages                         (default: $tg-fs-2xs)
 //   --bit-AiForm-actions-gap            room between the actions                             (default: spacing(1))
 //   --bit-AiForm-actions-justify        how the actions sit along their row                  (default: flex-end)
@@ -120,7 +120,7 @@
 
 .bit-aifrm-err {
     overflow-wrap: break-word;
-    color: var(--bit-AiForm-error-color, #{$clr-err});
+    color: var(--bit-AiForm-error-color, #{$clr-err-fg});
     font-size: var(--bit-AiForm-error-font-size, #{$tg-fs-2xs});
 }
 

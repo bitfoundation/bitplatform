@@ -1224,7 +1224,7 @@ public partial class BitTimePickerDemo
         new()
         {
             Name = "--bit-TimePicker-invalid-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-fg",
             Description = "Border and underline of an invalid field (the frame of an invalid Standalone picker), and the color of the ErrorMessage text. The focus ring keeps its own error color.",
         },
         new()

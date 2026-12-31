@@ -17,7 +17,7 @@
 //                                               required picker                                (default: $clr-req)
 //   --bit-ColorPicker-invalid-color             color of every border the panel draws, and of
 //                                               the focus ring, while the value is invalid,
-//                                               and of the error message                       (default: $clr-err / $clr-err-focus)
+//                                               and of the error message                       (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-ColorPicker-saturation-height         height of the saturation-brightness area       (default: spacing(29.5))
 //   --bit-ColorPicker-saturation-radius         corner radius of that area                     (default: $shp-radius-control)
 //   --bit-ColorPicker-thumb-size                diameter of the saturation thumb and of the
@@ -51,8 +51,8 @@
 //   --bit-ColorPicker-checkerboard-color        darker square of that grid                     (default: $clr-brd-sec)
 //   --bit-ColorPicker-checkerboard-background   lighter square of that grid                    (default: $clr-ntr-white)
 //   --bit-ColorPicker-contrast-color            color of the contrast ratio                    (default: $clr-fg-pri)
-//   --bit-ColorPicker-contrast-pass-color       color of a badge that clears the WCAG bar      (default: $clr-suc)
-//   --bit-ColorPicker-contrast-fail-color       color of a badge that does not                 (default: $clr-err)
+//   --bit-ColorPicker-contrast-pass-color       color of a badge that clears the WCAG bar      (default: $clr-suc-fg)
+//   --bit-ColorPicker-contrast-fail-color       color of a badge that does not                 (default: $clr-err-fg)
 //
 // A parameter written on the picker wins over the variable that restyles what it sets: an explicit Size over
 // the width, the font and caption sizes, the saturation height, the thumb, track, button, icon, preview and
@@ -247,7 +247,7 @@ $clp-private-properties:
 }
 
 .bit-clp-cnp {
-    color: var(--bit-ColorPicker-contrast-pass-color, #{$clr-suc});
+    color: var(--bit-ColorPicker-contrast-pass-color, #{$clr-suc-fg});
 
     &::before {
         content: "\2713"; // check mark
@@ -255,7 +255,7 @@ $clp-private-properties:
 }
 
 .bit-clp-cnf {
-    color: var(--bit-ColorPicker-contrast-fail-color, #{$clr-err});
+    color: var(--bit-ColorPicker-contrast-fail-color, #{$clr-err-fg});
 
     &::before {
         content: "\2717"; // ballot x
@@ -692,7 +692,7 @@ $clp-private-properties:
     flex-shrink: 0;
     overflow-wrap: break-word;
     margin-top: var(--bit-ColorPicker-gap, #{spacing(1)});
-    color: var(--bit-ColorPicker-invalid-color, #{$clr-err});
+    color: var(--bit-ColorPicker-invalid-color, #{$clr-err-fg});
     font-size: var(--bit-clp-fs-sub-sz, var(--bit-ColorPicker-caption-font-size, #{$tg-fs-xs}));
 }
 

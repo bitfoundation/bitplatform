@@ -1995,7 +1995,7 @@ public partial class BitDropdownDemo
         new()
         {
             Name = "--bit-Dropdown-invalid-color",
-            DefaultValue = "--bit-clr-err, and --bit-clr-err-focus for the ring",
+            DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg",
             Description = "Border and focus indicator while the value is rejected - by the EditContext, by Invalid or by an ErrorMessage - and the text of that message.",
         },
         new()

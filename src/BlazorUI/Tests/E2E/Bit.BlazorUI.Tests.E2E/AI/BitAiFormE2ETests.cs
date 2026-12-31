@@ -114,7 +114,7 @@ public class BitAiFormE2ETests : E2ETestBase
         await Expect(Tags).ToHaveClassAsync(HasClass("bit-aifrm-inv"));
         var error = await Page.ResolveColorAsync("var(--bit-clr-err)");
         await Expect(Tags).ToHaveCSSAsync("border-top-color", error);
-        await Expect(tagsError).ToHaveCSSAsync("color", error);
+        await Expect(tagsError).ToHaveCSSAsync("color", await Page.ResolveColorAsync("var(--bit-clr-err-fg)"));
 
         // What is not required is not flagged.
         await Expect(Page.Locator("#frm-main-age .bit-nfl-erm")).ToHaveCountAsync(0);

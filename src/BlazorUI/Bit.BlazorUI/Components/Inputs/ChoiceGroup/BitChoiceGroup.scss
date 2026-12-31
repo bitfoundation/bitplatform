@@ -9,7 +9,7 @@
 //   --bit-ChoiceGroup-disabled-text-color        text, description and icon of a disabled item (default: $clr-pri-dis-text)
 //   --bit-ChoiceGroup-focus-color                focus ring color                              (default: $clr-pri-focus)
 //   --bit-ChoiceGroup-invalid-color              radio ring, dot and card border while invalid,
-//                                                and the error message                         (default: $clr-err)
+//                                                and the error message                         (default: $clr-err / $clr-err-fg)
 //   --bit-ChoiceGroup-padding                    padding of the group                          (default: spacing(1))
 //   --bit-ChoiceGroup-gap                        space between the items, the rows and the
 //                                                columns of a grid alike                       (default: spacing(1), spacing(2) when
@@ -168,7 +168,7 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
     display: block;
     box-sizing: border-box;
     overflow-wrap: break-word;
-    color: var(--bit-ChoiceGroup-invalid-color, #{$clr-err});
+    color: var(--bit-ChoiceGroup-invalid-color, #{$clr-err-fg});
     font-size: var(--bit-chg-desc-fontsize, var(--bit-ChoiceGroup-description-font-size, #{$tg-fs-xs}));
 }
 

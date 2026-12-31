@@ -1739,13 +1739,13 @@ public partial class BitFileUploadDemo
         new()
         {
             Name = "--bit-FileUpload-success-color",
-            DefaultValue = "--bit-clr-suc",
+            DefaultValue = "--bit-clr-suc-fg",
             Description = "Status line of a completed file.",
         },
         new()
         {
             Name = "--bit-FileUpload-error-color",
-            DefaultValue = "--bit-clr-err",
+            DefaultValue = "--bit-clr-err-fg",
             Description = "Status line of a failed or rejected file.",
         },
         new()

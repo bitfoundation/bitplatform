@@ -463,7 +463,7 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 
 .bit-bke-lne {
     width: 100%;
-    color: $clr-err;
+    color: $clr-err-fg;
     font-size: $tg-fs-xs;
 }
 
@@ -734,7 +734,7 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
 
 // What went wrong with an image pasted or dropped, under the document.
 .bit-bke-err {
-    color: $clr-err;
+    color: $clr-err-fg;
     font-size: $tg-fs-xs;
     padding-top: spacing(0.5);
 }

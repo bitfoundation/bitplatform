@@ -625,7 +625,7 @@ public partial class BitToggleDemo
         new()
         {
             Name = "--bit-Toggle-error-color",
-            DefaultValue = "$clr-err",
+            DefaultValue = "$clr-err / $clr-err-focus / $clr-err-fg",
             Description = "Track stroke, checked fill, state text, error message and focus ring while the state is invalid.",
         },
         new()

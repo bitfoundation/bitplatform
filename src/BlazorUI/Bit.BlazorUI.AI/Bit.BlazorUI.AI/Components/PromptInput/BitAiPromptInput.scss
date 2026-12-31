@@ -28,8 +28,8 @@
 //                                              keys                                               (default: $clr-bg-pri-hover)
 //   --bit-AiPromptInput-hint-color             color of the hint, the counter, the descriptions of
 //                                              the options and the provisional dictation          (default: $clr-fg-sec)
-//   --bit-AiPromptInput-near-limit-color       color of the counter close to the limit            (default: $clr-wrn)
-//   --bit-AiPromptInput-over-limit-color       color of the counter past the limit                (default: $clr-err)
+//   --bit-AiPromptInput-near-limit-color       color of the counter close to the limit            (default: $clr-wrn-fg)
+//   --bit-AiPromptInput-over-limit-color       color of the counter past the limit                (default: $clr-err-fg)
 //   --bit-AiPromptInput-disabled-color         color of the text of a disabled composer           (default: $clr-fg-dis)
 //   --bit-AiPromptInput-disabled-background    fill of the frame of a disabled composer           (default: $clr-bg-dis)
 //
@@ -268,11 +268,11 @@
 }
 
 .bit-aipri-ctn {
-    color: var(--bit-AiPromptInput-near-limit-color, #{$clr-wrn});
+    color: var(--bit-AiPromptInput-near-limit-color, #{$clr-wrn-fg});
 }
 
 .bit-aipri-cto {
-    color: var(--bit-AiPromptInput-over-limit-color, #{$clr-err});
+    color: var(--bit-AiPromptInput-over-limit-color, #{$clr-err-fg});
 }
 
 .bit-aipri-sts {

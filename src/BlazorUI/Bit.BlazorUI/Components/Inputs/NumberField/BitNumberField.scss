@@ -21,7 +21,7 @@
 //   --bit-NumberField-description-color         color of the hint under the field            (default: $clr-fg-pri)
 //   --bit-NumberField-description-font-size     size of that hint, and of the error message  (default: $tg-fs-2xs)
 //   --bit-NumberField-error-color               color of the error message, and of the
-//                                               border and focus ring of an invalid field    (default: $clr-err)
+//                                               border and focus ring of an invalid field    (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-NumberField-icon-color                color of the field's own icon                (default: $clr-fg-pri, $clr-pri while focused)
 //   --bit-NumberField-icon-size                 size of that icon                            (default: $siz-icon-md)
 //   --bit-NumberField-affix-color               color of the prefix and the suffix           (default: $clr-fg-pri, $clr-pri while focused)
@@ -697,11 +697,11 @@ $nfl-private-properties: height, fontsize, label-fontsize, icon-size, btn-width,
 .bit-nfl-erm {
     width: 100%;
     overflow-wrap: break-word;
-    color: var(--bit-NumberField-error-color, #{$clr-err});
+    color: var(--bit-NumberField-error-color, #{$clr-err-fg});
     font-size: var(--bit-NumberField-description-font-size, #{$tg-fs-2xs});
 
     span {
-        color: var(--bit-NumberField-error-color, #{$clr-err});
+        color: var(--bit-NumberField-error-color, #{$clr-err-fg});
     }
 }
 
