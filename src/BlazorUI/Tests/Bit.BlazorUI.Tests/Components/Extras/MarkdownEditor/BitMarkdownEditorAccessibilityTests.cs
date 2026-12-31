@@ -56,6 +56,23 @@ public class BitMarkdownEditorAccessibilityTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitMarkdownEditorShouldDescribeItsPreviewWithTheErrorMessage()
+    {
+        // The preview is what takes the focus in the Preview mode, which hides the textarea.
+        var component = RenderComponent<BitMarkdownEditor>(parameters =>
+        {
+            parameters.Add(p => p.ErrorMessage, "Too short.");
+            parameters.Add(p => p.Mode, BitMarkdownEditorMode.Preview);
+        });
+
+        Assert.AreEqual("Too short.", component.Find($"[id='{component.Find(".bit-mde-ppn").GetAttribute("aria-describedby")}']").TextContent.Trim());
+
+        component.Render(parameters => parameters.Add(p => p.ErrorMessage, (string?)null));
+
+        Assert.IsFalse(component.Find(".bit-mde-ppn").HasAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
     public void BitMarkdownEditorShouldDescribeItsTextAreaWithTheDescription()
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>

@@ -41,6 +41,11 @@ public partial class BitOtpInput : BitInputBase<string?>
     // rather than letting that code raise OnFill (and the AutoSubmit) a second time.
     private string? _displacedFilledValue;
 
+    // The attempt OnFill was raised for last, told apart from the ones before it, and whether it is over: OnFill has
+    // returned, and the form was submitted where the AutoSubmit asks for it.
+    private int _fillAttempt;
+    private bool _isFillAnswered;
+
     // The rules that decide which characters the code may hold. They are plain parameters, so they can
     // change at any time, and the characters that are already in the inputs have to follow them.
     private (bool Uppercase, bool Lowercase, bool NormalizeDigits, string? Pattern, BitInputType? Type) _restrictions;
@@ -762,6 +767,7 @@ public partial class BitOtpInput : BitInputBase<string?>
         // turned on, and either way the code still in the inputs is the one to try again: the consumer often
         // leaves it there for the user to correct or to retry, so entering it once more - retyping its last
         // character, pasting it again - has to raise OnFill again rather than being swallowed by the guard.
+        // A rejection that was on already changes nothing here, so CallOnFill asks for that one itself.
         if ((_wasLoading && Loading is false) || (_wasInvalid is false && HasError))
         {
             _lastFilledValue = null;
@@ -1806,8 +1812,13 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         // Without this guard the callback would fire again on every keystroke that lands on an already
         // complete code, which typically re-triggers the consumer's "submit the code" logic.
-        if (_lastFilledValue == value) return;
+        // An attempt that is over with the rejection still on was refused, though, and the code can be sent again: a
+        // consumer that leaves its message on and refuses the next attempt with the very same one changes no parameter,
+        // so nothing else tells the component about it.
+        if (_lastFilledValue == value && (_isFillAnswered && HasError) is false) return;
 
+        var attempt = ++_fillAttempt;
+        _isFillAnswered = false;
         _lastFilledValue = value;
 
         if (BlurOnFill)
@@ -1821,13 +1832,20 @@ public partial class BitOtpInput : BitInputBase<string?>
 
         // Submitted after the callback on purpose, so that whatever the consumer switches on in it (the
         // Loading of the round trip above all) is already in place when the submit handler of the form runs.
-        if (AutoSubmit is false || IsDisposed || IsRendered is false) return;
-
-        try
+        if (AutoSubmit && IsDisposed is false && IsRendered)
         {
-            await _js.BitOtpInputSubmit(RootElement);
+            try
+            {
+                await _js.BitOtpInputSubmit(RootElement);
+            }
+            catch (JSDisconnectedException) { } // the circuit may already be gone at this point.
         }
-        catch (JSDisconnectedException) { } // the circuit may already be gone at this point.
+
+        // A newer attempt has an answer of its own to wait for.
+        if (attempt == _fillAttempt)
+        {
+            _isFillAnswered = true;
+        }
     }
 
     private bool IsAllowedValue(string value) => value.All(IsAllowedChar);

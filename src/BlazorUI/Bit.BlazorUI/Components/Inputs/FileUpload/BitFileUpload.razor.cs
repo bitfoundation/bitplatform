@@ -1428,11 +1428,13 @@ public partial class BitFileUpload : BitInputBase<string?>
         // full of plain ones does not carry an empty region per field. A label a BitParams hands down is not written by the
         // markup, yet it is said out of the region the moment Invalid turns on, so holding one wires it too. Once there the
         // region stays, since it has to be on the page before the text meant to be announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
-                          || ErrorMessageAriaLabel.HasValue()
-                          || LiveErrorText is not null;
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(LiveErrorText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         await base.OnParametersSetAsync();
 

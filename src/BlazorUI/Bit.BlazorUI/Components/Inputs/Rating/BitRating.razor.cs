@@ -506,11 +506,13 @@ public partial class BitRating : BitInputBase<double>
         // so a form full of plain ratings does not carry an empty one per rating. A label a BitParams hands down is not
         // written by the markup, yet it is said out of the region the moment Invalid turns on, so holding one wires the
         // rating too. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
-        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
-                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
-                          || ErrorMessageAriaLabel.HasValue()
-                          || _LiveErrorText is not null;
+        // A text a BitParams hands down before there is a region is held back until the region is on the page.
+        _hasLiveRegion = _hasLiveRegion
+                         || HasNotBeenSet(nameof(ErrorMessage)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                         || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                         || HoldLiveText(_LiveErrorText)
+                         || ErrorMessageAriaLabel.HasValue();
 
         var max = _Max;
 

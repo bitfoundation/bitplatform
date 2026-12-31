@@ -80,8 +80,8 @@ $bke-code-font: var(--bit-BlockEditor-code-font-family, #{$tg-font-family-mono})
     }
 }
 
-// A document the form's validation or the app rejected.
-.bit-bke.bit-inv .bit-bke-doc {
+// A document the form's validation or the app rejected, and not the one of an editor nested in it.
+.bit-bke.bit-inv > .bit-bke-doc {
     border-color: var(--bit-BlockEditor-invalid-color, #{$clr-err});
 
     &:focus-within {

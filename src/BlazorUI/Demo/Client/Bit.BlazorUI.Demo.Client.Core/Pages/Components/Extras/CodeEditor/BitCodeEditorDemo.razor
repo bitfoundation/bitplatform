@@ -312,7 +312,7 @@
             </div>
             <br />
             <div class="example-content">
-                <EditForm Model="queryModel" OnValidSubmit="() => queryRan = true" OnInvalidSubmit="() => queryRan = false">
+                <EditForm Model="queryModel" OnValidSubmit="() => queryRan = true" OnInvalidSubmit="() => queryRan = false" novalidate>
                     <DataAnnotationsValidator />
                     <BitCodeEditor @bind-Value="queryModel.Sql" Label="Query" Language="sql" Required ShowValidationMessage />
                     <br />

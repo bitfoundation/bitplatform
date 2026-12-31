@@ -298,7 +298,7 @@ private void LoadLargeFile()
 }";
 
     private readonly string example16RazorCode = @"
-<EditForm Model=""queryModel"" OnValidSubmit=""() => queryRan = true"" OnInvalidSubmit=""() => queryRan = false"">
+<EditForm Model=""queryModel"" OnValidSubmit=""() => queryRan = true"" OnInvalidSubmit=""() => queryRan = false"" novalidate>
     <DataAnnotationsValidator />
     <BitCodeEditor @bind-Value=""queryModel.Sql"" Label=""Query"" Language=""sql"" Required ShowValidationMessage />
     <BitButton ButtonType=""BitButtonType.Submit"">Run</BitButton>

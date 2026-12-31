@@ -22,6 +22,9 @@ public class BitInputErrorContractTests : BunitTestContext
 {
     private const string Message = "This was refused.";
 
+    // How long to wait for a text that follows its region, on a machine busy with the rest of the suite.
+    private static readonly TimeSpan _liveTextTimeout = TimeSpan.FromSeconds(10);
+
     public static IEnumerable<object[]> InputTypes => BitInputNameContractTests.InputTypes;
 
     // The ones whose message can be markup of the app's own, which then needs a text for a screen reader.
@@ -266,13 +269,52 @@ public class BitInputErrorContractTests : BunitTestContext
 
         AssertRefused(component, type);
         AssertDescribedBy(component, type, Message);
-        Assert.HasCount(1, Announced(component), $"{type.Name} does not announce a cascaded ErrorMessage once.");
+        component.WaitForAssertion(() => Assert.HasCount(1, Announced(component), $"{type.Name} does not announce a cascaded ErrorMessage once."), _liveTextTimeout);
 
         // What the input says for itself wins.
         component = RenderCascaded(type, [("ErrorMessage", "the cascaded one")], builder => builder.AddComponentParameter(10, "ErrorMessage", Message));
 
         AssertDescribedBy(component, type, Message);
         Assert.IsFalse(component.Markup.Contains("the cascaded one"), $"{type.Name} takes a cascaded ErrorMessage over its own.");
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(CascadedInputTypes))]
+    public void ACascadedMessageShouldHaveItsRegionBeforeItIsAnnounced(Type type)
+    {
+        // Nothing written by the markup says that a message may come: the params hold a null for now, or nothing at all.
+        foreach (var cascaded in new List<(string Name, object? Value)>[] { [("ErrorMessage", null)], [] })
+        {
+            var component = RenderCascaded(type, cascaded, _ => { });
+            var regions = CountRegions(component);
+
+            Assert.AreEqual(CountRegions(RenderInput(type, _ => { })), regions, $"A plain {type.Name} carries an empty region under a BitParams.");
+
+            // What every render leaves on the page, which is what a screen reader gets to see of it.
+            var renders = new List<(int Regions, int Announced)>();
+            component.OnMarkupUpdated += (_, _) => renders.Add((CountRegions(component), Announced(component).Length));
+
+            cascaded.Clear();
+            cascaded.Add(("ErrorMessage", Message));
+            component.Render();
+
+            component.WaitForAssertion(() => Assert.HasCount(1, Announced(component), $"{type.Name} does not announce a cascaded ErrorMessage."), _liveTextTimeout);
+
+            var arrival = renders.FindIndex(r => r.Announced > 0);
+            Assert.AreEqual(arrival > 0 ? renders[arrival - 1].Regions : regions, renders[arrival].Regions, $"{type.Name} adds the region together with the text to announce.");
+
+            // Once there the region stays, so the next message is said at once.
+            regions = CountRegions(component);
+            cascaded[0] = ("ErrorMessage", null);
+            component.Render();
+            Assert.IsEmpty(Announced(component));
+            Assert.AreEqual(regions, CountRegions(component));
+
+            cascaded[0] = ("ErrorMessage", Message);
+            component.Render();
+            Assert.HasCount(1, Announced(component));
+            Assert.AreEqual(regions, CountRegions(component));
+        }
     }
 
     [TestMethod]
@@ -303,6 +345,8 @@ public class BitInputErrorContractTests : BunitTestContext
         // The one variable of the invalid look, and with it unset the error color made for a text on the page.
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, $"\n{selector} {{"), $"color: var({variable}, #{{$clr-err-fg}});");
     }
+
+    private static int CountRegions(IRenderedComponent<IComponent> component) => component.FindAll("[role=status], [aria-live]").Count;
 
     private static void AssertRefused(IRenderedComponent<IComponent> component, Type type)
     {
@@ -371,14 +415,16 @@ public class BitInputErrorContractTests : BunitTestContext
         return found?.IsGenericTypeDefinition is true ? found.MakeGenericType(type.GetGenericArguments()[..found.GetGenericArguments().Length]) : found;
     }
 
-    private IRenderedComponent<IComponent> RenderCascaded(Type type, (string Name, object Value)[] cascaded, Action<RenderTreeBuilder> parameters)
+    private IRenderedComponent<IComponent> RenderCascaded(Type type, IReadOnlyList<(string Name, object? Value)> cascaded, Action<RenderTreeBuilder> parameters)
     {
         var paramsType = ParamsTypeOf(type)!;
-        var values = (IBitComponentParams)Activator.CreateInstance(paramsType)!;
-        foreach (var (name, value) in cascaded) paramsType.GetProperty(name)!.SetValue(values, value);
 
         return RenderComponent<Host>(p => p.Add(h => h.Content, builder =>
         {
+            // Made again on every render, as a page writing them in its markup does.
+            var values = (IBitComponentParams)Activator.CreateInstance(paramsType)!;
+            foreach (var (name, value) in cascaded) paramsType.GetProperty(name)!.SetValue(values, value);
+
             builder.OpenComponent<BitParams>(0);
             builder.AddComponentParameter(1, nameof(BitParams.Parameters), new List<IBitComponentParams> { values });
             builder.AddComponentParameter(2, nameof(BitParams.ChildContent), (RenderFragment)(content =>

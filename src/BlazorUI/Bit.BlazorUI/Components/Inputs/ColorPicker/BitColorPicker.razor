@@ -401,7 +401,7 @@
        aria-invalid, so every step still says the color is rejected. *@
     @if (_hasLiveRegion)
     {
-        <span role="status" aria-live="polite" aria-atomic="true" class="bit-clp-vhd">@_ErrorLiveText</span>
+        <span role="status" aria-live="polite" aria-atomic="true" class="bit-clp-vhd">@ShownLiveText(_ErrorLiveText)</span>
     }
 
     @* The value's carrier in a form: what a post reads under Name and where the InputHtmlAttributes land. It is

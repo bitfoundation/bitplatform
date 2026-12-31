@@ -219,7 +219,8 @@ public class BitColorPickerParamsTests : BunitTestContext
         Assert.IsTrue(component.Find(".bit-clp").ClassList.Contains("bit-inv"));
         Assert.AreEqual("true", component.Find(".bit-clp-rec").GetAttribute("aria-invalid"));
         Assert.IsTrue(component.FindAll(".bit-clp-fin").All(i => i.GetAttribute("aria-invalid") == "true"));
-        Assert.AreEqual("Not in the brand palette.", component.Find("[role=status]").TextContent.Trim());
+        // The region comes first, and the text follows it.
+        component.WaitForAssertion(() => Assert.AreEqual("Not in the brand palette.", component.Find("[role=status]").TextContent.Trim()));
     }
 
     [TestMethod]
@@ -231,7 +232,7 @@ public class BitColorPickerParamsTests : BunitTestContext
 
         Assert.AreEqual("Refused", component.Find(".bit-clp-erm .cascaded-error").TextContent);
         Assert.IsTrue(component.Find(".bit-clp").ClassList.Contains("bit-inv"));
-        Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent.Trim());
+        component.WaitForAssertion(() => Assert.AreEqual("Invalid input", component.Find("[role=status]").TextContent.Trim()));
     }
 
     /// <summary>

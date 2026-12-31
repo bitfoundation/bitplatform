@@ -375,7 +375,7 @@ private void HandleInvalidSubmit()
     SuccessMessage = string.Empty;
 }
 
-private DateTimeOffset? appointmentDate = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+private DateTimeOffset? appointmentDate = new DateTimeOffset(new DateTime(2026, 6, 1));
 
 private string? AppointmentError => appointmentDate?.DayOfWeek is DayOfWeek.Monday
                                         ? ""The office is closed on Mondays. Pick another day.""
