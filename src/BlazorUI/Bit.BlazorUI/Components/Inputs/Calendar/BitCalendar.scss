@@ -12,6 +12,8 @@
 //                                            the week numbers and between event items     (default: $clr-brd-sec)
 //   --bit-Calendar-focus-color               color of the keyboard focus ring              (default: $clr-pri-focus)
 //   --bit-Calendar-disabled-color            text color of a disabled cell                 (default: $clr-fg-dis)
+//   --bit-Calendar-invalid-color             outline and focus ring of an invalid calendar,
+//                                            and its error message                        (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-Calendar-hover-background          background of a cell on hover                 (default: $clr-bg-pri-hover)
 //   --bit-Calendar-active-background         background of a cell while pressed            (default: $clr-bg-pri-active)
 //   --bit-Calendar-day-size                  width and height of a day cell, which the
@@ -121,15 +123,15 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
         }
     }
 
-    // A value the EditContext rejected: the calendar is a grid rather than a field with a border to redden,
+    // A value the EditContext or the app rejected: the calendar is a grid rather than a field with a border to redden,
     // so the rule is drawn around the whole control, and the cells' focus ring follows it into the error
     // color so a keyboard user is not shown two different states at once.
     &.bit-inv {
         .bit-cal-cnt {
-            outline: $shp-border-width $shp-border-style $clr-err;
+            outline: $shp-border-width $shp-border-style var(--bit-Calendar-invalid-color, #{$clr-err});
         }
 
-        --bit-cal-clr-focus: #{$clr-err-focus};
+        --bit-cal-clr-focus: var(--bit-Calendar-invalid-color, #{$clr-err-focus});
     }
 }
 
@@ -158,6 +160,20 @@ $cal-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, evt-clr
 
 .bit-cal-ftr {
     padding-top: 0;
+}
+
+// Why the date was rejected, colored like the outline it sits under, so the two follow one variable. The calendar is as
+// wide as its pickers, and a long message wraps to that width rather than stretching the calendar to its own: it adds
+// nothing to the width the root shrinks to (inline-size), and then takes all of it (min-inline-size). It keeps its color
+// while the calendar is disabled: a message gone grey stops reading as the reason.
+.bit-cal-erm {
+    inline-size: 0;
+    font-size: $tg-fs-xs;
+    box-sizing: border-box;
+    min-inline-size: 100%;
+    padding-top: spacing(0.5);
+    overflow-wrap: break-word;
+    color: var(--bit-Calendar-invalid-color, #{$clr-err-fg});
 }
 
 // The selection as words, for a screen reader alone.

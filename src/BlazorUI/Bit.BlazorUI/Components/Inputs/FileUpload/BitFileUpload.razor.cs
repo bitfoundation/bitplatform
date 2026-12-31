@@ -63,6 +63,9 @@ public partial class BitFileUpload : BitInputBase<string?>
     private string[] _appliedPreloadedSignature = [];
     private string _ButtonId => field ??= $"FileUpload-{UniqueId}-label";
     private string _DescriptionId => field ??= $"FileUpload-{UniqueId}-description";
+    private string _ErrorId => field ??= $"FileUpload-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"FileUpload-{UniqueId}-error-label";
+    private bool _hasLiveRegion;
     private ElementReference _inputRef;
     private ElementReference _labelRef;
     // The button of which file the focus is to be put on after the next render, with the neighbour to fall
@@ -324,6 +327,45 @@ public partial class BitFileUpload : BitInputBase<string?>
     [Parameter] public string DuplicateErrorMessage { get; set; } = "The file is already selected";
 
     /// <summary>
+    /// The message shown under the browse button when the app itself rejected the files as a whole (a server that
+    /// refused it, a rule spanning two fields). Setting it marks the file upload invalid on its own - the same look
+    /// and the same aria-invalid attribute <see cref="Invalid"/> gives it - and the message is referenced by the
+    /// browse button through aria-describedby and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A file upload inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it. What is wrong with one file - a size,
+    /// an extension, an upload that failed - is said in its own row of the list instead.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the file upload the moment the
+    /// rejection shows up - in place of the default "Invalid input" for a template, and only when it is set for the
+    /// forced state, whose reason is usually explained (and announced) elsewhere - and the browse button references
+    /// it through aria-describedby, so the same reason is read out on every later focus too. A plain
+    /// <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the file upload invalid in the same way. It replaces the message for a screen reader as well: a template is
+    /// free to render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a
+    /// bare "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// The message shown for failed file removes.
     /// </summary>
     [Parameter] public string FailedRemoveMessage { get; set; } = "File remove failed";
@@ -372,6 +414,18 @@ public partial class BitFileUpload : BitInputBase<string?>
     /// Whether to hide the default browse button label from the UI.
     /// </summary>
     [Parameter] public bool HideLabel { get; set; }
+
+    /// <summary>
+    /// Marks the file upload as invalid without an <c>EditContext</c> having said so, giving it the same look and the
+    /// same aria-invalid attribute a failed validation does. Setting <see cref="ErrorMessage"/> implies it. It says
+    /// nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    /// <remarks>
+    /// It is about the files as a whole: a file the file upload rejected on its own is marked in the list, with its
+    /// own message.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The text of the browse button. Setting it to an empty string hides the button altogether.
@@ -732,6 +786,21 @@ public partial class BitFileUpload : BitInputBase<string?>
     /// the list and deletes an uploaded one from the server through the <see cref="RemoveUrl"/>.
     /// </summary>
     [Parameter] public bool ShowRemoveButton { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the browse button, where <see cref="ErrorMessage"/> goes, so
+    /// an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the file upload. The browse button
+    /// references them through aria-describedby, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it
+    /// is set. Unlike an ErrorMessage, the messages are not announced through the live region: a submit validates
+    /// every field of the form at once, and a message from each of them read out in a row would bury the form under
+    /// its own errors - the field that takes the focus says what is wrong with it. A file upload that validates
+    /// nothing (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the file upload, applied to the browse button and the file list items.
@@ -1353,6 +1422,17 @@ public partial class BitFileUpload : BitInputBase<string?>
         ParametersVersion++;
 
         CascadingParameters?.UpdateParameters(this);
+
+        // The live region of the error is only rendered for a file upload that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now - so a form
+        // full of plain ones does not carry an empty region per field. A label a BitParams hands down is not written by the
+        // markup, yet it is said out of the region the moment Invalid turns on, so holding one wires it too. Once there the
+        // region stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || LiveErrorText is not null;
 
         await base.OnParametersSetAsync();
 
@@ -2451,6 +2531,45 @@ public partial class BitFileUpload : BitInputBase<string?>
     }
 
     private bool _HasDescription => DescriptionTemplate is not null || Description.HasValue();
+
+    // Whether the app shows a message of its own, which is one half of what the error line is rendered for.
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? LiveErrorText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The id of what says why the value is wrong, for the aria-describedby. A label stands in for a template, which
+    // may well be a bare icon with no text to describe the field with at all; the label of the forced state gives way
+    // to a message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                                          : HasErrorLine ? _ErrorId
+                                          : null;
+
+    // What describes the browse button, in the order the two sit under it: what is wrong with the files, then the hint.
+    private string? _DescribedBy => JoinTokenLists(ErrorDescriptionId, _HasDescription ? _DescriptionId : null);
 
     // the built-in browse button is what the label of the input turns into, so a template taking that label
     // over, a hidden label or no label at all each leave the input without a button to be named after.

@@ -77,6 +77,13 @@
 
     @* What screen readers hear of a move and of a search. *@
     <div class="bit-tsl-liv" aria-live="polite" aria-atomic="true">@_announcement</div>
+
+    @* A region of its own, so the error and what a move did never say each other's text. The app's own message alone is
+       announced as it appears: a submit validates every field of a form at once. *@
+    @if (_hasLiveRegion)
+    {
+        <div class="bit-tsl-liv" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</div>
+    }
 </div>
 
 @code {

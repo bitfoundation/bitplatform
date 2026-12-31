@@ -23,6 +23,8 @@ public partial class BitOtpInput : BitInputBase<string?>
     private bool _wasLoading;
     private string? _patternSource;
     private string _DescriptionId => field ??= $"BitOtpInput-{UniqueId}-description";
+    private string _ErrorId => field ??= $"BitOtpInput-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitOtpInput-{UniqueId}-error-label";
     private string?[] _inputIds = [];
     // The names of the inputs, which only the length and the format of them change.
     private string? _ariaLabelsFormat;
@@ -159,6 +161,46 @@ public partial class BitOtpInput : BitInputBase<string?>
     [Parameter] public RenderFragment? DescriptionTemplate { get; set; }
 
     /// <summary>
+    /// The message shown under the inputs when the app itself rejected the code (a server that refused it, a rule
+    /// spanning two fields). Setting it marks the code invalid on its own - the same look and the same aria-invalid
+    /// attribute <see cref="Invalid"/> gives it - and the message is referenced by the group of the inputs through
+    /// aria-describedby and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A code inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it. While it is shown the
+    /// <see cref="Description"/> reads as the hint it is again, rather than as the reason of the rejection, and the
+    /// live region says this message instead of it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the code the moment the rejection
+    /// shows up - in place of the default "Invalid input" for a template, and only when it is set for the forced
+    /// state, whose reason is usually explained (and announced) elsewhere - and the group of the inputs references it
+    /// through aria-describedby, so the same reason is read out on every later focus too. A plain
+    /// <see cref="ErrorMessage"/> is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the code invalid in the same way. It replaces the message for a screen reader as well: a template is free to
+    /// render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare
+    /// "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// Stretches the row of inputs across the width it is given and lets the inputs share it evenly, instead
     /// of drawing them at the fixed width of their <see cref="Size"/>. It is what keeps a long code from
     /// running off the side of a narrow screen, and what lines a code entry up with the full width fields
@@ -189,10 +231,11 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// Paints the inputs with the error state without an EditContext taking part in it, which is what
     /// reports a code that the server has rejected ("that code is not correct, try again"): the failure
     /// only becomes known once the code has been submitted, so there is nothing for a validator to see.
-    /// It also marks the inputs with aria-invalid, puts the <see cref="Description"/> into the live region of
-    /// the component so that the rejection is announced at the moment it arrives rather than when the focus
-    /// comes back to the code, and a failing validation of an EditContext still shows the very same state on
-    /// its own.
+    /// It also marks the inputs with aria-invalid, puts the <see cref="Description"/> (or the
+    /// <see cref="ErrorMessageAriaLabel"/>, when there is one) into the live region of the component so that the
+    /// rejection is announced at the moment it arrives rather than when the focus comes back to the code, and a
+    /// failing validation of an EditContext still shows the very same state on its own. An
+    /// <see cref="ErrorMessage"/> says why the code was rejected under the inputs, and implies this state.
     /// </summary>
     [Parameter, ResetClassBuilder]
     public bool Invalid { get; set; }
@@ -369,6 +412,21 @@ public partial class BitOtpInput : BitInputBase<string?>
     /// of its characters can still be clicked and corrected.
     /// </summary>
     [Parameter] public bool Sequential { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the inputs, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the code. The group of the inputs
+    /// references them through aria-describedby, so they are read out whenever the code is entered.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it
+    /// is set. Unlike an ErrorMessage, the messages are not announced through the live region: a submit validates
+    /// every field of the form at once, and a message from each of them read out in a row would bury the form under
+    /// its own errors - the field that takes the focus says what is wrong with it. A code that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Turns the whole component into a single stop of the tab order: only the first input is reachable
@@ -666,7 +724,10 @@ public partial class BitOtpInput : BitInputBase<string?>
         // and is therefore not announced, which is what keeps a state that merely re-renders quiet. A
         // DescriptionTemplate is markup rather than text, so there is nothing to copy into the region and
         // the consumer keeps the announcement of it.
-        _statusMessage = (Invalid || Loading) && DescriptionTemplate is null ? Description : null;
+        // An error message of the app's own is the reason itself, so it is what the region says of a rejection; the
+        // Description still carries the wait, and the reason of a code only marked Invalid.
+        var description = DescriptionTemplate is null ? Description : null;
+        _statusMessage = Loading ? description : LiveErrorText ?? (Invalid ? description : null);
 
         // Narrowing the set of characters that the code may hold has to reach the characters that are
         // already in the inputs too, otherwise the component would keep showing (and reporting) a code
@@ -701,14 +762,14 @@ public partial class BitOtpInput : BitInputBase<string?>
         // turned on, and either way the code still in the inputs is the one to try again: the consumer often
         // leaves it there for the user to correct or to retry, so entering it once more - retyping its last
         // character, pasting it again - has to raise OnFill again rather than being swallowed by the guard.
-        if ((_wasLoading && Loading is false) || (_wasInvalid is false && Invalid))
+        if ((_wasLoading && Loading is false) || (_wasInvalid is false && HasError))
         {
             _lastFilledValue = null;
             _displacedFilledValue = null;
         }
 
         _wasLoading = Loading;
-        _wasInvalid = Invalid;
+        _wasInvalid = HasError;
 
         base.OnParametersSet();
     }
@@ -790,6 +851,42 @@ public partial class BitOtpInput : BitInputBase<string?>
 
 
 
+    // Whether the app shows a message of its own, which is one half of what the error line is rendered for.
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? LiveErrorText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The id of what says why the value is wrong, for the aria-describedby. A label stands in for a template, which
+    // may well be a bare icon with no text to describe the field with at all; the label of the forced state gives way
+    // to a message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                                          : HasErrorLine ? _ErrorId
+                                          : null;
+
     private int NormalizedLength => Math.Max(1, Length);
 
     // The code is held still by the read-only state that the consumer asked for and by the busy state of a
@@ -797,8 +894,6 @@ public partial class BitOtpInput : BitInputBase<string?>
     // two together. The programmatic API is deliberately left out of it: the busy state belongs to the
     // consumer, so a Clear of its own must not be refused by the very state it has just switched on.
     private bool IsReadOnly => ReadOnly || Loading;
-
-    protected override bool HasError => Invalid;
 
     private bool HasFocusedStyling => Classes?.Focused is not null || Styles?.Focused is not null;
 

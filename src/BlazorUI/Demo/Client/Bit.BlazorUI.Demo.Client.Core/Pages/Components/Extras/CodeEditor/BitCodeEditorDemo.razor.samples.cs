@@ -298,6 +298,37 @@ private void LoadLargeFile()
 }";
 
     private readonly string example16RazorCode = @"
+<EditForm Model=""queryModel"" OnValidSubmit=""() => queryRan = true"" OnInvalidSubmit=""() => queryRan = false"">
+    <DataAnnotationsValidator />
+    <BitCodeEditor @bind-Value=""queryModel.Sql"" Label=""Query"" Language=""sql"" Required ShowValidationMessage />
+    <BitButton ButtonType=""BitButtonType.Submit"">Run</BitButton>
+    @if (queryRan)
+    {
+        <div>The query ran.</div>
+    }
+</EditForm>
+
+<BitCodeEditor @bind-Value=""scriptCode"" @bind-Value:after=""() => scriptError = null""
+               Label=""Script"" Language=""javascript"" ErrorMessage=""@scriptError"" />
+<BitButton Variant=""BitVariant.Outline"" OnClick=""SaveScript"">Save script</BitButton>";
+    private readonly string example16CsharpCode = @"
+public class QueryModel
+{
+    [Required(ErrorMessage = ""Write a query to run."")]
+    [RegularExpression(@""(?is)\s*select\b.*"", ErrorMessage = ""Only SELECT queries can run here."")]
+    public string? Sql { get; set; }
+}
+
+private readonly QueryModel queryModel = new() { Sql = ""DELETE FROM orders;"" };
+private bool queryRan;
+
+private string? scriptCode = ""while (true) {\n    poll();\n}"";
+private string? scriptError;
+
+// Stands in for a server round trip that refuses the script.
+private void SaveScript() => scriptError = ""The server refused the script: its loop never ends."";";
+
+    private readonly string example17RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -328,13 +359,13 @@ private void LoadLargeFile()
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example16CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

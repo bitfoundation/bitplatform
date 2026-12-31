@@ -24,6 +24,7 @@ public class BitCircularTimePickerParamsTests : BunitTestContext
     private static readonly string[] _notCascaded =
     [
         nameof(BitCircularTimePicker.CascadingParameters),
+        nameof(BitCircularTimePicker.ErrorMessageTemplate),
         nameof(BitCircularTimePicker.IsOpen),
         nameof(BitCircularTimePicker.OnClear),
         nameof(BitCircularTimePicker.OnClick),

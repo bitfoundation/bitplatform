@@ -60,6 +60,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     // What a form posts for the editor, and the document it was written from (FieldValue).
     private BitBlockDocument? _fieldDoc;
     private string? _fieldValue;
+    // Whether the live region of the error is on the page (see OnParametersSetAsync).
+    private bool _hasLiveRegion;
 
 
 
@@ -96,6 +98,26 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     [Parameter, ResetClassBuilder] public BitBlockEditorClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// The message shown under the editor when its content was rejected, which turns a red frame into something the
+    /// reader can act on. Setting it marks the editor invalid on its own - the same look and aria-invalid that
+    /// <see cref="Invalid"/> gives it - describes the editor by it and announces it once as it appears.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two fields). An
+    /// editor inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder] public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// Marks the document as invalid, which gives a rejection by something other than the cascading EditContext - a
+    /// server, a rule of the app - the same error border and aria-invalid a failing data annotation gives it. An
+    /// editor failing its own field validation stays invalid regardless of this parameter.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public bool Invalid { get; set; }
+
+    /// <summary>
     /// The label shown above the editor, which names it for screen readers. Without one, the editor is named by the
     /// Document string.
     /// </summary>
@@ -105,6 +127,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     /// The text shown in an empty document's first block, until something is typed into it.
     /// </summary>
     [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the editor, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The editor references them through its
+    /// aria-describedby attribute, so they are read out whenever it is entered.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> of the app's own wins the place while it is set. Unlike an ErrorMessage, the
+    /// messages are not announced through a live region: a submit validates every field of the form at once, and a
+    /// message from each of them read out in a row would bury the form under its own errors - the field that takes
+    /// the focus says what is wrong with it. An editor that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The words of the editor that screen readers read out, in English by default.
@@ -384,6 +421,10 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     protected override async Task OnParametersSetAsync()
     {
+        // The live region of the error is only rendered for an editor whose ErrorMessage is written at all, even as a null for
+        // now. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
+
         if (ResolveTypes() is { } previous) Reprepare(previous);
 
         // Typing reports the document through the binding, and a parent bound to it renders and hands it back: that pass
@@ -780,6 +821,19 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _announcement = _announceToggle ? text : text + " ";
     }
 
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field that
+    // says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app has
+    // no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && ErrorMessage.HasNoValue() ? FieldValidationMessage : null;
+
+    // Whether the error line under the editor is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => ErrorMessage.HasValue() || ShownValidationMessage is not null;
+
+    private string ErrorMessageId => $"{_Id}-erm";
+
     // Before each render: the blocks are counted once per document, and the gate around them moves on when anything
     // they are drawn from changed - the document, a host's text written again, the selected blocks and the block menu on
     // them (its handle says so), the block dragged, a parameter they read, or a parameters pass but an echo.
@@ -792,7 +846,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         }
 
         var key = new BlocksKey(_doc, _epoch, _revsVersion, _anchor, _cursor, _menuOpen, _blockDrag?.BlockId, _parametersVersion,
-                                Disabled, ReadOnly, Placeholder, Classes, Styles, ActiveStrings, _registry);
+                                Disabled, ReadOnly, IsInvalid, Placeholder, Classes, Styles, ActiveStrings, _registry);
         if (key == _blocksKey) return;
 
         _blocksKey = key;
@@ -812,7 +866,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     private readonly record struct BlocksKey(BitBlockDocument? Doc, int Epoch, int Revs, string? Anchor, string? Cursor,
                                              bool MenuOpen, string? Dragged, int Parameters, bool Disabled,
-                                             bool ReadOnly, string? Placeholder, BitBlockEditorClassStyles? Classes,
+                                             bool ReadOnly, bool Invalid, string? Placeholder, BitBlockEditorClassStyles? Classes,
                                              BitBlockEditorClassStyles? Styles, BitBlockEditorStrings Strings,
                                              Dictionary<string, BitBlockType>? Registry);
 

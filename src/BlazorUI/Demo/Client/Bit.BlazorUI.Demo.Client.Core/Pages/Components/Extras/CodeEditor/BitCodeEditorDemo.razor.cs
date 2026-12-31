@@ -54,6 +54,13 @@ public partial class BitCodeEditorDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The message shown under the editor when its content was rejected. It marks the editor invalid, describes the editor for screen readers and is announced as it appears. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
             Name = "Folding",
             Type = "bool",
             DefaultValue = "true",
@@ -74,6 +81,13 @@ public partial class BitCodeEditorDemo
             Type = "bool",
             DefaultValue = "true",
             Description = "Whether a level of indentation is written as spaces (TabSize of them) rather than as a tab character.",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the content as invalid (error border and aria-invalid) for a rejection that does not come from the cascading EditContext.",
         },
         new()
         {
@@ -141,6 +155,13 @@ public partial class BitCodeEditorDemo
             Type = "bool",
             DefaultValue = "true",
             Description = "Whether Ctrl+F (Cmd+F on a Mac) opens the editor's own search panel, and Ctrl+H the same panel with its replace box. Turn it off to leave those keys to the browser and build a search of your own with FindAsync, ReplaceAsync and ReplaceAllAsync.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the editor, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the editor. The editor references them through aria-describedby, so they are read out whenever it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -269,6 +290,7 @@ public partial class BitCodeEditorDemo
                 new() { Name = "Body", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the box holding the gutter and the code." },
                 new() { Name = "Gutter", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the gutter beside the code, which holds the line numbers." },
                 new() { Name = "Input", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the text area the code is typed into. Its text is drawn by the highlighted layer under it, so a change of its font, size, line height or padding goes in the editor's CSS variables instead." },
+                new() { Name = "ErrorMessage", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitCodeEditor." },
                 new() { Name = "SearchPanel", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the search panel, drawn over the top corner of the code while it is open." },
                 new() { Name = "Tooltip", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the tooltip that shows the message of a diagnostic, under the pointer or after F8." },
                 new() { Name = "Completions", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of completions, shown at the caret while it is open." },
@@ -553,6 +575,7 @@ public partial class BitCodeEditorDemo
         new() { Name = "--bit-CodeEditor-search-current-match-background", DefaultValue = "45% of --bit-clr-wrn", Description = "The selected match of the search." },
         new() { Name = "--bit-CodeEditor-search-current-match-border-color", DefaultValue = "--bit-clr-wrn", Description = "The outline around the selected match of the search." },
         new() { Name = "--bit-CodeEditor-error-color", DefaultValue = "--bit-clr-err", Description = "The wavy underline, the gutter marker and the tooltip edge of an error." },
+        new() { Name = "--bit-CodeEditor-invalid-color", DefaultValue = "--bit-clr-err / --bit-clr-err-focus / --bit-clr-err-fg", Description = "The border and the focus ring of an invalid editor, and its error message." },
         new() { Name = "--bit-CodeEditor-warning-color", DefaultValue = "--bit-clr-wrn", Description = "The wavy underline, the gutter marker and the tooltip edge of a warning." },
         new() { Name = "--bit-CodeEditor-info-color", DefaultValue = "--bit-clr-inf", Description = "The wavy underline, the gutter marker and the tooltip edge of an info." },
         new() { Name = "--bit-CodeEditor-hint-color", DefaultValue = "--bit-clr-fg-ter", Description = "The dotted underline and the tooltip edge of a hint." },
@@ -784,6 +807,21 @@ public partial class BitCodeEditorDemo
         largeCode = string.Join('\n', Enumerable.Range(1, 100_000).Select(i => $"var v{i} = {i};"));
     }
     private string? foldingCode ="public class Inventory\n{\n    private readonly List<Item> items = [];\n\n    public void Add(Item item)\n    {\n        if (item.Quantity <= 0)\n        {\n            throw new ArgumentException(\"Nothing to add.\");\n        }\n\n        items.Add(item);\n    }\n\n    public int Count() => items.Count;\n}";
+
+    public class QueryModel
+    {
+        [Required(ErrorMessage = "Write a query to run.")]
+        [RegularExpression(@"(?is)\s*select\b.*", ErrorMessage = "Only SELECT queries can run here.")]
+        public string? Sql { get; set; }
+    }
+
+    private readonly QueryModel queryModel = new() { Sql = "DELETE FROM orders;" };
+    private bool queryRan;
+
+    private string? scriptCode = "while (true) {\n    poll();\n}";
+    private string? scriptError;
+    // Stands in for a server round trip that refuses the script.
+    private void SaveScript() => scriptError = "The server refused the script: its loop never ends.";
 
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 

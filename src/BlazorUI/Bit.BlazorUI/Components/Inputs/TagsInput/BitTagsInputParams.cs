@@ -181,6 +181,23 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
     public string? EditedAnnouncementFormat { get; set; }
 
     /// <summary>
+    /// The message shown under the field when the app itself rejected the tags, which marks the field invalid in the
+    /// same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every field the params do, whatever its template says, so set here it is only a generic replacement
+    /// for "Invalid input" in the language of the page, and it makes the forced invalid state of those announce it
+    /// too. A reason that fits one field alone belongs on that one.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// The sentence announced after each tag CanRemoveTag holds in place.
     /// </summary>
     public string? FixedTagAriaDescription { get; set; }
@@ -220,6 +237,12 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
     /// Draws a spinner at the end of the field, for the wait the field itself is the cause of.
     /// </summary>
     public bool? Loading { get; set; }
+
+    /// <summary>
+    /// Marks the field as invalid, giving it the same look and the same <c>aria-invalid</c> attribute that a failing
+    /// data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// The format of the message announced by screen readers when a tag is rejected, where {0} is the tag.
@@ -402,6 +425,13 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
     /// otherwise stands.
     /// </summary>
     public bool? ShowInvalidMessage { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the field, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the tags input.
@@ -630,6 +660,16 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
             bitTagsInput.TakeFromCascade(nameof(EditedAnnouncementFormat), EditedAnnouncementFormat, static t => t.EditedAnnouncementFormat, static (t, v) => t.EditedAnnouncementFormat = v);
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitTagsInput.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static t => t.ErrorMessage, static (t, v) => t.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitTagsInput.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static t => t.ErrorMessageAriaLabel, static (t, v) => t.ErrorMessageAriaLabel = v);
+        }
+
         if (FixedTagAriaDescription is not null)
         {
             bitTagsInput.TakeFromCascade(nameof(FixedTagAriaDescription), FixedTagAriaDescription, static t => t.FixedTagAriaDescription, static (t, v) => t.FixedTagAriaDescription = v);
@@ -663,6 +703,11 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
         if (InputMode.HasValue)
         {
             bitTagsInput.TakeFromCascade(nameof(InputMode), InputMode.Value, static t => t.InputMode, static (t, v) => t.InputMode = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitTagsInput.TakeFromCascade(nameof(Invalid), Invalid.Value, static t => t.Invalid, static (t, v) => t.Invalid = v);
         }
 
         if (InvalidAnnouncementFormat is not null)
@@ -844,6 +889,11 @@ public partial class BitTagsInputParams : BitComponentBaseParams, IBitComponentP
         if (ShowInvalidMessage.HasValue)
         {
             bitTagsInput.TakeFromCascade(nameof(ShowInvalidMessage), ShowInvalidMessage.Value, static t => t.ShowInvalidMessage, static (t, v) => t.ShowInvalidMessage = v);
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitTagsInput.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static t => t.ShowValidationMessage, static (t, v) => t.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

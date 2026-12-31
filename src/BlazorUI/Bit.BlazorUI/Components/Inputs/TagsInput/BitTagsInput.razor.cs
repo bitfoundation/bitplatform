@@ -41,6 +41,9 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     private string _PrefixId => field ??= $"BitTagsInput-{UniqueId}-prefix";
     private string _SuffixId => field ??= $"BitTagsInput-{UniqueId}-suffix";
     private string _DescriptionId => field ??= $"BitTagsInput-{UniqueId}-description";
+    private string _ErrorId => field ??= $"BitTagsInput-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitTagsInput-{UniqueId}-error-label";
+    private bool _hasLiveRegion;
     private bool _tagsExpanded;
     private string? _separatorsJson;
     private string[] _separators = _emptySeparators;
@@ -348,6 +351,46 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     public BitEnterKeyHint? EnterKeyHint { get; set; }
 
     /// <summary>
+    /// The message shown under the field when the app itself rejected the tags (a server that refused them, a rule
+    /// spanning two fields). Setting it marks the field invalid on its own - the same look and the same aria-invalid
+    /// attribute <see cref="Invalid"/> gives it - and the message is referenced by the input through aria-describedby
+    /// and announced by a live region the moment it shows up.
+    /// </summary>
+    /// <remarks>
+    /// A field inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it. It is about the tags as a whole: the
+    /// sentence saying why the last tag typed was refused is the one <see cref="ShowInvalidMessage"/> shows, in the
+    /// place of the description.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// The text a screen reader is given for a rejection that has no text of its own: an
+    /// <see cref="ErrorMessageTemplate"/>, which is free to render anything at all, or the forced
+    /// <see cref="Invalid"/> state. It is announced through the live region of the field the moment the rejection
+    /// shows up - in place of the default "Invalid input" for a template, and only when it is set for the forced
+    /// state, whose reason is usually explained (and announced) elsewhere - and the input references it through
+    /// aria-describedby, so the same reason is read out on every later focus too. A plain <see cref="ErrorMessage"/>
+    /// is its own text and never uses it.
+    /// </summary>
+    /// <remarks>
+    /// Give it the reason the template shows, in the language of the page: it is compared as text, so a template
+    /// switching to another reason is only announced again when this text switches along with it.
+    /// </remarks>
+    [Parameter] public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
+    /// The custom content of the error message, which replaces the plain <see cref="ErrorMessage"/> text and marks
+    /// the field invalid in the same way. It replaces the message for a screen reader as well: a template is free to
+    /// render anything at all, so the live region announces <see cref="ErrorMessageAriaLabel"/> for it, or a bare
+    /// "Invalid input" when that is not set.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public RenderFragment? ErrorMessageTemplate { get; set; }
+
+    /// <summary>
     /// The sentence announced after each tag <see cref="CanRemoveTag"/> holds in place, which answers to
     /// one gesture fewer than the others and so is described by a sentence of its own. It defaults to the
     /// built-in one - unless <see cref="TagAriaDescription"/> is set, in which case it defaults to none at
@@ -405,6 +448,14 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     [Parameter]
     [CallOnSet(nameof(OnSetInputMode))]
     public BitInputMode? InputMode { get; set; }
+
+    /// <summary>
+    /// Marks the field as invalid without an <c>EditContext</c> having said so, giving it the same look and the same
+    /// aria-invalid attribute a failed validation does. Setting <see cref="ErrorMessage"/> implies it. It says
+    /// nothing more to a screen reader unless <see cref="ErrorMessageAriaLabel"/> gives it a reason to announce.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The format of the sentence a rejection is reported with, where {0} is the tag and {1} is why it was
@@ -776,6 +827,21 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// it stands until the next keystroke answers it, exactly as the mark on the field does.
     /// </summary>
     [Parameter] public bool ShowInvalidMessage { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the field, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside the field. The input references them
+    /// through aria-describedby, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> or <see cref="ErrorMessageTemplate"/> of the app's own wins the place while it
+    /// is set. Unlike an ErrorMessage, the messages are not announced through the live region: a submit validates
+    /// every field of the form at once, and a message from each of them read out in a row would bury the form under
+    /// its own errors - the field that takes the focus says what is wrong with it. A field that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the tags input.
@@ -1169,6 +1235,17 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     {
         CascadingParameters?.UpdateParameters(this);
 
+        // The live region of the error is only rendered for a field that is wired to say something through it - one whose
+        // ErrorMessage, ErrorMessageTemplate or ErrorMessageAriaLabel is written at all, even as a null for now - so a form
+        // full of plain ones does not carry an empty region per field. A label a BitParams hands down is not written by the
+        // markup, yet it is said out of the region the moment Invalid turns on, so holding one wires it too. Once there the
+        // region stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageTemplate)) is false
+                          || HasNotBeenSet(nameof(ErrorMessageAriaLabel)) is false
+                          || ErrorMessageAriaLabel.HasValue()
+                          || LiveErrorText is not null;
+
         base.OnParametersSet();
 
         // A list the parent replaced from code has moved the tags out from under every index the field
@@ -1558,6 +1635,42 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     // Whether a plain Escape on the input acts at all: it takes back the text being typed while there is any.
     private bool HandlesEscape => Disabled is false && ReadOnly is false && NoClearOnEscape is false;
 
+    // Whether the app shows a message of its own, which is one half of what the error line is rendered for.
+    private bool HasErrorMessage => ErrorMessageTemplate is not null || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app
+    // has no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && HasErrorMessage is false ? FieldValidationMessage : null;
+
+    // Whether the error line is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => HasErrorMessage || ShownValidationMessage is not null;
+
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field
+    // that says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || HasErrorMessage;
+
+    // Whether ErrorMessageAriaLabel speaks for the rejection on screen: a template, which wins over a plain message
+    // (see the markup) and is free to render anything at all, or the forced state without a message. A whitespace
+    // label is no label - announcing it would leave the field sounding accepted.
+    private bool HasErrorAriaLabel => ErrorMessageAriaLabel.HasValue()
+                                      && (ErrorMessageTemplate is not null || (Invalid && ErrorMessage.HasNoValue()));
+
+    // What the live region says of the rejection, always matching what is on screen: a plain message is its own text,
+    // while a template has none on this side of the DOM, so it is announced as "Invalid input" rather than left in
+    // silence. The forced state is the one rejection only announced with a label of its own, its reason being
+    // explained - and announced - elsewhere.
+    private string? LiveErrorText => HasErrorAriaLabel ? ErrorMessageAriaLabel
+                                     : ErrorMessageTemplate is not null ? BitStrings.Current.InvalidInput
+                                     : ErrorMessage.HasValue() ? ErrorMessage
+                                     : null;
+
+    // The id of what says why the value is wrong, for the aria-describedby. A label stands in for a template, which
+    // may well be a bare icon with no text to describe the field with at all; the label of the forced state gives way
+    // to a message of the EditContext on screen, which is the text the reader can see.
+    private string? ErrorDescriptionId => HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                                          : HasErrorLine ? _ErrorId
+                                          : null;
+
     // Whether a plain Escape with nothing typed clears the tags, the one rule HandleOnKeyDown and EscapeClaim both
     // go by: only where the clear button it stands in for is drawn, and never for a value bound one way, which
     // refuses the list that is left. The render passes the HasRemovableTag it has already worked out for the
@@ -1653,11 +1766,13 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
             ? value?.ToString()
             : null;
 
-        // What is drawn inside the field comes first - it is what a sighted user reads there, and it is
-        // read in the order it is drawn - then the sentence explaining the field, then the count:
-        // "To:, three characters at least, 2 of 5 tags" is the order the four are useful in.
+        // What is wrong with the tags is the first thing to hear about them. What is drawn inside the field comes
+        // next - it is what a sighted user reads there, and it is read in the order it is drawn - then the sentence
+        // explaining the field, then the count: "To:, three characters at least, 2 of 5 tags" is the order they are
+        // useful in.
         return JoinTokenLists(
             custom,
+            ErrorDescriptionId,
             HasAffixText(Prefix, PrefixTemplate) ? _PrefixId : null,
             HasAffixText(Suffix, SuffixTemplate) ? _SuffixId : null,
             hasDescription ? _DescriptionId : null,
@@ -1672,7 +1787,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// </summary>
     private string? GetAriaInvalid()
     {
-        if (ValueInvalid is true) return "true";
+        if (IsInvalid) return "true";
 
         if (_invalidReason != BitTagsInputInvalidReason.None) return "true";
 

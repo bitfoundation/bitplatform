@@ -388,6 +388,31 @@
         }
     </div>
 
+    @* What is wrong with the tags as a whole, right under the field and ahead of the line of the helper text, whose place
+       the refusal of a single tag takes. It carries no live role of its own - the region below is what announces the
+       app's message, so it is never read out twice. The messages of the EditContext (ShowValidationMessage) take the
+       same line while the app has none of its own. *@
+    @if (HasErrorLine)
+    {
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-tgi-erm @Classes?.ErrorMessageContainer">
+            @if (ErrorMessageTemplate is not null)
+            {
+                @ErrorMessageTemplate
+            }
+            else
+            {
+                <span style="@Styles?.ErrorMessage" class="@Classes?.ErrorMessage">@(HasErrorMessage ? ErrorMessage : ShownValidationMessage)</span>
+            }
+        </div>
+    }
+
+    @if (HasErrorAriaLabel)
+    {
+        @* The text a template (or the forced state) is described by, which the template itself may not have at all.
+           It is visually hidden: the template is what is seen, this is what is read. *@
+        <span id="@_ErrorLabelId" class="bit-tgi-vsh">@ErrorMessageAriaLabel</span>
+    }
+
     @if (hasDescription || invalidMessage is not null || ShowCounter)
     {
         <div class="bit-tgi-dsr">
@@ -474,6 +499,16 @@
          aria-live="polite"
          aria-atomic="true"
          class="bit-tgi-lvr"><span @key="_announcementId">@_announcement</span></div>
+
+    @* The rejection the app asserted is announced out of a region of its own: text only, never ErrorMessageTemplate
+       itself, which is arbitrary markup meant to be seen - a template is announced through ErrorMessageAriaLabel, or
+       as a bare "Invalid input". Once wired for an error message the region is rendered whether or not it has
+       anything to say, because a live region that arrives with its text already in it is the one thing screen readers
+       are known to miss. *@
+    @if (_hasLiveRegion)
+    {
+        <div role="status" aria-live="polite" aria-atomic="true" class="bit-tgi-vsh">@LiveErrorText</div>
+    }
 
     @if (Name.HasValue())
     {

@@ -60,6 +60,8 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private DotNetObjectReference<BitMarkdownEditor>? _dotnetObj;
     private BitMarkdownEditorMode? _renderedMode;
     private string? _announcement;
+    // Whether the live region of the error is on the page (see OnParametersSet).
+    private bool _hasLiveRegion;
 
 
 
@@ -177,6 +179,20 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     [Parameter] public RenderFragment? DescriptionTemplate { get; set; }
 
     /// <summary>
+    /// The message shown under the editor when its content was rejected, which turns a red frame into something the
+    /// reader can act on. Setting it marks the editor invalid on its own - the same look and aria-invalid that
+    /// <see cref="Invalid"/> gives it - describes the text area by it and announces it once as it appears.
+    /// </summary>
+    /// <remarks>
+    /// It is meant for a rejection the app itself knows about (a server response, a rule spanning two fields). An
+    /// editor inside an <c>EditForm</c> already gets its messages from the cascading EditContext, which
+    /// <see cref="ShowValidationMessage"/> shows in this same place - giving way to this message while it is set - or
+    /// the <c>ValidationMessage</c> component shows wherever the page puts it.
+    /// </remarks>
+    [Parameter, ResetClassBuilder]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Whether the editor is rendered in full-screen mode.
     /// </summary>
     [Parameter, TwoWayBound, ResetClassBuilder, CallOnSetAsync(nameof(OnFullScreenSet))]
@@ -192,6 +208,14 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     /// The string inserted per indent level (default: two spaces).
     /// </summary>
     [Parameter] public string IndentUnit { get; set; } = "  ";
+
+    /// <summary>
+    /// Marks the Markdown as invalid, which gives a rejection by something other than the cascading EditContext - a
+    /// server, a rule of the app - the same error border and aria-invalid a failing data annotation gives it. An
+    /// editor failing its own field validation stays invalid regardless of this parameter.
+    /// </summary>
+    [Parameter, ResetClassBuilder]
+    public bool Invalid { get; set; }
 
     /// <summary>
     /// The character the Italic command wraps a selection in: <c>*</c> (the default) or <c>_</c>.
@@ -330,6 +354,21 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     /// Whether the formatting toolbar is shown.
     /// </summary>
     [Parameter] public bool ShowToolbar { get; set; } = true;
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field - the ones of its data annotations or
+    /// those of any other validator of the form - under the editor, where <see cref="ErrorMessage"/> goes, so an
+    /// <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it. The text area references them through
+    /// its aria-describedby attribute, so they are read out whenever it takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="ErrorMessage"/> of the app's own wins the place while it is set. Unlike an ErrorMessage, the
+    /// messages are not announced through a live region: a submit validates every field of the form at once, and a
+    /// message from each of them read out in a row would bury the form under its own errors - the field that takes
+    /// the focus says what is wrong with it. An editor that validates nothing
+    /// (<see cref="BitInputBase{TValue}.NoValidate"/>) or is bound to nothing shows none.
+    /// </remarks>
+    [Parameter] public bool ShowValidationMessage { get; set; }
 
     /// <summary>
     /// Enables the native browser spell checking in the textarea.
@@ -874,6 +913,10 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         // had cascaded with it, which the base class has already put back by now.
         CascadingParameters?.UpdateParameters(this);
 
+        // The live region of the error is only rendered for an editor whose ErrorMessage is written at all, even as a null for
+        // now. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
+
         // Everything in the config is a parameter, so it is built and compared here, once per pass, rather than after
         // every render (each caret report, each key of the find box). A change is pushed across after the render.
         var config = BuildConfig();
@@ -1236,16 +1279,30 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     private bool HasDescription => string.IsNullOrEmpty(Description) is false || DescriptionTemplate is not null;
 
+    // A rejection the app decided on its own, which the EditContext knows nothing about. A message is one: a field that
+    // says what is wrong with its value is a field saying the value is wrong.
+    protected override bool HasError => Invalid || ErrorMessage.HasValue();
+
+    // The messages of the EditContext the error line shows (ShowValidationMessage), which only take it while the app has
+    // no message of its own there. They mark nothing themselves: the EditContext already has.
+    private string? ShownValidationMessage => ShowValidationMessage && ErrorMessage.HasNoValue() ? FieldValidationMessage : null;
+
+    // Whether the error line under the editor is rendered, for the app's own message or for the EditContext's.
+    private bool HasErrorLine => ErrorMessage.HasValue() || ShownValidationMessage is not null;
+
+    private string ErrorMessageId => $"{_Id}-erm";
+
     // The description is read out with the field, and so is the counter while MaxLength is set: a limit
-    // nobody can see is a limit that surprises, so assistive tech reads out how much room is left.
+    // nobody can see is a limit that surprises, so assistive tech reads out how much room is left. What is wrong with the
+    // text comes ahead of both.
     private string? TextAreaDescribedBy
     {
         get
         {
-            var description = HasDescription ? DescriptionId : null;
-            var counter = ShowStatusBar && MaxLength is > 0 ? CounterId : null;
-
-            return description is null ? counter : counter is null ? description : $"{description} {counter}";
+            return JoinTokenLists(
+                HasErrorLine ? ErrorMessageId : null,
+                HasDescription ? DescriptionId : null,
+                ShowStatusBar && MaxLength is > 0 ? CounterId : null);
         }
     }
 

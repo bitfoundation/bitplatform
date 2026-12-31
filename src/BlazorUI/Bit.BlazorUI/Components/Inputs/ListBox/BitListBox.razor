@@ -124,6 +124,12 @@
     {
         <div id="@_ErrorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>
     }
+
+    @* The app's own message alone is announced as it appears: a submit validates every field of a form at once. *@
+    @if (_hasLiveRegion)
+    {
+        <span class="bit-lbx-vhd" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</span>
+    }
 </div>
 
 @code {

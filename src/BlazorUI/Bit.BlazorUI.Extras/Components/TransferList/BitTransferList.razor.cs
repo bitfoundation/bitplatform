@@ -31,6 +31,9 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     // Whether the app is being asked about a move, which the next one waits for: it may well open a dialog to answer.
     private bool _asking;
 
+    // Whether the live region of the error is on the page (see OnParametersSet).
+    private bool _hasLiveRegion;
+
     private string? _announcement;
     private bool _announceTick;
 
@@ -283,6 +286,10 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+
+        // The live region of the error is only rendered for a component whose ErrorMessage is written at all, even as a null for
+        // now. Once there it stays, since it has to be on the page before the text meant to be announced out of it.
+        _hasLiveRegion |= HasNotBeenSet(nameof(ErrorMessage)) is false || ErrorMessage.HasValue();
 
         // A page that answers at once is rendered only after the change was said: what it did not take is not said.
         if (_announced && ReferenceEquals(Value, _valueBeforeChange))

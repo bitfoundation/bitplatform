@@ -394,12 +394,18 @@ private BitMarkdownEditorStrings frenchStrings = new()
                        Placeholder=""At least 20 characters...""
                        OnFocus=""EditorFocused""
                        OnBlur=""EditorBlurred""
-                       OnSubmit=""SubmitFromEditor"" />
-    <ValidationMessage For=""() => formModel.ReleaseNotes"" />
+                       OnSubmit=""SubmitFromEditor""
+                       ShowValidationMessage />
     <BitButton ButtonType=""BitButtonType.Submit"">Publish</BitButton>
 </EditForm>
 
-<div role=""status"">@focusStatus @submittedStatus</div>";
+<div role=""status"">@focusStatus @submittedStatus</div>
+
+<BitMarkdownEditor @bind-Value=""commentMarkdown"" @bind-Value:after=""() => commentError = null""
+                   Label=""Comment""
+                   ErrorMessage=""@commentError""
+                   Height=""6rem"" />
+<BitButton Variant=""BitVariant.Outline"" OnClick=""SaveComment"">Save comment</BitButton>";
     private readonly string example15CsharpCode = @"
 public class ReleaseNotesModel
 {
@@ -429,7 +435,13 @@ private async Task SubmitFromEditor(string? value)
     if (await formEditContext.ValidateAsync()) HandleValidSubmit();
 }
 
-private void HandleValidSubmit() => submittedStatus = $""Published {formModel.ReleaseNotes?.Length ?? 0} characters."";";
+private void HandleValidSubmit() => submittedStatus = $""Published {formModel.ReleaseNotes?.Length ?? 0} characters."";
+
+private string? commentMarkdown = ""Buy **now**!"";
+private string? commentError;
+
+// Stands in for a server round trip that refuses the content.
+private void SaveComment() => commentError = ""The server refused the comment: it reads like spam."";";
 
     private readonly string example16RazorCode = @"
 <BitMarkdownEditor Label=""Keyboard tour"" DefaultValue=""@accessibilityDefaultValue"" Height=""12rem"" />";

@@ -13,6 +13,7 @@ public class ErrorTextThemesE2ETests : E2ETestBase
     [
         ".bit-tfl-erm", ".bit-nfl-erm", ".bit-drp-erm", ".bit-dtp-erm", ".bit-dtrp-erm", ".bit-tpc-erm", ".bit-chb-erm", ".bit-chg-erm",
         ".bit-clp-erm", ".bit-fin-erm", ".bit-otp-dsc", ".bit-rtg-erm", ".bit-srb-erm", ".bit-sld-erm", ".bit-tgi-dsc", ".bit-tgl-erm",
+        ".bit-cal-erm", ".bit-ctp-erm", ".bit-upl-erm", ".bit-otp-erm", ".bit-tgi-erm", ".bit-bke-erm", ".bit-cde-erm", ".bit-mde-erm",
         ".bit-lbx-err", ".bit-cnp-erm", ".bit-phi-erm", ".bit-tzp-erm", ".bit-tsl-err", ".bit-str-err .bit-str-txt"
     ];
 

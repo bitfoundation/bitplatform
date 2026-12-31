@@ -10,7 +10,8 @@
 //   --bit-MarkdownEditor-border-radius             outer corner radius                         (default: $shp-radius-surface)
 //   --bit-MarkdownEditor-divider-color             lines between the parts and the panes       (default: $clr-brd-sec)
 //   --bit-MarkdownEditor-focus-color               every focus indicator of the editor         (default: $clr-pri-focus)
-//   --bit-MarkdownEditor-error-color               invalid border and the counter at its limit (default: $clr-err / $clr-err-fg)
+//   --bit-MarkdownEditor-error-color               invalid border, the error message and the
+//                                                  counter at its limit                        (default: $clr-err / $clr-err-fg)
 //   --bit-MarkdownEditor-height                    height of the panes                         (default: spacing(40))
 //   --bit-MarkdownEditor-min-height                smallest height of the panes                (default: spacing(15))
 //   --bit-MarkdownEditor-max-height                largest height of the panes                 (default: none)
@@ -99,7 +100,7 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
     border-start-end-radius: inherit;
 }
 
-.bit-mde:not(:has(> .bit-mde-des, > .bit-mde-sbr)) > .bit-mde-bdy {
+.bit-mde:not(:has(> .bit-mde-erm, > .bit-mde-des, > .bit-mde-sbr)) > .bit-mde-bdy {
     border-end-start-radius: inherit;
     border-end-end-radius: inherit;
 }
@@ -299,7 +300,8 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
 }
 
 // Read by assistive tech only: what changed that nothing on screen announces (the display mode).
-.bit-mde-ann {
+.bit-mde-ann,
+.bit-mde-vhd {
     @include visually-hidden;
 }
 
@@ -529,6 +531,16 @@ $mde-button-active-background: var(--bit-MarkdownEditor-button-active-background
 .bit-mde-req::after {
     content: " *";
     color: $mde-error-text;
+}
+
+// What is wrong with the text, ahead of the description. It keeps its color while the editor is disabled: a message gone
+// grey stops reading as the reason.
+.bit-mde-erm {
+    font-size: $tg-fs-xs;
+    color: $mde-error-text;
+    overflow-wrap: break-word;
+    padding: spacing(0.5) spacing(1.5);
+    border-top: $shp-border-width $shp-border-style $mde-divider;
 }
 
 .bit-mde-des {

@@ -28,6 +28,8 @@
 //   --bit-CodeEditor-search-current-match-background the selected match                    (default: 45% of $clr-wrn)
 //   --bit-CodeEditor-search-current-match-border-color the outline around the selected match (default: $clr-wrn)
 //   --bit-CodeEditor-error-color              underline and marker of an error             (default: $clr-err)
+//   --bit-CodeEditor-invalid-color            border and focus ring of an invalid editor, and its
+//                                             error message   (default: $clr-err / $clr-err-focus / $clr-err-fg)
 //   --bit-CodeEditor-warning-color            underline and marker of a warning            (default: $clr-wrn)
 //   --bit-CodeEditor-info-color               underline and marker of an info              (default: $clr-inf)
 //   --bit-CodeEditor-hint-color               dotted underline of a hint                   (default: $clr-fg-ter)
@@ -135,6 +137,23 @@ $cde-private-properties: dig, tbs;
     &:focus-within {
         @include focus-ring-own(var(--bit-CodeEditor-focus-color));
     }
+}
+
+// Code the form's validation or the app rejected.
+.bit-cde.bit-inv .bit-cde-bdy {
+    border-color: var(--bit-CodeEditor-invalid-color, #{$clr-err});
+
+    &:focus-within {
+        @include focus-ring(var(--bit-CodeEditor-invalid-color, #{$clr-err-focus}));
+    }
+}
+
+// Why it was rejected, under the box. It keeps its color while the editor is disabled: a message gone grey stops reading
+// as the reason.
+.bit-cde-erm {
+    font-size: $tg-fs-xs;
+    overflow-wrap: break-word;
+    color: var(--bit-CodeEditor-invalid-color, #{$clr-err-fg});
 }
 
 .bit-cde-gut {
@@ -547,8 +566,9 @@ $cde-private-properties: dig, tbs;
     }
 }
 
-// The editor's live region: heard, not seen.
-.bit-cde-ann {
+// The editor's live regions: heard, not seen. The script writes the first, the C# the one of the error message.
+.bit-cde-ann,
+.bit-cde-vhd {
     @include visually-hidden;
 }
 

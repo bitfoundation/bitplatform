@@ -18,6 +18,13 @@ only in this file.
 
 ## 12.0.0
 
+### `BitCodeEditor` and `BitBlockEditor` look invalid while their value is
+
+No name changes. In an `EditForm` whose validation refuses their value, the two editors used to get the `bit-inv` class and
+look the same. They now take a border and a focus ring in the error color, as the other inputs do, and the texts of a
+`BitBlockEditor` say `aria-invalid="true"`. If your stylesheet already draws a refused editor through `.bit-inv`, remove
+those rules, or set `--bit-CodeEditor-invalid-color` and `--bit-BlockEditor-invalid-color` instead.
+
 ### `BitListBox`, `BitCalendar` and `BitBlockEditor` post their value under their `Name`
 
 No name changes. The `Name` of these three was taken and never used, so a plain HTML form left them out. They now render

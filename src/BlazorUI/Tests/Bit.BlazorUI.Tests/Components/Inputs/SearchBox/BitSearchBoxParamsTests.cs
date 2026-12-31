@@ -31,6 +31,7 @@ public class BitSearchBoxParamsTests : BunitTestContext
         nameof(BitSearchBox.CascadingParameters),
         nameof(BitSearchBox.Description),
         nameof(BitSearchBox.ErrorMessage),
+        nameof(BitSearchBox.Invalid),
         nameof(BitSearchBox.Label),
         nameof(BitSearchBox.Loading),
         nameof(BitSearchBox.Prefix),

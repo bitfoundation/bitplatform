@@ -158,6 +158,23 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
     public BitCircularTimePickerEditMode? EditMode { get; set; }
 
     /// <summary>
+    /// The message shown under the field when the app itself rejected the time, which marks the picker invalid in the
+    /// same way <see cref="Invalid"/> does and is announced the moment it shows up.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
+    /// What a screen reader is given for a rejection with no text of its own - an error message template, or the
+    /// forced invalid state - in place of the default "Invalid input".
+    /// </summary>
+    /// <remarks>
+    /// It reaches every picker the params do, whatever its template says, so set here it is only a generic
+    /// replacement for "Invalid input" in the language of the page, and it makes the forced invalid state of those
+    /// announce it too. A reason that fits one picker alone belongs on that one.
+    /// </remarks>
+    public string? ErrorMessageAriaLabel { get; set; }
+
+    /// <summary>
     /// Determines if the TimePicker has a border.
     /// </summary>
     public bool? HasBorder { get; set; }
@@ -192,6 +209,12 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
     /// Custom TimePicker icon template.
     /// </summary>
     public RenderFragment? IconTemplate { get; set; }
+
+    /// <summary>
+    /// Marks the picker as invalid, giving it the same look and the same <c>aria-invalid</c> attribute that a failing
+    /// data annotation gives it.
+    /// </summary>
+    public bool? Invalid { get; set; }
 
     /// <summary>
     /// The custom validation error message for the invalid value.
@@ -291,6 +314,13 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
     /// toolbar, and the seconds of the value kept instead of zeroed.
     /// </summary>
     public bool? ShowSeconds { get; set; }
+
+    /// <summary>
+    /// Shows the messages the cascading EditContext holds for the bound field under the field, where
+    /// <see cref="ErrorMessage"/> goes, so an <c>EditForm</c> needs no <c>ValidationMessage</c> component beside it.
+    /// An error message of the app's own wins the place while it is set.
+    /// </summary>
+    public bool? ShowValidationMessage { get; set; }
 
     /// <summary>
     /// The size of the TimePicker.
@@ -472,6 +502,16 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
             viewSourceChanged = true;
         }
 
+        if (ErrorMessage.HasValue())
+        {
+            bitCircularTimePicker.TakeFromCascade(nameof(ErrorMessage), ErrorMessage, static c => c.ErrorMessage, static (c, v) => c.ErrorMessage = v);
+        }
+
+        if (ErrorMessageAriaLabel.HasValue())
+        {
+            bitCircularTimePicker.TakeFromCascade(nameof(ErrorMessageAriaLabel), ErrorMessageAriaLabel, static c => c.ErrorMessageAriaLabel, static (c, v) => c.ErrorMessageAriaLabel = v);
+        }
+
         if (HasBorder.HasValue)
         {
             bitCircularTimePicker.TakeFromCascade(nameof(HasBorder), HasBorder.Value, static c => c.HasBorder, static (c, v) => c.HasBorder = v);
@@ -506,6 +546,11 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
         if (IconTemplate is not null)
         {
             bitCircularTimePicker.TakeFromCascade(nameof(IconTemplate), IconTemplate, static c => c.IconTemplate, static (c, v) => c.IconTemplate = v);
+        }
+
+        if (Invalid.HasValue)
+        {
+            bitCircularTimePicker.TakeFromCascade(nameof(Invalid), Invalid.Value, static c => c.Invalid, static (c, v) => c.Invalid = v);
         }
 
         if (InvalidErrorMessage.HasValue())
@@ -606,6 +651,11 @@ public partial class BitCircularTimePickerParams : BitInputBaseParams<TimeSpan?>
         if (ShowSeconds.HasValue && bitCircularTimePicker.TakeFromCascade(nameof(ShowSeconds), ShowSeconds.Value, static c => c.ShowSeconds, static (c, v) => c.ShowSeconds = v))
         {
             viewSourceChanged = true;
+        }
+
+        if (ShowValidationMessage.HasValue)
+        {
+            bitCircularTimePicker.TakeFromCascade(nameof(ShowValidationMessage), ShowValidationMessage.Value, static c => c.ShowValidationMessage, static (c, v) => c.ShowValidationMessage = v);
         }
 
         if (Size.HasValue)

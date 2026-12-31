@@ -108,6 +108,13 @@ public partial class BitMarkdownEditorDemo
         },
         new()
         {
+            Name = "ErrorMessage",
+            Type = "string?",
+            DefaultValue = "null",
+            Description = "The message shown under the editor when its content was rejected. It marks the editor invalid, describes the textarea and is announced as it appears. Inside an EditForm, ShowValidationMessage shows the messages of the cascading EditContext in this same place while it is not set.",
+        },
+        new()
+        {
             Name = "FullScreen",
             Type = "bool",
             DefaultValue = "false",
@@ -126,6 +133,13 @@ public partial class BitMarkdownEditorDemo
             Type = "string",
             DefaultValue = "\"  \"",
             Description = "The string inserted per indent level (default: two spaces).",
+        },
+        new()
+        {
+            Name = "Invalid",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Marks the content as invalid (error border and aria-invalid) for a rejection that does not come from the cascading EditContext.",
         },
         new()
         {
@@ -288,6 +302,13 @@ public partial class BitMarkdownEditorDemo
             Type = "bool",
             DefaultValue = "true",
             Description = "Whether the formatting toolbar is shown.",
+        },
+        new()
+        {
+            Name = "ShowValidationMessage",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Shows the messages the cascading EditContext holds for the bound field under the editor, where ErrorMessage goes, so an EditForm needs no ValidationMessage component beside the editor. The textarea references them through aria-describedby, so they are read out whenever it takes the focus; they are not announced as they appear, since a submit validates every field at once. An ErrorMessage of the app's own wins the place while it is set.",
         },
         new()
         {
@@ -493,7 +514,7 @@ public partial class BitMarkdownEditorDemo
         new() { Name = "--bit-MarkdownEditor-border-radius", DefaultValue = "--bit-shp-radius-surface", Description = "Corner radius of the editor." },
         new() { Name = "--bit-MarkdownEditor-divider-color", DefaultValue = "--bit-clr-brd-sec", Description = "Lines between the toolbar, panes and status bar, and the toolbar separators." },
         new() { Name = "--bit-MarkdownEditor-focus-color", DefaultValue = "--bit-clr-pri-focus", Description = "Every focus indicator of the editor, and the drop-target frame. While it is unset, the focus ring is the library's own --bit-shd-focus-ring, so replacing that token re-shapes it too." },
-        new() { Name = "--bit-MarkdownEditor-error-color", DefaultValue = "--bit-clr-err / --bit-clr-err-fg", Description = "Border of an invalid editor, the required asterisk and the counter at its limit." },
+        new() { Name = "--bit-MarkdownEditor-error-color", DefaultValue = "--bit-clr-err / --bit-clr-err-fg", Description = "Border of an invalid editor, its error message, the required asterisk and the counter at its limit." },
         new() { Name = "--bit-MarkdownEditor-height", DefaultValue = "spacing(40)", Description = "Height of the panes (the Height parameter sets it on the instance)." },
         new() { Name = "--bit-MarkdownEditor-min-height", DefaultValue = "spacing(15)", Description = "Smallest height of the panes (the MinHeight parameter sets it on the instance)." },
         new() { Name = "--bit-MarkdownEditor-max-height", DefaultValue = "none", Description = "Largest height of the panes (the MaxHeight parameter sets it on the instance)." },
@@ -662,6 +683,13 @@ public partial class BitMarkdownEditorDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the preview pane of the BitMarkdownEditor.",
+                },
+                new()
+                {
+                    Name = "ErrorMessage",
+                    Type = "string?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the error message (the ErrorMessage parameter) of the BitMarkdownEditor.",
                 },
                 new()
                 {
@@ -1125,6 +1153,11 @@ survolez la barre d'outils, ouvrez la recherche ou lisez la barre d'état.";
     private string? submittedStatus;
     private readonly ReleaseNotesModel formModel = new();
     private EditContext formEditContext = default!;
+
+    private string? commentMarkdown = "Buy **now**!";
+    private string? commentError;
+    // Stands in for a server round trip that refuses the content.
+    private void SaveComment() => commentError = "The server refused the comment: it reads like spam.";
 
     public class ReleaseNotesModel
     {

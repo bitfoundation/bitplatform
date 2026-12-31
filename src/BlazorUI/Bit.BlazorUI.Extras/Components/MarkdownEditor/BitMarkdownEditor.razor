@@ -191,6 +191,7 @@
                       placeholder="@Placeholder"
                       aria-label="@TextAreaAriaLabel"
                       aria-describedby="@TextAreaDescribedBy"
+                      aria-invalid="@(IsInvalid ? "true" : GetSplattedInputAttribute("aria-invalid"))"
                       maxlength="@(MaxLength is > 0 ? MaxLength : null)"
                       spellcheck="@(SpellCheck ? "true" : "false")"
                       readonly="@(ReadOnly || Disabled)"
@@ -237,6 +238,14 @@
         </div>
     </div>
 
+    @if (HasErrorLine)
+    {
+        @* What is wrong with the content. No live role of its own: the region below says the app's message once as it
+           appears, and the editor is described by it on every later focus, so it is never read out twice. The messages of the
+           EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
+        <div id="@ErrorMessageId" class="bit-mde-erm @Classes?.ErrorMessage" style="@Styles?.ErrorMessage">@(ErrorMessage.HasValue() ? ErrorMessage : ShownValidationMessage)</div>
+    }
+
     @if (HasDescription)
     {
         @* A div rather than a span: a DescriptionTemplate is free to render block content. *@
@@ -254,6 +263,12 @@
 
     @* Kept on the page while empty: a live region only announces a change made after it is already there. *@
     <span class="bit-mde-ann" aria-live="polite" aria-atomic="true">@_announcement</span>
+
+    @if (_hasLiveRegion)
+    {
+        @* A region of its own, so the error and what else the editor announces never say each other's text. *@
+        <span class="bit-mde-vhd" role="status" aria-live="polite" aria-atomic="true">@ErrorMessage</span>
+    }
 
     @if (ShowStatusBar)
     {

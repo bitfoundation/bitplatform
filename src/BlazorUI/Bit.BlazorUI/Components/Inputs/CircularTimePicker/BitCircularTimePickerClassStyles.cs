@@ -38,6 +38,16 @@ public class BitCircularTimePickerClassStyles
     public string? Icon { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the container of the error message of the BitCircularTimePicker.
+    /// </summary>
+    public string? ErrorMessageContainer { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the text of the error message of the BitCircularTimePicker.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the overlay of the BitCircularTimePicker.
     /// </summary>
     public string? Overlay { get; set; }
