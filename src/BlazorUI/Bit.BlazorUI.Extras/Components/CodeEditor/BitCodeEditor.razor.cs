@@ -92,6 +92,15 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
 
     /// <summary>
+    /// The default values of the parameters of the editor, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the editor itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitCodeEditorParams.ParamName)]
+    public BitCodeEditorParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Whether typing an opening bracket or quote closes it too (and wraps a selection in the pair), typing its closing
     /// one over the closer steps over it, and Backspace between an empty pair takes both away.
     /// </summary>
@@ -497,6 +506,13 @@ public partial class BitCodeEditor : BitInputBase<string?>
         _valueChanged = false;
 
         base.OnInitialized();
+    }
+
+    protected override void OnParametersSet()
+    {
+        CascadingParameters?.UpdateParameters(this);
+
+        base.OnParametersSet();
     }
 
     protected override async Task OnParametersSetAsync()

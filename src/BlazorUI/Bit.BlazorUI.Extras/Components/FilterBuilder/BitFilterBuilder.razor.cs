@@ -61,6 +61,15 @@ public partial class BitFilterBuilder : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the filter builder, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the filter builder itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitFilterBuilderParams.ParamName)]
+    public BitFilterBuilderParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Custom CSS classes for different parts of the filter builder.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitFilterBuilderClassStyles? Classes { get; set; }
@@ -238,6 +247,9 @@ public partial class BitFilterBuilder : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         base.OnParametersSet();
 
         // The fields before the filter, whose values are read as theirs.

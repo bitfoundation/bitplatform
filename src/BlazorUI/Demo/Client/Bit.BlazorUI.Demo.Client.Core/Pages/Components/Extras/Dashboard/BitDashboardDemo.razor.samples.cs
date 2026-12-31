@@ -178,6 +178,22 @@ private IList<BitDashboardWidget> responsiveWidgets = Widgets();
 private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Columns = 1 }, new() { Width = 720, Columns = 3 }];";
 
     private readonly string example11RazorCode = @"
+<BitParams Parameters=""dashboardParams"">
+    <BitDashboard @bind-Widgets=""paramsFirst"" />
+    <br />
+    <BitDashboard @bind-Widgets=""paramsSecond"" EditToggle=""false"" />
+</BitParams>";
+    private readonly string example11CsharpCode = Registry + @"
+
+private readonly BitDashboardParams[] dashboardParams =
+[
+    new() { Kinds = kinds, EditToggle = true }
+];
+
+private IList<BitDashboardWidget> paramsFirst = Widgets();
+private IList<BitDashboardWidget> paramsSecond = Widgets();";
+
+    private readonly string example12RazorCode = @"
 <style>
     .custom-widget {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -195,16 +211,16 @@ private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Co
 <BitDashboard @bind-Widgets=""classWidgets""
               Kinds=""kinds""
               Classes=""@(new() { Widget = ""custom-widget"", Title = ""custom-title"" })"" />";
-    private readonly string example11CsharpCode = Registry + @"
+    private readonly string example12CsharpCode = Registry + @"
 
 private IList<BitDashboardWidget> styleWidgets = Widgets();
 private IList<BitDashboardWidget> classWidgets = Widgets();";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div dir=""rtl"">
     <BitDashboard @bind-Widgets=""rtlWidgets"" Kinds=""rtlKinds"" EditToggle Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private static readonly BitDashboardWidgetKind[] rtlKinds =
 [
     new() { Key = ""revenue"", Title = ""درآمد"", Columns = 2, Template = w => b => b.AddContent(0, ""۴۸٬۲۰۰ دلار در این ماه"") },

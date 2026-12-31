@@ -60,6 +60,15 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
 
 
     /// <summary>
+    /// The default values of the parameters of the transfer list, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the transfer list itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitTransferListParams.ParamName)]
+    public BitTransferListParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Custom CSS classes for the different parts of the transfer list.
     /// </summary>
     [Parameter, ResetClassBuilder]
@@ -285,6 +294,9 @@ public partial class BitTransferList<[DynamicallyAccessedMembers(DynamicallyAcce
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         base.OnParametersSet();
 
         // The live region of the error is only rendered for a component whose ErrorMessage is written at all, even as a null for

@@ -87,6 +87,15 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
 
     /// <summary>
+    /// The default values of the parameters of the editor, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the editor itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitBlockEditorParams.ParamName)]
+    public BitBlockEditorParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// The app's own block types, added to the built-in ones (<see cref="BitBlockTypes"/>). A type named as a built-in
     /// replaces it.
     /// </summary>
@@ -409,6 +418,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     protected override void OnInitialized()
     {
+        // The document is prepared below with the block types, which a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         SetDefaultValue();
 
         ResolveTypes();
@@ -417,6 +429,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _valueChanged = false;
 
         base.OnInitialized();
+    }
+
+    protected override void OnParametersSet()
+    {
+        CascadingParameters?.UpdateParameters(this);
+
+        base.OnParametersSet();
     }
 
     protected override async Task OnParametersSetAsync()

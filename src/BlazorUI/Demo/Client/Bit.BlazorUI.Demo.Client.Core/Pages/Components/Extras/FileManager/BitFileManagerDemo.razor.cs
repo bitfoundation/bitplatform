@@ -870,6 +870,18 @@ public partial class BitFileManagerDemo
 
     // The items the Columns example tags as shared.
     private static readonly HashSet<string> sharedNames = ["Pictures", "Budget.xlsx", "README.md"];
+
+    private readonly BitFileManagerParams[] managerParams =
+    [
+        new()
+        {
+            Columns = [BitFileManagerColumn.Name, BitFileManagerColumn.Size],
+            FileSizeFormatter = size => $"{size:N0} bytes",
+            ShowTree = false,
+            Style = "--bit-FileManager-height: 18rem;",
+        }
+    ];
+
     private readonly BitFileManagerStrings frenchStrings = new()
     {
         Name = "Nom",

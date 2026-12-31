@@ -351,6 +351,25 @@ private sealed class FilterOnlyProvider(string rootName) : BitFileManagerMemoryP
 }";
 
     private readonly string example19RazorCode = @"
+<BitParams Parameters=""managerParams"">
+    <BitFileManager Provider=""files"" />
+    <br />
+    <BitFileManager Provider=""files"" ShowTree />
+</BitParams>";
+    private readonly string example19CsharpCode = CreateFilesCode + @"
+
+private readonly BitFileManagerParams[] managerParams =
+[
+    new()
+    {
+        Columns = [BitFileManagerColumn.Name, BitFileManagerColumn.Size],
+        FileSizeFormatter = size => $""{size:N0} bytes"",
+        ShowTree = false,
+        Style = ""--bit-FileManager-height: 18rem;"",
+    }
+];";
+
+    private readonly string example20RazorCode = @"
 <style>
     .custom-selected {
         color: white;
@@ -366,7 +385,7 @@ private sealed class FilterOnlyProvider(string rootName) : BitFileManagerMemoryP
 <BitFileManager Provider=""files""
                 Strings=""frenchStrings""
                 FileSizeFormatter=""@(size => $""{size:N0} o"")"" />";
-    private readonly string example19CsharpCode = CreateFilesCode + @"
+    private readonly string example20CsharpCode = CreateFilesCode + @"
 
 private readonly BitFileManagerStrings frenchStrings = new()
 {
@@ -385,9 +404,9 @@ private readonly BitFileManagerStrings frenchStrings = new()
     Refresh = ""Actualiser"",
 };";
 
-    private readonly string example20RazorCode = @"
+    private readonly string example21RazorCode = @"
 <div dir=""rtl"">
     <BitFileManager Provider=""files"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example20CsharpCode = CreateFilesCode;
+    private readonly string example21CsharpCode = CreateFilesCode;
 }

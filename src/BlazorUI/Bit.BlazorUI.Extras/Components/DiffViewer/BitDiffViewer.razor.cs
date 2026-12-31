@@ -172,6 +172,15 @@ public partial class BitDiffViewer : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the diff viewer, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the diff viewer itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitDiffViewerParams.ParamName)]
+    public BitDiffViewerParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// What the user can do with each change, from the buttons on its first row: revert it (the modified text takes the
     /// original's lines back) and take it (the original text takes the modified's lines). The new text goes out through
     /// <see cref="ModifiedChanged"/> or <see cref="OriginalChanged"/>, and the texts are compared again. A button is shown
@@ -520,6 +529,9 @@ public partial class BitDiffViewer : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         Compare();
 
         Highlight();

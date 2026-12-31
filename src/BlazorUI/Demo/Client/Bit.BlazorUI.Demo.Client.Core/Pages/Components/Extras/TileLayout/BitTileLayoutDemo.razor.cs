@@ -289,6 +289,14 @@ public partial class BitTileLayoutDemo
     private readonly IList<DashboardTile> fixedTiles = Tiles();
     private readonly IList<DashboardTile> emptyTiles = [];
     private readonly IList<DashboardTile> disabledTiles = Tiles();
+    private readonly BitTileLayoutParams[] layoutParams =
+    [
+        new() { Columns = 3, Resizable = true }
+    ];
+
+    private IList<DashboardTile> paramsFirst = Tiles();
+    private IList<DashboardTile> paramsSecond = Tiles();
+
     private IList<DashboardTile> styleTiles = Tiles();
     private IList<DashboardTile> classTiles = Tiles();
     private IList<DashboardTile> rtlTiles =

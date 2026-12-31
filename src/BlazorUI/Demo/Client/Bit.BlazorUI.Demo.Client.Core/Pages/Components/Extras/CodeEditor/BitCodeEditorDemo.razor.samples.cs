@@ -329,6 +329,19 @@ private string? scriptError;
 private void SaveScript() => scriptError = ""The server refused the script: its loop never ends."";";
 
     private readonly string example17RazorCode = @"
+<BitParams Parameters=""editorParams"">
+    <BitCodeEditor Value=""@paramsCode"" Language=""javascript"" />
+    <BitCodeEditor Value=""@paramsCode"" Language=""javascript"" LineNumbers />
+</BitParams>";
+    private readonly string example17CsharpCode = @"
+private readonly BitCodeEditorParams[] editorParams =
+[
+    new() { LineNumbers = false, TabSize = 2, WordWrap = true }
+];
+
+private readonly string paramsCode = ""const total = items\n  .filter(item => item.price > 10)\n  .length;"";";
+
+    private readonly string example18RazorCode = @"
 <style>
     .custom-editor {
         --bit-CodeEditor-height: 8rem;
@@ -359,13 +372,13 @@ private void SaveScript() => scriptError = ""The server refused the script: its 
 <BitCodeEditor Value=""@styleCode"" Language=""javascript""
                Class=""custom-editor""
                Classes=""@(new() { Gutter = ""custom-gutter"" })"" />";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private readonly string styleCode = ""const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum"";";
 
-    private readonly string example18RazorCode = @"
+    private readonly string example19RazorCode = @"
 <div dir=""rtl"">
     <BitCodeEditor Dir=""BitDir.Rtl"" Label=""کد"" Value=""@rtlCode"" Language=""csharp"" />
 </div>";
-    private readonly string example18CsharpCode = @"
+    private readonly string example19CsharpCode = @"
 private readonly string rtlCode = ""var greeting = \""سلام\"";\nConsole.WriteLine(greeting);"";";
 }

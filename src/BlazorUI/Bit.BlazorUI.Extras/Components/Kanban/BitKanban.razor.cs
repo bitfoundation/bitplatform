@@ -76,6 +76,15 @@ public partial class BitKanban<TItem> : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the board, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the board itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitKanbanParams.ParamName)]
+    public BitKanbanParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Custom CSS classes for different parts of the board.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitKanbanClassStyles? Classes { get; set; }
@@ -374,6 +383,9 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         base.OnParametersSet();
 
         _cardsVersion++;

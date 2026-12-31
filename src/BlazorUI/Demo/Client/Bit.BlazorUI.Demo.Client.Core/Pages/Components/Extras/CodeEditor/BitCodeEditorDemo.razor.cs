@@ -823,6 +823,13 @@ public partial class BitCodeEditorDemo
     // Stands in for a server round trip that refuses the script.
     private void SaveScript() => scriptError = "The server refused the script: its loop never ends.";
 
+    private readonly BitCodeEditorParams[] editorParams =
+    [
+        new() { LineNumbers = false, TabSize = 2, WordWrap = true }
+    ];
+
+    private readonly string paramsCode = "const total = items\n  .filter(item => item.price > 10)\n  .length;";
+
     private readonly string styleCode ="const total = items\n    .filter(item => item.price > 10)\n    .reduce((sum, item) => sum + item.price, 0); // a sum";
 
     private readonly string rtlCode = "var greeting = \"سلام\";\nConsole.WriteLine(greeting);";

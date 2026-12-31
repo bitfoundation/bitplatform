@@ -533,6 +533,14 @@ public partial class BitKanbanDemo
     private IList<KanbanTask> largeTasks = [.. Enumerable.Range(1, 60).Select(i => new KanbanTask { Id = i, Title = $"Task {i}", Status = statuses[i % 3] })];
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
+    private readonly BitKanbanParams[] boardParams =
+    [
+        new() { Collapsible = true, EmptyText = "Drop a task here", ShowSearchBox = true }
+    ];
+
+    private IList<KanbanTask> paramsFirst = Tasks();
+    private IList<KanbanTask> paramsSecond = Tasks();
+
     private IList<KanbanTask> styleTasks = Tasks();
     private IList<KanbanTask> classTasks = Tasks();
     private IList<KanbanTask> rtlTasks =

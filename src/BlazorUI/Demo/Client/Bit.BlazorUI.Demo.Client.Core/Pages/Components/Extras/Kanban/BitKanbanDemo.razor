@@ -254,7 +254,34 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="Cascading parameters" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                <b>BitParams</b> with a <b>BitKanbanParams</b> sets the defaults of every board inside it - put one around the
+                app's router for app-wide defaults; a parameter of the board itself still wins (the second one has no search
+                box). It carries Classes, Collapsible, ColumnFooterTemplate, ColumnHeaderTemplate, EmptyTemplate, EmptyText,
+                ItemsPerColumn, MultiDrag, NoResultsTemplate, NoResultsText, ReorderColumns, ShowSearchBox, StrictWipLimits,
+                Strings, Styles and SwimlaneHeaderTemplate, besides the parameters every component takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="boardParams">
+                    <BitKanban @bind-Items="paramsFirst"
+                               Columns="columns"
+                               ColumnKey="t => t.Status"
+                               SetColumnKey="(t, status) => t.Status = status"
+                               ItemLabel="t => t.Title" />
+                    <br />
+                    <BitKanban @bind-Items="paramsSecond"
+                               Columns="columns"
+                               ColumnKey="t => t.Status"
+                               SetColumnKey="(t, status) => t.Status = status"
+                               ItemLabel="t => t.Title"
+                               ShowSearchBox="false" />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Restyle the board with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -278,7 +305,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+        <DemoExample Title="RTL" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
             <div>
                 Use BitKanban in right-to-left (RTL): the columns run from the right, and the arrow keys move a card across
                 them the way they are laid out.
