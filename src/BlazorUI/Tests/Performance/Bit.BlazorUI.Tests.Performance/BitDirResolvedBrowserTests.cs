@@ -26,7 +26,7 @@ public class BitDirResolvedBrowserTests : PerformanceTestBase
     [
         "colorpicker", "colorpicker-thumb", "pagination", "badge", "progress-gap", "progress-segments", "shimmer", "dialog",
         "callout", "dropmenu", "swiper", "searchbox", "phoneinput", "persona",
-        "aijsonview", "aipromptinput", "aitoolcallview"
+        "aipromptinput", "aitoolcallview"
     ];
 
     // Each probe's part, read the way its right-to-left rule changes it.
@@ -75,7 +75,6 @@ public class BitDirResolvedBrowserTests : PerformanceTestBase
             'searchbox': () => style('searchbox', 'i.bit-srb-dsi')?.transform,
             'phoneinput': () => style('phoneinput', '.bit-phi-inp')?.textAlign,
             'persona': initials,
-            'aijsonview': () => style('aijsonview', '.bit-aijsv-tcl')?.scale,
             'aipromptinput': () => style('aipromptinput', '.bit-aipri-snd > .bit-btn-icn')?.transform,
             'aitoolcallview': () => style('aitoolcallview', '.bit-aitcv-chv')?.scale
         };

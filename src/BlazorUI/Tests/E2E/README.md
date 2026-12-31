@@ -99,7 +99,7 @@ E2E_HOST_URL=http://localhost:5290 dotnet exec bin/Debug/net11.0/Bit.BlazorUI.Te
 - A test fails at cleanup on any uncaught page error or console error its page raised; a test whose subject is an
   error sets `AllowConsoleErrors` (or `AllowPageErrors`). A test that ends inconclusive (a library its page needs could
   not be loaded from its CDN) has them written to its output instead. A test leaves a page only through the base's
-  `OpenAsync` or `ReloadAsync` (or by ending), never `Page.GotoAsync` or `Page.ReloadAsync`: they let go of the errors
+  `OpenAsync`, `ReloadAsync` or `OpenPreviousAsync` (or by ending), never `Page.GotoAsync` or `Page.ReloadAsync`: they let go of the errors
   that only say the connection of the page being left is gone, which Firefox raises as it keeps running that page's
   scripts after closing its connection. Everything the page raised before it is left is caught up with first, so a
   connection that dropped while the page was on screen still fails the test - and so does one the page arrived on lost
@@ -115,6 +115,8 @@ E2E_HOST_URL=http://localhost:5290 dotnet exec bin/Debug/net11.0/Bit.BlazorUI.Te
 - A test that opens more than one file picker calls the base's `KeepTakingOverFilePickers()` before `OpenAsync`, so a
   picker Firefox opens after `RunAndWaitForFileChooserAsync` has stopped listening is still Playwright's, not a native
   one that blocks the next (#15625). It is in the base because the Inputs and Extras categories both need it.
+- A class that holds what it times to a limit is `[DoNotParallelize]`: the tests beside it take the same cores, and a
+  runner has few. Its page builds the large data only one test needs when that test asks for it, not as it opens.
 - An engine-specific gap is skipped with `Assert.Inconclusive` behind `IsFirefox` / `IsWebKit`, with the reason.
 - A box that takes text gets a test of typing fast over a slow connection: it calls `SlowDownTheConnectionAsync()`
   before `OpenAsync` and types with `TypeFastAsync`, a key every 15 ms while every message the page sends waits

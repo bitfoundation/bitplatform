@@ -770,8 +770,8 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
     [TestMethod]
     public void AFolderGoneWhileAJobRuns_DoesNotSendAnotherProviderToTheFolderItWasIn()
     {
-        // What a change leaves to do - here, leaving the folder shown, which went - is of its provider: another one taking
-        // its place before it is done stays where it is.
+        // What a change leaves to do - here, leaving the folder shown, which went - is done at once, and is of its provider:
+        // another one taking its place while the job still runs stays in the same folder of its own, which it still has.
         var provider = Seed();
         var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
         manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id)).Wait();
@@ -784,7 +784,12 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
 
         var other = Seed();
         manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Deleted(provider.Find("Documents")!.Id, provider.RootId))).Wait();
+        manager.WaitForAssertion(() => Assert.AreEqual(provider.RootId, manager.Instance.Folder?.Id), Wait);
+        Assert.IsTrue(manager.Instance.Working, "The folder was left without waiting for the job.");
+
         manager.Render(p => p.Add(c => c.Provider, other));
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "readme.md" }, Names(manager)), Wait);
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(other.Find("Documents")!.Id)).Wait();
         manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "notes.txt" }, Names(manager)), Wait);
 
         manager.InvokeAsync(async () => await other.CreateFolderAsync(other.Find("Documents")!.Id, "Later")).Wait();

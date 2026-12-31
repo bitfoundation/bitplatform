@@ -3094,6 +3094,34 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizeShouldNotLoadOnceDisposed()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var list = RenderProvider(provider).Instance;
+
+        await Context.DisposeComponentsAsync();
+        await Renderer.Dispatcher.InvokeAsync(() => { _ = list.RefreshDataAsync(); });
+
+        Assert.HasCount(1, provider.Requests);
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeShouldNotReportAFailedLoadOnceDisposed()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        RenderProvider(provider);
+
+        await Context.DisposeComponentsAsync();
+        await Renderer.Dispatcher.InvokeAsync(() => provider.Pending[0].SetException(new InvalidOperationException("provider failed")));
+
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeScrollShouldBeNoOpAfterDispose()
     {
         var component = RenderList(10, 50);

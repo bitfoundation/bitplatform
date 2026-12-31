@@ -98,8 +98,9 @@ public partial class BitFileManager
         // A job of the file manager's own draws the list between its items, a tenth of a second apart, and again once it is
         // over: a change - its own, which a provider raises item by item, among them - is left to that rather than build and
         // draw the rows once per item, which on WebAssembly is what kept the page busy (BL-56 §10). Not while the job waits
-        // for the user's answer to a conflict, which can be a long time.
-        if (_job is { Running: true } && _conflict is null)
+        // for the user's answer to a conflict, which can be a long time. The folder shown gone or moved does not wait either:
+        // by then the user can have opened another one, which would be left for it.
+        if (Working && _conflict is null && _gone is false && _pathMoved is false)
         {
             _changeLeftAt ??= Stopwatch.GetTimestamp();
             await DrawLeftChangesAsync();

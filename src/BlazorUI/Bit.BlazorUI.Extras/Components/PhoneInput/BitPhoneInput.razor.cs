@@ -1168,6 +1168,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
+
+            // Ahead of the calls below, each a round trip in which the user may type into the new input already.
+            await TakeOverPrerenderedText(_js);
         }
 
         // Wire up deterministic key suppression once the elements exist. Done on every render

@@ -149,6 +149,7 @@
                @onkeydown="@((OnKeyDown.HasDelegate || OnEnter.HasDelegate || OnEscape.HasDelegate) ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnInputKeyDown) : default)"
                type="tel"
                id="@_InputId"
+               data-bit-prerendered="@PrerenderedMark"
                readonly="@ReadOnly"
                required="@Required"
                spellcheck="false"

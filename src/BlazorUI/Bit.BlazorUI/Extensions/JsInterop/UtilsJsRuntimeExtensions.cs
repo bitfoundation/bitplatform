@@ -47,6 +47,13 @@ internal static class UtilsJsRuntimeExtensions
     }
 
 
+    // Whether an auto focus of the component has to be left out, as the user is in another input (see Utils.Prerendered.ts).
+    internal static ValueTask<bool> BitUtilsTakeOverPrerendered(this IJSRuntime jsRuntime, ElementReference root)
+    {
+        return jsRuntime.Invoke<bool>("BitBlazorUI.Utils.takeOverPrerendered", root);
+    }
+
+
     internal static ValueTask<string[]> BitUtilsGetChildrenAttributes(this IJSRuntime jsRuntime, string containerId, string attribute)
     {
         return jsRuntime.Invoke<string[]>("BitBlazorUI.Utils.getChildrenAttributes", containerId, attribute);

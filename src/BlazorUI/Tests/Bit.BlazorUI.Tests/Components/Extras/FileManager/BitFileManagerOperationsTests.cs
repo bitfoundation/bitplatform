@@ -792,6 +792,76 @@ public class BitFileManagerOperationsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AJobDrawsTheChangesItsProviderRaisesTogether_NotEachOnItsOwn()
+    {
+        const int count = 300;
+        var provider = new BitFileManagerMemoryProvider();
+        for (var i = 0; i < count; i++) provider.AddFile(FormattableString.Invariant($"file-{i:000}.txt"), 1, When);
+        BitFileManagerOperationResult? result = null;
+        var manager = RenderManager(provider, p =>
+        {
+            p.Add(c => c.ConfirmDelete, false);
+            p.Add(c => c.OnOperationCompleted, (BitFileManagerOperationResult r) => result = r);
+        });
+
+        Row(manager, "file-000.txt").Click();
+        Row(manager, "file-000.txt").KeyDown(Key.Get('a') + Key.Control);
+        var renders = manager.RenderCount;
+        Row(manager, "file-000.txt").KeyDown(Key.Delete);
+
+        manager.WaitForAssertion(() => Assert.AreEqual(count, result?.Done.Count), Wait);
+        manager.WaitForAssertion(() => Assert.IsEmpty(Names(manager)), Wait);
+        Assert.IsLessThan(count / 2, manager.RenderCount - renders, "The provider raises a change for each file, and each is not a render.");
+    }
+
+    [TestMethod]
+    public void WhatChangesWhileAJobWaitsOnItsProvider_ShowsMeanwhile()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+
+        Row(manager, "readme.md").Click();
+        provider.Latency = TimeSpan.FromMinutes(1);
+        Row(manager, "readme.md").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.Instance.Working), Wait);
+
+        provider.AddFile("intro.md", 1, When);
+        provider.AddFile("notes.md", 1, When);
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "intro.md", "notes.md", "readme.md" }, Names(manager)), Wait);
+        Assert.IsTrue(manager.Instance.Working, "The job still waits.");
+
+        manager.Find(".bit-flm-jbc").Click();
+        manager.WaitForAssertion(() => Assert.IsFalse(manager.Instance.Working), Wait);
+    }
+
+    [TestMethod]
+    public async Task TheFolderShownGoneWhileAJobRuns_IsLeftAtOnce_AndNotTheOneOpenedNext()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+        await manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id));
+
+        Row(manager, "notes.txt").Click();
+        provider.Latency = TimeSpan.FromMinutes(1);
+        Row(manager, "notes.txt").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.Instance.Working), Wait);
+        provider.Latency = TimeSpan.Zero;
+
+        await provider.DeleteAsync(provider.Find("Documents")!.Id);
+        await manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Pictures")!.Id));
+        CollectionAssert.AreEqual(new[] { "cat.png" }, Names(manager));
+
+        // Longer than the changes of a job are gathered for.
+        await Task.Delay(400);
+        CollectionAssert.AreEqual(new[] { "cat.png" }, Names(manager), "The folder opened since stays open.");
+        Assert.IsTrue(manager.Instance.Working, "The job still waits.");
+
+        manager.Find(".bit-flm-jbc").Click();
+        manager.WaitForAssertion(() => Assert.IsFalse(manager.Instance.Working), Wait);
+    }
+
+    [TestMethod]
     public void TheMoreButtonOpensTheItemsMenu()
     {
         var manager = RenderManager(Seed());

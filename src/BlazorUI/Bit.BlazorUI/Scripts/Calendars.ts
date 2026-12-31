@@ -123,7 +123,20 @@
             // Its panes tell what the picker needs. The container alone does not tell the room there is for it: one that
             // shrinks to fit its content keeps the width of a folded picker however much room there is around it, so
             // everything it is in is watched, and the window as well.
-            const observer = new ResizeObserver(() => { check(); });
+            // The check waits for a frame of its own: it lays the panes out anew, and on WebAssembly the picker answers its
+            // report right away, so the boxes watched here would change from inside the observer's callback - which the
+            // browser reports as a "ResizeObserver loop completed with undelivered notifications" error (WebKit as an
+            // uncaught one).
+            let frame = 0;
+            const observer = new ResizeObserver(() => {
+                if (frame) return;
+
+                frame = requestAnimationFrame(() => {
+                    frame = 0;
+
+                    check();
+                });
+            });
             observer.observe(panes);
             for (let element = root.parentElement; element; element = element.parentElement) {
                 observer.observe(element);
@@ -133,6 +146,7 @@
             Calendars._widthWatches.set(id, () => {
                 ended = true;
                 observer.disconnect();
+                cancelAnimationFrame(frame);
                 window.clearTimeout(retry);
                 window.removeEventListener('resize', check);
             });
