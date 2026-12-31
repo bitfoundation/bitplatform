@@ -933,6 +933,38 @@ public class BitListBoxTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void NameShouldPostAnEmptyFieldForASelectedItemWhoseValueIsNull(bool multiSelect)
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Name, "fruit");
+            parameters.Add(p => p.Items, [new() { Text = "None", Value = null }, new() { Text = "Apple", Value = "apple" }]);
+            parameters.Add(p => p.MultiSelect, multiSelect);
+        });
+
+        Assert.AreEqual(0, PostedValues(com).Length);
+
+        com.FindAll("li[role=option]")[0].Click();
+
+        CollectionAssert.AreEqual(new[] { "" }, PostedValues(com));
+    }
+
+    [TestMethod]
+    public void NameShouldPostNothingForABoundNullNoItemHas()
+    {
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Name, "fruit");
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.Value, null);
+        });
+
+        Assert.AreEqual(0, PostedValues(com).Length);
+    }
+
+    [TestMethod]
     [DataRow("en-US")]
     [DataRow("de-DE")]
     [DataRow("fa-IR")]

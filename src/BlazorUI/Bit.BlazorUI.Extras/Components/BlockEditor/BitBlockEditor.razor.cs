@@ -246,6 +246,21 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     }
 
     /// <summary>
+    /// Called by the script as the form around the editor is submitted, once it has reported the last of the typing.
+    /// Returns what the form posts for the editor.
+    /// </summary>
+    [JSInvokable("OnSubmit")]
+    public string? _OnSubmit()
+    {
+        if (IsDisposing) return null;
+
+        // The script writes the answer into the field itself, so the field is rendered with it as well.
+        StateHasChanged();
+
+        return FieldValue;
+    }
+
+    /// <summary>
     /// Called by the script for Enter: the text the block held and the caret in it as Enter was pressed (any selection
     /// still in it), which undoing the split gives back, and the text before and after the caret once the selection is
     /// taken out, the first already in the block.

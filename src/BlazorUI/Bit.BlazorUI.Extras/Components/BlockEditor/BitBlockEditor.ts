@@ -75,6 +75,7 @@
         // The lists registered with BitSortable's browser layer, and the press listener that registers them.
         lists: Set<HTMLElement>;
         onPress: EventListener;
+        onSubmit: EventListener;
     }
 
     interface BlockEditorSaved {
@@ -128,6 +129,10 @@
             { rx: /(?<!`)`([^`]+)`$/, mark: 'inlineCode' }
         ];
 
+        // The forms whose submission waits for what was typed last, and the one being submitted again after that wait.
+        private static readonly heldForms = new Set<HTMLFormElement>();
+        private static releasedForm: HTMLFormElement | null = null;
+
         public static setup(doc: HTMLElement, dotnet: DotNetObject) {
             BlockEditor.dispose(doc);
 
@@ -158,12 +163,16 @@
                 movedOffset: 0,
                 slash: null,
                 lists: new Set(),
-                onPress: (e: Event) => BlockEditor.onHandlePress(doc, state, e as PointerEvent)
+                onPress: (e: Event) => BlockEditor.onHandlePress(doc, state, e as PointerEvent),
+                onSubmit: (e: Event) => { BlockEditor.onFormSubmit(state, e as SubmitEvent); }
             };
 
             // On the window in the capture phase, so the lists are registered before BitSortable's own listener on the
             // document takes the press.
             window.addEventListener('pointerdown', state.onPress, true);
+
+            // On the window in the capture phase as well, ahead of Blazor's and the page's own handlers of the submission.
+            window.addEventListener('submit', state.onSubmit, true);
 
             const on = (type: string, handler: (e: any) => void) => {
                 doc.addEventListener(type, handler);
@@ -383,6 +392,7 @@
             BlockEditor.endPending(state);
             BlockEditor.endSlash(state);
             window.removeEventListener('pointerdown', state.onPress, true);
+            window.removeEventListener('submit', state.onSubmit, true);
             state.lists.forEach(list => Sortable.unregister(list));
             state.lists.clear();
             delete (doc as any)._bke;
@@ -1158,6 +1168,65 @@
             }
 
             Utils.notifyDotNet(state.dotnet, 'OnText', BlockEditor.id(host), BlockEditor.read(host), BlockEditor.caretOffset(host), commit);
+        }
+
+        // The hidden input a form posts the document from, rendered only with a Name.
+        private static formField(state: BlockEditorState): HTMLInputElement | null {
+            return state.root.querySelector<HTMLInputElement>(':scope > input[type="hidden"][name]');
+        }
+
+        // The field follows the text a round trip behind, and a form is submitted without waiting for it. So the submission
+        // is held until .NET has taken in what was typed and answered with the document, and is then made again, by the same
+        // button. The first editor of a form to hear it does so for every editor in the form.
+        private static async onFormSubmit(state: BlockEditorState, e: SubmitEvent) {
+            const form = e.target as HTMLFormElement;
+            if (e.defaultPrevented || BlockEditor.releasedForm === form || typeof form.requestSubmit !== 'function') return;
+            if (BlockEditor.formField(state)?.form !== form) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (BlockEditor.heldForms.has(form)) return;
+
+            BlockEditor.heldForms.add(form);
+            const submitter = e.submitter as HTMLButtonElement | null;
+            try {
+                const editors = Array.from(form.querySelectorAll<HTMLElement>('.bit-bke-doc'))
+                    .map(doc => (doc as any)._bke as BlockEditorState | undefined)
+                    .filter((editor): editor is BlockEditorState => !!editor);
+
+                // A circuit that never answers does not keep the form from being submitted.
+                await Promise.race([
+                    Promise.all(editors.map(editor => BlockEditor.settleField(editor))),
+                    new Promise(resolve => setTimeout(resolve, BlockEditor.PENDING_MS))
+                ]);
+            } finally {
+                BlockEditor.heldForms.delete(form);
+            }
+
+            // Submitted as it is asked for, so the flag stands for this submission alone.
+            BlockEditor.releasedForm = form;
+            try {
+                form.requestSubmit(submitter?.form === form ? submitter : undefined);
+            } finally {
+                BlockEditor.releasedForm = null;
+            }
+        }
+
+        // Reports the typing .NET has not heard of, then writes the document .NET holds after it into the field: .NET takes
+        // the calls in the order they are made, so the answer comes after every edit sent before it.
+        private static async settleField(state: BlockEditorState) {
+            // What was typed right after Enter is held for the block Enter makes, and is reported as typing once it is there.
+            while (state.pending?.text) await new Promise(resolve => setTimeout(resolve, 10));
+
+            for (const host of new Set([...state.timers.keys(), ...state.uncommitted])) BlockEditor.report(state, host, true);
+
+            try {
+                const value = await Utils.invokeDotNet<string | null>(state.dotnet, 'OnSubmit');
+                const field = BlockEditor.formField(state);
+                if (field) field.value = value ?? '';
+            } catch {
+                // The circuit or the editor is gone: the form posts what the field last held.
+            }
         }
 
         private static kindOf(inputType: string | null | undefined): BlockEditorKind {

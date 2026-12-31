@@ -488,4 +488,26 @@ public class BitBlockEditorTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll("input[type=hidden]").Count, "A disabled field posts nothing.");
     }
+
+    [TestMethod]
+    public async Task ASubmission_ShouldBeAnsweredWithTheDocument_WhileTheAppStillHandlesTheLastEdit()
+    {
+        var handling = new TaskCompletionSource();
+        var component = RenderComponent<BitBlockEditor>(parameters =>
+        {
+            parameters.Add(p => p.Name, "doc");
+            parameters.Add(p => p.DefaultValue, Doc(P("a", "hello")));
+            parameters.Add(p => p.OnChange, () => handling.Task);
+        });
+
+        var typing = component.InvokeAsync(() => component.Instance._OnText("a", "hello world", 11, true));
+        var posted = await component.InvokeAsync(component.Instance._OnSubmit);
+
+        Assert.IsFalse(typing.IsCompleted);
+        Assert.AreEqual(Doc(P("a", "hello world")), BitBlockDocument.FromJson(posted));
+        Assert.AreEqual(posted, component.Find("input[type=hidden][name=doc]").GetAttribute("value"));
+
+        handling.SetResult();
+        await typing;
+    }
 }

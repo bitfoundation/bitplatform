@@ -165,6 +165,23 @@ public class BitImageViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(20, "Zoom in")]
+    [DataRow(0.1, "Zoom out")]
+    [DataRow(0.1, "Fit to view")]
+    public void BitImageViewerShouldLeaveABoundZoomAloneWhenAnUnavailableButtonIsPressed(double zoom, string button)
+    {
+        var changes = new List<double>();
+        var com = Render(p => p.Bind(x => x.Zoom, zoom, changes.Add));
+
+        Assert.AreEqual("true", com.Find($"[aria-label='{button}']").GetAttribute("aria-disabled"));
+
+        com.Find($"[aria-label='{button}']").Click();
+
+        Assert.IsEmpty(changes);
+        Assert.AreEqual(zoom, com.Instance.Zoom);
+    }
+
+    [TestMethod]
     [DataRow(20, "800%")]
     [DataRow(0.1, "100%")]
     public void BitImageViewerShouldShowAZoomOutOfRangeAsTheZoomItIsHeldAt(double zoom, string shown)
