@@ -149,28 +149,50 @@ internal static class BitDataGridDataProcessor
     /// </summary>
     internal static List<TItem> SortByLevels<TItem>(IReadOnlyList<TItem> source, IReadOnlyList<BitDataGridSortLevel<TItem>> levels)
     {
-        IOrderedEnumerable<int>? ordered = null;
-        foreach (var level in levels)
-        {
-            var keys = level.Keys;
-            // A column may supply its own comparer (e.g. a domain ordering the default value comparer
-            // can't express); otherwise the shared null-safe value comparer's order is used, through the
-            // comparer it picks for this column's keys (see BitDataGridValueComparer.For).
-            var comparer = level.ColumnComparer ?? BitDataGridValueComparer.For(keys);
-            Func<int, object?> key = i => keys[i];
-            ordered = ordered is null
-                ? level.Descending ? Enumerable.Range(0, source.Count).OrderByDescending(key, comparer) : Enumerable.Range(0, source.Count).OrderBy(key, comparer)
-                : level.Descending ? ordered.ThenByDescending(key, comparer) : ordered.ThenBy(key, comparer);
-        }
-
         var rows = new List<TItem>(source.Count);
-        if (ordered is null)
+        if (levels.Count == 0)
         {
             rows.AddRange(source);
             return rows;
         }
-        foreach (var index in ordered) rows.Add(source[index]);
+
+        // The positions are sorted in place rather than through OrderBy, which copies them and the keys of every level
+        // once more: over 100,000 rows those copies are large objects, whose garbage a later sort waits for.
+        var order = new int[source.Count];
+        for (var i = 0; i < order.Length; i++) order[i] = i;
+
+        // Built from the last level up, each one going on to the next where it ranks two rows equal.
+        Comparison<int>? comparison = null;
+        for (var l = levels.Count - 1; l >= 0; l--) comparison = LevelComparison(levels[l], comparison);
+        Array.Sort(order, comparison!);
+
+        foreach (var index in order) rows.Add(source[index]);
         return rows;
+    }
+
+    /// <summary>
+    /// Compares the rows at two positions by one level, by the next one where it ranks them equal, and by the positions
+    /// themselves after the last: rows every level ranks equal keep their order, whichever way the levels sort.
+    /// </summary>
+    private static Comparison<int> LevelComparison<TItem>(BitDataGridSortLevel<TItem> level, Comparison<int>? next)
+    {
+        // A column may supply its own comparer (e.g. a domain ordering the default value comparer
+        // can't express); otherwise the shared null-safe value comparer's order is used, through the
+        // comparer it picks for this column's keys (see BitDataGridValueComparer.For).
+        var keys = level.Keys;
+        var comparer = level.ColumnComparer ?? BitDataGridValueComparer.For(keys);
+        var above = level.Descending ? -1 : 1;
+
+        return (a, b) =>
+        {
+            // The sort may compare a position with itself, which a comparer of the app's is not asked about.
+            if (a == b) return 0;
+
+            var result = comparer.Compare(keys[a], keys[b]);
+            if (result == 0) return next is null ? a - b : next(a, b);
+
+            return result > 0 ? above : -above;
+        };
     }
 
     public static List<BitDataGridGroup<TItem>> Group<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem>(

@@ -6130,7 +6130,18 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// (the page/window start in paged, server and virtualized modes).</summary>
     private void RebuildRowIndexMap(IReadOnlyList<TItem> rows, int offset)
     {
-        _rowIndexByKey = new Dictionary<object, int>(rows.Count);
+        // A sort or a parent's render brings the same rows again, whose map is filled anew rather than allocated anew: that
+        // of 100,000 rows takes megabytes. One made for far more rows than these is let go of, as clearing costs its size.
+        if (_rowIndexByKey is { } map && map.Capacity / 2 <= rows.Count)
+        {
+            map.Clear();
+            map.EnsureCapacity(rows.Count);
+        }
+        else
+        {
+            _rowIndexByKey = new Dictionary<object, int>(rows.Count);
+        }
+
         AddToRowIndexMap(rows, 0, offset);
     }
 
