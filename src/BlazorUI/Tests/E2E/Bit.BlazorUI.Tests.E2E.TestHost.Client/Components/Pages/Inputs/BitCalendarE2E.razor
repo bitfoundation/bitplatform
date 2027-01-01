@@ -86,6 +86,8 @@
         <BitCalendar Today="_today" Id="cal-time-overlay" ShowTimePicker ShowTimePickerAsOverlay ShowTimePickerTitle="Open the clock" HideTimePickerTitle="Close the clock" />
         <BitCalendar Today="_today" Id="cal-time-step" ShowTimePicker ContinuousSpinDelay="60000" HourStep="3" MinuteStep="15" @bind-Value="_timeStepValue" />
         <span id="time-step-value">@Fmt(_timeStepValue)</span>
+        <BitCalendar Today="_today" Id="cal-time-max" ShowTimePicker ContinuousSpinDelay="60000" MaxDate="new DateTimeOffset(2024, 3, 20, 10, 30, 0, TimeSpan.Zero)" @bind-Value="_timeMaxValue" />
+        <span id="time-max-value">@Fmt(_timeMaxValue)</span>
         <BitCalendar Today="_today" Id="cal-time-spin" ShowTimePicker ContinuousSpinDelay="150" ContinuousSpinInterval="60" @bind-Value="_timeSpinValue" />
         <span id="time-spin-value">@Fmt(_timeSpinValue)</span>
     </E2ESection>
@@ -327,6 +329,7 @@
     private DateTimeOffset? _timeValue;
     private DateTimeOffset? _time12Value;
     private DateTimeOffset? _timeStepValue;
+    private DateTimeOffset? _timeMaxValue = new DateTimeOffset(2024, 3, 20, 9, 0, 0, TimeSpan.Zero);
     private DateTimeOffset? _timeSpinValue;
     private DateTimeOffset? _slowPageValue = new DateTimeOffset(2024, 3, 20, 10, 0, 0, TimeSpan.Zero);
     private DateTimeOffset? _eventsValue;

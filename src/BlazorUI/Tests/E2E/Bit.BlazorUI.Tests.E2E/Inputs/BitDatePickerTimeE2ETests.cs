@@ -310,10 +310,8 @@ public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
     {
         // The typed hour reaches the value on every keystroke (23:00, past MaxDate) and is brought into the bounds on
         // the field's change event. The render that follows the keystroke rewrites the focused field to the clamped
-        // hour (10), and WebKit fires no change event for a field whose value a script rewrote, so there the value is
-        // left at 23:00 for good.
-        if (IsWebKit) Assert.Inconclusive("KNOWN BUG on WebKit: a typed hour past MaxDate is never committed back into the bounds (no change event after the render rewrites the focused field).");
-
+        // hour (10), and WebKit fires no change event for a field whose value a script rewrote, so there the blur
+        // brings it in.
         await OpenAsync(Route);
 
         var pid = await OpenPickerAsync("dp-maxnow");

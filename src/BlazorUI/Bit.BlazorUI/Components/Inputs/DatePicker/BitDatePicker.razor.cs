@@ -4034,6 +4034,29 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         await UpdateCurrentValue();
     }
 
+    // WebKit fires no change event for a field whose text was rewritten since it was typed, and the render that answers
+    // a keystroke does that to a number out of the bounds. So an edit still uncommitted as the field is left is
+    // committed here. In the other engines the change event has come first, and has left nothing to commit.
+    private async Task HandleOnTimeInputBlur(BitDatePickerTimeUnit unit)
+    {
+        var time = CurrentValue.HasValue ? GetDateTime(CurrentValue.Value).TimeOfDay : new TimeSpan(_hour, _minute, _second);
+
+        var isEdited = unit switch
+        {
+            BitDatePickerTimeUnit.Hour => _hourInputCount > 0 && time.Hours != _hourBeforeInput,
+            BitDatePickerTimeUnit.Minute => _minuteInputCount > 0 && time.Minutes != _minuteBeforeInput,
+            _ => _secondInputCount > 0 && time.Seconds != _secondBeforeInput
+        };
+
+        if (isEdited is false)
+        {
+            SkipEventRender(); // nothing was typed, or it was typed back
+            return;
+        }
+
+        await HandleOnTimeInputChange(unit);
+    }
+
     // The value an edit of a time field started from, to whoever is deciding whether it was stepped or typed -
     // and nothing at all once more than one input event has landed, since only a step fires a single one.
     private static int? StartOfEdit(int inputCount, int valueBeforeInput) => inputCount == 1 ? valueBeforeInput : null;

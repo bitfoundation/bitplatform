@@ -644,6 +644,21 @@ public class BitCalendarE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task TimePicker_AnHourTypedPastMaxDateIsBroughtBackAsTheFieldIsLeft()
+    {
+        await OpenAsync(Url);
+
+        const string id = "cal-time-max";
+
+        // The render that answers the keystroke rewrites the focused field to the last hour of the day, and WebKit fires
+        // no change event for a field a script rewrote.
+        await HourInput(id).FillAsync("25");
+        await Expect(HourInput(id)).ToHaveValueAsync("23");
+        await HourInput(id).BlurAsync();
+        await Expect(Span("time-max-value")).ToHaveTextAsync("2024-03-20 10:30 +00:00");
+    }
+
+    [TestMethod]
     public async Task TimePicker_HourStepAndMinuteStep_KeepEveryTimeOnTheGrid()
     {
         await OpenAsync(Url);
@@ -988,7 +1003,10 @@ public class BitCalendarE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("PageUp");
         await Expect(PickerToggle(id)).ToHaveTextAsync("2024");
 
-        await Month(id, 5).FocusAsync();
+        // Moved to with the keyboard: the calendar focuses January once more after the title shows, and would take the
+        // focus from a month a script had focused by then.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Month(id, 5)).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Title(id)).ToHaveTextAsync("May 2024");
 

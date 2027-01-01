@@ -66,6 +66,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private int _hour;
     private int _hourBeforeInput;
+    private int? _hourBeforeEdit; // null once the edit is committed
     private int _hourView
     {
         get
@@ -90,6 +91,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
             if (Disabled || ReadOnly) return;
 
             _hourBeforeInput = _hour;
+            _hourBeforeEdit ??= _hour;
 
             // The field is bound on every keystroke, so what lands here is whatever has been typed so far -
             // the first digit of a two-digit hour among it. It is only brought into the day here; the
@@ -114,6 +116,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private int _minute;
     private int _minuteBeforeInput;
+    private int? _minuteBeforeEdit; // null once the edit is committed
     private int _minuteView
     {
         get => _minute;
@@ -124,6 +127,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
             // Brought into the hour here and held to the MinuteStep grid on commit, for the same reason the
             // hour above is.
             _minuteBeforeInput = _minute;
+            _minuteBeforeEdit ??= _minute;
             _minute = Math.Clamp(value, 0, 59);
 
             UpdateTime();
@@ -3028,13 +3032,33 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
         {
             _hour = BitTimeSteps.FindAllowedNear(_hour, _hourBeforeInput, 24, IsHourAllowed) ?? _hour;
             _minute = BitTimeSteps.FindNearestAllowed(_minute, 60, IsMinuteAllowed) ?? _minute;
+            _hourBeforeEdit = null;
         }
         else
         {
             _minute = BitTimeSteps.FindAllowedNear(_minute, _minuteBeforeInput, 60, IsMinuteAllowed) ?? _minute;
+            _minuteBeforeEdit = null;
         }
 
         UpdateTime();
+    }
+
+    // WebKit fires no change event for a field whose text was rewritten since it was typed, and the render that answers
+    // a keystroke does that to a number the clock has no place for. So an edit still uncommitted as the field is left is
+    // committed here. In the other engines the change event has come first, and has left nothing to commit.
+    private void HandleOnTimeInputBlur(bool isHour)
+    {
+        var before = isHour ? _hourBeforeEdit : _minuteBeforeEdit;
+
+        if (before is null || before == (isHour ? _hour : _minute))
+        {
+            // Nothing was typed, or it was typed back.
+            if (isHour) _hourBeforeEdit = null; else _minuteBeforeEdit = null;
+            SkipEventRender();
+            return;
+        }
+
+        HandleOnTimeInputChange(isHour);
     }
 
     // The hour and the minute answer PageUp and PageDown with the same step the spin buttons next to them
