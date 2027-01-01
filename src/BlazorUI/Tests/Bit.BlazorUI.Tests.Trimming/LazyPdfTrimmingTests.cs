@@ -17,7 +17,10 @@ public sealed class LazyPdfTrimmingTests
     private const string Core = "Bit.BlazorUI";
     private const string Pdf = "Bit.BlazorUI.Extras.Pdf";
 
-    private static readonly string[] LazyAssemblies = [Pdf, "Bit.BlazorUI.Tests.Trimming.LazyPdf.Pages"];
+    /// <summary>What the engine reads a document's compressed streams with, which nothing else of the app uses.</summary>
+    private const string Compression = "System.IO.Compression";
+
+    private static readonly string[] LazyAssemblies = [Pdf, Compression, "Bit.BlazorUI.Tests.Trimming.LazyPdf.Pages"];
 
     public static PublishResult Published => Publisher.Publish(Publisher.LazyPdf);
 
@@ -74,6 +77,7 @@ public sealed class LazyPdfTrimmingTests
         await page.WaitForSelectorAsync("#home-ready .bit-tfl", new() { Timeout = 90_000 });
 
         Assert.IsFalse(requested.Any(r => r.Contains("/_framework/Bit.BlazorUI.Extras.Pdf", StringComparison.Ordinal)), "The Pdf assembly was downloaded before the document opened.");
+        Assert.IsFalse(requested.Any(r => r.Contains($"/_framework/{Compression}", StringComparison.Ordinal)), $"{Compression} was downloaded before the document opened.");
         Assert.IsFalse(requested.Any(r => r.Contains("/_content/Bit.BlazorUI.Extras.Pdf/scripts/", StringComparison.Ordinal)),
                        $"A Pdf script was imported before the document opened: {string.Join(", ", requested.Where(r => r.Contains("/scripts/", StringComparison.Ordinal)))}");
 
@@ -86,7 +90,8 @@ public sealed class LazyPdfTrimmingTests
         var file = "/_framework/" + Path.GetFileName(LazyPackageParts.RequireFrameworkAssembly(Published, Pdf));
         Assert.IsTrue(requested.Any(r => r.Contains(file, StringComparison.Ordinal)), "The Pdf assembly was not downloaded when the document opened.");
 
-        // The engine parsed the document in .NET and the viewer drew its page: its text is in the page's markup.
+        // The engine parsed the document in .NET, its compressed content included, and the viewer drew its page: its text is in
+        // the page's markup.
         await session.WaitForAsync("() => (document.querySelector('#pdf-ready .bit-pdv')?.textContent ?? '').includes('Lazy PDF')",
                                    "BitPdfViewer did not render the document's page");
         Assert.IsTrue(await RequestedAsync(requested, "/_content/Bit.BlazorUI.Extras.Pdf/scripts/modules/BitPdfViewer.js"), "The viewer's module was not imported.");
@@ -137,5 +142,5 @@ public sealed class LazyPdfTrimmingTests
     /// wrote of it, and whether the app downloads it as it starts or once the document opens - the script on first use.
     /// </summary>
     public static List<LazyPackagePart> MeasurePdfPackage(PublishResult publish)
-        => LazyPackageParts.Measure(publish, Pdf, "styles/bit.blazorui.extras.pdf.css", "document");
+        => LazyPackageParts.Measure(publish, Pdf, "styles/bit.blazorui.extras.pdf.css", "document", Compression);
 }

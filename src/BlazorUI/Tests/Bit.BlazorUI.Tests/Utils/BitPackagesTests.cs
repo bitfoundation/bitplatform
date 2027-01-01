@@ -72,6 +72,25 @@ public sealed class BitPackagesTests
     }
 
     /// <summary>
+    /// An assembly of .NET only a split uses is downloaded as an app starts unless the app marks it beside the split, which the
+    /// Trimming page and the demo's LazyPackages say for the two splits that compress: another one that starts to, or one that
+    /// no longer does, changes what they say.
+    /// </summary>
+    [TestMethod]
+    public void TheDataGridAndPdfSplitsAloneUseCompression()
+    {
+        const string compression = "System.IO.Compression";
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Bit.BlazorUI.Extras.DataGrid", "Bit.BlazorUI.Extras.Pdf" },
+            BitPackages.ExtrasSplits.Where(split => Assembly.Load(split).GetReferencedAssemblies().Any(a => a.Name == compression)).ToArray());
+        Assert.IsFalse(typeof(BitComponentBase).Assembly.GetReferencedAssemblies().Any(a => a.Name == compression), "The core, which every app starts with, uses it.");
+
+        var project = SourceFiles.ReadFullPath(Path.Combine(SourceFiles.Root, "Demo", "Client", "Bit.BlazorUI.Demo.Client.Web", "Bit.BlazorUI.Demo.Client.Web.csproj"));
+        StringAssert.Contains(project, $"<BlazorWebAssemblyLazyLoad Include=\"{compression}.wasm\"", $"The demo's WebAssembly client downloads {compression} as it starts.");
+    }
+
+    /// <summary>
     /// The router reads every public type of the demo's assembly as the site starts, with its base type and interfaces, so one
     /// deriving from a type of a split - which the WebAssembly client has not downloaded by then - leaves every page blank.
     /// </summary>

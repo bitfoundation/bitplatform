@@ -74,6 +74,8 @@
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.FileManager.wasm" />
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Pdf.wasm" />
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Scheduling.wasm" />
+        <!-- What the grid's Excel export and the PDF viewer alone use of .NET, downloaded with their pages. -->
+        <BlazorWebAssemblyLazyLoad Include="System.IO.Compression.wasm" />
     </ItemGroup>
 
     <Target Name="VerifyLazyAssembliesOptionName" BeforeTargets="BeforeBuild">

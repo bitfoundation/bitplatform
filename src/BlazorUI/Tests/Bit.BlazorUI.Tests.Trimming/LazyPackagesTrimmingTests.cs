@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.IO.Compression;
 using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 using Microsoft.Playwright;
 
@@ -16,11 +17,14 @@ public sealed class LazyPackagesTrimmingTests
 {
     private const string Core = "Bit.BlazorUI";
 
+    /// <summary>What the grid writes an Excel file with: marked, and named beside the package, since nothing else uses it.</summary>
+    private const string Compression = "System.IO.Compression";
+
     /// <summary>The packages, with the page showing each: its route, the link to it, its component's root and what it shows.</summary>
     public static readonly LazyPackagePage[] Pages =
     [
         new("Bit.BlazorUI.Extras.Chart", "chart", "Open the chart", ".bit-cht", "Lazy sales", ["BitChart"]),
-        new("Bit.BlazorUI.Extras.DataGrid", "grid", "Open the grid", ".bit-dtg", "Ada", ["BitDataGrid"]),
+        new("Bit.BlazorUI.Extras.DataGrid", "grid", "Open the grid", ".bit-dtg", "Ada", ["BitDataGrid"]) { Alongside = [Compression] },
         new("Bit.BlazorUI.Extras.FileManager", "files", "Open the files", ".bit-flm", "notes.txt", ["BitFileManager"]),
     ];
 
@@ -36,7 +40,7 @@ public sealed class LazyPackagesTrimmingTests
 
         var lazy = Published.BootResources("lazyAssembly");
         var eager = Published.BootResources("assembly");
-        foreach (var assembly in Pages.Select(p => p.Package))
+        foreach (var assembly in Pages.SelectMany(p => p.Assemblies))
         {
             CollectionAssert.Contains(lazy, assembly + ".wasm", $"{assembly} is not a lazy assembly of the publish: {string.Join(", ", lazy)}");
             CollectionAssert.DoesNotContain(eager, assembly + ".wasm", $"{assembly} is loaded as the app starts.");
@@ -85,7 +89,7 @@ public sealed class LazyPackagesTrimmingTests
         await page.GotoAsync(server.Url);
         await page.WaitForSelectorAsync("#home-ready .bit-tfl", new() { Timeout = 90_000 });
 
-        foreach (var name in Pages.Select(p => p.Package))
+        foreach (var name in Pages.SelectMany(p => p.Assemblies))
         {
             Assert.IsFalse(requested.Any(r => r.Contains($"/_framework/{name}", StringComparison.Ordinal)), $"{name} was downloaded before its page opened.");
             Assert.IsFalse(requested.Any(r => r.Contains($"/_content/{name}/scripts/", StringComparison.Ordinal)), $"A script of {name} was imported before its page opened.");
@@ -94,16 +98,50 @@ public sealed class LazyPackagesTrimmingTests
         await page.GetByRole(AriaRole.Link, new() { Name = opened.Link }).ClickAsync();
         await AssertShownAsync(session, opened);
 
-        var file = "/_framework/" + Path.GetFileName(LazyPackageParts.RequireFrameworkAssembly(Published, package));
-        Assert.AreEqual(1, requested.Count(r => r.Contains(file, StringComparison.Ordinal)), $"{package} was not downloaded once when its page opened.");
-        foreach (var other in Pages.Where(p => p.Package != package))
+        foreach (var assembly in opened.Assemblies)
         {
-            Assert.IsFalse(requested.Any(r => r.Contains($"/_framework/{other.Package}", StringComparison.Ordinal)), $"{other.Package} was downloaded by the page of {package}.");
+            var file = "/_framework/" + Path.GetFileName(LazyPackageParts.RequireFrameworkAssembly(Published, assembly));
+            Assert.AreEqual(1, requested.Count(r => r.Contains(file, StringComparison.Ordinal)), $"{assembly} was not downloaded once when the page of {package} opened.");
+        }
+
+        foreach (var other in Pages.Where(p => p.Package != package).SelectMany(p => p.Assemblies))
+        {
+            Assert.IsFalse(requested.Any(r => r.Contains($"/_framework/{other}", StringComparison.Ordinal)), $"{other} was downloaded by the page of {package}.");
         }
 
         await session.AssertEveryComponentIsStyledAsync(Published, Core, package);
 
         session.AssertNoErrors($"The lazy-loaded {package} app in {engine}");
+    }
+
+    /// <summary>The first code of the app to use the assembly downloaded beside the grid's, long after the page opened.</summary>
+    [TestMethod]
+    [DynamicData(nameof(BrowserSession.Engines), typeof(BrowserSession))]
+    public async Task TheGridShouldWriteAnExcelFileWithTheAssemblyDownloadedBesideIt(string engine)
+    {
+        Published.AssertSucceeded();
+
+        await using var server = await AppServer.StartStaticAsync(Published.WebRoot);
+        await using var session = await BrowserSession.OpenAsync(engine);
+        var page = session.Page;
+
+        await page.GotoAsync(server.Url.TrimEnd('/') + "/grid");
+        await AssertShownAsync(session, Pages[1]);
+
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Export Excel" }).ClickAsync());
+        await using var file = await download.CreateReadStreamAsync();
+        using var content = new MemoryStream();
+        await file.CopyToAsync(content);
+
+        using var workbook = new ZipArchive(content, ZipArchiveMode.Read);
+        var text = string.Concat(workbook.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e =>
+        {
+            using var reader = new StreamReader(e.Open());
+            return reader.ReadToEnd();
+        }));
+        StringAssert.Contains(text, "Ada", "The workbook does not hold the grid's rows.");
+
+        session.AssertNoErrors($"The lazy grid's Excel export in {engine}");
     }
 
     [TestMethod]
@@ -187,8 +225,34 @@ public sealed class LazyPackagesTrimmingTests
 
     /// <summary>What each package costs the trimmed app, part by part (<see cref="LazyPackageParts"/>).</summary>
     public static List<LazyPackagePart> MeasurePackage(PublishResult publish, LazyPackagePage page)
-        => LazyPackageParts.Measure(publish, page.Package, $"styles/{page.Package.ToLowerInvariant()}.css", page.Route);
+        => LazyPackageParts.Measure(publish, page.Package, $"styles/{page.Package.ToLowerInvariant()}.css", page.Route, page.Alongside);
+
+    /// <summary>
+    /// What each package adds to what the app starts with (<see cref="LazyPackageParts.MeasureStartup"/>): the app with that
+    /// package's page alone against the app with none, each a publish of its own.
+    /// </summary>
+    public static LazyPackageStartup MeasureStartup(LazyPackagePage page)
+    {
+        var without = Publisher.Publish(Publisher.LazyPackages, "OnlyPackage=None");
+        without.AssertSucceeded();
+
+        var with = Publisher.Publish(Publisher.LazyPackages, $"OnlyPackage={page.Package.Split('.')[^1]}");
+        with.AssertSucceeded();
+
+        // A name the project file does not know would publish the app with no package, and measure nothing.
+        LazyPackageParts.RequireFrameworkAssembly(with, page.Package);
+        Assert.IsNull(without.FindFrameworkAssembly(page.Package), $"The app measured against carries {page.Package}.");
+
+        return LazyPackageParts.MeasureStartup(with, without);
+    }
 }
 
 /// <summary>A lazy-loaded package and the page of the app that shows its component.</summary>
-public sealed record LazyPackagePage(string Package, string Route, string Link, string Root, string Shows, string[] Components);
+public sealed record LazyPackagePage(string Package, string Route, string Link, string Root, string Shows, string[] Components)
+{
+    /// <summary>The assemblies of .NET the page downloads with the package, which the package alone needs.</summary>
+    public string[] Alongside { get; init; } = [];
+
+    /// <summary>Every assembly the page downloads.</summary>
+    public IEnumerable<string> Assemblies => [Package, .. Alongside];
+}

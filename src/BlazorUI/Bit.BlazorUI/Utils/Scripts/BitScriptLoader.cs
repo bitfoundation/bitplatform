@@ -134,9 +134,12 @@ internal static class BitScriptLoader
         return true;
     }
 
-    private static async Task ImportAsync(IJSRuntime jsRuntime, RuntimeState state, BitLazyScriptModule module, CancellationToken cancellationToken, HashSet<BitLazyScriptModule> visiting)
+    // The importing modules are the ones this one is imported for, up to the one a call asked for: two packages using each
+    // other's scripts would otherwise wait for each other forever. They are the way down to this module alone, never every
+    // module met so far: one a neighbour is still importing has to be waited for here too.
+    private static async Task ImportAsync(IJSRuntime jsRuntime, RuntimeState state, BitLazyScriptModule module, CancellationToken cancellationToken, BitLazyScriptModule[] importing)
     {
-        if (state.Loaded.ContainsKey(module) || visiting.Add(module) is false) return;
+        if (state.Loaded.ContainsKey(module) || importing.Contains(module)) return;
 
         var package = module.Package;
 
@@ -159,9 +162,13 @@ internal static class BitScriptLoader
             if (state.Loaded.ContainsKey(module)) return;
         }
 
-        foreach (var external in ExternalModulesOf(module))
+        // Together, since none of them waits for another: each imports what it uses itself. One after the other, a first use
+        // would take a round trip per script.
+        var externals = ExternalModulesOf(module);
+        if (externals.Length > 0)
         {
-            await ImportAsync(jsRuntime, state, external, cancellationToken, visiting).ConfigureAwait(false);
+            BitLazyScriptModule[] path = [.. importing, module];
+            await Task.WhenAll(externals.Select(external => ImportAsync(jsRuntime, state, external, cancellationToken, path))).ConfigureAwait(false);
         }
 
         // The import itself is shared and never cancelled by one caller's token; each caller only stops waiting for it.

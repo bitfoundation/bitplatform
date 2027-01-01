@@ -93,10 +93,12 @@ public sealed class TrimmedSizeReportTests
         lazyEditors.AssertSucceeded();
         var editorsParts = LazyEditorsTrimmingTests.MeasureEditorsPackage(lazyEditors);
 
-        // And of the Chart, DataGrid and FileManager packages, all three of one app (LazyPackagesTrimmingTests' publish).
+        // And of the Chart, DataGrid and FileManager packages, all three of one app (LazyPackagesTrimmingTests' publish), with
+        // what each adds to the assemblies the app starts with - which only publishes of its own tell, one per package and one
+        // without any.
         var lazyPackages = LazyPackagesTrimmingTests.Published;
         lazyPackages.AssertSucceeded();
-        var packagesParts = LazyPackagesTrimmingTests.Pages.Select(p => (p.Package, Parts: LazyPackagesTrimmingTests.MeasurePackage(lazyPackages, p))).ToList();
+        var packagesParts = LazyPackagesTrimmingTests.Pages.Select(p => (p.Package, Parts: LazyPackagesTrimmingTests.MeasurePackage(lazyPackages, p), Startup: LazyPackagesTrimmingTests.MeasureStartup(p))).ToList();
 
         var report = new
         {
@@ -148,6 +150,7 @@ public sealed class TrimmedSizeReportTests
                 Project = Publisher.LazyPackages,
                 p.Package,
                 p.Parts,
+                AddedAtStartup = p.Startup,
                 StartupBrotliBytes = p.Parts.Where(x => x.When == "startup").Sum(x => x.BrotliBytes),
                 PageBrotliBytes = p.Parts.Where(x => x.When != "startup").Sum(x => x.BrotliBytes),
                 TotalBrotliBytes = p.Parts.Sum(x => x.BrotliBytes),

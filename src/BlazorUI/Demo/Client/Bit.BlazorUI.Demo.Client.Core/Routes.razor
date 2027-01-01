@@ -9,7 +9,7 @@
                 @* The page of a component of a package split out of Extras waits for that package's assembly, which the
                    WebAssembly client downloads on the first such page (the BlazorWebAssemblyLazyLoad marks of its project
                    file). Every other page has nothing to wait for, and neither has any page elsewhere. *@
-                <BitLazyLoad Assembly="@LazyPackages.Of(NavigationManager.Uri)">
+                <BitLazyLoad Assemblies="@LazyPackages.Of(NavigationManager.Uri)">
                     <LoadingTemplate>
                         <BitStack Alignment="BitAlignment.Center" Style="min-height:60vh"><BitRingLoading AriaLabel="Loading the page" /></BitStack>
                     </LoadingTemplate>

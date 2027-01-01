@@ -531,6 +531,11 @@ it uses it: a WebAssembly app can lazy-load its assembly with the pages that use
   package" section says what it costs. The demo's WebAssembly client marks it lazy too, so nothing the site starts with - the
   layout, `ComponentCatalog`, the home page outside a `BitLazyLoad` - names a type of it, and no public type of the demo
   derives from one: the router loads every public type as the site starts (`BitPackagesTests`).
+- **A lazy package is never free at startup**: the trimmer keeps what it uses of the core and of .NET in assemblies the app
+  starts with, which the Trimming page's tables state (`addedAtStartup` of `trimmed-bundle-sizes.json`). An assembly of .NET
+  a split alone uses (`System.IO.Compression`, of the DataGrid and the Pdf ones) is marked beside it and named in the same
+  `BitLazyLoad`, in the demo, in its fixture and in what the Trimming page says to do; a page that loads the split without
+  naming it fails only where the code using it runs.
 
 ## One Escape does one thing
 

@@ -1,4 +1,5 @@
 ﻿@page "/pdf"
+@using System.IO.Compression
 @using System.Text
 
 @* Nothing of the Pdf package is registered at startup, and nothing has to be: the viewer renders with the core's services
@@ -11,16 +12,23 @@
     private static readonly BitPdfSource _source = BitPdfSource.FromBytes(Document("Lazy PDF"), "lazy.pdf");
 
     // A one-page PDF writing the text in Helvetica, one of the standard fonts every viewer has: the objects, then the
-    // cross-reference table of their byte offsets.
+    // cross-reference table of their byte offsets. Its content is compressed, as nearly every document's is, so the engine
+    // needs the System.IO.Compression the app downloads with it. Latin-1 writes a byte per character, and so the stream as it is.
     private static byte[] Document(string text)
     {
-        var content = $"BT /F1 24 Tf 24 60 Td ({text}) Tj ET";
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(Encoding.ASCII.GetBytes($"BT /F1 24 Tf 24 60 Td ({text}) Tj ET"));
+        }
+
+        var content = Encoding.Latin1.GetString(compressed.ToArray());
         string[] objects =
         [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            $"<< /Length {content.Length} /Filter /FlateDecode >>\nstream\n{content}\nendstream",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         ];
 
@@ -37,6 +45,6 @@
         foreach (var offset in offsets) pdf.Append($"{offset:D10} 00000 n \n");
         pdf.Append($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
 
-        return Encoding.ASCII.GetBytes(pdf.ToString());
+        return Encoding.Latin1.GetBytes(pdf.ToString());
     }
 }

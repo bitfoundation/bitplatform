@@ -27,6 +27,8 @@
          marks, and the switch beside them tells App.razor whether they are there. -->
     <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' ">
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Pdf.wasm" />
+        <!-- What the engine reads a document's compressed streams with, which nothing else of the app uses. -->
+        <BlazorWebAssemblyLazyLoad Include="System.IO.Compression.wasm" />
         <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Tests.Trimming.LazyPdf.Pages.wasm" />
         <RuntimeHostConfigurationOption Include="Bit.BlazorUI.Tests.Trimming.LazyPdf.LazyLoadsPdf" Value="true" Trim="true" />
     </ItemGroup>

@@ -42,7 +42,7 @@
             if (LazyLoadsPdf)
             {
                 var assemblies = await AssemblyLoader.LoadAssembliesAsync(
-                    ["Bit.BlazorUI.Extras.Pdf.wasm", "Bit.BlazorUI.Tests.Trimming.LazyPdf.Pages.wasm"]);
+                    ["Bit.BlazorUI.Extras.Pdf.wasm", "System.IO.Compression.wasm", "Bit.BlazorUI.Tests.Trimming.LazyPdf.Pages.wasm"]);
 
                 _lazyLoaded.AddRange(assemblies);
             }

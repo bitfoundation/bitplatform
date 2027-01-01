@@ -516,7 +516,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                 <DocSection Level="3" Id="lazy-how" Title="How a page loads them">
                     <ul>
                         <li><b>As the app starts</b>, Blazor imports each package's JavaScript initializer (<code>scripts/Bit.BlazorUI.lib.module.js</code>), which imports the package's boot module: the scripts that act on the page without being called - the theme, the claim of the Escape key, the selection of a text input as it takes the focus, the arguments of the animation and transition events, the keys every component relies on, and the Extras' window-size variables. This runs before Blazor renders anything, on a statically rendered page too.</li>
-                        <li><b>The first time a component calls into a script</b>, the library imports its module (<code>scripts/modules/Callouts.js</code>), which imports the scripts of its package it uses; a script of the Extras using the core's has those imported first. Each module is imported once per WebAssembly app, Server circuit or WebView page, concurrent first calls share one import, and a failed import - a dropped connection, a 404 during a deploy - is tried again on the next call.</li>
+                        <li><b>The first time a component calls into a script</b>, the library imports its module (<code>scripts/modules/Callouts.js</code>), which imports the scripts of its package it uses; a script of the Extras using the core's has those imported first, all at once. Each module is imported once per WebAssembly app, Server circuit or WebView page, concurrent first calls share one import, and a failed import - a dropped connection, a 404 during a deploy - is tried again on the next call.</li>
                         <li><b>A component owning a script</b> that is called by nothing - the keyboard handling of <code>BitNav</code>, <code>BitNavBar</code>, <code>BitButtonGroup</code>, <code>BitTag</code>, <code>BitTimeline</code>, <code>BitAppShell</code>, <code>BitDataGrid</code> - loads it as it first renders what the script acts on: at once for most, once it is dismissible for a <code>BitTag</code> and once an item is clickable for a <code>BitTimeline</code>, so a plain tag or a read-only timeline downloads nothing. A script that fails to import (a lost connection, a 404 mid-deploy) costs the component those keys, never its render, and is imported again the next time it is asked for.</li>
                         <li><b>A clean-up call into a script the page never ran</b> - a dropdown disposed without ever opening - is skipped rather than downloading the script to release nothing.</li>
                         <li><b>A synchronous call</b> of WebAssembly imports its module before it runs.</li>
@@ -694,6 +694,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                         <li><b>Content in a component of its own.</b> A type is loaded with the first method naming it, so <code>&lt;BitChart /></code> written straight into the page, or a <code>BitChartData</code> field of the page, needs the assembly before the page can ask for it.</li>
                         <li><b>Nothing the app starts with uses the package</b> - the layout, <code>Program.cs</code>, the home page outside a <code>BitLazyLoad</code>. One that does fails there with a <code>FileNotFoundException</code> naming the assembly.</li>
                         <li><b>No public type of an assembly with pages inherits or implements one of the package's</b> (a grid derived from <code>BitDataGrid</code>, an <code>IBitChartPlugin</code> of your own): the router reads every public type of those assemblies as it starts, with what it derives from, and stops at one it cannot load. Make such a type <code>internal</code> or <code>private</code>; a component, which Razor makes public, goes in a class library that is marked too and named in <code>Assemblies</code> with the package. Fields, parameters and lists of the package's types are fine.</li>
+                        <li><b>An assembly of .NET only the package uses is marked beside it.</b> It is downloaded as the app starts otherwise, for a page that may never open. The DataGrid and Pdf packages have one, <code>System.IO.Compression</code> (<BitLink Href="/trimming#lazy-datagrid">below</BitLink>).</li>
                         <li><b>Defaults by name.</b> A <code>BitParams</code> the app starts with sets the defaults of a lazy component through a <code>BitDeferredParams</code>, whose factory runs only once the component renders: <code>new BitDeferredParams(BitDataGridParams.ParamName, () => new BitDataGridParams { ... })</code>.</li>
                     </ul>
                 </DocSection>
@@ -728,6 +729,14 @@ await host.RunAsync();</BitCodeBlock>
                         <code>trimmed-bundle-sizes.json</code>. An app that loads a package eagerly downloads its assembly
                         before its first page renders.
                     </BitText>
+                    <BitText Element="p">
+                        A lazy package still adds to what the app starts with. WebAssembly downloads an assembly whole, and the
+                        trimmer keeps what the package uses of the core and of .NET in assemblies the app needs at startup. The
+                        two rows for it are the most it can be, measured against the same app without the package, whose first
+                        page shows a text field and links: a component the app renders anyway is there already and costs nothing
+                        more. The Scheduling, Pdf and Editors packages add 4 to 15 KB of the core and 33 to 66 KB of .NET the
+                        same way.
+                    </BitText>
                 </DocSection>
 
                 <DocSection Level="3" Id="lazy-chart" Title="The Chart package">
@@ -750,6 +759,16 @@ await host.RunAsync();</BitCodeBlock>
                                     <td>1.9 KB</td>
                                 </tr>
                                 <tr>
+                                    <th scope="row">What it uses of the core: components and their styles</th>
+                                    <td>At startup</td>
+                                    <td>5.3 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">What it uses of .NET</th>
+                                    <td>At startup</td>
+                                    <td>15.5 KB</td>
+                                </tr>
+                                <tr>
                                     <th scope="row"><code>Bit.BlazorUI.Extras.Chart.wasm</code></th>
                                     <td>When its page opens</td>
                                     <td>89.5 KB</td>
@@ -767,6 +786,20 @@ await host.RunAsync();</BitCodeBlock>
                 <DocSection Level="3" Id="lazy-datagrid" Title="The DataGrid package">
                     <BitText Element="p">
                         <code>BitDataGrid</code> and <code>BitFilterBuilder</code> ship in <code>Bit.BlazorUI.Extras.DataGrid</code>.
+                        The grid writes its Excel export with <code>System.IO.Compression</code>, which the app would download at
+                        startup for it. Where nothing the app starts with uses that assembly, mark it too, and name it with the
+                        package everywhere the grid is loaded:
+                    </BitText>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.DataGrid.wasm" />
+&lt;BlazorWebAssemblyLazyLoad Include="System.IO.Compression.wasm" /></BitCodeBlock>
+                    <BitCodeBlock Language="razor" ShowLanguage="false">&lt;BitLazyLoad Assemblies="@@(["Bit.BlazorUI.Extras.DataGrid", "System.IO.Compression"])">
+    &lt;ProductsGrid />
+&lt;/BitLazyLoad></BitCodeBlock>
+                    <BitText Element="p">
+                        Marked but not named, the grid renders and its Excel export fails with a
+                        <code>FileNotFoundException</code>. A grid that exports nothing to Excel can leave it out of
+                        <code>Assemblies</code>. An app using <code>BitFilterBuilder</code> alone should not mark it: the trimmer
+                        removes the assembly there, and the publish fails on a mark with no file.
                     </BitText>
                     <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What the DataGrid package costs">
                         <table class="tr-table">
@@ -784,9 +817,24 @@ await host.RunAsync();</BitCodeBlock>
                                     <td>4.5 KB</td>
                                 </tr>
                                 <tr>
+                                    <th scope="row">What it uses of the core: components and their styles</th>
+                                    <td>At startup</td>
+                                    <td>17.1 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">What it uses of .NET</th>
+                                    <td>At startup</td>
+                                    <td>57.6 KB</td>
+                                </tr>
+                                <tr>
                                     <th scope="row"><code>Bit.BlazorUI.Extras.DataGrid.wasm</code></th>
                                     <td>When its page opens</td>
-                                    <td>156.9 KB</td>
+                                    <td>157.4 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row"><code>System.IO.Compression.wasm</code></th>
+                                    <td>When its page opens, marked as above</td>
+                                    <td>47.8 KB</td>
                                 </tr>
                                 <tr>
                                     <th scope="row">Script module</th>
@@ -801,6 +849,11 @@ await host.RunAsync();</BitCodeBlock>
                 <DocSection Level="3" Id="lazy-filemanager" Title="The FileManager package">
                     <BitText Element="p">
                         <code>BitFileManager</code> and its providers ship in <code>Bit.BlazorUI.Extras.FileManager</code>. It previews a PDF only through its <code>PdfPreviewTemplate</code>, so it brings nothing of the Pdf package with it.
+                    </BitText>
+                    <BitText Element="p">
+                        It is made of the core's own components - menus, dialogs, a search box, a breadcrumb, a file input, the
+                        image viewer - so an app using few of them elsewhere downloads more for it at startup than when its page
+                        opens.
                     </BitText>
                     <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What the FileManager package costs">
                         <table class="tr-table">
@@ -818,9 +871,19 @@ await host.RunAsync();</BitCodeBlock>
                                     <td>3.6 KB</td>
                                 </tr>
                                 <tr>
+                                    <th scope="row">What it uses of the core: components and their styles</th>
+                                    <td>At startup</td>
+                                    <td>205.5 KB</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">What it uses of .NET</th>
+                                    <td>At startup</td>
+                                    <td>36.6 KB</td>
+                                </tr>
+                                <tr>
                                     <th scope="row"><code>Bit.BlazorUI.Extras.FileManager.wasm</code></th>
                                     <td>When its page opens</td>
-                                    <td>117.0 KB</td>
+                                    <td>117.9 KB</td>
                                 </tr>
                                 <tr>
                                     <th scope="row">Script module</th>
@@ -1145,7 +1208,7 @@ await host.RunAsync();</BitCodeBlock>
                         </table>
                     </div>
                     <BitText Element="p">
-                        So about 10 KB as the app starts, some 224 KB the first time the schedule opens, and up to 53 KB of
+                        So about 10 KB of stylesheet as the app starts, beside <BitLink Href="/trimming#lazy-packages-assets">what it uses of the core and of .NET</BitLink>, some 224 KB the first time the schedule opens, and up to 53 KB of
                         script as its components first call into it. An app that loads the package eagerly downloads the
                         assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
                         <code>dotnet.native.wasm</code> whether it is marked or not.
@@ -1164,6 +1227,14 @@ await host.RunAsync();</BitCodeBlock>
                     <code>Bit.BlazorUI.Extras.Pdf.wasm</code>, and render the component holding the viewer in a
                     <code>BitLazyLoad</code>. A <code>BitParams</code> the app starts with sets the viewer's defaults by
                     name: <code>new BitDeferredParams(BitPdfViewerParams.ParamName, () => new BitPdfViewerParams { ... })</code>.
+                </BitText>
+
+                <BitText Element="p">
+                    The engine reads a document's compressed streams with <code>System.IO.Compression</code>. Where nothing the app
+                    starts with uses that assembly, mark <code>System.IO.Compression.wasm</code> too, and name it in the
+                    <code>Assemblies</code> of every <code>BitLazyLoad</code> around a viewer, as for
+                    <BitLink Href="/trimming#lazy-datagrid">the data grid</BitLink>. Marked but not named, the viewer cannot read a
+                    compressed document.
                 </BitText>
 
                 <BitText Element="p">
@@ -1207,6 +1278,11 @@ await host.RunAsync();</BitCodeBlock>
                                     <td>226.7 KB</td>
                                 </tr>
                                 <tr>
+                                    <th scope="row"><code>System.IO.Compression.wasm</code></th>
+                                    <td>When the document opens, marked as above</td>
+                                    <td>12.1 KB</td>
+                                </tr>
+                                <tr>
                                     <th scope="row">Script modules (1 kept)</th>
                                     <td>On first use</td>
                                     <td>8.8 KB at most</td>
@@ -1215,7 +1291,7 @@ await host.RunAsync();</BitCodeBlock>
                         </table>
                     </div>
                     <BitText Element="p">
-                        So about 4 KB as the app starts, some 227 KB the first time a document opens, and under 9 KB of script as the viewer first calls into it. An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
+                        So about 4 KB of stylesheet as the app starts, beside <BitLink Href="/trimming#lazy-packages-assets">what it uses of the core and of .NET</BitLink>, some 239 KB the first time a document opens, and under 9 KB of script as the viewer first calls into it. An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
                         <code>dotnet.native.wasm</code> whether it is marked or not.
                     </BitText>
                 </DocSection>
@@ -1267,23 +1343,23 @@ await host.RunAsync();</BitCodeBlock>
                                 <tr>
                                     <th scope="row">Stylesheet (4 of 4 component pieces)</th>
                                     <td>At startup</td>
-                                    <td>8.1 KB</td>
+                                    <td>8.2 KB</td>
                                 </tr>
                                 <tr>
                                     <th scope="row"><code>Bit.BlazorUI.Extras.Editors.wasm</code></th>
                                     <td>When the editor opens</td>
-                                    <td>249.4 KB</td>
+                                    <td>250.5 KB</td>
                                 </tr>
                                 <tr>
                                     <th scope="row">Script modules (9 kept)</th>
                                     <td>On first use</td>
-                                    <td>47.9 KB at most</td>
+                                    <td>48.2 KB at most</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
                     <BitText Element="p">
-                        So about 8 KB as the app starts, some 250 KB the first time an editor opens, and up to 48 KB of script as the components first call into it (the block editor's module brings the core's BitSortable module with it). An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
+                        So about 8 KB of stylesheet as the app starts, beside <BitLink Href="/trimming#lazy-packages-assets">what it uses of the core and of .NET</BitLink>, some 250 KB the first time an editor opens, and up to 48 KB of script as the components first call into it (the block editor's module brings the core's BitSortable module with it). An app that loads the package eagerly downloads the assembly before its first page renders. An AOT build saves none of it: it compiles the assembly into
                         <code>dotnet.native.wasm</code> whether it is marked or not.
                     </BitText>
                 </DocSection>

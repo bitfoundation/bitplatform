@@ -2,17 +2,18 @@
 
 /// <summary>
 /// What a package split out of Extras costs a trimmed WebAssembly app that lazy-loads it, part by part: its stylesheet,
-/// linked as the app starts, its assembly, downloaded when the page that uses it opens, and its script modules, imported on
-/// first use (<see cref="LazySchedulingTrimmingTests"/>, <see cref="LazyPdfTrimmingTests"/>, <see cref="LazyEditorsTrimmingTests"/>,
+/// linked as the app starts, its assembly and the ones of .NET it alone needs, downloaded when the page that uses it opens, and
+/// its script modules, imported on first use (<see cref="LazySchedulingTrimmingTests"/>, <see cref="LazyPdfTrimmingTests"/>, <see cref="LazyEditorsTrimmingTests"/>,
 /// <see cref="LazyPackagesTrimmingTests"/>).
 /// </summary>
 public static class LazyPackageParts
 {
     /// <summary>
     /// Each part's files, their bytes and those of the Brotli copies the publish wrote of them, and when the app downloads
-    /// them: "startup", or <paramref name="opened"/> - the page that uses the package.
+    /// them: "startup", or <paramref name="opened"/> - the page that uses the package. <paramref name="alongside"/> are the
+    /// assemblies marked and downloaded with the package's.
     /// </summary>
-    public static List<LazyPackagePart> Measure(PublishResult publish, string package, string stylesheet, string opened)
+    public static List<LazyPackagePart> Measure(PublishResult publish, string package, string stylesheet, string opened, params string[] alongside)
     {
         var web = publish.WebRoot;
 
@@ -32,8 +33,39 @@ public static class LazyPackageParts
         [
             Part("stylesheet", "startup", [Asset(stylesheet)]),
             Part($"{package} assembly", opened, [RequireFrameworkAssembly(publish, package)]),
+            .. alongside.Select(assembly => Part($"{assembly} assembly", opened, [RequireFrameworkAssembly(publish, assembly)])),
             Part("script modules", opened, publish.PublishedModules(package).Select(m => Asset($"scripts/modules/{m}.js"))),
         ];
+    }
+
+    /// <summary>
+    /// What a package makes an app download as it starts beyond its own stylesheet: its assembly is lazy, but the trimmer keeps
+    /// what it uses of the core and of .NET in assemblies that are not. Measured against the same app without the package, so
+    /// it is the most the package adds: an app that uses the same components and APIs itself has them already.
+    /// </summary>
+    public static LazyPackageStartup MeasureStartup(PublishResult with, PublishResult without)
+    {
+        const string core = "Bit.BlazorUI";
+
+        static long Brotli(string file) => new FileInfo(file + ".br").Length;
+
+        static long Stylesheet(PublishResult publish) => Brotli(publish.GetAssetPath(core, "styles/bit.blazorui.css"));
+
+        static (long Core, long Framework) Assemblies(PublishResult publish)
+        {
+            var eager = publish.BootResources("coreAssembly").Concat(publish.BootResources("assembly"))
+                               .Select(a => Path.GetFileNameWithoutExtension(a))
+                               .ToDictionary(a => a, a => Brotli(RequireFrameworkAssembly(publish, a)));
+            Assert.IsTrue(eager.ContainsKey(core), $"The app does not start with {core}: {string.Join(", ", eager.Keys)}");
+
+            // The app's own assembly holds the page too, which is the app's to pay for.
+            return (eager[core], eager.Where(a => a.Key != core && a.Key.StartsWith("Bit.", StringComparison.Ordinal) is false).Sum(a => a.Value));
+        }
+
+        var (withCore, withFramework) = Assemblies(with);
+        var (withoutCore, withoutFramework) = Assemblies(without);
+
+        return new(withCore - withoutCore, Stylesheet(with) - Stylesheet(without), withFramework - withoutFramework);
     }
 
     /// <summary>
@@ -50,3 +82,6 @@ public static class LazyPackageParts
 
 /// <summary>A part of a lazy-loaded package: its files, their bytes and Brotli bytes, and when the app downloads them.</summary>
 public sealed record LazyPackagePart(string Part, string When, List<string> Files, long Bytes, long BrotliBytes);
+
+/// <summary>The Brotli bytes a lazy-loaded package adds to what the app starts with, its own stylesheet aside.</summary>
+public sealed record LazyPackageStartup(long CoreAssemblyBrotliBytes, long CoreStylesheetBrotliBytes, long FrameworkBrotliBytes);

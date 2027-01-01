@@ -60,8 +60,9 @@ the schedule opens they come, the calendar takes the params object the app's `Bi
 the timeline loads its rows, selects a bar from the keyboard and hands it back, every component styled.
 
 `LazyPdfTrimmingTests` and `LazyEditorsTrimmingTests` do the same for the Pdf and Editors packages, with
-`Bit.BlazorUI.Tests.Trimming.LazyPdf` (whose page renders `BitPdfViewer` over a one-page PDF it makes in memory: the
-viewer takes the app's params object and draws the page) and `Bit.BlazorUI.Tests.Trimming.LazyEditors` (whose page
+`Bit.BlazorUI.Tests.Trimming.LazyPdf` (whose page renders `BitPdfViewer` over a one-page PDF it makes in memory, its
+content compressed: the viewer takes the app's params object and draws the page, with the `System.IO.Compression`
+downloaded beside the package) and `Bit.BlazorUI.Tests.Trimming.LazyEditors` (whose page
 renders `BitRichTextEditor`, `BitBlockEditor`, `BitMarkdownEditor` and `BitMarkdownViewer`, the core's `BitSortable`
 module kept for the block editor's script). Each of the three also opens its page straight from a link with a query or a
 fragment, in a browser of its own, which the router's `OnNavigateAsync` still loads the package for.
@@ -71,8 +72,9 @@ fragment, in a browser of its own, which the router's `OnNavigateAsync` still lo
 pages are in the app's own assembly, each shows its component in a `BitLazyLoad`, and the components name the lazy types in
 their fields. With `RUN_BROWSER_TESTS=1` it checks that opening a page downloads that page's package alone, that a link
 straight to a page works, and that a download that failed can be tried again; published once more with
-`MarkLazyPackages=false`, as an AOT build leaves the marks out, that no page shows its loading template. A package split out of Extras from now on is a
-page of this app rather than a fixture of its own.
+`MarkLazyPackages=false`, as an AOT build leaves the marks out, that no page shows its loading template. The grid's page downloads
+`System.IO.Compression` with its package, which nothing else of the app uses, and writes an Excel file with it. A package
+split out of Extras from now on is a page of this app rather than a fixture of its own.
 
 `LazyScriptsTrimmingTests` publishes both apps with `BitBlazorUILazyScripts`: one module per script and the boot modules
 instead of the bundles, trimmed to what the app can reach, and - with `RUN_BROWSER_TESTS=1` - runs them (the WebAssembly
@@ -91,10 +93,13 @@ package costs an app that lazy-loads it, part by part (`lazyAiPackage`: what it 
 opens, the figures the Trimming page states), and the same of the Scheduling package from `LazySchedulingTrimmingTests`'
 (`lazySchedulingPackage`), the Pdf package from `LazyPdfTrimmingTests`' (`lazyPdfPackage`) and the Editors package from
 `LazyEditorsTrimmingTests`' (`lazyEditorsPackage`) and the Chart, DataGrid and FileManager packages from
-`LazyPackagesTrimmingTests`' (`lazyPackages`). It writes them, with the commit,
+`LazyPackagesTrimmingTests`' (`lazyPackages`), these three with what each adds to what the app starts with as well
+(`addedAtStartup`): the trimmer keeps what a lazy assembly uses of the core and of .NET in assemblies that are not lazy. It
+writes them, with the commit,
 the SDK and the OS, to `trimmed-bundle-sizes.json` in the run's results directory (`--results-directory`, `TestResults`
 beside the test app otherwise), which CI uploads with the TRX. No size fails it: it is there to follow the sizes from
-one run to the next. It reuses the publishes the other classes make, so it costs a run of the whole suite nothing. A change that moves the
+one run to the next. It reuses the publishes the other classes make, but for the four `addedAtStartup` takes: the
+`LazyPackages` app with one package's page alone (`OnlyPackage=Chart`, `DataGrid`, `FileManager`), and with none (`OnlyPackage=None`). A change that moves the
 AI package's or a split's figures much updates the Trimming page's "What it costs" tables.
 
 ## Running

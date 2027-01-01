@@ -14,13 +14,26 @@ public static class LazyPackages
 
     public const string Scheduling = "Bit.BlazorUI.Extras.Scheduling";
 
-    /// <summary>The package the component page at an address needs, or null where it needs none of them.</summary>
-    public static string? Of(string? url)
-        => ComponentCatalog.Find(url)?.Package is { } package && package.StartsWith("Bit.BlazorUI.Extras.", StringComparison.Ordinal) ? package : null;
+    /// <summary>
+    /// What the viewer reads a PDF's compressed streams with, downloaded with the Pdf package: nothing the site starts with
+    /// uses it.
+    /// </summary>
+    public static readonly string[] PdfAssemblies = [Pdf, Compression];
+
+    private const string Compression = "System.IO.Compression";
 
     /// <summary>
-    /// The package the page the app is opened at shows right away: its component's, or the data grid's on the home page,
-    /// whose showcase opens on it.
+    /// The assemblies the component page at an address needs, none where it shows nothing of these packages: the package's,
+    /// with the one of .NET the grid's Excel export and the PDF viewer alone use.
     /// </summary>
-    public static string? OfFirstPage(string uri) => Of(uri) ?? (new Uri(uri).AbsolutePath is "/" ? DataGrid : null);
+    public static string[] Of(string? url)
+        => ComponentCatalog.Find(url)?.Package is { } package && package.StartsWith("Bit.BlazorUI.Extras.", StringComparison.Ordinal)
+            ? package is DataGrid or Pdf ? [package, Compression] : [package]
+            : [];
+
+    /// <summary>
+    /// The assemblies the page the app is opened at shows right away: its component's, or the data grid's on the home page,
+    /// whose showcase opens on it - a grid that exports nothing, so the package alone.
+    /// </summary>
+    public static string[] OfFirstPage(string uri) => new Uri(uri).AbsolutePath is "/" ? [DataGrid] : Of(uri);
 }

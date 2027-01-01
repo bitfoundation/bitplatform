@@ -130,6 +130,62 @@ public sealed class BitLazyScriptsTests
     }
 
     [TestMethod]
+    public async Task WhatAScriptUsesOfTheCoreShouldBeImportedTogether()
+    {
+        _ = typeof(BitDataGrid<>).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        // The core has booted, as it has by the time a page opens, and no more than that.
+        await js.InvokeVoid("BitBlazorUI.Utils.isRtl");
+        js.Calls.Clear();
+
+        var importing = js.Import = new();
+        var pending = js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles").AsTask();
+
+        // Each is asked for before any has arrived, and the script using them only once they all have.
+        var together = js.Calls.ToArray();
+        Assert.IsGreaterThan(1, together.Length, $"The imports wait for one another: {string.Join(", ", together)}");
+        Assert.IsTrue(together.All(c => c.StartsWith("import ./_content/Bit.BlazorUI/scripts/modules/", StringComparison.Ordinal)), string.Join(", ", together));
+        CollectionAssert.AllItemsAreUnique(together);
+
+        importing.SetResult();
+        await pending;
+
+        CollectionAssert.AreEqual(together.Concat(
+        [
+            "import ./_content/Bit.BlazorUI.Extras.DataGrid/scripts/modules/BitDataGrid.js",
+            "BitBlazorUI.DataGrid.getExportStyles",
+        ]).ToArray(), js.Calls);
+    }
+
+    [TestMethod]
+    public async Task AScriptShouldNotBeImportedWithoutWhatItUses()
+    {
+        _ = typeof(BitDataGrid<>).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        await js.InvokeVoid("BitBlazorUI.Utils.isRtl");
+        js.Calls.Clear();
+
+        // One of them fails to load while the others, asked for with it, do not.
+        js.FailImports = 1;
+        await Assert.ThrowsExactlyAsync<JSException>(async () => await js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles"));
+        Assert.IsFalse(js.Calls.Any(c => c.Contains("BitDataGrid.js", StringComparison.Ordinal)), string.Join(", ", js.Calls));
+
+        // The next call asks for the one that failed alone.
+        var loaded = js.Calls.ToArray();
+        Assert.AreNotEqual(0, loaded.Length, "The script uses one script of the core alone, which leaves none to load beside the one that failed.");
+        js.Calls.Clear();
+        await js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles");
+
+        Assert.AreEqual(0, js.Calls.Intersect(loaded).Count(), $"Imported twice: {string.Join(", ", js.Calls.Intersect(loaded))}");
+        Assert.AreEqual(3, js.Calls.Count, string.Join(", ", js.Calls));
+        Assert.AreEqual("BitBlazorUI.DataGrid.getExportStyles", js.Calls.Last());
+    }
+
+    [TestMethod]
     public async Task ACallOfAnythingButThePackagesShouldImportNothing()
     {
         BitBlazorUIScripts.UseLazyScripts();
@@ -347,7 +403,7 @@ public sealed class BitLazyScriptsTests
         public int FailImports { get; set; }
 
         /// <summary>What an import waits for; none completes at once.</summary>
-        public TaskCompletionSource? Import { get; init; }
+        public TaskCompletionSource? Import { get; set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 
