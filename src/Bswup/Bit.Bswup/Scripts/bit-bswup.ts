@@ -1487,14 +1487,11 @@ if (!BitBswup.initialized) {
     //   - function: predicate receiving the cache name, return true to delete
     // Pass `() => true` to clear every cache on the origin.
     BitBswup.forceRefresh = async (cacheFilter?: string | RegExp | ((key: string) => boolean)): Promise<void> => {
-        if (!('serviceWorker' in navigator)) {
-            return console.warn('no serviceWorker in navigator');
-        }
-
         // Resolved up front (it is also what gets unregistered below): the default cache
         // filter derives this app's own cache namespace from the registration's scope, the
         // same way the service worker names its buckets (see SCOPE_PATH in bit-bswup.sw.ts).
-        const reg = await navigator.serviceWorker.getRegistration();
+        // A browser without service workers, such as a private window, still has a page to reload.
+        const reg = await navigator.serviceWorker?.getRegistration();
 
         // Default set: Blazor's framework caches, Bswup's legacy scope-less buckets
         // (`bit-bswup - <version>`, pre-scoping releases), and THIS app's scoped buckets
@@ -1524,7 +1521,10 @@ if (!BitBswup.initialized) {
                     typeof cacheFilter === 'string' ? (key: string) => key.startsWith(cacheFilter) :
                         defaultFilter;
 
-        const cacheKeys = await caches.keys();
+        const cacheKeys = await window.caches?.keys().catch(err => {
+            console.warn('the caches are not available:', err);
+            return [] as string[];
+        }) ?? [];
         const cachePromises = cacheKeys.filter(shouldDelete).map(key => caches.delete(key));
         await Promise.all(cachePromises);
 
