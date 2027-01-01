@@ -266,13 +266,13 @@
             <div class="example-content">
                 <BitParams Parameters="boardParams">
                     <BitKanban @bind-Items="paramsFirst"
-                               Columns="columns"
+                               Columns="paramsFirstColumns"
                                ColumnKey="t => t.Status"
                                SetColumnKey="(t, status) => t.Status = status"
                                ItemLabel="t => t.Title" />
                     <br />
                     <BitKanban @bind-Items="paramsSecond"
-                               Columns="columns"
+                               Columns="paramsSecondColumns"
                                ColumnKey="t => t.Status"
                                SetColumnKey="(t, status) => t.Status = status"
                                ItemLabel="t => t.Title"

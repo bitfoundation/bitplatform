@@ -67,6 +67,21 @@ public class BitFileManagerParamsTests : BitParamsTestsBase<BitFileManager, BitF
     }
 
     [TestMethod]
+    public void ACommandAddedToTheCascadedListInPlaceShouldShow()
+    {
+        var commands = new List<BitFileManagerCommand> { new() { Text = "Share", ShowInToolbar = true } };
+        var cascaded = new BitFileManagerParams { Commands = commands };
+        var component = RenderCascaded(cascaded);
+
+        commands.Add(new() { Text = "Zip", ShowInToolbar = true });
+        component.Render(parameters => parameters.Add(p => p.Parameters, new List<IBitComponentParams> { cascaded }));
+
+        var toolbar = component.Find(".bit-flm-tbr").TextContent;
+        StringAssert.Contains(toolbar, "Share");
+        StringAssert.Contains(toolbar, "Zip");
+    }
+
+    [TestMethod]
     public void TheCascadedActionsShouldBeTheOnlyOnesOffered()
     {
         var all = RenderCascaded(new BitFileManagerParams()).FindAll(".bit-flm-tbr button").Count;

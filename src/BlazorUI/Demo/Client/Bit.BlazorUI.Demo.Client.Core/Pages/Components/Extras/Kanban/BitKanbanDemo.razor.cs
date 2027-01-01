@@ -541,6 +541,16 @@ public partial class BitKanbanDemo
     private IList<KanbanTask> paramsFirst = Tasks();
     private IList<KanbanTask> paramsSecond = Tasks();
 
+    // Collapsing a column changes the column itself, so each board has columns of its own.
+    private static BitKanbanColumn[] BoardColumns() =>
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done" },
+    ];
+    private readonly BitKanbanColumn[] paramsFirstColumns = BoardColumns();
+    private readonly BitKanbanColumn[] paramsSecondColumns = BoardColumns();
+
     private IList<KanbanTask> styleTasks = Tasks();
     private IList<KanbanTask> classTasks = Tasks();
     private IList<KanbanTask> rtlTasks =

@@ -825,22 +825,23 @@ public partial class BitCodeEditor : BitInputBase<string?>
         }
     }
 
-    // What the script is set up with; a change of it after the first render is sent as an update.
+    // What the script is set up with; a change of it after the first render is sent as an update. The languages are read as
+    // what the script is sent of them, since the list, or a language in it, can be changed in place.
     private string OptionsKey() => string.Join('\u001f',
-        Language, WordWrap, MaxHighlightLength, LineNumbers, Languages is null ? 0 : Languages.GetHashCode(),
+        Language, WordWrap, MaxHighlightLength, LineNumbers, LanguagesPayload()?.ToJsonString(),
         TabSize, InsertSpaces, TabIndents, AutoClosePairs,
         CompletionsShown, CompletionProvider is not null, CompletionDelay, CompletionTriggers,
         Folding, FoldRanges is null ? "" : string.Join(',', FoldRanges.Where(r => r is not null).Select(r => FormattableString.Invariant($"{r.StartLine}-{r.EndLine}"))),
         _keyBindings is null ? "" : string.Join('\u001e', _keyBindings.Select(b => $"{b.Command}={b.Keys}")));
 
+    private JsonArray? LanguagesPayload() => Languages is null ? null : new([.. Languages.Select(l => (JsonNode?)l.ToScript())]);
+
     private JsonObject Options()
     {
-        var languages = Languages is null ? null : new JsonArray([.. Languages.Select(l => (JsonNode?)l.ToScript())]);
-
         return new()
         {
             ["language"] = Language,
-            ["languages"] = languages,
+            ["languages"] = LanguagesPayload(),
             // The built-in language of that name, from the description the packages' highlighters share; the script keeps
             // none of its own but plain text and Markdown, which are modes rather than word lists.
             ["builtIn"] = BitCodeEditorLanguage.BuiltInScript(Language),

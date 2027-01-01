@@ -257,13 +257,13 @@ private readonly IList<KanbanTask> disabledTasks = Tasks();";
     private readonly string example12RazorCode = @"
 <BitParams Parameters=""boardParams"">
     <BitKanban @bind-Items=""paramsFirst""
-               Columns=""columns""
+               Columns=""paramsFirstColumns""
                ColumnKey=""t => t.Status""
                SetColumnKey=""(t, status) => t.Status = status""
                ItemLabel=""t => t.Title"" />
     <br />
     <BitKanban @bind-Items=""paramsSecond""
-               Columns=""columns""
+               Columns=""paramsSecondColumns""
                ColumnKey=""t => t.Status""
                SetColumnKey=""(t, status) => t.Status = status""
                ItemLabel=""t => t.Title""
@@ -277,7 +277,17 @@ private readonly BitKanbanParams[] boardParams =
 ];
 
 private IList<KanbanTask> paramsFirst = Tasks();
-private IList<KanbanTask> paramsSecond = Tasks();";
+private IList<KanbanTask> paramsSecond = Tasks();
+
+// Collapsing a column changes the column itself, so each board has columns of its own.
+private static BitKanbanColumn[] BoardColumns() =>
+[
+    new() { Key = ""todo"", Title = ""To do"" },
+    new() { Key = ""doing"", Title = ""In progress"" },
+    new() { Key = ""done"", Title = ""Done"" },
+];
+private readonly BitKanbanColumn[] paramsFirstColumns = BoardColumns();
+private readonly BitKanbanColumn[] paramsSecondColumns = BoardColumns();";
 
     private readonly string example13RazorCode = @"
 <style>

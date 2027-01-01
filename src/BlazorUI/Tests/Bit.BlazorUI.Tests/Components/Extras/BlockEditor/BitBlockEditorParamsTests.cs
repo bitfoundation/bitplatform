@@ -51,4 +51,27 @@ public class BitBlockEditorParamsTests : BitParamsTestsBase<BitBlockEditor, BitB
 
         Assert.AreEqual("Done", component.Find(".status").TextContent);
     }
+
+    [TestMethod]
+    public void ABlockTypeAddedToTheCascadedListInPlaceShouldDrawItsBlocks()
+    {
+        var types = new List<BitBlockType>();
+        var cascaded = new BitBlockEditorParams { BlockTypes = types };
+
+        var component = RenderCascaded(cascaded, new()
+        {
+            [nameof(BitBlockEditor.DefaultValue)] = new BitBlockDocument([new BitBlock { Type = "status" }]),
+        });
+        Assert.AreEqual(0, component.FindAll(".status").Count);
+
+        types.Add(new()
+        {
+            Name = "status",
+            Kind = BitBlockKind.Atom,
+            View = _ => builder => builder.AddMarkupContent(0, "<b class=\"status\">Done</b>"),
+        });
+        component.Render(parameters => parameters.Add(p => p.Parameters, new List<IBitComponentParams> { cascaded }));
+
+        Assert.AreEqual("Done", component.Find(".status").TextContent);
+    }
 }

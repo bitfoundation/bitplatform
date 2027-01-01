@@ -638,11 +638,8 @@ public partial class BitFileManager : BitComponentBase
             _iconsVersion++;
         }
 
-        if (ReferenceEquals(Commands, _commandsGiven) is false)
-        {
-            _commandsGiven = Commands;
-            _commands = Commands?.Where(c => c is not null).ToList() ?? [];
-        }
+        // Read on every pass: the app, or a BitParams, can change the list in place.
+        _commands = Commands?.Where(c => c is not null).ToList() ?? [];
 
         // The values an app's column sorts by are read off its columns.
         if (UpdateColumns() && _sort.Key is not null && _items.Count > 0) rebuild = true;

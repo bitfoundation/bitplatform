@@ -62,4 +62,29 @@ public class BitCodeEditorParamsTests : BitParamsTestsBase<BitCodeEditor, BitCod
         // The editor's own.
         Assert.IsFalse((bool)options["wordWrap"]!);
     }
+
+    [TestMethod]
+    public void TheCascadedLanguagesChangedInPlaceShouldBeSentToTheScript()
+    {
+        var log = new BitCodeEditorLanguage { Name = "log", Keywords = ["INFO"] };
+        var languages = new List<BitCodeEditorLanguage> { log };
+        var cascaded = new BitCodeEditorParams { Languages = languages };
+        var component = RenderCascaded(cascaded);
+
+        JsonArray[] Sent() => [.. Context.JSInterop.Invocations["BitBlazorUI.CodeEditor.update"].Select(i => (JsonArray)((JsonObject)i.Arguments[1]!)["languages"]!)];
+        void Rerender() => component.Render(parameters => parameters.Add(p => p.Parameters, new List<IBitComponentParams> { cascaded }));
+
+        Rerender();
+        Assert.AreEqual(0, Sent().Length, "Nothing changed.");
+
+        languages.Add(new() { Name = "ini" });
+        Rerender();
+        Assert.AreEqual(1, Sent().Length);
+        Assert.AreEqual("ini", (string?)Sent()[0][1]!["name"]);
+
+        log.Keywords = ["INFO", "WARN"];
+        Rerender();
+        Assert.AreEqual(2, Sent().Length);
+        Assert.AreEqual("WARN", (string?)Sent()[1][0]!["keywords"]![1]);
+    }
 }
