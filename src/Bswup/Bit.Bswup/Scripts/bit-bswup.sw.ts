@@ -1796,7 +1796,16 @@ async function createAssetsCache(ignoreProgressReport = false) {
 
     // Pattern assets are excluded: they can't be precached (no concrete URL) and are filled
     // lazily by handleFetch instead.
-    const assetsToCache = UNIQUE_ASSETS.filter(a => !cachedAssets.has(a) && a.reqUrl);
+    let assetsToCache = UNIQUE_ASSETS.filter(a => !cachedAssets.has(a) && a.reqUrl);
+
+    // Passive update: only the new version of what this device already had, and the default
+    // document. The rest waits until the app asks for it, as after the first install.
+    if (self.isPassive) {
+        const cachedNames = new Set(newCacheKeys.filter(key => key?.url).map(key => versionlessName(foldUrlKey(key.url))));
+        const wanted = new Set<any>([DEFAULT_ASSET]);
+        assetByCacheKey.forEach((asset, key) => cachedNames.has(versionlessName(key)) && wanted.add(asset));
+        assetsToCache = assetsToCache.filter(a => wanted.has(a));
+    }
 
     diag('cachedAssets:', cachedAssets.size, 'assetsToCache:', assetsToCache);
 
@@ -2078,6 +2087,12 @@ async function createAssetsCache(ignoreProgressReport = false) {
 // concrete assets (asset.reqUrl set); pattern assets are keyed by the live request URL instead.
 function createCacheUrl(asset: any) {
     return asset.hash ? `${asset.reqUrl}.${asset.hash}` : asset.reqUrl;
+}
+
+// A cache key without what changes from one version of its asset to the next: the hash appended
+// above, and the fingerprint .NET puts before the extension (`App.<fingerprint>.wasm`).
+function versionlessName(cacheKey: string) {
+    return cacheKey.replace(/\.sha\d+-[A-Za-z0-9+\/=]+$/, '').replace(/\.[a-z0-9]{10}(?=\.[A-Za-z0-9]+$)/, '');
 }
 
 // Resolves after `ms` milliseconds. Used to space out asset-download retries.
