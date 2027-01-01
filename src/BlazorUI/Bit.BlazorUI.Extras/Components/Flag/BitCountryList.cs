@@ -187,9 +187,24 @@ internal sealed class BitCountryList
     }
 
     /// <summary>
-    /// Forgets the type-ahead term, so the next letter starts a new one.
+    /// Leaves the time the last letter took to be drawn out of the pause that starts a new type-ahead term.
     /// </summary>
-    internal void ResetTypeAhead() => _typeahead.Reset();
+    internal void TypeAheadRendered() => _typeahead.Rendered();
+
+    /// <summary>
+    /// Starts the type-ahead of a list that is opening: the letters typed until it is in place
+    /// (<see cref="TypeAheadOpenedAsync"/>) are one term, however long that takes.
+    /// </summary>
+    internal void TypeAheadOpening()
+    {
+        _typeahead.Reset();
+        _typeahead.Opening();
+    }
+
+    /// <summary>
+    /// Counts the pause that starts a new type-ahead term from the moment the list just shown has been painted.
+    /// </summary>
+    internal Task TypeAheadOpenedAsync(IJSRuntime js) => _typeahead.OpenedAsync(js.BitExtrasAfterPaint);
 
     /// <summary>
     /// Puts the active country on the selected one, or on the first country when none is, so the list always opens

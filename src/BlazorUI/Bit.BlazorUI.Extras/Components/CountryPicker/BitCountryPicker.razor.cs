@@ -607,6 +607,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Ahead of anything awaited, which lets the letters typed while the list was drawn in.
+        _list.TypeAheadRendered();
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -635,6 +638,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             }
 
             await ToggleCallout();
+
+            // Not waited for: the focus and the scroll below do not depend on it.
+            _ = _list.TypeAheadOpenedAsync(_js);
 
             // The open list is driven from whichever element carries aria-activedescendant, so the focus is put on
             // it: the search box when there is one, and the field itself when there is not - a callout opened
@@ -1072,7 +1078,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // otherwise leave it at -1, making the first Enter select nothing.
         ResetActiveIndexToSelection();
 
-        _list.ResetTypeAhead();
+        _list.TypeAheadOpening();
 
         // The key the list was opened with is applied before anything is awaited. The keys pressed while the open's round
         // trips run are answered by the list that is already open, so the first key, applied after them, would land out of

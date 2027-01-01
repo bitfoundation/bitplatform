@@ -605,6 +605,39 @@ public abstract class E2ETestBase
     protected static Regex TwelveHour(string text) => new($"^{Regex.Escape(text).Replace(@"\ AM", "[  ]AM").Replace(@"\ PM", "[  ]PM")}$");
 
     /// <summary>
+    /// Keeps the page busy for the given time as the next element matching <paramref name="selector"/> is rendered into it,
+    /// the way a slow device is while it draws a long list: nothing typed meanwhile is heard before the render is through.
+    /// <c>window.__e2eSlowRenders</c> counts the renders held, so a test can tell that its one was.
+    /// </summary>
+    protected Task SlowDownTheNextRenderOfAsync(string selector, int milliseconds)
+    {
+        return Page.EvaluateAsync(@"([selector, milliseconds]) => {
+            window.__e2eSlowRenders = 0;
+            for (const name of ['insertBefore', 'appendChild']) {
+                const insert = Node.prototype[name];
+                Node.prototype[name] = function (node, ...rest) {
+                    if (window.__e2eSlowRenders === 0 && node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+                        window.__e2eSlowRenders++;
+                        const end = performance.now() + milliseconds;
+                        while (performance.now() < end) { }
+                    }
+                    return insert.call(this, node, ...rest);
+                };
+            }
+        }", new object[] { selector, milliseconds });
+    }
+
+    /// <summary>
+    /// Presses the keys one after the other without waiting for the page to answer any, the way a user types on a page that
+    /// is busy: the browser holds them until the page listens again. <c>Keyboard.TypeAsync</c> sends a key only once the one
+    /// before it has been answered, so on a busy page it pauses where a user does not.
+    /// </summary>
+    protected Task TypeAheadOfThePageAsync(string keys)
+    {
+        return Task.WhenAll(keys.Select(key => Page.Keyboard.PressAsync(key.ToString())));
+    }
+
+    /// <summary>
     /// Waits for two animation frames, the way a layout a script takes after a render is waited for.
     /// </summary>
     protected Task NextFramesAsync()

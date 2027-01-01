@@ -1172,6 +1172,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Ahead of anything awaited, which lets the letters typed while the list was drawn in.
+        _list.TypeAheadRendered();
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -1225,6 +1228,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             }
 
             await ToggleCallout();
+
+            // Not waited for: the focus and the scroll below do not depend on it.
+            _ = _list.TypeAheadOpenedAsync(_js);
 
             if (focusList && NoSearchBox is false)
             {
@@ -1673,7 +1679,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // would otherwise leave it at -1, making the first Enter select nothing.
         ResetActiveIndexToSelection();
 
-        _list.ResetTypeAhead();
+        _list.TypeAheadOpening();
 
         // The key the list was opened with is applied before anything is awaited. The keys pressed while the open's round
         // trips run are answered by the list that is already open, so the first key, applied after them, would land out of

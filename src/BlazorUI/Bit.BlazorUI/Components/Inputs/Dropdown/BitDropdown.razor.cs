@@ -2103,6 +2103,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Ahead of anything awaited, which lets the letters typed while the list was drawn in.
+        _typeahead.Rendered();
+
         await base.OnAfterRenderAsync(firstRender);
 
         _calloutContent.AfterRender();
@@ -2791,6 +2794,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             // The key joins the search string before the opening is waited for, and one typed while the opening is on its
             // way waits for it as well: it would otherwise come ahead of the key that opened the list.
             var search = HasSearchBox ? default : _typeahead.Type(e.Key!);
+            if (HasSearchBox is false) _typeahead.Opening();
 
             await OpenCallout();
 
@@ -2806,6 +2810,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             {
                 await _openCalloutTask;
                 await FocusItemByTypeahead(search);
+                await _typeahead.OpenedAsync(_js.BitDropdownsAfterPaint);
             }
         }
     }

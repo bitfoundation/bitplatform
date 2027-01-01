@@ -403,6 +403,21 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await Expect(Page.Locator("#nosearch-value")).ToHaveTextAsync("null");
     }
 
+    // The pause that starts a new term is the user's: on a slow device the list takes longer than it to be drawn, and the
+    // letters typed meanwhile, heard only after that, still carry on the term of the letter that opened it.
+    [TestMethod]
+    public async Task NoSearchBox_LettersTypedWhileASlowListIsDrawn_CarryTheTypeAheadOn()
+    {
+        await OpenAsync(Route);
+
+        await Field("cnp-nosearch").FocusAsync();
+        await SlowDownTheNextRenderOfAsync("[role=option]", 1500);
+        await TypeAheadOfThePageAsync("ger");
+        var callout = await CalloutAsync("cnp-nosearch");
+        await Expect(callout.Locator(".bit-cnp-act")).ToHaveAttributeAsync("title", "Germany");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__e2eSlowRenders"));
+    }
+
     [TestMethod]
     public async Task NoSearchBox_HomeEndAndPageKeys_MoveTheActiveOption()
     {

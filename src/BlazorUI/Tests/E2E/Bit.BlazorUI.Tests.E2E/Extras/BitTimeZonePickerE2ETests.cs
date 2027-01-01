@@ -356,6 +356,21 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         await Expect(Root("tzp-nosearch").Locator(".bit-tzp-lvr")).ToHaveTextAsync(new Regex("Tehran"));
     }
 
+    // The pause that starts a new term is the user's: on a slow device the list takes longer than it to be drawn, and the
+    // letters typed meanwhile, heard only after that, still carry on the term of the letter that opened it.
+    [TestMethod]
+    public async Task NoSearchBox_LettersTypedWhileASlowListIsDrawn_CarryTheTypeAheadOn()
+    {
+        await OpenAsync(Route);
+
+        await Field("tzp-nosearch").FocusAsync();
+        await SlowDownTheNextRenderOfAsync("[role=option]", 1500);
+        await TypeAheadOfThePageAsync("teh");
+        var callout = await CalloutAsync("tzp-nosearch");
+        await Expect(callout.Locator(".bit-tzp-act .bit-tzp-inm")).ToHaveTextAsync("Tehran");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__e2eSlowRenders"));
+    }
+
     [TestMethod]
     public async Task NoWrapNavigation_StopsAtTheEndsAndWrappingIsTheDefault()
     {

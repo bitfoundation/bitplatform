@@ -227,6 +227,21 @@ public class BitDropdownKeyboardE2ETests : BitDropdownE2ETestBase
         await Expect(Option(callout, "Broccoli")).ToBeFocusedAsync();
     }
 
+    // The pause that starts a new term is the user's: on a slow device the list takes longer than it to be drawn, and the
+    // letters typed meanwhile, heard only after that, still carry on the term of the letter that opened it.
+    [TestMethod]
+    public async Task TypeAhead_LettersTypedWhileASlowListIsDrawn_CarryTheStringOn()
+    {
+        await OpenAsync(Url);
+
+        await Trigger("dd-kb").FocusAsync();
+        await SlowDownTheNextRenderOfAsync("[role=option]", 1500);
+        await TypeAheadOfThePageAsync("br");
+        var callout = await CalloutAsync("dd-kb");
+        await Expect(Option(callout, "Broccoli")).ToBeFocusedAsync();
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__e2eSlowRenders"));
+    }
+
     [TestMethod]
     public async Task TypeAhead_APlainLetter_FindsTheAccentedOptionTheCultureFoldsItInto()
     {
