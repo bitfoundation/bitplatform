@@ -106,7 +106,7 @@ public partial class BitParameterNamingContractTests
     // once, on the base), whose name has an Is word, except on a *Option or *Item component.
     private static IEnumerable<(string Component, string Parameter)> ReadIsParameters()
     {
-        var assemblies = new[] { typeof(BitButton).Assembly, typeof(BitAppShell).Assembly, typeof(Bit.BlazorUI.Legacy.BitRichTextEditorLegacy).Assembly, typeof(BitAiChat).Assembly };
+        var assemblies = BitPackages.ComponentAssembliesAndLegacy;
 
         foreach (var type in assemblies.SelectMany(LoadableTypes.Of))
         {

@@ -84,7 +84,7 @@ public partial class BitFullCalendarStylesheetTests
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
     }
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "FullCalendar", "BitFullCalendar.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "FullCalendar", "BitFullCalendar.scss");
 
     [GeneratedRegex(@"^//\s+(--bit-FullCalendar-[a-z-]+)\s", RegexOptions.Multiline)]
     private static partial Regex DocumentedVariable();

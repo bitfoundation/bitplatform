@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Utils;
@@ -116,6 +117,104 @@ public sealed class BitTypeaheadTests
         _now += (long)BitTypeahead.Timeout.TotalMilliseconds;
         // A pause of the timeout itself still carries the term on.
         Assert.AreEqual(("ap", false), typeahead.Type("p"));
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds + 1;
+        Assert.AreEqual(("r", true), typeahead.Type("r"));
+    }
+
+    [TestMethod]
+    public void TheTimeAKeyTakesToBeRenderedShouldNotCountAsAPause()
+    {
+        var typeahead = NewTypeahead();
+
+        typeahead.Type("g");
+        // The list the key opened is drawn, for longer than the pause that starts a new term.
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds * 3;
+        typeahead.Rendered();
+        Assert.IsTrue(typeahead.IsTyping);
+
+        _now += 100;
+        Assert.AreEqual(("ge", false), typeahead.Type("e"));
+    }
+
+    [TestMethod]
+    public async Task TheTimeAListTakesToOpenShouldNotCountAsAPause()
+    {
+        var typeahead = NewTypeahead();
+
+        typeahead.Type("g");
+        typeahead.Opening();
+
+        // No render has to be reported for the keys typed while it opens to carry the term on.
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds * 3;
+        Assert.IsTrue(typeahead.IsTyping);
+        Assert.AreEqual(("ge", false), typeahead.Type("e"));
+
+        // Shown, it still has to be painted.
+        var painted = new TaskCompletionSource();
+        var opened = typeahead.OpenedAsync(() => new ValueTask(painted.Task));
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds * 3;
+        Assert.IsTrue(typeahead.IsTyping);
+        painted.SetResult();
+        await opened;
+
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds;
+        Assert.AreEqual(("ger", false), typeahead.Type("r"));
+
+        // In place, it is a pause like any other again.
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds + 1;
+        Assert.IsFalse(typeahead.IsTyping);
+        Assert.AreEqual(("m", true), typeahead.Type("m"));
+    }
+
+    [TestMethod]
+    public async Task AListOpenedWithoutALetterShouldNotWaitForThePaint()
+    {
+        var typeahead = NewTypeahead();
+
+        typeahead.Opening();
+        await typeahead.OpenedAsync(() => throw new InvalidOperationException("Nothing was typed."));
+        typeahead.Type("g");
+
+        // A wait that fails starts the pause all the same.
+        typeahead.Opening();
+        await typeahead.OpenedAsync(() => throw new InvalidOperationException());
+        _now += (long)BitTypeahead.Timeout.TotalMilliseconds + 1;
+        Assert.IsFalse(typeahead.IsTyping);
+    }
+
+    [TestMethod]
+    public void ARenderNoKeyAskedForShouldLeaveThePauseAsItIs()
+    {
+        var typeahead = NewTypeahead();
+
+        typeahead.Type("g");
+        typeahead.Rendered();
+
+        // A component rendered again and again by its parent still starts a new term once the user has paused.
+        _now += 600;
+        typeahead.Rendered();
+        _now += 600;
+        typeahead.Rendered();
+
+        Assert.IsFalse(typeahead.IsTyping);
+        Assert.AreEqual(("e", true), typeahead.Type("e"));
+    }
+
+    [TestMethod]
+    public async Task ARenderAfterAResetShouldNotBringTheTermBack()
+    {
+        var typeahead = NewTypeahead();
+
+        typeahead.Type("g");
+        typeahead.Opening();
+        typeahead.Reset();
+        typeahead.Rendered();
+        await typeahead.OpenedAsync(() => ValueTask.CompletedTask);
+
+        Assert.IsFalse(typeahead.IsTyping);
+        Assert.AreEqual(("e", true), typeahead.Type("e"));
+
+        // A list closed before it was in place leaves no opening behind.
         _now += (long)BitTypeahead.Timeout.TotalMilliseconds + 1;
         Assert.AreEqual(("r", true), typeahead.Type("r"));
     }

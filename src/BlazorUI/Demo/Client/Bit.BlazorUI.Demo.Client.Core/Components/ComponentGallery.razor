@@ -148,7 +148,11 @@ else
         <DocSection Id="@group.Anchor" Title="@group.Name" Description="@group.Summary">
             <HeaderActions>
                 <span class="gallery-group-meta">
-                    @group.Items.Count components &nbsp;·&nbsp; <code>@group.Package</code>
+                    @group.Items.Count components
+                    @foreach (var package in group.Packages)
+                    {
+                        <text> &nbsp;·&nbsp; </text><code>@package</code>
+                    }
                 </span>
             </HeaderActions>
             <ChildContent>

@@ -19,7 +19,7 @@
               GitHubExtrasUrl="MarkdownViewer/BitMarkdownViewer.cs"
               GitHubDemoUrl="Extras/MarkdownViewer/BitMarkdownViewerDemo.razor">
         <NotesTemplate>
-            <BitMarkdownViewer Markdown="@("To use this component, you need to install the [**`Bit.BlazorUI.Extras`**](https://www.nuget.org/packages/Bit.BlazorUI.Extras) nuget package, as described in the Optional steps of the [Getting started](/getting-started) page.")" />
+            <BitMarkdownViewer Markdown="@("Ships in the [**`Bit.BlazorUI.Extras.Editors`**](https://www.nuget.org/packages/Bit.BlazorUI.Extras.Editors) nuget package (see the Optional steps of [Getting started](/getting-started)), which needs nothing registered. Before 12.0 it shipped in Bit.BlazorUI.Extras; a WebAssembly app can now download it with the pages that use it alone ([Lazy-loading the Editors package](/trimming#lazy-editors)).")" />
             <BitMarkdownViewer Markdown="@("Parsing and rendering happen entirely in C# (no JavaScript interop), so the component renders real DOM and works the same while prerendering, on the server, and on the client.")" />
             <BitMarkdownViewer Markdown="@("Raw HTML in the source is rendered as text and every link and image URL is sanitized, so untrusted Markdown cannot inject active content.")" />
         </NotesTemplate>

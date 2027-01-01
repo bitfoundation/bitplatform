@@ -506,6 +506,7 @@ public class BitFileManagerE2ETests : E2ETestBase
     [TestMethod]
     public async Task TheDetailsPanePreviewsAPdfAtAnAddress_WhichTheBrowserReads()
     {
+        // In the PdfPreviewTemplate the page gives it: a BitPdfViewer, handed the bytes the browser read.
         await OpenAsync(Url);
 
         var response = await Page.RunAndWaitForResponseAsync(() => Tile("flm-views", "doc.pdf").ClickAsync(),
@@ -514,6 +515,36 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         // Drawn from the bytes: the text of its pages is there.
         await Expect(Page.Locator("#flm-views .bit-flm-ppd")).ToContainTextAsync("Page Three Heading");
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("40rem")]
+    public async Task ThePdfViewerOfTheDetailsPaneStaysInItsBox_ClearOfTheNameUnderIt(string? height)
+    {
+        await OpenAsync(Url);
+        await Tile("flm-views", "doc.pdf").ClickAsync();
+
+        var box = Page.Locator("#flm-views .bit-flm-ppd");
+        var viewer = box.Locator(".bit-pdv");
+        await Expect(box).ToContainTextAsync("Page Three Heading");
+
+        // What the viewer's Height parameter writes on it: a viewer taller than the box scrolls in it.
+        if (height is not null) await viewer.EvaluateAsync("(e, h) => e.style.setProperty('--bit-PdfViewer-height', h)", height);
+
+        var frame = await BoxAsync(box);
+        Assert.AreEqual(256, frame.Height, 1);
+        if (height is null)
+        {
+            Assert.AreEqual(frame.Height, (await BoxAsync(viewer)).Height, 1, "The viewer fills its box.");
+            Assert.AreEqual(0, await box.EvaluateAsync<int>("e => e.scrollHeight - e.clientHeight"), "The box has nothing to scroll.");
+        }
+
+        // Nothing of the viewer is drawn over what is under the box: the name is what a pointer finds there.
+        var name = Page.Locator("#flm-views .bit-flm-pnm");
+        await name.ScrollIntoViewIfNeededAsync();
+        Assert.IsTrue(await name.EvaluateAsync<bool>("e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"),
+                      "The viewer covers the name of the file.");
     }
 
     [TestMethod]
@@ -537,9 +568,12 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         var thumbnail = Tile("flm-views", "photo.png").Locator("img");
         await Expect(thumbnail).ToBeVisibleAsync();
-        // It loads lazily: out of view it never does, and decode() would wait for it forever.
+        // It loads lazily: out of view it never does. Once in view the load starts when the browser gets to it, and until
+        // then decode() has no request to wait for - Firefox rejects it at once (EncodingError) and Chromium waits - so
+        // wait for the load to be over, a failed one included, and read what it drew.
         await thumbnail.ScrollIntoViewIfNeededAsync();
-        Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("async e => { await e.decode().catch(() => {}); return e.naturalWidth; }"));
+        await Expect(thumbnail).ToHaveJSPropertyAsync("complete", true);
+        Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("e => e.naturalWidth"));
 
         await tiles.Nth(0).ClickAsync();
         await Page.Keyboard.PressAsync("ArrowRight");

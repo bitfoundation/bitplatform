@@ -126,7 +126,7 @@
                 <BitText Element="h3" Typography="BitTypography.Subtitle1">Optional packages</BitText>
 
                 <BitText Element="p">
-                    Five more packages exist so that an app only ships the parts it asked for. Every
+                    Eight more packages exist so that an app only ships the parts it asked for. Every
                     component page says which package that component comes from.
                 </BitText>
 
@@ -143,10 +143,78 @@
                                 <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras/" Target="_blank">Bit.BlazorUI.Extras</BitLink>
                             </th>
                             <td>
-                                You use one of the heavier components - <code>BitDataGrid</code>,
-                                <code>BitChart</code>, <code>BitMap</code>, <code>BitPdfViewer</code>, the
-                                markdown and rich-text editors - or one of the Fluent&nbsp;2, Material and
-                                Cupertino design-system presets.
+                                You use one of the heavier components - <code>BitMap</code>,
+                                <code>BitCodeEditor</code>, <code>BitKanban</code>, the command palette, the country
+                                and phone pickers - or one of the Fluent&nbsp;2, Material and Cupertino design-system
+                                presets.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.Chart/" Target="_blank">Bit.BlazorUI.Extras.Chart</BitLink>
+                            </th>
+                            <td>
+                                You draw charts: <code>BitChart</code>. It shipped in Extras before 12.0, and has a package of its
+                                own so that an app pays for it only where it uses it - it references the core package alone, needs
+                                nothing registered, and a WebAssembly app can
+                                <BitLink Href="/trimming#lazy-chart">download it with the pages that draw a chart</BitLink>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.DataGrid/" Target="_blank">Bit.BlazorUI.Extras.DataGrid</BitLink>
+                            </th>
+                            <td>
+                                You show tables of data: <code>BitDataGrid</code>, or <code>BitFilterBuilder</code> on its own. They
+                                shipped in Extras before 12.0, and have a package of their own for the same reasons - the core
+                                package alone beneath it, nothing to register, and a WebAssembly app can
+                                <BitLink Href="/trimming#lazy-datagrid">download it with the pages that show a grid</BitLink>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.Editors/" Target="_blank">Bit.BlazorUI.Extras.Editors</BitLink>
+                            </th>
+                            <td>
+                                You edit or show rich text and Markdown: <code>BitRichTextEditor</code>,
+                                <code>BitBlockEditor</code>, <code>BitMarkdownEditor</code> or <code>BitMarkdownViewer</code>.
+                                They shipped in Extras before 12.0, and have a package of their own so that an app pays for
+                                them only where it uses them - it references the core package alone, needs nothing
+                                registered, and a WebAssembly app can <BitLink Href="/trimming#lazy-editors">download it with
+                                the pages that edit</BitLink>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.FileManager/" Target="_blank">Bit.BlazorUI.Extras.FileManager</BitLink>
+                            </th>
+                            <td>
+                                You let people browse files: <code>BitFileManager</code>. It shipped in Extras before 12.0, and has a
+                                package of its own for the same reasons - the core package alone beneath it, nothing to register,
+                                and a WebAssembly app can
+                                <BitLink Href="/trimming#lazy-filemanager">download it with the pages that show files</BitLink>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.Pdf/" Target="_blank">Bit.BlazorUI.Extras.Pdf</BitLink>
+                            </th>
+                            <td>
+                                You show PDFs: <code>BitPdfViewer</code>, or <code>BitFileManager</code>'s PDF previews. It
+                                shipped in Extras before 12.0, and has a package of its own for the same reasons - the core
+                                package alone beneath it, nothing to register, and a WebAssembly app can
+                                <BitLink Href="/trimming#lazy-pdf">download it with the pages that show a PDF</BitLink>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">
+                                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.Scheduling/" Target="_blank">Bit.BlazorUI.Extras.Scheduling</BitLink>
+                            </th>
+                            <td>
+                                You schedule: <code>BitFullCalendar</code> or <code>BitResourceTimeline</code>. They shipped in
+                                Extras before 12.0, and have a package of their own so that an app pays for them only where it
+                                uses them - it references the core package alone, needs nothing registered, and a WebAssembly
+                                app can <BitLink Href="/trimming#lazy-scheduling">download it with the pages that schedule</BitLink>.
                             </td>
                         </tr>
                         <tr>
@@ -200,12 +268,19 @@
                 <BitAccordion Title="Install the optional packages">
                     <BitText Element="p">Add whichever of them you need:</BitText>
                     <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI.Extras
+dotnet add package Bit.BlazorUI.Extras.Chart
+dotnet add package Bit.BlazorUI.Extras.DataGrid
+dotnet add package Bit.BlazorUI.Extras.Editors
+dotnet add package Bit.BlazorUI.Extras.FileManager
+dotnet add package Bit.BlazorUI.Extras.Pdf
+dotnet add package Bit.BlazorUI.Extras.Scheduling
 dotnet add package Bit.BlazorUI.AI
 dotnet add package Bit.BlazorUI.Icons
 dotnet add package Bit.BlazorUI.Assets
 dotnet add package Bit.BlazorUI.Legacy</BitCodeBlock>
                     <BitText Element="p">
-                        Each brings its own stylesheet - and Extras, AI and Legacy their own script - which
+                        Each brings its own stylesheet - and Extras, the packages split out of it, AI and Legacy their
+                        own script - which
                         <BitLink Href="/getting-started#styles-and-scripts">step 4</BitLink> links.
                     </BitText>
                 </BitAccordion>
@@ -262,6 +337,12 @@ dotnet add package Bit.BlazorUI.Legacy</BitCodeBlock>
                 <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIExtrasServices(); // Bit.BlazorUI.Extras
 builder.Services.AddBitBlazorUIAIServices(ai => ai.UseTransport&lt;MyTransport>()); // Bit.BlazorUI.AI
 builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</BitCodeBlock>
+
+                <BitText Element="p">
+                    The packages split out of Extras - <code>Bit.BlazorUI.Extras.Chart</code>, <code>.DataGrid</code>,
+                    <code>.Editors</code>, <code>.FileManager</code>, <code>.Pdf</code> and <code>.Scheduling</code> - have
+                    no registration of their own: the core one is all their components need.
+                </BitText>
 
                 <BitText Element="p">
                     <code>Bit.BlazorUI.AI</code> needs one class of yours: the <code>IBitAiTransport</code> its chat
@@ -353,6 +434,12 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</BitCode
                     <BitCodeBlock Language="html" ShowLanguage="false">&lt;!-- in head -->
 &lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.extras.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.Chart/styles/bit.blazorui.extras.chart.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.DataGrid/styles/bit.blazorui.extras.datagrid.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.Editors/styles/bit.blazorui.extras.editors.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.FileManager/styles/bit.blazorui.extras.filemanager.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.Pdf/styles/bit.blazorui.extras.pdf.css" rel="stylesheet" />
+&lt;link href="_content/Bit.BlazorUI.Extras.Scheduling/styles/bit.blazorui.extras.scheduling.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Legacy/styles/bit.blazorui.legacy.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" />
@@ -363,6 +450,12 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</BitCode
 &lt;!-- at the end of body -->
 &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Chart/scripts/bit.blazorui.extras.chart.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.DataGrid/scripts/bit.blazorui.extras.datagrid.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Editors/scripts/bit.blazorui.extras.editors.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.FileManager/scripts/bit.blazorui.extras.filemanager.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Pdf/scripts/bit.blazorui.extras.pdf.js">&lt;/script>
+&lt;script src="_content/Bit.BlazorUI.Extras.Scheduling/scripts/bit.blazorui.extras.scheduling.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></BitCodeBlock>
 

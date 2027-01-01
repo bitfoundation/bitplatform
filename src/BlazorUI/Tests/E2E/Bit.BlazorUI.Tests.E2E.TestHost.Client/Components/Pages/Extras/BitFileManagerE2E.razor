@@ -43,10 +43,15 @@
 </E2ESection>
 
 <E2ESection Id="views" Title="Tiles and the details pane">
+    @* A PDF is previewed in the PdfPreviewTemplate, by a viewer of Bit.BlazorUI.Extras.Pdf. *@
     <BitFileManager Id="flm-views"
                     Provider="_media"
                     @bind-View="_view"
-                    @bind-ShowDetails="_showDetails" />
+                    @bind-ShowDetails="_showDetails">
+        <PdfPreviewTemplate>
+            <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+        </PdfPreviewTemplate>
+    </BitFileManager>
     <div>View: <span id="flm-view">@_view</span></div>
 </E2ESection>
 

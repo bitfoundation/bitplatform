@@ -1,0 +1,15 @@
+﻿<BitFileManager Provider="_provider" />
+
+@code {
+    private readonly NotesProvider _provider = Create();
+
+    private static NotesProvider Create()
+    {
+        var provider = new NotesProvider();
+        provider.AddFile("notes.txt", content: "Lazy files"u8.ToArray());
+        return provider;
+    }
+
+    // A type deriving from a lazy one is loaded with its base, so it is not public: the router reads the public ones alone.
+    private sealed class NotesProvider : BitFileManagerMemoryProvider;
+}

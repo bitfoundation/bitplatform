@@ -15,7 +15,9 @@ namespace Bit.BlazorUI.Tests.Utils.BreakingChanges;
 /// An entry is only worth what its names are: a type in <c>on</c> that does not exist matches nothing, an old name that
 /// is still there would fail the build of an app using it correctly, and a replacement that does not exist sends the app
 /// nowhere. So every entry is read against the assemblies of every package: the types it names exist, the name it says
-/// is gone is gone, and what it says to use instead is there.
+/// is gone is gone, and what it says to use instead is there. A move is read the other way round: the type is still
+/// there, public, in the package the entry names and in no other - an app referencing that package resolves it, and one
+/// that does not is the app the analyzer reports.
 /// </remarks>
 [TestClass]
 public sealed class BitBreakingChangesDataTests
@@ -28,15 +30,9 @@ public sealed class BitBreakingChangesDataTests
     private static readonly HashSet<string> NamesTakenAgain = new(StringComparer.Ordinal) { "BitMediaQuery.Matched" };
 
     private static readonly Lazy<IReadOnlyList<Type>> PackageTypes = new(() =>
-        new[]
-        {
-            typeof(BitButton).Assembly,
-            typeof(BitDataGrid<>).Assembly,
-            typeof(BitAiChat).Assembly,
-            typeof(BitAiMessage).Assembly,
-            Assembly.Load("Bit.BlazorUI.Legacy"),
-            Assembly.Load("Bit.BlazorUI.Assets"),
-        }
+        BitPackages.ComponentAssembliesAndLegacy
+        .Append(typeof(BitAiMessage).Assembly)
+        .Append(Assembly.Load(BitPackages.Assets))
         .Distinct()
         .SelectMany(LoadableTypes.Of)
         .ToArray());
@@ -61,8 +57,11 @@ public sealed class BitBreakingChangesDataTests
             if (Versions.Contains(change.Since) is false) problems.Add($"{id}: since '{change.Since}' is none of {string.Join(", ", Versions)}");
             if (change.Hint.Trim().EndsWith('.') is false) problems.Add($"{id}: the hint is not a sentence ending with a period");
             if (change.IsMember && change.On.IsEmpty) problems.Add($"{id}: a member names the types it was on");
-            if (change.IsType && change.On.IsEmpty is false) problems.Add($"{id}: a type is on no type");
-            if (change.Component && change.IsType is false) problems.Add($"{id}: only a type is a component");
+            if ((change.IsType || change.IsMoved) && change.On.IsEmpty is false) problems.Add($"{id}: a type is on no type");
+            if (change.Component && (change.IsType || change.IsMoved) is false) problems.Add($"{id}: only a type is a component");
+            if (change.IsMoved && change.Package.Length == 0) problems.Add($"{id}: a move names the package the type ships in now");
+            if (change.IsMoved && change.Use.Length > 0) problems.Add($"{id}: a move keeps its name, so it has nothing to use instead");
+            if (change.IsMoved is false && change.Package.Length > 0) problems.Add($"{id}: only a move names a package");
         }
 
         var duplicates = Changes.All.SelectMany(c => c.IsMember ? c.On.Select(on => $"{on}.{c.Name}") : [c.Name])
@@ -118,6 +117,57 @@ public sealed class BitBreakingChangesDataTests
         }
 
         Assert.AreEqual(0, problems.Count, string.Join("\n", problems));
+    }
+
+    [TestMethod]
+    public void EveryMovedTypeIsInItsPackageAndNowhereElse()
+    {
+        var problems = new List<string>();
+
+        foreach (var change in Changes.All.Where(c => c.IsMoved))
+        {
+            if (BitPackages.Components.Contains(change.Package, StringComparer.Ordinal) is false)
+            {
+                problems.Add($"{change.Name}: {change.Package} is no package of components");
+                continue;
+            }
+
+            var owners = PackageTypes.Value.Where(t => t.IsPublic && t.IsNested is false && SimpleName(t) == change.Name)
+                                           .Select(t => t.Assembly.GetName().Name)
+                                           .Distinct()
+                                           .ToArray();
+
+            if (owners is not [var owner] || owner != change.Package)
+                problems.Add($"{change.Name}: a public type of the name is in {(owners.Length == 0 ? "no package" : string.Join(", ", owners))}, not in {change.Package} alone");
+
+            var type = PackageTypes.Value.FirstOrDefault(t => t.IsPublic && t.IsNested is false && SimpleName(t) == change.Name);
+            if (type is not null && change.Component != typeof(Microsoft.AspNetCore.Components.IComponent).IsAssignableFrom(type))
+                problems.Add($"{change.Name}: 'component' says {change.Component.ToString().ToLowerInvariant()}, the type says otherwise");
+        }
+
+        Assert.AreEqual(0, problems.Count, string.Join("\n", problems));
+    }
+
+    [TestMethod]
+    public void EveryPublicTypeOfASplitHasItsMove()
+    {
+        // An app upgrading without the package a type moved to is told so (BITBC003) only for a type with a 'moved' entry;
+        // for any other it gets the compiler's own error, which names no package. A type a split adds that was never in
+        // Extras needs none, but an entry is no harm - it says what to add all the same - so every one has its entry. Not the
+        // _Bit* parts, public only for the Razor compiler: no app names one.
+        var moved = Changes.All.Where(c => c.IsMoved).Select(c => (c.Package, c.Name)).ToHashSet();
+
+        var missing = BitPackages.ExtrasSplits
+                                 .SelectMany(package => Assembly.Load(package).GetExportedTypes()
+                                                                .Where(t => t.IsNested is false && t.Name.StartsWith('_') is false)
+                                                                .Select(t => (Package: package, Name: SimpleName(t))))
+                                 .Where(x => moved.Contains(x) is false)
+                                 .Select(x => $"{x.Name} ({x.Package})")
+                                 .Distinct()
+                                 .Order(StringComparer.Ordinal)
+                                 .ToArray();
+
+        Assert.AreEqual(0, missing.Length, $"Public types of a split with no 'moved' entry in BreakingChanges.json: {string.Join(", ", missing)}.");
     }
 
     private static Type? FindType(string simpleName)

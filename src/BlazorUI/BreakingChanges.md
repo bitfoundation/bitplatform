@@ -1,12 +1,13 @@
 ﻿# bit BlazorUI breaking changes
 
-Breaking changes to the public API of the bit BlazorUI packages (`Bit.BlazorUI`, `Bit.BlazorUI.Extras`,
-`Bit.BlazorUI.AI`, `Bit.BlazorUI.Assets`), newest version first, each with what to change in your code.
+Breaking changes to the public API of the bit BlazorUI packages (`Bit.BlazorUI`, `Bit.BlazorUI.Extras` and the packages
+split out of it, `Bit.BlazorUI.AI`, `Bit.BlazorUI.Assets`), newest version first, each with what to change in your code.
 
 **A name removed or renamed since 10.5.0 fails your build** once you upgrade: the `Bit.BlazorUI` package ships an
 analyzer that reports every one your code still uses - a parameter on a component (`BITBC001`), a component's tag or a
-type (`BITBC002`) - at the line it is written on, with what to write instead. Without it most of them would build
-silently: a component renders an attribute it does not take as an HTML attribute, and the setting does nothing. Set
+type (`BITBC002`), and one that moved to another package your app does not reference yet (`BITBC003`) - at the line it is
+written on, with what to write instead. Without it most of them would build silently: a component renders an attribute
+it does not take as an HTML attribute, and the setting does nothing. Set
 `<BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer>` in the project file to turn it off, or
 change one rule's severity in a `.globalconfig` beside the project file (`is_global = true`, then
 `dotnet_diagnostic.BITBC001.severity = warning`), or silence it with `<NoWarn>$(NoWarn);BITBC001</NoWarn>`. An
@@ -16,7 +17,143 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
+**Fix the compiler's `CS0246` errors first.** The compiler stops before it runs any analyzer while a declaration - a field,
+a property, a parameter, a return type, a base class - names a type it cannot find, so an app that still writes one of
+these names there (`private List<BitFullCalendarEvent> _events`) gets `CS0246` for it, which names no package, and none of
+the `BITBC` errors. The ones for what is left come with the next build, once every declaration compiles. A type that moved
+is told by its name:
+
+| The type starts with | Add the package |
+|---|---|
+| `BitFullCalendar`, `BitResourceTimeline` | `Bit.BlazorUI.Extras.Scheduling` |
+| `BitChart` | `Bit.BlazorUI.Extras.Chart` |
+| `BitDataGrid`, `BitFilterBuilder` | `Bit.BlazorUI.Extras.DataGrid` |
+| `BitFileManager` | `Bit.BlazorUI.Extras.FileManager` |
+| `BitPdf` | `Bit.BlazorUI.Extras.Pdf` |
+| `BitRichTextEditor`, `BitBlock`, `BitMarkdown` | `Bit.BlazorUI.Extras.Editors` |
+
 ## 12.0.0
+
+### `BitFullCalendar` and `BitResourceTimeline` ship in `Bit.BlazorUI.Extras.Scheduling`
+
+The two scheduling components, and every public type of theirs (`BitFullCalendarEvent`, `BitFullCalendarSettings`,
+`BitFullCalendarStrings`, `BitResourceTimelineConfig`, `BitResourceTimelineAllocation`, ... - their `Params`, `ClassStyles`,
+enums and models), moved out of `Bit.BlazorUI.Extras` into a package of their own, `Bit.BlazorUI.Extras.Scheduling`. Their
+names, their namespace (`Bit.BlazorUI`), their parameters, their CSS classes and variables and their behaviour are the
+same; only the package they ship in is new. It references the core package alone and needs nothing registered, so a Blazor
+WebAssembly app can lazy-load it with the pages that schedule rather than download it with the app (see "Lazy-loading the
+Scheduling package" on the Trimming page).
+
+An app that uses either component:
+
+1. Adds the package: `dotnet add package Bit.BlazorUI.Extras.Scheduling`.
+2. Links its stylesheet after the core one (and after Extras' where it has it):
+   `<link rel="stylesheet" href="_content/Bit.BlazorUI.Extras.Scheduling/styles/bit.blazorui.extras.scheduling.css" />`.
+3. Where it links the script bundles, links its script after the core one:
+   `<script src="_content/Bit.BlazorUI.Extras.Scheduling/scripts/bit.blazorui.extras.scheduling.js"></script>`. An app on
+   the lazy scripts (`BitBlazorUILazyScripts`) adds no tag.
+
+Nothing else changes: `AddBitBlazorUIExtrasServices` never registered anything for them, and an app that uses nothing
+else of Extras can drop that package. Without the package, the analyzer reports every tag and type name of theirs the app
+still writes (`BITBC003`, naming the package) - unless one of the types is named in a declaration, where the compiler
+reports `CS0246` and stops before the analyzer runs (above). With the analyzer turned off, a tag left behind renders as an
+unknown element (the warning `RZ10012`) and a type name fails to compile (`CS0246`).
+
+Unlike `BitSortable`'s (below), these types are not forwarded - Extras does not reference the new packages, so it cannot
+forward to them - and a library compiled against an earlier `Bit.BlazorUI.Extras` that uses one of them fails to load it
+(`TypeLoadException`) until it is rebuilt against the new package. The same goes for the Chart, DataGrid,
+FileManager, Pdf and Editors packages below.
+
+### `BitChart`, `BitDataGrid`, `BitFilterBuilder` and `BitFileManager` ship in packages of their own
+
+The chart, the data grid with its filter builder, and the file manager moved out of `Bit.BlazorUI.Extras` as the scheduling
+components did (above), each with every public type of its own: same names, namespace, parameters, CSS classes and variables
+and behaviour, the core package alone beneath each, nothing to register, and a Blazor WebAssembly app can lazy-load each with
+the pages that use it (the Trimming page has a section per package). An app adds the package of what it uses, links its
+stylesheet after the core one and, where it links the script bundles, its script after the core one:
+
+| Component | Package | Stylesheet and script, under `_content/<package>/` |
+|---|---|---|
+| `BitChart` | `Bit.BlazorUI.Extras.Chart` | `styles/bit.blazorui.extras.chart.css`, `scripts/bit.blazorui.extras.chart.js` |
+| `BitDataGrid`, `BitFilterBuilder` | `Bit.BlazorUI.Extras.DataGrid` | `styles/bit.blazorui.extras.datagrid.css`, `scripts/bit.blazorui.extras.datagrid.js` |
+| `BitFileManager` | `Bit.BlazorUI.Extras.FileManager` | `styles/bit.blazorui.extras.filemanager.css`, `scripts/bit.blazorui.extras.filemanager.js` |
+
+The analyzer reports what is left (`BITBC003`).
+
+### `BitPdfViewer` ships in `Bit.BlazorUI.Extras.Pdf`
+
+The PDF viewer, the PDF engine it renders with and every public type of theirs (`BitPdfSource`, `BitPdfDocument`,
+`BitPdfViewerStrings`, `BitPdfZoomMode`, ... - its `Params`, `ClassStyles`, enums, models and the engine's types) moved out
+of `Bit.BlazorUI.Extras` into a package of their own, `Bit.BlazorUI.Extras.Pdf`, as the scheduling components did (above):
+same names, namespace, parameters, CSS and behaviour, the core package alone beneath it, nothing to register, and a Blazor
+WebAssembly app can lazy-load it with the pages that show a PDF ("Lazy-loading the Pdf package" on the Trimming page). An
+app that uses it adds the package (`dotnet add package Bit.BlazorUI.Extras.Pdf`), links
+`_content/Bit.BlazorUI.Extras.Pdf/styles/bit.blazorui.extras.pdf.css` after the core stylesheet and, where it links the
+script bundles, `_content/Bit.BlazorUI.Extras.Pdf/scripts/bit.blazorui.extras.pdf.js` after the core script. The analyzer
+reports what is left (`BITBC003`).
+
+A new in-memory `Source` over the same byte array, under the same file name and password, is the same document now: the
+viewer keeps what it shows rather than open it again, so markup that builds its source as it renders
+(`Source="BitPdfSource.FromBytes(bytes, name)"`) no longer reloads the document on every render. A source at an address or
+from a stream factory opens again whenever it is a new instance, as before; call `OpenAsync` to reload an in-memory one.
+
+### `BitFileManager` previews a PDF through `PdfPreviewTemplate`
+
+`BitFileManager` showed a PDF in its details pane in a `BitPdfViewer` of its own, which tied it to the viewer and its
+engine. It no longer does: a PDF shows the large icon of its kind - and is not read at all - unless the new
+`PdfPreviewTemplate` says how to show it. The template is handed the bytes the file manager read (up to 16 MB, through the
+provider, a PDF at an address read by the browser as before) and the item:
+
+```razor
+<BitFileManager Provider="provider" ShowDetails>
+    <PdfPreviewTemplate>
+        <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+    </PdfPreviewTemplate>
+</BitFileManager>
+```
+
+which needs `Bit.BlazorUI.Extras.Pdf` (above). `PreviewTemplate` still replaces every preview, the PDF's included.
+
+### `BitSortable` ships in the core package
+
+`BitSortable` and its public types (`BitSortableParams`, `BitSortableClassStyles`, `BitSortableStrings`,
+`BitSortableEventArgs<TItem>`, `BitSortableDirection`, `BitSortableInput`, `BitSortablePull`, `BitSortableAnnouncement`)
+moved from `Bit.BlazorUI.Extras` into `Bit.BlazorUI`, so `BitBlockEditor` (below) can drag its blocks on it without
+referencing Extras. Nothing to change: Extras references the core package and forwards each of those types to it, so code
+compiled against an earlier version still runs, and its stylesheet and script are in `bit.blazorui.css` and
+`bit.blazorui.js` now. An app that uses `BitSortable` and nothing else of Extras can drop that package.
+
+### `BitVirtualize` and `BitImageViewer` ship in the core package
+
+Both, with their public types, moved from `Bit.BlazorUI.Extras` into `Bit.BlazorUI` the same way, so `BitFileManager` (above)
+can render them without referencing Extras. Nothing to change: Extras forwards each of their types to the core package, and
+their stylesheets and scripts are in `bit.blazorui.css` and `bit.blazorui.js` now.
+
+### `BitRichTextEditor`, `BitBlockEditor`, `BitMarkdownEditor` and `BitMarkdownViewer` ship in `Bit.BlazorUI.Extras.Editors`
+
+The four editors, the Markdown engine they share (`BitMarkdownPipeline`, `BitMarkdownPipelines`, `BitMarkdownRenderer`, the
+`BitMarkdown*` nodes, parsers and extensions) and every public type of theirs (`BitBlockDocument`, `BitRichTextEditorToolbar`,
+`BitMarkdownEditorStrings`, ...) moved out of `Bit.BlazorUI.Extras` into a package of their own, `Bit.BlazorUI.Extras.Editors`,
+as the scheduling components did (above): same names, namespace, parameters, CSS and behaviour, the core package alone
+beneath it (`BitSortable`, above, included), nothing to register, and a Blazor WebAssembly app can lazy-load it with the
+pages that edit or show rich text and Markdown ("Lazy-loading the Editors package" on the Trimming page). An app that uses
+one of them adds the package (`dotnet add package Bit.BlazorUI.Extras.Editors`), links
+`_content/Bit.BlazorUI.Extras.Editors/styles/bit.blazorui.extras.editors.css` after the core stylesheet and, where it links
+the script bundles, `_content/Bit.BlazorUI.Extras.Editors/scripts/bit.blazorui.extras.editors.js` after the core script.
+The analyzer reports what is left (`BITBC003`).
+
+### Content reading what a component is not handed renders less often ([#16175](https://github.com/bitfoundation/bitplatform/issues/16175))
+
+A few components stopped rendering what has not changed. Content of the app inside them that depends on something they are
+not told about - a field of the page, a static - is drawn again a little later than it was:
+
+- **The `ItemTemplate` of `BitCommandPalette`** renders again when its row changes or the page renders, not with every arrow
+  key. The first row highlighted is also the first enabled one now.
+- **A template of `BitFullCalendar`** whose component reads only the cascaded `BitFullCalendarStrings` or
+  `BitFullCalendarSettings` renders again when it is handed parameters. One that has to follow the calendar takes the
+  cascaded `BitFullCalendarState`, which notifies it of every change.
+- **The table `BitChart` writes for screen readers** follows data edited in place once `Refresh()` is called, as the drawing
+  already did.
 
 ### `BitCodeEditor` and `BitBlockEditor` look invalid while their value is
 

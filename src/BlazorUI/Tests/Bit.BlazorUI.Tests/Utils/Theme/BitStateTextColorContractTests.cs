@@ -42,7 +42,7 @@ public sealed class BitStateTextColorContractTests
     [TestMethod]
     public void TheTextOfAStateShouldBeWrittenInTheReadableShadeOfItsColor()
     {
-        var found = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        var found = BitPackages.Components
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project, "Components"), "*.scss", SearchOption.AllDirectories))
             .Select(path => (Component: Path.GetFileNameWithoutExtension(path), Count: PlainStateColor.Count(ResolveAliases(SourceFiles.StripScssComments(SourceFiles.ReadFullPath(path))))))
             .Where(file => file.Count > 0)

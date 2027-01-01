@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
@@ -12,7 +13,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Chart;
 /// changed in place shows once Refresh is called, as its documentation says; the handlers of the elements keep their
 /// ids from one render to the next; a primitive draws again only for another node; a legend that changes nothing for
 /// the pointer renders nothing; a legend click renders no more than its event does; and the wheel's notches summed
-/// zoom as far as the notches one by one.
+/// zoom as far as the notches one by one. A hover draws the runs of elements it activates and lets go of, and no other
+/// layer of the drawing nor the data table.
 /// </summary>
 [TestClass]
 public class BitChartRenderTests : BunitTestContext
@@ -157,6 +159,71 @@ public class BitChartRenderTests : BunitTestContext
         Again(component, data, options);
 
         Assert.AreEqual(ids, Ids());
+    }
+
+    private static BitChartData Line(int points) => new()
+    {
+        Labels = [.. Enumerable.Range(0, points).Select(i => $"p{i}")],
+        Datasets = { new BitChartDataset { Label = "Alpha", Data = [.. Enumerable.Range(0, points).Select(i => (double?)i)] } }
+    };
+
+    private static int[] Renders<TState>(IRenderedComponent<BitChart> component) where TState : IEquatable<TState>
+        => [.. component.FindComponents<_BitItemGate<TState>>().Select(g => g.RenderCount)];
+
+    [TestMethod]
+    public void AHoverShouldDrawOnlyTheRunsOfElementsItActivates()
+    {
+        var component = Render(Line(200), new BitChartOptions(), BitChartType.Line);
+        CollectionAssert.AreEqual(new[] { 1, 1, 1, 1 }, Renders<BitChart.ElementsState>(component), "200 elements are four runs of up to 64.");
+
+        component.FindAll("g.bit-cht-el")[70].MouseEnter();
+        Assert.AreEqual(1, component.FindAll(".bit-cht-tt").Count);
+        Assert.AreEqual(70, component.FindAll("g.bit-cht-el").ToList().FindIndex(g => g.ClassList.Contains("bit-cht-active")));
+        CollectionAssert.AreEqual(new[] { 1, 2, 1, 1 }, Renders<BitChart.ElementsState>(component));
+
+        // From one element to another of the next run, without a leave between.
+        component.FindAll("g.bit-cht-el")[130].MouseEnter();
+        Assert.AreEqual(130, component.FindAll("g.bit-cht-el").ToList().FindIndex(g => g.ClassList.Contains("bit-cht-active")));
+        CollectionAssert.AreEqual(new[] { 1, 3, 2, 1 }, Renders<BitChart.ElementsState>(component));
+
+        component.FindAll("g.bit-cht-el")[130].MouseLeave();
+        Assert.AreEqual(0, component.FindAll(".bit-cht-active, .bit-cht-tt").Count);
+        CollectionAssert.AreEqual(new[] { 1, 3, 3, 1 }, Renders<BitChart.ElementsState>(component));
+
+        CollectionAssert.AreEqual(new[] { 1, 1, 1 }, Renders<BitChart.LayerState>(component), "The background, the series and the foreground.");
+        CollectionAssert.AreEqual(new[] { 1 }, Renders<BitChart.BandsState>(component));
+        CollectionAssert.AreEqual(new[] { 1 }, Renders<BitChart.TableState>(component));
+    }
+
+    [TestMethod]
+    public void AHoverShouldActivateEveryElementOfItsDatasetInDatasetMode()
+    {
+        var options = new BitChartOptions { Interaction = { Mode = BitChartInteractionMode.Dataset } };
+        var component = Render(Line(130), options, BitChartType.Line);
+
+        component.FindAll("g.bit-cht-el")[0].MouseEnter();
+
+        Assert.AreEqual(130, component.FindAll(".bit-cht-active").Count);
+    }
+
+    [TestMethod]
+    public void ALayerShouldDrawAgainForWhatItReadsBesideTheScene()
+    {
+        var data = TwoSeries();
+        var options = new BitChartOptions();
+        var component = Render(data, options);
+        var elements = Renders<BitChart.ElementsState>(component)[0];
+        var bands = Renders<BitChart.BandsState>(component)[0];
+
+        component.Render(p => p.Add(c => c.OnElementClick, () => { }));
+        Assert.AreEqual(elements + 1, Renders<BitChart.ElementsState>(component)[0]);
+        Assert.AreEqual(bands + 1, Renders<BitChart.BandsState>(component)[0]);
+        StringAssert.Contains(component.FindAll("g.bit-cht-el")[0].GetAttribute("style"), "cursor:pointer");
+        StringAssert.Contains(component.Find(".bit-cht-band").GetAttribute("style"), "cursor:pointer");
+
+        component.Render(p => p.Add(c => c.AriaLabel, "Sales"));
+        StringAssert.StartsWith(component.Find("caption").TextContent, "Sales");
+        Assert.AreEqual(elements + 1, Renders<BitChart.ElementsState>(component)[0]);
     }
 
     [TestMethod]

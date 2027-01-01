@@ -232,10 +232,11 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
         await Page.GotoAsync($"{BaseUrl}{PageUrl}");
         await WaitForStatus("Ready"); // wait for Blazor SignalR circuit to be interactive
 
-        // The snack bar's items and the image's fade arrive with a render of their own after the first one.
+        // The snack bar's items and the image arrive with a render of their own after the first one. The image is waited for
+        // by the classes it keeps (visible, and no longer left to the browser): the one of its fade goes once it has played.
         await Page.WaitForFunctionAsync(@"() =>
             document.querySelectorAll('[data-probe=snackbar] .bit-snb-itm').length === 3 &&
-            document.querySelectorAll('[data-probe=image] .bit-img-fde').length === 3", null, new() { Timeout = DefaultTimeout });
+            document.querySelectorAll('[data-probe=image] .bit-img-vis:not(.bit-img-nat)').length === 3", null, new() { Timeout = DefaultTimeout });
 
         // A carousel writes the transition of its slides only once it moves. A press that lands before it has measured
         // itself moves nothing, so every carousel that has not moved yet is pressed again until all of them have.

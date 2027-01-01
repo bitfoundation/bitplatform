@@ -73,6 +73,11 @@
         }
     }
 
+    .plain-message {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
     .default-prompt-container {
         @include demo-gt-xs {
             flex-flow: row !important;

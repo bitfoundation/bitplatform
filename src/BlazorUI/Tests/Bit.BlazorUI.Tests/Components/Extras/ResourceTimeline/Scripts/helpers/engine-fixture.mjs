@@ -8,8 +8,8 @@
 //
 // Anything that genuinely needs a DOM belongs in a browser-driven test instead.
 //
-// The engine is the compiled output of the Extras package's TypeScript
-// (Bit.BlazorUI.Extras/wwwroot/scripts/modules/BitResourceTimeline*.js). Those
+// The engine is the compiled output of the Scheduling package's TypeScript
+// (Bit.BlazorUI.Extras.Scheduling/wwwroot/scripts/modules/BitResourceTimeline*.js). Those
 // are lazy ES modules written for a browser: each adds its class to the global
 // BitBlazorUI namespace it finds on `window`, rather than exporting it. So the
 // browser globals they read at load are put in place first, the modules are
@@ -23,9 +23,9 @@ import { pathToFileURL } from 'node:url';
 
 const MODULE_DIR = process.env.BIT_RTM_MODULES
     ? pathToFileURL(path.resolve(process.env.BIT_RTM_MODULES) + path.sep)
-    : new URL('../../../../../../../Bit.BlazorUI.Extras/wwwroot/scripts/modules/', import.meta.url);
+    : new URL('../../../../../../../Bit.BlazorUI.Extras.Scheduling/wwwroot/scripts/modules/', import.meta.url);
 
-// The modules sit under the Extras project's package.json, which declares no
+// The modules sit under the Scheduling project's package.json, which declares no
 // "type", so Node finds their module syntax by itself - and says so on stderr,
 // once per test file. That is expected here and says nothing about the code
 // under test, so this one warning is dropped; every other warning still prints.

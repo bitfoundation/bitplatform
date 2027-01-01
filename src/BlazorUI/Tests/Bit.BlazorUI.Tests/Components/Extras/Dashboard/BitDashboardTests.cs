@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Bit.BlazorUI.Tests.Components.Extras.Sortable;
+using Bit.BlazorUI.Tests.Components.Lists.Sortable;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;

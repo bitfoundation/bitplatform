@@ -1,0 +1,57 @@
+﻿@using System.Reflection
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@inject LazyAssemblyLoader AssemblyLoader
+
+@* The schedule's page lives in a library of its own, lazy-loaded with the Scheduling package: the router learns of it
+   once OnNavigateAsync has loaded it, before it routes to /schedule. The app's params of the calendar are given by their
+   name alone, so the BitParams rendered here at startup loads nothing of the package: they are made once the calendar
+   renders. *@
+<BitParams Parameters="_params">
+    <Router AppAssembly="typeof(App).Assembly"
+            AdditionalAssemblies="_lazyLoaded"
+            OnNavigateAsync="OnNavigateAsync">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" />
+        </Found>
+        <Navigating>
+            <p id="schedule-loading">Loading the schedule...</p>
+        </Navigating>
+        <NotFound>
+            <p>Nothing here.</p>
+        </NotFound>
+    </Router>
+</BitParams>
+
+@code {
+    // Set only where the assemblies are marked (the project file): loading an assembly that is not marked throws.
+    private static readonly bool LazyLoadsSchedule = AppContext.TryGetSwitch("Bit.BlazorUI.Tests.Trimming.LazyScheduling.LazyLoadsSchedule", out var on) && on;
+
+    private readonly List<Assembly> _lazyLoaded = [];
+
+    private readonly IBitComponentParams[] _params = [new BitDeferredParams(BitFullCalendarParams.ParamName, () => new BitFullCalendarParams { Class = "app-calendar" })];
+
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        // The path is the one navigated to, its query and fragment included: /schedule?week=12 and /schedule/rooms open
+        // the schedule as well.
+        var path = context.Path.Split('?', '#')[0].Trim('/');
+
+        if ((path.Equals("schedule", StringComparison.OrdinalIgnoreCase) || path.StartsWith("schedule/", StringComparison.OrdinalIgnoreCase))
+            && _lazyLoaded.Count == 0)
+        {
+            if (LazyLoadsSchedule)
+            {
+                var assemblies = await AssemblyLoader.LoadAssembliesAsync(
+                    ["Bit.BlazorUI.Extras.Scheduling.wasm", "Bit.BlazorUI.Tests.Trimming.LazyScheduling.Pages.wasm"]);
+
+                _lazyLoaded.AddRange(assemblies);
+            }
+            else
+            {
+                // Loaded with the app (an AOT build). It is named, not reached through one of its types: naming a type
+                // here would load the library at startup in the builds that lazy-load it.
+                _lazyLoaded.Add(Assembly.Load("Bit.BlazorUI.Tests.Trimming.LazyScheduling.Pages"));
+            }
+        }
+    }
+}

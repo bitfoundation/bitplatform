@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -13,11 +14,10 @@ namespace Bit.BlazorUI.Tests.Utils;
 [TestClass]
 public sealed partial class BitPackagedScriptTargetTests
 {
+    public static IEnumerable<object[]> Packages => BitPackages.Rows(BitPackages.ComponentsAndLegacy);
+
     [TestMethod]
-    [DataRow("Bit.BlazorUI")]
-    [DataRow("Bit.BlazorUI.Extras")]
-    [DataRow("Bit.BlazorUI.Legacy")]
-    [DataRow("Bit.BlazorUI.AI")]
+    [DynamicData(nameof(Packages))]
     public void EveryMinifiedScriptShouldBeHeldToTheTargetTsconfigCompilesTo(string project)
     {
         var tsconfig = SourceFiles.Read(project, "tsconfig.json");

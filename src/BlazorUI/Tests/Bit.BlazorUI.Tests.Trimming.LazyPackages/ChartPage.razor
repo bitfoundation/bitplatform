@@ -1,0 +1,17 @@
+﻿@page "/chart"
+
+<div id="chart-page">
+    <BitLazyLoad Assembly="Bit.BlazorUI.Extras.Chart">
+        <LoadingTemplate>
+            <p id="loading">Loading...</p>
+        </LoadingTemplate>
+        <ErrorTemplate Context="error">
+            <button id="retry" type="button" @onclick="error.RetryAsync">Try again</button>
+        </ErrorTemplate>
+        <ChildContent>
+            <div id="chart-ready" style="height: 360px">
+                <SalesChart Interaction="BitChartInteractionMode.Index" />
+            </div>
+        </ChildContent>
+    </BitLazyLoad>
+</div>

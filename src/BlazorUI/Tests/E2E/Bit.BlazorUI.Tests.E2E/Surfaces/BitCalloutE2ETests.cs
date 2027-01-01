@@ -169,7 +169,7 @@ public class BitCalloutE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        await El("ext-anchor").ClickAsync();
+        await PressWithFocusAsync(El("ext-anchor"));
         var callout = Cal("ext-body");
         await Expect(callout).ToBeVisibleAsync();
         await SettleAsync(callout);

@@ -31,7 +31,7 @@ public class BitNavPanelPhoneE2ETests : E2ETestBase
 
     private async Task OpenDrawerAsync()
     {
-        await Page.Locator("#btn-menu").ClickAsync();
+        await PressWithFocusAsync(Page.Locator("#btn-menu"));
         await Expect(Page.Locator("#npd-open")).ToHaveTextAsync("True");
         await Expect(Panel).ToBeVisibleAsync();
         await Page.WaitForFunctionAsync("e => Math.abs(e.getBoundingClientRect().left) < 1", await Panel.ElementHandleAsync());
@@ -212,7 +212,7 @@ public class BitNavPanelPhoneE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         var opener = Page.Locator("#btn-open-noauto");
-        await opener.ClickAsync();
+        await PressWithFocusAsync(opener);
         var panel = Page.Locator("#npd-noauto");
         await Expect(panel).ToBeVisibleAsync();
 

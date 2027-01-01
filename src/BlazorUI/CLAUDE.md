@@ -5,8 +5,8 @@ Guidance for the bit BlazorUI component library and its demo app. Coding style c
 
 ## Never edit outside this folder
 
-**`src/BlazorUI` is the edit boundary, and it holds for every task.** The library, Extras, AI, Legacy,
-Icons, Assets, the source generators, the demo app and the tests are all inside it, so the work belongs
+**`src/BlazorUI` is the edit boundary, and it holds for every task.** The library, Extras and the packages split
+out of it, AI, Legacy, Icons, Assets, the source generators, the demo app and the tests are all inside it, so the work belongs
 here. Every sibling under `src/` - `Templates` (BlazorEmpty), `Butil`, `Bswup`, `Bmotion`, `Bink`, `BbScanner`,
 `Bdnd`, `BlazeDb`, `Blow`, `Borm`, `Bcrdt`, `Bonboarding`, `Blex`, `Bmage`, `Bsqlite`, `Bsync`, `Bheadless`, `Brouter`, `Websites`, `CodeAnalyzers`, the rest - and the repo root are off limits, no matter what a
 change in here does to them.
@@ -55,7 +55,8 @@ file that was just created.
 ## A public API break goes into CompatibilitySuppressions.xml
 
 `Bit.BlazorUI`, `Bit.BlazorUI.Extras`, `Bit.BlazorUI.Assets` and `Bit.BlazorUI.Icons` import
-`Bit.BlazorUI.PackageValidation.props`: a Release build packs, and the pack compares the package's public API with the
+`Bit.BlazorUI.PackageValidation.props` (a package not published yet - AI, the ones split
+out of Extras - imports it once its first release is out): a Release build packs, and the pack compares the package's public API with the
 last published one (`PackageValidationBaselineVersion`). A public type or member that is removed, renamed, made
 non-public or changed in signature, or that is on one target framework and not on the other, fails that build with
 `error CP0001` / `CP0002` / `CP0011` / ... unless the project's `CompatibilitySuppressions.xml` lists it. Debug builds
@@ -87,7 +88,8 @@ do not pack, so the tests and the demo pass and nothing says so until someone bu
 `Bit.BlazorUI.Analyzers` is a Roslyn analyzer the Bit.BlazorUI package ships (under `bit-analyzers\`, added to an app's
 compilation by `buildTransitive\Bit.BlazorUI.targets` unless the app sets `BitBlazorUIBreakingChangeAnalyzer` to `false`).
 It fails an app's build on a name removed or renamed since 10.5.0 that the app still uses - BITBC001 for a parameter or
-member, BITBC002 for a component or type - with what to write instead. Most of those breaks are silent otherwise: a
+member, BITBC002 for a component or type, BITBC003 for a component or type that moved to another package the app does
+not reference - with what to write instead. Most of those breaks are silent otherwise: a
 component renders an attribute it does not take as an HTML attribute, and a removed component's tag as an unknown
 element. The MCP server's `GetBitBlazorUIBreakingChanges` answers from the same list.
 
@@ -99,16 +101,24 @@ element. The MCP server's `GetBitBlazorUIBreakingChanges` answers from the same 
   that was a component, whose tag is then matched in markup), `use` (the new name, or empty), `hint` (the fix, ending
   with a period; say when the value turns around, as `IsEnabled` to `Disabled` does) and `since` (the version it ships
   in). A change of behaviour, markup or CSS with no name gone gets none.
+- **A type that moves to another package keeps its name, so its entry is a move**: `kind` `moved`, `package` (the one it
+  ships in now), `component` for a component, a `hint` saying to add that package (and link its stylesheet), no `use`.
+  One per public type that moves - the components, their `Params`, `ClassStyles`, models and enums - never for the
+  `_Bit*` parts no app names. It is matched like a type - only where the name does not bind - and only in a compilation
+  that does not reference the package, which is exactly the app to tell (a name that does not bind beside the package
+  is a using left out, the compiler's to report). In a real build it is not reported while a declaration (a field, a
+  parameter, a base class) names a type the compiler cannot find: that is `CS0246`, and the compiler stops before any
+  analyzer runs. `BreakingChanges.md` says so, with the package by the start of the type's name - a new split adds its row.
 - **Never the analyzer's code for a new change.** It reads names off the generated code of the markup and off C#; a
   new kind of break the data cannot express is the one reason to touch it, with its tests.
 - `BitBreakingChangesDataTests` reads every entry against the compiled packages - each type in `on` exists, the old
-  name is gone from it, the `use` name is there - and `BitBreakingChangesAnalyzerTests` runs the analyzer over the C#
+  name is gone from it, the `use` name is there, a moved type is public in its `package` and in no other - and `BitBreakingChangesAnalyzerTests` runs the analyzer over the C#
   the Razor compiler generates. `Tests/Bit.BlazorUI.Tests.Mcp`'s `BreakingChangesToolTests` covers the MCP tool.
 
 ## The scripts and stylesheets are trimmed at publish
 
-Every package's bundles (`bit.blazorui.js`, `bit.blazorui.css` and its Fluent variants, the Extras', AI's, Legacy's and
-Icons' ones) are written by `Bit.BlazorUI.Build/build-assets.mjs` from **pieces** - one per `.ts` file, one per component
+Every package's bundles (`bit.blazorui.js`, `bit.blazorui.css` and its Fluent variants, the Extras' and the packages'
+split out of it, AI's, Legacy's and Icons' ones) are written by `Bit.BlazorUI.Build/build-assets.mjs` from **pieces** - one per `.ts` file, one per component
 stylesheet imported by the package's components file, one per icon glyph - which the package ships with a manifest
 (`obj/bit-assets`, `buildTransitive/bit-assets` in the package). At publish, the `Bit.BlazorUI.Build` MSBuild task
 (`buildTransitive/Bit.BlazorUI.targets`, documented there for consumers) puts each bundle back together from the pieces
@@ -141,7 +151,8 @@ trimmed - off the app's type references and everything they reach. A piece left 
   go in `general.scss` or the theme files, which every bundle keeps. It is kept for the component of its file name; a
   stylesheet styling the parts of a family that are components of their own says so (`// bit-trim: owners BitFullCalendar
   _BitFc*`). `build-assets.mjs` fails when the pieces do not add up to the whole bundle byte for byte.
-- **The Extras' and AI's scripts call the core's through their `Scripts/BitBlazorUI.d.ts`**, which is also what keeps
+- **The scripts of Extras, of the packages split out of it and of AI call the core's through their own
+  `Scripts/BitBlazorUI.d.ts`**, which is also what keeps
   those core functions in a trimmed core bundle: declare every core member a script of the package uses.
 - **A folder of vendored files** (a library a component loads at run time, a set of images) is declared as a
   `BitBlazorUIVendorFolder` in its package's `buildTransitive` targets, and is published only where code naming
@@ -367,7 +378,9 @@ components' markup, defaults and accessibility behaviour as well.
   whose job is to render the component it serves (`BitModalService` opening a `BitModal`).
 - **`Bit.BlazorUI.Extras` is the composition layer**: its components are built out of core ones (BitMessageBox
   renders a BitTextField), which is exactly what keeps the core ones from having to be. `Bit.BlazorUI.AI` is one
-  too (BitAiChat's actions are BitButtons), over the core package only - it never references Extras.
+  too (BitAiChat's actions are BitButtons), over the core package only - it never references Extras. So is every
+  package split out of Extras (`Bit.BlazorUI.Extras.*`): over the core alone, never over
+  Extras or another split.
 
 ## A component never throws
 
@@ -469,6 +482,60 @@ its own:
 - **The demo** has a page per component under `/components/ai/<name>` and the scenario pages under
   `/ai/scenarios/<name>` (prose pages, outside `/components/`, so the catalog does not count them), all driven by
   the scripted transports of `Demo/.../Services/AI`; the E2E host has its own (`E2EAiTransport`, a script per page).
+
+## The packages split out of Extras
+
+Six packages are split out of Extras - `Bit.BlazorUI.Extras.Chart` (BitChart), `Bit.BlazorUI.Extras.DataGrid`
+(BitDataGrid, BitFilterBuilder), `Bit.BlazorUI.Extras.FileManager` (BitFileManager), `Bit.BlazorUI.Extras.Editors` (BitRichTextEditor, BitBlockEditor,
+BitMarkdownEditor, BitMarkdownViewer and the Markdown engine), `Bit.BlazorUI.Extras.Pdf` (BitPdfViewer and its engine) and
+`Bit.BlazorUI.Extras.Scheduling` (BitFullCalendar, BitResourceTimeline) - so an app pays for a heavy component only where
+it uses it: a WebAssembly app can lazy-load its assembly with the pages that use it. What holds for every split
+(`Bit.BlazorUI.Extras.*`):
+
+- **A sibling folder, `src/BlazorUI/Bit.BlazorUI.Extras.<Name>/`, never one under `Bit.BlazorUI.Extras/`**, whose
+  compile, TypeScript and SCSS globs would sweep it into Extras. Beside Extras, the relative imports of its stylesheets
+  (`../../../Bit.BlazorUI/Styles/functions.scss`) and `SourceFiles.Read("Bit.BlazorUI.Extras.<Name>", ...)` work as they
+  do for Extras. Its project has the AI UI package's shape: its own bundle and stylesheet
+  (`bit.blazorui.extras.<name>.js` / `.css`), `buildTransitive` targets naming them, a `Scripts/BitBlazorUI.d.ts` of
+  the core members its scripts call, a `.gitignore` of what its build writes, `InternalsVisibleTo` the tests.
+- **It references the core package alone and registers nothing** - never Extras or another split, which an app would
+  have to load at startup to reach it, and no service of its own (`BitExtrasPackageBoundaryTests`). The core grants it
+  `InternalsVisibleTo`, both keys, as it does Extras. Its components keep their nav group (Extras) and their demo pages'
+  folder; only the package the catalog names for them changes.
+- **What a component that stays in Extras shares with one that moves is cut first, never referenced across.** A part
+  both use that depends on the core alone moves down into the core (BitSortable, which Kanban, TileLayout and Dashboard
+  render and BitBlockEditor drags on; BitVirtualize and BitImageViewer, which BitFileManager renders; the internal
+  `BitItemGate` - with `[TypeForwardedTo]` in Extras for every public type of it, so nothing breaks);
+  a component of Extras that rendered a moved one takes a template for it instead (BitFileManager's `PdfPreviewTemplate`,
+  handed the bytes it read); a shared `JsonSerializerContext` is split, one per package. A source the template builds as
+  it renders is the same one to its component (`BitPdfSource.SameDocument`), so the component keeps what it shows.
+- **Each split that draws `bit-icon-ex` glyphs ships a font subset of its own**
+  (`Styles/fabric.mdl2.bit.blazoui.extras.<name>.scss` and its woff2), under the classes and the font family of Extras,
+  so the icon sets re-draw them all with one rule; `unicode-range` names its glyphs, or the last stylesheet linked would
+  take the family over and the others' glyphs would draw nothing. A glyph is added to the rules, the range and the font.
+- **Moving a component out is a break with no name changed**: a `moved` entry in `BreakingChanges.json` per public type
+  of the split (`EveryPublicTypeOfASplitHasItsMove` fails on one without), Extras' regenerated `CompatibilitySuppressions.xml` (CP0001 for the moved types the baseline has), and a
+  `BreakingChanges.md` entry saying what to add. The split imports `Bit.BlazorUI.PackageValidation.props` only after its
+  first release.
+- **Wherever the packages are listed, the split is too**: `BitPackages.ExtrasSplits` of the unit tests (every contract
+  test takes its list from `BitPackages`, and `BitPackagesTests` fails on a `Bit.BlazorUI.Extras.*` project missing from
+  it), the solution files, the demo's project and host pages (`App.razor`, the MAUI `index.html`), `ScssCompilerService`,
+  `ComponentCatalog._packageOverrides`, the MCP server's `BlazorUIAssemblies`, the Getting started and Overview pages, the
+  test hosts (Consumer, E2E, Performance, the allocation harness) and the trimming fixtures. Outside `src/BlazorUI` - the
+  pack and CI workflows (`cd.nuget.packages.yml`, `cd.prerelease.nuget.packages.yml`, `ci.blazorui.yml`), the
+  repository's `src/Bit.slnx`, `.github/agents/dependency-update.md` and every website or template that renders a moved
+  component (the Platform website's `BitMarkdownViewer`) - it is reported, and edited only when the maintainer asks.
+- **Its lazy loading is proved by a page of `Bit.BlazorUI.Tests.Trimming.LazyPackages`** and an entry in
+  `LazyPackagesTrimmingTests.Pages` (Editors, Pdf and Scheduling, split first, have a fixture each that loads them in the
+  router instead); `LazyPackageParts` measures it for `TrimmedSizeReportTests`, and the Trimming page's "Lazy-loading a
+  package" section says what it costs. The demo's WebAssembly client marks it lazy too, so nothing the site starts with - the
+  layout, `ComponentCatalog`, the home page outside a `BitLazyLoad` - names a type of it, and no public type of the demo
+  derives from one: the router loads every public type as the site starts (`BitPackagesTests`).
+- **A lazy package is never free at startup**: the trimmer keeps what it uses of the core and of .NET in assemblies the app
+  starts with, which the Trimming page's tables state (`addedAtStartup` of `trimmed-bundle-sizes.json`). An assembly of .NET
+  a split alone uses (`System.IO.Compression`, of the DataGrid and the Pdf ones) is marked beside it and named in the same
+  `BitLazyLoad`, in the demo, in its fixture and in what the Trimming page says to do; a page that loads the split without
+  naming it fails only where the code using it runs.
 
 ## One Escape does one thing
 
@@ -803,7 +870,9 @@ Shared by both:
   grid, the header's search box, the category above a component's title, and the prev/next pager on
   every demo page. Of its own it adds a one-line summary and glyph per component, an icon and blurb
   per category, and the category's NuGet package (Extras and Theming -> `Bit.BlazorUI.Extras`, AI ->
-  `Bit.BlazorUI.AI`, Legacy -> `Bit.BlazorUI.Legacy`, the rest core); a component with no glyph falls back to its category's, so
+  `Bit.BlazorUI.AI`, Legacy -> `Bit.BlazorUI.Legacy`, the rest core), with the components of the Extras group that ship
+  in a package split out of Extras listed apart (`_packageOverrides`, read off their assemblies) - the card's badge, the
+  gallery's group line and the component page's package tag and source link follow it; a component with no glyph falls back to its category's, so
   the map may lag the nav without leaving a card blank. `ComponentCatalog.Search` ranks matches (name,
   then alias, then the words that only describe it); the gallery uses it when a term is typed, the
   header's box always.

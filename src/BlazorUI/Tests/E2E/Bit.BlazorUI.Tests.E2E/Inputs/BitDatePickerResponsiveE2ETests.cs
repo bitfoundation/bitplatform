@@ -29,6 +29,8 @@ public class BitDatePickerResponsiveE2ETests : BitDatePickersE2ETestBase
 
         await Input(rootId).TapAsync();
         await Expect(Input(rootId)).ToHaveAttributeAsync("aria-expanded", "true");
+        // Its opacity says nothing yet: it is 1 before the callout shows too, and the entry animation moves it after.
+        await SettleAsync(Callout(pid));
         await Expect(Callout(pid)).ToHaveCSSAsync("opacity", "1");
 
         return pid;
@@ -254,9 +256,10 @@ public class BitDatePickerResponsiveE2ETests : BitDatePickersE2ETestBase
 
             await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToBeVisibleAsync();
 
-            var days = await BoxAsync(Callout(pid).Locator(".bit-dtp-dwp"));
-            var months = await BoxAsync(Callout(pid).Locator(".bit-dtp-mwp"));
-            Assert.AreEqual(days.Y, months.Y, 1, "The month picker is not beside the days.");
+            // Measured at once: the page moves as the other pickers of it unfold.
+            var apart = await Callout(pid).EvaluateAsync<double>(
+                "el => el.querySelector('.bit-dtp-mwp').getBoundingClientRect().y - el.querySelector('.bit-dtp-dwp').getBoundingClientRect().y");
+            Assert.AreEqual(0, apart, 1, "The month picker is not beside the days.");
         }
 
         await Page.SetViewportSizeAsync(390, 844);

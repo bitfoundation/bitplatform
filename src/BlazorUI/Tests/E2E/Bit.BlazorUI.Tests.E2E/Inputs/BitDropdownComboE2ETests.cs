@@ -637,6 +637,9 @@ public class BitDropdownComboE2ETests : BitDropdownE2ETestBase
         await OpenAsync(Url);
 
         var input = ComboInput("dd-combo-selecttext");
+        // On the screen before the focus that leaves the scroll alone: a browser brings a box into view as it is typed in,
+        // and the page scrolling closes the list, and what was looked for in it with it.
+        await input.ScrollIntoViewIfNeededAsync();
         await input.FocusAsync();
         await input.FillAsync("ban");
         await Page.Locator("#outside-selecttext").EvaluateAsync("el => el.focus({ preventScroll: true })");

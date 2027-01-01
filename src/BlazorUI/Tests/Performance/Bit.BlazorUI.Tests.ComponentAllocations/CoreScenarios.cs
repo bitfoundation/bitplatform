@@ -96,6 +96,7 @@ internal static class CoreScenarios
         Of<BitCodeBlock>(("Code", "var bench = 1;"), ("Language", "csharp")),
         Of<BitEmbed>(("Src", "bench.html")),
         Of<BitLazy>(("ChildContent", Text)),
+        Of<BitLazyLoad>(("ChildContent", Text)),
         Of<BitLongPress>(("ChildContent", Text)),
         Of<BitMediaQuery>(("ChildContent", Text), ("Query", "(min-width: 600px)")),
         Of<BitOverlay>(("ChildContent", Text)),

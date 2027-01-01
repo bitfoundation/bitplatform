@@ -2587,6 +2587,35 @@ public class BitCalendarTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow(true),
+        DataRow(false)
+    ]
+    public void BitCalendarTimePickerOverlayShouldTakeTheFocusAsItOpensAndHandItToADayAsItCloses(bool showMonthPicker)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // With the month picker shown, the clock takes its place and the day grid stays on screen beside it.
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.ShowTimePickerAsOverlay, true);
+            parameters.Add(p => p.ShowMonthPicker, showMonthPicker);
+            parameters.Add(p => p.ShowTimePickerTitle, "Open the clock");
+        });
+
+        component.Find("button[aria-label='Open the clock']").Click();
+
+        Assert.AreEqual(showMonthPicker, component.FindAll(".bit-cal-dbt").Count > 0);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+
+        component.Find(".bit-cal-twp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.IsEmpty(component.FindAll(".bit-cal-twp"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+    }
+
+    [TestMethod,
         DataRow(true, false, false, false),
         DataRow(false, true, false, false),
         DataRow(false, false, true, false),
@@ -3131,6 +3160,63 @@ public class BitCalendarTests : BunitTestContext
 
         Assert.AreEqual(9, value!.Value.Hour);
         Assert.AreEqual(30, value!.Value.Minute);
+    }
+
+    [TestMethod]
+    public void BitCalendarTypedHourShouldBeCommittedByTheBlurWhereNoChangeEventComes()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        DateTimeOffset? value = new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.MaxDate, new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero));
+            parameters.Bind(p => p.Value, value, v => value = v);
+        });
+
+        // WebKit fires no change event for a field the render has rewritten since it was typed in.
+        component.FindAll(".bit-cal-tin")[0].Input("25");
+        Assert.AreEqual(new TimeSpan(23, 0, 0), value!.Value.TimeOfDay);
+
+        component.FindAll(".bit-cal-tin")[0].Blur();
+        Assert.AreEqual(new TimeSpan(10, 30, 0), value!.Value.TimeOfDay);
+    }
+
+    [TestMethod]
+    public void BitCalendarBlurShouldLeaveATimeTypedBackOrAlreadyCommittedAlone()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var changes = 0;
+        DateTimeOffset? value = new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.HourStep, 3);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Bind(p => p.Value, value, v => { value = v; changes++; });
+        });
+
+        // Ten is off the grid of the step, and is left there: what was typed back is no edit to commit.
+        component.FindAll(".bit-cal-tin")[0].Input("1");
+        component.FindAll(".bit-cal-tin")[0].Input("10");
+        component.FindAll(".bit-cal-tin")[0].Blur();
+        Assert.AreEqual(10, value!.Value.Hour);
+
+        component.FindAll(".bit-cal-tin")[0].Input("7");
+        component.FindAll(".bit-cal-tin")[0].Change("7");
+        Assert.AreEqual(6, value!.Value.Hour);
+
+        var committed = changes;
+        component.FindAll(".bit-cal-tin")[0].Blur();
+        Assert.AreEqual(6, value!.Value.Hour);
+        Assert.AreEqual(committed, changes);
     }
 
     [TestMethod]

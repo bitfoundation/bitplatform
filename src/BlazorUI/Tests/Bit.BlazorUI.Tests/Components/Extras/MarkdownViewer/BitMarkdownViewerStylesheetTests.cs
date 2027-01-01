@@ -122,7 +122,7 @@ public partial class BitMarkdownViewerStylesheetTests
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
     }
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "MarkdownViewer", "BitMarkdownViewer.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "MarkdownViewer", "BitMarkdownViewer.scss");
 
     private static string ReadDemo() => SourceFiles.Read("Demo", "Client", "Bit.BlazorUI.Demo.Client.Core", "Pages", "Components", "Extras", "MarkdownViewer", "BitMarkdownViewerDemo.razor.cs");
 

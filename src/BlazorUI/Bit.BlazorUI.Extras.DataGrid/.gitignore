@@ -1,0 +1,7 @@
+# The modules of the lazy scripts, written by Bit.BlazorUI.Build/build-assets.mjs with the bundle beside them.
+/wwwroot/scripts/modules/
+# The bundles and the stylesheets the build writes (the repository's .gitignore says the same of the other packages).
+/wwwroot/scripts/*.js
+*.css
+/Scripts/*.js
+/wwwroot/**/*.css.gz

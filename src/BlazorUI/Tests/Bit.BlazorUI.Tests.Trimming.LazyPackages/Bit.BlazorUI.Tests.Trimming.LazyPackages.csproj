@@ -1,0 +1,61 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+    <!-- A Blazor WebAssembly app that downloads the Chart, DataGrid and FileManager packages each with the page that shows its
+         component, the way the Trimming page's "Lazy-loading a package" section tells an app to: the assemblies are marked
+         below, and a BitLazyLoad on each page loads the one the page needs. The pages are the app's own, in its one assembly,
+         and what they show names the lazy types in its fields.
+
+         Bit.BlazorUI.Tests.Trimming publishes it (LazyPackagesTrimmingTests) and runs it in a browser: nothing of a package
+         is requested before its page opens, and once it does its component renders, styled, with its script imported. It also
+         measures what each package costs such an app (TrimmedSizeReportTests). Published with RunAOTCompilation, or
+         with MarkLazyPackages=false (the same app without the time an AOT build takes), it marks nothing, and the same pages
+         render without a download. Published with OnlyPackage=Chart, DataGrid, FileManager or None, it is the app with that
+         package's page alone, or none of them: what each makes the app download as it starts is the difference. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+        <BitBlazorUILazyScripts>true</BitBlazorUILazyScripts>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <HasChart Condition=" '$(OnlyPackage)' == '' Or '$(OnlyPackage)' == 'Chart' ">true</HasChart>
+        <HasDataGrid Condition=" '$(OnlyPackage)' == '' Or '$(OnlyPackage)' == 'DataGrid' ">true</HasDataGrid>
+        <HasFileManager Condition=" '$(OnlyPackage)' == '' Or '$(OnlyPackage)' == 'FileManager' ">true</HasFileManager>
+    </PropertyGroup>
+
+    <ItemGroup Condition=" '$(RunAOTCompilation)' != 'true' And '$(MarkLazyPackages)' != 'false' ">
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.Chart.wasm" Condition=" '$(HasChart)' == 'true' " />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.DataGrid.wasm" Condition=" '$(HasDataGrid)' == 'true' " />
+        <!-- What the grid writes an Excel file with, which nothing else of the app uses. -->
+        <BlazorWebAssemblyLazyLoad Include="System.IO.Compression.wasm" Condition=" '$(HasDataGrid)' == 'true' " />
+        <BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.Extras.FileManager.wasm" Condition=" '$(HasFileManager)' == 'true' " />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Remove="ChartPage.razor;SalesChart.razor" Condition=" '$(HasChart)' != 'true' " />
+        <Content Remove="GridPage.razor;PeopleGrid.razor" Condition=" '$(HasDataGrid)' != 'true' " />
+        <Content Remove="FilesPage.razor;Files.razor" Condition=" '$(HasFileManager)' != 'true' " />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.Chart\Bit.BlazorUI.Extras.Chart.csproj" Condition=" '$(HasChart)' == 'true' " />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.DataGrid\Bit.BlazorUI.Extras.DataGrid.csproj" Condition=" '$(HasDataGrid)' == 'true' " />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Extras.FileManager\Bit.BlazorUI.Extras.FileManager.csproj" Condition=" '$(HasFileManager)' == 'true' " />
+    </ItemGroup>
+
+    <!-- The consumer-side targets NuGet imports from the packages, imported by hand since the projects are referenced. -->
+    <Import Project="..\..\Bit.BlazorUI\buildTransitive\Bit.BlazorUI.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Extras.Chart\buildTransitive\Bit.BlazorUI.Extras.Chart.targets" Condition=" '$(HasChart)' == 'true' " />
+    <Import Project="..\..\Bit.BlazorUI.Extras.DataGrid\buildTransitive\Bit.BlazorUI.Extras.DataGrid.targets" Condition=" '$(HasDataGrid)' == 'true' " />
+    <Import Project="..\..\Bit.BlazorUI.Extras.FileManager\buildTransitive\Bit.BlazorUI.Extras.FileManager.targets" Condition=" '$(HasFileManager)' == 'true' " />
+
+</Project>

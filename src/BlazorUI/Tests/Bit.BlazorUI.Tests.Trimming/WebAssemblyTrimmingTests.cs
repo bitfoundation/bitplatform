@@ -13,6 +13,12 @@ public sealed class WebAssemblyTrimmingTests
 {
     private const string Core = "Bit.BlazorUI";
     private const string Extras = "Bit.BlazorUI.Extras";
+    private const string Chart = "Bit.BlazorUI.Extras.Chart";
+    private const string DataGrid = "Bit.BlazorUI.Extras.DataGrid";
+    private const string Editors = "Bit.BlazorUI.Extras.Editors";
+    private const string FileManager = "Bit.BlazorUI.Extras.FileManager";
+    private const string Pdf = "Bit.BlazorUI.Extras.Pdf";
+    private const string Scheduling = "Bit.BlazorUI.Extras.Scheduling";
     private const string AI = "Bit.BlazorUI.AI";
 
     private static PublishResult Published => Publisher.Publish(Publisher.Consumer);
@@ -33,15 +39,27 @@ public sealed class WebAssemblyTrimmingTests
         foreach (var expected in new[] { "general", "Utils.Keys", "Callouts", "BitTextField", "BitNav" }) CollectionAssert.Contains(scripts, expected);
         foreach (var unexpected in new[] { "BitScrollablePane", "BitSplitter", "BitPullToRefresh" }) CollectionAssert.DoesNotContain(scripts, unexpected);
 
-        CollectionAssert.Contains(Published.KeptStyles(Extras), "BitDataGrid");
-        CollectionAssert.DoesNotContain(Published.KeptStyles(Extras), "BitPdfViewer");
-        CollectionAssert.DoesNotContain(Published.KeptScripts(Extras), "BitPdfViewer");
+        CollectionAssert.Contains(Published.KeptStyles(DataGrid), "BitDataGrid");
+
+        // The rich text editor and the Markdown viewer, of the Editors package, and nothing of the Pdf one: the app only
+        // cascades the viewer's params (AParamsObjectShouldNotKeepAComponentTheAppNeverRenders).
+        CollectionAssert.AreEquivalent(new[] { "BitMarkdownViewer", "BitRichTextEditor" }, Published.KeptStyles(Editors), string.Join(", ", Published.KeptStyles(Editors)));
+        CollectionAssert.Contains(Published.KeptScripts(Editors), "BitRichTextEditor");
+        CollectionAssert.DoesNotContain(Published.KeptScripts(Editors), "BitBlockEditor");
+        CollectionAssert.DoesNotContain(Published.KeptStyles(Pdf), "BitPdfViewer");
+        CollectionAssert.DoesNotContain(Published.KeptScripts(Pdf), "BitPdfViewer");
+
+        // The resource timeline, of the Scheduling package, which the app references beside Extras: its stylesheet and
+        // scripts are kept of that package's bundles, the calendar it does not render left out.
+        CollectionAssert.AreEqual(new[] { "BitResourceTimeline" }, Published.KeptStyles(Scheduling), string.Join(", ", Published.KeptStyles(Scheduling)));
+        CollectionAssert.Contains(Published.KeptScripts(Scheduling), "BitResourceTimeline");
+        CollectionAssert.DoesNotContain(Published.KeptScripts(Scheduling), "BitFullCalendar");
 
         // The AI chat, with the transcript, the composer and the messages it draws, and their scripts.
         foreach (var expected in new[] { "BitAiChat", "BitAiMessageList", "BitAiChatMessage", "BitAiPromptInput" }) CollectionAssert.Contains(Published.KeptStyles(AI), expected);
         foreach (var expected in new[] { "BitAiPromptInput", "BitAiMessageList" }) CollectionAssert.Contains(Published.KeptScripts(AI), expected);
 
-        foreach (var package in new[] { Core, Extras, AI })
+        foreach (var package in new[] { Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI })
         {
             Published.AssertScriptsAreThePiecesInOrder(package);
             Published.AssertStylesAreThePiecesInOrder(package);
@@ -69,7 +87,7 @@ public sealed class WebAssemblyTrimmingTests
 
         // It renders a text field and a data grid but creates neither's params: nothing of those is left but the
         // UpdateParameters their components call, emptied - no property, no field, no closure of the lambdas it held.
-        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Core, "Bit.BlazorUI.BitDropdownParams"), (Extras, "Bit.BlazorUI.BitDataGridParams") })
+        foreach (var (package, type) in new[] { (Core, "Bit.BlazorUI.BitTextFieldParams"), (Core, "Bit.BlazorUI.BitDropdownParams"), (DataGrid, "Bit.BlazorUI.BitDataGridParams") })
         {
             var members = Published.ReadTrimmedAssembly(package).FindType(type);
             Assert.IsNotNull(members, $"{type} is gone altogether: does the app still render its component?");
@@ -91,7 +109,7 @@ public sealed class WebAssemblyTrimmingTests
 
         // The app cascades the params of four components it renders none of, as a design system setting the defaults of
         // many does. Each params object keeps what BitParams reads of it, and neither its component nor its assets.
-        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Extras, "BitImageViewer"), (Extras, "BitPdfViewer") })
+        foreach (var (package, component) in new[] { (Core, "BitSwiper"), (Core, "BitSplitter"), (Core, "BitImageViewer"), (Pdf, "BitPdfViewer") })
         {
             var trimmed = Published.ReadTrimmedAssembly(package);
 
@@ -153,7 +171,7 @@ public sealed class WebAssemblyTrimmingTests
         await session.WaitForAsync("() => !!document.querySelector('.bit-tgl.deferred-toggle')",
                                    "The class the app's BitDeferredParams makes for its toggle did not reach it");
 
-        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, AI);
+        await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, Chart, DataGrid, Editors, FileManager, Pdf, Scheduling, AI);
 
         // The components whose scripts the trimming had to keep for them, each doing what it relies on its scripts for.
         // A callout - the script with the most moving parts of all - opens and closes on Escape, from each kind of field.
@@ -166,7 +184,7 @@ public sealed class WebAssemblyTrimmingTests
         await page.Locator(".bit-tgi input").First.PressAsync("Enter");
         await session.WaitForAsync("() => document.querySelectorAll('.bit-tgi-tag').length === 1", "BitTagsInput did not add the tag typed into it");
 
-        // Text typed into the rich text editor's surface (BitRichTextEditor.ts, of the Extras).
+        // Text typed into the rich text editor's surface (BitRichTextEditor.ts, of the Editors package).
         await page.Locator(".bit-rte-edt").First.ClickAsync();
         await page.Keyboard.TypeAsync("hello");
         await session.WaitForAsync("() => document.querySelector('.bit-rte-edt').textContent.includes('hello')", "BitRichTextEditor did not take the text typed into it");
@@ -187,7 +205,7 @@ public sealed class WebAssemblyTrimmingTests
         // The data grid's rows, read through the names of the app's own record.
         await session.WaitForAsync("() => document.querySelector('.bit-dtg')?.textContent.includes('Ada')", "BitDataGrid rendered no rows");
 
-        // The resource timeline (its scripts, of the Extras) selects the app's shift from the keyboard - down to the row
+        // The resource timeline (its scripts, of the Scheduling package) selects the app's shift from the keyboard - down to the row
         // of its bar, Enter on it - and hands the selection back as the app's own instances, which it counts. Only once
         // its data has loaded: the rows of its ResourceTemplate are there (the engine reported them with the data) and
         // its root is no longer busy (the component has taken in the bars it resolves the selection to).

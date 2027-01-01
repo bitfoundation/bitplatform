@@ -15,6 +15,8 @@ public sealed class BitBreakingChange
     /// <c>member</c>: a parameter or a property of the types in <see cref="On"/>, named <see cref="Name"/>. On a component
     /// it is matched in markup (an attribute, a <c>@bind-</c>, a child content tag) as well as in C#.
     /// <c>type</c>: a type named <see cref="Name"/>; with <see cref="Component"/> its tag is matched in markup too.
+    /// <c>moved</c>: a type named <see cref="Name"/> that ships in the package <see cref="Package"/> now, under the same
+    /// name: matched like a type, and so only where it is missing - in an app that does not reference that package.
     /// </summary>
     public string Kind { get; }
 
@@ -24,8 +26,11 @@ public sealed class BitBreakingChange
     /// <summary>For a member: the simple names of the types it was on. A type matches its subclasses too.</summary>
     public ImmutableArray<string> On { get; }
 
-    /// <summary>For a type: whether it was a component, whose tag is matched in .razor files.</summary>
+    /// <summary>For a type or a move: whether it is a component, whose tag is matched in .razor files.</summary>
     public bool Component { get; }
+
+    /// <summary>For a move: the package the type ships in now (<c>Bit.BlazorUI.Extras.Scheduling</c>); empty otherwise.</summary>
+    public string Package { get; }
 
     /// <summary>What to write instead, in a few words (<c>Disabled</c>, <c>BitPlacement</c>); empty when nothing replaces it.</summary>
     public string Use { get; }
@@ -36,8 +41,9 @@ public sealed class BitBreakingChange
     /// <summary>The version of the packages it is gone in.</summary>
     public string Since { get; }
 
-    public BitBreakingChange(string kind, string name, ImmutableArray<string> on, bool component, string use, string hint, string since)
+    public BitBreakingChange(string kind, string name, ImmutableArray<string> on, bool component, string use, string hint, string since, string package = "")
     {
+        Package = package;
         Kind = kind;
         Name = name;
         On = on;
@@ -50,6 +56,8 @@ public sealed class BitBreakingChange
     public bool IsMember => Kind == "member";
 
     public bool IsType => Kind == "type";
+
+    public bool IsMoved => Kind == "moved";
 }
 
 /// <summary>
@@ -69,7 +77,7 @@ public sealed class BitBreakingChanges
     /// <summary>Members by their name, case ignored (Razor matches an attribute to a parameter regardless of case).</summary>
     public IReadOnlyDictionary<string, ImmutableArray<BitBreakingChange>> MembersByName { get; }
 
-    /// <summary>Types and components by their name.</summary>
+    /// <summary>Types and components by their name, the ones that moved to another package among them.</summary>
     public IReadOnlyDictionary<string, BitBreakingChange> TypesByName { get; }
 
     public BitBreakingChanges(IEnumerable<BitBreakingChange> changes)
@@ -79,7 +87,7 @@ public sealed class BitBreakingChanges
                            .GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
                            .ToDictionary(g => g.Key, g => g.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
         var types = new Dictionary<string, BitBreakingChange>(StringComparer.Ordinal);
-        foreach (var change in All.Where(c => c.IsType)) types[change.Name] = change;
+        foreach (var change in All.Where(c => c.IsType || c.IsMoved)) types[change.Name] = change;
         TypesByName = types;
     }
 
@@ -104,14 +112,14 @@ public sealed class BitBreakingChanges
             string Str(string key) => o.TryGetValue(key, out var v) && v is string s ? s : string.Empty;
 
             var kind = Str("kind");
-            if (kind is not ("member" or "type")) throw new FormatException($"Unknown kind '{kind}' of '{Str("name")}'.");
+            if (kind is not ("member" or "type" or "moved")) throw new FormatException($"Unknown kind '{kind}' of '{Str("name")}'.");
 
             var on = o.TryGetValue("on", out var onValue) && onValue is List<object?> onList
                          ? onList.OfType<string>().ToImmutableArray()
                          : ImmutableArray<string>.Empty;
 
             list.Add(new BitBreakingChange(kind, Str("name"), on, o.TryGetValue("component", out var comp) && comp is true,
-                                           Str("use"), Str("hint"), Str("since")));
+                                           Str("use"), Str("hint"), Str("since"), Str("package")));
         }
 
         return new BitBreakingChanges(list);

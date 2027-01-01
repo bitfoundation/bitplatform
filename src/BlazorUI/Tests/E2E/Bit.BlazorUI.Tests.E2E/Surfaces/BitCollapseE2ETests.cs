@@ -497,7 +497,7 @@ public class BitCollapseE2ETests : E2ETestBase
         await El("a11y-trigger").FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(Content("col-a11y")).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(El("col-a11y-link"));
         await Expect(El("col-a11y-link")).ToBeFocusedAsync();
     }
 

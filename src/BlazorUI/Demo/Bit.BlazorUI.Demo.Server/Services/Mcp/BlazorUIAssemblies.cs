@@ -43,9 +43,39 @@ public static class BlazorUIAssemblies
         "Every component under Buttons, Inputs, Layouts, Lists, Navs, Notifications, Progress, Surfaces and Utilities, plus the theming engine.");
 
     public static BlazorUIPackage Extras { get; } = new(
-        "Bit.BlazorUI.Extras", typeof(BitDataGrid<>).Assembly,
+        "Bit.BlazorUI.Extras", typeof(BitCommandPalette).Assembly,
         "AddBitBlazorUIExtrasServices()", "bit.blazorui.extras.css", "bit.blazorui.extras.js", Required: false,
-        "The heavier components - chart, data grid, map, PDF viewer, the editors, the command palette, the pro modal and panel - and the Fluent 2, Material and Cupertino theme presets. AddBitBlazorUIExtrasServices() also registers BitCommandPalette's registry, open state and history, and takes its app-wide options (commandPalette: options => ...); in both projects of a Blazor Web App.");
+        "The heavier components - map, code editor and diff viewer, kanban, dashboard, the command palette, the country, phone and time zone pickers - and the Fluent 2, Material and Cupertino theme presets. AddBitBlazorUIExtrasServices() also registers BitCommandPalette's registry, open state and history, and takes its app-wide options (commandPalette: options => ...); in both projects of a Blazor Web App.");
+
+    public static BlazorUIPackage ExtrasChart { get; } = new(
+        "Bit.BlazorUI.Extras.Chart", typeof(BitChart).Assembly,
+        null, "bit.blazorui.extras.chart.css", "bit.blazorui.extras.chart.js", Required: false,
+        "BitChart and the engine it draws with (its data, dataset, scale and option types), split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that draw a chart. It references the core package alone and registers nothing.");
+
+    public static BlazorUIPackage ExtrasDataGrid { get; } = new(
+        "Bit.BlazorUI.Extras.DataGrid", typeof(BitDataGrid<>).Assembly,
+        null, "bit.blazorui.extras.datagrid.css", "bit.blazorui.extras.datagrid.js", Required: false,
+        "BitDataGrid and BitFilterBuilder - the filter tree they share (BitDataGridFilter) included - split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that show a grid. It references the core package alone and registers nothing.");
+
+    public static BlazorUIPackage ExtrasEditors { get; } = new(
+        "Bit.BlazorUI.Extras.Editors", typeof(BitRichTextEditor).Assembly,
+        null, "bit.blazorui.extras.editors.css", "bit.blazorui.extras.editors.js", Required: false,
+        "The editors - BitRichTextEditor, BitBlockEditor, BitMarkdownEditor, BitMarkdownViewer - and the Markdown engine they share (BitMarkdownPipeline, BitMarkdownRenderer, the BitMarkdown* nodes and extensions), split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that edit or show rich text and Markdown. It references the core package alone and registers nothing.");
+
+    public static BlazorUIPackage ExtrasFileManager { get; } = new(
+        "Bit.BlazorUI.Extras.FileManager", typeof(BitFileManager).Assembly,
+        null, "bit.blazorui.extras.filemanager.css", "bit.blazorui.extras.filemanager.js", Required: false,
+        "BitFileManager and its providers (BitFileManagerProvider, BitFileManagerMemoryProvider), split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that show files. It references the core package alone and registers nothing.");
+
+    public static BlazorUIPackage ExtrasPdf { get; } = new(
+        "Bit.BlazorUI.Extras.Pdf", typeof(BitPdfViewer).Assembly,
+        null, "bit.blazorui.extras.pdf.css", "bit.blazorui.extras.pdf.js", Required: false,
+        "BitPdfViewer and the PDF engine it renders with (BitPdfSource, BitPdfDocument, ...), split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that show a PDF. BitFileManager previews a PDF in it through its PdfPreviewTemplate. It references the core package alone and registers nothing.");
+
+    public static BlazorUIPackage ExtrasScheduling { get; } = new(
+        "Bit.BlazorUI.Extras.Scheduling", typeof(BitFullCalendar).Assembly,
+        null, "bit.blazorui.extras.scheduling.css", "bit.blazorui.extras.scheduling.js", Required: false,
+        "The scheduling components - BitFullCalendar and BitResourceTimeline - split out of Bit.BlazorUI.Extras in 12.0 so an app pays for them only where it uses them: a WebAssembly app can lazy-load the assembly with the pages that schedule. It references the core package alone and registers nothing.");
 
     public static BlazorUIPackage AI { get; } = new(
         "Bit.BlazorUI.AI", typeof(BitAiChat).Assembly,
@@ -88,7 +118,7 @@ public static class BlazorUIAssemblies
         "The previous implementations of chart, data grid, the editors and the PDF reader, kept under their own namespace so both generations can live in one app.");
 
     /// <summary>Every package, in the order an app adds them.</summary>
-    public static BlazorUIPackage[] Packages { get; } = [Core, Extras, AI, AICore, AIServer, AISignalR, AIChatClient, Icons, Assets, Legacy];
+    public static BlazorUIPackage[] Packages { get; } = [Core, Extras, ExtrasChart, ExtrasDataGrid, ExtrasEditors, ExtrasFileManager, ExtrasPdf, ExtrasScheduling, AI, AICore, AIServer, AISignalR, AIChatClient, Icons, Assets, Legacy];
 
     /// <summary>The assemblies the type and component catalogs read from.</summary>
     public static Assembly[] All { get; } = [.. Packages.Select(p => p.Assembly).Distinct()];

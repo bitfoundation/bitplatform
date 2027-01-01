@@ -76,6 +76,15 @@ app.MapGet("/api/environment", () => Results.Ok(new
     serverGC = System.Runtime.GCSettings.IsServerGC,
 }));
 
+// An image that arrives well after its element is in the page, for the fade a BitImage plays as its image arrives
+// (BitReducedMotionBrowserTests).
+app.MapGet("/api/late-image.svg", async (CancellationToken cancellationToken) =>
+{
+    await Task.Delay(500, cancellationToken);
+
+    return Results.Text("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>", "image/svg+xml");
+});
+
 // A host page with nothing but the theme setup (BitThemePairBrowserTests): the
 // root attributes the server resolves from this request's cookies, the first-paint script, and the library
 // script that self-initializes from them - no Blazor, so a reload is a plain first paint. The query states the

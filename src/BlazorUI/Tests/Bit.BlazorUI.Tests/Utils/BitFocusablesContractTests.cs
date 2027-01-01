@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -17,9 +18,10 @@ namespace Bit.BlazorUI.Tests.Utils;
 [TestClass]
 public sealed class BitFocusablesContractTests
 {
+    public static IEnumerable<object[]> OverCore => BitPackages.Rows(BitPackages.OverCore);
+
     [TestMethod]
-    [DataRow("Bit.BlazorUI.Extras")]
-    [DataRow("Bit.BlazorUI.AI")]
+    [DynamicData(nameof(OverCore))]
     public void EveryMemberAPackageDeclaresShouldBeInTheCoreUtils(string project)
     {
         // The core namespace is spread over a file per feature (Utils.ts, Utils.Focus.ts, ...), each of which adds its
@@ -49,7 +51,7 @@ public sealed class BitFocusablesContractTests
         var shared = SourceFiles.GetPath("Bit.BlazorUI", "Scripts", "Utils.Focus.ts");
 
         // A list of what can hold the focus names the elements a tabindex makes focusable; no other selector does.
-        var copies = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        var copies = BitPackages.Components
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project), "*.ts", SearchOption.AllDirectories))
             .Where(file => file.EndsWith(".d.ts", StringComparison.Ordinal) is false)
             .Where(file => file.Split(Path.DirectorySeparatorChar).Any(part => part is "node_modules" or "wwwroot" or "bin" or "obj") is false)
@@ -70,7 +72,7 @@ public sealed class BitFocusablesContractTests
         var shared = SourceFiles.GetPath("Bit.BlazorUI", "Scripts", "Utils.Interactive.ts");
 
         // A list of what a click activates names the ARIA button; the lists of what consumes a key do not.
-        var copies = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI" }
+        var copies = BitPackages.Components
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project), "*.ts", SearchOption.AllDirectories))
             .Where(file => file.EndsWith(".d.ts", StringComparison.Ordinal) is false)
             .Where(file => file.Split(Path.DirectorySeparatorChar).Any(part => part is "node_modules" or "wwwroot" or "bin" or "obj") is false)

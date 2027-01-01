@@ -22,7 +22,7 @@ public partial class BitParameterOrderContractTests
     /// <summary>The folders of the packages whose components are read, relative to src/BlazorUI (Bit.BlazorUI.AI holds all
     /// the AI packages).</summary>
     private static readonly string[] PackageFolders =
-        ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Assets", "Bit.BlazorUI.AI"];
+        [.. BitPackages.ComponentsAndLegacy, BitPackages.Assets];
 
     [TestMethod]
     public void EveryComponentShouldDeclareItsParametersInAlphabeticalOrder()

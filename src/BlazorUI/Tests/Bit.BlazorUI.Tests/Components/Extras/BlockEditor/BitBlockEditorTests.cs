@@ -514,7 +514,7 @@ public class BitBlockEditorTests : BunitTestContext
     [TestMethod]
     public void TheInvalidLook_ShouldStayOffTheDocumentOfAnEditorNestedInIt()
     {
-        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "BlockEditor", "BitBlockEditor.scss");
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras.Editors", "Components", "BlockEditor", "BitBlockEditor.scss");
 
         StringAssert.Contains(stylesheet, "\n.bit-bke.bit-inv > .bit-bke-doc {");
         Assert.IsFalse(stylesheet.Contains(".bit-inv .bit-bke-doc"));

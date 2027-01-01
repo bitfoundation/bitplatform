@@ -262,7 +262,7 @@ public class BitPullToRefreshE2ETests : E2ETestBase
         var root = Page.Locator("#ptr-selector");
         await Expect(root).ToHaveClassAsync(HasClass("bit-ptr-flw"));
         await Expect(root).ToHaveCSSAsync("width", "500px");
-        await Expect(Page.Locator("#selector-scroller")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
+        if (await HasOverscrollBehaviorAsync()) await Expect(Page.Locator("#selector-scroller")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
 
         var (x, y) = await PullStartPointAsync("#ptr-selector");
         await MousePullAsync(x, y, 150);
@@ -281,7 +281,7 @@ public class BitPullToRefreshE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         await Expect(Page.Locator("#ptr-element")).ToHaveCSSAsync("width", "300px");
-        await Expect(Page.Locator("#element-scroller")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
+        if (await HasOverscrollBehaviorAsync()) await Expect(Page.Locator("#element-scroller")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
 
         var (x, y) = await PullStartPointAsync("#ptr-element");
         await MousePullAsync(x, y + 40, 150);
@@ -425,7 +425,7 @@ public class BitPullToRefreshE2ETests : E2ETestBase
         await Expect(root).Not.ToHaveClassAsync(HasClass("bit-dis"));
         await Page.Locator("#disabled-anchor").EvaluateAsync("el => el.scrollTop = 0");
         if (await HasDirectionalPanningAsync()) await Expect(root).ToHaveCSSAsync("touch-action", "pan-x pan-down pinch-zoom");
-        await Expect(Page.Locator("#disabled-anchor")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
+        if (await HasOverscrollBehaviorAsync()) await Expect(Page.Locator("#disabled-anchor")).ToHaveCSSAsync("overscroll-behavior-y", "contain");
 
         (x, y) = await PullStartPointAsync("#ptr-disabled", fromTop: 40);
         await MousePullAsync(x, y, 150);
@@ -742,6 +742,9 @@ public class BitPullToRefreshE2ETests : E2ETestBase
     // Firefox and WebKit have no pan-up / pan-down touch-action values, so the one the script writes is dropped there
     // (the pull still works: its touchmove listener is not passive).
     private Task<bool> HasDirectionalPanningAsync() => Page.EvaluateAsync<bool>("() => CSS.supports('touch-action', 'pan-down')");
+
+    // Playwright's WebKit on Windows is built without overscroll-behavior (the pull still works there).
+    private Task<bool> HasOverscrollBehaviorAsync() => Page.EvaluateAsync<bool>("() => CSS.supports('overscroll-behavior', 'contain')");
 
     private async Task MousePullAsync(float x, float y, float dy, int steps = 10)
     {

@@ -77,7 +77,7 @@ public class BitInputNameContractTests : BunitTestContext
     {
         var covered = Inputs.Keys.Select(type => type.IsGenericType ? type.GetGenericTypeDefinition() : type).ToHashSet();
 
-        var missing = new[] { typeof(BitInputBase<>).Assembly, typeof(BitBlockEditor).Assembly, typeof(BitAiChat).Assembly }
+        var missing = BitPackages.ComponentAssemblies
             .SelectMany(assembly => assembly.GetExportedTypes())
             .Where(type => type.IsAbstract is false && IsInput(type) && covered.Contains(type) is false)
             .Select(type => type.Name)

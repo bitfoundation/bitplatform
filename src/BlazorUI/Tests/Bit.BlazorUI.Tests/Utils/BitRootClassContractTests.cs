@@ -26,7 +26,7 @@ namespace Bit.BlazorUI.Tests.Utils;
 [TestClass]
 public class BitRootClassContractTests
 {
-    private static readonly string[] _packages = ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.AI"];
+    private static readonly string[] _packages = BitPackages.ComponentsAndLegacy;
 
     // A root that extends another component's root, and the component it is a part of. The loaders are listed by
     // IsFamilyPart: each one's root extends the bit-ldn of the _BitLoading shell they all render into.
@@ -227,7 +227,7 @@ public class BitRootClassContractTests
 
     private static List<(string Type, string Class)> ReadRootClasses()
     {
-        var assemblies = new[] { typeof(BitButton).Assembly, typeof(BitAppShell).Assembly, typeof(Bit.BlazorUI.Legacy.BitRichTextEditorLegacy).Assembly, typeof(BitAiChat).Assembly };
+        var assemblies = BitPackages.ComponentAssembliesAndLegacy;
         var property = typeof(BitComponentBase).GetProperty("RootElementClass", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var roots = new List<(string, string)>();
 

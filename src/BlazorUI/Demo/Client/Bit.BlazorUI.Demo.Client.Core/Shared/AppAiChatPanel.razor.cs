@@ -165,18 +165,6 @@ public partial class AppAiChatPanel
         await StartChannel();
     }
 
-    // The language of a fenced block is the first word of its info string (```csharp title="x"), or none.
-    private static string? CodeBlockLanguage(BitMarkdownCodeBlockNode block)
-    {
-        var info = block.Info?.Trim();
-
-        if (info.HasValue() is false) return null;
-
-        var end = info!.IndexOfAny([' ', '\t']);
-
-        return end < 0 ? info : info[..end];
-    }
-
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         hubConnection.Reconnected -= HubConnection_Reconnected;

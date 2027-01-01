@@ -50,7 +50,7 @@ const named = {
     ChromeBackMirrored: 'arrow_forward', Clock: 'schedule', Completed: 'check_circle', DoubleChevronUp: 'keyboard_double_arrow_up',
     ErrorBadge: 'error', FavoriteStar: 'star', GotoToday: 'today', Hide3: 'visibility_off', More: 'more_horiz',
     Play: 'play_arrow', Sort: 'swap_vert', Up: 'arrow_upward', View: 'visibility',
-    // The Extras' (fabric.mdl2.bit.blazoui.extras.scss).
+    // The Extras', and those of the packages split out of it (fabric.mdl2.bit.blazoui.extras*.scss).
     ChevronLeftEnd6: 'first_page', ChevronLeftSmall: 'chevron_left', ClearFilter: 'filter_alt_off',
     ColumnOptions: 'view_column', ColumnRightTwoThirds: 'side_navigation', Copy: 'content_copy', ExcelDocument: 'table_view',
     TextDocument: 'description',
@@ -138,6 +138,8 @@ const own = new Map();
 const ownSubsets = [
     ['Bit.BlazorUI/Styles/fabric.mdl2.bit.blazoui.scss', 'bit-icon--'],
     ['Bit.BlazorUI.Extras/Styles/fabric.mdl2.bit.blazoui.extras.scss', 'bit-icon-ex--'],
+    ['Bit.BlazorUI.Extras.DataGrid/Styles/fabric.mdl2.bit.blazoui.extras.datagrid.scss', 'bit-icon-ex--'],
+    ['Bit.BlazorUI.Extras.FileManager/Styles/fabric.mdl2.bit.blazoui.extras.filemanager.scss', 'bit-icon-ex--'],
     ['Bit.BlazorUI.AI/Bit.BlazorUI.AI/Styles/fabric.mdl2.bit.blazoui.ai.scss', 'bit-icon-ai--'],
 ];
 for (const [file, prefix] of ownSubsets) {

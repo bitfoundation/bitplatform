@@ -158,39 +158,6 @@ public partial class PopularComponents
     }
 
 
-    private record GridProduct(string Name, string Category, decimal Price, int Stock);
-    private static List<GridProduct> GridProducts =
-    [
-        new("Smart Speaker", "Electronics", 89.99m, 120),
-        new("Classic Notebook", "Books", 12.50m, 340),
-        new("Eco Backpack", "Sports", 64.00m, 75),
-        new("Pro Camera", "Electronics", 899.00m, 12),
-        new("Vintage Lamp", "Home", 45.90m, 0),
-        new("Modern Jacket", "Clothing", 129.00m, 48),
-        new("Mini Drone", "Toys", 249.99m, 30),
-        new("Deluxe Blender", "Home", 159.00m, 22),
-        new("Compact Mug", "Home", 9.99m, 510),
-        new("Ultra Sneaker", "Sports", 119.00m, 64),
-    ];
-
-
-
-    private List<BitFullCalendarEvent> CalendarEvents = CreateCalendarEvents();
-    private static List<BitFullCalendarEvent> CreateCalendarEvents()
-    {
-        var today = DateTime.Today;
-        return
-        [
-            new() { Id = "1", Title = "Team Standup", StartDate = today.AddHours(9), EndDate = today.AddHours(9).AddMinutes(45), Color = "blue" },
-            new() { Id = "2", Title = "Design Review", StartDate = today.AddHours(10), EndDate = today.AddHours(11), Color = "purple" },
-            new() { Id = "3", Title = "Sprint Planning", StartDate = today.AddHours(14), EndDate = today.AddHours(15).AddMinutes(30), Color = "orange" },
-            new() { Id = "4", Title = "Tech Conference", StartDate = today.AddDays(1).AddHours(9), EndDate = today.AddDays(3).AddHours(17), Color = "green" },
-            new() { Id = "5", Title = "Product Demo", StartDate = today.AddDays(-2).AddHours(14), EndDate = today.AddDays(-2).AddHours(15), Color = "red" },
-        ];
-    }
-
-
-
     private IEnumerable<string?> SelectedDropdownValues = ["f-app", "f-ban"];
     private static List<BitDropdownItem<string>> DropdownItems =
     [

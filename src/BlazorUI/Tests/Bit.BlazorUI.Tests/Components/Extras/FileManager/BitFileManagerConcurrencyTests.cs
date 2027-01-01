@@ -741,6 +741,65 @@ public class BitFileManagerConcurrencyTests : BunitTestContext
 
 
 
+    [TestMethod]
+    public void AChangeWhileOneItemOfAJobTakesLong_IsDrawnBeforeTheItemIsOver()
+    {
+        // A job draws the changes left to it between its items: while one takes long - a large file, a slow storage - what
+        // others do is still shown.
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+        var held = provider.HoldNextDelete();
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.Instance.Working), Wait);
+
+        manager.InvokeAsync(async () => await provider.CreateFolderAsync(provider.RootId, "First")).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "First"), Wait);
+
+        // And again: the wait for the job starts over with the next change.
+        manager.InvokeAsync(async () => await provider.CreateFolderAsync(provider.RootId, "Second")).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "Second"), Wait);
+        Assert.IsTrue(manager.Instance.Working, "The delete is still under way.");
+
+        held.SetResult();
+        manager.WaitForAssertion(() => Assert.IsFalse(manager.Instance.Working), Wait);
+        CollectionAssert.AreEquivalent(new[] { "Documents", "First", "Pictures", "Second" }, Names(manager));
+    }
+
+    [TestMethod]
+    public void AFolderGoneWhileAJobRuns_DoesNotSendAnotherProviderToTheFolderItWasIn()
+    {
+        // What a change leaves to do - here, leaving the folder shown, which went - is done at once, and is of its provider:
+        // another one taking its place while the job still runs stays in the same folder of its own, which it still has.
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id)).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "notes.txt"), Wait);
+
+        var held = provider.HoldNextDelete();
+        Row(manager, "notes.txt").Click();
+        Row(manager, "notes.txt").KeyDown(Key.Delete);
+        manager.WaitForAssertion(() => Assert.IsTrue(manager.Instance.Working), Wait);
+
+        var other = Seed();
+        manager.InvokeAsync(() => provider.Raise(BitFileManagerChange.Deleted(provider.Find("Documents")!.Id, provider.RootId))).Wait();
+        manager.WaitForAssertion(() => Assert.AreEqual(provider.RootId, manager.Instance.Folder?.Id), Wait);
+        Assert.IsTrue(manager.Instance.Working, "The folder was left without waiting for the job.");
+
+        manager.Render(p => p.Add(c => c.Provider, other));
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "readme.md" }, Names(manager)), Wait);
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(other.Find("Documents")!.Id)).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "notes.txt" }, Names(manager)), Wait);
+
+        manager.InvokeAsync(async () => await other.CreateFolderAsync(other.Find("Documents")!.Id, "Later")).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Later", "Reports", "notes.txt" }, Names(manager)), Wait);
+        Assert.AreEqual("Documents", manager.Instance.Folder?.Name, "The other provider was sent out of a folder it still has.");
+        held.SetResult();
+    }
+
+
+
     // The in-memory provider, whose answers are held back once they are made: what it reads or does is of the moment it was
     // asked, and arrives when the test says so. It ignores the token meanwhile, as a provider may.
     private sealed class HeldProvider : BitFileManagerMemoryProvider

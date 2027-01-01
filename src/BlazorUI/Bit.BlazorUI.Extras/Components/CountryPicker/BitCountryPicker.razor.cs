@@ -39,6 +39,8 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     // How many times the page gave the field its parameters, any of which the rows of the list may show.
     private int _parametersVersion;
+    // The version of the parameters the list was last drawn with while it was open.
+    private int _listVersion;
 
     private string _LabelId => field ??= $"BitCountryPicker-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitCountryPicker-{UniqueId}-error";
@@ -605,6 +607,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Ahead of anything awaited, which lets the letters typed while the list was drawn in.
+        _list.TypeAheadRendered();
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -633,6 +638,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             }
 
             await ToggleCallout();
+
+            // Not waited for: the focus and the scroll below do not depend on it.
+            _ = _list.TypeAheadOpenedAsync(_js);
 
             // The open list is driven from whichever element carries aria-activedescendant, so the focus is put on
             // it: the search box when there is one, and the field itself when there is not - a callout opened
@@ -774,9 +782,14 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
     // (translated names, say) can bind a Value that is a different instance of the same country.
     // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
     // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
-    // the field renders with every key pressed in it.
+    // the field renders with every key pressed in it. A closed list, which nobody sees, does not follow what the page
+    // sets: the render that opens it again brings its rows up to date, before the callout shows.
     private RenderFragment ListContent()
-        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, CurrentValue, _parametersVersion), ListFragment);
+    {
+        if (IsCalloutShown) _listVersion = _parametersVersion;
+
+        return BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, CurrentValue, _listVersion), ListFragment);
+    }
 
     private RenderFragment RowsFragment(ListState list) => builder =>
     {
@@ -1065,7 +1078,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // otherwise leave it at -1, making the first Enter select nothing.
         ResetActiveIndexToSelection();
 
-        _list.ResetTypeAhead();
+        _list.TypeAheadOpening();
 
         // The key the list was opened with is applied before anything is awaited. The keys pressed while the open's round
         // trips run are answered by the list that is already open, so the first key, applied after them, would land out of

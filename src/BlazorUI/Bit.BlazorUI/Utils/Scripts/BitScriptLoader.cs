@@ -134,9 +134,12 @@ internal static class BitScriptLoader
         return true;
     }
 
-    private static async Task ImportAsync(IJSRuntime jsRuntime, RuntimeState state, BitLazyScriptModule module, CancellationToken cancellationToken, HashSet<BitLazyScriptModule> visiting)
+    // The importing modules are the ones this one is imported for, up to the one a call asked for: two packages using each
+    // other's scripts would otherwise wait for each other forever. They are the way down to this module alone, never every
+    // module met so far: one a neighbour is still importing has to be waited for here too.
+    private static async Task ImportAsync(IJSRuntime jsRuntime, RuntimeState state, BitLazyScriptModule module, CancellationToken cancellationToken, BitLazyScriptModule[] importing)
     {
-        if (state.Loaded.ContainsKey(module) || visiting.Add(module) is false) return;
+        if (state.Loaded.ContainsKey(module) || importing.Contains(module)) return;
 
         var package = module.Package;
 
@@ -146,15 +149,26 @@ internal static class BitScriptLoader
         if (package.Boot is not null)
         {
             await Import(jsRuntime, state, UrlOf(package, package.Boot)).WaitAsync(cancellationToken).ConfigureAwait(false);
-            foreach (var booted in package.Modules.Where(m => m.Boot).SelectMany(m => m.Closure)) state.Loaded[booted] = true;
+
+            // The boot scripts themselves, and not what they import: the map is the untrimmed one, while a trimmed app's
+            // boot module imports only the boot scripts it kept (a 'markup' one whose markup the app never writes is left
+            // out), so the scripts only those import were never run. Within the package a script imports what it uses
+            // itself; a script of another package calling into one (Utils.notifyDotNet, from a package split out of
+            // Extras, when BitScrollToTop was trimmed away) has it imported here, at the cost of one import call where it
+            // had run after all.
+            foreach (var booted in package.Modules.Where(m => m.Boot)) state.Loaded[booted] = true;
 
             // A script the boot module imports (Utils.Keys, the theme) has nothing left to import.
             if (state.Loaded.ContainsKey(module)) return;
         }
 
-        foreach (var external in ExternalModulesOf(module))
+        // Together, since none of them waits for another: each imports what it uses itself. One after the other, a first use
+        // would take a round trip per script.
+        var externals = ExternalModulesOf(module);
+        if (externals.Length > 0)
         {
-            await ImportAsync(jsRuntime, state, external, cancellationToken, visiting).ConfigureAwait(false);
+            BitLazyScriptModule[] path = [.. importing, module];
+            await Task.WhenAll(externals.Select(external => ImportAsync(jsRuntime, state, external, cancellationToken, path))).ConfigureAwait(false);
         }
 
         // The import itself is shared and never cancelled by one caller's token; each caller only stops waiting for it.

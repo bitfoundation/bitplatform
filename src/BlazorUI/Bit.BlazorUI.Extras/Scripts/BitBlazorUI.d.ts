@@ -7,26 +7,15 @@
 declare namespace BitBlazorUI.Utils {
     function isComposingKey(e: KeyboardEvent | InputEvent): boolean;
     function isFocusableElement(el: HTMLElement): boolean;
-    function getFocusables(container: ParentNode): HTMLElement[];
-    function firstFocusable(container: ParentNode, skip?: (el: HTMLElement) => boolean): HTMLElement | null;
     function findFocusable(scope: ParentNode, from: Node, forward: boolean, skip?: (el: HTMLElement) => boolean): HTMLElement | null;
-    function isInNestedSurface(node: Node | null, boundary: Element): boolean;
     function setupFocusTrap(elementId: string, anchorId?: string | null): void;
     function disposeFocusTrap(elementId: string): void;
     function storeFocus(key: string, scopeId?: string | null): boolean;
     function restoreFocus(key: string, onlyWhenLost: boolean, scopeId?: string | null): boolean;
-    function isInteractive(el: Element): boolean;
     function isRtl(element: HTMLElement): boolean;
     function invokeDotNet<T = any>(dotnetObj: DotNetObject, method: string, ...args: any[]): Promise<T>;
     function notifyDotNet(dotnetObj: DotNetObject, method: string, ...args: any[]): Promise<void>;
     function addEscapeGesture(takes: () => boolean): void;
     function removeEscapeGesture(takes: () => boolean): void;
     function escapeClaimer(e: Event): Element | null;
-}
-
-// The core's file input, whose files the file manager sends straight to an upload target itself.
-declare namespace BitBlazorUI {
-    class FileInput {
-        static openReadStream(id: string, fileId: string): File;
-    }
 }

@@ -356,6 +356,21 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         await Expect(Root("tzp-nosearch").Locator(".bit-tzp-lvr")).ToHaveTextAsync(new Regex("Tehran"));
     }
 
+    // The pause that starts a new term is the user's: on a slow device the list takes longer than it to be drawn, and the
+    // letters typed meanwhile, heard only after that, still carry on the term of the letter that opened it.
+    [TestMethod]
+    public async Task NoSearchBox_LettersTypedWhileASlowListIsDrawn_CarryTheTypeAheadOn()
+    {
+        await OpenAsync(Route);
+
+        await Field("tzp-nosearch").FocusAsync();
+        await SlowDownTheNextRenderOfAsync("[role=option]", 1500);
+        await TypeAheadOfThePageAsync("teh");
+        var callout = await CalloutAsync("tzp-nosearch");
+        await Expect(callout.Locator(".bit-tzp-act .bit-tzp-inm")).ToHaveTextAsync("Tehran");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__e2eSlowRenders"));
+    }
+
     [TestMethod]
     public async Task NoWrapNavigation_StopsAtTheEndsAndWrappingIsTheDefault()
     {
@@ -491,7 +506,7 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
 
         await Expect(Root("tzp-readonly")).ToHaveClassAsync(HasClass("bit-tzp-rdo"));
         await Expect(Field("tzp-readonly")).ToHaveAttributeAsync("aria-readonly", "true");
-        await Field("tzp-readonly").ClickAsync();
+        await PressWithFocusAsync(Field("tzp-readonly"));
         await Expect(Field("tzp-readonly")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Page.Keyboard.PressAsync("a");
@@ -928,6 +943,7 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         var callout = await CalloutAsync("tzp-controlled");
         await Expect(callout).ToBeVisibleAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("True");
+        await Expect(callout.Locator("input[role=combobox]")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("False");
@@ -1072,6 +1088,8 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         await Field(id).ClickAsync();
         var callout = await CalloutAsync(id);
         await Expect(callout).ToBeVisibleAsync();
+        // WebKit gives the focus to no button a click lands on, so there a key has nowhere to go until the list takes it.
+        if (IsWebKit) await Expect(Page.Locator("[role=combobox]:focus")).ToHaveCountAsync(1);
         return callout;
     }
 

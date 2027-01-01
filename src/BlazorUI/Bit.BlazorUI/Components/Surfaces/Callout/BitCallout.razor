@@ -83,7 +83,7 @@
 }
 
 <div @onclick="HandleOnCalloutClick"
-     @onkeydown="@(EscapeClaim is not null && _escapeRegistered is false ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnCalloutKeyDown) : default)"
+     @onkeydown="@(EscapeClaim is not null && _escapeListening is false ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnCalloutKeyDown) : default)"
      @onmouseenter="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter) : default)"
      @onmouseleave="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
      id="@_ContentId"

@@ -43,7 +43,7 @@ public class BitInputErrorContractTests : BunitTestContext
         ["Bit.BlazorUI/Components/Inputs/FileUpload/BitFileUpload.scss", ".bit-upl-erm", "--bit-FileUpload-invalid-color"],
         ["Bit.BlazorUI/Components/Inputs/OtpInput/BitOtpInput.scss", ".bit-otp-erm", "--bit-OtpInput-invalid-color"],
         ["Bit.BlazorUI/Components/Inputs/TagsInput/BitTagsInput.scss", ".bit-tgi-erm", "--bit-TagsInput-invalid-color"],
-        ["Bit.BlazorUI.Extras/Components/BlockEditor/BitBlockEditor.scss", ".bit-bke-erm", "--bit-BlockEditor-invalid-color"],
+        ["Bit.BlazorUI.Extras.Editors/Components/BlockEditor/BitBlockEditor.scss", ".bit-bke-erm", "--bit-BlockEditor-invalid-color"],
         ["Bit.BlazorUI.Extras/Components/CodeEditor/BitCodeEditor.scss", ".bit-cde-erm", "--bit-CodeEditor-invalid-color"]
     ];
 

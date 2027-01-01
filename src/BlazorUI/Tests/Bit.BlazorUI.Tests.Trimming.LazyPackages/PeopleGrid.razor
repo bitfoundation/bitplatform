@@ -1,0 +1,12 @@
+﻿<BitDataGrid @ref="_grid" Items="_people" ShowExcelExport>
+    <BitDataGridColumn Property="p => p.Name" />
+    <BitDataGridColumn Property="p => p.Born" />
+</BitDataGrid>
+
+@code {
+    private BitDataGrid<Person>? _grid;
+
+    private readonly List<Person> _people = [new("Ada", 1815), new("Grace", 1906)];
+
+    private sealed record Person(string Name, int Born);
+}

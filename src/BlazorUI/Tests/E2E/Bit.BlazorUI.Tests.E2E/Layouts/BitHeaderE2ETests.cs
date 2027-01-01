@@ -541,6 +541,7 @@ public class BitHeaderE2ETests : E2ETestBase
     public async Task Translucent_BlursWhatPassesBehindAFillHeader()
     {
         await OpenAsync("/e2e/header");
+        await AllowTransparencyAsync();
 
         var header = Page.Locator("#translucent-header");
         await Expect(header).ToHaveClassAsync(HasClass("bit-hdr-trs"));
@@ -572,7 +573,7 @@ public class BitHeaderE2ETests : E2ETestBase
         AssertClose(1, (await BoxAsync("#skip-header .bit-hdr-skp")).W, "visually hidden until focused");
 
         await Page.Locator("#btn-before-skip").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(skip);
         await Expect(skip).ToBeFocusedAsync();
         Assert.IsTrue((await BoxAsync("#skip-header .bit-hdr-skp")).W > 50, "visible once focused");
         await Expect(skip).ToHaveCSSAsync("background-color", await ResolveAsync("background-color", "var(--bit-clr-pri)"));
@@ -743,6 +744,7 @@ public class BitHeaderE2ETests : E2ETestBase
     public async Task CssVariables_DisabledTranslucentAndSkipLinkVariables()
     {
         await OpenAsync("/e2e/header");
+        await AllowTransparencyAsync();
 
         await Expect(Page.Locator("#var-disabled")).ToHaveCSSAsync("color", "rgb(11, 12, 13)");
         await Expect(Page.Locator("#var-disabled")).ToHaveCSSAsync("background-color", "rgb(14, 15, 16)");

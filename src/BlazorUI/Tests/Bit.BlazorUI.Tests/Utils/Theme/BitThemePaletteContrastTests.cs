@@ -279,7 +279,7 @@ public sealed class BitThemePaletteContrastTests
     [DataRow("Cupertino", "colors.cupertino-dark.scss")]
     public void ThePageTextMeetsTheTextContrastFloorOverAMarkedSortableItem(string paletteFolder, string paletteFile)
     {
-        var stylesheet = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "Sortable", "BitSortable.scss");
+        var stylesheet = SourceFiles.Read("Bit.BlazorUI", "Components", "Lists", "Sortable", "BitSortable.scss");
         foreach (var state in new[] { "selected", "swap" })
         {
             StringAssert.Contains(stylesheet, $"var(--bit-Sortable-{state}-background, #{{$clr-pri-tint}})", $"The {state} item is no longer washed with the primary's tint, which this test reads.");

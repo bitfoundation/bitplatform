@@ -1604,6 +1604,38 @@ public class BitDatePickerTests : BunitTestContext
         Assert.HasCount(1, component.FindAll(".bit-dtp-twp"));
     }
 
+    [TestMethod,
+        DataRow(true),
+        DataRow(false)
+    ]
+    public void BitDatePickerTimePickerOverlayShouldTakeTheFocusAsItOpensAndHandItToADayAsItCloses(bool showMonthPicker)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // With the month picker shown, the clock takes its place and the day grid stays on screen beside it.
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.ShowTimePickerAsOverlay, true);
+            parameters.Add(p => p.ShowMonthPicker, showMonthPicker);
+            parameters.Add(p => p.ShowTimePickerTitle, "Open the clock");
+            parameters.Add(p => p.HideTimePickerTitle, "Close the clock");
+        });
+
+        component.Find("button[aria-label='Open the clock']").Click();
+
+        Assert.AreEqual(showMonthPicker, component.FindAll(".bit-dtp-dwp").Count > 0);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+
+        component.Find("button[aria-label='Close the clock']").Click();
+
+        Assert.IsEmpty(component.FindAll(".bit-dtp-twp"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+    }
+
     [TestMethod]
     public void BitDatePickerHiddenMonthPickerShouldNotRenderTheMonthTitleAsAToggle()
     {
@@ -3613,6 +3645,65 @@ public class BitDatePickerTests : BunitTestContext
         // ...and brought onto the grid the step lays over the day once the field is committed.
         hourInput.Change("7");
         Assert.AreEqual(6, value!.Value.Hour);
+    }
+
+    [TestMethod]
+    public void BitDatePickerTypedHourShouldBeCommittedByTheBlurWhereNoChangeEventComes()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        DateTimeOffset? value = new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Add(p => p.MaxDate, new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero));
+            parameters.Bind(p => p.Value, value, v => value = v);
+        });
+
+        // WebKit fires no change event for a field the render has rewritten since it was typed in.
+        component.FindAll(".bit-dtp-tin")[0].Input("25");
+        Assert.AreEqual(new TimeSpan(23, 0, 0), value!.Value.TimeOfDay);
+
+        component.FindAll(".bit-dtp-tin")[0].Blur();
+        Assert.AreEqual(new TimeSpan(10, 30, 0), value!.Value.TimeOfDay);
+    }
+
+    [TestMethod]
+    public void BitDatePickerBlurShouldLeaveATimeTypedBackOrAlreadyCommittedAlone()
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var changes = 0;
+        DateTimeOffset? value = new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero);
+
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.HourStep, 3);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
+            parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
+            parameters.Bind(p => p.Value, value, v => { value = v; changes++; });
+        });
+
+        // Ten is off the grid of the step, and is left there: what was typed back is no edit to commit.
+        component.FindAll(".bit-dtp-tin")[0].Input("1");
+        component.FindAll(".bit-dtp-tin")[0].Input("10");
+        component.FindAll(".bit-dtp-tin")[0].Blur();
+        Assert.AreEqual(10, value!.Value.Hour);
+
+        component.FindAll(".bit-dtp-tin")[0].Input("7");
+        component.FindAll(".bit-dtp-tin")[0].Change("7");
+        Assert.AreEqual(6, value!.Value.Hour);
+
+        var committed = changes;
+        component.FindAll(".bit-dtp-tin")[0].Blur();
+        Assert.AreEqual(6, value!.Value.Hour);
+        Assert.AreEqual(committed, changes);
     }
 
     [TestMethod,

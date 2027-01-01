@@ -7,7 +7,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
 /// <summary>
 /// What the BitResourceTimeline tests stand the browser side in with. The engine answers <c>setup</c> and
-/// <c>setOptions</c> with the layout it works with, an internal record struct of the Extras assembly the component reads
+/// <c>setOptions</c> with the layout it works with, an internal record struct of the Scheduling assembly the component reads
 /// from a <see cref="JsonElement"/>, so the tests build it by reflection and hand bUnit its JSON.
 /// </summary>
 internal static class BitResourceTimelineTestInterop

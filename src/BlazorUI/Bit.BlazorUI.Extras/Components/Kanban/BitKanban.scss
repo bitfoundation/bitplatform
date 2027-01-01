@@ -159,7 +159,8 @@ $kbn-cnt-private-properties: cnt-clr, cnt-fw;
     padding: var(--bit-Kanban-item-padding, #{spacing(1)});
     border-radius: var(--bit-Kanban-item-border-radius, #{$shp-radius-control});
     border-color: var(--bit-Kanban-item-border-color, #{$clr-brd-sec});
-    background-color: var(--bit-Kanban-item-background, #{$clr-bg-pri});
+    // A card picked up takes the background BitSortable gives it.
+    background-color: var(--bit-srt-chs-bg, var(--bit-Kanban-item-background, #{$clr-bg-pri}));
 }
 
 // The content of a card of a read-only board with ItemsPerColumn: where the focus goes when Show more draws the card,

@@ -7,3 +7,4 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 BITBC001 | BitBlazorUI.BreakingChanges | Error | BitBreakingChangesAnalyzer
 BITBC002 | BitBlazorUI.BreakingChanges | Error | BitBreakingChangesAnalyzer
+BITBC003 | BitBlazorUI.BreakingChanges | Error | BitBreakingChangesAnalyzer

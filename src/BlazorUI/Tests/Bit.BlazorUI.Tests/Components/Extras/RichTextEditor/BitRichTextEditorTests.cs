@@ -2159,7 +2159,7 @@ public class BitRichTextEditorTests : BunitTestContext
     [TestMethod]
     public void BitRichTextEditorShouldHaveAScriptCaseForEveryCommand()
     {
-        var script = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "RichTextEditor", "BitRichTextEditor.ts");
+        var script = SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "RichTextEditor", "BitRichTextEditor.ts");
 
         foreach (var command in Enum.GetValues<BitRichTextEditorCommand>())
         {

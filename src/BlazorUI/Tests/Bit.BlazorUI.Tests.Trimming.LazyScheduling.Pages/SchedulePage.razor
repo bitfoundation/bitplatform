@@ -1,0 +1,44 @@
+﻿@page "/schedule"
+
+@* Nothing of the Scheduling package is registered at startup, and nothing has to be: the calendar and the timeline render
+   with the core's services alone. *@
+<div id="schedule-ready">
+    <BitFullCalendar Events="_events" DefaultView="BitFullCalendarView.Week" DefaultDate="_day" />
+
+    <div style="height: 240px">
+        <BitResourceTimeline Config="_planning" OnSelectionChanged="(BitResourceTimelineAllocation[] bars) => _selected = bars.Length">
+            <ResourceTemplate Context="row">@row.Resource.Name</ResourceTemplate>
+        </BitResourceTimeline>
+    </div>
+    <p id="timeline-selection">@_selected selected</p>
+</div>
+
+@code {
+    private static readonly DateTime _day = new(2026, 1, 2);
+
+    private int _selected;
+
+    private readonly List<BitFullCalendarEvent> _events =
+    [
+        new() { Id = "standup", Title = "Standup", StartDate = _day.AddHours(9), EndDate = _day.AddHours(10) },
+    ];
+
+    private readonly BitResourceTimelineConfig _planning = new()
+    {
+        // The range starts on the day of the shift, so its bar is in view as the timeline opens.
+        StartDate = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero),
+        EndDate = new DateTimeOffset(2026, 1, 8, 0, 0, 0, TimeSpan.Zero),
+        Resources = [new() { Id = "crew", Name = "Crew" }, new() { Id = "ada", Name = "Ada", ParentId = "crew" }],
+        Allocations =
+        [
+            new()
+            {
+                Id = "shift-1",
+                ResourceId = "ada",
+                StartTime = new DateTimeOffset(2026, 1, 2, 8, 0, 0, TimeSpan.Zero),
+                EndTime = new DateTimeOffset(2026, 1, 2, 16, 0, 0, TimeSpan.Zero),
+                Texts = new() { TopCenter = "Early shift" },
+            },
+        ],
+    };
+}

@@ -28,12 +28,20 @@ namespace Bit.BlazorUI.Analyzers;
 /// all, so the .razor files are read for it directly, outside the C# the generated code maps back to them. C# that names
 /// a type or a member that is gone already fails to compile; there the diagnostic only adds what to write instead.
 /// </para>
+/// <para>
+/// A type that moved to another package (a component of Bit.BlazorUI.Extras.Scheduling, once Bit.BlazorUI.Extras') keeps
+/// its name and namespace, so it is matched like a type that is gone - where the name does not bind - in a compilation that
+/// does not reference the package it ships in now: there its tag is an unknown element too. It is reported as a move
+/// (BITBC003), naming that package. Where the package is referenced, a name that does not bind is a using left out, which
+/// the compiler reports.
+/// </para>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
 {
     public const string MemberDiagnosticId = "BITBC001";
     public const string TypeDiagnosticId = "BITBC002";
+    public const string MovedDiagnosticId = "BITBC003";
 
     private const string HelpLink = "https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/BreakingChanges.md";
 
@@ -55,6 +63,16 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "The tag of a component that no longer exists compiles with only the warning RZ10012 and renders as an unknown HTML element. Replace it as the message says. Turn the check off with <BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer> in the project file.",
+        helpLinkUri: HelpLink);
+
+    public static readonly DiagnosticDescriptor MovedRule = new(
+        MovedDiagnosticId,
+        title: "A component or type that moved to another bit BlazorUI package is used without that package",
+        messageFormat: "'{0}' moved to the {1} package in bit BlazorUI {2}. {3}",
+        category: "BitBlazorUI.BreakingChanges",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The component or type kept its name and namespace but ships in another package now, which the project does not reference: its tag compiles with only the warning RZ10012 and renders as an unknown HTML element. Add the package the message names, and link its stylesheet (and its script, where the app links the bundles). Turn the check off with <BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer> in the project file.",
         helpLinkUri: HelpLink);
 
     /// <summary>A tag that may be a component's in a .razor file: its namespace when written fully qualified, its name.</summary>
@@ -80,7 +98,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
     /// <summary>For tests: an analyzer of the given changes rather than of the embedded ones.</summary>
     public BitBreakingChangesAnalyzer(BitBreakingChanges changes) => _changes = changes;
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(MemberRule, TypeRule);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(MemberRule, TypeRule, MovedRule);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -89,8 +107,12 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(start =>
         {
-            // Nothing to look for in a project that does not reference the packages.
-            if (start.Compilation.ReferencedAssemblyNames.Any(a => a.Name.StartsWith("Bit.BlazorUI", StringComparison.Ordinal)) is false) return;
+            // Nothing to look for in a project that does not reference the packages. The ones it references are read once
+            // here, for every name of a moved type to be looked up in (ReferencesItsPackage) rather than scan the references.
+            var packages = new HashSet<string>(start.Compilation.ReferencedAssemblyNames.Select(a => a.Name)
+                                                    .Where(n => n.StartsWith("Bit.BlazorUI", StringComparison.Ordinal)),
+                                               StringComparer.Ordinal);
+            if (packages.Count == 0) return;
 
             // The tree generated for each .razor file and the .razor file of each tree, indexed once per compilation rather
             // than searched once per file: an app of a thousand components would otherwise compare a million paths.
@@ -99,8 +121,8 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
             var generated = new Lazy<PathIndex<SyntaxTree>>(() => new PathIndex<SyntaxTree>(RazorTrees(compilation)), LazyThreadSafetyMode.PublicationOnly);
             var files = new Lazy<PathIndex<AdditionalText>>(() => new PathIndex<AdditionalText>(additionalFiles.Select(f => (f.Path, f))), LazyThreadSafetyMode.PublicationOnly);
 
-            start.RegisterSemanticModelAction(ctx => AnalyzeTree(ctx, files.Value));
-            start.RegisterAdditionalFileAction(ctx => AnalyzeRazorFile(ctx, generated.Value));
+            start.RegisterSemanticModelAction(ctx => AnalyzeTree(ctx, files.Value, packages));
+            start.RegisterAdditionalFileAction(ctx => AnalyzeRazorFile(ctx, generated.Value, packages));
         });
     }
 
@@ -148,7 +170,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
         public int? RazorTag { get; } = razorTag;
     }
 
-    private void AnalyzeTree(SemanticModelAnalysisContext ctx, PathIndex<AdditionalText> files)
+    private void AnalyzeTree(SemanticModelAnalysisContext ctx, PathIndex<AdditionalText> files, HashSet<string> packages)
     {
         var model = ctx.SemanticModel;
         var tree = model.SyntaxTree;
@@ -179,7 +201,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
                     AnalyzeInitializer(ctx, model, assignment, left);
                     break;
                 case IdentifierNameSyntax or GenericNameSyntax:
-                    AnalyzeTypeName(ctx, model, (SimpleNameSyntax)node);
+                    AnalyzeTypeName(ctx, model, (SimpleNameSyntax)node, packages);
                     break;
             }
         }
@@ -536,10 +558,11 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
     private static ITypeSymbol? Unwrap(ITypeSymbol? type)
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;
 
-    private void AnalyzeTypeName(SemanticModelAnalysisContext ctx, SemanticModel model, SimpleNameSyntax node)
+    private void AnalyzeTypeName(SemanticModelAnalysisContext ctx, SemanticModel model, SimpleNameSyntax node, HashSet<string> packages)
     {
         var name = node.Identifier.ValueText;
         if (_changes.TypesByName.TryGetValue(name, out var change) is false) return;
+        if (ReferencesItsPackage(change, packages)) return;
 
         switch (node.Parent)
         {
@@ -558,8 +581,23 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
 
         if (IsResolved(model, node, ctx)) return;
 
-        ctx.ReportDiagnostic(Diagnostic.Create(TypeRule, node.GetLocation(), name, change.Since, change.Hint));
+        ctx.ReportDiagnostic(TypeDiagnostic(change, node.GetLocation(), name));
     }
+
+    /// <summary>
+    /// Whether <paramref name="change"/> is a move to a package the compilation references (<paramref name="packages"/>, the
+    /// bit BlazorUI assemblies it references). A name of it that does not bind there is a slip of the app's own - a
+    /// <c>using Bit.BlazorUI</c> or an <c>@using</c> left out - which the compiler reports, and telling the app to add the
+    /// package it has would send it the wrong way.
+    /// </summary>
+    private static bool ReferencesItsPackage(BitBreakingChange change, HashSet<string> packages)
+        => change.IsMoved && packages.Contains(change.Package);
+
+    /// <summary>The diagnostic of a type or component that is gone (BITBC002), or of one that moved to another package (BITBC003).</summary>
+    private static Diagnostic TypeDiagnostic(BitBreakingChange change, Location location, string name)
+        => change.IsMoved
+               ? Diagnostic.Create(MovedRule, location, name, change.Package, change.Since, change.Hint)
+               : Diagnostic.Create(TypeRule, location, name, change.Since, change.Hint);
 
     /// <summary>Whether <paramref name="expression"/> is the packages' namespace, however written: Bit.BlazorUI, global::Bit.BlazorUI, an alias of it.</summary>
     private static bool IsPackagesNamespace(SemanticModel model, ExpressionSyntax expression, SemanticModelAnalysisContext ctx)
@@ -587,7 +625,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
 
     // ---- the tags of removed components in .razor files ----------------------------------------------------------------
 
-    private void AnalyzeRazorFile(AdditionalFileAnalysisContext ctx, PathIndex<SyntaxTree> generated)
+    private void AnalyzeRazorFile(AdditionalFileAnalysisContext ctx, PathIndex<SyntaxTree> generated, HashSet<string> packages)
     {
         var path = ctx.AdditionalFile.Path;
         if (path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) is false) return;
@@ -604,6 +642,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
         {
             var name = tag.Groups[2].Value;
             if (_changes.TypesByName.TryGetValue(name, out var change) is false || change.Component is false) continue;
+            if (ReferencesItsPackage(change, packages)) continue;
             // <Bit.BlazorUI.BitProModal> is the packages' component as much as <BitProModal>; another namespace's is not.
             if (tag.Groups[1].Length > 0 && tag.Groups[1].Value != "Bit.BlazorUI.") continue;
 
@@ -618,7 +657,7 @@ public sealed class BitBreakingChangesAnalyzer : DiagnosticAnalyzer
 
             var span = new TextSpan(tag.Groups[2].Index, name.Length);
             var location = Location.Create(path, span, text.Lines.GetLinePositionSpan(span));
-            ctx.ReportDiagnostic(Diagnostic.Create(TypeRule, location, name, change.Since, change.Hint));
+            ctx.ReportDiagnostic(TypeDiagnostic(change, location, name));
         }
     }
 

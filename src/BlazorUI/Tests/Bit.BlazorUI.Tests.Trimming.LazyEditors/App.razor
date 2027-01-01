@@ -1,0 +1,57 @@
+﻿@using System.Reflection
+@using Microsoft.AspNetCore.Components.WebAssembly.Services
+@inject LazyAssemblyLoader AssemblyLoader
+
+@* The editor's page lives in a library of its own, lazy-loaded with the Editors package: the router learns of it
+   once OnNavigateAsync has loaded it, before it routes to /edit. The app's params of the Markdown viewer are given by their
+   name alone, so the BitParams rendered here at startup loads nothing of the package: they are made once the Markdown viewer
+   renders. *@
+<BitParams Parameters="_params">
+    <Router AppAssembly="typeof(App).Assembly"
+            AdditionalAssemblies="_lazyLoaded"
+            OnNavigateAsync="OnNavigateAsync">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" />
+        </Found>
+        <Navigating>
+            <p id="edit-loading">Loading the editor...</p>
+        </Navigating>
+        <NotFound>
+            <p>Nothing here.</p>
+        </NotFound>
+    </Router>
+</BitParams>
+
+@code {
+    // Set only where the assemblies are marked (the project file): loading an assembly that is not marked throws.
+    private static readonly bool LazyLoadsEditors = AppContext.TryGetSwitch("Bit.BlazorUI.Tests.Trimming.LazyEditors.LazyLoadsEditors", out var on) && on;
+
+    private readonly List<Assembly> _lazyLoaded = [];
+
+    private readonly IBitComponentParams[] _params = [new BitDeferredParams(BitMarkdownViewerParams.ParamName, () => new BitMarkdownViewerParams { Class = "app-viewer" })];
+
+    private async Task OnNavigateAsync(NavigationContext context)
+    {
+        // The path is the one navigated to, its query and fragment included: /edit?draft=2 and /edit/notes open
+        // the editor as well.
+        var path = context.Path.Split('?', '#')[0].Trim('/');
+
+        if ((path.Equals("edit", StringComparison.OrdinalIgnoreCase) || path.StartsWith("edit/", StringComparison.OrdinalIgnoreCase))
+            && _lazyLoaded.Count == 0)
+        {
+            if (LazyLoadsEditors)
+            {
+                var assemblies = await AssemblyLoader.LoadAssembliesAsync(
+                    ["Bit.BlazorUI.Extras.Editors.wasm", "Bit.BlazorUI.Tests.Trimming.LazyEditors.Pages.wasm"]);
+
+                _lazyLoaded.AddRange(assemblies);
+            }
+            else
+            {
+                // Loaded with the app (an AOT build). It is named, not reached through one of its types: naming a type
+                // here would load the library at startup in the builds that lazy-load it.
+                _lazyLoaded.Add(Assembly.Load("Bit.BlazorUI.Tests.Trimming.LazyEditors.Pages"));
+            }
+        }
+    }
+}

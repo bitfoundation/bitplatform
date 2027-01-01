@@ -1,0 +1,14 @@
+﻿@* What a BitLazyLoad shows in its ErrorTemplate where its package could not be downloaded, with a way to try again. *@
+@if (Error is not null)
+{
+    <BitStack Gap="0.5rem" FitHeight role="alert">
+        <BitText Typography="BitTypography.Body2">@Message</BitText>
+        <BitButton Size="BitSize.Small" Variant="BitVariant.Outline" OnClick="Error.RetryAsync">Try again</BitButton>
+    </BitStack>
+}
+
+@code {
+    [Parameter] public BitLazyLoadError? Error { get; set; }
+
+    [Parameter] public string Message { get; set; } = "This content could not be downloaded.";
+}

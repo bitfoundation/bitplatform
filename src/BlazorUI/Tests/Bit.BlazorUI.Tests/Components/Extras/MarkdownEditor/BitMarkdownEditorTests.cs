@@ -91,6 +91,58 @@ public class BitMarkdownEditorTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task AnEditShouldChangeTheValueAsTheWholeTextWouldAndAMissedOneShouldAskForIt()
+    {
+        var changes = new List<string?>();
+        var component = RenderComponent<BitMarkdownEditor>(parameters =>
+            parameters.Add(p => p.OnChange, EventCallback.Factory.Create(this, (string? value) => changes.Add(value))));
+        var editor = component.Instance;
+        int Asked() => Context.JSInterop.Invocations["BitBlazorUI.MarkdownEditor.reportValue"].Count;
+
+        await component.InvokeAsync(() => editor._OnChange("Hello world", 1));
+        await component.InvokeAsync(() => editor._OnChangeEdit(2, 6, 5, "there", 11));
+        await component.InvokeAsync(() => editor._OnChangeEdit(3, 11, 0, "!", 12));
+        await component.InvokeAsync(() => editor._OnChangeEdit(4, 0, 6, "", 6));
+
+        CollectionAssert.AreEqual(new[] { "Hello world", "Hello there", "Hello there!", "there!" }, changes);
+        Assert.AreEqual("there!", editor.Value);
+
+        // A blur with nothing typed since reports the same text, raised as the whole text would be.
+        await component.InvokeAsync(() => editor._OnChangeEdit(5, 6, 0, "", 6));
+        CollectionAssert.AreEqual(new[] { "there!" }, changes[4..]);
+        Assert.AreEqual(0, Asked());
+
+        // The sixth report was lost with the connection: the edit after it is of a text .NET never had.
+        await component.InvokeAsync(() => editor._OnChangeEdit(7, 0, 1, "T", 6));
+        Assert.AreEqual(5, changes.Count);
+        Assert.AreEqual("there!", editor.Value);
+        Assert.AreEqual(1, Asked());
+
+        await component.InvokeAsync(() => editor._OnChange("There?", 8));
+        await component.InvokeAsync(() => editor._OnChangeEdit(9, 5, 1, ".", 6));
+        CollectionAssert.AreEqual(new[] { "There?", "There." }, changes[5..]);
+        Assert.AreEqual(1, Asked());
+    }
+
+    [TestMethod]
+    public async Task AnEditShouldBeOfTheTextTheEditorShowsWhateverTheAppMadeOfTheLastOne()
+    {
+        // The app upper-cases what it is told; the edits go on being of what the script reported.
+        IRenderedComponent<BitMarkdownEditor> component = default!;
+        component = RenderComponent<BitMarkdownEditor>(parameters =>
+        {
+            parameters.Add(p => p.Value, "");
+            parameters.Add(p => p.ValueChanged, (string? value) => component.Render(ps => ps.Add(p => p.Value, value?.ToUpperInvariant())));
+        });
+
+        await component.InvokeAsync(() => component.Instance._OnChange("one two", 1));
+        Assert.AreEqual("ONE TWO", component.Instance.Value);
+
+        await component.InvokeAsync(() => component.Instance._OnChangeEdit(2, 7, 0, "s", 8));
+        Assert.AreEqual("ONE TWOS", component.Instance.Value);
+    }
+
+    [TestMethod]
     public void BitMarkdownEditorShouldSetValueAndCallJs()
     {
         var component = RenderComponent<BitMarkdownEditor>(parameters =>

@@ -778,6 +778,26 @@ public class BitCalloutTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitCalloutShouldCloseOnAnEscapePressedBeforeThePageListensForIt()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        component.Find(".bit-clo-acn").Click();
+
+        // The call that has the page listen is still on its way as the key goes down inside the callout.
+        var setup = Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.setupKeyboard", _ => true);
+        await component.InvokeAsync(() => component.Instance.OpenAt(10, 20));
+        component.WaitForAssertion(() => Assert.AreEqual(1, setup.Invocations.Count));
+
+        component.Find("[id$='-content']").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        component.WaitForAssertion(() => Assert.IsFalse(component.Instance.IsOpen));
+    }
+
+    [TestMethod]
     public void BitCalloutShouldNotCloseOnEscapeWhenNoDismissOnEscape()
     {
         var component = RenderComponent<BitCallout>(parameters =>

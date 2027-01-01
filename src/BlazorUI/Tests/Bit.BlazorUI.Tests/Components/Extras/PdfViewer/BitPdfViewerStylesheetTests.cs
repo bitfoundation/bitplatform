@@ -128,7 +128,7 @@ public partial class BitPdfViewerStylesheetTests
         StringAssert.Contains(stylesheet, "::highlight(bit-pdv-search-current) {");
 
         // The script no longer injects a stylesheet of its own, which no variable could have reached.
-        var script = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "PdfViewer", "BitPdfViewer.ts");
+        var script = SourceFiles.Read("Bit.BlazorUI.Extras.Pdf", "Components", "PdfViewer", "BitPdfViewer.ts");
         Assert.IsFalse(script.Contains("::highlight("), "The script still injects the highlight colors.");
     }
 
@@ -149,7 +149,7 @@ public partial class BitPdfViewerStylesheetTests
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
     }
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "PdfViewer", "BitPdfViewer.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Pdf", "Components", "PdfViewer", "BitPdfViewer.scss");
 
     [GeneratedRegex(@"^//\s+(--bit-PdfViewer-[a-z-]+)\s", RegexOptions.Multiline)]
     private static partial Regex DocumentedVariable();

@@ -473,7 +473,7 @@ public class BitComponentBaseTests : BunitTestContext
         {
             Started++;
 
-            LastRtl = await IsRtlArrowAsync(this, _js, e.Key);
+            LastRtl = await IsRtlArrowAsync(_js, e.Key);
 
             Moved++;
         }

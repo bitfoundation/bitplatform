@@ -39,7 +39,7 @@ public class BitCultureInvariantMarkupContractTests : BunitTestContext
         // the string the browser reads.
         var pattern = new Regex(@"[\w:-]+=""@\([^""]*\?\s*(-\d+\s*:\s*-?\d+|-?\d+\s*:\s*-\d+)\s*\)""");
 
-        var offenders = new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy" }
+        var offenders = BitPackages.ComponentsAndLegacy
             .SelectMany(project => Directory.EnumerateFiles(SourceFiles.GetDirectory(project), "*.razor", SearchOption.AllDirectories))
             .Where(file => file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") is false)
             .SelectMany(file => File.ReadAllLines(file).Select((line, index) => (File: file, Number: index + 1, Line: line)))

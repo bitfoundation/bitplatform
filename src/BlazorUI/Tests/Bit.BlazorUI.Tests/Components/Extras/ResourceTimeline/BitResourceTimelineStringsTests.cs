@@ -52,7 +52,7 @@ public partial class BitResourceTimelineStringsTests
     [TestMethod]
     public void BitResourceTimelineMarkupStringsShouldBeTheOnesItsMarkupReads()
     {
-        var folder = new[] { "Bit.BlazorUI.Extras", "Components", "ResourceTimeline" };
+        var folder = new[] { "Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline" };
         var razor = SourceFiles.Read([.. folder, "BitResourceTimeline.razor"]) + SourceFiles.Read([.. folder, "BitResourceTimeline.razor.cs"]);
 
         var read = Regex.Matches(razor, @"ActiveStrings\.(\w+)").Select(m => Camel(m.Groups[1].Value)).Distinct().Order(StringComparer.Ordinal).ToArray();
@@ -111,7 +111,7 @@ public partial class BitResourceTimelineStringsTests
 
     private static Dictionary<string, string> EngineDefaults()
     {
-        var engine = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimelineEngine.ts");
+        var engine = SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", "BitResourceTimelineEngine.ts");
         var block = Regex.Match(engine, @"const DEFAULT_STRINGS[^=]*= \{(.*?)\n    \};", RegexOptions.Singleline);
 
         Assert.IsTrue(block.Success, "DEFAULT_STRINGS was not found in the engine.");
@@ -121,7 +121,7 @@ public partial class BitResourceTimelineStringsTests
 
     private static string[] MarkupStrings()
     {
-        var facade = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
+        var facade = SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
         var list = Regex.Match(facade, @"const MARKUP_STRINGS = \[([^\]]*)\]");
 
         Assert.IsTrue(list.Success, "MARKUP_STRINGS was not found in the facade.");

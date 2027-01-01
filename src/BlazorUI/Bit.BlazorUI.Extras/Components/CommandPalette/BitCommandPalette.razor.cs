@@ -33,6 +33,8 @@ public partial class BitCommandPalette : BitComponentBase
     internal TimeSpan ToastCloseDelay { get; set; } = TimeSpan.FromMilliseconds(900);
 
     private readonly List<BitCommandPaletteCommand> _declarative = [];
+    // The ids of the commands above, so declaring one more looks through the others only when its id is among them.
+    private readonly HashSet<string> _declarativeIds = new(StringComparer.Ordinal);
     private readonly List<BitCommandPalettePageFrame> _pages = [];
     private readonly Dictionary<string, IReadOnlyList<BitCommandPaletteCommand>> _sourceResults = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingSources = new(StringComparer.Ordinal);
@@ -109,6 +111,12 @@ public partial class BitCommandPalette : BitComponentBase
     private (int Registry, int Declarative, IEnumerable<BitCommandPaletteCommand>? Parameter)? _snapshotKey;
     private Dictionary<string, BitCommandPaletteCommand> _allById = new(StringComparer.Ordinal);
     private HashSet<string> _parentIds = new(StringComparer.Ordinal);
+    // The snapshot the browser layer was last told the shortcuts of.
+    private List<BitCommandPaletteCommand>? _syncedSnapshot;
+    // The rows no longer match the commands (see RequestRebuild): they are built again before anything reads them.
+    private bool _rebuildPending;
+    // Counts the parameters passes: what a page changes, an instance it edits in place included, draws every row again.
+    private int _parametersVersion;
     private bool _approximate;
     private IEnumerable<BitCommandPaletteCommand>? _lastCommandsParameter;
     private List<BitCommandPaletteRow> _rows = [];
@@ -342,7 +350,15 @@ public partial class BitCommandPalette : BitComponentBase
     public string Query => _query;
 
     /// <summary>Currently highlighted command, if any.</summary>
-    public BitCommandPaletteCommand? ActiveCommand => _activeIndex >= 0 && _activeIndex < _itemRows.Count ? _itemRows[_activeIndex].Command : null;
+    public BitCommandPaletteCommand? ActiveCommand
+    {
+        get
+        {
+            EnsureRows();
+
+            return HighlightedCommand;
+        }
+    }
 
     /// <summary>Opens the palette, optionally with a query (a mode prefix is honoured) or directly on a command's page.</summary>
     public Task OpenAsync(string? query = null, string? pageCommandId = null) => OpenCoreAsync(query, pageCommandId);
@@ -385,8 +401,8 @@ public partial class BitCommandPalette : BitComponentBase
 
     protected override void OnInitialized()
     {
-        // The root page comes first: registering the DI sources below raises CommandsChanged, which rebuilds right
-        // away on the renderer's thread and needs a current page.
+        // The root page comes first: registering the DI sources below raises CommandsChanged, and rebuilding needs a
+        // current page.
         _pages.Add(new BitCommandPalettePageFrame { Title = S.Home });
 
         // An inline palette leaves opening, closing and running commands by id to the modal one: answering too would
@@ -414,7 +430,7 @@ public partial class BitCommandPalette : BitComponentBase
             }
         }
 
-        Rebuild();
+        RequestRebuild();
 
         base.OnInitialized();
     }
@@ -422,6 +438,8 @@ public partial class BitCommandPalette : BitComponentBase
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
         base.OnParametersSet();
     }
@@ -431,7 +449,7 @@ public partial class BitCommandPalette : BitComponentBase
         if (!ReferenceEquals(_lastCommandsParameter, Commands))
         {
             _lastCommandsParameter = Commands;
-            Rebuild();
+            RequestRebuild();
         }
 
         SyncBrowserOptions();
@@ -551,6 +569,7 @@ public partial class BitCommandPalette : BitComponentBase
         try
         {
             _selfRef = DotNetObjectReference.Create(this);
+            RefreshSnapshot();
             var toggles = ToggleShortcutStrings();
             var shortcuts = GlobalShortcutStrings();
             _syncedToggles = string.Join('\n', toggles);
@@ -650,10 +669,14 @@ public partial class BitCommandPalette : BitComponentBase
     {
         if (IsDisposing) return;
 
-        _declarative.RemoveAll(c => c.Id == command.Id);
+        if (_declarativeIds.Add(command.Id) is false)
+        {
+            _declarative.RemoveAll(c => c.Id == command.Id);
+        }
+
         _declarative.Add(command);
         _declarativeVersion++;
-        Rebuild();
+        RequestRebuild();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -666,10 +689,11 @@ public partial class BitCommandPalette : BitComponentBase
         // that is being torn down.
         if (IsDisposing) return;
 
-        if (_declarative.RemoveAll(c => c.Id == id) > 0)
+        if (_declarativeIds.Remove(id))
         {
+            _declarative.RemoveAll(c => c.Id == id);
             _declarativeVersion++;
-            Rebuild();
+            RequestRebuild();
             _ = InvokeAsync(StateHasChanged);
         }
     }
@@ -678,7 +702,7 @@ public partial class BitCommandPalette : BitComponentBase
 
     private void OnRegistryChanged() => _ = InvokeAsync(() =>
     {
-        Rebuild();
+        RequestRebuild();
         StateHasChanged();
     });
 
@@ -686,13 +710,13 @@ public partial class BitCommandPalette : BitComponentBase
     {
         RefreshSnapshot(force: true);
         SyncShortcuts();
-        Rebuild();
+        RequestRebuild();
         StateHasChanged();
     });
 
     private void OnHistoryChanged() => _ = InvokeAsync(() =>
     {
-        Rebuild();
+        RequestRebuild();
         StateHasChanged();
     });
 
@@ -717,6 +741,7 @@ public partial class BitCommandPalette : BitComponentBase
         // A disabled palette runs nothing, from code either.
         if (Disabled) return;
 
+        EnsureCurrent();
         await ExecuteCommandAsync(command, BitCommandPaletteExecutionTrigger.Programmatic);
         StateHasChanged();
     });
@@ -757,6 +782,8 @@ public partial class BitCommandPalette : BitComponentBase
     private async Task OpenCoreAsync(string? query, string? pageCommandId)
     {
         CancelAutoClose();
+        // The pages opened below are looked up in the snapshot.
+        EnsureSnapshot();
 
         if (Inline)
         {
@@ -1054,6 +1081,7 @@ public partial class BitCommandPalette : BitComponentBase
     {
         try
         {
+            EnsureCurrent();
             await work();
         }
         catch (Exception ex)
@@ -2813,15 +2841,14 @@ public partial class BitCommandPalette : BitComponentBase
     /// Takes one snapshot of every command source so rendering never rescans the registry per row - and only when one of
     /// them changed: the registry's version, the commands declared in markup, or the <see cref="Commands"/> parameter
     /// (a new collection; one changed in place needs <see cref="IBitCommandPaletteService.Refresh"/>). Typing never re-reads them.
-    /// Returns false when the snapshot was still current.
     /// </summary>
-    private bool RefreshSnapshot(bool force = false)
+    private void RefreshSnapshot(bool force = false)
     {
         var key = (Service.Version, _declarativeVersion, Commands);
         if (!force && _snapshotKey is { } current && current.Registry == key.Version && current.Declarative == key._declarativeVersion
             && ReferenceEquals(current.Parameter, key.Commands))
         {
-            return false;
+            return;
         }
 
         _snapshotKey = key;
@@ -2837,26 +2864,75 @@ public partial class BitCommandPalette : BitComponentBase
                 _parentIds.Add(c.Parent);
             }
         }
-
-        return true;
     }
+
+    /// <summary>
+    /// Has the rows built again by the render that follows, however many changes ask for it before then: the options of a
+    /// palette declare their commands one by one as they first render, and rebuilding for each would rank all of them once
+    /// per option. A closed palette shows no row, so its rows wait until it opens or something reads them; its
+    /// snapshot does not, since the shortcuts of its commands work while it is closed (see <see cref="EnsureCurrent"/>).
+    /// </summary>
+    private void RequestRebuild() => _rebuildPending = true;
+
+    /// <summary>Brings up to date what the palette's state calls for: the rows while it is open, the snapshot while it is closed.</summary>
+    private void EnsureCurrent()
+    {
+        if (_isOpen)
+        {
+            EnsureRows();
+        }
+        else
+        {
+            EnsureSnapshot();
+        }
+    }
+
+    private void EnsureRows()
+    {
+        // A palette on its way out, or not initialized yet, has no page to list.
+        if (_rebuildPending && IsDisposing is false && _pages.Count > 0)
+        {
+            Rebuild();
+        }
+    }
+
+    private void EnsureSnapshot()
+    {
+        if (_rebuildPending is false || IsDisposing) return;
+
+        RefreshSnapshot();
+
+        if (ReferenceEquals(_syncedSnapshot, _all) is false)
+        {
+            SyncShortcuts();
+        }
+    }
+
+    /// <summary>The command of the highlighted row, as the rows are now.</summary>
+    private BitCommandPaletteCommand? HighlightedCommand => _activeIndex >= 0 && _activeIndex < _itemRows.Count ? _itemRows[_activeIndex].Command : null;
 
     /// <param name="reuseRegistryMatches">Only async source results changed: keep the registry matches computed for this query.</param>
     private void Rebuild(bool reuseRegistryMatches = false)
     {
         // Rows move under the highlight - a command that just ran joins Recent, source results arrive above it - so it
         // stays on the command it was on, unless the selection was reset on purpose.
-        var activeId = _selectionReset ? null : ActiveCommand?.Id;
+        var activeId = _selectionReset ? null : HighlightedCommand?.Id;
         _selectionReset = false;
         var page = CurrentPage;
         ResolveMode();
         var key = (page, _mode, _effectiveQuery);
-        var reuse = reuseRegistryMatches && _registryMatchKey == key;
+        var reuse = reuseRegistryMatches && _rebuildPending is false && _registryMatchKey == key;
+        _rebuildPending = false;
         // A new snapshot can bring new shortcuts. Visibility changes are picked up when a command ran, the palette
         // closed, or the app called Refresh - not on every keystroke, while the palette has the keyboard anyway.
-        if (!reuse && RefreshSnapshot())
+        if (!reuse)
         {
-            SyncShortcuts();
+            RefreshSnapshot();
+
+            if (ReferenceEquals(_syncedSnapshot, _all) is false)
+            {
+                SyncShortcuts();
+            }
         }
 
         var rows = new List<BitCommandPaletteRow>();
@@ -3388,6 +3464,13 @@ public partial class BitCommandPalette : BitComponentBase
 
     private void SyncShortcuts()
     {
+        if (_rebuildPending)
+        {
+            RefreshSnapshot();
+        }
+
+        _syncedSnapshot = _all;
+
         if (_handle is null)
         {
             return;
@@ -3629,6 +3712,48 @@ public partial class BitCommandPalette : BitComponentBase
         CurrentPage.Selected.Count,
         _toast,
         _isMac);
+
+    private RowState StateOf(BitCommandPaletteRow row)
+    {
+        var virtualized = EffectiveVirtualize;
+        if (row.Kind == BitCommandPaletteRowKind.GroupHeader) return new(row, _parametersVersion, virtualized);
+
+        var page = CurrentPage;
+        var id = row.Command.Id;
+        return new(row, _parametersVersion, virtualized)
+        {
+            Active = row.ItemIndex == _activeIndex,
+            Checked = page.MultiSelect && page.Selected.Contains(id),
+            Confirming = _confirmingId == id,
+            Highlight = EffectiveHighlight,
+            History = EffectiveEnableHistory,
+            Mac = _isMac,
+            MultiSelect = page.MultiSelect,
+            Pinned = EffectiveEnableHistory && History.IsPinned(id),
+            Running = _busy && id == _runningId,
+            Shortcuts = EffectiveShowShortcuts,
+            Strings = S,
+        };
+    }
+
+    /// <summary>
+    /// Everything a row shows that can change while it is listed. The rest comes with its <see cref="Row"/>, a new
+    /// instance with every rebuild, or with the parameters pass that brought it.
+    /// </summary>
+    private readonly record struct RowState(BitCommandPaletteRow Row, int Version, bool Virtualized)
+    {
+        public bool Active { get; init; }
+        public bool Checked { get; init; }
+        public bool Confirming { get; init; }
+        public bool Highlight { get; init; }
+        public bool History { get; init; }
+        public bool Mac { get; init; }
+        public bool MultiSelect { get; init; }
+        public bool Pinned { get; init; }
+        public bool Running { get; init; }
+        public bool Shortcuts { get; init; }
+        public BitCommandPaletteStrings? Strings { get; init; }
+    }
 
     private string? ActiveDescendant => _itemRows.Count > 0 && _activeIndex < _itemRows.Count ? _itemRows[_activeIndex].ElementId : null;
 }

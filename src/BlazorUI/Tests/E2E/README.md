@@ -1,8 +1,9 @@
 ﻿# Bit.BlazorUI E2E Tests
 
-End-to-end tests of every non-legacy component of `Bit.BlazorUI`, `Bit.BlazorUI.Extras` and `Bit.BlazorUI.AI`, driven in a real browser
-with Playwright against a host that renders each component in every configuration its features need - on the server
-(InteractiveServer) or in the browser (InteractiveWebAssembly), whichever mode the run asks for.
+End-to-end tests of every non-legacy component of `Bit.BlazorUI`, `Bit.BlazorUI.Extras`, the packages split out of it
+(`Bit.BlazorUI.Extras.Chart`, `.DataGrid`, `.Editors`, `.FileManager`, `.Pdf` and `.Scheduling`) and `Bit.BlazorUI.AI`,
+driven in a real browser with Playwright against a host that renders each component in every configuration its features
+need - on the server (InteractiveServer) or in the browser (InteractiveWebAssembly), whichever mode the run asks for.
 Where the unit tests (`Tests/Bit.BlazorUI.Tests`) pin the markup a component renders, these pin what a user gets: the
 scripts, the stylesheets, the keyboard, the pointer, the focus, the layout and the round trips, in every engine.
 

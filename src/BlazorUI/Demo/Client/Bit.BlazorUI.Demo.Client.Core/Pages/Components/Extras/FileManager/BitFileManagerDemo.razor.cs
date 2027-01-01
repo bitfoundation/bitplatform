@@ -184,10 +184,19 @@ public partial class BitFileManagerDemo
         },
         new()
         {
+            Name = "PdfPreviewTemplate",
+            Type = "RenderFragment<BitFileManagerPdfPreview>?",
+            DefaultValue = "null",
+            Description = "What the details pane shows of a PDF, given the bytes the file manager read of it (up to 16 MB) and its item: typically a BitPdfViewer of the Bit.BlazorUI.Extras.Pdf package, <BitPdfViewer Source=\"BitPdfSource.FromBytes(context.Bytes, context.Item.Name)\" ShowToolbar=\"false\" />. Without it, a PDF is not read and shows the large icon of its kind. A PDF at an address is read by the browser, so one of another origin has to allow the page's (CORS). PreviewTemplate replaces it, with every other preview.",
+            LinkType = LinkType.Link,
+            Href = "#file-manager-pdf-preview",
+        },
+        new()
+        {
             Name = "PreviewTemplate",
             Type = "RenderFragment<BitFileManagerItem>?",
             DefaultValue = "null",
-            Description = "What the details pane shows of the current item in place of its preview. Without it, an image is shown in a BitImageViewer, a PDF in a BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's OpenAsync; anything else shows the large icon of its kind. A PDF at an address is read by the browser, up to 16 MB, so one of another origin has to allow the page's (CORS).",
+            Description = "What the details pane shows of the current item in place of its preview. Without it, an image is shown in a BitImageViewer, a PDF in the PdfPreviewTemplate, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's OpenAsync; anything else, and a PDF without a PdfPreviewTemplate, shows the large icon of its kind.",
             LinkType = LinkType.Link,
             Href = "#file-manager-item",
         },
@@ -588,6 +597,17 @@ public partial class BitFileManagerDemo
                 new() { Name = "Headers", Type = "IReadOnlyDictionary<string, string>?", DefaultValue = "null", Description = "The headers the request carries (x-ms-blob-type for Azure, an authorization of the app's)." },
                 new() { Name = "FormField", Type = "string?", DefaultValue = "null", Description = "The form field the file goes in, for a multipart/form-data request; null sends the file as the whole body, as a presigned address expects." },
                 new() { Name = "State", Type = "object?", DefaultValue = "null", Description = "Anything of the provider's own that CompleteUploadAsync needs to find the file again." },
+            ]
+        },
+        new()
+        {
+            Title = "BitFileManagerPdfPreview",
+            Id = "file-manager-pdf-preview",
+            Description = "A PDF the details pane previews, handed to the PdfPreviewTemplate. The same instance, holding the same bytes, comes with every render of the pane until another item is previewed, so a BitPdfViewer given BitPdfSource.FromBytes(context.Bytes, ...) keeps the document it opened.",
+            Parameters =
+            [
+                new() { Name = "Bytes", Type = "byte[]", DefaultValue = "", Description = "The bytes of the PDF, up to 16 MB." },
+                new() { Name = "Item", Type = "BitFileManagerItem", DefaultValue = "", Description = "The item previewed.", LinkType = LinkType.Link, Href = "#file-manager-item" },
             ]
         },
         new()

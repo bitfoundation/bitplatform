@@ -67,13 +67,20 @@
                             }
                             else
                             {
-                                @* A fenced block is drawn by a BitCodeBlock, which highlights it as it renders - streamed
-                                   in or not - in the language its info string opens with. *@
-                                <BitMarkdownViewer Markdown="@message.Content">
-                                    <CodeBlockTemplate>
-                                        <BitCodeBlock Code="@context.Content" Language="@CodeBlockLanguage(context)" />
-                                    </CodeBlockTemplate>
-                                </BitMarkdownViewer>
+                                @* The message is readable without the viewer's package: as plain text while it is
+                                   downloaded, and when it could not be. *@
+                                <BitLazyLoad Assembly="@LazyPackages.Editors">
+                                    <LoadingTemplate>
+                                        <BitText Typography="BitTypography.Body1" Class="plain-message">@message.Content</BitText>
+                                    </LoadingTemplate>
+                                    <ErrorTemplate Context="error">
+                                        <BitText Typography="BitTypography.Body1" Class="plain-message">@message.Content</BitText>
+                                        <PackageLoadError Error="error" Message="The formatting of this message could not be downloaded." />
+                                    </ErrorTemplate>
+                                    <ChildContent>
+                                        <AppAiChatMarkdown Markdown="@message.Content" />
+                                    </ChildContent>
+                                </BitLazyLoad>
                                 @if (message.Successful is false)
                                 {
                                     <BitTag Color="BitColor.Error" Size="BitSize.Small" Style="min-height:18px">Canceled</BitTag>

@@ -7,10 +7,14 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <PdfExtrasProject Condition=" '$(PdfExtrasProject)' == '' ">../../../Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj</PdfExtrasProject>
+        <!-- BitPdfViewer ships in Bit.BlazorUI.Extras.Pdf from 12.0: beside the Extras project of the same worktree, and only
+             where it exists - in a worktree from before the split it is still in its Extras project. -->
+        <PdfPackageProject Condition=" '$(PdfPackageProject)' == '' ">$([System.IO.Path]::GetDirectoryName('$(PdfExtrasProject)'))/../Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj</PdfPackageProject>
     </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="$(PdfExtrasProject)" />
+        <ProjectReference Include="$(PdfPackageProject)" Condition="Exists('$(PdfPackageProject)')" />
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 

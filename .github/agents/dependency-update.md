@@ -80,9 +80,11 @@ framework check below skips for the `net10.0` band.
 <PackageReference Include="Microsoft.JSInterop" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
 ```
 
-Applies to `Bit.BlazorUI` / `.Assets` / `.Extras` / `.Legacy` / `.AI`, `Bit.Bswup` and `Bit.Butil`
-(Components.Web), `Bit.BlazorUI.AI.ChatClient` (`Microsoft.Extensions.AI.Abstractions`, whose 11.x fails a
-.NET 10 app's build with CS0757), the test projects and the `BlazorEmpty` template.
+Applies to `Bit.BlazorUI` / `.Assets` / `.Extras` (and the packages split out of it, `.Extras.Chart` /
+`.Extras.DataGrid` / `.Extras.Editors` / `.Extras.FileManager` / `.Extras.Pdf` / `.Extras.Scheduling`) /
+`.Legacy` / `.AI`, `Bit.Bswup` and `Bit.Butil` (Components.Web), `Bit.BlazorUI.AI.ChatClient`
+(`Microsoft.Extensions.AI.Abstractions`, whose 11.x fails a .NET 10 app's build with CS0757), the test projects
+and the `BlazorEmpty` template.
 
 **Version ranges stay.** `[10.0.0,11.0.0)` is a compatibility contract, not a pin. Its lower bound is the band's
 floor, so once a new major ships, a range that starts at its preview or release candidate moves to its `.0`: a dotted
@@ -96,10 +98,11 @@ higher-numbered lines exist there.
 **TypeScript 7 only where the tsconfig has no `outFile`.** 7.x is the Go rewrite (`microsoft/typescript-go`).
 On it a tsconfig names its `rootDir`, or 7.0 stops with `TS5011` and emits into a new layout
 (https://aka.ms/ts6), and one that never turned strict on says `"strict": false`, since 7.0 makes strict the
-default. Bit.BlazorUI, .AI, .Extras and .Legacy, the BlazorUI demo's Client.Core and the three websites stay on
-5.9.3: their tsconfigs name `outFile`, which 7.0 removed (`TS5102`), and `Bit.BlazorUI.Build/build-assets.mjs`
-compiles through `require('typescript')`, whose compiler API the 7.0 package no longer exports. They move once
-those builds emit one file per script without that API.
+default. Bit.BlazorUI, .AI, .Extras (and .Extras.Chart, .Extras.DataGrid, .Extras.Editors,
+.Extras.FileManager, .Extras.Pdf, .Extras.Scheduling) and .Legacy, the BlazorUI
+demo's Client.Core and the three websites stay on 5.9.3: their tsconfigs name `outFile`, which 7.0 removed
+(`TS5102`), and `Bit.BlazorUI.Build/build-assets.mjs` compiles through `require('typescript')`, whose compiler API
+the 7.0 package no longer exports. They move once those builds emit one file per script without that API.
 
 **A JavaScript action that vendors `node_modules` must have no symlinks in its tree.** The runner can't stage
 them, so every job using it dies before the action runs (`Could not find file '.../node_modules/.bin/...'`), on

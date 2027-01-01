@@ -11,7 +11,7 @@ namespace Bit.BlazorUI.Tests.Trimming;
 /// the task loading from the package, and the SDK paths a ProjectReference never takes.
 /// </summary>
 /// <remarks>
-/// Opt-in (RUN_PACKAGE_TESTS=1): it packs five multi-targeted packages and publishes four apps, which restores the
+/// Opt-in (RUN_PACKAGE_TESTS=1): it packs twelve packages, most multi-targeted, and publishes four apps, which restores the
 /// WebAssembly toolchain of the SDK from nuget.org. The packages go into the machine's NuGet cache under a version of
 /// their own (99.0.0-trimming.*), which <c>dotnet nuget locals global-packages --clear</c> takes back out.
 /// </remarks>
@@ -66,6 +66,12 @@ public sealed partial class PackageTrimmingTests
         CollectionAssert.Contains(published.KeptScripts("Bit.BlazorUI"), "Callouts");
         CollectionAssert.DoesNotContain(published.KeptScripts("Bit.BlazorUI"), "BitScrollablePane");
         Assert.AreEqual(0, published.KeptStyles("Bit.BlazorUI.Extras").Count(s => s != "BitErrorBoundary"));
+        // The packages split out of Extras, installed and rendered nothing of: their pieces are read off their own packages.
+        foreach (var split in new[] { "Bit.BlazorUI.Extras.Chart", "Bit.BlazorUI.Extras.DataGrid", "Bit.BlazorUI.Extras.Editors", "Bit.BlazorUI.Extras.FileManager", "Bit.BlazorUI.Extras.Pdf", "Bit.BlazorUI.Extras.Scheduling" })
+        {
+            Assert.AreEqual(0, published.KeptStyles(split).Count, $"The {split} stylesheet keeps {string.Join(", ", published.KeptStyles(split))}");
+            Assert.AreEqual(0, published.KeptScripts(split).Count, $"The {split} script keeps {string.Join(", ", published.KeptScripts(split))}");
+        }
         Assert.AreEqual(0, published.KeptStyles("Bit.BlazorUI.AI").Count, $"The AI stylesheet keeps {string.Join(", ", published.KeptStyles("Bit.BlazorUI.AI"))}");
         Assert.AreEqual(0, published.KeptScripts("Bit.BlazorUI.AI").Count, $"The AI script keeps {string.Join(", ", published.KeptScripts("Bit.BlazorUI.AI"))}");
 
@@ -145,7 +151,7 @@ public sealed partial class PackageTrimmingTests
 
         // Built, then packed without building, the way a release is: a pack that builds a multi-targeted package on its own
         // can reach for an inner build's output before it is written.
-        foreach (var package in new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI.Core", "Bit.BlazorUI.AI", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Icons" })
+        foreach (var package in new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Extras.Chart", "Bit.BlazorUI.Extras.DataGrid", "Bit.BlazorUI.Extras.Editors", "Bit.BlazorUI.Extras.FileManager", "Bit.BlazorUI.Extras.Pdf", "Bit.BlazorUI.Extras.Scheduling", "Bit.BlazorUI.AI.Core", "Bit.BlazorUI.AI", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Icons" })
         {
             var project = Path.Combine(Publisher.PackageFolder(package), $"{package}.csproj");
 
@@ -188,6 +194,12 @@ public sealed partial class PackageTrimmingTests
         var packages = $"""
                 <PackageReference Include="Bit.BlazorUI" Version="{version}" />
                 <PackageReference Include="Bit.BlazorUI.Extras" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.Chart" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.DataGrid" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.Editors" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.FileManager" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.Pdf" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Extras.Scheduling" Version="{version}" />
                 <PackageReference Include="Bit.BlazorUI.AI" Version="{version}" />
                 <PackageReference Include="Bit.BlazorUI.Icons" Version="{version}" />
             """;

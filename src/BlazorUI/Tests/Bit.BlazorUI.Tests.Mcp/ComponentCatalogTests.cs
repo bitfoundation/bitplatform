@@ -50,6 +50,12 @@ public class ComponentCatalogTests : McpTestBase
         // The package is the fact about a component that its own signature does not carry, and the
         // one whose absence produces a build error nobody can explain.
         StringAssert.Contains(catalog, "Bit.BlazorUI.Extras");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.Chart");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.DataGrid");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.Editors");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.FileManager");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.Pdf");
+        StringAssert.Contains(catalog, "Bit.BlazorUI.Extras.Scheduling");
         StringAssert.Contains(catalog, "Bit.BlazorUI.AI");
         StringAssert.Contains(catalog, "Bit.BlazorUI.Legacy");
 
@@ -275,7 +281,7 @@ public class ComponentCatalogTests : McpTestBase
     }
 
     [TestMethod]
-    [DataRow("BitChart", "Bit.BlazorUI.Extras", "AddBitBlazorUIExtrasServices()", "bit.blazorui.extras.css", "bit.blazorui.extras.js")]
+    [DataRow("BitMap", "Bit.BlazorUI.Extras", "AddBitBlazorUIExtrasServices()", "bit.blazorui.extras.css", "bit.blazorui.extras.js")]
     [DataRow("BitAiChat", "Bit.BlazorUI.AI", "AddBitBlazorUIAIServices(", "bit.blazorui.ai.css", "bit.blazorui.ai.js")]
     public async Task A_component_from_an_optional_package_says_what_that_package_needs(string component, string package, string registration, string stylesheet, string script)
     {
@@ -292,6 +298,44 @@ public class ComponentCatalogTests : McpTestBase
         var core = await CallAsync("GetBitBlazorUIComponent", new { name = "BitButton" });
 
         Assert.DoesNotContain("Ships in `Bit.BlazorUI`", core);
+    }
+
+    /// <summary>
+    /// A component of a package split out of Extras says that package, read off the assembly it is loaded from, and has
+    /// no registration to name: the core one is all it needs.
+    /// </summary>
+    [TestMethod]
+    [DataRow("BitFullCalendar", "Scheduling")]
+    [DataRow("BitResourceTimeline", "Scheduling")]
+    [DataRow("BitPdfViewer", "Pdf")]
+    [DataRow("BitChart", "Chart")]
+    [DataRow("BitDataGrid", "DataGrid")]
+    [DataRow("BitFilterBuilder", "DataGrid")]
+    [DataRow("BitFileManager", "FileManager")]
+    [DataRow("BitRichTextEditor", "Editors")]
+    [DataRow("BitBlockEditor", "Editors")]
+    [DataRow("BitMarkdownEditor", "Editors")]
+    [DataRow("BitMarkdownViewer", "Editors")]
+    public async Task A_component_of_a_split_ships_in_its_own_package_and_registers_nothing(string component, string split)
+    {
+        var answer = await CallAsync("GetBitBlazorUIComponent", new { name = component });
+
+        using var scope = Assert.Scope();
+
+        StringAssert.Contains(answer, $"Ships in `Bit.BlazorUI.Extras.{split}`");
+        StringAssert.Contains(answer, $"bit.blazorui.extras.{split.ToLowerInvariant()}.css");
+        StringAssert.Contains(answer, $"bit.blazorui.extras.{split.ToLowerInvariant()}.js");
+        Assert.DoesNotContain("AddBitBlazorUIExtrasServices", answer, $"The {split} package registers nothing.");
+    }
+
+    [TestMethod]
+    public async Task BitSortable_ships_in_the_core_package()
+    {
+        // It moved down from Extras, so the components that stay there and BitBlockEditor all reach it over the core - the
+        // one package every app has, of which a component's answer names nothing to add.
+        var answer = await CallAsync("GetBitBlazorUIComponent", new { name = "BitSortable" });
+
+        Assert.DoesNotContain("Ships in `", answer, "BitSortable is answered as a component of an optional package.");
     }
 
     [TestMethod]
@@ -865,7 +909,7 @@ public class ComponentCatalogTests : McpTestBase
     {
         var answer = await CallAsync("GetBitBlazorUIComponent", new { name = "BitDataGrid", section = "Sortable" });
 
-        StringAssert.Contains(answer, "Ships in `Bit.BlazorUI.Extras`", "A narrowed answer does not say which package the component needs.");
+        StringAssert.Contains(answer, "Ships in `Bit.BlazorUI.Extras.DataGrid`", "A narrowed answer does not say which package the component needs.");
     }
 
     /// <summary>

@@ -60,6 +60,30 @@ public class BitPdfViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task EveryEmbeddedFontShouldHaveAStylesheetOfItsOwnSoALaterPageSendsOnlyTheOnesItAdds()
+    {
+        // One stylesheet for all of them was the whole set of base64 fonts sent and parsed again for every font a page added.
+        var component = RenderComponent<BitPdfViewer>(parameters =>
+            parameters.Add(p => p.Source, BitPdfSource.FromBytes(BitPdfGenericSourceTests.Fixture("article.pdf"), "article.pdf")));
+        component.WaitForPages(14);
+        string[] Styles() => [.. component.FindAll(".bit-pdv-surface > style").Select(s => s.TextContent)];
+
+        component.WaitForAssertion(() => Assert.IsTrue(Styles().Length > 0));
+        var first = Styles();
+        await component.InvokeAsync(() => component.Instance.EnsurePagesRendered(Json<int[]>([8, 9, 10, 11, 12, 13])));
+        component.WaitForAssertion(() => Assert.IsTrue(Styles().Length > first.Length, "The last pages bring fonts of their own."));
+
+        var later = Styles();
+        CollectionAssert.AreEqual(first, later.Take(first.Length).ToArray(), "The stylesheets already there are left as they are.");
+        Assert.IsTrue(later.All(s => s.Split("@font-face").Length == 2), "Each holds one font.");
+        CollectionAssert.AllItemsAreUnique(later);
+
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.HelloWorld(), "hello.pdf")));
+        component.WaitForPages(1);
+        Assert.AreEqual(0, Styles().Length, "A new document takes the old one's fonts away.");
+    }
+
+    [TestMethod]
     public void BitPdfViewerShouldLoadAndRenderDocumentFromBytes()
     {
         var loaded = false;
@@ -1600,6 +1624,35 @@ public class BitPdfViewerTests : BunitTestContext
         component.WaitForPages(3);
         Assert.AreEqual(1, component.Instance.CurrentPage);
         Assert.AreEqual(0, component.Instance.Rotation);
+    }
+
+    [TestMethod]
+    public void BitPdfViewerShouldKeepItsDocumentForANewSourceOverTheSameBuffer()
+    {
+        // What a BitFileManager's PdfPreviewTemplate hands the viewer on every render of its pane:
+        // BitPdfSource.FromBytes(context.Bytes, context.Item.Name), a new source over the same bytes (BitPdfSource.SameDocument).
+        var bytes = TestPdf.MultiPage(5);
+        var loaded = 0;
+        var component = RenderComponent<BitPdfViewer>(parameters =>
+        {
+            parameters.Add(p => p.Source, BitPdfSource.FromBytes(bytes, "report.pdf"));
+            parameters.Add(p => p.OnDocumentLoaded, EventCallback.Factory.Create(this, () => loaded++));
+        });
+
+        component.WaitForPages(5);
+        component.WaitForAssertion(() => Assert.AreEqual(1, loaded));
+        component.InvokeAsync(() => component.Instance.LastPage()).GetAwaiter().GetResult();
+
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes(bytes, "report.pdf")));
+
+        Assert.AreEqual(1, loaded, "The same document was opened again.");
+        Assert.AreEqual(5, component.Instance.CurrentPage, "The reader's place in the document was lost.");
+
+        // The same bytes in another buffer are another document, opened as such.
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes([.. bytes], "report.pdf")));
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, loaded));
+        Assert.AreEqual(1, component.Instance.CurrentPage);
     }
 
     [TestMethod]

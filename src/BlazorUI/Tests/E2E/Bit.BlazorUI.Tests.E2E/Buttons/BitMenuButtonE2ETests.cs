@@ -1819,7 +1819,7 @@ public class BitMenuButtonE2ETests : E2ETestBase
     {
         await OpenAsync("/e2e/menu-button/context");
 
-        await Page.Locator("#btn-openat").ClickAsync();
+        await PressWithFocusAsync(Page.Locator("#btn-openat"));
 
         var menu = await MenuOf("mnb-ctx");
         var callout = CalloutOf(menu);

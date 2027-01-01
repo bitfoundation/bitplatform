@@ -1,0 +1,49 @@
+﻿// The Fabric MDL2 glyphs the components of this package draw that the core font subset does not carry, so they render without
+// Bit.BlazorUI.Icons. The classes and the family are Extras' (bit-icon-ex--Name), which every icon set re-draws; the font is
+// this package's own subset, cut from Bit.BlazorUI.Icons/wwwroot/fonts/FabMDL2.4.66.woff2, and unicode-range keeps it apart
+// from the others of the family on one page. A new glyph is added to the rules, the range and the font together.
+@font-face {
+    font-style: normal;
+    font-display: swap;
+    font-weight: normal;
+    font-family: 'Fabric MDL2 bit BlazorUI Extras';
+    src: url('../fonts/FabMDL2.4.66.bit.BlazorUI.Extras.FileManager.woff2') format("woff2");
+    unicode-range: U+E714, U+E77F, U+E7C3, U+E896, U+E898, U+E8AC, U+E8C6, U+E8C8, U+E8DE, U+E8FD, U+E940, U+EA90, U+EB9F, U+ECA5, U+EF71, U+EF72, U+EF73, U+F012, U+F029, U+F0A9, U+F0AB, U+F1D7, U+F30E;
+}
+
+.bit-icon-ex {
+    font-style: normal;
+    font-weight: normal;
+    display: inline-block;
+}
+
+// The class twice: the icons' stylesheet, linked after this one, draws every .bit-icon from its own font as importantly,
+// and a publish may cut that font down to the icons an app lists - so the font has to outrank it, not follow it. The
+// font alone: the rest stays as weighty as a class of the app's own, which still restyles the glyph.
+.bit-icon-ex.bit-icon-ex {
+    font-family: 'Fabric MDL2 bit BlazorUI Extras' !important;
+}
+
+.bit-icon-ex--ColumnRightTwoThirds::before { content: "\F1D7"; }
+.bit-icon-ex--ExcelDocument::before { content: "\EF73"; }
+.bit-icon-ex--TextDocument::before { content: "\F029"; }
+.bit-icon-ex--Copy::before { content: "\E8C8"; }
+.bit-icon-ex--FabricFolder::before { content: "\F0A9"; }
+.bit-icon-ex--Photo2::before { content: "\EB9F"; }
+.bit-icon-ex--Video::before { content: "\E714"; }
+.bit-icon-ex--MusicInCollection::before { content: "\E940"; }
+.bit-icon-ex--PDF::before { content: "\EA90"; }
+.bit-icon-ex--FileCode::before { content: "\F30E"; }
+.bit-icon-ex--ZipFolder::before { content: "\F012"; }
+.bit-icon-ex--WordDocument::before { content: "\EF71"; }
+.bit-icon-ex--PowerPointDocument::before { content: "\EF72"; }
+.bit-icon-ex--Page::before { content: "\E7C3"; }
+.bit-icon-ex--BulletedList::before { content: "\E8FD"; }
+.bit-icon-ex--Tiles::before { content: "\ECA5"; }
+.bit-icon-ex--FabricNewFolder::before { content: "\F0AB"; }
+.bit-icon-ex--Cut::before { content: "\E8C6"; }
+.bit-icon-ex--Paste::before { content: "\E77F"; }
+.bit-icon-ex--Rename::before { content: "\E8AC"; }
+.bit-icon-ex--MoveToFolder::before { content: "\E8DE"; }
+.bit-icon-ex--Upload::before { content: "\E898"; }
+.bit-icon-ex--Download::before { content: "\E896"; }

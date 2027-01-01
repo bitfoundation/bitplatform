@@ -2854,6 +2854,15 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     {
         _isTimePickerOverlayOnTop = !_isTimePickerOverlayOnTop;
 
+        // Opened, it takes the focus even where the day grid stays on screen beside it: it is what was asked for.
+        if (_isTimePickerOverlayOnTop)
+        {
+            _focusAfterRender = false;
+            _focusElementIdAfterRender = null;
+            _focusTimePickerAfterRender = true;
+            return;
+        }
+
         MoveFocusToTheVisiblePicker();
     }
 

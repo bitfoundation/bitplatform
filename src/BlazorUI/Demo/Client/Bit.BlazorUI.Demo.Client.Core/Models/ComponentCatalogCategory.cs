@@ -25,6 +25,12 @@ public sealed class ComponentCatalogCategory
     /// </summary>
     public required string Package { get; init; }
 
+    /// <summary>
+    /// Every package its components ship in, in nav order: <see cref="Package"/>, and after it any package split out of
+    /// it that one of them ships in instead (the Extras group's FullCalendar, in Bit.BlazorUI.Extras.Scheduling).
+    /// </summary>
+    public required IReadOnlyList<string> Packages { get; init; }
+
     public required IReadOnlyList<ComponentCatalogItem> Items { get; init; }
 
     /// <summary>

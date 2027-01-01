@@ -1034,11 +1034,11 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         await SelectTextAsync("rte-ext", "beta");
-        await Page.Locator("#rte-ext input[aria-label='Text color']").FillAsync("#ff0000");
+        await PickAsync("Text color", "#ff0000");
         await Expect(Page.Locator("#ext-value")).ToContainTextAsync(new Regex("color: (rgb\\(255, 0, 0\\)|#ff0000)"));
 
         await SelectTextAsync("rte-ext", "gamma");
-        await Page.Locator("#rte-ext input[aria-label='Highlight color']").FillAsync("#00ff00");
+        await PickAsync("Highlight color", "#00ff00");
         await Expect(Page.Locator("#ext-value")).ToContainTextAsync(new Regex("background-color: (rgb\\(0, 255, 0\\)|#00ff00)"));
 
         await SelectTextAsync("rte-ext", "beta");
@@ -1047,6 +1047,20 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await SelectTextAsync("rte-ext", "gamma");
         await Btn("rte-ext", "Remove highlight").ClickAsync();
         await Expect(Page.Locator("#ext-value")).Not.ToContainTextAsync("background-color");
+
+        async Task PickAsync(string label, string color)
+        {
+            var input = Page.Locator($"#rte-ext input[aria-label='{label}']");
+            if (await input.EvaluateAsync<bool>("i => i.type === 'color'"))
+            {
+                await input.FillAsync(color);
+                return;
+            }
+
+            // WebKit on Windows has no color input, only a text box in its place, which raises its change as it is left - by
+            // when the editor, told of the lost focus, may have written the color of its selection back into it.
+            await input.EvaluateAsync("(i, color) => { i.value = color; i.dispatchEvent(new Event('change', { bubbles: true })); }", color);
+        }
     }
 
     [TestMethod]
@@ -1364,7 +1378,7 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await panel.Locator("input[aria-label='Replace with']").FillAsync("dog");
         await panel.Locator("button", new() { HasTextString = "Replace" }).First.ClickAsync();
         await Expect(Surface("rte-find")).ToContainTextAsync("dog");
-        await panel.Locator("button[aria-label='Replace all']").ClickAsync();
+        await PressWithFocusAsync(panel.Locator("button[aria-label='Replace all']"));
         await Expect(count).ToHaveTextAsync(new Regex("replaced$"));
         await Expect(Page.Locator("#find-value")).ToHaveTextAsync("<p>The dog sat. The dog ran. A category.</p>");
         await Expect(Page.Locator("#find-value")).Not.ToContainTextAsync("bit-rte-find");

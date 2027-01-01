@@ -17,15 +17,17 @@
           GitHubDemoUrl="Extras/FileManager/BitFileManagerDemo.razor">
     <NotesTemplate>
         <BitText>
-            To use this component, you need to install the
-            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+            Ships in the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.FileManager" Target="_blank">
                 <BitTag Reversed
-                        Text="Bit.BlazorUI.Extras"
+                        Text="Bit.BlazorUI.Extras.FileManager"
                         Color="BitColor.SecondaryBackground"
                         IconName="@BitIconName.NavigateExternalInline" />
             </BitLink>
-            nuget package, as described in the Optional steps of the
-            <BitLink Href="/getting-started">Getting started</BitLink> page.
+            nuget package (see the Optional steps of <BitLink Href="/getting-started">Getting started</BitLink>), which
+            needs nothing registered. Before 12.0 it shipped in Bit.BlazorUI.Extras; a WebAssembly app can now download it
+            with the pages that show files, see
+            <BitLink Href="/trimming#lazy-filemanager">Lazy-loading the FileManager package</BitLink>.
         </BitText>
         <br />
         <BitText>
@@ -215,14 +217,27 @@
         <DemoExample Title="Details pane" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 <b>ShowDetails</b> shows the details pane: a preview of the current item and its properties (type, size, dates,
-                location), or a summary of a selection of many. An image is previewed in a BitImageViewer, a PDF in a
-                BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player,
-                all read through the provider's OpenAsync; the toolbar's Details pane button shows and hides it.
-                <b>PreviewTemplate</b> and <b>DetailsTemplate</b> replace either part.
+                location), or a summary of a selection of many. An image is previewed in a BitImageViewer, text and code up to
+                256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's
+                OpenAsync; the toolbar's Details pane button shows and hides it. A PDF is shown by <b>PdfPreviewTemplate</b>,
+                handed the bytes the file manager read - here, in a BitPdfViewer of the Bit.BlazorUI.Extras.Pdf package (open
+                Documents / Reports); without it, a PDF shows its icon. <b>PreviewTemplate</b> and <b>DetailsTemplate</b>
+                replace either part.
             </div>
             <br />
             <div class="example-content">
-                <BitFileManager Provider="files" @bind-ShowDetails="showDetails" />
+                <BitFileManager Provider="files" @bind-ShowDetails="showDetails">
+                    <PdfPreviewTemplate>
+                        <BitLazyLoad Assemblies="@LazyPackages.PdfAssemblies">
+                            <ErrorTemplate Context="error">
+                                <PackageLoadError Error="error" Message="The PDF viewer could not be downloaded." />
+                            </ErrorTemplate>
+                            <ChildContent>
+                                <BitPdfViewer Source="BitPdfSource.FromBytes(context.Bytes, context.Item.Name)" ShowToolbar="false" />
+                            </ChildContent>
+                        </BitLazyLoad>
+                    </PdfPreviewTemplate>
+                </BitFileManager>
                 <br />
                 <BitFileManager Provider="files" ShowDetails>
                     <DetailsTemplate Context="item">

@@ -1,0 +1,26 @@
+﻿@namespace Bit.BlazorUI.Demo.Client.Core.Pages
+
+@* A component of its own, so the home page names no type of the grid's package before BitLazyLoad has downloaded it. *@
+<BitDataGrid Items="GridProducts" Pageable PageSize="5" AriaLabel="Products">
+    <BitDataGridColumn Property="p => p.Name" Width="180px" />
+    <BitDataGridColumn Property="p => p.Category" />
+    <BitDataGridColumn Property="p => p.Price" Format="C2" Align="BitTextAlign.End" />
+    <BitDataGridColumn Property="p => p.Stock" Align="BitTextAlign.End" />
+</BitDataGrid>
+
+@code {
+    private record GridProduct(string Name, string Category, decimal Price, int Stock);
+    private static List<GridProduct> GridProducts =
+    [
+        new("Smart Speaker", "Electronics", 89.99m, 120),
+        new("Classic Notebook", "Books", 12.50m, 340),
+        new("Eco Backpack", "Sports", 64.00m, 75),
+        new("Pro Camera", "Electronics", 899.00m, 12),
+        new("Vintage Lamp", "Home", 45.90m, 0),
+        new("Modern Jacket", "Clothing", 129.00m, 48),
+        new("Mini Drone", "Toys", 249.99m, 30),
+        new("Deluxe Blender", "Home", 159.00m, 22),
+        new("Compact Mug", "Home", 9.99m, 510),
+        new("Ultra Sneaker", "Sports", 119.00m, 64),
+    ];
+}

@@ -95,18 +95,94 @@ public sealed class BitLazyScriptsTests
     [TestMethod]
     public async Task AScriptOfTheExtrasShouldHaveWhatItUsesOfTheCoreImportedFirst()
     {
+        _ = typeof(BitCommandPalette).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        await js.InvokeVoid("BitBlazorUI.BitCommandPalette.setup");
+
+        var imports = js.Calls.Where(c => c.StartsWith("import ", StringComparison.Ordinal)).ToList();
+        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras/scripts/modules/BitCommandPalette.js", imports.Last());
+        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.boot.js");
+        CollectionAssert.Contains(imports, $"import {CoreBoot}");
+        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI/scripts/modules/Utils.Focus.js");
+        Assert.AreEqual("BitBlazorUI.BitCommandPalette.setup", js.Calls.Last());
+    }
+
+    [TestMethod]
+    public async Task WhatAScriptUsesOfTheCoreShouldBeImportedThoughABootScriptImportsItToo()
+    {
+        // Utils (Utils.notifyDotNet) is imported by BitScrollToTop, a boot script of the core: a trimmed app's boot module
+        // leaves BitScrollToTop out where no page writes its markup, so Utils has run only where it is imported for what
+        // uses it - here BitPdfViewer's script, of a package split out of Extras.
+        _ = typeof(BitPdfViewer).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        await js.InvokeVoid("BitBlazorUI.PdfViewer.registerScrollSpy");
+
+        var imports = js.Calls.Where(c => c.StartsWith("import ", StringComparison.Ordinal)).ToList();
+        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras.Pdf/scripts/modules/BitPdfViewer.js", imports.Last());
+        CollectionAssert.Contains(imports, $"import {CoreBoot}");
+        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI/scripts/modules/Utils.js");
+        Assert.IsLessThan(imports.IndexOf("import ./_content/Bit.BlazorUI.Extras.Pdf/scripts/modules/BitPdfViewer.js"),
+                          imports.IndexOf("import ./_content/Bit.BlazorUI/scripts/modules/Utils.js"), "Utils is imported after the script that uses it.");
+    }
+
+    [TestMethod]
+    public async Task WhatAScriptUsesOfTheCoreShouldBeImportedTogether()
+    {
         _ = typeof(BitDataGrid<>).Assembly;
         BitBlazorUIScripts.UseLazyScripts();
         var js = new RecordingJsRuntime();
 
-        await js.InvokeVoid("BitBlazorUI.DataGrid.focusFirst");
+        // The core has booted, as it has by the time a page opens, and no more than that.
+        await js.InvokeVoid("BitBlazorUI.Utils.isRtl");
+        js.Calls.Clear();
 
-        var imports = js.Calls.Where(c => c.StartsWith("import ", StringComparison.Ordinal)).ToList();
-        Assert.AreEqual("import ./_content/Bit.BlazorUI.Extras/scripts/modules/BitDataGrid.js", imports.Last());
-        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.boot.js");
-        CollectionAssert.Contains(imports, $"import {CoreBoot}");
-        CollectionAssert.Contains(imports, "import ./_content/Bit.BlazorUI/scripts/modules/Utils.Focus.js");
-        Assert.AreEqual("BitBlazorUI.DataGrid.focusFirst", js.Calls.Last());
+        var importing = js.Import = new();
+        var pending = js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles").AsTask();
+
+        // Each is asked for before any has arrived, and the script using them only once they all have.
+        var together = js.Calls.ToArray();
+        Assert.IsGreaterThan(1, together.Length, $"The imports wait for one another: {string.Join(", ", together)}");
+        Assert.IsTrue(together.All(c => c.StartsWith("import ./_content/Bit.BlazorUI/scripts/modules/", StringComparison.Ordinal)), string.Join(", ", together));
+        CollectionAssert.AllItemsAreUnique(together);
+
+        importing.SetResult();
+        await pending;
+
+        CollectionAssert.AreEqual(together.Concat(
+        [
+            "import ./_content/Bit.BlazorUI.Extras.DataGrid/scripts/modules/BitDataGrid.js",
+            "BitBlazorUI.DataGrid.getExportStyles",
+        ]).ToArray(), js.Calls);
+    }
+
+    [TestMethod]
+    public async Task AScriptShouldNotBeImportedWithoutWhatItUses()
+    {
+        _ = typeof(BitDataGrid<>).Assembly;
+        BitBlazorUIScripts.UseLazyScripts();
+        var js = new RecordingJsRuntime();
+
+        await js.InvokeVoid("BitBlazorUI.Utils.isRtl");
+        js.Calls.Clear();
+
+        // One of them fails to load while the others, asked for with it, do not.
+        js.FailImports = 1;
+        await Assert.ThrowsExactlyAsync<JSException>(async () => await js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles"));
+        Assert.IsFalse(js.Calls.Any(c => c.Contains("BitDataGrid.js", StringComparison.Ordinal)), string.Join(", ", js.Calls));
+
+        // The next call asks for the one that failed alone.
+        var loaded = js.Calls.ToArray();
+        Assert.AreNotEqual(0, loaded.Length, "The script uses one script of the core alone, which leaves none to load beside the one that failed.");
+        js.Calls.Clear();
+        await js.InvokeVoid("BitBlazorUI.DataGrid.getExportStyles");
+
+        Assert.AreEqual(0, js.Calls.Intersect(loaded).Count(), $"Imported twice: {string.Join(", ", js.Calls.Intersect(loaded))}");
+        Assert.AreEqual(3, js.Calls.Count, string.Join(", ", js.Calls));
+        Assert.AreEqual("BitBlazorUI.DataGrid.getExportStyles", js.Calls.Last());
     }
 
     [TestMethod]
@@ -327,7 +403,7 @@ public sealed class BitLazyScriptsTests
         public int FailImports { get; set; }
 
         /// <summary>What an import waits for; none completes at once.</summary>
-        public TaskCompletionSource? Import { get; init; }
+        public TaskCompletionSource? Import { get; set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
 

@@ -12,7 +12,7 @@ using static Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline.BitResourceTi
 namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
 /// <summary>
-/// Bit.BlazorUI.Extras is trimmed in a published app, and System.Text.Json reads what crosses the JS interop by
+/// Bit.BlazorUI.Extras.Scheduling is trimmed in a published app, and System.Text.Json reads what crosses the JS interop by
 /// reflection the trimmer cannot see through the params object[] of an interop call. So every type a payload of the
 /// BitResourceTimeline reaches is rooted with a [DynamicDependency] on the call that sends it - a method of the internal
 /// BitResourceTimelineJsRuntimeExtensions, or a [JSInvokable] callback handing allocations back to the engine.

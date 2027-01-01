@@ -405,6 +405,21 @@ public class BitPhoneInputE2ETests : E2ETestBase
         await Expect(callout.Locator(".bit-phi-act")).ToHaveAttributeAsync("title", "Germany");
     }
 
+    // The pause that starts a new term is the user's: on a slow device the list takes longer than it to be drawn, and the
+    // letters typed meanwhile, heard only after that, still carry on the term of the letter that opened it.
+    [TestMethod]
+    public async Task NoSearchBox_LettersTypedWhileASlowListIsDrawn_CarryTheTypeAheadOn()
+    {
+        await OpenAsync(Route);
+
+        await Dropdown("phi-nosearch").FocusAsync();
+        await SlowDownTheNextRenderOfAsync("[role=option]", 1500);
+        await TypeAheadOfThePageAsync("ger");
+        var callout = await CalloutAsync("phi-nosearch");
+        await Expect(callout.Locator(".bit-phi-act")).ToHaveAttributeAsync("title", "Germany");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__e2eSlowRenders"));
+    }
+
     [TestMethod]
     public async Task NoWrapNavigation_StopsAtTheEndsAndWrappingIsTheDefault()
     {
@@ -702,6 +717,7 @@ public class BitPhoneInputE2ETests : E2ETestBase
         await Expect(callout).ToBeVisibleAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("True");
 
+        await Expect(callout.Locator("input[role=combobox]")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("False");

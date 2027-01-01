@@ -78,6 +78,31 @@ public class BitKanbanE2ETests : BitSortableE2ETestBase
     }
 
     [TestMethod]
+    public async Task ACardPickedUp_TakesTheChosenBackgroundOfTheSortable()
+    {
+        await OpenAsync(Url);
+
+        // BitSortable's stylesheet is in the core bundle, ahead of the board's in the Extras one.
+        var card = Item("kbn-c0", "A");
+        var other = Item("kbn-c0", "C");
+        var rest = await card.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
+        await card.FocusAsync();
+        await PressKeyAsync(" ");
+        await Expect(card).ToHaveClassAsync(HasClass("bit-srt-chs"));
+
+        await Expect(card).Not.ToHaveCSSAsync("background-color", rest);
+        await Expect(other).ToHaveCSSAsync("background-color", rest);
+
+        await Page.Locator("#kbn").EvaluateAsync("e => e.style.setProperty('--bit-Sortable-chosen-background', 'rgb(1, 2, 3)')");
+        await Expect(card).ToHaveCSSAsync("background-color", "rgb(1, 2, 3)");
+        await Expect(other).ToHaveCSSAsync("background-color", rest);
+
+        // One class of the app's still outweighs it, as it does a card at rest.
+        await Page.AddStyleTagAsync(new() { Content = ".bit-kbn-itm { background-color: rgb(4, 5, 6); }" });
+        await Expect(card).ToHaveCSSAsync("background-color", "rgb(4, 5, 6)");
+    }
+
+    [TestMethod]
     [DataRow(".bit-kbn-itm")]
     [DataRow(".bit-kbn-ttl")]
     [DataRow(".bit-kbn-cnt")]

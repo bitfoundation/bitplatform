@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bit.BlazorUI lazy-loaded Editors check</title>
+    <base href="/" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" />
+    <!-- The Editors package's stylesheet is still linked at startup: the browser downloads it with the page, though no
+         assembly of the package is. -->
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras.Editors/styles/bit.blazorui.extras.editors.css" />
+</head>
+<body>
+    <!-- No script tag of the packages: the app publishes the lazy scripts (BitBlazorUILazyScripts). -->
+    <div id="app"></div>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

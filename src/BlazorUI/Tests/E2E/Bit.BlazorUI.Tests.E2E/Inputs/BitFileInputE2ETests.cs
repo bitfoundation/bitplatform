@@ -523,6 +523,8 @@ public class BitFileInputE2ETests : E2ETestBase
             await File.WriteAllTextAsync(b, "bbb");
 
             await FileField("fin-append").SetInputFilesAsync(a);
+            // Each pick is taken out of the field a round trip after it was made; no one picks again before that.
+            await ExpectTextAsync("append-value", "a.txt");
             await FileField("fin-append").SetInputFilesAsync(b);
             await ExpectTextAsync("append-value", "a.txt,b.txt");
 
@@ -802,7 +804,7 @@ public class BitFileInputE2ETests : E2ETestBase
         await ExpectTextAsync("api-files", "");
 
         // FocusAsync is a no-op without a browse button, and focuses the button otherwise.
-        await Page.ClickAsync("#api-focus");
+        await PressWithFocusAsync(Page.Locator("#api-focus"));
         await Expect(Page.Locator("#api-focus")).ToBeFocusedAsync();
         await Page.ClickAsync("#api-focus-labelled");
         await Expect(Browse("fin-api-focus")).ToBeFocusedAsync();

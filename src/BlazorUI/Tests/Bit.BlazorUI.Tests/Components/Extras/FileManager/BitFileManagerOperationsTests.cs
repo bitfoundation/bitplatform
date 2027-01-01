@@ -403,6 +403,76 @@ public class BitFileManagerOperationsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AChangeWhileAConflictIsAsked_IsDrawnWithoutWaitingForTheJob()
+    {
+        // A job leaves the changes raised while it runs to its own drawing of the list - but not while it waits for the
+        // user's answer, which can be a long time.
+        var provider = Seed();
+        provider.AddFile("Documents/readme.md", 3, When);
+        var manager = RenderManager(provider);
+
+        Row(manager, "readme.md").Click();
+        Row(manager, "readme.md").KeyDown(Key.Get('c') + Key.Control);
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id)).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "notes.txt"), Wait);
+
+        Row(manager, "notes.txt").KeyDown(Key.Get('v') + Key.Control);
+        manager.WaitForAssertion(() => Assert.HasCount(1, manager.FindAll(".bit-flm-cfd")), Wait);
+
+        manager.InvokeAsync(async () => await provider.CreateFolderAsync(provider.Find("Documents")!.Id, "Later")).Wait();
+
+        manager.WaitForAssertion(() => CollectionAssert.Contains(Names(manager), "Later"), Wait);
+        Assert.IsTrue(manager.Instance.Working, "The job still waits for the answer.");
+    }
+
+    [TestMethod]
+    public void ADeleteOfManyItems_DrawsTheListAsItGoes_NotOncePerItem()
+    {
+        // Each delete raises a change of the provider's, which the job applies with the rest when it next draws the list,
+        // rather than build and draw the rows once per item.
+        var provider = new BitFileManagerMemoryProvider();
+        for (var i = 1; i <= 200; i++) provider.AddFile(FormattableString.Invariant($"file-{i:000}.txt"), i, When);
+        var manager = RenderManager(provider, p => p.Add(c => c.ConfirmDelete, false));
+
+        Row(manager, "file-001.txt").Click();
+        Row(manager, "file-001.txt").KeyDown(Key.Get('a') + Key.Control);
+        var renders = manager.RenderCount;
+        Row(manager, "file-001.txt").KeyDown(Key.Delete);
+
+        manager.WaitForAssertion(() => Assert.AreEqual("200 items deleted", manager.Instance.JobSummary), Wait);
+        Assert.IsEmpty(manager.FindAll(".bit-flm-row"));
+        Assert.IsLessThan(40, manager.RenderCount - renders, $"The file manager drew {manager.RenderCount - renders} times for 200 deletes.");
+    }
+
+    [TestMethod]
+    public void AnItemAddedAfterTheNamesWereRanked_TakesItsPlaceInEverySort()
+    {
+        // The rows' places in name order are kept between sorts; a row of a new item - created, or renamed into a new
+        // instance - ranks them all again. The provider lists report10 before report2, which the ranking sorts.
+        var provider = Seed();
+        provider.AddFile("Documents/report10.pdf", 10, When);
+        provider.AddFile("Documents/report2.pdf", 2, When);
+        var manager = RenderManager(provider);
+        manager.InvokeAsync(() => manager.Instance.NavigateAsync(provider.Find("Documents")!.Id)).Wait();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "notes.txt", "report2.pdf", "report10.pdf" }, Names(manager)), Wait);
+
+        manager.Find(".bit-flm-hdr .bit-flm-cnm .bit-flm-srt").Click();
+        CollectionAssert.AreEqual(new[] { "Reports", "report10.pdf", "report2.pdf", "notes.txt" }, Names(manager));
+
+        manager.InvokeAsync(async () => await provider.CreateFolderAsync(provider.Find("Documents")!.Id, "Archive")).Wait();
+        manager.InvokeAsync(async () => await provider.RenameAsync(provider.Find("Documents/notes.txt")!.Id, "report3.pdf")).Wait();
+
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Reports", "Archive", "report10.pdf", "report3.pdf", "report2.pdf" }, Names(manager)), Wait);
+
+        manager.Find(".bit-flm-hdr .bit-flm-cnm .bit-flm-srt").Click();
+        CollectionAssert.AreEqual(new[] { "Archive", "Reports", "report2.pdf", "report3.pdf", "report10.pdf" }, Names(manager));
+
+        // By size: report3 is the 12 bytes notes.txt was; the folders, which have none, by their names.
+        manager.Find(".bit-flm-hdr .bit-flm-csz .bit-flm-srt").Click();
+        CollectionAssert.AreEqual(new[] { "Archive", "Reports", "report2.pdf", "report10.pdf", "report3.pdf" }, Names(manager));
+    }
+
+    [TestMethod]
     public void TheAnswerToAConflictCanBeGivenForTheNextOnes_AndClosingTheDialogCancels()
     {
         var provider = Seed();

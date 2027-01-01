@@ -20,14 +20,14 @@ namespace Bit.BlazorUI.Tests.Utils;
 [TestClass]
 public class BitGenericRecordsAotContractTests
 {
+    // Every package of components, and the AI package's models (Bit.BlazorUI.AI.Core), which an app's own code compiles over.
+    public static IEnumerable<object[]> Packages => BitPackages.Rows([.. BitPackages.Components, typeof(BitAiMessage).Assembly.GetName().Name!]);
+
     [TestMethod]
-    [DataRow(typeof(BitButton))]
-    [DataRow(typeof(BitDataGrid<>))]
-    [DataRow(typeof(BitAiChat))]
-    [DataRow(typeof(BitAiMessage))]
-    public void NoGenericCodeAsksForTheDefaultComparerOfAGenericEquatable(Type packageType)
+    [DynamicData(nameof(Packages))]
+    public void NoGenericCodeAsksForTheDefaultComparerOfAGenericEquatable(string package)
     {
-        var offenders = LoadableTypes.Of(packageType.Assembly).SelectMany(Offenders).Distinct().ToList();
+        var offenders = LoadableTypes.Of(Assembly.Load(package)).SelectMany(Offenders).Distinct().ToList();
 
         Assert.IsEmpty(offenders, string.Join(Environment.NewLine, offenders));
     }

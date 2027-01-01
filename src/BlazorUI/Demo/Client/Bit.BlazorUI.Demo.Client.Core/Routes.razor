@@ -6,7 +6,23 @@
         <Router AppAssembly="@GetType().Assembly"
                 AdditionalAssemblies="@(AssemblyLoadContext.Default.Assemblies.Where(asm => asm.GetName().Name?.Contains("Bit.BlazorUI.Demo") is true))">
             <Found Context="routeData">
-                <RouteView RouteData="@routeData" />
+                @* The page of a component of a package split out of Extras waits for that package's assembly, which the
+                   WebAssembly client downloads on the first such page (the BlazorWebAssemblyLazyLoad marks of its project
+                   file). Every other page has nothing to wait for, and neither has any page elsewhere. *@
+                <BitLazyLoad Assemblies="@LazyPackages.Of(NavigationManager.Uri)">
+                    <LoadingTemplate>
+                        <BitStack Alignment="BitAlignment.Center" Style="min-height:60vh"><BitRingLoading AriaLabel="Loading the page" /></BitStack>
+                    </LoadingTemplate>
+                    <ErrorTemplate Context="error">
+                        <BitStack Alignment="BitAlignment.Center" Style="min-height:60vh">
+                            <BitText>This page could not be downloaded.</BitText>
+                            <BitButton OnClick="error.RetryAsync">Try again</BitButton>
+                        </BitStack>
+                    </ErrorTemplate>
+                    <ChildContent>
+                        <RouteView RouteData="@routeData" />
+                    </ChildContent>
+                </BitLazyLoad>
             </Found>
             <NotFound>
                 <NotFoundComponent />

@@ -232,8 +232,9 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.AreEqual("Tokyo", picker.Find("[aria-selected=true]").TextContent);
         Assert.AreEqual("Asia/Tokyo", picker.Instance.Value);
 
-        // Another moment moves the offsets, and with them the order.
+        // Another moment moves the offsets, and with them the order, which the list shows as it opens again.
         picker.Render(p => p.Add(c => c.ReferenceDate, new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.Zero)));
+        picker.Find("button.bit-tzp-fld").Click();
         CollectionAssert.AreEquivalent(new[] { "Zero", "Paris", "Tokyo" }, TakeDrawn().Distinct().ToArray());
     }
 
@@ -300,6 +301,49 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.AreEqual(0, log.Root);
     }
 
+    // A closed list is out of sight: the page's renders leave it, and the one that opens it again draws what they changed.
+    [TestMethod]
+    [DataRow("country")]
+    [DataRow("phone")]
+    [DataRow("timezone")]
+    public async Task AClosedListShouldBeDrawnAgainOnlyOnceItOpens(string kind)
+    {
+        BitTimeZone[] zones = [new("Etc/UTC", "Zero"), new("Asia/Tokyo", "Tokyo")];
+        var suffix = "";
+        RenderFragment<BitCountry> country = c => Template<string>(n => n + suffix)(c.Name);
+        RenderFragment<BitTimeZone> zone = z => Template<string>(n => n + suffix)(z.Name);
+
+        var (render, open, close) = kind switch
+        {
+            "country" => Field(RenderComponent<BitCountryPicker>(p => p.Add(c => c.Countries, FiveCountries).Add(c => c.ItemTemplate, country)),
+                c => c.OpenAsync(), c => c.CloseAsync()),
+            "phone" => Field(RenderComponent<BitPhoneInput>(p => p.Add(c => c.Countries, FiveCountries).Add(c => c.ItemTemplate, country)),
+                c => c.OpenAsync(), c => c.CloseAsync()),
+            _ => Field(RenderComponent<BitTimeZonePicker<string>>(p => p
+                    .Add(c => c.TimeZones, zones).Add(c => c.ReferenceDate, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).Add(c => c.ItemTemplate, zone)),
+                c => c.OpenAsync(), c => c.CloseAsync()),
+        };
+
+        await open();
+        var all = TakeDrawn().Distinct().ToArray();
+        Assert.HasCount(kind == "timezone" ? 2 : 5, all);
+        render();
+        Assert.HasCount(all.Length, TakeDrawn(), "the page's own render draws an open list");
+
+        await close();
+        TakeDrawn();
+        suffix = "!";
+        render();
+        render();
+        Assert.IsEmpty(TakeDrawn());
+
+        await open();
+        CollectionAssert.AreEqual(all.Select(n => n + "!").ToArray(), TakeDrawn().Distinct().ToArray());
+
+        static (Action Render, Func<Task> Open, Func<Task> Close) Field<T>(IRenderedComponent<T> field, Func<T, Task> open, Func<T, Task> close) where T : IComponent
+            => (() => field.Render(), () => field.InvokeAsync(() => open(field.Instance)), () => field.InvokeAsync(() => close(field.Instance)));
+    }
+
     // ------------------------------------------------------------------ CommandPalette
 
     [TestMethod]
@@ -322,6 +366,157 @@ public class BitExtrasRenderGateTests : BunitTestContext
         rows[1].TriggerEvent("onmouseenter", new MouseEventArgs());
         Assert.AreEqual(1, log.Root);
         Assert.AreEqual("true", palette.Find("[data-value=b]").GetAttribute("aria-selected"));
+    }
+
+    private static RenderFragment Options(int count) => builder =>
+    {
+        for (var i = 0; i < count; i++)
+        {
+            builder.OpenComponent<BitCommandPaletteOption>(0);
+            builder.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), $"Option {i}");
+            builder.AddComponentParameter(2, nameof(BitCommandPaletteOption.Id), $"o{i}");
+            builder.CloseComponent();
+        }
+    };
+
+    // Each option declares its command as it first renders; ranking them all for every one of them is quadratic.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task TheOptionsOfACommandPaletteShouldBeListedTogether(bool inline)
+    {
+        // Asked once each time the rows are built.
+        var built = 0;
+        BitCommandPaletteCommand[] commands = [new() { Id = "z", Title = "Zed", IsVisible = () => { built++; return true; } }];
+
+        var palette = RenderComponent<BitCommandPalette>(p => p.Add(c => c.Inline, inline).Add(c => c.Commands, commands).Add(c => c.ChildContent, Options(40)));
+
+        if (inline)
+        {
+            Assert.IsInRange(1, 5, built);
+        }
+        else
+        {
+            Assert.AreEqual(0, built, "a closed palette lists nothing");
+            await palette.InvokeAsync(() => palette.Instance.OpenAsync());
+            // And again once the history has loaded.
+            Assert.IsInRange(1, 2, built);
+        }
+
+        Assert.HasCount(41, palette.FindAll("[data-value]"));
+
+        // Those that go are taken off the list together as well.
+        built = 0;
+        palette.Render(p => p.Add(c => c.ChildContent, Options(10)));
+        Assert.IsInRange(1, 3, built);
+        Assert.HasCount(11, palette.FindAll("[data-value]"));
+    }
+
+    // What a closed palette puts off is there for whoever asks for it.
+    [TestMethod]
+    public async Task AClosedCommandPaletteShouldKnowTheCommandsDeclaredInIt()
+    {
+        var ran = 0;
+        var palette = RenderComponent<BitCommandPalette>(p => p.AddChildContent<BitCommandPaletteOption>(o => o
+            .Add(c => c.Title, "Save").Add(c => c.Shortcut, "Mod+S").Add(c => c.OnExecute, () => ran++)));
+
+        Assert.AreEqual("save", palette.Instance.ActiveCommand?.Id);
+
+        await palette.InvokeAsync(() => palette.Instance._OnGlobalShortcut(BitCommandPaletteKeyboardShortcut.Parse("Mod+S").Normalized));
+        Assert.AreEqual(1, ran);
+        Assert.IsFalse(palette.Instance.IsOpen);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ACommandPaletteShouldDrawOnlyTheRowsTheHighlightMovesBetween(bool hover)
+    {
+        var palette = RenderComponent<BitCommandPalette>(p => p.Add(c => c.Inline, true)
+            .Add(c => c.Commands, Enumerable.Range(0, 5).Select(i => new BitCommandPaletteCommand { Id = $"c{i}", Title = $"c{i}" }).ToArray())
+            .Add(c => c.ItemTemplate, Template<BitCommandPaletteItemContext>(c => c.Row.Command.Id)));
+        TakeDrawn();
+
+        if (hover) palette.FindAll("[data-value]")[1].TriggerEvent("onmouseenter", new MouseEventArgs());
+        else await palette.InvokeAsync(() => palette.Instance._OnKeyDown("ArrowDown", false, false, false, false));
+        palette.Render();
+
+        // The two rows, then all of them for the page's own render.
+        CollectionAssert.AreEqual(new[] { "c0", "c1", "c0", "c1", "c2", "c3", "c4" }, TakeDrawn());
+        Assert.AreEqual("c1", palette.Find("[data-active]").GetAttribute("data-value"));
+    }
+
+    // ------------------------------------------------------------------ VirtualKeyboard and NavPanel
+
+    [TestMethod]
+    public void AValueTypedIntoAVirtualKeyboardShouldDrawNoneOfItsKeys()
+    {
+        var keyboard = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Value, "a"));
+        var keys = keyboard.FindComponents<IComponent>().Single(c => c.Instance.GetType().Name.StartsWith("_BitItemGate", StringComparison.Ordinal));
+
+        using var log = RenderLog.Start(Renderer, keyboard);
+        keyboard.Render(p => p.Add(c => c.Value, "ab"));
+        Assert.AreEqual(1, log.Root);
+        Assert.AreEqual(0, log.OwnRenders(keys.Instance));
+
+        keyboard.Render(p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual(1, log.OwnRenders(keys.Instance));
+        Assert.IsTrue(keyboard.FindAll("button.bit-vkb-key").All(k => k.HasAttribute("disabled")));
+
+        // An instance the page gives it may be edited in place, so what it styles is drawn with every pass.
+        BitVirtualKeyboardClassStyles classes = new() { Key = "one" };
+        keyboard.Render(p => p.Add(c => c.Classes, classes));
+        classes.Key = "two";
+        keyboard.Render(p => p.Add(c => c.Classes, classes));
+        Assert.IsTrue(keyboard.FindAll("button.bit-vkb-key").All(k => k.ClassList.Contains("two")));
+    }
+
+    [TestMethod]
+    public async Task ASwipeShouldRenderANavPanelOnlyWhereItMovesIt()
+    {
+        var panel = RenderComponent<BitNavPanel<BitNavItem>>(p => p
+            .Add(c => c.Items, [new BitNavItem { Text = "Home" }]).Add(c => c.IsOpen, true).Add(c => c.Dir, BitDir.Ltr)
+            .Add(c => c.DrawerBreakpoint, BitNavPanelBreakpoint.Always));
+        var trap = panel.FindComponent<BitSwipeTrap>().Instance;
+        Task Move(int x) => panel.InvokeAsync(() => trap._OnMove(0, 0, x, 0, 0, 0));
+
+        using var log = RenderLog.Start(Renderer, panel);
+
+        // Away from the edge the panel is docked to, which it does not follow.
+        await Move(10);
+        await Move(20);
+        Assert.AreEqual(0, log.Root);
+
+        await Move(-10);
+        Assert.AreEqual(1, log.Root);
+        StringAssert.Contains(panel.Find(".bit-npn").GetAttribute("style"), "translateX(-10px)");
+
+        await Move(-10);
+        Assert.AreEqual(1, log.Root);
+
+        await Move(5);
+        Assert.AreEqual(2, log.Root);
+        Assert.IsFalse((panel.Find(".bit-npn").GetAttribute("style") ?? "").Contains("translateX", StringComparison.Ordinal));
+    }
+
+    // A column stays where it is, and so does a disabled drawer, whatever was on its way when it was disabled.
+    [TestMethod, DataRow(BitNavPanelBreakpoint.Never, false), DataRow(BitNavPanelBreakpoint.Always, true)]
+    public async Task ASwipeShouldRenderNothingOfANavPanelItDoesNotMove(BitNavPanelBreakpoint breakpoint, bool disabled)
+    {
+        var panel = RenderComponent<BitNavPanel<BitNavItem>>(p => p
+            .Add(c => c.Items, [new BitNavItem { Text = "Home" }]).Add(c => c.IsOpen, true).Add(c => c.Dir, BitDir.Ltr)
+            .Add(c => c.DrawerBreakpoint, breakpoint).Add(c => c.Disabled, disabled));
+        var trap = panel.FindComponent<BitSwipeTrap>().Instance;
+
+        using var log = RenderLog.Start(Renderer, panel);
+
+        await panel.InvokeAsync(() => trap.OnStart.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, 0, 0)));
+        await panel.InvokeAsync(() => trap.OnMove.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, -40, 0)));
+        await panel.InvokeAsync(() => trap.OnTrigger.InvokeAsync(new BitSwipeTrapTriggerArgs(BitPlacement.Left, -40, 0)));
+        await panel.InvokeAsync(() => trap.OnEnd.InvokeAsync(new BitSwipeTrapEventArgs(0, 0, -40, 0)));
+
+        Assert.AreEqual(0, log.Root);
+        Assert.IsTrue(panel.Instance.IsOpen);
     }
 
     // ------------------------------------------------------------------ ContextMenu and ImageViewer

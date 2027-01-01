@@ -10,7 +10,7 @@ namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
 /// <summary>
 /// Runs the node:test suite of the BitResourceTimeline rendering engine - the Scripts/*.test.mjs files beside this one -
-/// against the modules Bit.BlazorUI.Extras compiles its TypeScript into (wwwroot/scripts/modules/BitResourceTimeline*.js),
+/// against the modules Bit.BlazorUI.Extras.Scheduling compiles its TypeScript into (wwwroot/scripts/modules/BitResourceTimeline*.js),
 /// and fails with node's own report when any of it fails.
 /// </summary>
 /// <remarks>
@@ -30,10 +30,10 @@ public sealed class BitResourceTimelineScriptTests
     public void TheEngineScriptSuiteShouldPassAgainstTheCompiledModules()
     {
         var scripts = SourceFiles.GetDirectory("Tests", "Bit.BlazorUI.Tests", "Components", "Extras", "ResourceTimeline", "Scripts");
-        var modules = SourceFiles.GetPath("Bit.BlazorUI.Extras", "wwwroot", "scripts", "modules");
+        var modules = SourceFiles.GetPath("Bit.BlazorUI.Extras.Scheduling", "wwwroot", "scripts", "modules");
         var engine = Path.Combine(modules, "BitResourceTimelineEngine.js");
 
-        Assert.IsTrue(File.Exists(engine), $"Missing {engine}; building Bit.BlazorUI.Extras compiles the engine's TypeScript into it.");
+        Assert.IsTrue(File.Exists(engine), $"Missing {engine}; building Bit.BlazorUI.Extras.Scheduling compiles the engine's TypeScript into it.");
 
         var files = Directory.GetFiles(scripts, "*.test.mjs").OrderBy(f => f, StringComparer.Ordinal).ToArray();
 

@@ -57,6 +57,42 @@ jobs:
     - name: dotnet pack BlazorUI.Extras
       run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj --output . --configuration Release
 
+    - name: dotnet build BlazorUI.Extras.Chart
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.Chart/Bit.BlazorUI.Extras.Chart.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.Chart
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.Chart/Bit.BlazorUI.Extras.Chart.csproj --output . --configuration Release
+
+    - name: dotnet build BlazorUI.Extras.DataGrid
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.DataGrid/Bit.BlazorUI.Extras.DataGrid.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.DataGrid
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.DataGrid/Bit.BlazorUI.Extras.DataGrid.csproj --output . --configuration Release
+
+    - name: dotnet build BlazorUI.Extras.Editors
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.Editors/Bit.BlazorUI.Extras.Editors.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.Editors
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.Editors/Bit.BlazorUI.Extras.Editors.csproj --output . --configuration Release
+
+    - name: dotnet build BlazorUI.Extras.FileManager
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.FileManager/Bit.BlazorUI.Extras.FileManager.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.FileManager
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.FileManager/Bit.BlazorUI.Extras.FileManager.csproj --output . --configuration Release
+
+    - name: dotnet build BlazorUI.Extras.Pdf
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.Pdf
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.Pdf/Bit.BlazorUI.Extras.Pdf.csproj --output . --configuration Release
+
+    - name: dotnet build BlazorUI.Extras.Scheduling
+      run: dotnet build src/BlazorUI/Bit.BlazorUI.Extras.Scheduling/Bit.BlazorUI.Extras.Scheduling.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+
+    - name: dotnet pack BlazorUI.Extras.Scheduling
+      run: dotnet pack src/BlazorUI/Bit.BlazorUI.Extras.Scheduling/Bit.BlazorUI.Extras.Scheduling.csproj --output . --configuration Release
+
     - name: dotnet build BlazorUI.Legacy
       run: dotnet build src/BlazorUI/Bit.BlazorUI.Legacy/Bit.BlazorUI.Legacy.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
 

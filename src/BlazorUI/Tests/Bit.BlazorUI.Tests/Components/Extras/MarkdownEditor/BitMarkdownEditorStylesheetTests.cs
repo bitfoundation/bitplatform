@@ -200,7 +200,7 @@ public partial class BitMarkdownEditorStylesheetTests
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
     }
 
-    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "MarkdownEditor", "BitMarkdownEditor.scss");
+    private static string ReadStylesheet() => SourceFiles.Read("Bit.BlazorUI.Extras.Editors", "Components", "MarkdownEditor", "BitMarkdownEditor.scss");
 
     [GeneratedRegex(@"^//\s+(--bit-MarkdownEditor-[a-z-]+)\s", RegexOptions.Multiline)]
     private static partial Regex DocumentedVariable();

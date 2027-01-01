@@ -575,6 +575,39 @@ public sealed class BitBreakingChangesAnalyzerTests
     }
 
     [TestMethod]
+    public async Task AComponentOrTypeThatMovedIsReportedWithItsPackageOnlyWhereTheAppDoesNotReferenceIt()
+    {
+        var razor = """
+                    <BitFullCalendar Events="events" />
+                    """;
+        var code = "public class Code { public void M(global::Bit.BlazorUI.BitFullCalendarEvent e) { } }";
+
+        // An app that references Bit.BlazorUI but not Bit.BlazorUI.Extras.Scheduling, which the calendar ships in now: its
+        // tag is an unknown element and the type does not bind.
+        var without = await Analyze(Page("", extra: code), razor, reference: r => r.Display?.Contains("Bit.BlazorUI.Extras.Scheduling") is not true);
+
+        Assert.AreEqual(2, without.Length, Describe(without));
+        AssertAt(without[0], BitBreakingChangesAnalyzer.MovedDiagnosticId, RazorPath, 1, 2);
+        StringAssert.Contains(without[0].GetMessage(), "'BitFullCalendar' moved to the Bit.BlazorUI.Extras.Scheduling package in bit BlazorUI 12.0.0.");
+        Assert.AreEqual(BitBreakingChangesAnalyzer.MovedDiagnosticId, without[1].Id, without[1].ToString());
+        StringAssert.Contains(without[1].GetMessage(), "'BitFullCalendarEvent' moved to the Bit.BlazorUI.Extras.Scheduling package");
+
+        // The same app with the package: Razor binds the tag to the component, and the type binds.
+        var with = await Analyze(Page("""
+                    __builder.OpenComponent<global::Bit.BlazorUI.BitFullCalendar>(0);
+                    __builder.CloseComponent();
+            """, extra: code), razor);
+
+        Assert.AreEqual(0, with.Length, Describe(with));
+
+        // An app with the package whose code leaves out the using: the names do not bind, the tag is an element, and that is
+        // the compiler's to report (CS0246, RZ10012) - telling the app to add the package it has would send it the wrong way.
+        var withoutUsing = await Analyze(Page("", after: "namespace Other { public class Code { public void M(BitFullCalendarEvent e) { } } }"), razor);
+
+        Assert.AreEqual(0, withoutUsing.Length, Describe(withoutUsing));
+    }
+
+    [TestMethod]
     public async Task AFullyQualifiedTagOfAComponentThatIsGoneIsReportedAtItsName()
     {
         var razor = """
@@ -814,10 +847,11 @@ public sealed class BitBreakingChangesAnalyzerTests
 
             """;
 
-    private static async Task<ImmutableArray<Diagnostic>> Analyze(string source, string? razor = null)
+    /// <param name="reference">Which of the test run's assemblies the app references; all of them when null.</param>
+    private static async Task<ImmutableArray<Diagnostic>> Analyze(string source, string? razor = null, Func<MetadataReference, bool>? reference = null)
     {
         var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest), path: @"C:\app\obj\Page_razor.g.cs");
-        var compilation = CSharpCompilation.Create("App", [tree], References(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create("App", [tree], References().Where(reference ?? (_ => true)), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var additional = razor is null ? ImmutableArray<AdditionalText>.Empty : ImmutableArray.Create<AdditionalText>(new InMemoryText(RazorPath, razor));
         var options = new CompilationWithAnalyzersOptions(new AnalyzerOptions(additional), onAnalyzerException: null, concurrentAnalysis: false, logAnalyzerExecutionTime: false);

@@ -267,6 +267,8 @@ public class BitBlockEditorSlashE2ETests : E2ETestBase
         await Page.Locator("#bke-sls .bit-bke-mni", new() { HasText = "Edit image" }).ClickAsync();
 
         await Expect(Panel).ToBeVisibleAsync();
+        // The panel takes the focus into its first field as it opens, which would take the text along.
+        await Expect(PanelFields.First).ToBeFocusedAsync();
         await PanelFields.Nth(2).FillAsync("A caption");
         await PanelFields.Nth(2).PressAsync("Enter");
 

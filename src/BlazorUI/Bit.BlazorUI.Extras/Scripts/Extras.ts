@@ -369,6 +369,15 @@
             element.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
+        // Resolves once the browser has painted what is on the page now, or at once in a hidden tab, which paints nothing.
+        // A list opened by typing on its field counts the pause that ends the typed term from then on. There is no time
+        // limit, as the long paint of a slow device is the very thing waited for; nothing but that pause hangs on it.
+        public static afterPaint(): Promise<void> {
+            if (document.hidden) return Promise.resolve();
+
+            return new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        }
+
         // Scrolls the option element into the visible area of its scroll container using
         // 'nearest' so keyboard navigation keeps the active item on screen with minimal movement.
         public static scrollOptionIntoView(optionId: string) {

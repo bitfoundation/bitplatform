@@ -8,7 +8,7 @@ namespace Bit.BlazorUI.Demo.Server.Services.Mcp;
 /// an app's packages works through, answered by <c>GetBitBlazorUIBreakingChanges</c>.
 /// <para>
 /// Nothing is written down or read twice: the list is Bit.BlazorUI.Analyzers' BreakingChanges.json, the very file the
-/// analyzer that fails an app's build on these names (BITBC001 / BITBC002) is built from, read by that analyzer's own
+/// analyzer that fails an app's build on these names (BITBC001 / BITBC002 / BITBC003) is built from, read by that analyzer's own
 /// parser (<see cref="BitBreakingChanges.Default"/>) off its assembly. So the fix an agent reads here is the fix the
 /// build error names, word for word, an entry the analyzer accepts is one this server accepts, and a change added for
 /// the analyzer is a change this server knows.
@@ -18,15 +18,18 @@ public static class BlazorUIBreakingChanges
 {
     public const string DocumentUrl = "https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/BreakingChanges.md";
 
-    public sealed record Change(string Kind, string Name, string[] On, bool Component, string Use, string Hint, string Since)
+    public sealed record Change(string Kind, string Name, string[] On, bool Component, string Use, string Hint, string Since, string Package)
     {
         public bool IsMember => Kind == "member";
+
+        /// <summary>A component or type that ships in another package now, under the same name (<see cref="Package"/>).</summary>
+        public bool IsMoved => Kind == "moved";
 
         public Version SinceVersion => ParseVersion(Since) ?? new Version(0, 0);
     }
 
     public static Change[] All { get; } =
-        [.. BitBreakingChanges.Default.All.Select(c => new Change(c.Kind, c.Name, [.. c.On], c.Component, c.Use, c.Hint, c.Since))];
+        [.. BitBreakingChanges.Default.All.Select(c => new Change(c.Kind, c.Name, [.. c.On], c.Component, c.Use, c.Hint, c.Since, c.Package))];
 
     /// <summary>The versions an app can be upgrading from: 10.5.0, and every one a change shipped in but the newest.</summary>
     public static string[] FromVersions { get; } =
@@ -83,9 +86,9 @@ public static class BlazorUIBreakingChanges
             sb.AppendLine($"{fromLabel} is a pre-release of {from!.ToString(3)}, so every change of {from.ToString(3)} is listed: the app may have made some of them already, which is fine - the build reports only the ones left.");
             sb.AppendLine();
         }
-        sb.AppendLine("Each old name below is gone from the packages. Search the app for every one of them - in .razor markup (a component's tag, an attribute, a `@bind-` of it, its `...Changed` callback, a child content tag) and in C# (a type name, an object initializer, a member access) - and apply the fix. **Read the fix before replacing**: some renames invert the value (`IsEnabled=\"false\"` is `Disabled`), and some depend on the direction or the value written.");
+        sb.AppendLine("Each old name below is gone from the packages (one marked moved is gone from the one it was in, to the package its row names). Search the app for every one of them - in .razor markup (a component's tag, an attribute, a `@bind-` of it, its `...Changed` callback, a child content tag) and in C# (a type name, an object initializer, a member access) - and apply the fix. **Read the fix before replacing**: some renames invert the value (`IsEnabled=\"false\"` is `Disabled`), and some depend on the direction or the value written.");
         sb.AppendLine();
-        sb.AppendLine("A removed parameter written on a component still compiles - the component renders it as an HTML attribute and it does nothing - and a removed component's tag renders as an unknown element. The packages' analyzer fails the build on what is left (errors BITBC001 and BITBC002, with the same fix as below) unless the project sets `<BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer>`; build after the edits and fix what it reports.");
+        sb.AppendLine("A removed parameter written on a component still compiles - the component renders it as an HTML attribute and it does nothing - and a removed component's tag renders as an unknown element. The packages' analyzer fails the build on what is left (errors BITBC001 and BITBC002, with the same fix as below, and BITBC003 for a component or type marked moved: it kept its name and ships in the package its row names, which the app has to add) unless the project sets `<BitBlazorUIBreakingChangeAnalyzer>false</BitBlazorUIBreakingChangeAnalyzer>`; build after the edits and fix what it reports. While a declaration (a field, a parameter, a base class) still names a type that is gone, the compiler reports CS0246 for it and stops before the analyzer runs: fix those first, by the rows below, and build again.");
 
         foreach (var version in changes.GroupBy(c => c.SinceVersion).OrderBy(g => g.Key))
         {
@@ -113,7 +116,7 @@ public static class BlazorUIBreakingChanges
                 sb.AppendLine("| Old name | Kind | Use | Fix |");
                 sb.AppendLine("|---|---|---|---|");
                 foreach (var c in types)
-                    sb.AppendLine($"| `{c.Name}` | {(c.Component ? "component" : "type")} | {Code(c.Use)} | {Cell(c.Hint)} |");
+                    sb.AppendLine($"| `{c.Name}` | {(c.Component ? "component" : "type")}{(c.IsMoved ? ", moved" : null)} | {(c.IsMoved ? $"the package `{c.Package}`" : Code(c.Use))} | {Cell(c.Hint)} |");
             }
         }
 

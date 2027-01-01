@@ -1457,6 +1457,12 @@ public class BitDropMenuE2ETests : E2ETestBase
         // Nothing is left over the page to swallow a click.
         await Page.Locator("#btn-toggle-mounted").ClickAsync();
         await Expect(Page.Locator("#mounted-state")).ToHaveTextAsync("True");
+
+        // Its bound IsOpen has it mounted open, and it is closed first: the scroll to it would dismiss it as well, and the
+        // click right behind that close it rather than open it.
+        await Expect(Button("dm-unmount")).ToHaveAttributeAsync("aria-expanded", "true");
+        await Button("dm-unmount").DispatchEventAsync("click");
+        await Expect(Button("dm-unmount")).ToHaveAttributeAsync("aria-expanded", "false");
         await OpenMenuAsync("dm-unmount");
 
         Assert.IsFalse(await IsCircuitDeadAsync());

@@ -920,5 +920,5 @@ public class BitResourceTimelineWireFormatTests
         return Regex.Matches(block.Groups[1].Value, @"^\s*(\w+)\??:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
     }
 
-    private static string Read(string file) => SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", file);
+    private static string Read(string file) => SourceFiles.Read("Bit.BlazorUI.Extras.Scheduling", "Components", "ResourceTimeline", file);
 }

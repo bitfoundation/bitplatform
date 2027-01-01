@@ -1,0 +1,27 @@
+﻿@* A component of its own, so the chat panel names no type of the viewer's package before BitLazyLoad has downloaded it: the
+   compiler keeps the lambda of the CodeBlockTemplate in a static field of the type of the node, on the class all the lambdas
+   of a component share, and the panel could then not even render its header. *@
+
+@* A fenced block is drawn by a BitCodeBlock, which highlights it as it renders - streamed in or not - in the language its
+   info string opens with. *@
+<BitMarkdownViewer Markdown="@Markdown">
+    <CodeBlockTemplate>
+        <BitCodeBlock Code="@context.Content" Language="@CodeBlockLanguage(context)" />
+    </CodeBlockTemplate>
+</BitMarkdownViewer>
+
+@code {
+    [Parameter] public string? Markdown { get; set; }
+
+    // The language of a fenced block is the first word of its info string (```csharp title="x"), or none.
+    private static string? CodeBlockLanguage(BitMarkdownCodeBlockNode block)
+    {
+        var info = block.Info?.Trim();
+
+        if (info.HasValue() is false) return null;
+
+        var end = info!.IndexOfAny([' ', '\t']);
+
+        return end < 0 ? info : info[..end];
+    }
+}

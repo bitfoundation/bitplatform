@@ -189,6 +189,20 @@ public abstract class E2ETestBase
         _context.Page += (_, page) => WatchForCrash(page);
         await _context.AddCookiesAsync([new Cookie { Name = "e2e-render-mode", Value = RenderMode, Url = BaseUrl }]);
         await _context.AddInitScriptAsync(ConnectionErrorsRecorder);
+        // Playwright's WebKit on Windows goes back a page on a Backspace pressed outside of a text being edited, which no
+        // browser a user has does any more. In the bubble phase, after everything the page does with the key - moving the
+        // focus into a text the key then edits included - and for real keys only.
+        if (IsWebKit && OperatingSystem.IsWindows())
+        {
+            await _context.AddInitScriptAsync("""
+                window.addEventListener('keydown', e => {
+                    if (e.key !== 'Backspace' || !e.isTrusted) return;
+                    const active = document.activeElement;
+                    const edited = active && (active.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(active.tagName) && !active.readOnly));
+                    if (!edited) e.preventDefault();
+                });
+                """);
+        }
         Page = await _context.NewPageAsync();
         WatchForCrash(Page);
         Page.SetDefaultTimeout(DefaultTimeout);
@@ -591,6 +605,39 @@ public abstract class E2ETestBase
     protected static Regex TwelveHour(string text) => new($"^{Regex.Escape(text).Replace(@"\ AM", "[  ]AM").Replace(@"\ PM", "[  ]PM")}$");
 
     /// <summary>
+    /// Keeps the page busy for the given time as the next element matching <paramref name="selector"/> is rendered into it,
+    /// the way a slow device is while it draws a long list: nothing typed meanwhile is heard before the render is through.
+    /// <c>window.__e2eSlowRenders</c> counts the renders held, so a test can tell that its one was.
+    /// </summary>
+    protected Task SlowDownTheNextRenderOfAsync(string selector, int milliseconds)
+    {
+        return Page.EvaluateAsync(@"([selector, milliseconds]) => {
+            window.__e2eSlowRenders = 0;
+            for (const name of ['insertBefore', 'appendChild']) {
+                const insert = Node.prototype[name];
+                Node.prototype[name] = function (node, ...rest) {
+                    if (window.__e2eSlowRenders === 0 && node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+                        window.__e2eSlowRenders++;
+                        const end = performance.now() + milliseconds;
+                        while (performance.now() < end) { }
+                    }
+                    return insert.call(this, node, ...rest);
+                };
+            }
+        }", new object[] { selector, milliseconds });
+    }
+
+    /// <summary>
+    /// Presses the keys one after the other without waiting for the page to answer any, the way a user types on a page that
+    /// is busy: the browser holds them until the page listens again. <c>Keyboard.TypeAsync</c> sends a key only once the one
+    /// before it has been answered, so on a busy page it pauses where a user does not.
+    /// </summary>
+    protected Task TypeAheadOfThePageAsync(string keys)
+    {
+        return Task.WhenAll(keys.Select(key => Page.Keyboard.PressAsync(key.ToString())));
+    }
+
+    /// <summary>
     /// Waits for two animation frames, the way a layout a script takes after a render is waited for.
     /// </summary>
     protected Task NextFramesAsync()
@@ -758,6 +805,51 @@ public abstract class E2ETestBase
         await cdp.SendAsync("Emulation.setSafeAreaInsetsOverride", new Dictionary<string, object>
         {
             ["insets"] = new Dictionary<string, object> { ["top"] = top, ["topMax"] = top, ["bottom"] = bottom, ["bottomMax"] = bottom }
+        });
+    }
+
+    /// <summary>
+    /// Presses a button the way that leaves the focus on it in every engine: WebKit focuses no button the mouse presses, so
+    /// there it is pressed from the keyboard. For a test of what becomes of that focus - one a surface hands back.
+    /// </summary>
+    protected static async Task PressWithFocusAsync(ILocator button)
+    {
+        if (IsWebKit is false)
+        {
+            await button.ClickAsync();
+            return;
+        }
+
+        await button.FocusAsync();
+        await button.PressAsync("Enter");
+    }
+
+    /// <summary>
+    /// Moves the focus to a link with the Tab key, or with Shift+Tab. WebKit leaves the links out of the Tab order (Safari
+    /// has a setting for it), so there the link is focused from a script, and where it is in the order goes unchecked.
+    /// </summary>
+    protected async Task TabToLinkAsync(ILocator link, bool back = false)
+    {
+        await Page.Keyboard.PressAsync(back ? "Shift+Tab" : "Tab");
+
+        // After the key, which is what makes the focus one of the keyboard's (:focus-visible).
+        if (IsWebKit) await link.FocusAsync();
+    }
+
+    /// <summary>
+    /// Has the page read no preference for less transparency, whatever the machine asks for: Chromium takes
+    /// prefers-reduced-transparency from the system (Windows with its transparency effects off), which Playwright has no
+    /// option for, and the other engines do not. Called once the page is open.
+    /// </summary>
+    protected async Task AllowTransparencyAsync()
+    {
+        if (IsChromium is false) return;
+
+        var cdp = await Page.Context.NewCDPSessionAsync(Page);
+
+        await cdp.SendAsync("Emulation.setEmulatedMedia", new Dictionary<string, object>
+        {
+            ["features"] = new[] { new Dictionary<string, object> { ["name"] = "prefers-reduced-transparency", ["value"] = "no-preference" } }
         });
     }
 

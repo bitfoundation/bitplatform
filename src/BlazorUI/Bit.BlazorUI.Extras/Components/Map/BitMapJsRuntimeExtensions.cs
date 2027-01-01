@@ -215,6 +215,15 @@ internal static class BitMapJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.attach", id, canvasId, element, dotnetObj, options);
     }
 
+    /// <summary>
+    /// Removes and adds (or updates in place) any number of markers through the provider's own <c>removeMarker</c> and
+    /// <c>addMarker</c>, in one call. Answers the ids of the markers it failed on, each followed by the error's message.
+    /// </summary>
+    public static ValueTask<string[]?> BitMapChromeApplyMarkers(this IJSRuntime jsRuntime, string jsObjectName, string id, string[] staleIds, string[] markerIds, object[] markers)
+    {
+        return jsRuntime.Invoke<string[]?>("BitBlazorUI.BitMapChrome.applyMarkers", jsObjectName, id, staleIds, markerIds, markers);
+    }
+
     public static ValueTask BitMapChromeDetach(this IJSRuntime jsRuntime, string id)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.detach", id);

@@ -21,15 +21,16 @@
               GitHubDemoUrl="Extras/RichTextEditor/BitRichTextEditorDemo.razor">
         <NotesTemplate>
             <BitText>
-                To use this component, you need to install the
-                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                Ships in the
+                <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras.Editors" Target="_blank">
                     <BitTag Reversed
-                            Text="Bit.BlazorUI.Extras"
+                            Text="Bit.BlazorUI.Extras.Editors"
                             Color="BitColor.SecondaryBackground"
                             IconName="@BitIconName.NavigateExternalInline" />
                 </BitLink>
-                nuget package, as described in the Optional steps of the
-                <BitLink Href="/getting-started">Getting started</BitLink> page.
+                nuget package (see the Optional steps of <BitLink Href="/getting-started">Getting started</BitLink>), which
+                needs nothing registered. Before 12.0 it shipped in Bit.BlazorUI.Extras; a WebAssembly app can now download it
+                with the pages that use it alone (<BitLink Href="/trimming#lazy-editors">Lazy-loading the Editors package</BitLink>).
                 <br /><br />
                 The emitted HTML is untrusted input. The editor sanitizes everything in and out against an allowlist,
                 but in the browser, which is not a trust boundary: always sanitize it again on the server.

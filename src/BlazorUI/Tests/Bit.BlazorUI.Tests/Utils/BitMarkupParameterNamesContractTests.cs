@@ -32,7 +32,7 @@ public class BitMarkupParameterNamesContractTests
 {
     /// <summary>The assemblies whose components the markup is checked against.</summary>
     private static readonly string[] PackageAssemblies =
-        ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Assets", "Bit.BlazorUI.AI"];
+        [.. BitPackages.ComponentsAndLegacy, BitPackages.Assets];
 
     [TestMethod]
     public void EveryCapitalizedAttributeOfALibraryComponentShouldBeOneOfItsParameters()

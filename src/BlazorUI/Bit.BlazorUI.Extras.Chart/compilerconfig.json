@@ -1,0 +1,11 @@
+[
+    {
+        "outputFile": "wwwroot/styles/bit.blazorui.extras.chart.css",
+        "inputFile": "Styles/bit.blazorui.extras.chart.scss",
+        "options": {
+            "relativeUrls": false,
+            "sourceMap": false
+        },
+        "minify": { "enabled": false }
+    }
+]
