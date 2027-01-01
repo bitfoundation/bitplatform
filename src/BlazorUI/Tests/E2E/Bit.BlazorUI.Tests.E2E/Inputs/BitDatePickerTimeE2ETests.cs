@@ -219,6 +219,15 @@ public class BitDatePickerTimeE2ETests : BitDatePickersE2ETestBase
         await Callout(pid).Locator(".bit-dtp-nbt[title='Back to the days']").ClickAsync();
         await Expect(Callout(pid).Locator(".bit-dtp-twp")).ToHaveCountAsync(0);
         await Expect(Callout(pid).Locator(".bit-dtp-mwp")).ToBeVisibleAsync();
+
+        // The clock takes the focus as it opens, though the day grid stays beside it, and hands it to a day as it closes.
+        await Expect(Callout(pid).Locator(".bit-dtp-dwp button:focus")).ToHaveCountAsync(1);
+        await show.ClickAsync();
+        await Expect(Callout(pid).Locator(".bit-dtp-tin").First).ToBeFocusedAsync();
+        await Expect(Callout(pid).Locator(".bit-dtp-dwp")).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Input("dp-time-overlay")).ToHaveAttributeAsync("aria-expanded", "false");
     }
 
     [TestMethod]

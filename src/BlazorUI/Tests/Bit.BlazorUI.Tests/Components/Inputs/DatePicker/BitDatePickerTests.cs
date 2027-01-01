@@ -1604,6 +1604,38 @@ public class BitDatePickerTests : BunitTestContext
         Assert.HasCount(1, component.FindAll(".bit-dtp-twp"));
     }
 
+    [TestMethod,
+        DataRow(true),
+        DataRow(false)
+    ]
+    public void BitDatePickerTimePickerOverlayShouldTakeTheFocusAsItOpensAndHandItToADayAsItCloses(bool showMonthPicker)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // With the month picker shown, the clock takes its place and the day grid stays on screen beside it.
+        var component = RenderComponent<BitDatePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.ShowTimePickerAsOverlay, true);
+            parameters.Add(p => p.ShowMonthPicker, showMonthPicker);
+            parameters.Add(p => p.ShowTimePickerTitle, "Open the clock");
+            parameters.Add(p => p.HideTimePickerTitle, "Close the clock");
+        });
+
+        component.Find("button[aria-label='Open the clock']").Click();
+
+        Assert.AreEqual(showMonthPicker, component.FindAll(".bit-dtp-dwp").Count > 0);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+
+        component.Find("button[aria-label='Close the clock']").Click();
+
+        Assert.IsEmpty(component.FindAll(".bit-dtp-twp"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+    }
+
     [TestMethod]
     public void BitDatePickerHiddenMonthPickerShouldNotRenderTheMonthTitleAsAToggle()
     {
