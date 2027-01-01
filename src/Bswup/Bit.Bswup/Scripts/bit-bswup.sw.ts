@@ -2090,9 +2090,9 @@ function createCacheUrl(asset: any) {
 }
 
 // A cache key without what changes from one version of its asset to the next: the hash appended
-// above, and the fingerprint .NET puts before the extension (`App.<fingerprint>.wasm`).
+// above, and the fingerprint .NET puts in the file's name (`App.<fingerprint>.wasm`, `App.<fingerprint>.styles.css`).
 function versionlessName(cacheKey: string) {
-    return cacheKey.replace(/\.sha\d+-[A-Za-z0-9+\/=]+$/, '').replace(/\.[a-z0-9]{10}(?=\.[A-Za-z0-9]+$)/, '');
+    return cacheKey.replace(/\.sha\d+-[A-Za-z0-9+\/=]+$/, '').replace(/\.[a-z0-9]{10}(?=\.[^\/]*$)/g, '');
 }
 
 // Resolves after `ms` milliseconds. Used to space out asset-download retries.
