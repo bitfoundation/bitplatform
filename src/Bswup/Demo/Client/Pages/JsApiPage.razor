@@ -58,7 +58,8 @@
 <p>
     Clears caches, unregisters the service worker controlling the current page, and reloads. Use this as a
     last-resort "reset" when a client gets into a bad state. It only removes this app's own registration -
-    other apps mounted under different scopes on the same origin are left untouched.
+    other apps mounted under different scopes on the same origin are left untouched. It also reloads where the
+    browser has no service worker, such as in a private window.
 </p>
 <p>
     By default it clears only the caches this app and Blazor own: the app's scope-qualified Bswup buckets,
