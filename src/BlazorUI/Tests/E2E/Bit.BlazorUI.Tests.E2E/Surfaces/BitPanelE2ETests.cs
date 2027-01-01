@@ -269,6 +269,60 @@ public class BitPanelE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Basic_ClosedFromAButtonInAStickyHeader_LeavesThePageWhereItWas()
+    {
+        await OpenAsync(PagePath);
+
+        // The room scroll-padding keeps for a sticky header holds the header's own button, and Chromium scrolls the page to bring an
+        // element it focuses out of that room.
+        await Page.EvaluateAsync("""
+            () => {
+                const button = document.getElementById('btn-basic-open');
+                button.parentElement.style.minHeight = '4000px';
+                button.style.cssText = 'position: sticky; top: 0';
+                document.documentElement.style.scrollPaddingTop = '100px';
+                scrollTo(0, 1500);
+            }
+            """);
+
+        // Playwright's own click scrolls the page out of that room too, which a person's press doesn't.
+        await Page.Locator("#btn-basic-open").EvaluateAsync("el => el.focus({ preventScroll: true })");
+        await Page.Keyboard.PressAsync("Enter");
+        await WaitOpenAsync("basic-panel");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#btn-basic-open")).ToBeFocusedAsync();
+        await WaitForTransitionsAsync("basic-panel");
+
+        Assert.AreEqual(1500, await Page.EvaluateAsync<double>("() => scrollY"), 1, "The page stays where it was, as the button it hands the focus back to is on the screen.");
+    }
+
+    [TestMethod]
+    public async Task Basic_ClosedWithItsButtonScrolledAwayInABox_BringsTheButtonBack()
+    {
+        await OpenAsync(PagePath);
+
+        await Page.EvaluateAsync("""
+            () => {
+                const button = document.getElementById('btn-basic-open');
+                const box = document.createElement('div');
+                box.id = 'scrolling-box';
+                box.style.cssText = 'height: 100px; margin-top: 200px; overflow: auto';
+                button.before(box);
+                box.append(button, Object.assign(document.createElement('div'), { style: 'height: 1000px' }));
+            }
+            """);
+
+        await OpenPanelAsync("btn-basic-open", "basic-panel");
+        await Page.EvaluateAsync("() => document.getElementById('scrolling-box').scrollTop = 150");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#btn-basic-open")).ToBeFocusedAsync();
+        await WaitForTransitionsAsync("basic-panel");
+
+        await Expect(Page.Locator("#btn-basic-open")).ToBeInViewportAsync(new() { Ratio = 1 });
+    }
+
+    [TestMethod]
     public async Task Basic_Open_HoldsThePageAndHandsItBackOnClose()
     {
         await OpenAsync(PagePath);

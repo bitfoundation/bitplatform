@@ -59,10 +59,28 @@
                     if (active && active !== document.body && active !== document.documentElement && !scope?.contains(active)) return true;
                 }
 
-                element.focus({ preventScroll: preventScroll === true });
+                // An element that is on the screen takes the focus where it is: in a sticky header, Chromium would scroll the page to
+                // bring it out of the room scroll-padding keeps for that header.
+                element.focus({ preventScroll: preventScroll === true || isWhollyInSight(element) });
 
                 return true;
             } catch (e) { console.error("BitBlazorUI.Utils.restoreFocus:", e); return false; }
+        }
+
+        function isWhollyInSight(element: HTMLElement): boolean {
+            const rect = element.getBoundingClientRect();
+            const fits = (top: number, left: number, bottom: number, right: number) =>
+                rect.top >= top && rect.left >= left && rect.bottom <= bottom && rect.right <= right;
+
+            // A scroller around the element can hide it while the screen still has room for it.
+            for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                if (getComputedStyle(parent).overflow === 'visible') continue;
+
+                const box = parent.getBoundingClientRect();
+                if (!fits(box.top, box.left, box.bottom, box.right)) return false;
+            }
+
+            return fits(0, 0, window.innerHeight, window.innerWidth);
         }
 
         // Drops a stored origin without focusing it, for a component that is disposed while its popup is
