@@ -34,6 +34,27 @@ public class InstallResilienceTests : BswupTest
     }
 
     [TestMethod]
+    public async Task A_passive_update_leaves_out_what_the_app_never_requested()
+    {
+        await Session.SetOptionsAsync(new { workerSettings = new { isPassive = true } });
+        await InstallAsync();
+        await WaitForInteractiveAsync();
+        var installed = await Session.ManifestAsync(AppPath);
+        await EventuallyAsync(() => CachedUrlsAsync(BucketName(installed.Version)), urls => urls.Any(url => url.Contains("/_framework/", StringComparison.Ordinal)),
+            "the requested framework files to be cached");
+
+        await Session.PublishVersionAsync(2);
+        await Page.EvaluateAsync("() => { BitBswup.checkForUpdate(); }");
+        await ExpectLoadsAsync(2);
+        await WaitForInteractiveAsync();
+
+        var updated = await Session.ManifestAsync(AppPath);
+        var cached = await CachedUrlsAsync(BucketName(updated.Version));
+        Assert.IsTrue(cached.Any(url => url.Contains("/_framework/", StringComparison.Ordinal)), "The update kept the files the app uses.");
+        Assert.IsFalse(cached.Any(url => url.Contains("harness-extra.json", StringComparison.Ordinal)), "The update downloaded an asset the app never requested.");
+    }
+
+    [TestMethod]
     public async Task An_integrity_checked_install_accepts_the_bytes_the_host_serves()
     {
         await Session.SetOptionsAsync(new { workerSettings = new { enableIntegrityCheck = true } });

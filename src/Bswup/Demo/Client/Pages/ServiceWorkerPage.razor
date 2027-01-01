@@ -227,7 +227,8 @@
 <p>
     Enables passive mode: assets are never bulk-downloaded, they are cached one by one upon first request.
     Nothing is precached during install, and the post-start background top-up is skipped too - the cache
-    only ever holds what the running app actually asked for. The first paint is never blocked behind a
+    only ever holds what the running app actually asked for. An update downloads the new version of those
+    assets, and the default document. The first paint is never blocked behind a
     full precache, and the app never pays for assets it does not use. The trade-off is that the app is
     <em>not</em> guaranteed to be offline-capable: a page whose lazy-loaded assets were never requested
     while online will not work offline. Apps that need the whole manifest cached should leave passive mode

@@ -333,6 +333,36 @@ describe('update migration and diff', () => {
         expect(sw.fetchLog.some(u => u.includes('index.html'))).toBe(true);
     });
 
+    it('a passive update downloads only the new version of what the device had, and the default document', async () => {
+        const sw = await update({
+            config: { isPassive: true },
+            oldEntries: {
+                [`${ORIGIN}/app.js.sha256-old/1=`]: 'v1-bytes',
+                [`${ORIGIN}/same.js.sha256-same`]: 'v1-bytes',
+                [`${ORIGIN}/_framework/App.ab12cd34ef.wasm.sha256-old2`]: 'v1-bytes',
+                [`${ORIGIN}/App.ab12cd34ef.styles.css.sha256-old/3=`]: 'v1-bytes',
+            },
+            assets: [
+                { url: 'index.html', hash: 'sha256-idx' },
+                { url: 'app.js', hash: 'sha256-new/1=' },
+                { url: 'same.js', hash: 'sha256-same' },
+                { url: '_framework/App.gh56ij78kl.wasm', hash: 'sha256-new2' },
+                { url: 'App.gh56ij78kl.styles.css', hash: 'sha256-new/3=' },
+                { url: 'never-used.js', hash: 'sha256-x' },
+                { url: '_framework/App.Lazy.gh56ij78kl.wasm', hash: 'sha256-y' },
+            ],
+        });
+
+        expect(sw.caches.snapshot()['bit-bswup:/ - v2'].sort()).toEqual([
+            `${ORIGIN}/App.gh56ij78kl.styles.css.sha256-new/3=`,
+            `${ORIGIN}/_framework/App.gh56ij78kl.wasm.sha256-new2`,
+            `${ORIGIN}/app.js.sha256-new/1=`,
+            `${ORIGIN}/index.html.sha256-idx`,
+            `${ORIGIN}/same.js.sha256-same`,
+        ]);
+        expect(sw.fetchLog).toHaveLength(4);
+    });
+
     it('leaves the previous version bucket alone during install (deleted only after claim)', async () => {
         const sw = await update({
             oldEntries: { [`${ORIGIN}/app.js.h1`]: 'x' },
