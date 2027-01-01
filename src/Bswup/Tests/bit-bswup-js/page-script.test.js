@@ -143,15 +143,18 @@ describe('forceRefresh', () => {
         expect(ctx.reloads.count).toBe(1);
     });
 
+    const refuse = () => { throw new Error('The operation is insecure.'); };
     for (const [name, caches] of [
-        ['are missing', undefined],
-        ['refuse to open', { keys: async () => { throw new Error('The operation is insecure.'); } }],
+        ['are missing', { value: undefined }],
+        ['refuse access', { get: refuse }],
+        ['refuse to open', { value: { keys: async () => refuse() } }],
+        ['refuse to be deleted', { value: { keys: async () => ['bit-bswup - v1'], delete: async () => refuse() } }],
     ]) {
         it(`reloads when the caches ${name}`, async () => {
             const ctx = page();
             ctx.load('bit-bswup.js');
             delete ctx.window.navigator.serviceWorker;
-            ctx.window.caches = caches;
+            Object.defineProperty(ctx.window, 'caches', caches);
             await ctx.window.BitBswup.forceRefresh();
             expect(ctx.reloads.count).toBe(1);
         });

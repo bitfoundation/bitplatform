@@ -1521,12 +1521,13 @@ if (!BitBswup.initialized) {
                     typeof cacheFilter === 'string' ? (key: string) => key.startsWith(cacheFilter) :
                         defaultFilter;
 
-        const cacheKeys = await window.caches?.keys().catch(err => {
-            console.warn('the caches are not available:', err);
-            return [] as string[];
-        }) ?? [];
-        const cachePromises = cacheKeys.filter(shouldDelete).map(key => caches.delete(key));
-        await Promise.all(cachePromises);
+        // A browser that keeps its caches from the page must not keep it from reloading.
+        try {
+            const cacheKeys = await window.caches?.keys() ?? [];
+            await Promise.all(cacheKeys.filter(shouldDelete).map(key => caches.delete(key)));
+        } catch (err) {
+            console.warn('the caches could not be cleared:', err);
+        }
 
         // Only unregister Bswup's own service worker, not every same-origin registration.
         // getRegistrations() returns workers for unrelated apps sharing this origin (other
