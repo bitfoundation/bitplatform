@@ -399,6 +399,14 @@ public partial class BitDashboardDemo
     private string? layoutMessage;
     private IList<BitDashboardWidget> responsiveWidgets = Widgets();
     private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Columns = 1 }, new() { Width = 720, Columns = 3 }];
+    private readonly BitDashboardParams[] dashboardParams =
+    [
+        new() { Kinds = kinds, EditToggle = true }
+    ];
+
+    private IList<BitDashboardWidget> paramsFirst = Widgets();
+    private IList<BitDashboardWidget> paramsSecond = Widgets();
+
     private IList<BitDashboardWidget> styleWidgets = Widgets();
     private IList<BitDashboardWidget> classWidgets = Widgets();
     private IList<BitDashboardWidget> rtlWidgets = [new() { Id = "w1", Kind = "revenue" }, new() { Id = "w2", Kind = "orders" }, new() { Id = "w3", Kind = "visitors" }];

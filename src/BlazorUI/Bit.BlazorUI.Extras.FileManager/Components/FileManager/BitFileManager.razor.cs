@@ -203,6 +203,15 @@ public partial class BitFileManager : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the file manager, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the file manager itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitFileManagerParams.ParamName)]
+    public BitFileManagerParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// The types of file the file manager uploads, written as an input's accept attribute: extensions and media types,
     /// with a wildcard subtype (<c>.pdf, image/*</c>). The browser's picker offers them, and a file of another type
     /// dropped or pasted is turned away before it is sent. The provider still decides what it stores.
@@ -608,6 +617,9 @@ public partial class BitFileManager : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         _attributesVersion++;
         // What an app's column template reads can have changed with any parameter: its gated cells are drawn again.
         _columnsVersion++;
@@ -639,11 +651,8 @@ public partial class BitFileManager : BitComponentBase
             _iconsVersion++;
         }
 
-        if (ReferenceEquals(Commands, _commandsGiven) is false)
-        {
-            _commandsGiven = Commands;
-            _commands = Commands?.Where(c => c is not null).ToList() ?? [];
-        }
+        // Read on every pass: the app, or a BitParams, can change the list in place.
+        _commands = Commands?.Where(c => c is not null).ToList() ?? [];
 
         // The values an app's column sorts by are read off its columns.
         if (UpdateColumns() && _sort.Key is not null && _items.Count > 0) rebuild = true;

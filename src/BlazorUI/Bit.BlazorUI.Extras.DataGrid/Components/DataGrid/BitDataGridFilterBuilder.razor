@@ -19,6 +19,8 @@
               Style="@Grid.Styles?.FilterBuilder"
               Class="@Grid.Classes?.FilterBuilder">
         <Body>
+            @* Never read-only, whatever a BitFilterBuilderParams says of the builders around the grid: this one is opened
+               to change the filter. *@
             <BitFilterBuilder @ref="_builder"
                               Fields="@(_fields ??= Grid.BuildFilterFields())"
                               Value="_draft"
@@ -29,6 +31,7 @@
                               ShowNegate="ShowNegate"
                               ShowSummary="ShowSummary"
                               ValueEditors="ValueEditors"
+                              ReadOnly="false"
                               Disabled="Grid.Disabled" />
         </Body>
         <Footer>

@@ -195,7 +195,37 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Cascading parameters" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                <b>BitParams</b> with a <b>BitTileLayoutParams</b> sets the defaults of every tile layout inside it - put one
+                around the app's router for app-wide defaults; a parameter of the layout itself still wins (the second one has
+                six columns). It carries Classes, Columns, Dense, EmptyTemplate, EmptyText, Reorderable, Resizable, Strings and
+                Styles, besides the parameters every component takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="layoutParams">
+                    <BitTileLayout @bind-Items="paramsFirst"
+                                   ItemLabel="t => t.Title"
+                                   ColumnSpan="t => t.Columns"
+                                   RowSpan="t => t.Rows"
+                                   SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }">
+                        <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                    </BitTileLayout>
+                    <br />
+                    <BitTileLayout @bind-Items="paramsSecond"
+                                   ItemLabel="t => t.Title"
+                                   ColumnSpan="t => t.Columns"
+                                   RowSpan="t => t.Rows"
+                                   SetSpans="(t, columns, rows) => { t.Columns = columns; t.Rows = rows; }"
+                                   Columns="6">
+                        <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
+                    </BitTileLayout>
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Restyle the layout with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and
                 <b>Classes</b>.
@@ -221,7 +251,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Use BitTileLayout in right-to-left (RTL): the tiles flow from the right, and the arrow keys move a tile across
                 the grid the way it is laid out.

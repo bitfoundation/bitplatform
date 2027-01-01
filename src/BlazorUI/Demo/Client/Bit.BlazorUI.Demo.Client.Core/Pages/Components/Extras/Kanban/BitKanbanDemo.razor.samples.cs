@@ -255,6 +255,41 @@ private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != ""doin
 private readonly IList<KanbanTask> disabledTasks = Tasks();";
 
     private readonly string example12RazorCode = @"
+<BitParams Parameters=""boardParams"">
+    <BitKanban @bind-Items=""paramsFirst""
+               Columns=""paramsFirstColumns""
+               ColumnKey=""t => t.Status""
+               SetColumnKey=""(t, status) => t.Status = status""
+               ItemLabel=""t => t.Title"" />
+    <br />
+    <BitKanban @bind-Items=""paramsSecond""
+               Columns=""paramsSecondColumns""
+               ColumnKey=""t => t.Status""
+               SetColumnKey=""(t, status) => t.Status = status""
+               ItemLabel=""t => t.Title""
+               ShowSearchBox=""false"" />
+</BitParams>";
+    private readonly string example12CsharpCode = TaskModel + @"
+
+private readonly BitKanbanParams[] boardParams =
+[
+    new() { Collapsible = true, EmptyText = ""Drop a task here"", ShowSearchBox = true }
+];
+
+private IList<KanbanTask> paramsFirst = Tasks();
+private IList<KanbanTask> paramsSecond = Tasks();
+
+// Collapsing a column changes the column itself, so each board has columns of its own.
+private static BitKanbanColumn[] BoardColumns() =>
+[
+    new() { Key = ""todo"", Title = ""To do"" },
+    new() { Key = ""doing"", Title = ""In progress"" },
+    new() { Key = ""done"", Title = ""Done"" },
+];
+private readonly BitKanbanColumn[] paramsFirstColumns = BoardColumns();
+private readonly BitKanbanColumn[] paramsSecondColumns = BoardColumns();";
+
+    private readonly string example13RazorCode = @"
 <style>
     .custom-column {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -279,12 +314,12 @@ private readonly IList<KanbanTask> disabledTasks = Tasks();";
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            Classes=""@(new() { Column = ""custom-column"", Item = ""custom-card"" })"" />";
-    private readonly string example12CsharpCode = TaskModel + @"
+    private readonly string example13CsharpCode = TaskModel + @"
 
 private IList<KanbanTask> styleTasks = Tasks();
 private IList<KanbanTask> classTasks = Tasks();";
 
-    private readonly string example13RazorCode = @"
+    private readonly string example14RazorCode = @"
 <div dir=""rtl"">
     <BitKanban @bind-Items=""rtlTasks""
                Columns=""rtlColumns""
@@ -293,7 +328,7 @@ private IList<KanbanTask> classTasks = Tasks();";
                ItemLabel=""t => t.Title""
                Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example13CsharpCode = @"
+    private readonly string example14CsharpCode = @"
 public class KanbanTask
 {
     public int Id { get; set; }

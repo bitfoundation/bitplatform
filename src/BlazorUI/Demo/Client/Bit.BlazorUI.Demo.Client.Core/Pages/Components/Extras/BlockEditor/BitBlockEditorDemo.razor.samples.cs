@@ -161,6 +161,17 @@ private string? commentError;
 private void SaveComment() => commentError = ""The server refused the comment: it reads like spam."";";
 
     private readonly string example11RazorCode = @"
+<BitParams Parameters=""editorParams"">
+    <BitBlockEditor />
+    <BitBlockEditor Placeholder=""Write your answer here..."" />
+</BitParams>";
+    private readonly string example11CsharpCode = @"
+private readonly BitBlockEditorParams[] editorParams =
+[
+    new() { Placeholder = ""Write your note here..."" }
+];";
+
+    private readonly string example12RazorCode = @"
 <style>
     .custom-document {
         border-style: dashed;
@@ -175,13 +186,13 @@ private void SaveComment() => commentError = ""The server refused the comment: i
                 Style=""--bit-BlockEditor-background:var(--bit-clr-bg-sec);--bit-BlockEditor-border-radius:1rem;--bit-BlockEditor-quote-border-color:var(--bit-clr-pri)"" />
 <BitBlockEditor Value=""styleDocument""
                 Classes=""@(new() { Document = ""custom-document"", Text = ""custom-text"" })"" />";
-    private readonly string example11CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private readonly BitBlockDocument styleDocument = BitBlockDocument.FromMarkdown(""### Styled\n\n> A quote with its own bar."");";
 
-    private readonly string example12RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div dir=""rtl"">
     <BitBlockEditor Dir=""BitDir.Rtl"" Value=""rtlDocument"" Placeholder=""چیزی بنویسید..."" />
 </div>";
-    private readonly string example12CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private readonly BitBlockDocument rtlDocument = BitBlockDocument.FromMarkdown(""## سلام\n\n- یک\n- دو"");";
 }

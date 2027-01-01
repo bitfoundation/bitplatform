@@ -248,7 +248,24 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="Cascading parameters" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                <b>BitParams</b> with a <b>BitFilterBuilderParams</b> sets the defaults of every filter builder inside it - put
+                one around the app's router for app-wide defaults; a parameter of the builder itself still wins (the second one
+                leaves the sentence out). It carries Classes, EmptyTemplate, EmptyText, MaxDepth, ReadOnly, ShowNegate,
+                ShowSummary, Strings, Styles and ValueEditors, besides the parameters every component takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="builderParams">
+                    <BitFilterBuilder Fields="fields" DefaultValue="paramsFilter" />
+                    <br />
+                    <BitFilterBuilder Fields="fields" DefaultValue="paramsFilter" ShowSummary="false" />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 Restyle the builder with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
             </div>
@@ -264,7 +281,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Use BitFilterBuilder in right-to-left (RTL), with its words translated through <b>Strings</b>.
             </div>

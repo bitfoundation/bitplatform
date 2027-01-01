@@ -731,6 +731,30 @@ public class BitDataGridAdvancedFilterTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task TheParamsOfFilterBuilders_StyleTheGridsBuilder_WhichStaysEditable()
+    {
+        var grid = RenderGrid(p =>
+        {
+            p.AddCascadingValue(BitFilterBuilderParams.ParamName, new BitFilterBuilderParams
+            {
+                MaxDepth = 9,
+                ReadOnly = true,
+                Strings = new() { AddCondition = "Another" },
+                Classes = new() { Condition = "cascaded" },
+            });
+            p.Add(c => c.AdvancedFilter, ApOrCheap());
+        }, builder: true);
+
+        await OpenBuilderAsync(grid);
+
+        Assert.AreEqual(2, grid.FindAll(".bit-flb-cnd.cascaded").Count);
+        Assert.AreEqual(2, grid.FindAll(".bit-flb-cnd .bit-flb-rem").Count);
+        // What the grid hands its builder is the grid's.
+        Assert.AreNotEqual(9, Builder(grid).MaxDepth);
+        Assert.AreNotEqual("Another", grid.Find(".bit-flb-adc").TextContent.Trim());
+    }
+
+    [TestMethod]
     public async Task CancellingDropsTheDraft_AndClearEmptiesItUntilApplied()
     {
         List<BitDataGridFilterGroup?> raised = [];

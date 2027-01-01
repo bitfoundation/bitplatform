@@ -368,7 +368,26 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+        <DemoExample Title="Cascading parameters" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
+            <div>
+                <b>BitParams</b> with a <b>BitFileManagerParams</b> sets the defaults of every file manager inside it - put one
+                around the app's router for app-wide defaults; a parameter of the file manager itself still wins (the second one
+                shows the folder tree). It carries Accept, Actions, Classes, Columns, Commands, ConfirmDelete, ConflictBehavior,
+                DetailsTemplate, EmptyTemplate, EmptyText, FileSizeFormatter, IconSelector, MaxUploadSize, NoResultsTemplate,
+                NoResultsText, PreviewTemplate, ShowTree, Strings, Styles and TypeSelector, besides the parameters every
+                component takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="managerParams">
+                    <BitFileManager Provider="files" />
+                    <br />
+                    <BitFileManager Provider="files" ShowTree />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
             <div>
                 Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
                 <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
@@ -386,7 +405,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example20RazorCode" CsharpCode="@example20CsharpCode" Id="example20">
+        <DemoExample Title="RTL" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" Id="example21">
             <div>
                 Use BitFileManager in right-to-left (RTL): Back points to the right, the columns run from the right, the tree is on
                 the right, and Right and Left swap in the tree and the tiles.
