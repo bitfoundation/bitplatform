@@ -490,6 +490,24 @@ private readonly BitDataGridFilterGroup flatFilter = new()
 };";
 
     private readonly string example16RazorCode = @"
+<BitParams Parameters=""builderParams"">
+    <BitFilterBuilder Fields=""fields"" DefaultValue=""paramsFilter"" />
+    <br />
+    <BitFilterBuilder Fields=""fields"" DefaultValue=""paramsFilter"" ShowSummary=""false"" />
+</BitParams>";
+    private readonly string example16CsharpCode = Model + @"
+
+private readonly BitFilterBuilderParams[] builderParams =
+[
+    new() { MaxDepth = 2, ShowSummary = true }
+];
+
+private readonly BitDataGridFilterGroup paramsFilter = new()
+{
+    Children = [new BitDataGridFilterDescriptor { ColumnId = ""Price"", Operator = BitDataGridFilterOperator.LessThan, Value = 100m }],
+};";
+
+    private readonly string example17RazorCode = @"
 <style>
     .custom-group {
         border-style: dashed;
@@ -507,7 +525,7 @@ private readonly BitDataGridFilterGroup flatFilter = new()
 <BitFilterBuilder Fields=""fields""
                   DefaultValue=""styledFilter""
                   Classes=""@(new() { Group = ""custom-group"", Logic = ""custom-logic"" })"" />";
-    private readonly string example16CsharpCode = Model + @"
+    private readonly string example17CsharpCode = Model + @"
 
 private readonly BitDataGridFilterGroup styledFilter = new()
 {
@@ -522,9 +540,9 @@ private readonly BitDataGridFilterGroup styledFilter = new()
     ],
 };";
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <BitFilterBuilder Fields=""rtlFields"" DefaultValue=""rtlFilter"" Strings=""persianStrings"" Dir=""BitDir.Rtl"" />";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private static readonly BitDataGridFilterField[] rtlFields =
 [
     new() { Id = ""Name"", Title = ""نام"", ValueType = typeof(string) },

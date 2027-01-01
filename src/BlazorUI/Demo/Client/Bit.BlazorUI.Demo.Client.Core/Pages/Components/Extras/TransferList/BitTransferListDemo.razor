@@ -282,7 +282,26 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+        <DemoExample Title="Cascading parameters" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                <b>BitParams</b> with a <b>BitTransferListParams</b> sets the defaults of every transfer list inside it - put
+                one around the app's router for app-wide defaults; a parameter of the transfer list itself still wins (the
+                second one shows the buttons that move everything). It carries Classes, EmptyTemplate, EmptyText, Height,
+                ItemSize, NoResultsTemplate, NoResultsText, NoSelectAll, OverscanCount, ReadOnly, Reorderable, Required,
+                ShowMoveAll, ShowSearchBox, ShowValidationMessage, Strings, Styles and Virtualize, besides the parameters every
+                input takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="transferParams">
+                    <BitTransferList Label="Reviewers" Items="people" DefaultValue="@([1, 3])" />
+                    <br /><br />
+                    <BitTransferList Label="Approvers" Items="people" DefaultValue="@([2])" ShowMoveAll />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> each part by name; the parts of the items are the
                 ListBox's own, under <b>ListBox</b>. The public <b>--bit-TransferList-*</b> variables restyle one or all of them.
@@ -301,7 +320,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Use BitTransferList in right-to-left (RTL): the lists swap sides, and the arrows between them turn around.
             </div>

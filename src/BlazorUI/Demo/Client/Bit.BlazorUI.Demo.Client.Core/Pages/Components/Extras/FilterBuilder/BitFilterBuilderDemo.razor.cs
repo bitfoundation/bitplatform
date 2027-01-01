@@ -741,6 +741,16 @@ public partial class BitFilterBuilderDemo
         }
     }
 
+    private readonly BitFilterBuilderParams[] builderParams =
+    [
+        new() { MaxDepth = 2, ShowSummary = true }
+    ];
+
+    private readonly BitDataGridFilterGroup paramsFilter = new()
+    {
+        Children = [new BitDataGridFilterDescriptor { ColumnId = "Price", Operator = BitDataGridFilterOperator.LessThan, Value = 100m }],
+    };
+
     private readonly BitDataGridFilterGroup styledFilter = new()
     {
         Children =

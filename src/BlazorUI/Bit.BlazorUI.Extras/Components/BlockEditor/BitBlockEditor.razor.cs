@@ -23,7 +23,8 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     private BitBlockDocument _doc = BitBlockDocument.Empty;
     private Dictionary<string, BitBlockType> _registry = BitBlockTypes.Resolve(null);
-    private IEnumerable<BitBlockType>? _resolvedTypes;
+    // The types _registry was resolved from, as they were then: the app, or a BitParams, can change its list in place.
+    private BitBlockType[] _resolvedTypes = [];
     private bool _typesResolved;
     private BitBlockEditorHistory _history = new(new(BitBlockDocument.Empty, null));
     // What each text host was last written with, so the script knows when .NET rewrote a block's text: the epoch moves
@@ -83,6 +84,15 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
+    /// <summary>
+    /// The default values of the parameters of the editor, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the editor itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitBlockEditorParams.ParamName)]
+    public BitBlockEditorParams? CascadingParameters { get; set; }
 
 
 
@@ -409,6 +419,9 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
 
     protected override void OnInitialized()
     {
+        // The document is prepared below with the block types, which a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         SetDefaultValue();
 
         ResolveTypes();
@@ -417,6 +430,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _valueChanged = false;
 
         base.OnInitialized();
+    }
+
+    protected override void OnParametersSet()
+    {
+        CascadingParameters?.UpdateParameters(this);
+
+        base.OnParametersSet();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -567,12 +587,13 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     // Returns the registry in use before, when the types changed from ones already resolved.
     private Dictionary<string, BitBlockType>? ResolveTypes()
     {
-        if (_typesResolved && ReferenceEquals(BlockTypes, _resolvedTypes)) return null;
+        BitBlockType[] types = [.. BlockTypes ?? []];
+        if (_typesResolved && types.AsSpan().SequenceEqual(_resolvedTypes)) return null;
 
         var previous = _typesResolved ? _registry : null;
         _typesResolved = true;
-        _resolvedTypes = BlockTypes;
-        _registry = BitBlockTypes.Resolve(BlockTypes);
+        _resolvedTypes = types;
+        _registry = BitBlockTypes.Resolve(types);
         _hasViews = _registry.Values.Any(type => type.View is not null);
         return previous;
     }

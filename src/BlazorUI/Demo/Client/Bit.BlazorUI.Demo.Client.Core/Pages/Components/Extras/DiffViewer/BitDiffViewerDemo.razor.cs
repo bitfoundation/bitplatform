@@ -495,6 +495,11 @@ public partial class BitDiffViewerDemo
     private static readonly string scrambledOriginal = string.Concat(Enumerable.Range(0, 200).Select(i => $"item {i % 5}\n"));
     private static readonly string scrambledModified = string.Concat(Enumerable.Range(0, 200).Select(i => $"item {(i * 3 + 1) % 5}\n"));
 
+    private readonly BitDiffViewerParams[] viewerParams =
+    [
+        new() { View = BitDiffView.Inline, ShowSummary = false }
+    ];
+
     private const string rtlOriginal = "سلام دنیا\nخط دوم\n";
     private const string rtlModified = "سلام دنیای زیبا\nخط دوم\nخط سوم\n";
 }

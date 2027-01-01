@@ -165,6 +165,19 @@ private static readonly string scrambledOriginal = string.Concat(Enumerable.Rang
 private static readonly string scrambledModified = string.Concat(Enumerable.Range(0, 200).Select(i => $""item {(i * 3 + 1) % 5}\n""));";
 
     private readonly string example16RazorCode = @"
+<BitParams Parameters=""viewerParams"">
+    <BitDiffViewer Original=""@basicOriginal"" Modified=""@basicModified"" />
+    <br />
+    <BitDiffViewer Original=""@basicOriginal"" Modified=""@basicModified"" View=""BitDiffView.SideBySide"" />
+</BitParams>";
+    private readonly string example16CsharpCode = BasicTexts + @"
+
+private readonly BitDiffViewerParams[] viewerParams =
+[
+    new() { View = BitDiffView.Inline, ShowSummary = false }
+];";
+
+    private readonly string example17RazorCode = @"
 <style>
     .custom-header {
         text-transform: uppercase;
@@ -185,13 +198,13 @@ private static readonly string scrambledModified = string.Concat(Enumerable.Rang
                OriginalTitle=""before""
                ModifiedTitle=""after""
                Classes=""@(new() { Header = ""custom-header"", Text = ""custom-text"" })"" />";
-    private readonly string example16CsharpCode = BasicTexts;
+    private readonly string example17CsharpCode = BasicTexts;
 
-    private readonly string example17RazorCode = @"
+    private readonly string example18RazorCode = @"
 <div dir=""rtl"">
     <BitDiffViewer Original=""@rtlOriginal"" Modified=""@rtlModified"" OriginalTitle=""نسخه قبلی"" ModifiedTitle=""نسخه جدید"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example17CsharpCode = @"
+    private readonly string example18CsharpCode = @"
 private const string rtlOriginal = ""سلام دنیا\nخط دوم\n"";
 private const string rtlModified = ""سلام دنیای زیبا\nخط دوم\nخط سوم\n"";";
 }

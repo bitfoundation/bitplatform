@@ -73,6 +73,15 @@ public partial class BitDashboard : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the dashboard, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the dashboard itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitDashboardParams.ParamName)]
+    public BitDashboardParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Whether the catalog is open: a panel of the hidden widgets to show again and the kinds of the registry to add a
     /// widget of. It is open only while the dashboard is customized (<see cref="Editing"/>), and closes when that ends.
     /// The edit toggle's toolbar (<see cref="EditToggle"/>) has a button that opens it; bind it with
@@ -362,6 +371,9 @@ public partial class BitDashboard : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         base.OnParametersSet();
 
         // A template, a word, a class or the data a widget's template reads may have changed.

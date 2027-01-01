@@ -36,6 +36,15 @@ public partial class BitTileLayout<TItem> : BitComponentBase
 
 
     /// <summary>
+    /// The default values of the parameters of the layout, cascaded through a <see cref="BitParams"/>. A value set
+    /// on the layout itself wins over it.
+    /// </summary>
+    [CascadingParameter(Name = BitTileLayoutParams.ParamName)]
+    public BitTileLayoutParams? CascadingParameters { get; set; }
+
+
+
+    /// <summary>
     /// Custom CSS classes for different parts of the layout.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitTileLayoutClassStyles? Classes { get; set; }
@@ -182,6 +191,9 @@ public partial class BitTileLayout<TItem> : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        // Before anything below reads the parameters a BitParams may fill in.
+        CascadingParameters?.UpdateParameters(this);
+
         base.OnParametersSet();
 
         _tilesVersion++;

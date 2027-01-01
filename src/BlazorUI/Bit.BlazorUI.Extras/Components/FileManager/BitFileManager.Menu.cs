@@ -28,9 +28,8 @@ public partial class BitFileManager
     // Moves with every menu asked for, so one still waiting for the browser or the app when another is asked for never opens.
     private int _menuOpening;
 
-    // The commands the app last gave, and the list they were given in.
+    // The app's commands, as its list held them at the last parameters pass.
     private IReadOnlyList<BitFileManagerCommand> _commands = [];
-    private IEnumerable<BitFileManagerCommand>? _commandsGiven;
 
 
 

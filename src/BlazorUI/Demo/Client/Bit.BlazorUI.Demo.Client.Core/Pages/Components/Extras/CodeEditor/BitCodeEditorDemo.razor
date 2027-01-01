@@ -330,7 +330,25 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+        <DemoExample Title="Cascading parameters" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                <b>BitParams</b> with a <b>BitCodeEditorParams</b> sets the defaults of every code editor inside it - put one
+                around the app's router for app-wide defaults; a parameter of the editor itself still wins (the second one keeps
+                its line numbers). It carries AutoClosePairs, Classes, CompletionDelay, CompletionProvider, CompletionTriggers,
+                Folding, InsertSpaces, KeyBindings, Languages, LineNumbers, MaxHighlightLength, Placeholder, ShowCompletions,
+                ShowSearchPanel, ShowValidationMessage, Strings, Styles, TabIndents, TabSize and WordWrap, besides the
+                parameters every input takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="editorParams">
+                    <BitCodeEditor Value="@paramsCode" Language="javascript" />
+                    <BitCodeEditor Value="@paramsCode" Language="javascript" LineNumbers />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
             <div>
                 Restyle the editor with its CSS variables - its height, font, colors and each kind of token - or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -345,7 +363,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" Id="example18">
+        <DemoExample Title="RTL" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 Use BitCodeEditor in right-to-left (RTL). The label follows the page, and the code reads left to right, its
                 gutter on the left, as code does in every language.

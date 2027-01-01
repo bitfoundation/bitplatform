@@ -499,6 +499,11 @@ public partial class BitTransferListDemo
         SelectedHiddenFormat = "{0} sur {1} sélectionnés, {2} masqués"
     };
 
+    private readonly BitTransferListParams[] transferParams =
+    [
+        new() { Height = "10rem", ShowMoveAll = false, ShowSearchBox = true }
+    ];
+
     private readonly BitTransferListStrings rtlStrings = new()
     {
         SourceTitle = "موجود",

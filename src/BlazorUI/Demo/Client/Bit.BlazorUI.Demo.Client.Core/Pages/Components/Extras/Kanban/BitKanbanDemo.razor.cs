@@ -533,6 +533,24 @@ public partial class BitKanbanDemo
     private IList<KanbanTask> largeTasks = [.. Enumerable.Range(1, 60).Select(i => new KanbanTask { Id = i, Title = $"Task {i}", Status = statuses[i % 3] })];
     private IList<KanbanTask> emptyTasks = [.. Tasks().Where(t => t.Status != "doing")];
     private readonly IList<KanbanTask> disabledTasks = Tasks();
+    private readonly BitKanbanParams[] boardParams =
+    [
+        new() { Collapsible = true, EmptyText = "Drop a task here", ShowSearchBox = true }
+    ];
+
+    private IList<KanbanTask> paramsFirst = Tasks();
+    private IList<KanbanTask> paramsSecond = Tasks();
+
+    // Collapsing a column changes the column itself, so each board has columns of its own.
+    private static BitKanbanColumn[] BoardColumns() =>
+    [
+        new() { Key = "todo", Title = "To do" },
+        new() { Key = "doing", Title = "In progress" },
+        new() { Key = "done", Title = "Done" },
+    ];
+    private readonly BitKanbanColumn[] paramsFirstColumns = BoardColumns();
+    private readonly BitKanbanColumn[] paramsSecondColumns = BoardColumns();
+
     private IList<KanbanTask> styleTasks = Tasks();
     private IList<KanbanTask> classTasks = Tasks();
     private IList<KanbanTask> rtlTasks =

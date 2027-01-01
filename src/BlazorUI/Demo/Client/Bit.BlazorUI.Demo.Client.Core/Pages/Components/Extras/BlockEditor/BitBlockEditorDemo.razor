@@ -231,7 +231,23 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="Cascading parameters" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                <b>BitParams</b> with a <b>BitBlockEditorParams</b> sets the defaults of every block editor inside it - put one
+                around the app's router for app-wide defaults; a parameter of the editor itself still wins (the second one has a
+                Placeholder of its own). It carries BlockTypes, Classes, MaxImageSize, OnImageUpload, Placeholder,
+                ShowValidationMessage, Strings and Styles, besides the parameters every input takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitParams Parameters="editorParams">
+                    <BitBlockEditor />
+                    <BitBlockEditor Placeholder="Write your answer here..." />
+                </BitParams>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root, and <b>Styles</b> and <b>Classes</b> its parts. The public
                 <b>--bit-BlockEditor-*</b> variables restyle it from :root, an ancestor or Style.
@@ -245,7 +261,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>Use BitBlockEditor in right-to-left (RTL).</div>
             <br />
             <div dir="rtl" class="example-content">

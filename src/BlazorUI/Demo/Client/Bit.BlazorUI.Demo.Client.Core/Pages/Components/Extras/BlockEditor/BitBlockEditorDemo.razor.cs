@@ -441,6 +441,11 @@ public partial class BitBlockEditorDemo
     // Stands in for a server round trip that refuses the content.
     private void SaveComment() => commentError = "The server refused the comment: it reads like spam.";
 
+    private readonly BitBlockEditorParams[] editorParams =
+    [
+        new() { Placeholder = "Write your note here..." }
+    ];
+
     private readonly BitBlockDocument styleDocument = BitBlockDocument.FromMarkdown("### Styled\n\n> A quote with its own bar.");
 
     private readonly BitBlockDocument rtlDocument = BitBlockDocument.FromMarkdown("## سلام\n\n- یک\n- دو");
