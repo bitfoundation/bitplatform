@@ -42,6 +42,9 @@
         export const _tooltipsByRoot = new Map<HTMLElement, DotNetObject>();
         export let _tooltipsController: AbortController | null = null;
 
+        // The anchors pressed since the last Tab (see endTooltipPresses).
+        export const _pressedTooltips = new Set<HTMLElement>();
+
         // Lets Escape dismiss a shown tooltip (WCAG 1.4.13 "dismissible") from the two places it can come from:
         // the keyboard inside the tooltip - on its anchor - and anywhere on the page while the pointer rests on
         // the tooltip, since a tooltip shown on hover is shown while the focus is wherever the user left it.
@@ -88,6 +91,8 @@
                          .catch(err => console.error("BitBlazorUI.Utils.setupTooltip:", err));
             }, { signal: controller.signal });
 
+            root.addEventListener('pointerdown', () => { Utils._pressedTooltips.add(root); }, { passive: true, signal: controller.signal });
+
             Utils._tooltips.set(rootId, { root, dotnetObj, controller });
             Utils._tooltipsByRoot.set(root, dotnetObj);
 
@@ -100,6 +105,7 @@
 
             entry.controller.abort();
             Utils._tooltips.delete(rootId);
+            Utils._pressedTooltips.delete(entry.root);
             if (Utils._tooltipsByRoot.get(entry.root) === entry.dotnetObj) {
                 Utils._tooltipsByRoot.delete(entry.root);
             }
@@ -165,6 +171,22 @@
             e.stopPropagation();
         }
 
+        // .NET takes the focus that follows a press of the anchor for the press's own, until the focus leaves again. WebKit
+        // focuses no button a pointer presses, so there the focus the Tab key brings later would be taken for it: the key
+        // says that it is not, ahead of the focus it moves.
+        export function endTooltipPresses(e: KeyboardEvent) {
+            if (e.key !== 'Tab' || Utils._pressedTooltips.size === 0) return;
+
+            for (const root of Utils._pressedTooltips) {
+                if (root.contains(document.activeElement)) continue;
+
+                Utils._tooltipsByRoot.get(root)?.invokeMethodAsync('OnPressOver')
+                     .catch(err => console.error("BitBlazorUI.Utils.endTooltipPresses:", err));
+            }
+
+            Utils._pressedTooltips.clear();
+        }
+
         // The page-level listener every tooltip a press opens needs is shared by all of them, and asks the DOM for
         // the few tooltips that are actually shown instead of every tooltip on the page asking for itself - a
         // toolbar or a grid of a few hundred tooltips pays for one listener per press. (The Escape that dismisses a
@@ -203,5 +225,6 @@
 // Escape right after the claim (see dismissTooltipsOnEscape), ahead of every other listener of the library.
 BitBlazorUI.Utils.addEscapeBoundary(element => BitBlazorUI.Utils.showsDismissibleTooltip(element));
 BitBlazorUI.Utils.afterEscapeClaim(e => BitBlazorUI.Utils.dismissTooltipsOnEscape(e));
+BitBlazorUI.Utils.afterEscapeClaim(e => BitBlazorUI.Utils.endTooltipPresses(e));
 
 // bit-lazy: teardown Utils.disposeTooltip

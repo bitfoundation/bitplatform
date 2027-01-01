@@ -553,7 +553,7 @@ public class BitLinkE2ETests : E2ETestBase
         // Keyboard focus: the hover color inside a ring in the focus color, with the link's own shadow kept under it.
         await Page.Mouse.MoveAsync(0, 0);
         await Page.Locator("#before-css").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(link);
         await Expect(link).ToBeFocusedAsync();
         await Expect(link).ToHaveCSSAsync("color", "rgb(40, 50, 60)");
         var focusedShadow = await ComputedStyleAsync("#lnk-css", "box-shadow");
@@ -564,7 +564,7 @@ public class BitLinkE2ETests : E2ETestBase
         // the shadow under that ring too.
         var disabledFocus = Page.Locator("#lnk-css-disabled-focus");
         await Page.Locator("#before-css-disabled-focus").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(disabledFocus);
         await Expect(disabledFocus).ToBeFocusedAsync();
         var disabledFocusedShadow = await ComputedStyleAsync("#lnk-css-disabled-focus", "box-shadow");
         StringAssert.Contains(disabledFocusedShadow, await ResolveAsync("color", "var(--bit-clr-pri-dis-text)"), $"The disabled focus ring is not drawn over the shadow: {disabledFocusedShadow}");

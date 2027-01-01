@@ -635,7 +635,8 @@ public class BitCalendarE2ETests : E2ETestBase
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToHaveCountAsync(0);
 
         await open.ClickAsync();
-        await HourInput(id).FocusAsync();
+        // The clock takes the focus as it opens, though the day grid stays beside it, so Escape closes it right away.
+        await Expect(HourInput(id)).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator($"#{id} .bit-cal-twp")).ToHaveCountAsync(0);
 
@@ -1484,6 +1485,7 @@ public class BitCalendarE2ETests : E2ETestBase
 
         await Day("cal-motion", "2024-03-12").ClickAsync();
         StringAssert.StartsWith(await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration"), "0.1s");
+        await Expect(Page.Locator("#cal-motion .bit-cal-emx")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(Page.Locator("#cal-motion .bit-cal-eov")).ToHaveCountAsync(0);
 
@@ -1492,6 +1494,7 @@ public class BitCalendarE2ETests : E2ETestBase
         await Day("cal-motion", "2024-03-12").ClickAsync();
         var reduced = await StyleOfAsync(Page.Locator("#cal-motion .bit-cal-eov"), "animation-duration");
         Assert.IsFalse(reduced.StartsWith("0.1s"), $"Reduced motion collapses the overlay animation ({reduced}).");
+        await Expect(Page.Locator("#cal-motion .bit-cal-emx")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
 
         await Expect(Root("cal-motion-forced")).ToHaveClassAsync(HasClass("bit-fam"));

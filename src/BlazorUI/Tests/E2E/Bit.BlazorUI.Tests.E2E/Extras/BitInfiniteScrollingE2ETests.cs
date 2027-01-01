@@ -527,7 +527,7 @@ public class BitInfiniteScrollingE2ETests : E2ETestBase
 
         // The button keeps its place and the focus while its page loads, marked rather than disabled.
         var button = Button("isc-gated");
-        await button.ClickAsync();
+        await PressWithFocusAsync(button);
         await Expect(button).ToHaveAttributeAsync("aria-disabled", "true");
         await Expect(button).ToHaveAttributeAsync("aria-busy", "true");
         await Expect(button).ToBeFocusedAsync();

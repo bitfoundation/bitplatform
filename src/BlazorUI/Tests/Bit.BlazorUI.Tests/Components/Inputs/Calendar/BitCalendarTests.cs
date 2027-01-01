@@ -2587,6 +2587,35 @@ public class BitCalendarTests : BunitTestContext
     }
 
     [TestMethod,
+        DataRow(true),
+        DataRow(false)
+    ]
+    public void BitCalendarTimePickerOverlayShouldTakeTheFocusAsItOpensAndHandItToADayAsItCloses(bool showMonthPicker)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // With the month picker shown, the clock takes its place and the day grid stays on screen beside it.
+        var component = RenderComponent<BitCalendar>(parameters =>
+        {
+            parameters.Add(p => p.ShowTimePicker, true);
+            parameters.Add(p => p.ShowTimePickerAsOverlay, true);
+            parameters.Add(p => p.ShowMonthPicker, showMonthPicker);
+            parameters.Add(p => p.ShowTimePickerTitle, "Open the clock");
+        });
+
+        component.Find("button[aria-label='Open the clock']").Click();
+
+        Assert.AreEqual(showMonthPicker, component.FindAll(".bit-cal-dbt").Count > 0);
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+
+        component.Find(".bit-cal-twp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.IsEmpty(component.FindAll(".bit-cal-twp"));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Calendars.focusCell"));
+    }
+
+    [TestMethod,
         DataRow(true, false, false, false),
         DataRow(false, true, false, false),
         DataRow(false, false, true, false),

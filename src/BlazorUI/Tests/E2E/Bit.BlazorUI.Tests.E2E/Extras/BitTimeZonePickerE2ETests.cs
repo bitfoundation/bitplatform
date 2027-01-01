@@ -491,7 +491,7 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
 
         await Expect(Root("tzp-readonly")).ToHaveClassAsync(HasClass("bit-tzp-rdo"));
         await Expect(Field("tzp-readonly")).ToHaveAttributeAsync("aria-readonly", "true");
-        await Field("tzp-readonly").ClickAsync();
+        await PressWithFocusAsync(Field("tzp-readonly"));
         await Expect(Field("tzp-readonly")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Page.Keyboard.PressAsync("a");
@@ -928,6 +928,7 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         var callout = await CalloutAsync("tzp-controlled");
         await Expect(callout).ToBeVisibleAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("True");
+        await Expect(callout.Locator("input[role=combobox]")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("False");
@@ -1072,6 +1073,8 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
         await Field(id).ClickAsync();
         var callout = await CalloutAsync(id);
         await Expect(callout).ToBeVisibleAsync();
+        // WebKit gives the focus to no button a click lands on, so there a key has nowhere to go until the list takes it.
+        if (IsWebKit) await Expect(Page.Locator("[role=combobox]:focus")).ToHaveCountAsync(1);
         return callout;
     }
 

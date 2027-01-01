@@ -702,6 +702,7 @@ public class BitPhoneInputE2ETests : E2ETestBase
         await Expect(callout).ToBeVisibleAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("True");
 
+        await Expect(callout.Locator("input[role=combobox]")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(callout).ToBeHiddenAsync();
         await Expect(Page.Locator("#is-open")).ToHaveTextAsync("False");

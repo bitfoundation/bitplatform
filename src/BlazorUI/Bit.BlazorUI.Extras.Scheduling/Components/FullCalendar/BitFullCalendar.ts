@@ -255,6 +255,8 @@
                     startSucceeded = true;
                     // Replay a pointer release that happened before start completed.
                     if (pendingEnd) await endResizeAsync();
+                    // Or the moves made by then, which a pointer held still since has no later one to report for.
+                    else flushMove();
                 })().catch(() => { /* defensive: never surface an unhandled rejection from resize start */ });
             });
         }
@@ -398,6 +400,8 @@
                     startSucceeded = true;
                     // Replay a pointer release that happened before start completed.
                     if (pendingEnd) await endResizeAsync();
+                    // Or the moves made by then, which a pointer held still since has no later one to report for.
+                    else flushMove();
                 })().catch(() => { /* defensive: never surface an unhandled rejection from resize start */ });
             });
         }

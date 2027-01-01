@@ -549,6 +549,8 @@ public class BitFileUploadE2ETests : E2ETestBase
             await File.WriteAllTextAsync(b, "bbb");
 
             await FileField("upl-append").SetInputFilesAsync(a);
+            // Each pick is taken out of the field a round trip after it was made; no one picks again before that.
+            await ExpectTextAsync("append-value", "a.txt");
             await FileField("upl-append").SetInputFilesAsync(b);
             await ExpectTextAsync("append-value", "a.txt,b.txt");
 
@@ -1069,7 +1071,7 @@ public class BitFileUploadE2ETests : E2ETestBase
         await Page.ClickAsync("#api-refresh");
         await ExpectTextAsync("api-files", "");
 
-        await Page.ClickAsync("#api-focus");
+        await PressWithFocusAsync(Page.Locator("#api-focus"));
         await Expect(Page.Locator("#api-focus")).ToBeFocusedAsync();
         await Page.ClickAsync("#api-focus-labelled");
         await Expect(Browse("upl-api-focus")).ToBeFocusedAsync();

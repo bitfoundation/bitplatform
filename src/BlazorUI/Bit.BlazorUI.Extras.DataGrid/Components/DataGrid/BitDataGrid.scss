@@ -323,10 +323,12 @@ $dtg-private-properties:
 
 /* The one element beside nothing but icons (or the indent and the toggle of a tree) shrinks to the room they leave it,
    so its long word breaks there too. Beside another element with content neither does, since the two would share the
-   shortage and break words that fit; nor does the message under the editor of an open cell. */
+   shortage and break words that fit; nor does the message under the editor of an open cell. It is asked of the element,
+   as the first and the last of its kind, and never of the cell with :has(): WebKit weighs such a :has() again for every
+   element taken off the page, grid or no grid, which made emptying a list of a thousand items take a second. */
 $dtg-cell-icons: ':empty, svg, [aria-hidden="true"], .bit-dtg-tree-toggle';
 
-:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has(> :is(#{$dtg-cell-icons})):not(:has(> :not(#{$dtg-cell-icons}) ~ :not(#{$dtg-cell-icons}))) > :not(#{$dtg-cell-icons})) {
+:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]) > :not(#{$dtg-cell-icons}):nth-child(1 of :not(#{$dtg-cell-icons})):nth-last-child(1 of :not(#{$dtg-cell-icons})):not(:only-child)) {
     min-width: 0;
 }
 

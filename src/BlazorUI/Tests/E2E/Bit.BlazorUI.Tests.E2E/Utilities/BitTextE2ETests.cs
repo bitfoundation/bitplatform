@@ -545,7 +545,7 @@ public class BitTextE2ETests : E2ETestBase
         Assert.IsTrue((await withLink.BoundingBoxAsync())!.Width <= 1);
 
         await Page.Locator("#before-skip").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(Page.Locator("#skip-link"));
         await Expect(Page.Locator("#skip-link")).ToBeFocusedAsync();
         Assert.IsTrue((await withLink.BoundingBoxAsync())!.Width > 50, "The skip link shows while it has the keyboard focus.");
 

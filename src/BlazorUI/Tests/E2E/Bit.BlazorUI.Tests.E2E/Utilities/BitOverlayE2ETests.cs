@@ -276,7 +276,7 @@ public class BitOverlayE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
-        await Page.ClickAsync("#btn-open-dismiss");
+        await PressWithFocusAsync(Page.Locator("#btn-open-dismiss"));
         await Expect(Page.Locator("#ovl-dismiss")).ToHaveClassAsync(HasClass("bit-ovl-opn"));
         await Expect(Page.Locator("#btn-open-dismiss")).ToBeFocusedAsync();
         // OnOpen is reported once the Overlay is watching for Escape.
@@ -379,9 +379,12 @@ public class BitOverlayE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         await Page.ClickAsync("#btn-toggle-blocking");
-        await Page.ClickAsync("#btn-open-dismiss");
+        await PressWithFocusAsync(Page.Locator("#btn-open-dismiss"));
         await Expect(Page.Locator("#dismiss-open")).ToHaveTextAsync("True");
         await Expect(Page.Locator("#ovl-dismiss")).ToHaveAttributeAsync("tabindex", "-1");
+
+        // Where the focus came from is taken down a round trip after the layer shows, before it is moved here.
+        await RoundTripAsync();
 
         // A press on the layer moves the focus inside the Overlay rather than to the body.
         await Page.Mouse.ClickAsync(10, 10);
@@ -526,7 +529,8 @@ public class BitOverlayE2ETests : E2ETestBase
         var hit = await Page.EvaluateAsync<string>($"() => document.elementFromPoint({behind.X + behind.Width / 2}, {behind.Y + behind.Height / 2}).closest('.bit-ovl')?.id ?? ''");
         Assert.AreEqual("ovl-abs", hit);
         await Page.ClickAsync("#abs-outside");
-        await Expect(Page.Locator("#abs-outside")).ToBeFocusedAsync();
+        // WebKit focuses no button it dispatches a click for.
+        if (IsWebKit is false) await Expect(Page.Locator("#abs-outside")).ToBeFocusedAsync();
 
         await layer.ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
         await Expect(Page.Locator("#abs-open")).ToHaveTextAsync("False");

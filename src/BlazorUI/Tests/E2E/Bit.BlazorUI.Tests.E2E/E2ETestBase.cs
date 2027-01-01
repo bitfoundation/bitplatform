@@ -189,6 +189,20 @@ public abstract class E2ETestBase
         _context.Page += (_, page) => WatchForCrash(page);
         await _context.AddCookiesAsync([new Cookie { Name = "e2e-render-mode", Value = RenderMode, Url = BaseUrl }]);
         await _context.AddInitScriptAsync(ConnectionErrorsRecorder);
+        // Playwright's WebKit on Windows goes back a page on a Backspace pressed outside of a text being edited, which no
+        // browser a user has does any more. In the bubble phase, after everything the page does with the key - moving the
+        // focus into a text the key then edits included - and for real keys only.
+        if (IsWebKit && OperatingSystem.IsWindows())
+        {
+            await _context.AddInitScriptAsync("""
+                window.addEventListener('keydown', e => {
+                    if (e.key !== 'Backspace' || !e.isTrusted) return;
+                    const active = document.activeElement;
+                    const edited = active && (active.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(active.tagName) && !active.readOnly));
+                    if (!edited) e.preventDefault();
+                });
+                """);
+        }
         Page = await _context.NewPageAsync();
         WatchForCrash(Page);
         Page.SetDefaultTimeout(DefaultTimeout);
@@ -758,6 +772,51 @@ public abstract class E2ETestBase
         await cdp.SendAsync("Emulation.setSafeAreaInsetsOverride", new Dictionary<string, object>
         {
             ["insets"] = new Dictionary<string, object> { ["top"] = top, ["topMax"] = top, ["bottom"] = bottom, ["bottomMax"] = bottom }
+        });
+    }
+
+    /// <summary>
+    /// Presses a button the way that leaves the focus on it in every engine: WebKit focuses no button the mouse presses, so
+    /// there it is pressed from the keyboard. For a test of what becomes of that focus - one a surface hands back.
+    /// </summary>
+    protected static async Task PressWithFocusAsync(ILocator button)
+    {
+        if (IsWebKit is false)
+        {
+            await button.ClickAsync();
+            return;
+        }
+
+        await button.FocusAsync();
+        await button.PressAsync("Enter");
+    }
+
+    /// <summary>
+    /// Moves the focus to a link with the Tab key, or with Shift+Tab. WebKit leaves the links out of the Tab order (Safari
+    /// has a setting for it), so there the link is focused from a script, and where it is in the order goes unchecked.
+    /// </summary>
+    protected async Task TabToLinkAsync(ILocator link, bool back = false)
+    {
+        await Page.Keyboard.PressAsync(back ? "Shift+Tab" : "Tab");
+
+        // After the key, which is what makes the focus one of the keyboard's (:focus-visible).
+        if (IsWebKit) await link.FocusAsync();
+    }
+
+    /// <summary>
+    /// Has the page read no preference for less transparency, whatever the machine asks for: Chromium takes
+    /// prefers-reduced-transparency from the system (Windows with its transparency effects off), which Playwright has no
+    /// option for, and the other engines do not. Called once the page is open.
+    /// </summary>
+    protected async Task AllowTransparencyAsync()
+    {
+        if (IsChromium is false) return;
+
+        var cdp = await Page.Context.NewCDPSessionAsync(Page);
+
+        await cdp.SendAsync("Emulation.setEmulatedMedia", new Dictionary<string, object>
+        {
+            ["features"] = new[] { new Dictionary<string, object> { ["name"] = "prefers-reduced-transparency", ["value"] = "no-preference" } }
         });
     }
 

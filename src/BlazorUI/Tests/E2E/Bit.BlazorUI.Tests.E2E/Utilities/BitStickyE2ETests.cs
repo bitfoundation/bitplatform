@@ -492,7 +492,7 @@ public class BitStickyE2ETests : E2ETestBase
         // A link the scroll left under the bar: moving the focus to it brings it out from under the bar.
         await ScrollAsync("#v-padding", 200);
         await Page.FocusAsync("#pad-link-6");
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await TabToLinkAsync(Page.Locator("#pad-link-5"), back: true);
         await Expect(Page.Locator("#pad-link-5")).ToBeFocusedAsync();
         await NextFramesAsync();
         var link = (await Page.Locator("#pad-link-5").BoundingBoxAsync())!;

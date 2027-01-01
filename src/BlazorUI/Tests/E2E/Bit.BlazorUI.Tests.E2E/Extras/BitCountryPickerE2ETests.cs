@@ -606,7 +606,7 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await Expect(Field("cnp-readonly")).ToHaveAttributeAsync("aria-readonly", "true");
         await Expect(Field("cnp-readonly")).ToBeEnabledAsync();
 
-        await Field("cnp-readonly").ClickAsync();
+        await PressWithFocusAsync(Field("cnp-readonly"));
         await Expect(Field("cnp-readonly")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("ArrowDown");
         await Page.Keyboard.PressAsync("a");
@@ -1103,6 +1103,8 @@ public class BitCountryPickerE2ETests : E2ETestBase
         await Field(id).ClickAsync();
         var callout = await CalloutAsync(id);
         await Expect(callout).ToBeVisibleAsync();
+        // WebKit gives the focus to no button a click lands on, so there a key has nowhere to go until the list takes it.
+        if (IsWebKit) await Expect(Page.Locator("[role=combobox]:focus")).ToHaveCountAsync(1);
         return callout;
     }
 

@@ -280,7 +280,7 @@ public class BitMessageBoxE2ETests : E2ETestBase
         await OpenAsync(Route);
 
         var toggle = Page.Locator("#btn-show-noaf");
-        await toggle.ClickAsync();
+        await PressWithFocusAsync(toggle);
         await Expect(Box("msb-noaf")).ToBeVisibleAsync();
         await Expect(toggle).ToBeFocusedAsync();
         await Expect(Actions("msb-noaf").First).Not.ToHaveAttributeAsync("autofocus", new Regex(".*"));
@@ -652,7 +652,7 @@ public class BitMessageBoxE2ETests : E2ETestBase
         await Page.Locator("#btn-focus-footer").ClickAsync();
         await Expect(CloseButton("msb-focus-footer")).ToBeFocusedAsync();
 
-        await Page.Locator("#btn-focus-nothing").ClickAsync();
+        await PressWithFocusAsync(Page.Locator("#btn-focus-nothing"));
         await Expect(Page.Locator("#btn-focus-nothing")).ToBeFocusedAsync();
     }
 

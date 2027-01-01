@@ -714,13 +714,15 @@ public class BitCarouselE2ETests : E2ETestBase
         await Expect(a11y.Locator(".bit-csl-nbt")).ToHaveAttributeAsync("aria-label", "Forwards");
         await Expect(a11y.Locator(".bit-csl-pbt")).ToHaveAttributeAsync("aria-label", "Backwards");
         await Expect(a11y.Locator(".bit-csl-ppb")).ToHaveAttributeAsync("aria-label", "Pause it");
-        await a11y.Locator(".bit-csl-ppb").ClickAsync();
-        await Expect(a11y.Locator(".bit-csl-ppb")).ToHaveAttributeAsync("aria-label", "Play it");
 
-        // The play/pause button is the first control the keyboard reaches.
+        // The play/pause button is the first control the keyboard reaches. Asked before it is clicked: WebKit tabs on from the last
+        // place clicked, wherever a script has moved the focus since.
         await a11y.FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(a11y.Locator(".bit-csl-ppb")).ToBeFocusedAsync();
+
+        await a11y.Locator(".bit-csl-ppb").ClickAsync();
+        await Expect(a11y.Locator(".bit-csl-ppb")).ToHaveAttributeAsync("aria-label", "Play it");
     }
 
     [TestMethod]

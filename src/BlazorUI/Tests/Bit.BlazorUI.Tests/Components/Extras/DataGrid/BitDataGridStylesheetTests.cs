@@ -162,7 +162,8 @@ public class BitDataGridStylesheetTests
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-dtg-cell-wrap {"), "overflow-wrap: anywhere;");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > *) {"), "overflow-wrap: break-word;");
         StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap > :not(img, svg, canvas, video, iframe)) {"), "max-width: 100%;");
-        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has("), "min-width: 0;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n:where(.bit-dtg-cell-wrap:not([data-bit-dtg-edit]) > "), "min-width: 0;");
+        Assert.IsFalse(stylesheet.Contains(".bit-dtg-cell-wrap:not([data-bit-dtg-edit]):has("), "WebKit weighs a :has() on the cell again for every element removed from the page.");
         Assert.IsFalse(stylesheet.Contains(".bit-dtg-cell-wrap > * > *"), "A rule on the content of a template's element beats what the element itself is given.");
     }
 

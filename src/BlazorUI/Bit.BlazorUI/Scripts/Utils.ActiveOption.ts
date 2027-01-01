@@ -5,14 +5,17 @@
         // under Blazor Server.
         const optionTimeout = 1000;
 
-        // How many frames an option that had to be scrolled to is kept in view for, as the list measures itself again with
-        // the rows it is now showing and moves them.
-        const optionFrames = 10;
+        // How long an option that had to be scrolled to is kept in view for after the rows last changed: the list measures
+        // itself again with the rows it is now showing and moves them, each time a render - a round trip - later.
+        const optionSettleTime = 500;
+
+        // How long all of it may take, for a list whose rows never settle.
+        const optionMaxTime = 5000;
 
         // Scrolls the option of a listbox into view, inside the list and with the list. The list may be virtualized, and the
         // option not rendered: then the list is scrolled to where the option should be, by the options that are there, until
-        // it is. A later call takes over from an earlier one. With onlyFocused, a list the focus is not on stays as it is,
-        // from the moment the focus leaves it.
+        // it is. A later call takes over from an earlier one, and so does the user scrolling the list. With onlyFocused, a
+        // list the focus is not on stays as it is, from the moment the focus leaves it.
         export function showOption(list: HTMLElement, optionId: string, index: number, itemSize: number, onlyFocused = false) {
             if (!list || !optionId) return;
 
@@ -21,26 +24,46 @@
 
             const el = list as any;
             const call = el.__bitShownOption = {};
-            const deadline = performance.now() + optionTimeout;
-            let kept = 0;
+            const start = performance.now();
+            const controller = new AbortController();
+            let deadline = start + optionTimeout;
+            let searched = false;
+            let rows: string | null = null;
 
             const step = () => {
-                if (el.__bitShownOption !== call || list.isConnected === false || isLeft()) return;
+                const now = performance.now();
+
+                if (el.__bitShownOption !== call || list.isConnected === false || isLeft() || now > deadline) {
+                    controller.abort();
+                    return;
+                }
 
                 const option = document.getElementById(optionId);
 
+                // One that was there from the start stays where it is.
+                if (option && searched === false) {
+                    option.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    return;
+                }
+
+                if (searched === false) {
+                    searched = true;
+                    for (const type of ['wheel', 'touchmove', 'pointerdown']) {
+                        list.addEventListener(type, () => { if (el.__bitShownOption === call) el.__bitShownOption = null; },
+                                              { passive: true, signal: controller.signal });
+                    }
+                }
+
+                // Other rows are the answer to the last scroll, and there may be another one to come.
+                const first = list.querySelector('[role="option"][aria-posinset]')?.getAttribute('aria-posinset') ?? null;
+                if (first !== rows) {
+                    rows = first;
+                    deadline = Math.min(now + (option ? optionSettleTime : optionTimeout), start + optionMaxTime);
+                }
+
                 if (option) {
                     option.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-
-                    // One that was there from the start stays where it is.
-                    if (kept === 0) return;
-
-                    kept--;
                 } else {
-                    if (performance.now() > deadline) return;
-
-                    kept = optionFrames;
-
                     const top = getOptionTop(list, index, itemSize);
                     if (Math.abs(top - list.scrollTop) > 1) list.scrollTop = top;
                 }

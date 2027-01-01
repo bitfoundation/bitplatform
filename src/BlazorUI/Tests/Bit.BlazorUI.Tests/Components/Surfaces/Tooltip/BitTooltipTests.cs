@@ -1393,6 +1393,43 @@ public class BitTooltipTests : BunitTestContext
 
 
     [TestMethod]
+    public async Task BitTooltipShouldAnswerTheKeyboardAfterAPressThatBroughtNoFocus()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnHover, false);
+        });
+
+        // WebKit focuses no button a pointer presses.
+        component.Find(".bit-ttp").TriggerEvent("onpointerdown", new PointerEventArgs());
+        component.Find(".bit-ttp").TriggerEvent("onpointerup", new PointerEventArgs());
+
+        await component.InvokeAsync(component.Instance._OnPressOver);
+        component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+
+        Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
+    public async Task BitTooltipShouldLeaveAFocusAPressBroughtToThePress()
+    {
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "Tip");
+            parameters.Add(p => p.ShowOnHover, false);
+        });
+
+        component.Find(".bit-ttp").TriggerEvent("onpointerdown", new PointerEventArgs());
+        component.Find(".bit-ttp").TriggerEvent("onfocusin", new FocusEventArgs());
+
+        await component.InvokeAsync(component.Instance._OnPressOver);
+        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Mouse());
+
+        Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
+    }
+
+    [TestMethod]
     public void BitTooltipHideOnClickShouldTakeAHoverTooltipAway()
     {
         var component = RenderComponent<BitTooltip>(parameters =>

@@ -591,6 +591,18 @@ public partial class BitTooltip : BitComponentBase
     }
 
     /// <summary>
+    /// The keyboard is moving the focus after a press of the anchor that gave it none: WebKit focuses no button a pointer
+    /// presses. The focus that comes next is the keyboard's, not the one that press would have brought.
+    /// </summary>
+    [JSInvokable("OnPressOver")]
+    public void _OnPressOver()
+    {
+        if (_isFocusWithin) return;
+
+        _isFocusFromPointer = false;
+    }
+
+    /// <summary>
     /// The Escape the JS side took for this tooltip: pressed with the keyboard inside it, or anywhere on the page
     /// while the pointer rests on it. The key goes no further than the tooltip, so a dialog around it stays open.
     /// </summary>

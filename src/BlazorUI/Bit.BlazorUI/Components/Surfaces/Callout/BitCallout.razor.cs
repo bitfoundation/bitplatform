@@ -31,6 +31,8 @@ public partial class BitCallout : BitComponentBase
     private bool _focusTrapped;
     private bool _focusOriginStored;
     private bool _escapeRegistered;
+    // Whether the page's listener is known to be there (see SetupKeyboard): until it is, the callout's own handler answers.
+    private bool _escapeListening;
     // What the JS side answered for the Escape Blazor is about to hand a key handler (see _OnEscapeVerdict).
     private readonly BitEscapeVerdict _escapeVerdict = new();
     private bool _tabOutRegistered;
@@ -954,7 +956,7 @@ public partial class BitCallout : BitComponentBase
     {
         // A callout that listens on the page hears the keys pressed inside it from the JS side as well, which only
         // reports them while it is the innermost open one; answering them here too would close it twice.
-        if (IsOwnEscape(e) is false || _escapeRegistered)
+        if (IsOwnEscape(e) is false || _escapeListening)
         {
             SkipEventRender();
             return;
@@ -1087,6 +1089,7 @@ public partial class BitCallout : BitComponentBase
             var tabOutTriggerId = _tabOutRegistered ? null : GetTabOutTriggerId();
 
             _escapeRegistered |= escape;
+            _escapeListening |= escape;
             _focusTrapped |= focusTrap;
             _tabOutRegistered |= tabOutTriggerId is not null;
 
@@ -1164,6 +1167,7 @@ public partial class BitCallout : BitComponentBase
         var unlockScroll = _scrollLocked;
 
         _escapeRegistered = false;
+        _escapeListening = false;
         _focusTrapped = false;
         _tabOutRegistered = false;
         _scrollLocked = false;
@@ -1485,6 +1489,10 @@ public partial class BitCallout : BitComponentBase
             {
                 _focusOriginStored = stored;
             }
+
+            // Only now: the callout is open already, and an Escape pressed inside it before the listener was there is one
+            // the page never reports. One that both of them hear closes it once, since the second finds it closed.
+            _escapeListening = _escapeRegistered;
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1499,6 +1507,7 @@ public partial class BitCallout : BitComponentBase
         if ((_escapeRegistered || _focusTrapped || _tabOutRegistered || _focusOriginStored || unlockScroll) is false) return;
 
         _escapeRegistered = false;
+        _escapeListening = false;
         _focusTrapped = false;
         _tabOutRegistered = false;
         _focusOriginStored = false;

@@ -118,6 +118,12 @@ public class BitListBoxVirtualizeE2ETests : E2ETestBase
         await Page.Keyboard.PressAsync("ArrowDown");
         await ExpectActiveAsync("lbx-v-multi", 2);
 
+        // The key has the item brought into view once it is drawn as the active one, which would take a scroll made before
+        // that back. What the circuit renders for a later click comes after it: a list turning virtual draws fewer items.
+        await Expect(Options("lbx-v-toggled").Nth(199)).ToHaveCountAsync(1);
+        await Page.Locator("#toggle-virtualize").DispatchEventAsync("click");
+        await Expect(Options("lbx-v-toggled").Nth(199)).ToHaveCountAsync(0);
+
         await List("lbx-v-multi").EvaluateAsync("l => { l.scrollTop = 100000; }");
         await Expect(Option("lbx-v-multi", 2)).ToHaveCountAsync(0);
         await Expect(List("lbx-v-multi")).ToBeFocusedAsync();
@@ -234,6 +240,8 @@ public class BitListBoxVirtualizeE2ETests : E2ETestBase
         // Only moved into, with no key pressed on it yet.
         await Page.Locator("#toggle-virtualize").FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
+        // Firefox makes a stop of everything that scrolls, so of the list its items are in as well.
+        if (IsFirefox) await Page.Keyboard.PressAsync("Tab");
         await Expect(Options("lbx-v-toggled").First).ToBeFocusedAsync();
         await ToggleVirtualizeAsync();
         await ExpectActiveAsync("lbx-v-toggled", 1);

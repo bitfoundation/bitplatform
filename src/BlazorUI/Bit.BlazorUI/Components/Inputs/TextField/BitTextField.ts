@@ -573,7 +573,19 @@
             el.addEventListener('blur', raiseOwedChange, { signal });
 
             // The focus is gone already, and so is the blur the change was owed at.
-            if (!el.matches(':focus')) raiseOwedChange();
+            if (!el.matches(':focus')) {
+                raiseOwedChange();
+                return;
+            }
+
+            // Or it is back: an AutoFocus arrives as late as this does. The change of the visit before is raised now, or as
+            // the focus leaves again when more was typed since.
+            const owed = Utils.owedText(el);
+            if (owed === null) return;
+
+            const typed = el.value !== settled;
+            settled = owed;
+            if (!typed) raiseOwedChange();
         }
 
         // Writes the text of a masked field, laid out over its mask, back into the input without throwing the caret to the

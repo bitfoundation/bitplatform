@@ -3,6 +3,8 @@
     interface FocusState {
         // Its text as it took the focus, or as the last change event since.
         settled: string;
+        // That text of the visit before, when the input was left with another one no change event had committed.
+        owed: string | null;
         // Whether it was typed in.
         typed: boolean;
         // Whether its text was selected and the press that may have brought the focus is not over yet.
@@ -43,7 +45,9 @@
         // An input returned to before .NET has answered its last change still names the text of the value before that
         // change, so nothing is swapped over the text just committed.
         export function takeFocus(input: FocusedInput) {
-            const state: FocusState = input.__bitFocus = { settled: '', typed: false, justSelected: false, swapped: null, replaced: '' };
+            const last = input.__bitFocus;
+            const owed = last && last.settled !== input.value ? last.settled : null;
+            const state: FocusState = input.__bitFocus = { settled: '', owed, typed: false, justSelected: false, swapped: null, replaced: '' };
 
             const focusText = input.getAttribute('data-bit-focus-value');
             const committed = input.__bitCommitted;
@@ -122,6 +126,7 @@
             if (!state) return;
 
             state.settled = input.value;
+            state.owed = null;
 
             // The text the swap replaced stands for the very number data-bit-focus-value names, so there is no answer to
             // wait for when it was typed again.
@@ -149,6 +154,12 @@
         // its text with to tell whether it owes a change event (see TextField.setupMaskedChange).
         export function settledText(input: FocusedInput) {
             return input.__bitFocus ? input.__bitFocus.settled : input.value;
+        }
+
+        // The text a change event is still owed against from the visit before this one; null when none is (see
+        // TextField.setupMaskedChange).
+        export function owedText(input: FocusedInput) {
+            return input.__bitFocus ? input.__bitFocus.owed : null;
         }
     }
 }

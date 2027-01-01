@@ -338,14 +338,14 @@ public class BitLayoutE2ETests : E2ETestBase
         await Expect(Page.Locator("#skip-main")).ToHaveAttributeAsync("tabindex", "-1");
 
         await Page.Locator("#btn-before-skip").FocusAsync();
-        await Page.Keyboard.PressAsync("Tab");
+        await TabToLinkAsync(skip);
         await Expect(skip).ToBeFocusedAsync();
         await Expect(skip).ToHaveCSSAsync("opacity", "1");
 
         await Page.Keyboard.PressAsync("Tab");
         await Expect(Page.Locator("#skip-header-button")).ToBeFocusedAsync();
 
-        await Page.Keyboard.PressAsync("Shift+Tab");
+        await TabToLinkAsync(skip, back: true);
         await Expect(skip).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Page.Locator("#skip-main")).ToBeFocusedAsync();

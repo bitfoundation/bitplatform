@@ -158,6 +158,11 @@ public class BitScrollablePaneE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
+        if (await Page.EvaluateAsync<bool>("() => CSS.supports('overscroll-behavior', 'contain')") is false)
+        {
+            Assert.Inconclusive("This engine does not implement overscroll-behavior.");
+        }
+
         foreach (var name in new[] { "auto", "contain", "none" })
         {
             await Expect(El($"scp-os-{name}")).ToHaveCSSAsync("overscroll-behavior-x", name);
@@ -197,7 +202,12 @@ public class BitScrollablePaneE2ETests : E2ETestBase
         await El("scp-sbw-none").EvaluateAsync("el => el.scrollTop = 20");
         Assert.IsTrue(await ScrollTopAsync(El("scp-sbw-none")) > 0, "A hidden scrollbar stops the pane from scrolling.");
 
-        await Expect(El("scp-sbc")).ToHaveCSSAsync("scrollbar-color", "rgb(255, 0, 0) rgb(0, 0, 255)");
+        // WebKit has no scrollbar-color.
+        if (await Page.EvaluateAsync<bool>("() => CSS.supports('scrollbar-color', 'red blue')"))
+        {
+            await Expect(El("scp-sbc")).ToHaveCSSAsync("scrollbar-color", "rgb(255, 0, 0) rgb(0, 0, 255)");
+        }
+
         await Expect(El("scp-gut-stable")).ToHaveCSSAsync("scrollbar-gutter", "stable");
         await Expect(El("scp-gut-both")).ToHaveCSSAsync("scrollbar-gutter", "stable both-edges");
         await Expect(El("scp-gut-auto")).ToHaveCSSAsync("scrollbar-gutter", "auto");

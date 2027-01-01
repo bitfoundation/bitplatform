@@ -702,7 +702,7 @@ public class BitChoiceGroupE2ETests : E2ETestBase
         await Page.Locator("#btn-mount-autofocus-none").ClickAsync();
         await Expect(Input("cg-autofocus-none", 1)).ToBeFocusedAsync();
 
-        await Page.Locator("#btn-mount-autofocus-readonly").ClickAsync();
+        await PressWithFocusAsync(Page.Locator("#btn-mount-autofocus-readonly"));
         await Expect(Root("cg-autofocus-readonly")).ToBeVisibleAsync();
         await NextFramesAsync();
         await Expect(Page.Locator("#btn-mount-autofocus-readonly")).ToBeFocusedAsync();

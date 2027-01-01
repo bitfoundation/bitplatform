@@ -1734,6 +1734,15 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     {
         _showTimePicker = !_showTimePicker;
 
+        // Opened, it takes the focus even where the day grid stays on screen beside it: it is what was asked for, and the
+        // Escape that hides it is heard from inside it.
+        if (_showTimePicker)
+        {
+            _focusElementIdAfterRender = null;
+            _focusTimePickerAfterRender = true;
+            return;
+        }
+
         MoveFocusToTheVisiblePicker();
     }
 
