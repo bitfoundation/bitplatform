@@ -269,6 +269,35 @@ public class BitPanelE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Basic_ClosedFromAButtonInAStickyHeader_LeavesThePageWhereItWas()
+    {
+        await OpenAsync(PagePath);
+
+        // The room scroll-padding keeps for a sticky header holds the header's own button, and Chromium scrolls the page to bring an
+        // element it focuses out of that room.
+        await Page.EvaluateAsync("""
+            () => {
+                const button = document.getElementById('btn-basic-open');
+                button.parentElement.style.minHeight = '4000px';
+                button.style.cssText = 'position: sticky; top: 0';
+                document.documentElement.style.scrollPaddingTop = '100px';
+                scrollTo(0, 1500);
+            }
+            """);
+
+        // Playwright's own click scrolls the page out of that room too, which a person's doesn't.
+        var button = (await Page.Locator("#btn-basic-open").BoundingBoxAsync())!;
+        await Page.Mouse.ClickAsync(button.X + button.Width / 2, button.Y + button.Height / 2);
+        await WaitOpenAsync("basic-panel");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.Locator("#btn-basic-open")).ToBeFocusedAsync();
+        await WaitForTransitionsAsync("basic-panel");
+
+        Assert.AreEqual(1500, await Page.EvaluateAsync<double>("() => scrollY"), 1, "The page stays where it was, as the button it hands the focus back to is on the screen.");
+    }
+
+    [TestMethod]
     public async Task Basic_Open_HoldsThePageAndHandsItBackOnClose()
     {
         await OpenAsync(PagePath);

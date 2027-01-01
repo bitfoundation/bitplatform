@@ -59,10 +59,17 @@
                     if (active && active !== document.body && active !== document.documentElement && !scope?.contains(active)) return true;
                 }
 
-                element.focus({ preventScroll: preventScroll === true });
+                // An element that is on the screen takes the focus where it is: in a sticky header, Chromium would scroll the page to
+                // bring it out of the room scroll-padding keeps for that header.
+                element.focus({ preventScroll: preventScroll === true || isWhollyOnScreen(element) });
 
                 return true;
             } catch (e) { console.error("BitBlazorUI.Utils.restoreFocus:", e); return false; }
+        }
+
+        function isWhollyOnScreen(element: HTMLElement): boolean {
+            const rect = element.getBoundingClientRect();
+            return rect.top >= 0 && rect.left >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
         }
 
         // Drops a stored origin without focusing it, for a component that is disposed while its popup is
